@@ -284,6 +284,22 @@ describe("ExtensionDetail install blocks", () => {
     expect(remoteManifest).toHaveBeenCalledWith("acme/widget");
   });
 
+  it("installs the newest version that runs here when the latest needs a newer Safelight", async () => {
+    withRemote({ version: "2.1.0", minAppVersion: "99.0.0", compatible: "1.0.0" });
+    mount(null, notInstalled);
+    await screen.findByText("2.1.0 needs Safelight 99.0.0");
+    expect(installButton().disabled).toBe(false);
+    expect(installButton().textContent).toMatch(/^Install 1\.0\.0/);
+    expect(screen.queryByText(/^Needs Safelight/)).toBeNull();
+  });
+
+  it("keeps Install greyed out when no version runs here", async () => {
+    withRemote({ version: "2.1.0", minAppVersion: "99.0.0", compatible: null });
+    mount(null, notInstalled);
+    await screen.findByText("Needs Safelight 99.0.0 or newer");
+    expect(installButton().disabled).toBe(true);
+  });
+
   it("leaves Install on when this build runs the latest", async () => {
     withRemote({ version: "2.1.0", minAppVersion: "1.0.0" });
     mount(null, notInstalled);

@@ -34,6 +34,10 @@ export interface CullingShortcutOptions {
      *  cell size. Surfaces whose cells are sized by their container (a filmstrip
      *  follows its rail) pass false and leave the keys alone. Default true. */
     sizeSteps?: boolean;
+    /** Handle ↑/↓, which step a grid row at the Library grid's column count.
+     *  A surface with no rows (Develop's canvas) passes false and leaves the keys
+     *  alone. Default true. Needs 3.2.8: older versions always step rows. */
+    rowSteps?: boolean;
 }
 
 /** One line of a preset's summary. */
@@ -549,11 +553,13 @@ export interface PanelPlacement {
 
 export interface ModuleLayoutDef {
     rails: LayoutRail[];
-    /** Panels that start as floating windows. */
+    /** Panels that start as floating windows. Without a `height` a window takes
+     *  its panel's natural height. */
     floating?: Record<string, {
         x: number;
         y: number;
         width: number;
+        height?: number;
     }>;
     /** Panels that start collapsed to their header. */
     collapsed?: string[];
@@ -725,10 +731,20 @@ export interface PipelineContribution {
  *  before the core shoulder's path to white on a transform that doesn't set
  *  `skipToneShoulder`. Their last draw's rgb reaches `glsl` and `helpers` as
  *  the global `vec3 slTransformPass`, sampled at the pixel pipelineToDisplay
- *  is drawing. While the passes don't run (dormantWhen holds) it holds no
- *  result: read it only under the params that make them run. A pass uniform binds the
+ *  is drawing. Read it only where the global `bool slTransformPassValid` is
+ *  true (since 3.2.8): on a frame where the passes drew their own result, or
+ *  kept it from an earlier frame of the same image, from the image as the
+ *  transform receives it, on float render targets. It's false while
+ *  dormantWhen holds, and wherever slTransformPass holds anything else:
+ *  without float render targets (the passes then run at 8 bits on the
+ *  unedited source), when the GPU refuses a target they draw into, when they
+ *  get no texture unit or result layer, and when a pass throws. Draw the
+ *  transform's own path from `lin` there. A pass uniform binds the
  *  bag's "{transformId}.{key}", so a pass declaring a param's key reads that
- *  param's value; derived uniforms don't reach the passes. A transform with a
+ *  param's value. A pass uniform whose key is a `derive.uniforms` key, of the
+ *  same type, binds the derived value instead (since 3.2.8); the passes draw
+ *  again when it changes. A key that is both a param and a derived uniform
+ *  can't be named by a pass uniform. A transform with a
  *  pre-pass must not declare a param or derived key named `stageResult` or
  *  `stageResultLayer`, which the result's sampler is named with. A pass that
  *  fails to build, or that the GPU crash guard blames for a driver reset,
@@ -739,8 +755,7 @@ export interface TransformPrepass {
     /** When the passes change nothing, as ProcessingStageContribution.dormantWhen:
      *  pass uniform key → value. While every listed uniform holds its value, no
      *  pass draws, and the live view leaves them out of a process version 2 or
-     *  later photo's program. Read slTransformPass only when the passes ran:
-     *  gate it on the same params. */
+     *  later photo's program. slTransformPassValid is false meanwhile. */
     dormantWhen?: Readonly<Record<string, UniformValue>>;
 }
 
@@ -1185,7 +1200,10 @@ export interface StagePass {
      *  a vertex program, so its helpers can't name gl_FragCoord or discard.
      *  Each texel outside keeps what that ping-pong target held two draws back,
      *  so a region must hold every texel this draw or the one before it changes;
-     *  the one before may be the previous pass's. The stage's first two draws
+     *  the one before may be the previous pass's. Data a draw writes into one
+     *  target that no later region of that target covers stays readable by
+     *  every later draw that reads that target, as long as the pass has no
+     *  `keep`. The stage's first two draws
      *  and its last are drawn whole whatever it returns. For a pass whose draws
      *  each change a small part of the frame, this saves reading the rest
      *  (since 3.2.2). */
@@ -1648,7 +1666,7 @@ export interface GridMenuItemContribution {
  *  left; a contribution whose root element has `data-canvas-beside="above"`
  *  stacks them in a column instead, the contribution on top. Size the root
  *  with a flex basis, such as `flex: "0 0 50%"`. Needs Safelight 3.2.8. */
-export type SlotName = "library-toolbar" | "library-subbar" | "develop-toolbar" | "develop-canvas-overlay" | "develop-canvas-beside" | "develop-detail";
+export type SlotName = "library-toolbar" | "library-subbar" | "develop-toolbar" | "develop-canvas-overlay" | "develop-canvas-beside" | "develop-detail" | "develop-photo-metadata";
 
 export interface SlotContribution {
     /** Globally unique, e.g. "my-ext.search-bar". */
@@ -2009,6 +2027,10 @@ export interface SafelightAPI {
         SurroundControl: () => JSX.Element | null;
         /** The per-photo display transform (tone mapper) picker. */
         DisplayTransformControl: () => JSX.Element | null;
+        /** The open photo's flag, rating, colour label and keyword count, each set
+         *  with a click, then the "develop-photo-metadata" slot; nothing with no
+         *  photo open. Sized for the Develop status bar. Needs Safelight 3.2.8. */
+        PhotoMetadataControl: () => JSX.Element | null;
         /** "Update processing" for a photo stored with an older process version;
          *  nothing otherwise. */
         ProcessingUpdateControl: () => JSX.Element | null;
@@ -2794,6 +2816,17 @@ export interface SafelightAPI {
          *  `thumbnailBlob` / `thumbnailUrl` of photos far from view once many previews
          *  are loaded, so read them with this rather than from the record. */
         readPreview(photoId: string): Promise<Blob | null>;
+        /** The camera's own JPEG inside a RAW photo: the largest embedded one that
+         *  decodes, with its Exif stripped (the rendering the camera made, not
+         *  Safelight's). It is read from the original on each call, so it costs a
+         *  read of the file, and the caller owns the blob. Resolves to null for a
+         *  file that isn't RAW, for a format whose embedded preview can't be
+         *  trusted, for a photo or file handle that is missing, when access to the
+         *  original isn't already granted (it never asks), and when nothing in the
+         *  file decodes. Decode it with `createImageBitmap(blob, {
+         *  colorSpaceConversion: "none", imageOrientation: "none" })` to read it as
+         *  the camera wrote it (since 3.2.8). */
+        embeddedPreview(photoId: string): Promise<Blob | null>;
         /** The Library's photo right-click menu, for a surface that lists photos.
          *  Wire `onContextMenu` to each cell and render `overlays` inside the
          *  surface; the menu carries the built-in actions (open, rename, copy/paste
@@ -3403,6 +3436,9 @@ export interface ManifestCommand {
 export interface RemoteManifest {
     version: string;
     minAppVersion?: string;
+    /** Present when `version` needs a newer Safelight than the one asking: the
+     *  newest version that runs on it, or null when none does. */
+    compatible?: string | null;
 }
 
 /** One GitHub release of an extension. Lists are newest version first. */
@@ -3815,6 +3851,9 @@ export interface AppSettings {
     thumbnailFileType: boolean;
     /** Mark the grid and Filmstrip thumbnails of photos with an edit. */
     thumbnailEdited: boolean;
+    /** How a cropped photo's thumbnail reads: "result", the crop alone, or
+     *  "frame", the whole frame with the crop marked. Needs Safelight 3.2.8. */
+    thumbnailCrop: "result" | "frame";
     previewSource: PreviewSource;
     thumbMaxEdge: 320 | 640 | 960;
     persistPreviews: boolean;
@@ -4095,16 +4134,18 @@ export type ProjectLockResult = {
  *  (arbitrary code execution), so it's claimed at boot rather than exposed. */
 export interface NativeUpdatesBridge {
     /** Download and install the asset for `tag` from Safelight's own repo (any
-     *  other `repo` is refused), quitting once an installer has started. */
+     *  other `repo` is refused), quitting once an installer or disk image has
+     *  opened, or restarting once an AppImage has been replaced. */
     install(repo: string, tag: string): Promise<void>;
     /** What this copy can offer for a release with these asset names: install
-     *  it, or its release page (no asset for this platform, or a copy that
-     *  can't install itself: macOS, AppImage, Flatpak, Nix, Arch, a non-package
-     *  Linux install). Optional: absent in older Electron builds. */
+     *  it, replace itself and restart (an AppImage), or its release page (no
+     *  asset for this platform and processor, or a copy that can't install
+     *  itself: Flatpak, Nix, Arch, an AppImage in a folder it can't write, a
+     *  non-package Linux install). Optional: absent in older Electron builds. */
     support?(assetNames: string[]): Promise<UpdateSupport>;
 }
 
-export type UpdateSupport = "install" | "release-page";
+export type UpdateSupport = "install" | "restart" | "release-page";
 
 /** Window capture for the Report an issue dialogue. Privileged so extensions
  *  can't take silent captures of the whole window. */
@@ -5390,10 +5431,12 @@ export interface ExportResult {
      *  too (a full disk, a read-only folder, a graphics driver that stopped),
      *  worded for the user. */
     stopped?: string;
-    /** Count of the exported photos drawn without an extension's effect because
-     *  it couldn't run on this graphics card: its shader failed to build during
-     *  the batch, or it got no texture unit or layer. */
+    /** Count of the exported photos drawn without an extension's effect their
+     *  edit calls for, because it couldn't run on this graphics card: its shader
+     *  failed to build during the batch, or it got no texture unit or layer. */
     withoutStages?: number;
+    /** The names of the extensions whose effect those photos are missing. */
+    withoutEffects?: string[];
 }
 
 /** What a headless render (api.export.renderPhotos) takes beyond the export

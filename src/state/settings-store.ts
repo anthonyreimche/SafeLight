@@ -49,6 +49,11 @@ export const DEFAULT_CANVAS_SURROUND_INDEX = CANVAS_SURROUND_SHADES.findIndex(
  *  - "rendered": always decode the RAW sensor (slower, neutral/accurate). */
 export type PreviewSource = "auto" | "embedded" | "rendered";
 
+/** A cropped photo's thumbnail: the crop's result, or the whole frame with the
+ *  crop marked. */
+export const THUMBNAIL_CROPS = ["result", "frame"] as const;
+export type ThumbnailCrop = (typeof THUMBNAIL_CROPS)[number];
+
 /** Per-theme custom UI colour overrides: theme id → (CSS custom property → hex).
  *  Layered over the active theme (and over high contrast) by the accessibility
  *  extension; absent keys fall back to the theme's own value. */
@@ -131,6 +136,10 @@ export interface AppSettings {
    *  default) is the other way round: a click toggles one panel, and Alt+click
    *  expands it and collapses the others. */
   soloPanels: boolean;
+  /** Dock panels pinned in a side column: each keeps its place in the column
+   *  but sticks to the top of it once scrolled there, under any pinned above
+   *  it. A choice about the panel, so it holds in every layout and module. */
+  pinnedPanels: string[];
 
   // ── Accessibility ──────────────────────────────────────────────────────
   // All off/neutral by default: the themes ship as designed, and a user who
@@ -197,6 +206,9 @@ export interface AppSettings {
   thumbnailFileType: boolean;
   /** Mark the grid and Filmstrip thumbnails of photos with an edit. */
   thumbnailEdited: boolean;
+  /** How a cropped photo's grid and Filmstrip thumbnail reads: the crop's
+   *  result, or the whole frame with the crop bright and the rest darkened. */
+  thumbnailCrop: ThumbnailCrop;
 
   // ── Previews / thumbnails ──────────────────────────────────────────────
   /** How RAW grid previews are built on import (see PreviewSource). */
@@ -370,6 +382,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   dropdownWheelSelect: false,
   autoSaveCollapsedPanels: true,
   soloPanels: false,
+  pinnedPanels: [],
   highContrast: false,
   strongFocus: false,
   colorVisionFilter: "none",
@@ -389,6 +402,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   showSubfolderPhotos: false,
   thumbnailFileType: false,
   thumbnailEdited: true,
+  thumbnailCrop: "result",
   previewSource: "auto",
   thumbMaxEdge: 640,
   persistPreviews: true,
@@ -454,7 +468,13 @@ function validSetting(key: keyof AppSettings, value: unknown): unknown {
       ? Math.min(UI_SCALE_MAX, Math.max(UI_SCALE_MIN, value))
       : undefined;
   }
+  if (key === "pinnedPanels") {
+    return Array.isArray(value)
+      ? value.filter((id): id is string => typeof id === "string")
+      : undefined;
+  }
   if (key === "developMaxZoom") return DEVELOP_MAX_ZOOMS.find((z) => z === value);
+  if (key === "thumbnailCrop") return THUMBNAIL_CROPS.find((c) => c === value);
   if (key === "developZoomStops") {
     return Array.isArray(value)
       ? DEVELOP_ZOOM_STOPS.filter((stop) => value.includes(stop))

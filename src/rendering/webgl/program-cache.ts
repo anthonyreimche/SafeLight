@@ -8,7 +8,7 @@
 
 import type { ResolvedPipeline } from "@/rendering/webgl/resolved-pipeline";
 import { BUILTIN_RESOLVED } from "./builtin-pipeline";
-import { PREPASS_BUILTIN } from "./transform-prepass";
+import { PREPASS_BUILTIN, TRANSFORM_PASS_VALID_UNIFORM } from "./transform-prepass";
 import { created } from "./gl-resources";
 import {
   buildFragmentShader,
@@ -588,6 +588,7 @@ function uniformLocations(
     "uSharpenViz",
     VIEW_STAGES_UNIFORM,
     "uDenoiseReady",
+    TRANSFORM_PASS_VALID_UNIFORM,
     "uLuminanceNR",
     "uSkipCoreNR",
     "uLumNRDetail",

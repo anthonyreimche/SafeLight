@@ -134,6 +134,7 @@ export const REPORTED_SETTINGS = [
   "liveHistogram",
   "autoSaveCollapsedPanels",
   "soloPanels",
+  "pinnedPanels",
 ] as const satisfies readonly (keyof AppSettings)[];
 
 const PLATFORM_NAMES: Record<string, string> = { win32: "Windows", darwin: "macOS", linux: "Linux" };

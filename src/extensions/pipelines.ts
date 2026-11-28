@@ -20,7 +20,7 @@ import {
   uniformPrefix,
 } from "@/rendering/webgl/shader-compiler";
 import { BUILTIN_RESOLVED } from "@/rendering/webgl/builtin-pipeline";
-import { TRANSFORM_PASS_DECLARATION } from "@/rendering/webgl/transform-prepass";
+import { TRANSFORM_PASS_DECLARATION, derivedKey } from "@/rendering/webgl/transform-prepass";
 import type { ResolvedPipeline } from "@/rendering/webgl/resolved-pipeline";
 import { getParamDescriptor } from "./param-registry";
 import { bagDiffersFromDefault, useRegistry, type RegisteredPipeline } from "./registry";
@@ -48,11 +48,7 @@ export function effectivePipelineId(displayTransform: string | null): string {
   return reg[fallback] ? fallback : DEFAULT_PIPELINE;
 }
 
-/** The bag key a transform's derived uniform travels under to a renderer:
- *  "#" can't appear in a param key, so it can never be stored as one. */
-export function derivedKey(transformId: string, key: string): string {
-  return `${transformId}#${key}`;
-}
+export { derivedKey };
 
 function build(id: string, c: RegisteredPipeline | undefined): ResolvedPipeline {
   const skipBaseCurve = c?.skipBaseCurve ?? false;
@@ -99,6 +95,7 @@ function build(id: string, c: RegisteredPipeline | undefined): ResolvedPipeline 
     uniformDecls,
     bindings,
     ...(prepass ? { prepass } : {}),
+    ...(prepass && derived ? { derivedKeys: declared.map((u) => u.key) } : {}),
     sig: `${id}\n${flags}\n${mode}\n${uniformDecls}\n${glsl}${passes}`,
   };
 }

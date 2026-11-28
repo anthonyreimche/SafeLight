@@ -15,6 +15,8 @@ import { createExtensionStore } from "../../electron/extension-store/index.cjs";
 import officialExtensions from "../../electron/official-extensions.json";
 import { APP_SOURCES_KEY, GUI_HEARTBEAT_FRESH_MS } from "@/state/shared-settings";
 import { isNewer } from "@/update/semver";
+import { runnableVersion } from "@/extensions/release-picks";
+import type { RemoteManifest } from "@/extensions/types";
 import { guiHeartbeatAt, readSharedSettings } from "./mirror";
 import { fileWriter } from "./node-fs";
 import { closest } from "./suggest";
@@ -430,10 +432,9 @@ export function createExtensionService(env: CliEnv, fetchImpl: typeof fetch = gl
     const targets = (await installed()).filter((e) => e.repo && (!wanted || wanted.has(e.id)));
     const results = await Promise.all(targets.map(async (e) => {
       try {
-        const remote = (await store.fetchRemoteManifest(e.repo as string)) as { version: string; minAppVersion?: string } | null;
-        const usable = remote && isNewer(e.version, remote.version) &&
-          (!remote.minAppVersion || !isNewer(env.appVersion, remote.minAppVersion));
-        return usable ? { id: e.id, from: e.version, to: remote.version } : null;
+        const remote = (await store.fetchRemoteManifest(e.repo as string)) as RemoteManifest | null;
+        const to = runnableVersion(remote, env.appVersion);
+        return to && isNewer(e.version, to) ? { id: e.id, from: e.version, to } : null;
       } catch (error) {
         return error;
       }

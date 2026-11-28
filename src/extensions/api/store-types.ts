@@ -212,6 +212,9 @@ export interface ManifestCommand {
 export interface RemoteManifest {
   version: string;
   minAppVersion?: string;
+  /** Present when `version` needs a newer Safelight than the one asking: the
+   *  newest version that runs on it, or null when none does. */
+  compatible?: string | null;
 }
 
 /** One GitHub release of an extension. Lists are newest version first. */

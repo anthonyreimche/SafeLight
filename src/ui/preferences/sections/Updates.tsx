@@ -20,8 +20,9 @@ import {
 import { btnCls, Field, OptionRow, ToggleField } from "@/ui/preferences/fields";
 import { settings, type PrefSection } from "@/ui/preferences/section-model";
 
-/** View release + Download where this copy can install the release, or one
- *  Open release page button where it can't. */
+/** View release + Download where this copy can install the release (Update &
+ *  restart where it replaces itself), or one Open release page button where
+ *  it can't. */
 function ReleaseActions({
   release,
   className = "",
@@ -63,18 +64,21 @@ function ReleaseActions({
       >
         View release
       </button>
-      {support === "install" &&
+      {(support === "install" || support === "restart") &&
         (state === "downloading" ? (
           <span className="shrink-0 text-[10px] text-text-muted">Downloading…</span>
         ) : state === "opened" ? (
-          <span className="shrink-0 text-[10px] text-text-muted">Opened in your software installer</span>
+          <span className="shrink-0 text-[10px] text-text-muted">
+            {support === "restart" ? "Restarting…" : "Opened in your software installer"}
+          </span>
         ) : (
           <div className="flex shrink-0 flex-col items-end gap-0.5">
             <button
               onClick={() => {
                 setState("downloading");
                 setErrMsg("");
-                // An installer quits the app; a Linux package resolves and Safelight stays open.
+                // An installer or disk image quits the app, an AppImage restarts
+                // it, and a Linux package resolves with Safelight still open.
                 installVersion(release.tag).then(
                   () => setState("opened"),
                   (e: unknown) => {
@@ -85,7 +89,7 @@ function ReleaseActions({
               }}
               className="rounded bg-slider-fill px-2 py-0.5 text-[10px] font-medium text-on-accent hover:opacity-90"
             >
-              Download
+              {support === "restart" ? "Update & restart" : "Download"}
             </button>
             {state === "error" && (
               <span className="max-w-[180px] truncate text-[9px] text-danger" title={errMsg}>

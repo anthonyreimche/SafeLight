@@ -9,97 +9,184 @@
 <meta property="og:description" content="Download the newest Safelight for Windows, macOS or Linux. Free and open source.">
 <meta property="og:type" content="website">
 <meta property="og:image" content="shots/og-cover.jpg">
-<meta name="theme-color" content="#525252">
+<meta name="theme-color" content="#FFFFFF">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="fonts/bricolage-grotesque.css">
+<link rel="stylesheet" href="fonts/afacad.css">
 <style>
-body{margin:0;background:#525252}
-a{color:#FFFFFF}a:hover{color:#FFFFFF}
+:root{
+  --ink:#000;--paper:#FFF;--neutral:#525252;--lamp:#E5172F;
+  --oxblood:#58111A;--vermilion:#FF5A36;--coral:#F88379;--rose:#FFB6C1;
+  --rule:3px solid var(--ink);
+  --pad:clamp(20px,4vw,56px);
+}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:'Afacad',system-ui,sans-serif;font-size:20px;line-height:1.45;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+img{display:block;max-width:100%;height:auto}
+a{color:inherit;text-underline-offset:5px;text-decoration-thickness:2px}
+h1,h2,h3,p{margin:0}
 [hidden]{display:none!important}
-@media (max-width: 720px){.sl-nav{height:auto!important;flex-wrap:wrap;padding-top:8px!important;padding-bottom:8px!important}.sl-nav-links{order:3;width:100%;justify-content:center}}
+:focus-visible{outline:3px solid var(--ink);outline-offset:3px;box-shadow:0 0 0 9px var(--paper)}
+.wrap{max-width:1320px;margin:0 auto;padding:0 var(--pad)}
+.h2{font-weight:700;font-size:clamp(40px,5.4vw,76px);line-height:.92;letter-spacing:-.02em}
 
-.dl-page{background:#525252;color:#FFFFFF;font-family:'Bricolage Grotesque',system-ui,sans-serif;font-size:17px;line-height:27px;font-optical-sizing:auto}
-.dl-wrap{max-width:1280px;margin:0 auto;padding:0 clamp(20px,4.5vw,64px);box-sizing:border-box}
-.dl-kicker{margin:0;font-size:15px;font-weight:500;color:#DCDCDC}
-.dl-title{margin:14px 0 0;max-width:1000px;font-weight:600;font-size:clamp(44px,6.4vw,92px);line-height:1.02;letter-spacing:-0.025em}
-.dl-dot{display:inline-block;width:0.15em;height:0.15em;margin-left:0.04em;border-radius:50%;background:#E5172F;box-shadow:0 0 18px rgba(229,23,47,0.75)}
-.dl-meta{margin:24px 0 0;max-width:720px;font-size:19px;line-height:29px;color:#DCDCDC}
-.dl-meta:empty{display:none}
-.dl-direct{margin:14px 0 0;font-size:16px;color:#DCDCDC}
-.dl-direct:empty{display:none}
-.dl-button{display:inline-flex;align-items:center;height:52px;padding:0 26px;border-radius:999px;background:#FFFFFF;color:#1E1E1E!important;font-weight:600;font-size:16px;text-decoration:none}
-.dl-note{margin-top:40px;max-width:720px;padding:22px 26px;border-radius:14px;background:#2E2E2E;box-shadow:0 14px 34px rgba(0,0,0,0.25)}
-.dl-note h2{margin:0 0 6px;font-weight:600;font-size:17px}
-.dl-note p{margin:0;color:#DCDCDC}
-.dl-note p+p{margin-top:12px}
-.dl-note code{font-size:14px;padding:1px 6px;border-radius:5px;background:#1E1E1E}
-.dl-note .dl-cmd{display:block;margin-top:10px;padding:10px 14px;overflow-x:auto;white-space:nowrap}
-.dl-all{margin-top:120px;padding-top:80px;border-top:1px solid rgba(255,255,255,0.18)}
-.dl-all>h2{margin:0;font-weight:600;font-size:clamp(36px,4.4vw,60px);line-height:1.05;letter-spacing:-0.02em}
-.dl-os{margin-top:48px}
-.dl-os h3{margin:0 0 12px;font-weight:600;font-size:22px}
-.dl-file{display:grid;grid-template-columns:minmax(160px,1.2fr) minmax(0,2fr) auto auto;align-items:center;gap:8px 24px;padding:12px 12px 12px 20px;border-radius:12px;background:#2E2E2E}
-.dl-file+.dl-file{margin-top:8px}
-.dl-file.mine{box-shadow:inset 0 0 0 2px #FFFFFF}
-.dl-kind{font-weight:600}
-.dl-name{font-size:14px;color:#A8A8A8;overflow-wrap:anywhere}
-.dl-size{font-size:14px;color:#DCDCDC;white-space:nowrap}
-.dl-get{display:inline-flex;align-items:center;height:40px;padding:0 18px;border:1px solid rgba(255,255,255,0.5);border-radius:999px;font-weight:500;font-size:15px;text-decoration:none}
-.dl-get:hover{background:#FFFFFF;color:#1E1E1E!important}
-.dl-file.mine .dl-get{background:#FFFFFF;color:#1E1E1E!important}
-.dl-links{display:flex;flex-wrap:wrap;gap:8px 24px;margin:40px 0 0;font-size:16px}
-@media (max-width: 720px){.dl-file{grid-template-columns:1fr auto}.dl-name{grid-column:1/-1;order:3}}
+.btn{display:inline-flex;align-items:center;gap:10px;min-height:52px;padding:0 26px;border:var(--rule);border-radius:999px;background:var(--paper);color:var(--ink);font:inherit;font-weight:700;font-size:18px;text-decoration:none;cursor:pointer;box-shadow:4px 4px 0 var(--ink);transition:transform 90ms ease-out,box-shadow 90ms ease-out}
+.btn:hover{transform:translate(-1px,-1px);box-shadow:5px 5px 0 var(--ink)}
+.btn:active{transform:translate(4px,4px);box-shadow:0 0 0 var(--ink)}
+.btn-coral{background:var(--coral)}
+.btn-small{min-height:42px;padding:0 18px;font-size:16px}
+
+.nav{border-bottom:var(--rule);background:var(--paper)}
+.nav-in{display:flex;align-items:center;justify-content:space-between;gap:16px;height:72px}
+.brand{display:inline-flex;align-items:center;gap:10px;min-height:44px;font-weight:700;font-size:22px;text-decoration:none}
+.brand img{height:36px;width:auto}
+.nav-links{display:flex;flex-wrap:wrap;gap:4px 28px;font-size:18px}
+.nav-links a{min-height:44px;display:inline-flex;align-items:center;text-decoration:none}
+@media (max-width:720px){.nav-in{height:auto;flex-wrap:wrap;padding-top:10px;padding-bottom:10px}.nav-links{order:3;width:100%;justify-content:center}}
+
+/* Hero: the status reads as the headline, beside a small darkroom still life. */
+.hero{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:40px 64px;align-items:start;padding-top:clamp(48px,7vw,96px)}
+.title{font-weight:700;font-size:clamp(52px,7.6vw,112px);line-height:.88;letter-spacing:-.03em}
+.lamp{display:inline-block;width:.17em;height:.17em;margin-left:.05em;border-radius:50%;background:var(--lamp);vertical-align:baseline}
+.meta{margin-top:32px;max-width:34em;font-size:22px;line-height:1.4}
+.meta:empty,.direct:empty{display:none}
+.direct{margin-top:14px;max-width:34em;font-size:18px}
+.direct .btn{margin-top:8px}
+.note{margin-top:44px;max-width:720px;padding:22px 26px;background:var(--paper);border:var(--rule);box-shadow:10px 10px 0 0 var(--rose),10px 10px 0 3px var(--ink)}
+.note h2{font-weight:700;font-size:24px;line-height:1.1;margin-bottom:8px}
+.note p+p{margin-top:12px}
+.note code{font-size:16px;padding:1px 7px;background:var(--ink);color:var(--paper)}
+.note .dl-cmd{display:block;margin-top:12px;padding:10px 14px;overflow-x:auto;white-space:nowrap}
+
+.still{position:relative;aspect-ratio:4/5;background:var(--oxblood);border:var(--rule);box-shadow:12px 12px 0 var(--ink);overflow:hidden}
+.still>*{position:absolute}
+.still .st-strip{position:absolute;left:-12%;top:46%;width:124%;height:30%;transform:rotate(-12deg)}
+.st-bulb{left:12%;top:6%;width:42%;height:auto;transform:rotate(-8deg)}
+.st-can{right:8%;bottom:4%;width:40%;height:auto;transform:rotate(10deg)}
+@media (max-width:900px){
+  .hero{grid-template-columns:1fr}
+  .still{order:-1;aspect-ratio:auto;height:120px;box-shadow:8px 8px 0 var(--ink)}
+  .still .st-strip{left:-4%;width:108%;height:86px;top:16px}
+  .st-bulb{width:52px;left:6%;top:8px}
+  .st-can{width:58px;right:6%;bottom:auto;top:16px}
+}
+
+/* Filmstrip band, as on the photographer page. */
+.filmstrip{position:relative;background:
+  repeating-linear-gradient(90deg,transparent 0 9px,var(--paper) 9px 21px) left 0 top 9px/100% 11px no-repeat,
+  repeating-linear-gradient(90deg,transparent 0 9px,var(--paper) 9px 21px) left 0 bottom 9px/100% 11px no-repeat,
+  var(--ink);border:var(--rule)}
+.filmstrip::before{content:"";position:absolute;inset:29px 0;background:repeating-linear-gradient(90deg,var(--coral) 0 130px,var(--ink) 130px 142px,var(--rose) 142px 272px,var(--ink) 272px 284px,var(--vermilion) 284px 414px,var(--ink) 414px 426px)}
+.film-band{height:120px;border-inline:0;margin-top:clamp(90px,10vw,140px)}
+
+/* Every download: one block per system, its name on a colour strip, the file for this computer in coral. */
+.all{margin-top:clamp(60px,7vw,96px)}
+.dl-os{margin-top:44px;border:var(--rule);background:var(--paper)}
+.dl-os h3{padding:12px 20px;border-bottom:var(--rule);background:var(--c,var(--paper));color:var(--fg,var(--ink));font-weight:700;font-size:28px;line-height:1.1}
+.dl-os-windows{--c:var(--oxblood);--fg:var(--paper)}
+.dl-os-macos{--c:var(--vermilion)}
+.dl-os-linux{--c:var(--rose)}
+.dl-file{display:grid;grid-template-columns:minmax(160px,1.2fr) minmax(0,2fr) auto auto;align-items:center;gap:8px 24px;padding:14px 16px 14px 20px}
+.dl-file+.dl-file{border-top:2px solid var(--ink)}
+.dl-file.mine{background:var(--coral)}
+.dl-kind{font-weight:700;font-size:20px;line-height:1.2}
+.dl-name{font-size:16px;overflow-wrap:anywhere}
+.dl-size{font-size:16px;white-space:nowrap}
+.dl-links{display:flex;flex-wrap:wrap;gap:8px 28px;margin-top:40px;font-size:19px}
+.dl-links a{min-height:44px;display:inline-flex;align-items:center}
+@media (max-width:720px){.dl-file{grid-template-columns:1fr auto}.dl-name{grid-column:1/-1;order:3}.dl-file .btn{justify-self:start}}
+
+footer{margin-top:clamp(100px,11vw,160px);background:var(--ink);color:var(--paper)}
+.foot{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:32px;padding-top:44px;padding-bottom:60px}
+.foot-brand{display:flex;align-items:center;gap:16px;font-size:17px;line-height:1.4}
+.foot-brand img{height:60px;width:auto}
+.foot-links{display:flex;flex-wrap:wrap;gap:4px 24px;font-size:17px}
+.foot-links a{min-height:36px;display:inline-flex;align-items:center;text-decoration:none}
+.foot-links a:hover{text-decoration:underline}
 </style>
 </head>
 <body>
-<div class="dl-page">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+<symbol id="i-bulb" viewBox="0 0 100 160">
+<path d="M50 6C22 6 6 28 6 52c0 20 14 32 22 44 4 6 5 12 5 18h34c0-6 1-12 5-18 8-12 22-24 22-44C94 28 78 6 50 6z" style="fill:var(--a,#FF5A36);stroke-width:var(--sw,3)" stroke="#000" vector-effect="non-scaling-stroke"/>
+<path d="M24 46c1-12 10-22 22-24" fill="none" stroke="#FFF" stroke-linecap="round" style="stroke-width:var(--sw,3)" vector-effect="non-scaling-stroke"/>
+<path d="M42 114V80M58 114V80M42 80l4-9 4 9 4-9 4 9" fill="none" stroke="#000" stroke-linejoin="round" style="stroke-width:var(--sw,3)" vector-effect="non-scaling-stroke"/>
+<rect x="33" y="114" width="34" height="30" fill="#000"/>
+<path d="M33 123l34-5M33 132l34-5M33 141l34-5" stroke="#FFF" style="stroke-width:var(--sw,3)" vector-effect="non-scaling-stroke"/>
+<path d="M42 144h16l-4 10h-8z" fill="#000"/>
+</symbol>
+<symbol id="i-can" viewBox="0 0 130 150">
+<path d="M84 38h32l10 10v50H84z" style="fill:var(--b,#58111A);stroke-width:var(--sw,3)" stroke="#000" vector-effect="non-scaling-stroke"/>
+<path d="M92 43h7v6h-7zM106 43h7v6h-7zM92 87h7v6h-7zM106 87h7v6h-7z" fill="#FFF"/>
+<rect x="40" y="0" width="20" height="10" fill="#000"/>
+<rect x="20" y="8" width="60" height="14" fill="#000"/>
+<rect x="16" y="20" width="68" height="108" style="fill:var(--a,#F88379);stroke-width:var(--sw,3)" stroke="#000" vector-effect="non-scaling-stroke"/>
+<rect x="16" y="52" width="68" height="44" fill="#FFF" stroke="#000" style="stroke-width:var(--sw,3)" vector-effect="non-scaling-stroke"/>
+<circle cx="50" cy="74" r="11" fill="#E5172F"/>
+<rect x="20" y="126" width="60" height="14" fill="#000"/>
+</symbol>
+<symbol id="i-reel" viewBox="0 0 200 200">
+<circle cx="100" cy="100" r="94" style="fill:var(--a,#FFF);stroke-width:var(--sw,3)" stroke="#000" vector-effect="non-scaling-stroke"/>
+<polyline points="126.0,100.0 126.2,102.6 126.1,105.3 125.8,108.0 125.1,110.6 124.2,113.2 123.0,115.8 121.6,118.2 119.9,120.5 117.9,122.6 115.8,124.6 113.4,126.3 110.8,127.8 108.1,129.0 105.2,130.0 102.2,130.7 99.1,131.1 96.0,131.1 92.8,130.9 89.6,130.3 86.5,129.4 83.5,128.2 80.6,126.7 77.8,124.8 75.2,122.7 72.8,120.3 70.6,117.7 68.7,114.8 67.1,111.7 65.8,108.4 64.8,105.0 64.2,101.5 63.9,97.9 64.0,94.2 64.4,90.6 65.2,87.0 66.4,83.4 68.0,80.0 69.9,76.7 72.1,73.6 74.7,70.7 77.6,68.0 80.7,65.7 84.1,63.6 87.7,61.9 91.5,60.6 95.4,59.6 99.5,59.0 103.6,58.9 107.8,59.1 111.9,59.8 116.0,60.9 119.9,62.4 123.8,64.3 127.4,66.6 130.8,69.3 134.0,72.3 136.8,75.7 139.4,79.3 141.5,83.3 143.3,87.4 144.7,91.7 145.6,96.2 146.0,100.8 146.1,105.4 145.6,110.0 144.7,114.6 143.3,119.2 141.4,123.5 139.1,127.7 136.4,131.7 133.3,135.4 129.8,138.8 125.9,141.9 121.7,144.5 117.3,146.8 112.6,148.6 107.7,149.9 102.7,150.8 97.6,151.1 92.5,150.9 87.4,150.2 82.3,149.0 77.4,147.3 72.6,145.1 68.1,142.4 63.8,139.2 59.8,135.6 56.2,131.6 53.0,127.2 50.2,122.5 47.9,117.5 46.1,112.3 44.8,106.9 44.1,101.4 43.9,95.8 44.3,90.1 45.3,84.5 46.8,79.0 48.9,73.7 51.5,68.5 54.6,63.7 58.2,59.1 62.3,54.9 66.8,51.1 71.7,47.7 77.0,44.9 82.5,42.5 88.3,40.8 94.2,39.6 100.3,39.0 106.4,39.0 112.5,39.6 118.6,40.9 124.5,42.7 130.3,45.2 135.8,48.2 141.0,51.8 145.8,55.9 150.2,60.5 154.2,65.6 157.6,71.0 160.5,76.8 162.9,82.8 164.6,89.2 165.6,95.6 166.1,102.2 165.8,108.8 164.9,115.5 163.4,122.0 161.1,128.3 158.3,134.4 154.8,140.3 150.8,145.8 146.1,150.8 141.0,155.4 135.5,159.5 129.5,163.1 123.1,166.0 116.5,168.3 109.6,169.9 102.6,170.8 95.5,171.1 88.4,170.6 81.3,169.4 74.4,167.5 67.6,164.8 61.2,161.6 55.0,157.6 49.3,153.1 44.0,148.0 39.2,142.3 35.0,136.2 31.4,129.6 28.5,122.7 26.3,115.6 24.8,108.2 24.0,100.6 24.0,93.0 24.8,85.4 26.3,77.9 28.6,70.5 31.6,63.4 35.4,56.5 39.8,50.1 44.8,44.1 50.5,38.6 56.7,33.7 63.4,29.5 70.5,25.9 78.0,23.0 85.7,20.9 93.6,19.5 101.7,19.0 109.8,19.2 117.9,20.3 125.9,22.2 133.7,24.9 141.2,28.3 148.3,32.5 155.0,37.4 161.2,43.0 166.8,49.2 171.8,56.0 176.2,63.2 179.8,70.9 182.6,79.0 184.6,87.3 185.7,95.7" fill="none" stroke="#000" style="stroke-width:var(--sw,3)" vector-effect="non-scaling-stroke"/>
+<path d="M100 100L100 8M100 100L180 146M100 100L20 146" stroke="#000" style="stroke-width:var(--sw,3)" vector-effect="non-scaling-stroke"/>
+<circle cx="100" cy="100" r="18" fill="#000"/>
+<circle cx="100" cy="100" r="6" fill="#FFF"/>
+</symbol>
+</svg>
 
-<nav style="border-bottom: 1px solid rgba(255,255,255,0.14)">
-<div class="sl-nav" style="max-width: 1280px; margin: 0 auto; padding: 0 clamp(20px, 4.5vw, 64px); height: 60px; display: flex; align-items: center; justify-content: space-between; gap: 16px; box-sizing: border-box">
-<a href="index.html" aria-label="Safelight home" style="display: inline-flex; align-items: center; gap: 10px; min-height: 44px; text-decoration: none; font-weight: 600; font-size: 17px"><img src="img/logo-icon.png" alt="" style="display: block; width: auto; height: 38px">Safelight</a>
-<div class="sl-nav-links" style="display: flex; flex-wrap: wrap; gap: 4px 28px; font-size: 16px">
-<a href="index.html" style="min-height: 44px; display: inline-flex; align-items: center; text-decoration: none; color: #DCDCDC">Photographers</a>
-<a href="developers.html" style="min-height: 44px; display: inline-flex; align-items: center; text-decoration: none; color: #DCDCDC">Developers</a>
-<a href="labs.html" style="min-height: 44px; display: inline-flex; align-items: center; text-decoration: none; color: #DCDCDC">Labs</a>
+<nav class="nav">
+<div class="wrap nav-in sl-nav">
+<a class="brand" href="index.html" aria-label="Safelight home"><img src="img/logo-icon.png" alt="">Safelight</a>
+<div class="nav-links sl-nav-links">
+<a href="index.html">Photographers</a>
+<a href="developers.html">Developers</a>
+<a href="labs.html">Labs</a>
 </div>
-<a href="download.html" aria-current="page" style="display: inline-flex; align-items: center; height: 40px; padding: 0 18px; border-radius: 999px; background: #FFFFFF; color: #1E1E1E; font-weight: 500; font-size: 15px; text-decoration: none">Download</a>
+<a class="btn btn-coral btn-small" href="download.html" aria-current="page">Download</a>
 </div>
 </nav>
 
-<header class="dl-wrap" style="padding-top: 96px">
-<p class="dl-kicker">Download</p>
-<h1 class="dl-title"><span id="title">Download Safelight</span><span class="dl-dot" aria-hidden="true"></span></h1>
-<p class="dl-meta" id="meta"></p>
-<p class="dl-direct" id="direct"></p>
-<noscript><p class="dl-meta">The downloads are on the <a href="https://github.com/anthonyreimche/SafeLight/releases/latest">releases page</a>.</p></noscript>
-<div class="dl-note" id="note" role="note" hidden></div>
+<header class="wrap hero">
+<div>
+<h1 class="title"><span id="title">Download Safelight</span><span class="lamp" aria-hidden="true"></span></h1>
+<p class="meta" id="meta"></p>
+<p class="direct" id="direct"></p>
+<noscript><p class="meta">The downloads are on the <a href="https://github.com/anthonyreimche/SafeLight/releases/latest">releases page</a>.</p></noscript>
+<div class="note" id="note" role="note" hidden></div>
+</div>
+<div class="still" aria-hidden="true">
+<div class="st-strip filmstrip"></div>
+<svg class="st-bulb" viewBox="0 0 100 160" style="--a:#FFB6C1"><use href="#i-bulb"/></svg>
+<svg class="st-can" viewBox="0 0 130 150"><use href="#i-can"/></svg>
+</div>
 </header>
 
-<main class="dl-wrap">
-<section class="dl-all" id="all" aria-labelledby="all-title" hidden>
-<h2 id="all-title">Every download</h2>
+<main>
+<section class="all" id="all" aria-labelledby="all-title" hidden>
+<div class="filmstrip film-band" aria-hidden="true"></div>
+<div class="wrap">
+<h2 class="h2" id="all-title" style="margin-top:clamp(60px,7vw,96px)">Every download</h2>
 <div id="files"></div>
 <p class="dl-links" id="links"></p>
+</div>
 </section>
 </main>
 
-<footer style="margin-top: 140px; border-top: 1px solid rgba(255,255,255,0.18)">
-<div style="max-width: 1280px; margin: 0 auto; padding: 40px clamp(20px, 4.5vw, 64px) 56px; box-sizing: border-box; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 32px">
-<div style="display: flex; align-items: center; gap: 16px">
-<img src="img/logo-icon.png" alt="Safelight" style="display: block; width: auto; height: 64px">
-<span style="font-size: 14px; line-height: 22px; color: #DCDCDC">A lean core plus the open source extension library.<br>Named for the red lamp photographers print by.</span>
+<footer>
+<div class="wrap foot">
+<div class="foot-brand">
+<img src="img/logo-icon.png" alt="Safelight">
+<span>A lean core plus the open source extension library.<br>Named for the red lamp photographers print by.</span>
 </div>
-<div style="display: flex; flex-wrap: wrap; gap: 4px 24px; font-size: 14px">
-<a href="index.html" style="min-height: 32px; display: inline-flex; align-items: center; text-decoration: none; color: #DCDCDC">Photographers</a>
-<a href="developers.html" style="min-height: 32px; display: inline-flex; align-items: center; text-decoration: none; color: #DCDCDC">Developers</a>
-<a href="labs.html" style="min-height: 32px; display: inline-flex; align-items: center; text-decoration: none; color: #DCDCDC">Labs</a>
-<a href="https://github.com/anthonyreimche/SafeLight/blob/main/docs/user/README.md" target="_blank" rel="noopener" style="min-height: 32px; display: inline-flex; align-items: center; text-decoration: none; color: #DCDCDC">Manual</a>
-<a href="https://github.com/anthonyreimche/SafeLight" target="_blank" rel="noopener" style="min-height: 32px; display: inline-flex; align-items: center; text-decoration: none; color: #DCDCDC">GitHub</a>
-<a href="https://github.com/anthonyreimche/SafeLight/blob/main/PRIVACY.md" target="_blank" rel="noopener" style="min-height: 32px; display: inline-flex; align-items: center; text-decoration: none; color: #DCDCDC">Privacy</a>
+<div class="foot-links">
+<a href="index.html">Photographers</a>
+<a href="developers.html">Developers</a>
+<a href="labs.html">Labs</a>
+<a href="https://github.com/anthonyreimche/SafeLight/blob/main/docs/user/README.md" target="_blank" rel="noopener">Manual</a>
+<a href="https://github.com/anthonyreimche/SafeLight" target="_blank" rel="noopener">GitHub</a>
+<a href="https://github.com/anthonyreimche/SafeLight/blob/main/PRIVACY.md" target="_blank" rel="noopener">Privacy</a>
 </div>
 </div>
 </footer>
-</div>
 
 <script>
 (function () {
@@ -194,11 +281,11 @@ a{color:#FFFFFF}a:hover{color:#FFFFFF}
               el("span", { className: "dl-kind" }, k.kind),
               el("span", { className: "dl-name" }, a.name),
               el("span", { className: "dl-size" }, megabytes(a.size)),
-              link(a.browser_download_url, "Download", { className: "dl-get", ariaLabel: "Download " + a.name })),
+              link(a.browser_download_url, "Download", { className: "btn btn-small dl-get", ariaLabel: "Download " + a.name })),
           );
         });
       });
-      if (rows.length) files.append(el.apply(null, ["section", { className: "dl-os" }, el("h3", {}, os)].concat(rows)));
+      if (rows.length) files.append(el.apply(null, ["section", { className: "dl-os dl-os-" + os.toLowerCase() }, el("h3", {}, os)].concat(rows)));
     });
     document.getElementById("links").replaceChildren(link(release.html_url, "Release notes"), link(REPO + "/releases", "All releases"));
     document.getElementById("all").hidden = false;
@@ -212,7 +299,7 @@ a{color:#FFFFFF}a:hover{color:#FFFFFF}
       show({
         title: "GitHub didn't answer",
         meta: ["The downloads are on the releases page."],
-        direct: [link(REPO + "/releases/latest", "Open the releases page", { className: "dl-button" })],
+        direct: [link(REPO + "/releases/latest", "Open the releases page", { className: "btn btn-coral" })],
       });
       return;
     }

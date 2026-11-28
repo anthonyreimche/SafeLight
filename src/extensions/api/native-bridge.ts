@@ -148,16 +148,18 @@ export type ProjectLockResult =
  *  (arbitrary code execution), so it's claimed at boot rather than exposed. */
 export interface NativeUpdatesBridge {
   /** Download and install the asset for `tag` from Safelight's own repo (any
-   *  other `repo` is refused), quitting once an installer has started. */
+   *  other `repo` is refused), quitting once an installer or disk image has
+   *  opened, or restarting once an AppImage has been replaced. */
   install(repo: string, tag: string): Promise<void>;
   /** What this copy can offer for a release with these asset names: install
-   *  it, or its release page (no asset for this platform, or a copy that
-   *  can't install itself: macOS, AppImage, Flatpak, Nix, Arch, a non-package
-   *  Linux install). Optional: absent in older Electron builds. */
+   *  it, replace itself and restart (an AppImage), or its release page (no
+   *  asset for this platform and processor, or a copy that can't install
+   *  itself: Flatpak, Nix, Arch, an AppImage in a folder it can't write, a
+   *  non-package Linux install). Optional: absent in older Electron builds. */
   support?(assetNames: string[]): Promise<UpdateSupport>;
 }
 
-export type UpdateSupport = "install" | "release-page";
+export type UpdateSupport = "install" | "restart" | "release-page";
 
 /** Window capture for the Report an issue dialogue. Privileged so extensions
  *  can't take silent captures of the whole window. */

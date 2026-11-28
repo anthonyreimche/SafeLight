@@ -359,6 +359,18 @@ describe("a transform with a pre-pass", () => {
     expect(resolvePipelineFor(WITH.id).sig).not.toBe(before);
   });
 
+  it("lists the derived keys its pass uniforms bind from the derived entries", () => {
+    const tint = { key: "tint", glslType: "vec4" as const, default: [0, 0, 0, 0] };
+    registerPipeline("test", {
+      ...WITH,
+      id: "test.prepass-derived",
+      derive: { uniforms: [tint], fn: () => ({}) },
+      prepass: { passes: [{ glsl: "c *= tint.rgb;", uniforms: [tint] }] },
+    });
+    expect(resolvePipelineFor("test.prepass-derived").derivedKeys).toEqual(["tint"]);
+    expect(resolvePipelineFor(WITH.id).derivedKeys).toBeUndefined();
+  });
+
   it("leaves transforms without one as they were", () => {
     expect(resolvePipelineFor(AGX.id).prepass).toBeUndefined();
     expect(resolvePipelineFor(AGX.id).uniformDecls ?? "").not.toContain("slTransformPass");

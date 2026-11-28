@@ -9,9 +9,9 @@ Every `register*` call, one line each, with a link to its full reference. Everyt
 | Call | Adds |
 |---|---|
 | [`registerModule`](../api/ui-shell.md#modules) | A top-level module beside Library and Develop, with its own tab and dock layout |
-| [`registerPanel`](../api/ui-shell.md#panels-registerpanel) | A dockable React panel. Add `mask` to offer it [inside masks](../api/ui-shell.md#per-mask-panels-panelcontributionmask). |
+| [`registerPanel`](../api/ui-shell.md#panels-registerpanel) | A dockable React panel. Add `mask` to offer it [inside masks](../api/ui-shell.md#per-mask-panels-panelcontributionmask), and `modules` to keep it to the modules it belongs in (3.2.8). |
 | [`registerPanelHeaderAccessory`](../api/ui-shell.md#panel-header-accessories-registerpanelheaderaccessory) | One control on every panel's header |
-| [`registerSlot`](../api/ui-shell.md#slots-registerslot) / `unregisterSlot` | A component in a named region of core chrome (toolbars, canvas overlay, Detail panel) |
+| [`registerSlot`](../api/ui-shell.md#slots-registerslot) / `unregisterSlot` | A component in a named region of core chrome (toolbars, canvas overlay, beside the canvas, Detail panel) |
 | [`registerLayout`](../api/ui-shell.md#layouts-registerlayout) | A named dock arrangement for the Layout menu |
 | [`registerTheme`](../api/contributions.md#themecontribution) | A named set of CSS custom properties |
 | [`registerStylesheet`](../api/contributions.md#stylesheetcontribution) / `unregisterStylesheet` | CSS applied after core styles, through the [styling hooks](../api/components.md#styling-hooks) |
@@ -25,6 +25,7 @@ Every `register*` call, one line each, with a link to its full reference. Everyt
 | [`registerProcessingStage`](../api/contributions.md#processingstagecontribution--gpu-stage) / `unregisterProcessingStage` | GLSL compiled into the develop program, in a phase you choose. See [How a photo is rendered](../rendering.md). |
 | [`setStageTexture`](../api/contributions.md#processingstagecontribution--gpu-stage) | Pixel data (a LUT, a table) for a texture a stage declares |
 | [`registerPipeline`](../api/contributions.md#pipelinecontribution--display-transform) | A display transform (tone mapper), picked per photo in Develop's bottom bar |
+| [`develop.registerMaskComponentKind`](../api/stores.md#apidevelop) | A kind of mask component whose coverage you compute, such as a fuzzy select (3.2.8) |
 
 ## Catalogue and Library
 
@@ -54,4 +55,4 @@ Beyond `register*`, the API can render photos headlessly, add records, copy edit
 
 ## Examples
 
-[Recipes](recipes.md) has complete versions of the common cases: a Library menu item, a copyright stamp on export, a sidecar file per photo, a 3D LUT and a theme. [Your first extension](first-extension.md) covers a panel with sliders driving a GPU stage.
+[Recipes](recipes.md) has complete versions of the common cases: a Library menu item, a copyright stamp on export, a sidecar file per photo, a 3D LUT, a theme, exporting to a folder, drawing over the photo, buttons and panels that read the image, a module of your own, changing the edit of many photos at once and a colour picker. [Your first extension](first-extension.md) covers a panel with sliders driving a GPU stage.

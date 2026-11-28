@@ -6,9 +6,9 @@
 // The in-app updater's decisions, kept apart from Electron so they can be
 // tested: whether this copy can install a release itself, which release asset
 // that takes, whether the download is the file GitHub published, and when the
-// app may quit for the installer. Everything else (macOS, AppImage, Flatpak,
-// Nix, Arch, a copy not installed from a .deb or .rpm) is sent to the release
-// page.
+// app may quit for the installer. Everything else (Flatpak, Nix, Arch, an
+// AppImage in a folder it can't write, a copy not installed from a .deb or
+// .rpm) is sent to the release page.
 
 "use strict";
 
@@ -34,40 +34,81 @@ function linuxPackageExt(osRelease) {
 }
 
 /**
- * How this copy takes an update: `installer` runs the setup and quits,
- * `package` hands the distro package to the system and stays open. Null when
+ * How this copy takes an update: `installer` opens the setup or disk image
+ * and quits, `package` hands the distro package to the system and stays open,
+ * `replace` puts the new AppImage in `target`'s place and restarts. Null when
  * it can't install itself.
- * @param {{ platform: string, execPath: string, env: Record<string, string | undefined>, osRelease: string }} host
- * @returns {{ kind: "installer" | "package", ext: string } | null}
+ * @param {{ platform: string, arch: string, execPath: string, env: Record<string, string | undefined>, osRelease: string, canWrite: (dir: string) => boolean }} host
+ * @returns {{ kind: "installer" | "package" | "replace", ext: string, arch: string, target?: string } | null}
  */
-function selfInstallMethod({ platform, execPath, env, osRelease }) {
-  if (platform === "win32") return { kind: "installer", ext: ".exe" };
+function selfInstallMethod({ platform, arch, execPath, env, osRelease, canWrite }) {
+  if (platform === "win32") return { kind: "installer", ext: ".exe", arch };
+  // Safelight quits once the disk image is open, so its copy in Applications
+  // can be replaced by the one inside.
+  if (platform === "darwin") return { kind: "installer", ext: ".dmg", arch };
   if (platform !== "linux") return null;
-  // The next launch runs $APPIMAGE itself; a copy downloaded beside it never replaces it.
-  if (env.APPIMAGE || env.FLATPAK_ID) return null;
+  if (env.FLATPAK_ID) return null;
+  // The next launch runs $APPIMAGE itself, so the new one has to take its
+  // place, which needs its folder to be writable.
+  if (env.APPIMAGE) {
+    return canWrite(path.posix.dirname(env.APPIMAGE))
+      ? { kind: "replace", ext: ".AppImage", arch, target: env.APPIMAGE }
+      : null;
+  }
   // The Nix store is read-only; the flake is updated through Nix.
   if (String(execPath).startsWith("/nix/store/")) return null;
   // electron-builder's .deb and .rpm install under /opt; a tarball or dev run
   // wasn't installed from a package and shouldn't be handed one.
   if (!String(execPath).startsWith("/opt/")) return null;
   const ext = linuxPackageExt(osRelease);
-  return ext ? { kind: "package", ext } : null;
+  return ext ? { kind: "package", ext, arch } : null;
+}
+
+const ARM_NAME = /(arm64|aarch64)/i;
+
+/** Whether an asset named `name` runs on `arch`. Releases name only their
+ *  ARM builds, so a name without an ARM marker is the x64 build. */
+function runsOn(name, arch) {
+  if (arch === "arm64") return ARM_NAME.test(name);
+  return arch === "x64" && !ARM_NAME.test(name);
 }
 
 /** The release asset `method` installs, or null. */
 function pickAsset(assets, method) {
   if (!method) return null;
+  const ext = method.ext.toLowerCase();
   return (
-    assets.find((a) => a && typeof a.name === "string" && a.name.toLowerCase().endsWith(method.ext)) ?? null
+    assets.find(
+      (a) =>
+        a && typeof a.name === "string" && a.name.toLowerCase().endsWith(ext) && runsOn(a.name, method.arch),
+    ) ?? null
   );
 }
 
 /**
  * What the update banner can offer for a release with these asset names.
- * @returns {"install" | "release-page"}
+ * @returns {"install" | "restart" | "release-page"}
  */
 function updateSupport(method, assetNames) {
-  return pickAsset(assetNames.map((name) => ({ name })), method) ? "install" : "release-page";
+  if (!pickAsset(assetNames.map((name) => ({ name })), method)) return "release-page";
+  return method.kind === "replace" ? "restart" : "install";
+}
+
+/**
+ * Where the download for `method` is saved. An installer or package gets its
+ * own folder in Downloads, emptied first. A replacement AppImage is saved
+ * beside the one it replaces, as a rename only replaces a file on the same
+ * drive; that folder is the user's, so nothing else in it is touched.
+ */
+function downloadPath(method, downloadsDir, assetName) {
+  if (method.kind === "replace") {
+    const dir = path.posix.dirname(method.target);
+    return { dir, file: path.posix.join(dir, `.${path.posix.basename(method.target)}.update`), clear: false };
+  }
+  // Downloads rather than temp: Ubuntu's App Center is a snap with its own
+  // private /tmp, so it can't open a package saved there.
+  const dir = path.join(downloadsDir, "Safelight updates");
+  return { dir, file: path.join(dir, path.basename(assetName)), clear: true };
 }
 
 /** The hex sha256 in GitHub's `sha256:<hex>` asset digest, or null. */
@@ -174,9 +215,22 @@ async function emptyDir(dir) {
 /**
  * Open the downloaded file with the system, and quit for an installer only
  * once it has started. `openPath` resolves with an error message, or "" on
- * success, as shell.openPath does.
+ * success, as shell.openPath does. A replacement AppImage is made runnable
+ * and renamed over the running one, which keeps working from its mount, and
+ * `restart` starts the new one.
  */
-async function launchDownloaded(file, method, { openPath, quit }) {
+async function launchDownloaded(file, method, { openPath, quit, restart }) {
+  if (method.kind === "replace") {
+    try {
+      await fs.promises.chmod(file, 0o755);
+      await fs.promises.rename(file, method.target);
+    } catch (e) {
+      await fs.promises.rm(file, { force: true });
+      throw e;
+    }
+    restart();
+    return;
+  }
   const failure = await openPath(file);
   if (failure) throw new Error(`Couldn't start the installer: ${failure}`);
   if (method.kind === "installer") quit();
@@ -184,6 +238,7 @@ async function launchDownloaded(file, method, { openPath, quit }) {
 
 module.exports = {
   SAFELIGHT_REPO,
+  downloadPath,
   downloadVerified,
   emptyDir,
   fetchWithin,

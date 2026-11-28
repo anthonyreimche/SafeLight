@@ -13,6 +13,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type PointerEvent as ReactPointerEvent,
   type ReactNode,
   type RefObject,
 } from "react";
@@ -34,10 +35,8 @@ import { initModule } from "./layouts";
 import {
   DEFAULT_BOTTOM,
   MAX_BOTTOM,
-  MAX_FLOAT,
   MAX_RAIL,
   MIN_BOTTOM,
-  MIN_FLOAT,
   MIN_RAIL,
   useDockStore,
   type DockSide,
@@ -46,12 +45,13 @@ import {
 import {
   bringToFront,
   closeDockPanel,
-  setFloatWidth,
+  setFloatSize,
   setRailHeight,
   setRailWidth,
   clickCollapsed,
+  togglePinned,
 } from "./actions";
-import { startHeaderDrag, startResize } from "./dnd";
+import { startFloatResize, startHeaderDrag, startResize } from "./dnd";
 import { prewarmPanel } from "./prewarm";
 import { EASE_OUT, MOTION_FAST_MS } from "@/ui/motion";
 import { reducedMotion } from "@/ui/reduced-motion";
@@ -101,6 +101,25 @@ const PanelBody = memo(function PanelBody({ id }: { id: string }) {
   );
 });
 
+function PinIcon() {
+  return (
+    <svg
+      width={11}
+      height={11}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M12 17v5" />
+      <path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z" />
+    </svg>
+  );
+}
+
 function PanelHeader({ id }: { id: string }) {
   const containerRef = useContext(ContainerCtx);
   const title = usePanelTitle(id);
@@ -120,13 +139,21 @@ function PanelHeader({ id }: { id: string }) {
   // a bottom strip folds down out of the canvas's way.
   const { side } = useDockPlacement();
   const marker = side === "bottom" ? (collapsed ? "▴" : "▾") : collapsed ? "▸" : "▾";
+  // Only a side column scrolls, so only there is there a top to pin to.
+  const pinnable = side === "left" || side === "right";
+  const pinned = useSettings((s) => pinnable && s.pinnedPanels.includes(id));
+  const menuItems = [
+    ...(pinnable ? [{ label: pinned ? "Unpin" : "Pin to top", onClick: () => togglePinned(id) }] : []),
+    ...(onReset ? [{ label: "Reset to defaults", onClick: onReset }] : []),
+  ];
+  const menuHint = [pinnable && "pin", onReset && "reset"].filter(Boolean).join(" or ");
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   return (
     <div
       onPointerDown={(e) => startHeaderDrag(id, e, containerRef?.current ?? null)}
       onPointerEnter={() => prewarmPanel(id)}
       onContextMenu={
-        onReset
+        menuItems.length
           ? (e) => {
               e.preventDefault();
               setMenu({ x: e.clientX, y: e.clientY });
@@ -172,7 +199,7 @@ function PanelHeader({ id }: { id: string }) {
         role="button"
         tabIndex={0}
         aria-expanded={!collapsed}
-        title={`${clickHint} · Drag to move${onReset ? " · Right-click to reset" : ""}`}
+        title={`${clickHint} · Drag to move${menuHint ? ` · Right-click to ${menuHint}` : ""}`}
         onKeyDown={(e) => {
           if (e.key !== "Enter" && e.key !== " ") return;
           e.preventDefault();
@@ -182,6 +209,17 @@ function PanelHeader({ id }: { id: string }) {
       >
         {title}
       </span>
+      {pinned && (
+        <button
+          type="button"
+          title="Pinned to the top of the column while it scrolls · Click to unpin"
+          aria-label={`Unpin ${title}`}
+          onClick={() => togglePinned(id)}
+          className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-text-secondary hover:bg-surface-3 hover:text-text-primary"
+        >
+          <PinIcon />
+        </button>
+      )}
       <button
         type="button"
         title="Close panel"
@@ -191,13 +229,8 @@ function PanelHeader({ id }: { id: string }) {
       >
         ×
       </button>
-      {menu && onReset && (
-        <ContextMenu
-          x={menu.x}
-          y={menu.y}
-          items={[{ label: "Reset to defaults", onClick: onReset }]}
-          onClose={() => setMenu(null)}
-        />
+      {menu && menuItems.length > 0 && (
+        <ContextMenu x={menu.x} y={menu.y} items={menuItems} onClose={() => setMenu(null)} />
       )}
     </div>
   );
@@ -221,7 +254,16 @@ function useExpandedEnter(collapsed: boolean): boolean {
 /** Expanding folds the body open (0fr to 1fr rows) instead of popping in. The body is
  *  clipped only while it folds open: settled, it may overflow its panel as before.
  *  The wrapper stays once settled, so the body isn't remounted when the class goes. */
-function ExpandEnter({ enter, children }: { enter: boolean; children: ReactNode }) {
+function ExpandEnter({
+  enter,
+  className,
+  children,
+}: {
+  enter: boolean;
+  /** For the wrapper the body is in once it has entered. */
+  className?: string;
+  children: ReactNode;
+}) {
   const [settled, setSettled] = useState(false);
   if (!enter && settled) setSettled(false);
   // Under Reduce motion the animation never runs, so it would never end and unclip.
@@ -243,20 +285,27 @@ function ExpandEnter({ enter, children }: { enter: boolean; children: ReactNode 
   }, [folding]);
   if (!enter) return <>{children}</>;
   return (
-    <div ref={wrapRef} className={folding ? "sl-enter-expand" : undefined}>
+    <div
+      ref={wrapRef}
+      className={[folding && "sl-enter-expand", className].filter(Boolean).join(" ") || undefined}
+    >
       {children}
     </div>
   );
 }
 
 /** `stretch` panels fill the remaining rail space and let the body scroll
- *  itself (fill panels in side rails; every panel in a bottom rail). */
+ *  itself (fill panels in side rails; every panel in a bottom rail). A pinned
+ *  panel gets `stickTop`: the height of the pinned panels above it, where it
+ *  sticks once the column scrolls it up that far. */
 const DockedPanel = memo(function DockedPanel({
   id,
   stretch = false,
+  stickTop,
 }: {
   id: string;
   stretch?: boolean;
+  stickTop?: number;
 }) {
   const collapsed = useDockStore((s) => !!s.collapsed[id]);
   const enter = useExpandedEnter(collapsed);
@@ -270,7 +319,8 @@ const DockedPanel = memo(function DockedPanel({
       data-dock-panel={id}
       className={`border-b border-border ${
         stretch ? "flex min-h-0 min-w-0 flex-1 flex-col" : "shrink-0"
-      }`}
+      } ${stickTop === undefined ? "" : "sticky z-[1] bg-surface-1"}`}
+      style={stickTop === undefined ? undefined : { top: stickTop }}
     >
       <PanelHeader id={id} />
       {!collapsed &&
@@ -287,6 +337,44 @@ const DockedPanel = memo(function DockedPanel({
   );
 });
 
+/** Where each pinned panel of a scrolling column sticks: below the pinned
+ *  panels above it, measured again as any of them changes height. */
+function usePinnedTops(
+  columnRef: RefObject<HTMLDivElement | null>,
+  pinnedIds: string[],
+): Record<string, number> {
+  const [tops, setTops] = useState<Record<string, number>>({});
+  useLayoutEffect(() => {
+    const column = columnRef.current;
+    const panels = column
+      ? Array.from(column.children).filter(
+          (el): el is HTMLElement =>
+            el instanceof HTMLElement && pinnedIds.includes(el.dataset.dockPanel ?? ""),
+        )
+      : [];
+    const measure = () => {
+      const next: Record<string, number> = {};
+      let top = 0;
+      for (const el of panels) {
+        next[el.dataset.dockPanel!] = top;
+        top += el.offsetHeight;
+      }
+      setTops((prev) => {
+        const keys = Object.keys(next);
+        const same =
+          keys.length === Object.keys(prev).length && keys.every((k) => prev[k] === next[k]);
+        return same ? prev : next;
+      });
+    };
+    measure();
+    if (!panels.length || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    for (const el of panels) observer.observe(el);
+    return () => observer.disconnect();
+  }, [columnRef, pinnedIds]);
+  return tops;
+}
+
 const Rail = memo(function Rail({ rail }: { rail: RailState }) {
   // Expanded fill panels share the leftover height; while any is expanded the
   // rail stops scrolling and each of them scrolls itself.
@@ -297,6 +385,14 @@ const Rail = memo(function Rail({ rail }: { rail: RailState }) {
     useShallow((s) => fillIds.filter((id) => !s.collapsed[id])),
   );
   const fillExpanded = stretched.length > 0;
+  // With a fill panel expanded the column doesn't scroll, so nothing sticks.
+  const pinnedIds = useSettings(
+    useShallow((s) =>
+      fillExpanded ? [] : rail.panels.filter((id) => s.pinnedPanels.includes(id)),
+    ),
+  );
+  const columnRef = useRef<HTMLDivElement>(null);
+  const tops = usePinnedTops(columnRef, pinnedIds);
   return (
     <PlacementCtx.Provider value={PLACEMENTS[rail.side]}>
       <div
@@ -307,6 +403,7 @@ const Rail = memo(function Rail({ rail }: { rail: RailState }) {
         style={{ width: rail.width }}
       >
         <div
+          ref={columnRef}
           className={
             fillExpanded
               ? "flex h-full flex-col overflow-hidden"
@@ -314,7 +411,12 @@ const Rail = memo(function Rail({ rail }: { rail: RailState }) {
           }
         >
           {rail.panels.map((id) => (
-            <DockedPanel key={id} id={id} stretch={stretched.includes(id)} />
+            <DockedPanel
+              key={id}
+              id={id}
+              stretch={stretched.includes(id)}
+              stickTop={pinnedIds.includes(id) ? (tops[id] ?? 0) : undefined}
+            />
           ))}
         </div>
         <div
@@ -370,33 +472,55 @@ const BottomRail = memo(function BottomRail({ rail }: { rail: RailState }) {
   );
 });
 
+const FIT_HEIGHT_HINT = "Drag to resize · Double-click to fit the height to the panel";
+
 const FloatingPanel = memo(function FloatingPanel({ id }: { id: string }) {
+  const containerRef = useContext(ContainerCtx);
   const pos = useDockStore((s) => s.floating[id]);
   const z = useDockStore((s) => s.zOrder.indexOf(id));
   const collapsed = useDockStore((s) => !!s.collapsed[id]);
+  const fill = useRegistry((s) => !!s.panels[id]?.fill);
   const enter = useExpandedEnter(collapsed);
   if (!pos) return null;
+  // Given a height, the window holds it and the body fills what the header
+  // leaves (a fill panel scrolling itself, as in a rail). Without one it takes
+  // the panel's natural height, capped so a tall panel's header stays reachable.
+  const sized = pos.height !== undefined;
   // Centred windows track the workspace centre by CSS, so they stay centred
-  // whatever the panel's natural height; the height cap keeps a tall panel's
-  // header reachable (the body scrolls) instead of centring it off both edges.
+  // whatever the panel's natural height; the cap keeps a tall one's header on
+  // screen instead of centring it off both edges.
   const placement = pos.centered
     ? {
         left: `calc(50% + ${pos.x}px)`,
         top: `calc(50% + ${pos.y}px)`,
         transform: "translate(-50%, -50%)",
-        maxHeight: "calc(100% - 16px)",
+        ...(sized ? {} : { maxHeight: "calc(100% - 16px)" }),
       }
     : { left: pos.x, top: pos.y };
+  const resize = (axes: "x" | "y" | "xy") => (e: ReactPointerEvent) =>
+    startFloatResize(id, e, axes, containerRef?.current ?? null);
+  const fitHeight = () => setFloatSize(id, { height: null });
   return (
     <div
       onPointerDown={() => bringToFront(id)}
       className="sl-floating-panel absolute flex flex-col overflow-hidden rounded border border-border bg-surface-1 shadow-2xl"
-      style={{ ...placement, width: pos.width, zIndex: 30 + Math.max(z, 0) }}
+      style={{
+        ...placement,
+        width: pos.width,
+        ...(sized && !collapsed ? { height: pos.height } : {}),
+        zIndex: 30 + Math.max(z, 0),
+      }}
     >
       <PanelHeader id={id} />
       {!collapsed && (
-        <ExpandEnter enter={enter}>
-          <div className="max-h-[70vh] overflow-y-auto">
+        <ExpandEnter enter={enter} className={sized ? "flex min-h-0 flex-1 flex-col" : undefined}>
+          <div
+            className={
+              sized
+                ? `min-h-0 flex-1 ${fill ? "overflow-hidden" : "overflow-y-auto"}`
+                : "max-h-[70vh] overflow-y-auto"
+            }
+          >
             <PanelErrorBoundary id={id}>
               <PanelBody id={id} />
             </PanelErrorBoundary>
@@ -404,12 +528,29 @@ const FloatingPanel = memo(function FloatingPanel({ id }: { id: string }) {
         </ExpandEnter>
       )}
       <div
-        onPointerDown={(e) =>
-          startResize(e, pos.width, MIN_FLOAT, MAX_FLOAT, 1, (w) =>
-            setFloatWidth(id, w))
-        }
+        data-float-resize="x"
+        onPointerDown={resize("x")}
         className="absolute right-0 top-0 h-full w-1 cursor-col-resize hover:bg-accent/40"
       />
+      {/* A folded window is its header alone: no height to set. */}
+      {!collapsed && (
+        <>
+          <div
+            data-float-resize="y"
+            title={FIT_HEIGHT_HINT}
+            onPointerDown={resize("y")}
+            onDoubleClick={fitHeight}
+            className="absolute bottom-0 left-0 h-1 w-full cursor-row-resize hover:bg-accent/40"
+          />
+          <div
+            data-float-resize="xy"
+            title={FIT_HEIGHT_HINT}
+            onPointerDown={resize("xy")}
+            onDoubleClick={fitHeight}
+            className="absolute bottom-0 right-0 z-10 h-3 w-3 cursor-nwse-resize hover:bg-accent/40"
+          />
+        </>
+      )}
     </div>
   );
 });

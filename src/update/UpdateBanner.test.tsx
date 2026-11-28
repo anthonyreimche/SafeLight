@@ -274,6 +274,32 @@ describe("acting on it", () => {
     expect(screen.queryByRole("button", { name: "Download" })).toBeNull();
   });
 
+  // An AppImage takes the new version's place and Safelight starts again.
+  it("updates and restarts a copy that can replace itself", async () => {
+    const user = userEvent.setup();
+    const bridge = desktop("restart");
+    bridge.install.mockReturnValue(new Promise<void>(() => {}));
+    serve(release(NEWER));
+    await mount();
+
+    expect(screen.queryByRole("button", { name: "Download" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Update & restart" }));
+    expect(bridge.install).toHaveBeenCalledWith("anthonyreimche/SafeLight", `v${NEWER}`);
+    expect(banner()?.textContent).toContain("Downloading…");
+  });
+
+  it("says it is restarting once the update is in place", async () => {
+    const user = userEvent.setup();
+    desktop("restart");
+    serve(release(NEWER));
+    await mount();
+
+    await user.click(screen.getByRole("button", { name: "Update & restart" }));
+    await settle();
+    expect(banner()?.textContent).toContain("Restarting…");
+    expect(banner()?.textContent).not.toContain("software installer");
+  });
+
   it.each([
     ["a copy that can't install itself", () => void desktop("release-page")],
     ["the browser build", () => {}],

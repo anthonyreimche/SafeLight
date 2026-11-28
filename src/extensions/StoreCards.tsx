@@ -15,7 +15,8 @@ import { useBannedReason, useIsVerified } from "./trust";
 import { FlaggedBadge, VerifiedBadge } from "./TrustBadges";
 import { useExtStoreUI } from "./store-ui";
 import { categoriesOf, typeOf } from "./store-categories";
-import { installBlock } from "./release-picks";
+import { installBlock, installFallback } from "./release-picks";
+import { useLatestRemote } from "./use-latest-remote";
 import { Switch } from "@/ui/components/Switch";
 import { ContextMenu, type ContextMenuEntry } from "@/ui/components/ContextMenu";
 import { DiscontinuedBar } from "./DiscontinuedBar";
@@ -181,7 +182,13 @@ export function ExtensionCard({
   const name = result.name ?? result.fullName.split("/")[1] ?? result.fullName;
   const verified = useIsVerified(result.fullName);
   const banned = useBannedReason(result.fullName);
-  const blocked = installBlock(result.versions, __APP_VERSION__);
+  const registryBlock = installBlock(result.versions, __APP_VERSION__);
+  // A latest this build can't run gives way to the newest version that does.
+  const fallback = installFallback(
+    useLatestRemote(result.fullName, registryBlock !== null && !installed && !manage),
+    __APP_VERSION__,
+  );
+  const blocked = fallback ? null : registryBlock;
   const cardRef = useRef<HTMLDivElement>(null);
   const owner = result.fullName.split("/")[0];
   const avatar = result.avatarUrl ?? `https://github.com/${owner}.png?size=120`;
@@ -394,10 +401,18 @@ export function ExtensionCard({
           <button
             disabled={disabled || blocked !== null}
             onClick={onInstall}
-            title={blocked ?? undefined}
+            title={blocked ?? (fallback ? `${fallback.note}, so this installs ${fallback.version}` : undefined)}
             className="shrink-0 rounded bg-slider-fill px-2 py-0.5 font-medium text-on-accent hover:opacity-80 disabled:opacity-40"
           >
-            {checking ? <LoadingDots label="Checking" /> : installing ? "…" : "Install"}
+            {checking ? (
+              <LoadingDots label="Checking" />
+            ) : installing ? (
+              "…"
+            ) : fallback ? (
+              `Install ${fallback.version}`
+            ) : (
+              "Install"
+            )}
           </button>
         )}
       </div>

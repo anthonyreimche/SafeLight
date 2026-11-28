@@ -220,6 +220,44 @@ describe("an extension stage whose GLSL doesn't build", () => {
     }
   });
 
+  // An export builds every installed stage, so one that fails on this graphics
+  // card is missed only by the photos whose edits use it.
+  describe("is named as drawn without", () => {
+    const AMOUNT = { uniforms: [{ key: "amount", glslType: "float" as const, default: 0 }] };
+    const IDLE_AT_ZERO: ProcessingStageContribution = { ...BROKEN, ...AMOUNT, dormantWhen: { amount: 0 } };
+
+    it("by a frame whose params call for it", () => {
+      drawing([DOUBLE_RED, IDLE_AT_ZERO], (renderer) => {
+        renderer.setContributedParams({ "acme.broken.amount": 0.5 });
+        capture(renderer);
+        expect(renderer.stagesDrawnWithout).toEqual(["acme.broken"]);
+      });
+    });
+
+    it("by no frame it is idle on", () => {
+      drawing([DOUBLE_RED, IDLE_AT_ZERO], (renderer) => {
+        renderer.setContributedParams({ "acme.broken.amount": 0 });
+        capture(renderer);
+        expect(renderer.stagesDrawnWithout).toEqual([]);
+      });
+    });
+
+    it("by every frame when it has no way to say it is idle", () => {
+      drawing([DOUBLE_RED, BROKEN], (renderer) => {
+        capture(renderer);
+        expect(renderer.stagesDrawnWithout).toEqual(["acme.broken"]);
+      });
+    });
+
+    it("by no frame of a renderer that doesn't draw view-only stages", () => {
+      drawing([DOUBLE_RED, { ...IDLE_AT_ZERO, viewOnly: true }], (renderer) => {
+        renderer.setContributedParams({ "acme.broken.amount": 0.5 });
+        capture(renderer);
+        expect(renderer.stagesDrawnWithout).toEqual([]);
+      });
+    });
+  });
+
   it("still fails the frame when the program can't be built without any extension stage", () => {
     const { gl } = glHarness();
     const getShaderParameter = gl.getShaderParameter;

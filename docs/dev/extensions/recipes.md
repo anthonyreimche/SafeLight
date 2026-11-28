@@ -16,6 +16,8 @@ Short examples for the jobs people ask about most. Most work as the whole `index
 | [A button that reads the image and changes the edit](#a-button-that-reads-the-image-and-changes-the-edit) | `readDevelopedPixels`, `setParam`, `commitEdit` |
 | [Show a value about the photo](#show-a-value-about-the-photo) | `readSourceSample`, `useEffect` |
 | [A module of your own](#a-module-of-your-own) | `registerModule`, thumbnails, `goTo` |
+| [Change the edit of many photos](#change-the-edit-of-many-photos) | `catalog.targetIds`, `getLook`, `applyParamPatches`, `ui.notify` (3.2.8) |
+| [A colour picker for your effect](#a-colour-picker-for-your-effect) | `ui.ColourField` (3.2.8), a stage |
 | [A slider that changes the photo](first-extension.md) | a stage, a panel and `useParamScope` |
 
 Not every extension needs GLSL. Only a stage changes pixels in the render. Menu items, export steps, overlays and buttons that write the edit are plain JavaScript.
@@ -29,8 +31,11 @@ Things most recipes reach for:
 | A rating, label or flag on one photo | `setRating(id, n)`, `setColorLabel(id, label)`, `setFlag(id, flag)` |
 | The same on many photos | `applyRating(ids, n)`, `applyColorLabel(ids, label)`, `applyFlag(ids, flag)` |
 | Keywords | `addKeywords(ids, words)`, `removeKeywords(ids, words)` |
+| The photos a command acts on | `api.catalog.targetIds()`: the selection, else the active photo, as core's own shortcuts decide (3.2.8) |
+| Which module this window shows | `api.navigation.current()`, or `useCurrent()` in a component. It's right in a popped-out window too (3.2.8) |
+| A message when a job finishes | `api.ui.notify({ message, tone })`, a bar at the bottom of the app (3.2.8) |
 
-All of these are on `useCatalogStore.getState()`, return a promise, and save the change. In a component, read state with the hook form instead, such as `useDevelopStore((s) => s.photoId)`, so the component redraws when it changes.
+The rating, label, flag and keyword calls are on `useCatalogStore.getState()`, return a promise, and save the change. In a component, read state with the hook form instead, such as `useDevelopStore((s) => s.photoId)`, so the component redraws when it changes.
 
 ## Library menu item that adds a keyword
 
@@ -267,6 +272,7 @@ export function activate(api) {
 - `exportPhotos` does what the Export panel does: it renders each photo with its edit, runs export processors, names the files and writes them into the folder. Start from `getDefaultSettings()` (the user's Export preferences) and change only what you need. All the fields are in [`api.export`](../api/stores.md#apiexport).
 - A folder handle can't be saved between sessions. To keep the user's folder for next time, pick it with `api.project.pickKeptDirectory(id)` instead, store the `token` it returns (in `api.settings`), and open the folder again with `openKeptDirectory(token)`. That says `"gone"` or `"unwritable"` when the folder can't be used any more: tell the user and offer to pick again (3.2.4). It writes nothing to check, so on Windows a folder whose permissions refuse writes still opens, and the export into it stops with the reason (`stopped` on the result): offer another folder then too. Uninstalling your extension forgets its kept folders.
 - The third argument, `onProgress`, reports progress if you want a progress bar.
+- From Safelight 3.2.8, `api.export.describeResult(result)` words the outcome the way the Export panel does, including a run that stopped early because the disk filled up. Use it for the message if your `minAppVersion` allows.
 - In TypeScript, write `format: "image/jpeg" as const` so the settings object matches `ExportSettings`.
 
 ## Draw over the photo: a before/after split
@@ -385,6 +391,7 @@ export function activate(api) {
     title: "Auto Brighten",
     component: () => h("div", { style: { padding: 8 } }, h(Button, { full: true, onClick: autoBrighten }, "Auto brighten")),
     defaultDock: { module: "develop", direction: "right" },
+    modules: ["develop"],
   });
 }
 ```
@@ -402,7 +409,9 @@ Which pixels to read depends on the job:
 | `develop.captureFrame(params)` | The open photo rendered with any params, framed like the view, as an `ImageBitmap` | Drawing over the canvas, comparing two versions |
 | `develop.sourcePixels()` | The unedited source, about 1024 px | Searching the image itself, as Heal does |
 | `develop.probe(point)` | One colour on the canvas | Colour pickers |
+| `develop.sampleView(point, paramBag?)` | The 5×5 average around a point, optionally with your own effect left out (3.2.8) | An eyedropper of your own; `ColourField` has one built in |
 | `develop.renderPhotoFrame(…)` | Any photo, not only the open one | Batch tools, contact sheets |
+| `catalog.getLook(id)` with `develop.renderPhotoFloatFrame(…)` | Any photo's stored edit, measured in floats without opening it (3.2.8) | Matching exposure across photos |
 | `export.renderPhotos(photos, settings)` | Finished files, without writing them | Uploading, custom delivery |
 
 ## Show a value about the photo
@@ -456,6 +465,7 @@ export function activate(api) {
     title: "Sharpness",
     component: SharpnessPanel,
     defaultDock: { module: "develop", direction: "right" },
+    modules: ["develop"],
   });
 }
 ```
@@ -508,4 +518,115 @@ export function activate(api) {
 - **Each window runs its own copy.** A user can pop the module out into its own window, and `activate` runs again there. The catalogue and the active photo are shared between windows, but each window has its own selection, and module-level variables aren't shared at all. Share anything else through `api.settings` or `api.variables`.
 - **Thumbnails are a cache.** `thumbnailUrl` is `null` for photos far from view until you call `requestThumbnail`. For finished pixels, render with `api.export.renderPhotos` instead (see the pixel table above), and draw them onto a canvas to compose one image.
 - **Already built:** the Print extension has contact-sheet layouts. [Map](https://github.com/anthonyreimche/Map) is a complete module with its own panels and status bar.
+
+## Change the edit of many photos
+
+A Library command that brightens the chosen photos by a third of a stop, each from its own exposure, as one undo step. It needs Safelight 3.2.8, so set `"minAppVersion": "3.2.8"` in the manifest.
+
+```js
+export function activate(api) {
+  async function nudgeExposure(ids, ev) {
+    if (ids.length === 0) return;
+    const patches = [];
+    for (const photoId of ids) {
+      const { params } = await api.catalog.getLook(photoId);
+      const exposure = Math.max(-5, Math.min(5, params.exposure + ev));
+      patches.push({ photoId, params: { exposure } });
+    }
+    const label = ev > 0 ? "Exposure +1/3 EV" : "Exposure −1/3 EV";
+    const changed = await api.catalog.applyParamPatches(patches, label);
+    api.ui.notify({ message: `${label} on ${changed} of ${ids.length} photos.`, tone: "success" });
+  }
+
+  api.registerGridMenuItem({
+    id: "com.example.nudge.up",
+    label: "Exposure +1/3 EV",
+    onClick: (ids) => nudgeExposure(ids, 1 / 3),
+  });
+
+  function shortcut(id, label, combo, ev) {
+    api.registerKeybinding({
+      id,
+      label,
+      category: "Library",
+      defaultCombo: combo,
+      handler: () => {
+        if (api.navigation.current() !== "library") return;
+        nudgeExposure(api.catalog.targetIds(), ev);
+      },
+    });
+  }
+  shortcut("com.example.nudge.up.key", "Exposure +1/3 EV", "Ctrl+Alt+ArrowUp", 1 / 3);
+  shortcut("com.example.nudge.down.key", "Exposure −1/3 EV", "Ctrl+Alt+ArrowDown", -1 / 3);
+}
+```
+
+- **`targetIds()`** is the photos a command acts on by core's own rule: the selection, else the active photo. A menu item gets its `ids` passed in instead, which also covers a right-click on a photo outside the selection.
+- **`getLook(id)`** reads a photo's stored settings without opening it, so the change starts from each photo's own value. It doesn't see changes the open photo hasn't committed yet.
+- **`applyParamPatches`** writes every photo in one go. Each photo gets one history step, named by `label` and stamped with your extension, so the user can undo it in Develop. Thumbnails redraw and the photo open in Develop reloads. If one patch is wrong (a misspelt key, a photo that isn't in the catalogue), nothing is written and the call rejects. It resolves to how many photos actually changed.
+- **`navigation.current()`** keeps the shortcut to Library. A keybinding fires in every module, and the user might not expect a Library command to touch photos while they're in Develop.
+- **`notify`** puts a bar at the bottom of the app. `success` and `info` go away by themselves; use `warning` or `error` for something the user has to read.
+- To change values in the param bag (your own stage's sliders) instead of core settings, use `api.catalog.applyBagPatch(photoId, patch, label)`, one photo per call.
+- [Batch Consistency](https://github.com/anthonyreimche/Batch-Consistency) is a full version that measures each photo with `renderPhotoFloatFrame` and matches exposure and white balance.
+
+## A colour picker for your effect
+
+A tint with a colour swatch, a picker and an eyedropper, in place of separate Hue and Saturation sliders. `ColourField` needs Safelight 3.2.8.
+
+```js
+const STAGE = "com.example.tint.stage";
+const key = (name) => `${STAGE}.${name}`;
+
+export function activate(api) {
+  api.registerProcessingStage({
+    id: STAGE,
+    name: "Tint",
+    phase: "display-adjust",
+    space: { encoding: "perceptual" },
+    uniforms: [
+      { key: "hue", glslType: "float", default: 30, range: { min: 0, max: 360 } },
+      { key: "saturation", glslType: "float", default: 0, range: { min: 0, max: 100 } },
+    ],
+    helpers: `
+      vec3 tintHue(float h) {
+        return clamp(abs(mod(h * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);
+      }`,
+    glsl: `
+      if (saturation > 0.0) {
+        vec3 tint = mix(vec3(1.0), tintHue(hue / 360.0), saturation / 100.0);
+        c *= tint / dot(tint, vec3(0.2126, 0.7152, 0.0722));
+      }`,
+  });
+
+  const h = api.react.createElement;
+  const { ColourField } = api.ui;
+
+  function TintPanel() {
+    const scope = api.develop.useParamScope();
+    return h("div", { style: { padding: 12 } },
+      h(ColourField, {
+        label: "Tint",
+        hue: Number(scope.getParam(key("hue"))),
+        saturation: Number(scope.getParam(key("saturation"))),
+        pick: { paramBag: { [key("saturation")]: 0 } },
+        onChange: (c) => scope.setParams({ [key("hue")]: c.hue, [key("saturation")]: c.saturation }),
+        onCommit: () => scope.commit("Tint"),
+      }));
+  }
+
+  api.registerPanel({
+    id: "com.example.tint.panel",
+    title: "Tint",
+    component: TintPanel,
+    defaultDock: { module: "develop", direction: "right" },
+    modules: ["develop"],
+  });
+}
+```
+
+- **The field edits two values at once.** `onChange` gets the channels the field has (here `hue` and `saturation`) while the user drags, and `onCommit` follows once, which makes one undo step.
+- **`pick: { paramBag }`** is what the eyedropper samples with. Setting this stage's saturation to 0 there leaves the tint out of the sample, so picking a grey wall in a tinted photo still reads grey. Without it the user would pick up your own effect.
+- Saturation 0 is "off", which keeps the `if` block's promise that a photo at the defaults is left as it was.
+- The hue and saturation are the field's own HSL model. If your effect thinks in another model, pass `toRgb` and `fromRgb` so the swatch shows the colour your stage really makes. See [Colour field](../api/components.md#colour-field).
+- To offer the tint inside masks as well, add `mask: { maskable: true }` to the stage and a `mask` entry to the panel. See [Per-mask panels](../api/ui-shell.md#per-mask-panels-panelcontributionmask).
 

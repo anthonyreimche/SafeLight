@@ -20,7 +20,7 @@ Your repo's `README.md` is rendered on your listing page, with relative image li
 
 ## Metadata
 
-`description`, `author`, `categories`, `keywords`, `license`, `homepage`, `screenshots`, `worksWith` and `minAppVersion` from the [manifest](README.md#manifest) fill the listing. Stars, last update and open issues come live from GitHub. `categories` picks the library category over repo topics (see [Library listing](README.md#library-listing)), and `minAppVersion` blocks installs on older Safelight builds.
+`description`, `author`, `categories`, `keywords`, `license`, `homepage`, `screenshots`, `worksWith` and `minAppVersion` from the [manifest](README.md#manifest) fill the listing. Stars, last update and open issues come live from GitHub. `categories` picks the library category over repo topics (see [Library listing](README.md#library-listing)), and `minAppVersion` keeps a release off older Safelight builds: Install and updates there fetch your newest release whose `minAppVersion` they meet, so keep each release's `minAppVersion` true to what it uses.
 
 ## Releases and versions
 

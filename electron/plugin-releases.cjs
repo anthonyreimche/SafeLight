@@ -293,6 +293,47 @@ async function verifiedLatest(list, prerelease, manifestAt) {
   return null;
 }
 
+// How many releases below a version too new for this build are read for one
+// that runs here: safelight.json at a tag comes from the file CDN, not the API.
+const RUNNABLE_CANDIDATES = 10;
+
+/** The newest release in `list` older than `below` that runs on `appVersion`,
+ *  judged by its safelight.json at the tag; full releases only unless
+ *  `prerelease`. A release whose manifest disagrees with it is passed over; one
+ *  with no manifest at the tag counts as running, since the install checks the
+ *  downloaded one anyway. Null when none of the next few runs here. */
+async function newestRunnable({ list, below, prerelease = false, appVersion, manifestAt }) {
+  const pool = list
+    .filter((r) => (prerelease || !r.prerelease) && compareSemver(r.version, below) < 0)
+    .sort((a, b) => compareSemver(b.version, a.version))
+    .slice(0, RUNNABLE_CANDIDATES);
+  for (const r of pool) {
+    const m = await manifestAt(r.tag);
+    if (m && typeof m.version === "string" && compareSemver(m.version, r.version) !== 0) continue;
+    const min = m && typeof m.minAppVersion === "string" ? m.minAppVersion : null;
+    if (!min || compareSemver(appVersion, min) >= 0) return r;
+  }
+  return null;
+}
+
+const runsOn = (appVersion, minAppVersion) =>
+  !minAppVersion || compareSemver(appVersion, minAppVersion) >= 0;
+
+/** The update check's answer with, when its version needs a newer Safelight
+ *  than `appVersion`, the newest version that runs here as `compatible` (null
+ *  when none does). */
+async function withRunnable({ remote, appVersion, prerelease = false, releaseList, manifestAt }) {
+  if (!remote || runsOn(appVersion, remote.minAppVersion)) return remote;
+  const fit = await newestRunnable({
+    list: await releaseList(),
+    below: remote.version,
+    prerelease,
+    appVersion,
+    manifestAt,
+  });
+  return { ...remote, compatible: fit ? fit.version : null };
+}
+
 /** The update check's answer from a repo's own release list, or from its
  *  default-branch manifest when it publishes no releases. */
 async function remoteFromReleases({ list, prerelease, manifestAt, branchManifest }) {
@@ -316,11 +357,13 @@ const sourceOf = (r) => (r.from === "branch" ? BRANCH : { kind: "release", relea
 /** What installing `repo` at `version` (latest when absent) downloads. The
  *  registry answers for its own versions; anything else reads the release
  *  list, and a list that can't be read fails the install rather than falling
- *  back to the default branch. */
-async function resolveInstallSource({ repo, version, registry, releaseList }) {
+ *  back to the default branch. Without a version, a latest release that needs
+ *  a newer Safelight than `appVersion` gives way to the newest that runs here,
+ *  and the install is refused before any download when none does. */
+async function resolveInstallSource({ repo, version, registry, releaseList, appVersion, manifestAt }) {
   if (registry) {
     if (registry.releaseError) throw new Error(`${repo}: ${registry.releaseError}`);
-    if (!version) return sourceOf(registry.latest);
+    if (!version) return runnableSource(repo, registry.latest, releaseList, appVersion, manifestAt);
     const named = [registry.latest, registry.prerelease].find(
       (r) => r && compareSemver(r.version, version) === 0,
     );
@@ -331,11 +374,30 @@ async function resolveInstallSource({ repo, version, registry, releaseList }) {
   if (!version) {
     const latest = pickLatest(list);
     if (!latest) throw new Error(`${repo} has only pre-releases; choose one from the version list.`);
-    return { kind: "release", release: latest };
+    return runnableSource(repo, latest, async () => list, appVersion, manifestAt);
   }
   const hit = findRelease(list, version);
   if (!hit) throw new Error(`${repo} has no release ${version}.`);
   return { kind: "release", release: hit };
+}
+
+/** The source for `latest`, or for the newest release that runs on
+ *  `appVersion` when `latest` needs a newer Safelight. A registry record
+ *  carries its minAppVersion; a release from the list is read at its tag, and
+ *  an unreadable manifest leaves the downloaded one to decide. */
+async function runnableSource(repo, latest, releaseList, appVersion, manifestAt) {
+  if (!appVersion || latest.from === "branch") return sourceOf(latest);
+  let min = latest.minAppVersion;
+  if (!latest.from) {
+    const m = await manifestAt(latest.tag).catch(() => null);
+    min = m && typeof m.minAppVersion === "string" ? m.minAppVersion : undefined;
+  }
+  if (runsOn(appVersion, min)) return sourceOf(latest);
+  const fit = await newestRunnable({ list: await releaseList(), below: latest.version, appVersion, manifestAt });
+  if (fit) return { kind: "release", release: fit };
+  throw new Error(
+    `${repo} ${latest.version} requires Safelight ${min} or newer — you have ${appVersion}, and no earlier release runs on it. Update Safelight first.`,
+  );
 }
 
 /** The error for a failed release-list request, naming when GitHub's limit for
@@ -448,6 +510,7 @@ module.exports = {
   isPrerelease,
   isSemver,
   mustContainFor,
+  newestRunnable,
   normaliseReleases,
   parseRegistryVersions,
   pickLatest,
@@ -458,4 +521,5 @@ module.exports = {
   safeEntries,
   stripSingleRoot,
   toRemote,
+  withRunnable,
 };

@@ -11,8 +11,7 @@
 <meta property="og:image" content="shots/og-cover.jpg">
 <meta name="theme-color" content="#111111">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="fonts/inter.css">
-<link rel="stylesheet" href="fonts/geist-mono.css">
+<link rel="stylesheet" href="fonts/afacad.css">
 <style>
 body{margin:0;background:#08090A}
 a{color:#F7F8F8}a:hover{color:#FFFFFF}
@@ -25,12 +24,12 @@ a{color:#F7F8F8}a:hover{color:#FFFFFF}
 .sl-people img{width:28px;height:28px;border-radius:50%;background:#16171A}
 .sl-people a{display:inline-flex;align-items:center;gap:10px;text-decoration:none;min-height:32px}
 .sl-people a[href]:hover{text-decoration:underline;text-underline-offset:4px}
-.sl-people .sl-count{font-family:'Geist Mono',monospace;font-size:12px;color:#8A8F98}
-.sl-label{font-family:'Geist Mono',monospace;font-size:12px;color:#8A8F98}
+.sl-people .sl-count{font-family: 'Afacad', system-ui, sans-serif;font-size:12px;color:#8A8F98}
+.sl-label{font-family: 'Afacad', system-ui, sans-serif;font-size:12px;color:#8A8F98}
 </style>
 </head>
 <body>
-<div style="background: #08090A; color: #F7F8F8; font-family: Inter, system-ui, sans-serif; font-size: 16px; line-height: 25px; overflow: hidden">
+<div style="background: #08090A; color: #F7F8F8; font-family: 'Afacad', system-ui, sans-serif; font-size: 16px; line-height: 25px; overflow: hidden">
 
 <nav style="border-bottom: 1px solid rgba(255,255,255,0.08)">
 <div class="sl-nav" style="max-width: 1280px; margin: 0 auto; padding: 0 clamp(20px, 4.5vw, 64px); height: 56px; display: flex; align-items: center; justify-content: space-between; gap: 16px; box-sizing: border-box">
@@ -51,18 +50,18 @@ a{color:#F7F8F8}a:hover{color:#FFFFFF}
 <a href="https://github.com/anthonyreimche/SafeLight/blob/main/docs/dev/extensions/first-extension.md" target="_blank" rel="noopener" style="display: inline-flex; align-items: center; height: 46px; padding: 0 22px; border-radius: 10px; background: #F7F8F8; color: #08090A; font-weight: 500; font-size: 15px; text-decoration: none">Build your first extension</a>
 <a href="https://github.com/anthonyreimche/SafeLight/blob/main/docs/dev/api/README.md" target="_blank" rel="noopener" style="display: inline-flex; align-items: center; height: 46px; padding: 0 22px; border-radius: 10px; background: #0F1012; border: 1px solid rgba(255,255,255,0.12); font-weight: 500; font-size: 15px; text-decoration: none">API reference</a>
 </div>
-<p style="margin: 24px 0 0; font-family: 'Geist Mono', monospace; font-size: 12px; letter-spacing: 0.08em; color: #8A8F98">TypeScript · GLSL · React · GPL v3 core</p>
+<p style="margin: 24px 0 0; font-family: 'Afacad', system-ui, sans-serif; font-size: 12px; letter-spacing: 0.08em; color: #8A8F98">TypeScript · GLSL · React · GPL v3 core</p>
 
 <div style="position: relative; margin: 72px auto 0; max-width: 1152px; text-align: left">
 <div aria-hidden="true" style="position: absolute; left: 12%; right: 12%; top: -40px; height: 220px; border-radius: 50%; background: rgba(242,48,74,0.2); filter: blur(110px)"></div>
 <div style="position: relative; background: #0B0C0E; border: 1px solid rgba(255,255,255,0.1); border-radius: 16px; overflow: hidden">
 <img src="img/fresh-dev-app.jpg" alt="Safelight's Develop view with a bird in a berry tree, the colour grading panel and other tools" style="display: block; width: 100%; height: auto">
 <span aria-hidden="true" style="position: absolute; left: 62.18%; top: 4.7%; width: 17.23%; height: 57.32%; box-sizing: border-box; border: 2px solid #F2304A; border-radius: 6px; box-shadow: 0 0 0 6px rgba(242,48,74,0.14), 0 0 40px rgba(242,48,74,0.45)"></span>
-<span style="position: absolute; left: 62.18%; top: 4.7%; transform: translateY(calc(-100% - 3px)); padding: 3px 9px; border-radius: 5px; background: #F2304A; font-family: 'Geist Mono', monospace; font-size: 12px; line-height: 18px; color: #FFFFFF">Your panel</span>
+<span style="position: absolute; left: 62.18%; top: 4.7%; transform: translateY(calc(-100% - 3px)); padding: 3px 9px; border-radius: 5px; background: #F2304A; font-family: 'Afacad', system-ui, sans-serif; font-size: 12px; line-height: 18px; color: #FFFFFF">Your panel</span>
 </div>
 <div style="position: absolute; left: -3%; bottom: -9%; width: 46%; background: #0F1012; border: 1px solid rgba(255,255,255,0.12); border-radius: 12px; box-shadow: 0 24px 60px rgba(0,0,0,0.6); overflow: hidden">
-<div style="display: flex; gap: 20px; padding: 10px 16px; background: #131417; border-bottom: 1px solid rgba(255,255,255,0.06); font-family: 'Geist Mono', monospace; font-size: 12px; color: #5C6068"><span style="color: #F7F8F8; border-bottom: 2px solid #F2304A; padding-bottom: 6px">index.js</span><span>safelight.json</span></div>
-<pre style="margin: 0; padding: 16px 18px 18px; font-family: 'Geist Mono', monospace; font-size: 12px; line-height: 19px; color: #C9CDD4; white-space: pre; overflow: hidden"><span style="color: #9B7BD4">export function</span> <span style="color: #6E8FD8">activate</span>(api) {
+<div style="display: flex; gap: 20px; padding: 10px 16px; background: #131417; border-bottom: 1px solid rgba(255,255,255,0.06); font-family: 'Afacad', system-ui, sans-serif; font-size: 12px; color: #5C6068"><span style="color: #F7F8F8; border-bottom: 2px solid #F2304A; padding-bottom: 6px">index.js</span><span>safelight.json</span></div>
+<pre style="margin: 0; padding: 16px 18px 18px; font-family: 'Afacad', system-ui, sans-serif; font-size: 12px; line-height: 19px; color: #C9CDD4; white-space: pre; overflow: hidden"><span style="color: #9B7BD4">export function</span> <span style="color: #6E8FD8">activate</span>(api) {
   api.<span style="color: #6E8FD8">registerProcessingStage</span>({
     id: <span style="color: #8FC1A9">"you.your-tool.stage"</span>,
     phase: <span style="color: #8FC1A9">"display-adjust"</span>,
@@ -84,21 +83,21 @@ a{color:#F7F8F8}a:hover{color:#FFFFFF}
 <section aria-label="Principles" style="margin-top: 140px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 40px">
 
 <div style="border-left: 1px solid rgba(255,255,255,0.08); padding-left: 24px">
-<p style="margin: 0 0 12px; font-family: 'Geist Mono', monospace; font-size: 12px; color: #F2304A">01</p>
+<p style="margin: 0 0 12px; font-family: 'Afacad', system-ui, sans-serif; font-size: 12px; color: #F2304A">01</p>
 <h3 style="margin: 0 0 10px; font-weight: 600; font-size: 22px; line-height: 28px; letter-spacing: -0.015em">Built-in tools use the same API</h3>
 <p style="margin: 0; color: #8A8F98">The tools that ship with Safelight are extensions too, registered through the same public API yours will use.</p>
 </div>
 
 
 <div style="border-left: 1px solid rgba(255,255,255,0.08); padding-left: 24px">
-<p style="margin: 0 0 12px; font-family: 'Geist Mono', monospace; font-size: 12px; color: #F2304A">02</p>
+<p style="margin: 0 0 12px; font-family: 'Afacad', system-ui, sans-serif; font-size: 12px; color: #F2304A">02</p>
 <h3 style="margin: 0 0 10px; font-weight: 600; font-size: 22px; line-height: 28px; letter-spacing: -0.015em">Off means gone</h3>
 <p style="margin: 0; color: #8A8F98">Turn an extension off and its stages leave the shader and its panels leave the interface. Nothing idles in the background.</p>
 </div>
 
 
 <div style="border-left: 1px solid rgba(255,255,255,0.08); padding-left: 24px">
-<p style="margin: 0 0 12px; font-family: 'Geist Mono', monospace; font-size: 12px; color: #F2304A">03</p>
+<p style="margin: 0 0 12px; font-family: 'Afacad', system-ui, sans-serif; font-size: 12px; color: #F2304A">03</p>
 <h3 style="margin: 0 0 10px; font-weight: 600; font-size: 22px; line-height: 28px; letter-spacing: -0.015em">Distribution included</h3>
 <p style="margin: 0; color: #8A8F98">Tag a GitHub release with the safelight-extension topic and it appears in the open source extension library, right inside Safelight.</p>
 </div>
@@ -106,39 +105,39 @@ a{color:#F7F8F8}a:hover{color:#FFFFFF}
 </section>
 
 <section aria-labelledby="d1" style="margin-top: 140px; padding-top: 100px; border-top: 1px solid rgba(255,255,255,0.06)">
-<p style="margin: 0 0 16px; font-family: 'Geist Mono', monospace; font-size: 12px; letter-spacing: 0.08em; color: #8A8F98">Fig 0.1 · The render pipeline</p>
+<p style="margin: 0 0 16px; font-family: 'Afacad', system-ui, sans-serif; font-size: 12px; letter-spacing: 0.08em; color: #8A8F98">Fig 0.1 · The render pipeline</p>
 <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap: 24px 64px; align-items: end">
 <h2 id="d1" style="margin: 0; font-weight: 600; font-size: clamp(32px, 3.6vw, 48px); line-height: 1.08; letter-spacing: -0.03em">One shader, open at every phase.</h2>
 <p style="margin: 0; font-size: 18px; line-height: 28px; color: #8A8F98">Safelight builds a single GPU program from its own blocks plus the GLSL that extensions register. The same shader draws Develop, thumbnails and exports, so what you see is what ships.</p>
 </div>
 <div style="display: grid; grid-template-columns: minmax(0, 1fr) 44px minmax(0, 1fr); gap: 16px; margin-top: 56px">
 <div style="background: #0F1012; border: 1px solid rgba(255,255,255,0.08); border-radius: 14px; padding: 20px">
-<p style="margin: 0 0 16px; font-family: 'Geist Mono', monospace; font-size: 11px; letter-spacing: 0.06em; color: #8A8F98">Before the display transform · scene-linear light</p>
+<p style="margin: 0 0 16px; font-family: 'Afacad', system-ui, sans-serif; font-size: 11px; letter-spacing: 0.06em; color: #8A8F98">Before the display transform · scene-linear light</p>
 <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px">
-<div style="padding: 12px; background: #0B0C0E; border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; font-family: 'Geist Mono', monospace; font-size: 13px"><span aria-hidden="true" style="display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 2px; background: #F2304A"></span>geometry</div>
-<div style="padding: 12px; background: #0B0C0E; border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; font-family: 'Geist Mono', monospace; font-size: 13px"><span aria-hidden="true" style="display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 2px; background: #F2304A"></span>decode</div>
-<div style="padding: 12px; background: #0B0C0E; border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; font-family: 'Geist Mono', monospace; font-size: 13px"><span aria-hidden="true" style="display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 2px; background: #F2304A"></span>noise-reduction</div>
-<div style="padding: 12px; background: #0B0C0E; border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; font-family: 'Geist Mono', monospace; font-size: 13px"><span aria-hidden="true" style="display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 2px; background: #F2304A"></span>scene-linear</div>
-<div style="padding: 12px; background: #0B0C0E; border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; font-family: 'Geist Mono', monospace; font-size: 13px"><span aria-hidden="true" style="display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 2px; background: #F2304A"></span>tone-map</div>
+<div style="padding: 12px; background: #0B0C0E; border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; font-family: 'Afacad', system-ui, sans-serif; font-size: 13px"><span aria-hidden="true" style="display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 2px; background: #F2304A"></span>geometry</div>
+<div style="padding: 12px; background: #0B0C0E; border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; font-family: 'Afacad', system-ui, sans-serif; font-size: 13px"><span aria-hidden="true" style="display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 2px; background: #F2304A"></span>decode</div>
+<div style="padding: 12px; background: #0B0C0E; border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; font-family: 'Afacad', system-ui, sans-serif; font-size: 13px"><span aria-hidden="true" style="display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 2px; background: #F2304A"></span>noise-reduction</div>
+<div style="padding: 12px; background: #0B0C0E; border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; font-family: 'Afacad', system-ui, sans-serif; font-size: 13px"><span aria-hidden="true" style="display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 2px; background: #F2304A"></span>scene-linear</div>
+<div style="padding: 12px; background: #0B0C0E; border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; font-family: 'Afacad', system-ui, sans-serif; font-size: 13px"><span aria-hidden="true" style="display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 2px; background: #F2304A"></span>tone-map</div>
 </div>
-<p style="margin: 16px 0 0; font-family: 'Geist Mono', monospace; font-size: 11px; color: #8A8F98">registerPipeline can replace the transform itself</p>
+<p style="margin: 16px 0 0; font-family: 'Afacad', system-ui, sans-serif; font-size: 11px; color: #8A8F98">registerPipeline can replace the transform itself</p>
 </div>
-<div style="display: flex; align-items: center; justify-content: center; background: #140D10; border: 1px solid #F2304A; border-radius: 10px"><span style="writing-mode: vertical-rl; transform: rotate(180deg); font-family: 'Geist Mono', monospace; font-size: 11px; letter-spacing: 0.12em; color: #FF6B7D">Display transform</span></div>
+<div style="display: flex; align-items: center; justify-content: center; background: #140D10; border: 1px solid #F2304A; border-radius: 10px"><span style="writing-mode: vertical-rl; transform: rotate(180deg); font-family: 'Afacad', system-ui, sans-serif; font-size: 11px; letter-spacing: 0.12em; color: #FF6B7D">Display transform</span></div>
 <div style="background: #0F1012; border: 1px solid rgba(255,255,255,0.08); border-radius: 14px; padding: 20px">
-<p style="margin: 0 0 16px; font-family: 'Geist Mono', monospace; font-size: 11px; letter-spacing: 0.06em; color: #8A8F98">After · display values</p>
+<p style="margin: 0 0 16px; font-family: 'Afacad', system-ui, sans-serif; font-size: 11px; letter-spacing: 0.06em; color: #8A8F98">After · display values</p>
 <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px">
-<div style="padding: 12px; background: #0B0C0E; border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; font-family: 'Geist Mono', monospace; font-size: 13px"><span aria-hidden="true" style="display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 2px; background: #F2304A"></span>display-adjust</div>
-<div style="padding: 12px; background: #0B0C0E; border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; font-family: 'Geist Mono', monospace; font-size: 13px"><span aria-hidden="true" style="display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 2px; background: #F2304A"></span>effects</div>
-<div style="padding: 12px; background: #0B0C0E; border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; font-family: 'Geist Mono', monospace; font-size: 13px"><span aria-hidden="true" style="display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 2px; background: #F2304A"></span>output-encode</div>
+<div style="padding: 12px; background: #0B0C0E; border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; font-family: 'Afacad', system-ui, sans-serif; font-size: 13px"><span aria-hidden="true" style="display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 2px; background: #F2304A"></span>display-adjust</div>
+<div style="padding: 12px; background: #0B0C0E; border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; font-family: 'Afacad', system-ui, sans-serif; font-size: 13px"><span aria-hidden="true" style="display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 2px; background: #F2304A"></span>effects</div>
+<div style="padding: 12px; background: #0B0C0E; border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; font-family: 'Afacad', system-ui, sans-serif; font-size: 13px"><span aria-hidden="true" style="display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 2px; background: #F2304A"></span>output-encode</div>
 </div>
-<p style="margin: 16px 0 0; font-family: 'Geist Mono', monospace; font-size: 11px; color: #8A8F98">registerExportProcessor runs after encode, on export</p>
+<p style="margin: 16px 0 0; font-family: 'Afacad', system-ui, sans-serif; font-size: 11px; color: #8A8F98">registerExportProcessor runs after encode, on export</p>
 </div>
 </div>
-<div style="display: flex; justify-content: space-between; gap: 16px; margin-top: 16px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.08); font-family: 'Geist Mono', monospace; font-size: 11px; color: #8A8F98"><span>File → decode in a worker</span><span>Screen · thumbnail · exported file</span></div>
+<div style="display: flex; justify-content: space-between; gap: 16px; margin-top: 16px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.08); font-family: 'Afacad', system-ui, sans-serif; font-size: 11px; color: #8A8F98"><span>File → decode in a worker</span><span>Screen · thumbnail · exported file</span></div>
 </section>
 
 <section aria-labelledby="d2" style="margin-top: 140px">
-<p style="margin: 0 0 16px; font-family: 'Geist Mono', monospace; font-size: 12px; letter-spacing: 0.08em; color: #8A8F98">Fig 0.2 · What you can ship</p>
+<p style="margin: 0 0 16px; font-family: 'Afacad', system-ui, sans-serif; font-size: 12px; letter-spacing: 0.08em; color: #8A8F98">Fig 0.2 · What you can ship</p>
 <h2 id="d2" style="margin: 0; font-weight: 600; font-size: clamp(32px, 3.6vw, 48px); line-height: 1.08; letter-spacing: -0.03em">Anything a photographer touches.</h2>
 <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); gap: 16px; margin-top: 48px">
 
@@ -154,7 +153,7 @@ a{color:#F7F8F8}a:hover{color:#FFFFFF}
 
 </div>
 <h3 style="margin: 6px 0 0; font-weight: 600; font-size: 19px; letter-spacing: -0.01em">GPU stages</h3>
-<p style="margin: 0; font-family: 'Geist Mono', monospace; font-size: 12px; color: #FF6B7D">registerProcessingStage</p>
+<p style="margin: 0; font-family: 'Afacad', system-ui, sans-serif; font-size: 12px; color: #FF6B7D">registerProcessingStage</p>
 <p style="margin: 0; font-size: 15px; line-height: 23px; color: #8A8F98">GLSL in any of eight phases, with passes, textures, masks and priorities.</p>
 </article>
 
@@ -171,7 +170,7 @@ a{color:#F7F8F8}a:hover{color:#FFFFFF}
 
 </div>
 <h3 style="margin: 6px 0 0; font-weight: 600; font-size: 19px; letter-spacing: -0.01em">Panels</h3>
-<p style="margin: 0; font-family: 'Geist Mono', monospace; font-size: 12px; color: #FF6B7D">registerPanel</p>
+<p style="margin: 0; font-family: 'Afacad', system-ui, sans-serif; font-size: 12px; color: #FF6B7D">registerPanel</p>
 <p style="margin: 0; font-size: 15px; line-height: 23px; color: #8A8F98">Dockable React panels, built with the themed UI kit.</p>
 </article>
 
@@ -180,7 +179,7 @@ a{color:#F7F8F8}a:hover{color:#FFFFFF}
 <div aria-hidden="true" style="position: relative; aspect-ratio: 16 / 7; overflow: hidden; background: #0B0C0E; border: 1px solid rgba(255,255,255,0.08); border-radius: 8px">
 
 
-<svg viewBox="0 0 320 140" preserveAspectRatio="none" style="display: block; width: 100%; height: 100%"><g stroke="rgba(255,255,255,0.06)" stroke-width="1"><path d="M80 0V140M160 0V140M240 0V140M0 35H320M0 70H320M0 105H320"></path></g><path d="M0 132 C 90 130, 120 40, 320 10" fill="none" stroke="#5C6068" stroke-width="2"></path><path d="M0 134 C 120 134, 150 14, 320 8" fill="none" stroke="#F2304A" stroke-width="2.5"></path><text x="10" y="22" fill="#5C6068" font-family="Geist Mono, monospace" font-size="11">display</text><text x="262" y="130" fill="#5C6068" font-family="Geist Mono, monospace" font-size="11">scene</text></svg>
+<svg viewBox="0 0 320 140" preserveAspectRatio="none" style="display: block; width: 100%; height: 100%"><g stroke="rgba(255,255,255,0.06)" stroke-width="1"><path d="M80 0V140M160 0V140M240 0V140M0 35H320M0 70H320M0 105H320"></path></g><path d="M0 132 C 90 130, 120 40, 320 10" fill="none" stroke="#5C6068" stroke-width="2"></path><path d="M0 134 C 120 134, 150 14, 320 8" fill="none" stroke="#F2304A" stroke-width="2.5"></path><text x="10" y="22" fill="#5C6068" font-family="Afacad, system-ui, sans-serif" font-size="11">display</text><text x="262" y="130" fill="#5C6068" font-family="Afacad, system-ui, sans-serif" font-size="11">scene</text></svg>
 
 
 
@@ -188,7 +187,7 @@ a{color:#F7F8F8}a:hover{color:#FFFFFF}
 
 </div>
 <h3 style="margin: 6px 0 0; font-weight: 600; font-size: 19px; letter-spacing: -0.01em">Display transforms</h3>
-<p style="margin: 0; font-family: 'Geist Mono', monospace; font-size: 12px; color: #FF6B7D">registerPipeline</p>
+<p style="margin: 0; font-family: 'Afacad', system-ui, sans-serif; font-size: 12px; color: #FF6B7D">registerPipeline</p>
 <p style="margin: 0; font-size: 15px; line-height: 23px; color: #8A8F98">Own the whole scene-to-screen rendering.</p>
 </article>
 
@@ -198,14 +197,14 @@ a{color:#F7F8F8}a:hover{color:#FFFFFF}
 
 
 
-<div style="display: flex; flex-wrap: wrap; align-content: center; justify-content: center; gap: 6px; height: 100%; padding: 10px; box-sizing: border-box; font-family: 'Geist Mono', monospace; font-size: 11px"><span style="padding: 3px 8px; border: 1px solid rgba(255,255,255,0.12); border-radius: 5px; color: #8A8F98">.NEF</span><span style="padding: 3px 8px; border: 1px solid rgba(255,255,255,0.12); border-radius: 5px; color: #8A8F98">.CR3</span><span style="padding: 3px 8px; border: 1px solid rgba(255,255,255,0.12); border-radius: 5px; color: #8A8F98">.ARW</span><span style="padding: 3px 8px; border: 1px solid rgba(255,255,255,0.12); border-radius: 5px; color: #8A8F98">.RAF</span><span style="padding: 3px 8px; border: 1px solid rgba(255,255,255,0.12); border-radius: 5px; color: #8A8F98">.DNG</span><span style="padding: 3px 8px; border: 1px solid rgba(255,255,255,0.12); border-radius: 5px; color: #8A8F98">.HEIC</span><span style="padding: 3px 8px; border: 1px dashed #F2304A; border-radius: 5px; color: #FF6B7D">.yours</span></div>
+<div style="display: flex; flex-wrap: wrap; align-content: center; justify-content: center; gap: 6px; height: 100%; padding: 10px; box-sizing: border-box; font-family: 'Afacad', system-ui, sans-serif; font-size: 11px"><span style="padding: 3px 8px; border: 1px solid rgba(255,255,255,0.12); border-radius: 5px; color: #8A8F98">.NEF</span><span style="padding: 3px 8px; border: 1px solid rgba(255,255,255,0.12); border-radius: 5px; color: #8A8F98">.CR3</span><span style="padding: 3px 8px; border: 1px solid rgba(255,255,255,0.12); border-radius: 5px; color: #8A8F98">.ARW</span><span style="padding: 3px 8px; border: 1px solid rgba(255,255,255,0.12); border-radius: 5px; color: #8A8F98">.RAF</span><span style="padding: 3px 8px; border: 1px solid rgba(255,255,255,0.12); border-radius: 5px; color: #8A8F98">.DNG</span><span style="padding: 3px 8px; border: 1px solid rgba(255,255,255,0.12); border-radius: 5px; color: #8A8F98">.HEIC</span><span style="padding: 3px 8px; border: 1px dashed #F2304A; border-radius: 5px; color: #FF6B7D">.yours</span></div>
 
 
 
 
 </div>
 <h3 style="margin: 6px 0 0; font-weight: 600; font-size: 19px; letter-spacing: -0.01em">Decoders</h3>
-<p style="margin: 0; font-family: 'Geist Mono', monospace; font-size: 12px; color: #FF6B7D">registerDecoder</p>
+<p style="margin: 0; font-family: 'Afacad', system-ui, sans-serif; font-size: 12px; color: #FF6B7D">registerDecoder</p>
 <p style="margin: 0; font-size: 15px; line-height: 23px; color: #8A8F98">Teach Safelight a new file format.</p>
 </article>
 
@@ -216,13 +215,13 @@ a{color:#F7F8F8}a:hover{color:#FFFFFF}
 
 
 
-<div style="display: flex; align-items: center; justify-content: center; gap: 14px; height: 100%"><span style="display: block; height: 76%; aspect-ratio: 0.8; padding: 5px 5px 12px; box-sizing: border-box; background: #F2F2F2; box-shadow: 0 8px 20px rgba(0,0,0,0.5)"><img src="img/print-cormorant.jpg" alt="" style="display: block; width: 100%; height: 100%; object-fit: cover"></span><span style="font-family: 'Geist Mono', monospace; font-size: 11px; line-height: 18px; color: #8A8F98">encode<br><span style="color: #FF6B7D">+ border</span><br>write</span></div>
+<div style="display: flex; align-items: center; justify-content: center; gap: 14px; height: 100%"><span style="display: block; height: 76%; aspect-ratio: 0.8; padding: 5px 5px 12px; box-sizing: border-box; background: #F2F2F2; box-shadow: 0 8px 20px rgba(0,0,0,0.5)"><img src="img/print-cormorant.jpg" alt="" style="display: block; width: 100%; height: 100%; object-fit: cover"></span><span style="font-family: 'Afacad', system-ui, sans-serif; font-size: 11px; line-height: 18px; color: #8A8F98">encode<br><span style="color: #FF6B7D">+ border</span><br>write</span></div>
 
 
 
 </div>
 <h3 style="margin: 6px 0 0; font-weight: 600; font-size: 19px; letter-spacing: -0.01em">Export processors</h3>
-<p style="margin: 0; font-family: 'Geist Mono', monospace; font-size: 12px; color: #FF6B7D">registerExportProcessor</p>
+<p style="margin: 0; font-family: 'Afacad', system-ui, sans-serif; font-size: 12px; color: #FF6B7D">registerExportProcessor</p>
 <p style="margin: 0; font-size: 15px; line-height: 23px; color: #8A8F98">Borders, watermarks and new formats, after encode.</p>
 </article>
 
@@ -234,12 +233,12 @@ a{color:#F7F8F8}a:hover{color:#FFFFFF}
 
 
 
-<div style="display: flex; align-items: center; justify-content: center; height: 100%; font-family: 'Geist Mono', monospace; font-size: 11px; line-height: 18px; color: #8A8F98"><span style="font-size: 44px; line-height: 1; color: #3A3D44">[</span><span style="display: grid; grid-template-columns: repeat(3, auto); gap: 0 12px; text-align: right"><span style="color: #FF6B7D">1.62</span><span>-0.48</span><span>-0.14</span><span>-0.18</span><span style="color: #FF6B7D">1.37</span><span>-0.19</span><span>0.02</span><span>-0.27</span><span style="color: #FF6B7D">1.25</span></span><span style="font-size: 44px; line-height: 1; color: #3A3D44">]</span></div>
+<div style="display: flex; align-items: center; justify-content: center; height: 100%; font-family: 'Afacad', system-ui, sans-serif; font-size: 11px; line-height: 18px; color: #8A8F98"><span style="font-size: 44px; line-height: 1; color: #3A3D44">[</span><span style="display: grid; grid-template-columns: repeat(3, auto); gap: 0 12px; text-align: right"><span style="color: #FF6B7D">1.62</span><span>-0.48</span><span>-0.14</span><span>-0.18</span><span style="color: #FF6B7D">1.37</span><span>-0.19</span><span>0.02</span><span>-0.27</span><span style="color: #FF6B7D">1.25</span></span><span style="font-size: 44px; line-height: 1; color: #3A3D44">]</span></div>
 
 
 </div>
 <h3 style="margin: 6px 0 0; font-weight: 600; font-size: 19px; letter-spacing: -0.01em">Input profiles</h3>
-<p style="margin: 0; font-family: 'Geist Mono', monospace; font-size: 12px; color: #FF6B7D">registerInputProfiles</p>
+<p style="margin: 0; font-family: 'Afacad', system-ui, sans-serif; font-size: 12px; color: #FF6B7D">registerInputProfiles</p>
 <p style="margin: 0; font-size: 15px; line-height: 23px; color: #8A8F98">Tone curves and matrices for non-RAW sources.</p>
 </article>
 
@@ -252,11 +251,11 @@ a{color:#F7F8F8}a:hover{color:#FFFFFF}
 
 
 
-<div style="display: flex; flex-direction: column; justify-content: center; gap: 6px; height: 100%; padding: 0 14px; font-family: 'Geist Mono', monospace; font-size: 11px; line-height: 16px"><span style="color: #F7F8F8"><span style="color: #F2304A">$ </span>safelight &lt;your-command&gt;</span><span style="color: #5C6068">{"slu": 1, "ok": true}</span><span style="color: #F7F8F8"><span style="color: #F2304A">$ </span><span style="display: inline-block; width: 7px; height: 13px; vertical-align: -2px; background: #F2304A"></span></span></div>
+<div style="display: flex; flex-direction: column; justify-content: center; gap: 6px; height: 100%; padding: 0 14px; font-family: 'Afacad', system-ui, sans-serif; font-size: 11px; line-height: 16px"><span style="color: #F7F8F8"><span style="color: #F2304A">$ </span>safelight &lt;your-command&gt;</span><span style="color: #5C6068">{"slu": 1, "ok": true}</span><span style="color: #F7F8F8"><span style="color: #F2304A">$ </span><span style="display: inline-block; width: 7px; height: 13px; vertical-align: -2px; background: #F2304A"></span></span></div>
 
 </div>
 <h3 style="margin: 6px 0 0; font-weight: 600; font-size: 19px; letter-spacing: -0.01em">Commands</h3>
-<p style="margin: 0; font-family: 'Geist Mono', monospace; font-size: 12px; color: #FF6B7D">safelight <your-command></p>
+<p style="margin: 0; font-family: 'Afacad', system-ui, sans-serif; font-size: 12px; color: #FF6B7D">safelight <your-command></p>
 <p style="margin: 0; font-size: 15px; line-height: 23px; color: #8A8F98">Your own command in the CLI, with --json and @all.</p>
 </article>
 
@@ -273,7 +272,7 @@ a{color:#F7F8F8}a:hover{color:#FFFFFF}
 <img src="img/dev-themes.jpg" alt="" style="display: block; width: 100%; height: 100%; object-fit: cover; object-position: left top">
 </div>
 <h3 style="margin: 6px 0 0; font-weight: 600; font-size: 19px; letter-spacing: -0.01em">Themes and layouts</h3>
-<p style="margin: 0; font-family: 'Geist Mono', monospace; font-size: 12px; color: #FF6B7D">themes · layouts</p>
+<p style="margin: 0; font-family: 'Afacad', system-ui, sans-serif; font-size: 12px; color: #FF6B7D">themes · layouts</p>
 <p style="margin: 0; font-size: 15px; line-height: 23px; color: #8A8F98">Whole looks and workspaces, installed like anything else.</p>
 </article>
 
@@ -281,7 +280,7 @@ a{color:#F7F8F8}a:hover{color:#FFFFFF}
 </section>
 
 <section aria-labelledby="d3" style="margin-top: 140px">
-<p style="margin: 0 0 16px; font-family: 'Geist Mono', monospace; font-size: 12px; letter-spacing: 0.08em; color: #8A8F98">Fig 0.3 · Publishing</p>
+<p style="margin: 0 0 16px; font-family: 'Afacad', system-ui, sans-serif; font-size: 12px; letter-spacing: 0.08em; color: #8A8F98">Fig 0.3 · Publishing</p>
 <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap: 24px 64px; align-items: end">
 <h2 id="d3" style="margin: 0; font-weight: 600; font-size: clamp(32px, 3.6vw, 48px); line-height: 1.08; letter-spacing: -0.03em">Your repo is the release channel.</h2>
 <p style="margin: 0; font-size: 18px; line-height: 28px; color: #8A8F98">There's no account to create. Photographers install your extension from inside Safelight, right beside everything else they use.</p>
@@ -289,9 +288,9 @@ a{color:#F7F8F8}a:hover{color:#FFFFFF}
 <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 16px; margin-top: 48px">
 
 <article style="display: flex; flex-direction: column; gap: 14px; padding: 24px; background: #0F1012; border: 1px solid rgba(255,255,255,0.08); border-radius: 14px">
-<div style="display: flex; justify-content: space-between; align-items: center; gap: 8px"><span style="font-family: 'Geist Mono', monospace; font-size: 12px; color: #F2304A">01</span><span style="padding: 3px 10px; border-radius: 6px; background: rgba(255,255,255,0.05); font-family: 'Geist Mono', monospace; font-size: 12px; color: #8A8F98">safelight-extension</span></div>
+<div style="display: flex; justify-content: space-between; align-items: center; gap: 8px"><span style="font-family: 'Afacad', system-ui, sans-serif; font-size: 12px; color: #F2304A">01</span><span style="padding: 3px 10px; border-radius: 6px; background: rgba(255,255,255,0.05); font-family: 'Afacad', system-ui, sans-serif; font-size: 12px; color: #8A8F98">safelight-extension</span></div>
 <div aria-hidden="true" style="position: relative; aspect-ratio: 16 / 7; overflow: hidden; background: #0B0C0E; border: 1px solid rgba(255,255,255,0.08); border-radius: 8px">
-<div style="display: flex; flex-direction: column; justify-content: center; gap: 12px; height: 100%; padding: 0 16px; box-sizing: border-box"><span style="font-size: 14px; color: #F7F8F8"><span style="color: #8A8F98">you / </span>your-tool</span><span style="display: flex; flex-wrap: wrap; gap: 6px; font-family: 'Geist Mono', monospace; font-size: 11px"><span style="padding: 2px 9px; border-radius: 999px; background: rgba(242,48,74,0.16); border: 1px solid #F2304A; color: #FF6B7D">safelight-extension</span><span style="padding: 2px 9px; border-radius: 999px; background: rgba(110,143,216,0.14); color: #8FB0F0">photography</span><span style="padding: 2px 9px; border-radius: 999px; background: rgba(110,143,216,0.14); color: #8FB0F0">glsl</span></span></div>
+<div style="display: flex; flex-direction: column; justify-content: center; gap: 12px; height: 100%; padding: 0 16px; box-sizing: border-box"><span style="font-size: 14px; color: #F7F8F8"><span style="color: #8A8F98">you / </span>your-tool</span><span style="display: flex; flex-wrap: wrap; gap: 6px; font-family: 'Afacad', system-ui, sans-serif; font-size: 11px"><span style="padding: 2px 9px; border-radius: 999px; background: rgba(242,48,74,0.16); border: 1px solid #F2304A; color: #FF6B7D">safelight-extension</span><span style="padding: 2px 9px; border-radius: 999px; background: rgba(110,143,216,0.14); color: #8FB0F0">photography</span><span style="padding: 2px 9px; border-radius: 999px; background: rgba(110,143,216,0.14); color: #8FB0F0">glsl</span></span></div>
 
 
 </div>
@@ -301,10 +300,10 @@ a{color:#F7F8F8}a:hover{color:#FFFFFF}
 
 
 <article style="display: flex; flex-direction: column; gap: 14px; padding: 24px; background: #0F1012; border: 1px solid rgba(255,255,255,0.08); border-radius: 14px">
-<div style="display: flex; justify-content: space-between; align-items: center; gap: 8px"><span style="font-family: 'Geist Mono', monospace; font-size: 12px; color: #F2304A">02</span><span style="padding: 3px 10px; border-radius: 6px; background: rgba(255,255,255,0.05); font-family: 'Geist Mono', monospace; font-size: 12px; color: #8A8F98">v1.0.0</span></div>
+<div style="display: flex; justify-content: space-between; align-items: center; gap: 8px"><span style="font-family: 'Afacad', system-ui, sans-serif; font-size: 12px; color: #F2304A">02</span><span style="padding: 3px 10px; border-radius: 6px; background: rgba(255,255,255,0.05); font-family: 'Afacad', system-ui, sans-serif; font-size: 12px; color: #8A8F98">v1.0.0</span></div>
 <div aria-hidden="true" style="position: relative; aspect-ratio: 16 / 7; overflow: hidden; background: #0B0C0E; border: 1px solid rgba(255,255,255,0.08); border-radius: 8px">
 
-<div style="display: flex; flex-direction: column; justify-content: center; gap: 8px; height: 100%; padding: 0 16px; box-sizing: border-box"><span style="display: flex; align-items: center; gap: 8px"><span style="font-weight: 600; font-size: 15px; color: #F7F8F8">v1.0.0</span><span style="padding: 0 7px; border: 1px solid rgba(63,185,80,0.6); border-radius: 999px; font-size: 11px; line-height: 18px; color: #3FB950">Latest</span></span><span style="display: flex; justify-content: space-between; padding: 5px 8px; border-radius: 5px; background: rgba(255,255,255,0.04); font-family: 'Geist Mono', monospace; font-size: 11px; color: #C9CDD4"><span>your-tool-1.0.0.zip</span><span style="color: #5C6068">48 KB</span></span><span style="display: flex; justify-content: space-between; padding: 5px 8px; border-radius: 5px; background: rgba(255,255,255,0.04); font-family: 'Geist Mono', monospace; font-size: 11px; color: #8A8F98"><span>Source code (zip)</span></span></div>
+<div style="display: flex; flex-direction: column; justify-content: center; gap: 8px; height: 100%; padding: 0 16px; box-sizing: border-box"><span style="display: flex; align-items: center; gap: 8px"><span style="font-weight: 600; font-size: 15px; color: #F7F8F8">v1.0.0</span><span style="padding: 0 7px; border: 1px solid rgba(63,185,80,0.6); border-radius: 999px; font-size: 11px; line-height: 18px; color: #3FB950">Latest</span></span><span style="display: flex; justify-content: space-between; padding: 5px 8px; border-radius: 5px; background: rgba(255,255,255,0.04); font-family: 'Afacad', system-ui, sans-serif; font-size: 11px; color: #C9CDD4"><span>your-tool-1.0.0.zip</span><span style="color: #5C6068">48 KB</span></span><span style="display: flex; justify-content: space-between; padding: 5px 8px; border-radius: 5px; background: rgba(255,255,255,0.04); font-family: 'Afacad', system-ui, sans-serif; font-size: 11px; color: #8A8F98"><span>Source code (zip)</span></span></div>
 
 </div>
 <h3 style="margin: 0; font-weight: 600; font-size: 19px; letter-spacing: -0.01em">Tag a release</h3>
@@ -313,11 +312,11 @@ a{color:#F7F8F8}a:hover{color:#FFFFFF}
 
 
 <article style="display: flex; flex-direction: column; gap: 14px; padding: 24px; background: #0F1012; border: 1px solid rgba(255,255,255,0.08); border-radius: 14px">
-<div style="display: flex; justify-content: space-between; align-items: center; gap: 8px"><span style="font-family: 'Geist Mono', monospace; font-size: 12px; color: #F2304A">03</span><span style="padding: 3px 10px; border-radius: 6px; background: rgba(255,255,255,0.05); font-family: 'Geist Mono', monospace; font-size: 12px; color: #8A8F98">Extensions ▸ Browse</span></div>
+<div style="display: flex; justify-content: space-between; align-items: center; gap: 8px"><span style="font-family: 'Afacad', system-ui, sans-serif; font-size: 12px; color: #F2304A">03</span><span style="padding: 3px 10px; border-radius: 6px; background: rgba(255,255,255,0.05); font-family: 'Afacad', system-ui, sans-serif; font-size: 12px; color: #8A8F98">Extensions ▸ Browse</span></div>
 <div aria-hidden="true" style="position: relative; aspect-ratio: 16 / 7; overflow: hidden; background: #0B0C0E; border: 1px solid rgba(255,255,255,0.08); border-radius: 8px">
 
 
-<div style="display: flex; align-items: center; gap: 12px; height: 100%; padding: 0 12px; box-sizing: border-box"><span style="flex: none; display: flex; align-items: center; justify-content: center; width: 46%; aspect-ratio: 2; border-radius: 6px; background: #050505; font-family: 'Geist Mono', monospace; font-weight: 500; font-size: 15px; letter-spacing: 0.02em; color: #FFFFFF; text-shadow: 0 0 10px rgba(242,48,74,0.8)">YOUR<span style="color: #F2304A">TOOL</span></span><span style="display: flex; flex-direction: column; gap: 4px; min-width: 0"><span style="font-weight: 600; font-size: 14px; color: #F7F8F8">Your tool</span><span style="font-size: 11px; color: #8A8F98">by you</span><span style="align-self: flex-start; margin-top: 4px; padding: 2px 10px; border-radius: 5px; background: #F7F8F8; font-weight: 500; font-size: 11px; color: #08090A">Install</span></span></div>
+<div style="display: flex; align-items: center; gap: 12px; height: 100%; padding: 0 12px; box-sizing: border-box"><span style="flex: none; display: flex; align-items: center; justify-content: center; width: 46%; aspect-ratio: 2; border-radius: 6px; background: #050505; font-family: 'Afacad', system-ui, sans-serif; font-weight: 500; font-size: 15px; letter-spacing: 0.02em; color: #FFFFFF; text-shadow: 0 0 10px rgba(242,48,74,0.8)">YOUR<span style="color: #F2304A">TOOL</span></span><span style="display: flex; flex-direction: column; gap: 4px; min-width: 0"><span style="font-weight: 600; font-size: 14px; color: #F7F8F8">Your tool</span><span style="font-size: 11px; color: #8A8F98">by you</span><span style="align-self: flex-start; margin-top: 4px; padding: 2px 10px; border-radius: 5px; background: #F7F8F8; font-weight: 500; font-size: 11px; color: #08090A">Install</span></span></div>
 </div>
 <h3 style="margin: 0; font-weight: 600; font-size: 19px; letter-spacing: -0.01em">It’s in the library</h3>
 <p style="margin: 0; font-size: 15px; line-height: 23px; color: #8A8F98">Listed in the open source extension library, with Verified and community listings side by side.</p>
@@ -328,10 +327,10 @@ a{color:#F7F8F8}a:hover{color:#FFFFFF}
 
 <section aria-labelledby="d4" style="margin-top: 140px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 48px 64px; align-items: center">
 <div>
-<p style="margin: 0 0 16px; font-family: 'Geist Mono', monospace; font-size: 12px; letter-spacing: 0.08em; color: #8A8F98">Fig 0.4 · Safelight Unplugged</p>
+<p style="margin: 0 0 16px; font-family: 'Afacad', system-ui, sans-serif; font-size: 12px; letter-spacing: 0.08em; color: #8A8F98">Fig 0.4 · Safelight Unplugged</p>
 <h2 id="d4" style="margin: 0 0 20px; font-weight: 600; font-size: clamp(32px, 3.6vw, 48px); line-height: 1.08; letter-spacing: -0.03em">The same engine, without the window.</h2>
 <p style="margin: 0; max-width: 460px; font-size: 18px; line-height: 28px; color: #8A8F98">Every command reads and writes the same catalogue as the app, and exports render through the same shader. Pipe it, script it, ask for --json. Extensions can add commands of their own.</p>
-<dl style="margin: 28px 0 0; display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; font-family: 'Geist Mono', monospace; font-size: 13px">
+<dl style="margin: 28px 0 0; display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; font-family: 'Afacad', system-ui, sans-serif; font-size: 13px">
 <dt style="color: #FF6B7D">0</dt><dd style="margin: 0; color: #8A8F98">Done</dd>
 <dt style="color: #FF6B7D">2</dt><dd style="margin: 0; color: #8A8F98">A photo problem</dd>
 <dt style="color: #FF6B7D">4</dt><dd style="margin: 0; color: #8A8F98">Busy: the app has the project open</dd>
@@ -339,8 +338,8 @@ a{color:#F7F8F8}a:hover{color:#FFFFFF}
 </dl>
 </div>
 <div style="background: #0B0C0E; border: 1px solid rgba(255,255,255,0.1); border-radius: 14px; overflow: hidden">
-<div style="padding: 10px 16px; background: #111215; border-bottom: 1px solid rgba(255,255,255,0.06); font-family: 'Geist Mono', monospace; font-size: 11px; color: #5C6068">Terminal · Iceland 2026</div>
-<div style="display: flex; flex-direction: column; gap: 10px; padding: 20px 22px 24px; font-family: 'Geist Mono', monospace; font-size: 13px; line-height: 20px">
+<div style="padding: 10px 16px; background: #111215; border-bottom: 1px solid rgba(255,255,255,0.06); font-family: 'Afacad', system-ui, sans-serif; font-size: 11px; color: #5C6068">Terminal · Iceland 2026</div>
+<div style="display: flex; flex-direction: column; gap: 10px; padding: 20px 22px 24px; font-family: 'Afacad', system-ui, sans-serif; font-size: 13px; line-height: 20px">
 <div style="color: #F7F8F8; word-break: break-all"><span style="color: #F2304A">$ </span>safelight tools DSC_0412.NEF</div>
 <div style="color: #5C6068; word-break: break-all"><span style="color: #F2304A"></span>geometry  decode  scene-linear  display-adjust  …</div>
 <div style="color: #F7F8F8; word-break: break-all"><span style="color: #F2304A">$ </span>safelight set . --flag pick temperature=5400K exposure+=0.3</div>
@@ -358,9 +357,9 @@ a{color:#F7F8F8}a:hover{color:#FFFFFF}
 <div style="max-width: 1280px; margin: 0 auto; padding: 96px clamp(20px, 4.5vw, 64px); box-sizing: border-box">
 <h2 id="d5" style="margin: 0; max-width: 880px; font-weight: 500; font-size: clamp(24px, 2.4vw, 30px); line-height: 1.3; letter-spacing: -0.02em">Everyone who installs Safelight browses the same open source extension library, so what you build reaches photographers where they already edit.</h2>
 <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 24px; margin-top: 48px">
-<div data-live-ready hidden><div style="font-weight: 600; font-size: 52px; line-height: 1; letter-spacing: -0.03em" data-live="extensions">0</div><div style="margin-top: 10px; font-family: 'Geist Mono', monospace; font-size: 12px; color: #8A8F98">Extensions in the library</div></div>
-<div data-live-ready hidden><div style="font-weight: 600; font-size: 52px; line-height: 1; letter-spacing: -0.03em" data-live="developers">0</div><div style="margin-top: 10px; font-family: 'Geist Mono', monospace; font-size: 12px; color: #8A8F98">Authors</div></div>
-<div><div style="font-weight: 600; font-size: 52px; line-height: 1; letter-spacing: -0.03em">8</div><div style="margin-top: 10px; font-family: 'Geist Mono', monospace; font-size: 12px; color: #8A8F98">Pipeline phases to hook into</div></div>
+<div data-live-ready hidden><div style="font-weight: 600; font-size: 52px; line-height: 1; letter-spacing: -0.03em" data-live="extensions">0</div><div style="margin-top: 10px; font-family: 'Afacad', system-ui, sans-serif; font-size: 12px; color: #8A8F98">Extensions in the library</div></div>
+<div data-live-ready hidden><div style="font-weight: 600; font-size: 52px; line-height: 1; letter-spacing: -0.03em" data-live="developers">0</div><div style="margin-top: 10px; font-family: 'Afacad', system-ui, sans-serif; font-size: 12px; color: #8A8F98">Authors</div></div>
+<div><div style="font-weight: 600; font-size: 52px; line-height: 1; letter-spacing: -0.03em">8</div><div style="margin-top: 10px; font-family: 'Afacad', system-ui, sans-serif; font-size: 12px; color: #8A8F98">Pipeline phases to hook into</div></div>
 </div>
 <div data-live-ready hidden style="margin-top: 72px">
 <div class="sl-label">Extension authors, A to Z</div>

@@ -10,6 +10,7 @@
 
 import { isVerified, reviewedFor } from "./trust";
 import { isNewer } from "@/update/semver";
+import { runnableVersion } from "./release-picks";
 import { confirmDialog } from "@/ui/components/ConfirmDialog";
 
 // Persisted in localStorage: it's a safety gate, not a tunable preference.
@@ -79,9 +80,8 @@ export async function checkReview(
     stale = isNewer(reviewedVersion, targetVersion);
   } else if (repo && reviewedVersion) {
     try {
-      const latest = (
-        await window.safelightNative?.plugins?.remoteManifest?.(repo)
-      )?.version;
+      const remote = await window.safelightNative?.plugins?.remoteManifest?.(repo);
+      const latest = remote ? (runnableVersion(remote, __APP_VERSION__) ?? remote.version) : undefined;
       if (!latest) confirmed = false;
       else if (isNewer(reviewedVersion, latest)) stale = true;
     } catch {

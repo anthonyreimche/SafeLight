@@ -8,7 +8,7 @@
 // commit(), which turns an active preset into Custom and queues the save.
 
 import type { DockPanelPlacement } from "../api/contributions";
-import { getSettings } from "@/state/settings-store";
+import { getSettings, updateSettings } from "@/state/settings-store";
 import { useRegistry } from "../registry";
 import {
   allowsBottom,
@@ -227,13 +227,15 @@ function toggleCollapsed(id: string) {
   setCollapsed({ ...s.collapsed, [id]: !s.collapsed[id] });
 }
 
-/** Expand `id` and collapse the other panels of its rail. A floating panel has
- *  no rail, so it just expands. */
+/** Expand `id` and collapse the other panels of its rail, except the pinned
+ *  ones, which are pinned to stay in view. A floating panel has no rail, so it
+ *  just expands. */
 function soloCollapsed(id: string) {
   const s = useDockStore.getState();
   const rail = s.rails.find((r) => r.panels.includes(id));
+  const pinned = getSettings().pinnedPanels;
   const collapsed = { ...s.collapsed, [id]: false };
-  for (const p of rail?.panels ?? []) if (p !== id) collapsed[p] = true;
+  for (const p of rail?.panels ?? []) if (p !== id && !pinned.includes(p)) collapsed[p] = true;
   setCollapsed(collapsed);
 }
 
@@ -252,6 +254,14 @@ export function clickCollapsed(id: string, alt: boolean) {
 
 function setCollapsed(collapsed: Record<string, boolean>) {
   if (!saveCollapsedToLayout(collapsed)) commit({ collapsed });
+}
+
+/** Pin `id` to the top of its side column, or unpin it. */
+export function togglePinned(id: string) {
+  const pinned = getSettings().pinnedPanels;
+  updateSettings({
+    pinnedPanels: pinned.includes(id) ? pinned.filter((p) => p !== id) : [...pinned, id],
+  });
 }
 
 export function bringToFront(id: string) {
@@ -275,11 +285,15 @@ export function setRailHeight(railId: string, height: number) {
   });
 }
 
-export function setFloatWidth(id: string, width: number) {
+/** A `height` of null gives the window back its natural height. */
+export function setFloatSize(id: string, size: { width?: number; height?: number | null }) {
   const s = useDockStore.getState();
   const f = s.floating[id];
   if (!f) return;
-  commit({ floating: { ...s.floating, [id]: { ...f, width } } });
+  const { height, ...rest } = { ...f, ...size };
+  commit({
+    floating: { ...s.floating, [id]: height == null ? rest : { ...rest, height } },
+  });
 }
 
 export function dropToRail(id: string, railId: string, index: number) {

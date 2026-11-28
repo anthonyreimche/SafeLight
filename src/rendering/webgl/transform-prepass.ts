@@ -8,14 +8,18 @@
 // with that transform: last in the tone-map group and reading the current
 // image, so its passes see `lin` as it enters the transform. Its inline hands
 // the passes' result to pipelineToDisplay through a global the resolved
-// pipeline declares ahead of the transform's GLSL.
+// pipeline declares ahead of the transform's GLSL, beside a uniform the
+// renderer sets on each frame to whether that global holds the passes' result
+// (PrepassRunner.transformPassValid).
 
 import type { ProcessingStageContribution, TransformPrepass } from "@/extensions/types";
 import { BUILTIN_RESOLVED } from "./builtin-pipeline";
 import type { ResolvedPipeline } from "./resolved-pipeline";
 
 export const TRANSFORM_PASS_GLOBAL = "slTransformPass";
-export const TRANSFORM_PASS_DECLARATION = `vec3 ${TRANSFORM_PASS_GLOBAL} = vec3(0.0);`;
+export const TRANSFORM_PASS_VALID_UNIFORM = "slTransformPassValid";
+export const TRANSFORM_PASS_DECLARATION =
+  `vec3 ${TRANSFORM_PASS_GLOBAL} = vec3(0.0);\nuniform bool ${TRANSFORM_PASS_VALID_UNIFORM};`;
 
 /** The built-in transform for a stage set that holds a pre-pass: what a
  *  pre-pass transform whose own GLSL fails to build falls back to. The
@@ -26,11 +30,28 @@ export const PREPASS_BUILTIN: ResolvedPipeline = {
   sig: `${BUILTIN_RESOLVED.sig}\n${TRANSFORM_PASS_DECLARATION}`,
 };
 
-const prepassStages = new WeakSet<ProcessingStageContribution>();
+/** The bag key a transform's derived uniform travels under to a renderer:
+ *  "#" can't appear in a param key, so it can never be stored as one. */
+export function derivedKey(transformId: string, key: string): string {
+  return `${transformId}#${key}`;
+}
+
+const prepassStages = new WeakMap<ProcessingStageContribution, ReadonlySet<string>>();
+
+/** The derived uniform keys of the transform whose pre-pass `stage` is, which
+ *  its pass uniforms bind from the derived entries; undefined for any other stage. */
+export function derivedKeysOf(stage: ProcessingStageContribution): ReadonlySet<string> | undefined {
+  return prepassStages.get(stage);
+}
 
 /** The stage that runs `prepass` for the transform `id`. Its uniforms bind the
- *  bag under the transform's id, where the transform's params are. */
-export function transformPrepassStage(id: string, prepass: TransformPrepass): ProcessingStageContribution {
+ *  bag under the transform's id, where the transform's params are; those
+ *  named by one of the transform's `derivedKeys` bind its derived value. */
+export function transformPrepassStage(
+  id: string,
+  prepass: TransformPrepass,
+  derivedKeys: readonly string[] = [],
+): ProcessingStageContribution {
   const stage: ProcessingStageContribution = {
     id,
     name: `${id} pre-pass`,
@@ -43,7 +64,7 @@ export function transformPrepassStage(id: string, prepass: TransformPrepass): Pr
     glsl: `${TRANSFORM_PASS_GLOBAL} = stageResult;`,
     ...(prepass.dormantWhen ? { dormantWhen: prepass.dormantWhen } : {}),
   };
-  prepassStages.add(stage);
+  prepassStages.set(stage, new Set(derivedKeys));
   return stage;
 }
 
@@ -63,7 +84,7 @@ export function prepassStageOf(pipeline: ResolvedPipeline): ProcessingStageContr
   let stage = bySig.get(pipeline.sig);
   if (!stage) {
     if (bySig.size >= MAX_REMEMBERED) bySig.clear();
-    stage = transformPrepassStage(pipeline.id, pipeline.prepass);
+    stage = transformPrepassStage(pipeline.id, pipeline.prepass, pipeline.derivedKeys);
     bySig.set(pipeline.sig, stage);
   }
   return stage;

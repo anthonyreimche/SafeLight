@@ -15,6 +15,7 @@ import {
   EDGE,
   MAX_FLOAT,
   MIN_FLOAT,
+  MIN_FLOAT_HEIGHT,
   allowsBottom,
   useDockStore,
   type DropTarget,
@@ -25,6 +26,7 @@ import {
   dropToNewRail,
   dropToRail,
   clickCollapsed,
+  setFloatSize,
 } from "./actions";
 
 function hitTest(container: HTMLElement, x: number, y: number, dragId: string): DropTarget {
@@ -162,6 +164,8 @@ export function startHeaderDrag(
   window.addEventListener("pointerup", up);
 }
 
+const clamp = (v: number, min: number, max: number) => Math.min(Math.max(v, min), max);
+
 export function startResize(
   e: ReactPointerEvent,
   start: number,
@@ -172,29 +176,63 @@ export function startResize(
   axis: "x" | "y" = "x",
 ) {
   if (e.button !== 0) return;
+  trackDrag(e, (dx, dy) => apply(clamp(start + sign * (axis === "x" ? dx : dy), min, max)));
+}
+
+/** A floating window's right edge ("x"), bottom edge ("y") or corner ("xy").
+ *  The window may grow to the workspace's far edges; one never resized by its
+ *  bottom edge starts from the height it has. */
+export function startFloatResize(
+  id: string,
+  e: ReactPointerEvent,
+  axes: "x" | "y" | "xy",
+  container: HTMLElement | null,
+) {
+  const f = useDockStore.getState().floating[id];
+  if (e.button !== 0 || !f) return;
+  const z = getSettings().uiScale || 1;
+  const win = (e.currentTarget as HTMLElement).closest<HTMLElement>(".sl-floating-panel");
+  const startH = f.height ?? (win ? win.getBoundingClientRect().height / z : 0);
+  // A centred window grows both ways from its centre, so it grows by twice the
+  // pointer's travel to keep the grabbed edge under it. One placed grows away
+  // from its top-left corner. Unmeasured (no layout yet), nothing caps it.
+  const grow = f.centered ? 2 : 1;
+  const room = container?.getBoundingClientRect();
+  const span = (size: number | undefined, offset: number) =>
+    size ? size / z - (f.centered ? 2 * Math.abs(offset) : offset) : Infinity;
+  const maxW = Math.max(span(room?.width, f.x), MIN_FLOAT);
+  const maxH = Math.max(span(room?.height, f.y), MIN_FLOAT_HEIGHT);
+  trackDrag(e, (dx, dy) =>
+    setFloatSize(id, {
+      ...(axes !== "y" ? { width: clamp(f.width + grow * dx, MIN_FLOAT, maxW) } : {}),
+      ...(axes !== "x" ? { height: clamp(startH + grow * dy, MIN_FLOAT_HEIGHT, maxH) } : {}),
+    }),
+  );
+}
+
+/** Follows a press to its release, handing `apply` the pointer's offset from
+ *  the press in layout px. */
+function trackDrag(e: ReactPointerEvent, apply: (dx: number, dy: number) => void) {
   e.preventDefault();
-  const startPos = axis === "x" ? e.clientX : e.clientY;
-  const pointerId = e.pointerId;
+  const { clientX: startX, clientY: startY, pointerId } = e;
   // Pointer delta is visual px under the <body> UI-scale zoom; the size it
   // drives is layout px, so map it back through the zoom to track 1:1.
   const z = getSettings().uiScale || 1;
   // Each write re-lays-out the canvas and queues a save, so a drag applies once
-  // per frame with the latest size and settles exactly where the pointer ended.
-  let pending: number | null = null;
+  // per frame with the latest offset and settles exactly where the pointer ended.
+  let pending: { dx: number; dy: number } | null = null;
   let frame = 0;
   const flush = () => {
     cancelAnimationFrame(frame);
     if (pending === null) return;
-    const size = pending;
+    const { dx, dy } = pending;
     pending = null;
-    apply(size);
+    apply(dx, dy);
   };
   const move = (ev: PointerEvent) => {
     if (ev.pointerId !== pointerId) return;
-    const pos = axis === "x" ? ev.clientX : ev.clientY;
-    const w = start + (sign * (pos - startPos)) / z;
     const first = pending === null;
-    pending = Math.min(Math.max(w, min), max);
+    pending = { dx: (ev.clientX - startX) / z, dy: (ev.clientY - startY) / z };
     if (first) frame = requestAnimationFrame(flush);
   };
   const end = (ev: PointerEvent) => {

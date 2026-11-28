@@ -145,6 +145,7 @@ import {
   renderPhotosToBlobs,
 } from "@/modules/export/export-image";
 import { getPhotoData, putPhotoData } from "@/state/photo-blob-store";
+import { readEmbeddedPreview } from "@/catalog/embedded-preview";
 import { applyBagPatch } from "@/catalog/stored-edit";
 import { applyParamPatches, storedLook } from "@/catalog/param-patches";
 import { refreshStoredThumbnails } from "@/state/edited-thumbnail";
@@ -248,6 +249,7 @@ import { VirtualGrid } from "@/ui/components/VirtualGrid";
 import { ZoomControls } from "@/ui/ZoomControls";
 import { SurroundControl } from "@/ui/SurroundControl";
 import { DisplayTransformControl } from "@/ui/DisplayTransformControl";
+import { PhotoMetadataControl } from "@/ui/PhotoMetadataControl";
 import { ProcessingUpdateControl } from "@/modules/develop/ProcessingUpdateControl";
 import { DevelopStage } from "@/modules/develop/DevelopStage";
 import { AssessmentToggle, ProofToggle } from "@/modules/develop/view-toggles";
@@ -473,6 +475,7 @@ export function makeScopedAPI(extensionId: string, extensionVersion?: string): S
       ZoomControls,
       SurroundControl,
       DisplayTransformControl,
+      PhotoMetadataControl,
       ProcessingUpdateControl,
       ProofToggle,
       AssessmentToggle,
@@ -677,6 +680,8 @@ export function makeScopedAPI(extensionId: string, extensionVersion?: string): S
       requestThumbnail,
       readPreview: async (photoId) =>
         (await catalogStorage().readPreview?.(photoId, { hold: false })) ?? null,
+      embeddedPreview: (photoId) =>
+        readEmbeddedPreview(useCatalogStore.getState().photos.find((p) => p.id === photoId)),
       settleSelectedPhoto,
       renderHistogram: async (photo) => {
         const { params, paramBag } = await loadSavedEdit(photo.id, photo.exif.colorTemperature);

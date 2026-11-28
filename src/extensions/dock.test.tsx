@@ -689,7 +689,7 @@ describe("toggling a panel from the View menu", () => {
     close();
   });
 
-  it("resizing a centred window keeps it centred", async () => {
+  it("resizing a centred window keeps it centred, the grabbed edge under the pointer", async () => {
     panel("ext.notes");
     const { close, view } = boot();
 
@@ -703,7 +703,7 @@ describe("toggling a panel from the View menu", () => {
     expect(useDockStore.getState().floating["ext.notes"]).toEqual({
       x: 0,
       y: 0,
-      width: 380,
+      width: 440,
       centered: true,
     });
     close();

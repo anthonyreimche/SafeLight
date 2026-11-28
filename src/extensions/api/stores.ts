@@ -430,6 +430,9 @@ export interface AppSettings {
   thumbnailFileType: boolean;
   /** Mark the grid and Filmstrip thumbnails of photos with an edit. */
   thumbnailEdited: boolean;
+  /** How a cropped photo's thumbnail reads: "result", the crop alone, or
+   *  "frame", the whole frame with the crop marked. Needs Safelight 3.2.8. */
+  thumbnailCrop: "result" | "frame";
 
   // Previews
   previewSource: PreviewSource;

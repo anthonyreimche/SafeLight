@@ -473,6 +473,35 @@ describe("culling shortcuts: arrow keys", () => {
     expect(fire(screen.getByLabelText("Exposure"), bound("photo.next"))).toBe(false);
     expect(active()).toBe("a");
   });
+
+  // Develop's canvas mounts the keys with rowSteps: false: it has no grid rows.
+  describe("on a surface without grid rows", () => {
+    beforeEach(() => {
+      cleanup();
+      renderHook(() => useCullingShortcuts({ sizeSteps: false, rowSteps: false }));
+      useUIStore.setState({ gridColumns: 4 });
+    });
+
+    it("leaves ArrowUp and ArrowDown alone", () => {
+      expect(fire(document.body, "ArrowDown")).toBe(false);
+      expect(fire(document.body, "ArrowUp")).toBe(false);
+      expect(active()).toBe("a");
+    });
+
+    it("still steps one photo with the next-photo key", () => {
+      expect(fire(document.body, bound("photo.next"))).toBe(true);
+      expect(active()).toBe("b");
+    });
+
+    it("steps rows again while a surface with rows is mounted beside it", () => {
+      const grid = renderHook(() => useCullingShortcuts());
+      fire(document.body, "ArrowDown");
+      expect(active()).toBe("e");
+      grid.unmount();
+      expect(fire(document.body, "ArrowDown")).toBe(false);
+      expect(active()).toBe("e");
+    });
+  });
 });
 
 describe("culling shortcuts: focus and select-all", () => {

@@ -33,6 +33,7 @@ import type { ScaleStepper } from "@/ui/components/ScaleStepper";
 import type { Field, OptionRow, ToggleField, useFieldVisible } from "@/ui/components/PreferencesDialog";
 import type { SurroundControl } from "@/ui/SurroundControl";
 import type { DisplayTransformControl } from "@/ui/DisplayTransformControl";
+import type { PhotoMetadataControl } from "@/ui/PhotoMetadataControl";
 import type { useTitleBarOverlay } from "@/ui/window-chrome";
 import type { LibraryListRow } from "@/modules/library/LibraryListRow";
 import type { PhotoActions as RealPhotoActions } from "@/modules/library/photo-actions";
@@ -113,6 +114,7 @@ describe("SafelightAPI public shapes", () => {
     same<API["components"]["DevelopCanvas"], typeof DevelopStage>();
     same<API["components"]["SurroundControl"], typeof SurroundControl>();
     same<API["components"]["DisplayTransformControl"], typeof DisplayTransformControl>();
+    same<API["components"]["PhotoMetadataControl"], typeof PhotoMetadataControl>();
     same<API["components"]["ProcessingUpdateControl"], typeof ProcessingUpdateControl>();
     same<API["components"]["ProofToggle"], typeof ProofToggle>();
     same<API["components"]["AssessmentToggle"], typeof AssessmentToggle>();

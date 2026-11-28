@@ -116,10 +116,12 @@ export interface ExportResult {
    *  too (a full disk, a read-only folder, a graphics driver that stopped),
    *  worded for the user. */
   stopped?: string;
-  /** Count of the exported photos drawn without an extension's effect because
-   *  it couldn't run on this graphics card: its shader failed to build during
-   *  the batch, or it got no texture unit or layer. */
+  /** Count of the exported photos drawn without an extension's effect their
+   *  edit calls for, because it couldn't run on this graphics card: its shader
+   *  failed to build during the batch, or it got no texture unit or layer. */
   withoutStages?: number;
+  /** The names of the extensions whose effect those photos are missing. */
+  withoutEffects?: string[];
 }
 
 /** What a headless render (api.export.renderPhotos) takes beyond the export

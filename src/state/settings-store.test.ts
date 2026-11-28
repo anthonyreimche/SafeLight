@@ -152,6 +152,22 @@ describe("hydration", () => {
   });
 });
 
+// Discussion #294: Preferences ▸ Library ▸ Cropped photos.
+describe("cropped photos' thumbnails", () => {
+  it("show the crop's result by default", async () => {
+    const { getSettings } = await boot();
+    expect(getSettings().thumbnailCrop).toBe("result");
+  });
+
+  it("keep a choice offered and drop any other", async () => {
+    expect((await boot(JSON.stringify({ thumbnailCrop: "frame" }))).getSettings().thumbnailCrop).toBe("frame");
+    for (const junk of ["whole", "", 1, null]) {
+      const { getSettings } = await boot(JSON.stringify({ thumbnailCrop: junk }));
+      expect(getSettings().thumbnailCrop).toBe("result");
+    }
+  });
+});
+
 describe("Develop zoom", () => {
   it("defaults to 800% at most, with the status bar's 25% to 200% buttons", async () => {
     const { getSettings } = await boot();

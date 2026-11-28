@@ -60,6 +60,7 @@ function createExtensionStore({ net, userData, fileWriter, appVersion, pluginsDi
     userData,
     fileWriter,
     registryVersionsFor: registry.registryVersionsFor,
+    appVersion,
   });
   const { searchExtensions } = createSearch({
     net,

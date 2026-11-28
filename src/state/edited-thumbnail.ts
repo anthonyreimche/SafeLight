@@ -31,6 +31,7 @@ import { getSettings } from "@/state/settings-store";
 import { catalogStorage, type CatalogStorage } from "@/catalog/storage";
 import { useCatalogStore } from "./catalog-store";
 import { isStoredPreview, standsForPhoto } from "./fallback-rules";
+import { frameCropFor, framedPreviewEdit, wantedPreviewEdit, wholeFrame } from "./framed-preview";
 
 // Cap for the thumb renderer's resident source — small enough to stay cheap, with
 // headroom above thumbMaxEdge (max 960) so a tight crop still resolves.
@@ -135,7 +136,7 @@ async function refreshStored(photoId: string): Promise<void> {
   const asShot = photo.exif.colorTemperature ?? NEUTRAL_TEMPERATURE_K;
   try {
     const { params, paramBag } = await loadSavedEdit(photoId, asShot);
-    if (photo.previewEdit === editFingerprint(params, paramBag)) return;
+    if (photo.previewEdit === wantedPreviewEdit(params, paramBag)) return;
     await regenerateEditedThumbnail(photoId, params, asShot, paramBag);
   } catch (error) {
     console.warn(`[edited-thumbnail] couldn't read the edit of ${photoId}:`, error);
@@ -189,11 +190,18 @@ async function renderAndStore(
   // whole bag the edit draws with, as Develop draws it; an edit without one draws
   // its params alone, never the bag another photo left in the renderer.
   const bag = frameStageBag(params, paramBag ?? {}, photoId);
+  // Preferences ▸ Library ▸ Cropped photos: the whole frame, with the crop marked
+  // over it in the grid (framed-preview.ts). The preview is named by the edit it
+  // shows either way, and by the crop it marks.
+  const frameCrop = frameCropFor(params);
+  const drawn = frameCrop ? wholeFrame(params) : params;
+  const fingerprint = editFingerprint(params, paramBag ?? {});
+  const previewEdit = frameCrop ? framedPreviewEdit(fingerprint, frameCrop) : fingerprint;
 
   // 1) Render from the viewport's scene-linear source if it's already resident in
   //    the thumb renderer (every commit after the first). Matches the viewport
   //    tone exactly (base curve applied via the cached source's render state).
-  let blob = await renderFromSource(bridge, key, params, asShotTemperature, maxEdge, bag);
+  let blob = await renderFromSource(bridge, key, drawn, asShotTemperature, maxEdge, bag);
 
   // 2) First commit for this photo: decode (warm cache while editing, so the RAW
   //    fast path returns the float16 preview in ~50ms — no libraw), upload a capped
@@ -223,9 +231,9 @@ async function renderAndStore(
           THUMB_SOURCE_MAX_EDGE,
           decoded.kind === "float" ? decoded.isFallbackPreview : false,
         );
-        blob = await renderFromSource(bridge, key, params, asShotTemperature, maxEdge, bag);
+        blob = await renderFromSource(bridge, key, drawn, asShotTemperature, maxEdge, bag);
       } else {
-        blob = await renderOnce(bridge, image, params, asShotTemperature, maxEdge, bag);
+        blob = await renderOnce(bridge, image, drawn, asShotTemperature, maxEdge, bag);
       }
     }
   }
@@ -237,7 +245,7 @@ async function renderAndStore(
     try {
       const bitmap = await createImageBitmap(photo.thumbnailBlob);
       const image = { kind: "bitmap" as const, bitmap };
-      blob = await renderOnce(bridge, image, params, asShotTemperature, maxEdge, bag);
+      blob = await renderOnce(bridge, image, drawn, asShotTemperature, maxEdge, bag);
     } catch {
       // A preview that can't be decoded must not lose the existing one.
     }
@@ -254,7 +262,7 @@ async function renderAndStore(
     await storage.putPhoto({
       ...held,
       thumbnailBlob: blob,
-      previewEdit: editFingerprint(params, paramBag ?? {}),
+      previewEdit,
     });
     return;
   }
@@ -274,7 +282,7 @@ async function renderAndStore(
     ...current,
     thumbnailBlob: blob,
     thumbnailUrl: URL.createObjectURL(blob),
-    previewEdit: editFingerprint(params, paramBag ?? {}),
+    previewEdit,
   };
   await storage.putPhoto(updated); // persists, and writes <id>.jpg when previews are stored
   if (catalogStorage() !== storage) {
@@ -290,7 +298,7 @@ async function renderAndStore(
   // broadcasts catalog-change: the grid cell here repaints, and every other window
   // reloads the photo's preview (use-window-sync): the new <id>.jpg, or one built
   // from the file where previews aren't stored.
-  const { thumbnailBlob, thumbnailUrl, previewEdit } = updated;
+  const { thumbnailBlob, thumbnailUrl } = updated;
   useCatalogStore
     .getState()
     .mergeRebuiltPhoto(photoId, { thumbnailBlob, thumbnailUrl, previewEdit });

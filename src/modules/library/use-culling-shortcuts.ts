@@ -4,9 +4,9 @@
 // be preserved in derived versions.
 
 // Culling shortcuts, live while a photo surface is mounted: the Library module mounts
-// them for the grid, and an extension photo browser (the Filmstrip) can mount
-// them in Develop through api.catalog.useCullingShortcuts, so a shoot can be
-// culled without leaving the editor. All combos are rebindable in
+// them for the grid, and the Develop module and an extension photo browser (the
+// Filmstrip) mount them in Develop through api.catalog.useCullingShortcuts, so a
+// shoot can be culled without leaving the editor. All combos are rebindable in
 // Preferences ▸ Shortcuts; the defaults match Lightroom:
 //
 //   1-5 rating   0 clear   P pick   X reject   U unflag
@@ -62,14 +62,19 @@ export interface CullingShortcutOptions {
    *  cell size. Surfaces whose cells are sized by their container (a filmstrip
    *  follows its rail) pass false and leave the keys alone. Default true. */
   sizeSteps?: boolean;
+  /** Handle ↑/↓, which step a grid row at the Library grid's column count.
+   *  A surface with no rows (Develop's canvas) passes false and leaves the keys
+   *  alone. Default true. */
+  rowSteps?: boolean;
 }
 
 // One shared listener, ref-counted across surfaces: the grid and a Filmstrip can
 // be on screen together (a develop panel floated into Library), and a listener
-// per surface would rotate twice and step two photos per press. Size steps stay
-// live while any mounted surface wants them.
+// per surface would rotate twice and step two photos per press. Size and row
+// steps stay live while any mounted surface wants them.
 let surfaces = 0;
 let sizeStepSurfaces = 0;
+let rowStepSurfaces = 0;
 
 /** Develop's global handler owns prev/next and rotate on its own, so those keys
  *  keep working with no photo surface open. While one IS mounted it owns them. */
@@ -139,7 +144,7 @@ function handleCullingKey(e: KeyboardEvent): void {
   // stride is the grid's live column count; it's 1 in list view, so ↑/↓ there
   // walk one row at a time, exactly like ←/→.
   const bare = !e.ctrlKey && !e.metaKey && !e.altKey;
-  if (bare && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+  if (bare && rowStepSurfaces > 0 && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
     e.preventDefault();
     const cols = Math.max(1, useUIStore.getState().gridColumns);
     moveActivePhoto(e.key === "ArrowUp" ? -cols : cols);
@@ -259,17 +264,20 @@ function handleCullingKey(e: KeyboardEvent): void {
 
 export function useCullingShortcuts(options: CullingShortcutOptions = {}): void {
   const sizeSteps = options.sizeSteps ?? true;
+  const rowSteps = options.rowSteps ?? true;
 
   useEffect(() => {
     if (sizeSteps) sizeStepSurfaces++;
+    if (rowSteps) rowStepSurfaces++;
     // Capture phase: shortcuts see the event before any component can
     // stopPropagation it away.
     if (surfaces++ === 0)
       window.addEventListener("keydown", handleCullingKey, true);
     return () => {
       if (sizeSteps) sizeStepSurfaces--;
+      if (rowSteps) rowStepSurfaces--;
       if (--surfaces === 0)
         window.removeEventListener("keydown", handleCullingKey, true);
     };
-  }, [sizeSteps]);
+  }, [sizeSteps, rowSteps]);
 }

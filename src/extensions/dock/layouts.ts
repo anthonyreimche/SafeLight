@@ -634,7 +634,7 @@ function sameArrangement(a: ModuleLayoutDef, b: ModuleLayoutDef): boolean {
     Object.keys(fa).length === Object.keys(fb).length &&
     Object.entries(fa).every(([id, f]) => {
       const o = fb[id];
-      return !!o && near(f.x, o.x) && near(f.y, o.y) && near(f.width, o.width);
+      return !!o && near(f.x, o.x) && near(f.y, o.y) && near(f.width, o.width) && near(f.height, o.height);
     });
   const ca = [...(a.collapsed ?? [])].sort();
   const cb = [...(b.collapsed ?? [])].sort();

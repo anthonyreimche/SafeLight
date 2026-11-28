@@ -47,8 +47,9 @@ const h = vi.hoisted(() => {
     static quarantineAtImage: number | null = null;
     /** The image (counted from 1) whose first draw loses the WebGL context, or null for none. */
     static loseContextAtImage: number | null = null;
-    /** The image (counted from 1) drawn without a stage that got no texture unit, or null for none. */
-    static overflowAtImage: number | null = null;
+    /** The stages the frame of each image (counted from 1) is drawn without
+     *  that its edit calls for: quarantined, or given no texture unit. */
+    static drawnWithout: (image: number) => string[] = () => [];
 
     pipeline: unknown = null;
     /** Each setImage call's image and long-edge cap. */
@@ -131,8 +132,8 @@ const h = vi.hoisted(() => {
     get contextLost(): boolean {
       return this.lost;
     }
-    get overflowedStages(): readonly string[] {
-      return this.images === FakeRenderer.overflowAtImage ? ["x"] : [];
+    get stagesDrawnWithout(): readonly string[] {
+      return FakeRenderer.drawnWithout(this.images);
     }
     private draw(): void {
       this.drawnTextures.push(Object.keys(this.stageTextures));
@@ -210,8 +211,8 @@ const h = vi.hoisted(() => {
     decoded: new Map<string, DecodedImage>(),
     /** The stage params a photo id's saved edit carries. */
     bags: new Map<string, Record<string, unknown>>(),
-    /** Registered processing stages, by id. */
-    stages: {} as Record<string, ProcessingStageContribution>,
+    /** Registered processing stages, by id, with the extension each came from. */
+    stages: {} as Record<string, ProcessingStageContribution & { extensionId?: string }>,
     /** Registered export processors, by id. */
     processors: {} as Record<
       string,
@@ -345,6 +346,8 @@ import {
 } from "./export-image";
 import { GRAPHICS_UNAVAILABLE, useGraphics } from "@/state/graphics-store";
 import { noteDrawEnded, stageKey } from "@/rendering/gpu-crash-guard";
+import { forgetStageFailures, useStageFailures } from "@/rendering/render-bridge/stage-failures";
+import { setExtensionName } from "@/extensions/param-registry";
 
 const SETTINGS: ExportSettings = {
   format: "image/jpeg",
@@ -406,7 +409,8 @@ beforeEach(() => {
   h.FakeRenderer.floatCapture = { data: new Float32Array(8).fill(0.5), width: 2, height: 1 };
   h.FakeRenderer.quarantineAtImage = null;
   h.FakeRenderer.loseContextAtImage = null;
-  h.FakeRenderer.overflowAtImage = null;
+  h.FakeRenderer.drawnWithout = () => [];
+  forgetStageFailures();
   h.FakeRenderer.driverBuildMs = 0;
   h.stageTextures = {};
   h.needVariants = () => null;
@@ -1261,6 +1265,11 @@ describe("a rendered batch", () => {
       } as unknown as FileSystemDirectoryHandle;
     }
 
+    function registerFilmLook() {
+      h.stages["ext.film"] = { id: "ext.film", name: "Film", phase: "effects", glsl: "c = c;", uniforms: [], extensionId: "acme.film" };
+      setExtensionName("acme.film", "Film Look");
+    }
+
     beforeEach(() => {
       for (const id of ["b", "c", "d"]) {
         h.edits.set(id, CURRENT);
@@ -1272,24 +1281,42 @@ describe("a rendered batch", () => {
       }
     });
 
-    it("counts the photos drawn without an extension stage that failed to build", async () => {
-      vi.spyOn(console, "error").mockImplementation(() => {});
-      h.FakeRenderer.quarantineAtImage = 2;
+    it("counts the photos drawn without a stage their edits call for, and names its extension", async () => {
+      registerFilmLook();
+      h.FakeRenderer.drawnWithout = (image) => (image >= 2 ? ["ext.film"] : []);
       const result = await exportPhotos(batch(), FOLDER, undefined, folder);
       expect(result.exported).toBe(4);
       expect(result.withoutStages).toBe(3);
+      expect(result.withoutEffects).toEqual(["Film Look"]);
+    });
+
+    // An export builds every installed stage; one that fails on this graphics
+    // card is missed only by the photos whose edits use it.
+    it("counts none when a stage fails to build but no photo calls for it", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      h.FakeRenderer.quarantineAtImage = 2;
+      const result = await exportPhotos(batch(), FOLDER, undefined, folder);
+      expect(result.withoutStages).toBeUndefined();
+      expect(result.withoutEffects).toBeUndefined();
+    });
+
+    it("records a stage that fails to build, for the Extensions window and an issue report", async () => {
+      h.FakeRenderer.quarantineAtImage = 2;
+      await exportPhotos(batch(), FOLDER, undefined, folder);
+      expect(useStageFailures.getState()["ext.film"]).toEqual({ stageId: "ext.film", signature: "abc", log: "syntax error" });
+    });
+
+    it("names a mask copy's extension once, by its stage", async () => {
+      registerFilmLook();
+      h.FakeRenderer.drawnWithout = () => ["ext.film", "ext.film@0"];
+      const result = await exportPhotos(batch(), FOLDER, undefined, folder);
+      expect(result.withoutStages).toBe(4);
+      expect(result.withoutEffects).toEqual(["Film Look"]);
     });
 
     it("counts none when every stage builds", async () => {
       const result = await exportPhotos(batch(), FOLDER, undefined, folder);
       expect(result.withoutStages).toBeUndefined();
-    });
-
-    it("counts a photo drawn without a stage that got no texture unit", async () => {
-      h.FakeRenderer.overflowAtImage = 2;
-      const result = await exportPhotos(batch(), FOLDER, undefined, folder);
-      expect(result.exported).toBe(4);
-      expect(result.withoutStages).toBe(1);
     });
 
     // The export's own canvas never gets its context back: every later frame
@@ -2608,6 +2635,18 @@ describe("the export status line", () => {
   it("says how many photos are missing an extension's effect", () => {
     expect(exportStatus(result({ withoutStages: 2 }))).toBe(
       "Exported 3 photos. 2 exported without an extension's effect (it couldn't run on this graphics card).",
+    );
+  });
+
+  it("names the extensions whose effect is missing", () => {
+    expect(exportStatus(result({ withoutStages: 2, withoutEffects: ["Glow"] }))).toBe(
+      "Exported 3 photos. 2 exported without Glow's effect (it couldn't run on this graphics card).",
+    );
+    expect(exportStatus(result({ withoutStages: 1, withoutEffects: ["Glow", "Lens Blur"] }))).toBe(
+      "Exported 3 photos. 1 exported without the effects of Glow and Lens Blur (they couldn't run on this graphics card).",
+    );
+    expect(exportStatus(result({ withoutStages: 3, withoutEffects: ["Glow", "Lens Blur", "Relight"] }))).toBe(
+      "Exported 3 photos. 3 exported without the effects of Glow, Lens Blur and Relight (they couldn't run on this graphics card).",
     );
   });
 

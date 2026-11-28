@@ -52,6 +52,7 @@ import {
   takeDisplaced,
 } from "./instance";
 import { keptVersion, setKept } from "./pins";
+import { runnableVersion } from "./release-picks";
 import { useRunningPlugins } from "./running-plugins";
 import { noteCommandPermission } from "./command-permissions";
 import { followSupersededNotes, noteSuperseded, takeSuperseded } from "./supersedes";
@@ -1020,7 +1021,7 @@ export function uninstallPlugin(id: string): Promise<void> {
 // process reads both from the registry index when that lists the repo. Someone
 // on a pre-release is also offered newer pre-releases. The remote minAppVersion
 // travels with it: a release this build can't run is reported (requiresApp)
-// rather than offered.
+// rather than offered, and a newer one that does run here is offered instead.
 
 // How long a per-extension check is reused before we re-query GitHub. Kept short
 // so opening the store (or relaunching) surfaces a freshly-pushed version quickly;
@@ -1042,13 +1043,15 @@ export function classifyUpdate(
   prior: ExtUpdateInfo | undefined,
   now: number,
 ): ExtUpdateInfo {
-  const latestTag = remote?.version ?? null;
+  const runnable = runnableVersion(remote, appVersion);
+  const offersRunnable = !!runnable && isNewer(installed, runnable);
+  const latestTag = offersRunnable ? runnable : (remote?.version ?? null);
   const hasUpdate = !!latestTag && isNewer(installed, latestTag);
   const minApp = remote?.minAppVersion;
   return {
     latestTag,
     hasUpdate,
-    requiresApp: hasUpdate && minApp && isNewer(appVersion, minApp) ? minApp : null,
+    requiresApp: hasUpdate && !offersRunnable && minApp && isNewer(appVersion, minApp) ? minApp : null,
     failed: prior?.failed && prior.failed.version === latestTag ? prior.failed : null,
     checkedAt: now,
   };

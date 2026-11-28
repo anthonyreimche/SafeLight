@@ -12,7 +12,7 @@ import { act, render } from "@testing-library/react";
 import { DockHost, useDockStore } from "../dock";
 import { registerPanel, useRegistry } from "../registry";
 import { registerEssentialModules } from "@/test/essential-modules.test-support";
-import { setFloatWidth, setRailHeight, setRailWidth } from "./actions";
+import { setFloatSize, setRailHeight, setRailWidth } from "./actions";
 import { startResize } from "./dnd";
 import { DEFAULT_SETTINGS, useSettings } from "@/state/settings-store";
 
@@ -123,7 +123,7 @@ describe("panels while the dock changes shape", () => {
       for (let i = 0; i < 10; i++) {
         setRailWidth(side, 250 + i);
         setRailHeight(strip, 120 + i);
-        setFloatWidth("t.float", 310 + i);
+        setFloatSize("t.float", { width: 310 + i });
       }
     });
     expect(useDockStore.getState().rails.find((r) => r.id === side)!.width).toBe(259);
