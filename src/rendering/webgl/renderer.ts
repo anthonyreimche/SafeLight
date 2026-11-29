@@ -19,7 +19,7 @@ import {
 import { BUILTIN_DENOISE_ID } from "./builtin-denoise";
 import { isBuiltInStage, writesRawNames } from "./builtin-stage";
 import { isCrashed } from "../gpu-crash-guard";
-import { isTransformPrepass, prepassStageOf } from "./transform-prepass";
+import { TRANSFORM_PASS_VALID_UNIFORM, isTransformPrepass, prepassStageOf } from "./transform-prepass";
 import { stagesForTransform } from "./transform-stages";
 import {
   EXPORT_TARGETS,
@@ -729,6 +729,25 @@ export class WebGLRenderer {
   get overflowedStages(): readonly string[] {
     const overflowed = this.prepass.overflowedStages;
     return this.droppedCopies.length > 0 ? [...overflowed, ...this.droppedCopies] : overflowed;
+  }
+
+  /** The extension stages the last frame was drawn without that its params call
+   *  for: those quarantined from its program, bar one whose dormantWhen holds on
+   *  its params or a view-only one it doesn't draw, and overflowedStages. A
+   *  stage without a dormantWhen rule is always called for. */
+  get stagesDrawnWithout(): readonly string[] {
+    const overflowed = this.overflowedStages;
+    if (this.quarantined.size === 0) return overflowed;
+    const vk = variantKey(this.variant);
+    const bag = this.frameBag();
+    const missed = this.currentStages().filter((s) => {
+      if (!this.quarantined.get(s.id)?.has(`${stageSignature(s)}|${vk}`)) return false;
+      if (isBuiltInStage(s) || isTransformPrepass(s)) return false;
+      if (s.viewOnly === true && !this.drawsViewStages) return false;
+      const rule = dormantRule(s);
+      return rule === null || !isDormant(rule, bag);
+    });
+    return missed.length > 0 ? [...missed.map((s) => s.id), ...overflowed] : overflowed;
   }
 
   /** Whether the last frame put off a mask copy's prepass (maskCopyPrepassesPerFrame):
@@ -3018,6 +3037,9 @@ export class WebGLRenderer {
     // (set during the prepass run) so its inline only swaps `lin` when it's valid.
     const okLoc = this.uniforms.uDenoiseReady;
     if (okLoc != null) gl.uniform1i(okLoc, this.prepass.denoised ? 1 : 0);
+    // And whether slTransformPass holds the display transform's pre-pass result.
+    const passLoc = this.uniforms[TRANSFORM_PASS_VALID_UNIFORM];
+    if (passLoc != null) gl.uniform1i(passLoc, this.prepass.transformPassValid ? 1 : 0);
   }
 
   // Each mask copy's coverage slot: its mask's index, or -1 while the mask

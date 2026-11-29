@@ -1,0 +1,58 @@
+// Safelight — founded and principally authored by Anthony Reimche.
+// Copyright (C) 2026 Anthony Reimche. Licensed under the GNU GPL v3 with an
+// attribution-preservation term (GPL v3 §7b) — see LICENSE. This notice must
+// be preserved in derived versions.
+
+// Discussion #294: Preferences ▸ Library ▸ Cropped photos picks how a cropped
+// photo's thumbnail reads, and redraws the edited photos' previews at once.
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import type { CatalogPhoto } from "@/catalog/types";
+
+const refresh = vi.hoisted(() => vi.fn<(ids: readonly string[]) => void>());
+vi.mock("@/state/edited-thumbnail", () => ({ refreshStoredThumbnails: refresh }));
+
+import { useCatalogStore } from "@/state/catalog-store";
+import { getSettings, updateSettings } from "@/state/settings-store";
+import { LibrarySection, librarySection } from "./Library";
+
+const initial = useCatalogStore.getState();
+const photo = (id: string, previewEdit?: string) =>
+  ({ id, previewEdit, keywords: [] }) as unknown as CatalogPhoto;
+
+beforeEach(() => {
+  refresh.mockClear();
+  updateSettings({ thumbnailCrop: "result" });
+  useCatalogStore.setState({ photos: [photo("edited", "fp"), photo("untouched")] });
+});
+
+afterEach(() => {
+  cleanup();
+  useCatalogStore.setState(initial, true);
+  updateSettings({ thumbnailCrop: "result" });
+});
+
+describe("Cropped photos", () => {
+  it("shows the crop's result by default", () => {
+    render(<LibrarySection />);
+    expect(screen.getByRole("button", { name: "Show the crop" }).getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("switches to the whole frame and redraws the previews of edited photos", () => {
+    render(<LibrarySection />);
+    fireEvent.click(screen.getByRole("button", { name: "Show the whole frame" }));
+    expect(getSettings().thumbnailCrop).toBe("frame");
+    expect(refresh).toHaveBeenCalledWith(["edited"]);
+  });
+
+  it("redraws nothing when the choice is the one already made", () => {
+    render(<LibrarySection />);
+    fireEvent.click(screen.getByRole("button", { name: "Show the crop" }));
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("is found by the Preferences search", () => {
+    expect(librarySection.items).toContainEqual(expect.objectContaining({ label: "Cropped photos" }));
+  });
+});

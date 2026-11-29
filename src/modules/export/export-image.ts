@@ -15,7 +15,9 @@ import { photoExportBase } from "@/catalog/copy-name";
 import { loadPhotoImage, type DecodedImage } from "@/catalog/load-image";
 import { loadSavedEdit, type SavedEdit } from "@/catalog/edit-params";
 import { readExifEntries, type RawExifIfds } from "@/catalog/exif";
-import { WebGLRenderer, type QuarantinedStage } from "@/rendering/webgl/renderer";
+import { WebGLRenderer } from "@/rendering/webgl/renderer";
+import { stageOfCopy } from "@/rendering/webgl/mask-stage-instances";
+import { recordStageFailure } from "@/rendering/render-bridge/stage-failures";
 import { embedColorProfile, buildIccProfile, type ColorSpaceId } from "@/rendering/color-space";
 import type { Sharpen } from "@/rendering/webgl/export-draw";
 import { getStageTextures, needStageVariants } from "@/rendering/render-bridge";
@@ -23,6 +25,7 @@ import { frameStageBag, windowFrameBag } from "@/rendering/stage-bag";
 import { windowDerived } from "@/rendering/window-derive";
 import { resolveDefaultPipeline, resolvePipelineFor, setPhotoParams } from "@/extensions/pipelines";
 import { useRegistry, type RegisteredExportProcessor } from "@/extensions/registry";
+import { getExtensionName } from "@/extensions/param-registry";
 import type { ExportFrame, ExportProcessorContext, ExportProcessorContribution } from "@/extensions/types";
 import { getSettings } from "@/state/settings-store";
 import { showsEdit } from "@/state/fallback-rules";
@@ -133,10 +136,32 @@ export interface ExportResult {
    *  too (a full disk, a read-only folder, a graphics driver that stopped),
    *  worded for the user. */
   stopped?: string;
-  /** Count of the exported photos drawn without an extension's effect because
-   *  it couldn't run on this graphics card: its shader failed to build during
-   *  the batch, or it got no texture unit or layer. */
+  /** Count of the exported photos drawn without an extension's effect their
+   *  edit calls for, because it couldn't run on this graphics card: its shader
+   *  failed to build during the batch, or it got no texture unit or layer. */
   withoutStages?: number;
+  /** The names of the extensions whose effect those photos are missing. */
+  withoutEffects?: string[];
+}
+
+/** "Glow", "Glow and Lens Blur", "Glow, Lens Blur and Relight". */
+function listed(names: readonly string[]): string {
+  return names.length < 3 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+function withoutEffectsText(count: number, names: readonly string[] | undefined): string {
+  if (!names || names.length === 0) {
+    return `${count} exported without an extension's effect (it couldn't run on this graphics card).`;
+  }
+  if (names.length === 1) return `${count} exported without ${names[0]}'s effect (it couldn't run on this graphics card).`;
+  return `${count} exported without the effects of ${listed(names)} (they couldn't run on this graphics card).`;
+}
+
+/** The name of the extension a stage, or a mask copy of one, came from. */
+function stageOwnerName(stageId: string): string {
+  const stages = useRegistry.getState().processingStages;
+  const stage = stages[stageId] ?? stages[stageOfCopy(stageId)];
+  return stage ? getExtensionName(stage.extensionId) : stageId;
 }
 
 function errorReason(e: unknown): string {
@@ -166,9 +191,7 @@ export function exportStatus(result: ExportResult): string {
   if (result.reducedPrecision > 0) {
     msg += ` ${result.reducedPrecision} exported at reduced 16-bit precision (device can't render full precision).`;
   }
-  if (result.withoutStages) {
-    msg += ` ${result.withoutStages} exported without an extension's effect (it couldn't run on this graphics card).`;
-  }
+  if (result.withoutStages) msg += ` ${withoutEffectsText(result.withoutStages, result.withoutEffects)}`;
   if (result.zipFellBack) {
     msg += " ZIP exceeded 4 GiB; delivered as individual files.";
   }
@@ -1044,7 +1067,6 @@ async function makeBatchRenderer(
   settings: ExportSettings,
   first: CatalogPhoto | undefined,
   ahead: DecodeAhead,
-  onStageQuarantined?: (stage: QuarantinedStage) => void,
 ): Promise<{ renderer: WebGLRenderer; canvas: HTMLCanvasElement } | { unavailable: string }> {
   const canvas = document.createElement("canvas");
   let renderer: WebGLRenderer | null = null;
@@ -1055,7 +1077,10 @@ async function makeBatchRenderer(
       stages,
       pipeline: resolveDefaultPipeline(),
       derive: windowDerived,
-      onStageQuarantined,
+      // Listed for the Extensions window and an issue report, as the live
+      // view's are: the export builds every stage, the live view only those
+      // its photos use.
+      onStageQuarantined: recordStageFailure,
       onStageBuild: noteStageBuild,
       confirmedDraws: confirmedDrawsOf(stages),
     });
@@ -1234,6 +1259,7 @@ class JobRun {
   degradedTo8Bit = 0;
   reducedPrecision = 0;
   private withoutStages = 0;
+  private readonly withoutEffects = new Set<string>();
   warnedUnprofiled = false;
 
   constructor({ settings, destDir }: ExportJob, photoCount: number) {
@@ -1267,7 +1293,8 @@ class JobRun {
   }
 
   /** Names and delivers one photo's file: into the ZIP, the folder or a download. */
-  async deliver(photo: CatalogPhoto, blob: Blob, drawnWithout: boolean): Promise<void> {
+  /** `drawnWithout`: the stages the photo was drawn without that its edit calls for. */
+  async deliver(photo: CatalogPhoto, blob: Blob, drawnWithout: readonly string[]): Promise<void> {
     const { settings, usedNames } = this;
     const ext = exportExtension(settings.format, blob.type);
     const rawName = this.template
@@ -1309,7 +1336,10 @@ class JobRun {
         downloadBlob(blob, name);
       }
       this.exported++;
-      if (drawnWithout) this.withoutStages++;
+      if (drawnWithout.length > 0) {
+        this.withoutStages++;
+        for (const id of drawnWithout) this.withoutEffects.add(stageOwnerName(id));
+      }
       this.lastRefusal = undefined;
     } catch (e) {
       const reason = errorReason(e);
@@ -1334,7 +1364,7 @@ class JobRun {
       ...(this.cancelled ? { cancelled: true as const } : {}),
       ...(this.stopped ? { stopped: this.stopped } : {}),
       ...(this.failures.length > 0 ? { failures: this.failures } : {}),
-      ...(this.withoutStages > 0 ? { withoutStages: this.withoutStages } : {}),
+      ...(this.withoutStages > 0 ? { withoutStages: this.withoutStages, withoutEffects: [...this.withoutEffects] } : {}),
     };
   }
 }
@@ -1350,11 +1380,8 @@ async function exportJobs(
   signal: AbortSignal | undefined,
 ): Promise<ExportResult[]> {
   if (jobs.length === 0) return [];
-  // The extension stages this batch's renderer left out; one left out stays out
-  // for the rest of the batch.
-  const quarantined = new Set<string>();
   const ahead = new DecodeAhead(photos, decodeNeedsOf(jobs), signal);
-  const made = await makeBatchRenderer(jobs[0].settings, photos[0], ahead, (stage) => quarantined.add(stage.stageId));
+  const made = await makeBatchRenderer(jobs[0].settings, photos[0], ahead);
   if ("unavailable" in made) {
     ahead.release();
     return jobs.map(() => ({
@@ -1408,11 +1435,11 @@ async function exportJobs(
           first = false;
           let blob: Blob | null = null;
           let renderReason = unprepared;
-          let drawnWithout = false;
+          let drawnWithout: readonly string[] = [];
           if (prepared) {
             try {
               const r = await renderOne(renderer, canvas, photo, prepared, run.settings, run.procSettings);
-              drawnWithout = quarantined.size > 0 || renderer.overflowedStages.length > 0;
+              drawnWithout = renderer.stagesDrawnWithout;
               blob = r.blob;
               if (r.degradedTo8Bit) run.degradedTo8Bit++;
               if (r.reducedPrecision) run.reducedPrecision++;

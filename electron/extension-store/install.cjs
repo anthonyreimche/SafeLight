@@ -51,6 +51,7 @@ function parseRepoSpec(spec) {
  *     fetchTarballFiles(owner: string, repo: string, ref: string): Promise<Array<{ name: string, data: Buffer }>>,
  *     fetchBuffer(url: string): Promise<Buffer>,
  *     releaseLists: { get(repo: string, opts?: object): Promise<object[]> },
+ *     fetchManifestAt(repo: string, ref: string): Promise<object | null>,
  *   },
  *   underLock?: <T>(work: () => Promise<T>) => Promise<T>,
  * }} deps
@@ -67,7 +68,7 @@ function createInstaller({
   releases,
   underLock = (work) => work(),
 }) {
-  const { fetchTarballFiles, fetchBuffer, releaseLists } = releases;
+  const { fetchTarballFiles, fetchBuffer, releaseLists, fetchManifestAt } = releases;
 
   // True when this app build is older than the extension's declared minimum
   // supported version, by semver precedence (plugin-releases.cjs mirrors the
@@ -117,6 +118,8 @@ function createInstaller({
         version,
         registry,
         releaseList: () => releaseLists.get(full, { mustContain: mustContainFor(registry) }),
+        appVersion: appVersion(),
+        manifestAt: (tag) => fetchManifestAt(full, tag),
       });
       if (source.kind === "branch") {
         files = await fetchTarballFiles(owner, repo, "HEAD");

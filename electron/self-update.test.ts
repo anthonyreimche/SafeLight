@@ -8,12 +8,13 @@
 // published, and when it may quit (self-update.cjs). main.cjs wires these in.
 
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   SAFELIGHT_REPO,
+  downloadPath,
   downloadVerified,
   emptyDir,
   fetchWithin,
@@ -27,9 +28,11 @@ import {
 
 const host = (over: Partial<Parameters<typeof selfInstallMethod>[0]> = {}) => ({
   platform: "linux",
+  arch: "x64",
   execPath: "/opt/Safelight/safelight",
   env: {},
   osRelease: 'ID=ubuntu\nID_LIKE=debian\n',
+  canWrite: () => true,
   ...over,
 });
 
@@ -56,16 +59,35 @@ describe("selfInstallMethod", () => {
     expect(selfInstallMethod(host({ platform: "win32", execPath: "C:\\Safelight.exe" }))).toEqual({
       kind: "installer",
       ext: ".exe",
+      arch: "x64",
     });
   });
 
-  it("sends macOS to the release page", () => {
-    expect(selfInstallMethod(host({ platform: "darwin" }))).toBeNull();
+  // The disk image opens in Finder; Safelight quits so its copy in
+  // Applications can be replaced.
+  it.each(["arm64", "x64"])("opens the %s disk image on macOS", (arch) => {
+    expect(
+      selfInstallMethod(
+        host({ platform: "darwin", arch, execPath: "/Applications/Safelight.app/Contents/MacOS/Safelight" }),
+      ),
+    ).toEqual({ kind: "installer", ext: ".dmg", arch });
   });
 
-  // The next launch runs $APPIMAGE, not a copy downloaded to temp.
-  it("sends an AppImage to the release page", () => {
-    expect(selfInstallMethod(host({ env: { APPIMAGE: "/home/a/Safelight.AppImage" } }))).toBeNull();
+  // The next launch runs $APPIMAGE, so the new one takes its place there.
+  it("replaces an AppImage in place and restarts it", () => {
+    const canWrite = vi.fn(() => true);
+    expect(
+      selfInstallMethod(
+        host({ env: { APPIMAGE: "/home/a/Apps/Safelight.AppImage" }, execPath: "/tmp/.mount_x/safelight", canWrite }),
+      ),
+    ).toEqual({ kind: "replace", ext: ".AppImage", arch: "x64", target: "/home/a/Apps/Safelight.AppImage" });
+    expect(canWrite).toHaveBeenCalledWith("/home/a/Apps");
+  });
+
+  it("sends an AppImage in a folder it can't write to the release page", () => {
+    expect(
+      selfInstallMethod(host({ env: { APPIMAGE: "/opt/Safelight.AppImage" }, canWrite: () => false })),
+    ).toBeNull();
   });
 
   it("sends a Nix install to the release page", () => {
@@ -76,6 +98,9 @@ describe("selfInstallMethod", () => {
 
   it("sends a Flatpak to the release page", () => {
     expect(selfInstallMethod(host({ env: { FLATPAK_ID: "com.safelight.app" } }))).toBeNull();
+    expect(
+      selfInstallMethod(host({ env: { FLATPAK_ID: "com.safelight.app", APPIMAGE: "/home/a/Safelight.AppImage" } })),
+    ).toBeNull();
   });
 
   it.each([
@@ -84,7 +109,7 @@ describe("selfInstallMethod", () => {
     ['ID="fedora"\n', ".rpm"],
     ['ID="opensuse-tumbleweed"\nID_LIKE="opensuse suse"\n', ".rpm"],
   ])("opens the distro's own package for %j", (osRelease, ext) => {
-    expect(selfInstallMethod(host({ osRelease }))).toEqual({ kind: "package", ext });
+    expect(selfInstallMethod(host({ osRelease }))).toEqual({ kind: "package", ext, arch: "x64" });
   });
 
   // Most Arch setups have nothing that opens a .pacman file from a click.
@@ -112,26 +137,56 @@ describe("pickAsset", () => {
   const assets = ASSETS.map((name) => ({ name, browser_download_url: `https://x/${name}` }));
 
   it("takes the setup exe, not its blockmap", () => {
-    expect(pickAsset(assets, { kind: "installer", ext: ".exe" })?.name).toBe("Safelight.Setup.3.1.0.exe");
+    expect(pickAsset(assets, { kind: "installer", ext: ".exe", arch: "x64" })?.name).toBe("Safelight.Setup.3.1.0.exe");
   });
 
   it("takes the package matching the distro", () => {
-    expect(pickAsset(assets, { kind: "package", ext: ".rpm" })?.name).toBe("safelight-3.1.0.x86_64.rpm");
+    expect(pickAsset(assets, { kind: "package", ext: ".rpm", arch: "x64" })?.name).toBe("safelight-3.1.0.x86_64.rpm");
+  });
+
+  it("takes the disk image built for this Mac's processor", () => {
+    expect(pickAsset(assets, { kind: "installer", ext: ".dmg", arch: "arm64" })?.name).toBe("Safelight-3.1.0-arm64.dmg");
+    expect(pickAsset(assets, { kind: "installer", ext: ".dmg", arch: "x64" })?.name).toBe("Safelight-3.1.0.dmg");
+  });
+
+  it("takes an AppImage named for its own processor", () => {
+    const named = [{ name: "Safelight-3.1.0-x64.AppImage" }, { name: "Safelight-3.1.0-aarch64.AppImage" }];
+    expect(pickAsset(named, { kind: "replace", ext: ".AppImage", arch: "x64" })?.name).toBe(
+      "Safelight-3.1.0-x64.AppImage",
+    );
+    expect(pickAsset(named, { kind: "replace", ext: ".AppImage", arch: "arm64" })?.name).toBe(
+      "Safelight-3.1.0-aarch64.AppImage",
+    );
+  });
+
+  // Releases carry x64 Linux builds only.
+  it("finds nothing for a processor the release wasn't built for", () => {
+    expect(pickAsset(assets, { kind: "replace", ext: ".AppImage", arch: "arm64" })).toBeNull();
+    expect(pickAsset(assets, { kind: "package", ext: ".deb", arch: "ia32" })).toBeNull();
   });
 
   it("finds nothing without a method or a matching asset", () => {
     expect(pickAsset(assets, null)).toBeNull();
-    expect(pickAsset([{ name: "notes.txt" }], { kind: "installer", ext: ".exe" })).toBeNull();
+    expect(pickAsset([{ name: "notes.txt" }], { kind: "installer", ext: ".exe", arch: "x64" })).toBeNull();
   });
 });
 
 describe("updateSupport", () => {
   it("installs when the release carries this platform's asset", () => {
-    expect(updateSupport({ kind: "installer", ext: ".exe" }, ASSETS)).toBe("install");
+    expect(updateSupport({ kind: "installer", ext: ".exe", arch: "x64" }, ASSETS)).toBe("install");
+    expect(updateSupport({ kind: "installer", ext: ".dmg", arch: "arm64" }, ASSETS)).toBe("install");
+  });
+
+  it("updates and restarts an AppImage", () => {
+    expect(
+      updateSupport({ kind: "replace", ext: ".AppImage", arch: "x64", target: "/home/a/Safelight.AppImage" }, ASSETS),
+    ).toBe("restart");
   });
 
   it("points at the release page when the release has no asset for this platform", () => {
-    expect(updateSupport({ kind: "installer", ext: ".exe" }, ["Safelight-3.1.0.dmg"])).toBe("release-page");
+    expect(updateSupport({ kind: "installer", ext: ".exe", arch: "x64" }, ["Safelight-3.1.0.dmg"])).toBe(
+      "release-page",
+    );
   });
 
   it("points at the release page when this copy can't install itself", () => {
@@ -290,6 +345,30 @@ describe("emptyDir", () => {
   });
 });
 
+describe("downloadPath", () => {
+  it("saves an installer or package to its own folder in Downloads, cleared first", () => {
+    expect(
+      downloadPath({ kind: "installer", ext: ".dmg", arch: "arm64" }, "/Users/a/Downloads", "Safelight-3.1.0-arm64.dmg"),
+    ).toEqual({
+      dir: join("/Users/a/Downloads", "Safelight updates"),
+      file: join("/Users/a/Downloads", "Safelight updates", "Safelight-3.1.0-arm64.dmg"),
+      clear: true,
+    });
+  });
+
+  // A rename only replaces a file on the same drive, and the AppImage's own
+  // folder holds the user's other files, so nothing there is cleared.
+  it("saves an AppImage beside the one it replaces", () => {
+    expect(
+      downloadPath(
+        { kind: "replace", ext: ".AppImage", arch: "x64", target: "/home/a/Apps/Safelight.AppImage" },
+        "/home/a/Downloads",
+        "Safelight-3.1.0.AppImage",
+      ),
+    ).toEqual({ dir: "/home/a/Apps", file: "/home/a/Apps/.Safelight.AppImage.update", clear: false });
+  });
+});
+
 describe("launchDownloaded", () => {
   it("quits once the installer has started", async () => {
     const quit = vi.fn();
@@ -332,5 +411,50 @@ describe("launchDownloaded", () => {
       quit,
     });
     expect(quit).not.toHaveBeenCalled();
+  });
+
+  describe("an AppImage", () => {
+    let dir = "";
+    afterEach(() => {
+      if (dir) rmSync(dir, { recursive: true, force: true });
+      dir = "";
+    });
+    const setup = () => {
+      dir = mkdtempSync(join(tmpdir(), "sl-appimage-"));
+      const target = join(dir, "Safelight.AppImage");
+      const file = join(dir, ".Safelight.AppImage.update");
+      writeFileSync(target, "old");
+      writeFileSync(file, "new");
+      return { target, file, method: { kind: "replace", ext: ".AppImage", arch: "x64", target } };
+    };
+
+    it("takes the old one's place, runnable, and restarts into it", async () => {
+      const { target, file, method } = setup();
+      const openPath = vi.fn(async () => "");
+      const quit = vi.fn();
+      const restart = vi.fn();
+      await launchDownloaded(file, method, { openPath, quit, restart });
+      expect(readFileSync(target, "utf8")).toBe("new");
+      expect(existsSync(file)).toBe(false);
+      if (process.platform !== "win32") expect(statSync(target).mode & 0o111).toBe(0o111);
+      expect(restart).toHaveBeenCalledOnce();
+      expect(openPath).not.toHaveBeenCalled();
+      expect(quit).not.toHaveBeenCalled();
+    });
+
+    it("keeps the old one and stays running when it can't be replaced", async () => {
+      const { target, file, method } = setup();
+      const restart = vi.fn();
+      await expect(
+        launchDownloaded(file, { ...method, target: join(dir, "missing", "Safelight.AppImage") }, {
+          openPath: async () => "",
+          quit: vi.fn(),
+          restart,
+        }),
+      ).rejects.toThrow();
+      expect(readFileSync(target, "utf8")).toBe("old");
+      expect(existsSync(file)).toBe(false);
+      expect(restart).not.toHaveBeenCalled();
+    });
   });
 });

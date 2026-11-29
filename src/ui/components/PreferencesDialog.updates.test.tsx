@@ -4,8 +4,9 @@
 // be preserved in derived versions.
 
 // Preferences ▸ Updates offers an in-app install only where this copy can take
-// the release's asset; everywhere else (macOS, AppImage, the browser build, a
-// release without this platform's asset) it points at the release page.
+// the release's asset, and Update & restart where it replaces itself (an
+// AppImage); everywhere else (Flatpak, the browser build, a release without
+// this platform's asset) it points at the release page.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen } from "@testing-library/react";
@@ -99,6 +100,17 @@ describe("Preferences ▸ Updates ▸ Release history", () => {
     await user.click(screen.getByRole("button", { name: "Download" }));
     expect(await screen.findByText("Opened in your software installer")).toBeTruthy();
     expect(screen.queryByText("Downloading…")).toBeNull();
+  });
+
+  // An AppImage takes the new version's place and Safelight starts again.
+  it("updates and restarts a copy that can replace itself", async () => {
+    const bridge = desktop("restart");
+    const user = await showReleases();
+
+    expect(screen.queryByRole("button", { name: "Download" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Update & restart" }));
+    expect(bridge.install).toHaveBeenCalledWith("anthonyreimche/SafeLight", `v${NEWER}`);
+    expect(await screen.findByText("Restarting…")).toBeTruthy();
   });
 
   it.each([

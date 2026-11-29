@@ -196,9 +196,46 @@ describe("ExtensionManagerPanel Updates tab", () => {
     mountStore();
     await user.click(screen.getByRole("button", { name: "Updates" }));
 
-    await screen.findByText(/Version 2\.1\.0 requires Safelight 99\.0\.0 or newer/);
+    await screen.findByText("Version 2.1.0 needs Safelight 99.0.0 or newer");
     expect(screen.queryByRole("button", { name: "Update" })).toBeNull();
     expect(screen.getByRole("button", { name: "Updates" }).textContent).toBe("Updates");
+  });
+
+  // Barrie: every update waiting on a newer Safelight read as updates with the
+  // count missing. None of them can install, so the tab says there are none.
+  it("says no updates are available when every one needs a newer Safelight", async () => {
+    const user = userEvent.setup();
+    mountStore();
+    await user.click(screen.getByRole("button", { name: "Updates" }));
+
+    await screen.findByText("No updates available", { selector: "div.uppercase" });
+    screen.getByText("Needs a newer Safelight", { selector: "div.uppercase" });
+    screen.getByText(new RegExp(`You have Safelight ${__APP_VERSION__.replace(/\./g, "\\.")}\\.`));
+    expect(screen.queryByRole("button", { name: /^Update all/ })).toBeNull();
+  });
+
+  it("lists updates that can install above the ones that need a newer Safelight", async () => {
+    const runnable = { ...installed, id: "acme.gadget", name: "Gadget", repository: "acme/gadget" };
+    vi.stubGlobal("safelightNative", {
+      plugins: {
+        list: async () => [installed, runnable],
+        remoteManifest: async (repo: string) =>
+          repo === "acme/gadget" ? { version: "1.1.0" } : { version: "2.1.0", minAppVersion: "99.0.0" },
+      },
+    });
+    const user = userEvent.setup();
+    mountStore();
+    await user.click(screen.getByRole("button", { name: /^Updates/ }));
+
+    const available = await screen.findByText("1 update available", { selector: "div.uppercase" });
+    const held = screen.getByText("Needs a newer Safelight", { selector: "div.uppercase" });
+    const gadget = screen.getByText("New version 1.1.0 available");
+    const widget = screen.getByText("Version 2.1.0 needs Safelight 99.0.0 or newer");
+    const follows = (a: Node, b: Node) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(follows(available, gadget)).toBe(true);
+    expect(follows(gadget, held)).toBe(true);
+    expect(follows(held, widget)).toBe(true);
+    screen.getByRole("button", { name: "Update all (1)" });
   });
 });
 

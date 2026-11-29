@@ -26,6 +26,7 @@ const {
   remoteFromRegistry,
   remoteFromReleases,
   safeEntries,
+  withRunnable,
 } = require("../plugin-releases.cjs");
 
 // Total time a release zip or tarball download may take, body included. Generous
@@ -135,9 +136,10 @@ async function inflate(gz) {
  *   userData: () => string,
  *   fileWriter: { write(file: string, data: string): Promise<void> },
  *   registryVersionsFor: (repo: string) => Promise<object | undefined>,
+ *   appVersion: () => string,
  * }} deps
  */
-function createReleases({ net, userData, fileWriter, registryVersionsFor }) {
+function createReleases({ net, userData, fileWriter, registryVersionsFor, appVersion }) {
   // The codeload tarball of `ref`, unpacked, with GitHub's "<repo>-<ref>/" folder
   // stripped and unsafe names dropped.
   async function fetchTarballFiles(owner, repo, ref) {
@@ -233,20 +235,33 @@ function createReleases({ net, userData, fileWriter, registryVersionsFor }) {
 
   // The newest version a repo publishes, with its minAppVersion, for the update
   // check: the registry's record when it lists the repo, else the repo's own
-  // release list (or its branch manifest when it has none). Null when there is
-  // nothing to offer. A network failure or API error rejects instead, so the
-  // renderer keeps its last record rather than forgetting a pending update — or a
-  // version that already failed to start here.
+  // release list (or its branch manifest when it has none). When that version
+  // needs a newer Safelight, `compatible` names the newest that runs on this one.
+  // Null when there is nothing to offer. A network failure or API error rejects
+  // instead, so the renderer keeps its last record rather than forgetting a
+  // pending update — or a version that already failed to start here.
   async function fetchRemoteManifest(repo, opts) {
     if (!validRepo(repo)) return null;
     const prerelease = !!(opts && opts.prerelease);
     const registry = await registryVersionsFor(repo);
-    if (registry) return remoteFromRegistry(registry, prerelease);
-    return remoteFromReleases({
-      list: await releaseLists.get(repo),
+    const manifestAt = (tag) => fetchManifestAt(repo, tag);
+    const remote = registry
+      ? remoteFromRegistry(registry, prerelease)
+      : await remoteFromReleases({
+          list: await releaseLists.get(repo),
+          prerelease,
+          manifestAt,
+          branchManifest: () => fetchManifestAt(repo, "HEAD"),
+        });
+    return withRunnable({
+      remote,
+      appVersion: appVersion(),
       prerelease,
-      manifestAt: (tag) => fetchManifestAt(repo, tag),
-      branchManifest: () => fetchManifestAt(repo, "HEAD"),
+      releaseList: async () =>
+        registry && registry.latest && registry.latest.from === "branch"
+          ? []
+          : releaseLists.get(repo, { mustContain: mustContainFor(registry) }),
+      manifestAt,
     });
   }
 
@@ -291,6 +306,7 @@ function createReleases({ net, userData, fileWriter, registryVersionsFor }) {
   return {
     fetchTarballFiles,
     fetchBuffer,
+    fetchManifestAt,
     releaseLists,
     fetchReleases,
     fetchRemoteManifest,

@@ -95,7 +95,8 @@ function BannerInstall({
 
   const handleDownload = () => {
     setDlState("downloading");
-    // An installer quits the app; a Linux package resolves and Safelight stays open.
+    // An installer or disk image quits the app, an AppImage restarts it, and a
+    // Linux package resolves with Safelight still open.
     installVersion(update.tag).then(
       () => setDlState("opened"),
       (e: unknown) => {
@@ -134,17 +135,19 @@ function BannerInstall({
           View release
         </button>
       )}
-      {support === "install" &&
+      {(support === "install" || support === "restart") &&
         (dlState === "downloading" ? (
           <span className="text-[11px] text-text-muted">Downloading…</span>
         ) : dlState === "opened" ? (
-          <span className="text-[11px] text-text-muted">Opened in your software installer</span>
+          <span className="text-[11px] text-text-muted">
+            {support === "restart" ? "Restarting…" : "Opened in your software installer"}
+          </span>
         ) : (
           <button
             onClick={handleDownload}
             className="rounded bg-slider-fill px-2.5 py-1 text-[11px] font-medium text-on-accent hover:opacity-90"
           >
-            Download
+            {support === "restart" ? "Update & restart" : "Download"}
           </button>
         ))}
       <DismissButton

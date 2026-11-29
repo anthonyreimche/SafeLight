@@ -28,6 +28,10 @@ export interface CullingShortcutOptions {
    *  cell size. Surfaces whose cells are sized by their container (a filmstrip
    *  follows its rail) pass false and leave the keys alone. Default true. */
   sizeSteps?: boolean;
+  /** Handle ↑/↓, which step a grid row at the Library grid's column count.
+   *  A surface with no rows (Develop's canvas) passes false and leaves the keys
+   *  alone. Default true. Needs 3.2.8: older versions always step rows. */
+  rowSteps?: boolean;
 }
 
 /** One line of a preset's summary. */

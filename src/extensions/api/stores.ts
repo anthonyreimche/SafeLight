@@ -399,6 +399,12 @@ export interface AppSettings {
   autoSaveCollapsedPanels: boolean;
   /** Expanding a dock panel collapses the others in its column. */
   soloPanels: boolean;
+  /** Ids of the dock panels pinned to the top of their side column as it
+   *  scrolls. Needs Safelight 3.2.8. */
+  pinnedPanels: string[];
+  /** Floating dock panels can be given a height by their bottom edge and
+   *  corner. Needs Safelight 3.2.8. */
+  floatPanelHeight: boolean;
 
   // Accessibility
   highContrast: boolean;
@@ -430,6 +436,9 @@ export interface AppSettings {
   thumbnailFileType: boolean;
   /** Mark the grid and Filmstrip thumbnails of photos with an edit. */
   thumbnailEdited: boolean;
+  /** How a cropped photo's thumbnail reads: "result", the crop alone, or
+   *  "frame", the whole frame with the crop marked. Needs Safelight 3.2.8. */
+  thumbnailCrop: "result" | "frame";
 
   // Previews
   previewSource: PreviewSource;

@@ -314,6 +314,9 @@ export class PrepassRunner {
   // frame (active, float targets, not failed). Drives uDenoiseReady so the
   // inline swap of `lin` never applies a raw fallback texture.
   private denoiseReady = false;
+  // True when a display transform's pre-pass drew its own result this frame
+  // from its split at float precision (transformPassValid).
+  private transformReady = false;
   // Cumulative draws, for diagnostics and the cost tests.
   private draws = { split: 0, pass: 0 };
 
@@ -357,6 +360,17 @@ export class PrepassRunner {
   /** Whether the built-in denoise prepass produced a real result this frame. */
   get denoised(): boolean {
     return this.denoiseReady;
+  }
+
+  /** Whether a display transform's pre-pass result this frame is its own
+   *  passes' last draw over the image as it reaches the transform: they ran
+   *  (or their kept result is this frame's) into a target of their own, from
+   *  their split, on float render targets. False while they are dormant,
+   *  failed or idle, without float targets (8-bit, reading the source), once
+   *  the GPU refused their input or result target or the ping-pong pair, when
+   *  they got no unit or layer, and in a frame without such a pre-pass. */
+  get transformPassValid(): boolean {
+    return this.transformReady;
   }
 
   /** Cumulative split and pass draws. */
@@ -707,6 +721,7 @@ export class PrepassRunner {
     this.unshown = new Set();
     this.copiesPending = false;
     this.denoiseReady = false; // set true below only if the denoise prepass yields a real result
+    this.transformReady = false; // likewise for a display transform's pre-pass
     if (frame.stages.length === 0) return;
     if (frame.epoch !== this.checkpointEpoch) {
       for (const stageId of [...this.checkpoints.keys()]) this.dropCheckpoints(stageId);
@@ -802,6 +817,7 @@ export class PrepassRunner {
       if (cached && cached.w === w && cached.h === h && current) {
         this.results.push({ kind: "unit", resultUniform: stage.resultUniform, tex: cached.tex, unit });
         if (stage.stageId === BUILTIN_DENOISE_ID) this.denoiseReady = true;
+        if (stage.transformPrepass) this.transformReady = this.drewFromSplit(stage);
         continue;
       }
 
@@ -821,6 +837,7 @@ export class PrepassRunner {
         this.sigs.set(stage.stageId, { sig: drawnSig, srcSig: frame.srcSig, w, h });
         this.results.push({ kind: "unit", resultUniform: stage.resultUniform, tex: target.tex, unit });
         if (stage.stageId === BUILTIN_DENOISE_ID) this.denoiseReady = true;
+        if (stage.transformPrepass) this.transformReady = this.drewFromSplit(stage);
       } catch (err) {
         this.fail(stage, err);
         this.results.push({ kind: "unit", resultUniform: stage.resultUniform, tex: srcTex, unit });
@@ -1019,6 +1036,7 @@ export class PrepassRunner {
       }
       this.results.push({ kind: "layer", layerUniform, layer });
       if (stage.stageId === BUILTIN_DENOISE_ID) this.denoiseReady = true;
+      if (stage.transformPrepass) this.transformReady = this.drewFromSplit(stage);
     } catch (err) {
       this.fail(stage, err);
       this.results.push({ kind: "layer", layerUniform, layer: -1 });
@@ -1447,6 +1465,14 @@ export class PrepassRunner {
       );
     }
     return false;
+  }
+
+  // Whether `stage`'s result was drawn from its split, the image as it
+  // reaches the stage, at float precision, as prepassKey takes the split: not
+  // from the source, as it is without float targets or once the GPU refused its
+  // input target.
+  private drewFromSplit(stage: PrepassStage): boolean {
+    return this.float && stage.split !== undefined && !this.inputRefused.has(stage.stageId);
   }
 
   // A split stores signed, unbounded values; an RGBA8 target would clip

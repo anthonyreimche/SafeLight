@@ -94,6 +94,7 @@ const { revealWhenReady } = require("./window-reveal.cjs");
 const { createAppWindows } = require("./app-windows.cjs");
 const {
   SAFELIGHT_REPO,
+  downloadPath,
   downloadVerified,
   emptyDir,
   fetchWithin,
@@ -472,7 +473,22 @@ function updateHost() {
       osRelease = fs.readFileSync("/etc/os-release", "utf8");
     } catch {}
   }
-  return { platform: process.platform, execPath: process.execPath, env: process.env, osRelease };
+  return {
+    platform: process.platform,
+    // An Intel build running under Rosetta on Apple silicon takes the ARM update.
+    arch: app.runningUnderARM64Translation ? "arm64" : process.arch,
+    execPath: process.execPath,
+    env: process.env,
+    osRelease,
+    canWrite: (dir) => {
+      try {
+        fs.accessSync(dir, fs.constants.W_OK);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+  };
 }
 
 async function installRelease(repo, tag) {
@@ -494,12 +510,9 @@ async function installRelease(repo, tag) {
   const expected = sha256Digest(asset.digest);
   if (!expected) throw new Error("This release has no published checksum, so it can't be installed in-app.");
 
-  // Downloads rather than temp: Ubuntu's App Center is a snap with its own
-  // private /tmp, so it can't open a package saved there.
-  const dir = path.join(app.getPath("downloads"), "Safelight updates");
-  await emptyDir(dir);
+  const { dir, file, clear } = downloadPath(method, app.getPath("downloads"), asset.name);
+  if (clear) await emptyDir(dir);
   await fs.promises.mkdir(dir, { recursive: true });
-  const file = path.join(dir, path.basename(asset.name));
   const dlRes = await fetchWithin(
     (url, init) => net.fetch(url, init),
     asset.browser_download_url,
@@ -510,10 +523,12 @@ async function installRelease(repo, tag) {
   await downloadVerified(dlRes.body, file, expected);
 
   // The shell open is the double-click equivalent, so the installer gets its
-  // elevation prompt; a package goes to the user's package manager.
+  // elevation prompt; a package goes to the user's package manager. An
+  // AppImage restarts from $APPIMAGE, now the new version.
   await launchDownloaded(file, method, {
     openPath: (p) => shell.openPath(p),
     quit: () => app.quit(),
+    restart: restartNow,
   });
 }
 

@@ -102,6 +102,20 @@ function prepassError(c: PipelineContribution, given: TransformPrepass, at: stri
   const keys = [...(c.params ?? []), ...(c.derive?.uniforms ?? [])].map((u) => u.key);
   const taken = keys.find((k) => RESULT_NAMES.has(k));
   if (taken) return `${at}: "${taken}" names the pre-pass's result, so a transform with one can't use it as a key`;
+  const derived = new Map((c.derive?.uniforms ?? []).map((u) => [u.key, u.glslType]));
+  const paramKeys = new Set((c.params ?? []).map((u) => u.key));
+  for (const [p, pass] of (passes as unknown[]).entries()) {
+    const uniforms: unknown = typeof pass === "object" && pass !== null ? (pass as Record<string, unknown>).uniforms : undefined;
+    if (!Array.isArray(uniforms)) continue;
+    for (const u of uniforms as Partial<UniformDeclaration>[]) {
+      const key = u?.key;
+      if (typeof key !== "string" || !derived.has(key)) continue;
+      if (paramKeys.has(key)) return `${at}: prepass.passes[${p}] uniform "${key}" names both a param and a derived uniform`;
+      if (u.glslType !== derived.get(key)) {
+        return `${at}: prepass.passes[${p}] uniform "${key}" is ${String(u.glslType)}, but the derived uniform is ${derived.get(key)}`;
+      }
+    }
+  }
   // The renderer runs the passes as a stage of their own, so they answer to a stage's contract.
   const check = checkStageContract(transformPrepassStage(c.id, given));
   return check.error ? `${at}: prepass: ${check.error.replace(/^stage "[^"]*": /, "")}` : null;

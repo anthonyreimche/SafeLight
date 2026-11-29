@@ -200,6 +200,24 @@ describe("classifyUpdate", () => {
     expect(fine.requiresApp).toBeNull();
   });
 
+  it("offers the newest version that runs here when the latest needs a newer Safelight", () => {
+    const remote = { version: "1.3.0", minAppVersion: "2.6.0", compatible: "1.2.0" };
+    expect(classifyUpdate("1.1.0", remote, "2.5.0", undefined, now)).toMatchObject({
+      latestTag: "1.2.0",
+      hasUpdate: true,
+      requiresApp: null,
+    });
+  });
+
+  it("still reports the newer Safelight once the version that runs here is installed", () => {
+    const remote = { version: "1.3.0", minAppVersion: "2.6.0", compatible: "1.2.0" };
+    expect(classifyUpdate("1.2.0", remote, "2.5.0", undefined, now)).toMatchObject({
+      latestTag: "1.3.0",
+      hasUpdate: true,
+      requiresApp: "2.6.0",
+    });
+  });
+
   it("has no update info without a remote manifest", () => {
     expect(classifyUpdate("1.0.0", null, "2.5.0", undefined, now)).toEqual({
       latestTag: null,

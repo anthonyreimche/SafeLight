@@ -100,6 +100,25 @@ export function installBlock(
 export const appBlock = (minAppVersion: string | undefined, appVersion: string): string | null =>
   minAppVersion && isNewer(appVersion, minAppVersion) ? `Needs Safelight ${minAppVersion} or newer` : null;
 
+/** The newest version of `remote` that runs on `appVersion`: its latest, or
+ *  the version the main process found when the latest needs a newer Safelight.
+ *  Null when none does, or nothing is known. */
+export function runnableVersion(remote: RemoteManifest | null | undefined, appVersion: string): string | null {
+  if (!remote) return null;
+  return appBlock(remote.minAppVersion, appVersion) ? (remote.compatible ?? null) : remote.version;
+}
+
+/** What a plain Install fetches when it isn't the latest: the newest version
+ *  that runs here, and why the latest doesn't. */
+export function installFallback(
+  remote: RemoteManifest | null | undefined,
+  appVersion: string,
+): { version: string; note: string } | null {
+  const version = runnableVersion(remote, appVersion);
+  if (!remote || !version || sameVersion(version, remote.version)) return null;
+  return { version, note: `${remote.version} needs Safelight ${remote.minAppVersion}` };
+}
+
 /** Only a version older than the latest full release is kept. */
 export const keepsVersion = (chosen: string, latest: string | null): boolean =>
   latest !== null && compareSemver(chosen, latest) < 0;

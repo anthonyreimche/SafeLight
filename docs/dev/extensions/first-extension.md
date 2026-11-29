@@ -140,6 +140,7 @@ export function activate(api) {
     title: "Faded Film",
     component: FadedFilmPanel,
     defaultDock: { module: "develop", direction: "right" },
+    modules: ["develop"],
   });
 }
 ```
@@ -152,6 +153,7 @@ What each part does:
 - **`space: { encoding: "perceptual" }`** keeps values above 1.0 intact for the tools after yours. Without a `space`, a display-phase stage clips the image to 0..1 even when it does nothing.
 - **`vUv`** is the pixel's position in the frame, from 0 to 1. `filmHash` turns it into a repeatable random number, which is the grain.
 - **`api.develop.useParamScope()`** gives the panel the values it edits. `setParams` changes them while a slider moves, and `commit` makes one undo step when the drag ends.
+- **`defaultDock`** is where the panel first appears. **`modules: ["develop"]`** keeps it out of Library and other modules, because it edits the open photo and means nothing there. Safelight 3.2.8 reads it, and older versions ignore it, so it's safe with any `minAppVersion`.
 - **`api.react.createElement`** builds the UI without JSX, so there's nothing to compile. Always use `api.react` and never your own copy of React.
 
 ## 4. Load it and try it

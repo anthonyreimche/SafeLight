@@ -22,7 +22,10 @@ export const MIN_BOTTOM = 56;
 export const MAX_BOTTOM = 320;
 export const DEFAULT_BOTTOM = 112;
 export const MIN_FLOAT = 220;
+/** The widest a panel floats at when dropped; resizing may take it to the
+ *  workspace's width. */
 export const MAX_FLOAT = 480;
+export const MIN_FLOAT_HEIGHT = 96;
 export const DRAG_THRESHOLD = 5;
 
 export interface RailState {
@@ -41,6 +44,9 @@ export interface FloatState {
   x: number;
   y: number;
   width: number;
+  /** Set once the window is resized by its bottom edge or corner; until then
+   *  it takes the panel's natural height. */
+  height?: number;
   /** Pinned to the workspace centre — x/y become offsets from it — until the
    *  user drags the window somewhere concrete. */
   centered?: boolean;

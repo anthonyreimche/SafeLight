@@ -151,8 +151,9 @@ export interface PanelPlacement {
 
 export interface ModuleLayoutDef {
   rails: LayoutRail[];
-  /** Panels that start as floating windows. */
-  floating?: Record<string, { x: number; y: number; width: number }>;
+  /** Panels that start as floating windows. Without a `height` a window takes
+   *  its panel's natural height. */
+  floating?: Record<string, { x: number; y: number; width: number; height?: number }>;
   /** Panels that start collapsed to their header. */
   collapsed?: string[];
 }
@@ -321,10 +322,20 @@ export interface PipelineContribution {
  *  before the core shoulder's path to white on a transform that doesn't set
  *  `skipToneShoulder`. Their last draw's rgb reaches `glsl` and `helpers` as
  *  the global `vec3 slTransformPass`, sampled at the pixel pipelineToDisplay
- *  is drawing. While the passes don't run (dormantWhen holds) it holds no
- *  result: read it only under the params that make them run. A pass uniform binds the
+ *  is drawing. Read it only where the global `bool slTransformPassValid` is
+ *  true (since 3.2.8): on a frame where the passes drew their own result, or
+ *  kept it from an earlier frame of the same image, from the image as the
+ *  transform receives it, on float render targets. It's false while
+ *  dormantWhen holds, and wherever slTransformPass holds anything else:
+ *  without float render targets (the passes then run at 8 bits on the
+ *  unedited source), when the GPU refuses a target they draw into, when they
+ *  get no texture unit or result layer, and when a pass throws. Draw the
+ *  transform's own path from `lin` there. A pass uniform binds the
  *  bag's "{transformId}.{key}", so a pass declaring a param's key reads that
- *  param's value; derived uniforms don't reach the passes. A transform with a
+ *  param's value. A pass uniform whose key is a `derive.uniforms` key, of the
+ *  same type, binds the derived value instead (since 3.2.8); the passes draw
+ *  again when it changes. A key that is both a param and a derived uniform
+ *  can't be named by a pass uniform. A transform with a
  *  pre-pass must not declare a param or derived key named `stageResult` or
  *  `stageResultLayer`, which the result's sampler is named with. A pass that
  *  fails to build, or that the GPU crash guard blames for a driver reset,
@@ -335,8 +346,7 @@ export interface TransformPrepass {
   /** When the passes change nothing, as ProcessingStageContribution.dormantWhen:
    *  pass uniform key → value. While every listed uniform holds its value, no
    *  pass draws, and the live view leaves them out of a process version 2 or
-   *  later photo's program. Read slTransformPass only when the passes ran:
-   *  gate it on the same params. */
+   *  later photo's program. slTransformPassValid is false meanwhile. */
   dormantWhen?: Readonly<Record<string, UniformValue>>;
 }
 
@@ -822,7 +832,10 @@ export interface StagePass {
    *  a vertex program, so its helpers can't name gl_FragCoord or discard.
    *  Each texel outside keeps what that ping-pong target held two draws back,
    *  so a region must hold every texel this draw or the one before it changes;
-   *  the one before may be the previous pass's. The stage's first two draws
+   *  the one before may be the previous pass's. Data a draw writes into one
+   *  target that no later region of that target covers stays readable by
+   *  every later draw that reads that target, as long as the pass has no
+   *  `keep`. The stage's first two draws
    *  and its last are drawn whole whatever it returns. For a pass whose draws
    *  each change a small part of the frame, this saves reading the rest
    *  (since 3.2.2). */
@@ -1354,7 +1367,11 @@ export type SlotName =
   // Inside the Detail panel's Noise Reduction area. When an extension contributes
   // here (e.g. an alternative denoise method), the panel renders the slot in place
   // of the built-in NR sliders.
-  | "develop-detail";
+  | "develop-detail"
+  // In the Develop status bar, after the open photo's rating, flag, colour label
+  // and keyword count (api.components.PhotoMetadataControl), such as a keyword
+  // editor. Keep it to one status-bar-sized control. Needs Safelight 3.2.8.
+  | "develop-photo-metadata";
 
 export interface SlotContribution {
   /** Globally unique, e.g. "my-ext.search-bar". */

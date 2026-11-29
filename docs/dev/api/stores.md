@@ -119,13 +119,13 @@ Treat it as read-only. Core writes through its own `updateSettings`, which saves
 
 | Group | Keys |
 |---|---|
-| Interface | `uiScale`, `reduceMotion`, `uiFont`, `sliderJumpToCursor`, `dropdownWheelSelect`, `editingHighlights`, `colorOverrides` |
+| Interface | `uiScale`, `reduceMotion`, `uiFont`, `sliderJumpToCursor`, `dropdownWheelSelect`, `editingHighlights`, `colorOverrides`, `autoSaveCollapsedPanels`, `soloPanels` (3.2.8: expanding a dock panel collapses the others in its column), `pinnedPanels` (3.2.8: ids of the panels pinned to the top of their side column), `floatPanelHeight` (3.2.8: floating panels can be given a height) |
 | Canvas | `canvasSurroundOverride`, `canvasSurround`, `assessBorderPct`, `windowDim` |
 | Accessibility | `highContrast`, `strongFocus`, `largerText`, `largerControls`, `lowercaseHeadings`, `reduceTransparency`, `keyboardCanvasEditing`, `colorVisionFilter`, `syncOSAccessibility` |
-| Startup, Library | `restoreLastProject`, `defaultGridSize`, `defaultSortField`, `defaultSortDirection`, `confirmRemovePhotos`, `showSubfolderPhotos`, `thumbnailFileType`, `thumbnailEdited` |
+| Startup, Library | `restoreLastProject`, `defaultGridSize`, `defaultSortField`, `defaultSortDirection`, `confirmRemovePhotos`, `showSubfolderPhotos`, `thumbnailFileType`, `thumbnailEdited`, `thumbnailCrop` (3.2.8: `"result"` or `"frame"`) |
 | Catalogue | `catalogLocation` (`"in-folder"` or `"external"`), `externalCatalogDir` |
 | Previews, cache | `previewSource`, `thumbMaxEdge`, `persistPreviews`, `rawCacheEnabled`, `rawCachePrefetch`, `rawCacheMaxEdge`, `decoderOrder` (3.2.6: each format's decoder ids in the order they're tried) |
-| Develop | `developMaxEdge`, `developDynamicDetail`, `gpuSourceCacheBytes`, `developPrefetchNeighbors`, `highBitDepth`, `liveHistogram`, `developOpenZoom`, `developMaxZoom`, `developZoomStops` |
+| Develop | `developMaxEdge`, `developDynamicDetail`, `gpuSourceCacheBytes`, `developPrefetchNeighbors`, `highBitDepth`, `liveHistogram`, `developOpenZoom`, `developMaxZoom` and `developZoomStops` (3.2.8: how far the view zooms, and the status bar's zoom buttons after Fit), `displayProfilePath` (Linux: the monitor's ICC profile, `""` for none) |
 | Export | `exportFormat`, `exportQuality`, `exportLongEdge`, `exportBundle`, `exportColorSpace`, `exportTiffBitDepth`, `exportPngBitDepth`, `exportIncludeMetadata`, `exportIncludeLocation`, `exportIfExists` (`"number"` or `"replace"`), `exportPresets` |
 | Other | `singleKeyShortcuts`, `extensionTopic`, `checkExtensionUpdates`, `autoUpdateExtensions`, `onlyVerifiedExtensions`, `extensionsMaximized`, `preferencesMaximized` (3.2.6), `checkForUpdates`, `updateChannel` |
 
@@ -340,7 +340,8 @@ exportPhotos(                          // several exports of one selection (3.2.
 - `delivery: "folder"` never writes over a file without being asked. With `ifExists: "number"` (the default), a name already in the folder, in any case or Unicode form, gets the next free `"name (2).ext"`. Each name is checked again right before its write, so a file another batch or app wrote since is safe too. `ifExists: "replace"` writes over a file of the same name, but never the original of a photo in the catalogue: that one still gets a number. Leave `ifExists` out and the user's Preference decides (3.2.0).
 - `exportPhotos` names files by the registered template `filenameTemplateId` names, else by the template string in `filenameTemplate` (the same variables), else by the photo's base name. `filenameTemplate` lets an extension name its own exports without adding an entry to the Export panel's Filename list (3.2.4).
 - If the graphics driver resets mid-batch, the photo being drawn fails with nothing written, and the batch ends there: `exportPhotos` sets `stopped` to `"the graphics driver reset"`, and `renderPhotos` returns a null blob for that photo and every one after it, without rendering them.
-- `withoutStages` counts the exported photos drawn without an extension's effect because it couldn't run on this graphics card: its shader failed to build during the batch, or it got no texture unit or layer. `exportStatus(result)` says so (3.2.0).
+- `withoutStages` counts the exported photos drawn without an extension's effect their edit calls for, because it couldn't run on this graphics card: its shader failed to build during the batch, or it got no texture unit or layer. A stage that fails on a photo that doesn't use it isn't counted. `exportStatus(result)` says so (3.2.0).
+- `withoutEffects` names the extensions whose effect those photos are missing, and `exportStatus(result)` names them too (3.2.8).
 - With a list of jobs, `exportPhotos` decodes each photo once, at the largest size any job asks for, and draws it once per job, photo by photo, into each job's own folder with its own settings, names and numbering. Progress counts every file of every job (`total` is photos × jobs) and `job` is the index of the job the file was for. A job that stops on its own (its disk is full) leaves the others running; a graphics driver reset stops them all. A `signal` stops every job before its next file, and each result says `cancelled`. A ZIP delivery makes one archive per job.
 - `delivery: "files"` hands each file to the browser's download, which can't report a cancelled Save dialogue. Those files count as exported once handed over.
 
@@ -358,9 +359,10 @@ applyParamPatches(patches: { photoId; params }[], label): Promise<number>; // 3.
 renamePhoto(photoId, newBaseName): Promise<RenamePhotoResult>;
 useVisiblePhotos(opts?: { without?: string[] }): CatalogPhoto[]; // grid order
 usePhotoActions(): { onContextMenu; overlays };    // Library menu
-useCullingShortcuts(opts?: { sizeSteps?: boolean }): void;
+useCullingShortcuts(opts?: { sizeSteps?: boolean; rowSteps?: boolean }): void; // rowSteps 3.2.8
 requestThumbnail(photoId): void;                   // queue a grid preview
 readPreview(photoId): Promise<Blob | null>;        // read a grid preview, keep nothing
+embeddedPreview(photoId): Promise<Blob | null>;    // the camera's JPEG inside a RAW (3.2.8)
 setStack(ids, opts?: { cover?: string }): Promise<void>; // 3.2.1: group as one stack
 clearStack(ids): Promise<void>;                    // 3.2.1: take out of their stacks
 stackOf(id): { stackId; ids; cover } | null;       // 3.2.1
@@ -382,6 +384,7 @@ useTargetPhotos(): CatalogPhoto[];                 // 3.2.8: targetIds' photos, 
 - `targetIds` is the rule core's rating, rotate and remove shortcuts use for "these photos": the selection, else the active photo, else none. Use it for a command of your own rather than reading `selectedIds` yourself.
 - A photo's `thumbnailBlob` and `thumbnailUrl` are a cache, not a promise. In a big project core keeps the previews it loaded last (a few thousand) and releases the rest, so a photo far from view has both set to `null` until its cell scrolls back. A surface that draws a photo calls `requestThumbnail`. Code that walks the whole catalogue (a duplicate scan, a contact sheet) should not read the record at all.
 - `readPreview` reads the preview from the project for one photo and hands you the blob. Nothing else changes: the record, the memory core holds and the grid are as they were, so a loop over every photo does not fill memory, and the blob is yours to drop. It resolves to `null` for a photo with no preview, or when no project is open. Photos far from view are slower to read than loaded ones, so read a few at a time.
+- `embeddedPreview` (3.2.8) reads the original and returns the largest JPEG the camera embedded in a RAW, with its Exif stripped: the camera's own rendering, not Safelight's. It costs a read of the file, so call it for a button press rather than a scan, and the blob is yours. It resolves to `null` for a photo that is not RAW, for a format whose embedded preview core does not trust (Canon CRW), for a missing photo or file handle, when the original is not readable without asking (it never prompts for access), and when nothing in the file decodes. Decode it with `createImageBitmap(blob, { colorSpaceConversion: "none", imageOrientation: "none" })` to read the pixels as the camera wrote them.
 - Hook examples: [UI Components: Photo surfaces](components.md#photo-surfaces-menu-and-shortcuts).
 
 **Stacks (3.2.1).** A stack is photos that share a `stackId` (a burst, a bracket) and show as one tile, their cover, until someone expands it. People stack and unstack from the Library menu; a burst detector calls `setStack`.

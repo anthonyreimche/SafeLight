@@ -9,207 +9,380 @@
 <meta property="og:description" content="Safelight is a free, open source RAW photo editor. Keep the tools you like, replace the ones you don't, and add better ones from the open source extension library.">
 <meta property="og:type" content="website">
 <meta property="og:image" content="shots/og-cover.jpg">
-<meta name="theme-color" content="#525252">
+<meta name="theme-color" content="#F3ECE0">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="fonts/bricolage-grotesque.css">
+<link rel="stylesheet" href="fonts/afacad.css">
+<link rel="preload" as="image" href="img/ph-hero.webp" type="image/webp">
 <style>
-body{margin:0;background:#525252}
-a{color:#FFFFFF}a:hover{color:#FFFFFF}
-summary::-webkit-details-marker{display:none}
+/* A two-ink job in the manner of a late-1950s photo annual: black and one red on paper,
+   their tints, and nothing else. Colour belongs to the photographs and the screenshots.
+   The one motif is a photograph cut into strips with a single strip swapped. */
+:root{
+  --paper:#F3ECE0;--ink:#16110F;--lamp:#E5172F;--lamp-text:#C40F2C;--blush:#F0BDB9;
+  --pad:clamp(20px,4.4vw,72px);
+  --gap:clamp(14px,1.7vw,26px);
+  --field:clamp(72px,9vw,150px);
+  --lap:clamp(36px,6.5vw,104px);
+  --bleed:calc(-1 * (max(0px, (100vw - 1440px) / 2) + var(--pad)));
+}
+*,*::before,*::after{box-sizing:border-box}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion: reduce){html{scroll-behavior:auto}}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:'Afacad',system-ui,sans-serif;font-size:20px;line-height:1.45;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;overflow-x:clip}
+img{display:block;max-width:100%;height:auto}
+a{color:inherit;text-underline-offset:5px;text-decoration-thickness:2px}
+h1,h2,h3,p,figure,ul,ol{margin:0}
+ul,ol{padding:0;list-style:none}
 [hidden]{display:none!important}
-.sl-strip{overflow:hidden;-webkit-mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent);mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent)}
-.sl-track{display:flex;gap:16px;width:max-content;animation:sl-scroll 70s linear infinite}
-.sl-strip:hover .sl-track,.sl-strip:focus-within .sl-track{animation-play-state:paused}
-@keyframes sl-scroll{to{transform:translateX(calc(-50% - 8px))}}
-@media (prefers-reduced-motion: reduce){.sl-strip{overflow-x:auto;-webkit-mask-image:none;mask-image:none}.sl-track{animation:none}.sl-track>[aria-hidden="true"]{display:none}}
-.sl-card{flex:0 0 260px;display:flex;flex-direction:column;gap:6px;padding:10px 10px 16px;border-radius:12px;background:#2E2E2E;color:#FFFFFF;text-decoration:none;box-shadow:0 14px 34px rgba(0,0,0,0.25)}
-.sl-card:hover{background:#383838}
-.sl-card img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:6px;background:#1E1E1E;margin-bottom:6px}
-.sl-card-name{display:flex;align-items:center;gap:8px;font-weight:600;font-size:16px;line-height:22px;padding:0 4px}
-.sl-verified{font-weight:500;font-size:12px;line-height:18px;padding:0 8px;border-radius:999px;border:1px solid rgba(255,255,255,0.4);color:#DCDCDC}
-.sl-card-by{font-size:13px;line-height:18px;color:#A8A8A8;padding:0 4px}
-.sl-card-about{font-size:14px;line-height:20px;color:#C8C8C8;padding:0 4px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+summary::-webkit-details-marker{display:none}
+:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.on-ink :focus-visible{outline-color:var(--paper)}
+.off-note :focus-visible{outline-color:var(--ink)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
+.wrap{max-width:1440px;margin:0 auto;padding:0 var(--pad)}
+.cols{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--gap)}
+.h2{font-weight:700;font-size:clamp(44px,6vw,96px);line-height:.9;letter-spacing:-.035em;text-wrap:balance}
+.lede{font-size:21px;line-height:1.45;max-width:30em}
+.plate img{width:100%}
+.on-ink{background:var(--ink);color:var(--paper)}
 
-.sl-fade{transition:opacity 900ms ease, filter 600ms ease}
-@media (prefers-reduced-motion: reduce){.sl-fade{transition:none}}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:56px;padding:0 28px;border:3px solid var(--ink);background:var(--ink);color:var(--paper);font:inherit;font-weight:700;font-size:19px;line-height:1;text-decoration:none;cursor:pointer;transition:background-color 120ms ease-out,color 120ms ease-out}
+.btn:hover{background:transparent;color:var(--ink)}
+.btn-small{min-height:44px;padding:0 20px;font-size:17px}
+.btn-paper{background:var(--paper);color:var(--ink);border-color:var(--paper)}
+.btn-paper:hover{background:transparent;color:var(--paper)}
+.btn-lamp{background:var(--lamp);color:var(--paper);border-color:var(--lamp)}
+.btn-lamp:hover{background:var(--paper);color:var(--ink);border-color:var(--paper)}
 
-@media (max-width: 720px){.sl-nav{height:auto!important;flex-wrap:wrap;padding-top:8px!important;padding-bottom:8px!important}.sl-nav-links{order:3;width:100%;justify-content:center}}
+/* Nav */
+.nav-in{display:flex;align-items:center;justify-content:space-between;gap:16px;height:76px}
+.brand{display:inline-flex;align-items:center;gap:10px;min-height:44px;font-weight:700;font-size:22px;text-decoration:none}
+.brand img{height:36px;width:auto}
+.nav-links{display:flex;flex-wrap:wrap;gap:4px 28px;font-size:18px}
+.nav-links a{min-height:44px;display:inline-flex;align-items:center;text-decoration:none}
+.nav-links a:hover{text-decoration:underline}
+.nav-links a[aria-current]{text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:8px}
+@media (max-width:720px){.nav-in{height:auto;flex-wrap:wrap;padding-top:10px;padding-bottom:10px}.nav-links{order:3;width:100%;justify-content:center}}
+
+/* Hero: a photographer printed in black, cut into strips; one strip swapped for the red one. */
+.hero{position:relative;overflow:hidden}
+.hero-in{position:relative;z-index:2;min-height:clamp(600px,58vw,900px);align-content:space-between;row-gap:40px;padding-top:clamp(20px,4.6vw,76px);padding-bottom:clamp(36px,5vw,76px);pointer-events:none}
+.hero-in>*{pointer-events:auto}
+.hero h1{grid-column:1/9;font-weight:700;font-size:clamp(52px,10.4vw,176px);line-height:.82;letter-spacing:-.045em}
+.hero h1{pointer-events:none}
+.hero h1 span{display:block;width:max-content;max-width:100%;pointer-events:auto}
+.hero-side{grid-column:1/5;display:flex;flex-direction:column;gap:26px}
+.cta-row{display:flex;flex-wrap:wrap;align-items:center;gap:14px 20px}
+.cta-note{font-size:17px;line-height:1.3}
+.strips{--n:11;--g:10px;--sw:61vw;position:absolute;z-index:1;top:0;bottom:0;right:0;width:var(--sw);display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));column-gap:var(--g)}
+.strip{background-color:var(--paper);background-image:url(img/ph-hero.webp);background-blend-mode:multiply;background-repeat:no-repeat;background-size:var(--sw) auto;background-position:calc(-1 * var(--i) * (var(--sw) + var(--g)) / var(--n)) var(--y,0);cursor:pointer;transition:background-color 500ms ease,translate 500ms cubic-bezier(.3,.7,.2,1)}
+.strip.is-swapped{background-color:var(--lamp);translate:0 7%}
+@media (hover:hover){.strip:hover{translate:0 1.6%}.strip.is-swapped:hover{translate:0 5.4%}}
+@media (max-width:900px){
+  .hero-in{min-height:0;padding-bottom:28px}
+  .hero h1,.hero-side{grid-column:1/-1}
+  .hero h1{font-size:clamp(52px,15.4vw,132px)}
+  .strips{--g:6px;--sw:100vw;--y:-13vw;position:relative;height:92vw}
+}
+@media (prefers-reduced-motion: no-preference){
+  .strip{animation:strip-in 700ms cubic-bezier(.2,.7,.2,1) both;animation-delay:calc(var(--i) * 45ms + 120ms)}
+  .strip.is-swapped{animation:strip-in 700ms cubic-bezier(.2,.7,.2,1) both,strip-swap 600ms cubic-bezier(.3,.7,.2,1) 1250ms both;animation-delay:calc(var(--i) * 45ms + 120ms),1250ms}
+  .hero h1 span{animation:rise 620ms cubic-bezier(.2,.75,.25,1) both;animation-delay:var(--d)}
+  .hero-side{animation:fade 500ms ease-out 700ms both}
+}
+@keyframes strip-in{from{opacity:0;transform:translateY(48px)}}
+@keyframes strip-swap{from{background-color:var(--paper);translate:0 0}}
+@keyframes rise{from{opacity:0;transform:translateY(.22em)}}
+@keyframes fade{from{opacity:0}}
+
+/* The swap, shown on the black field; the plate reaches down into the red one. */
+.swap{position:relative;z-index:2;padding-top:var(--field)}
+.swap-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:20px 40px;margin-bottom:clamp(24px,3vw,44px)}
+.swap-cap{font-weight:700;font-size:clamp(26px,3vw,44px);line-height:1;letter-spacing:-.02em;max-width:17em;text-wrap:balance}
+.swap-plate{position:relative;margin-bottom:calc(-1 * var(--lap))}
+.fade{transition:opacity 900ms ease}
+.over{position:absolute;left:0;top:0;width:100%;height:100%;opacity:0}
+.ring{position:absolute;border:3px solid var(--lamp);outline:2px solid var(--paper);transition:left 400ms ease,width 400ms ease}
+@media (max-width:700px){.ring{border-width:2px}}
+
+/* Three verbs set as a table. */
+.verbs-sec{background:var(--lamp);padding:calc(var(--lap) + var(--field) * .7) 0 calc(var(--field) * .8)}
+.verbs li{align-items:baseline;padding:clamp(10px,1.4vw,22px) 0 clamp(14px,1.8vw,28px);border-top:3px solid var(--ink)}
+.verbs li:last-child{border-bottom:3px solid var(--ink)}
+.verbs b{grid-column:1/6;font-weight:700;font-size:clamp(56px,10.6vw,170px);line-height:.84;letter-spacing:-.045em}
+.verbs span{grid-column:6/13;font-size:clamp(22px,2.7vw,40px);line-height:1.1;letter-spacing:-.01em;color:var(--paper);font-weight:500}
+@media (max-width:760px){.verbs b,.verbs span{grid-column:1/-1}.verbs span{margin-top:6px}}
+
+/* Ready on day one */
+.ready{padding:var(--field) 0}
+.ready-text{grid-column:1/6;display:flex;flex-direction:column;gap:28px;align-self:center}
+.ready-plate{grid-column:6/13;margin-right:var(--bleed)}
+.kits{margin-top:clamp(48px,6vw,96px);border-top:3px solid var(--ink);padding-top:22px}
+.kits-head{grid-column:1/5;display:flex;flex-direction:column;gap:8px}
+.kits-title{font-weight:700;font-size:clamp(28px,2.6vw,38px);line-height:1;letter-spacing:-.02em}
+.kits-sub{font-size:18px;line-height:1.35;max-width:20em}
+.kits-list{grid-column:5/13;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:var(--gap)}
+.kit{display:grid;grid-template-columns:auto 1fr;column-gap:16px;align-items:start;padding:14px 0 16px;border-bottom:1px solid var(--ink);cursor:pointer}
+.kit input{appearance:none;-webkit-appearance:none;margin:3px 0 0;width:26px;height:26px;border:3px solid var(--ink);background:var(--paper);display:grid;place-content:center;cursor:pointer}
+.kit input::after{content:"";width:12px;height:7px;border:solid var(--paper);border-width:0 0 3px 3px;transform:translateY(-2px) rotate(-45deg);opacity:0}
+.kit input:checked{background:var(--ink)}
+.kit input:checked::after{opacity:1}
+.kit-name{display:block;font-weight:700;font-size:21px;line-height:1.15}
+.kit-about{display:block;font-size:17px;line-height:1.3;margin-top:3px}
+@media (max-width:900px){
+  .ready-text,.ready-plate,.kits-head,.kits-list{grid-column:1/-1}
+  .ready-plate{margin-top:36px;margin-right:0}
+  .kits-list{margin-top:18px}
+}
+@media (max-width:560px){.kits-list{grid-template-columns:1fr}}
+
+/* Setups: three real layouts, counted, and a fourth left open. */
+.setups{background:var(--blush);padding:var(--field) 0}
+.head-row{align-items:end;row-gap:22px}
+.head-row .h2{grid-column:1/8}
+.head-row .lede{grid-column:8/13}
+.setup-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(40px,5vw,84px) var(--gap);margin-top:clamp(48px,6vw,90px)}
+.setup:nth-child(even){margin-top:clamp(40px,8vw,130px)}
+.setup figcaption,.setup-cap{display:flex;align-items:baseline;gap:18px;margin-top:14px;font-weight:700;font-size:clamp(20px,1.9vw,27px);line-height:1.05;letter-spacing:-.01em}
+.num{flex:none;font-size:clamp(64px,8vw,128px);line-height:.8;letter-spacing:-.04em;color:var(--lamp)}
+.open{aspect-ratio:1800/1141;display:grid;grid-template-columns:repeat(9,minmax(0,1fr));column-gap:8px}
+.open i{border:3px solid var(--ink)}
+@media (max-width:820px){.head-row .h2,.head-row .lede{grid-column:1/-1}.setup-grid{grid-template-columns:1fr}.setup:nth-child(even){margin-top:0}}
+
+/* Add a tool */
+.add{padding:var(--field) 0}
+.add-plate{grid-column:1/8;margin-left:var(--bleed);position:relative;align-self:center}
+.add-text{grid-column:8/13;display:flex;flex-direction:column;gap:28px;align-self:center;padding-left:clamp(0px,1.5vw,24px)}
+.add-text .h2{font-size:clamp(40px,4.9vw,78px)}
+.tabs{display:inline-flex;border:3px solid var(--paper);padding:3px;gap:3px}
+.tab{min-height:44px;padding:0 18px;border:0;background:transparent;color:var(--paper);font:inherit;font-weight:700;font-size:17px;cursor:pointer}
+.tab[aria-pressed="true"]{background:var(--paper);color:var(--ink)}
+.tab-cap{margin-top:14px;font-size:18px;max-width:26em}
+.off-note{position:absolute;display:flex;flex-direction:column;gap:6px;min-width:190px;padding:12px 14px;background:var(--paper);color:var(--ink);border:3px solid var(--lamp);font-size:16px;line-height:1.3}
+.off-note u{text-underline-offset:4px}
+@media (max-width:900px){.add-plate,.add-text{grid-column:1/-1}.add-plate{margin-left:0}.add-text{margin-top:36px;padding-left:0}}
+
+/* Library */
+.library{padding:var(--field) 0}
+.lib-row{margin-top:clamp(40px,5vw,72px)}
+.count{margin:clamp(36px,4vw,56px) 0 22px;font-size:21px}
+.count b{font-weight:700}
+.sl-strip{overflow-x:auto;padding-bottom:14px;scrollbar-color:var(--ink) transparent;scrollbar-width:thin}
+.sl-track{display:flex;gap:var(--gap);width:max-content}
+.sl-card{flex:0 0 250px;display:flex;flex-direction:column;gap:5px;padding:14px 0 16px;border-top:3px solid var(--ink);color:var(--ink);text-decoration:none}
+.sl-card-name{display:flex;align-items:center;gap:8px;font-weight:700;font-size:20px;line-height:1.2}
+.sl-card:hover .sl-card-name>span:first-child{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px}
+.sl-verified{font-weight:400;font-size:16px;line-height:1.2;white-space:nowrap}
+.sl-verified::before{content:"";display:inline-block;width:9px;height:9px;margin-right:6px;background:var(--ink)}
+.sl-card-by{font-size:16px}
+.sl-card-about{font-size:16px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.lib-links{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:16px 32px;margin-top:34px;font-size:20px}
+.lib-links a{min-height:44px;display:inline-flex;align-items:center}
+.lib-links>a{font-weight:700}
+.lib-links span{display:flex;flex-wrap:wrap;gap:8px 28px}
+
+/* The photographs, whole and in colour. */
+.yours{padding:var(--field) 0}
+.mosaic{display:grid;grid-template-columns:3.7fr 5.3fr 3.7fr;grid-template-rows:auto auto;gap:10px;aspect-ratio:1296/560}
+.mosaic figure{min-height:0;overflow:hidden}
+.mosaic img{width:100%;height:100%;object-fit:cover}
+.m-a{grid-row:1/3}
+.m-c{grid-row:1/3;grid-column:3}
+.m-b{grid-column:2}
+.m-pair{grid-column:2;display:grid;grid-template-columns:1fr 1fr;gap:10px;min-height:0}
+.yours .head-row{margin-top:var(--field)}
+.promises{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:36px var(--gap);margin-top:clamp(40px,5vw,64px)}
+.promise{border-top:3px solid var(--paper);padding-top:20px}
+.promise h3{font-weight:700;font-size:27px;line-height:1.05;letter-spacing:-.01em;margin-bottom:12px}
+.promise p{max-width:24em}
+@media (max-width:760px){
+  .mosaic{grid-template-columns:1fr 1fr;aspect-ratio:auto}
+  .m-b{grid-column:1/-1;grid-row:1;aspect-ratio:3/2}
+  .m-a{grid-column:1;grid-row:2;aspect-ratio:2/3}
+  .m-c{grid-column:2;grid-row:2;aspect-ratio:2/3}
+  .m-pair{grid-column:1/-1;grid-row:3;aspect-ratio:8/3}
+}
+
+/* Questions */
+.faq{padding:var(--field) 0}
+.faq-head{grid-column:1/5}
+.faq-list{grid-column:6/13}
+.faq details{border-top:3px solid var(--ink);padding:6px 0}
+.faq details:last-child{border-bottom:3px solid var(--ink)}
+.faq summary{min-height:64px;display:flex;align-items:center;justify-content:space-between;gap:16px;cursor:pointer;font-weight:700;font-size:clamp(21px,1.9vw,26px);line-height:1.15;list-style:none}
+.plus{flex:none;width:34px;height:34px;background:var(--ink);color:var(--paper);display:inline-flex;align-items:center;justify-content:center;font-size:26px;line-height:1;transition:transform 200ms ease,background-color 200ms ease}
+details[open] .plus{transform:rotate(45deg);background:var(--lamp)}
+.faq details p{margin:2px 0 20px;max-width:34em}
+@media (max-width:900px){.faq-head,.faq-list{grid-column:1/-1}.faq-list{margin-top:32px}}
+
+/* Download: the strips again, every one swapped, in colour. */
+.dl{padding-top:var(--field)}
+.dl-strips{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:10px;height:clamp(240px,36vw,540px)}
+.dl-strips i{background-size:cover;background-position:50% 50%;transition:translate 300ms cubic-bezier(.3,.7,.2,1)}
+.dl-strips i:hover{translate:0 -4%}
+.dl-in{row-gap:32px;align-items:end;padding-top:clamp(36px,5vw,72px);padding-bottom:var(--field)}
+.dl h2{grid-column:1/8;font-weight:700;font-size:clamp(56px,11vw,184px);line-height:.82;letter-spacing:-.045em}
+.dl-side{grid-column:8/13;display:flex;flex-direction:column;gap:22px;padding-bottom:.6vw}
+.dl-side p{font-size:18px;max-width:26em}
+@media (max-width:900px){.dl h2,.dl-side{grid-column:1/-1}.dl-strips{column-gap:6px}}
+@media (max-width:560px){.dl-strips{grid-template-columns:repeat(6,minmax(0,1fr))}.dl-strips i:nth-child(even){display:none}}
+
+footer{border-top:1px solid color-mix(in srgb,var(--paper) 30%,transparent)}
+.foot{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:32px;padding-top:40px;padding-bottom:56px}
+.foot-brand{display:flex;align-items:center;gap:16px;font-size:17px;line-height:1.4}
+.foot-brand img{height:60px;width:auto}
+.foot-links{display:flex;flex-wrap:wrap;gap:0 24px;font-size:17px}
+.foot-links a{min-height:44px;display:inline-flex;align-items:center;text-decoration:none}
+.foot-links a:hover{text-decoration:underline}
 </style>
 </head>
 <body>
-<div style="background: #525252; color: #FFFFFF; font-family: 'Bricolage Grotesque', system-ui, sans-serif; font-size: 17px; line-height: 27px; font-optical-sizing: auto">
 
-<nav style="border-bottom: 1px solid rgba(255,255,255,0.14)">
-<div class="sl-nav" style="max-width: 1280px; margin: 0 auto; padding: 0 clamp(20px, 4.5vw, 64px); height: 60px; display: flex; align-items: center; justify-content: space-between; gap: 16px; box-sizing: border-box">
-<a href="index.html" aria-label="Safelight home" style="display: inline-flex; align-items: center; gap: 10px; min-height: 44px; text-decoration: none; font-weight: 600; font-size: 17px"><img src="img/logo-icon.png" alt="" style="display: block; width: auto; height: 38px">Safelight</a>
-<div class="sl-nav-links" style="display: flex; flex-wrap: wrap; gap: 4px 28px; font-size: 16px">
-<a href="index.html" aria-current="page" style="min-height: 44px; display: inline-flex; align-items: center; text-decoration: underline; text-underline-offset: 7px; text-decoration-thickness: 1px">Photographers</a>
-<a href="developers.html" style="min-height: 44px; display: inline-flex; align-items: center; text-decoration: none; color: #DCDCDC">Developers</a>
-<a href="labs.html" style="min-height: 44px; display: inline-flex; align-items: center; text-decoration: none; color: #DCDCDC">Labs</a>
+<nav class="nav">
+<div class="wrap nav-in sl-nav">
+<a class="brand" href="index.html" aria-label="Safelight home"><img src="img/logo-icon.png" alt="">Safelight</a>
+<div class="nav-links sl-nav-links">
+<a href="index.html" aria-current="page">Photographers</a>
+<a href="developers.html">Developers</a>
+<a href="labs.html">Labs</a>
 </div>
-<a href="#download" style="display: inline-flex; align-items: center; height: 40px; padding: 0 18px; border: 1px solid rgba(255,255,255,0.5); border-radius: 999px; font-weight: 500; font-size: 15px; text-decoration: none">Download</a>
+<a class="btn btn-small" href="#download">Download</a>
 </div>
 </nav>
 
-<header style="max-width: 1280px; margin: 0 auto; padding: 80px clamp(20px, 4.5vw, 64px) 0; box-sizing: border-box">
-<div style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 32px 64px">
-<h1 style="flex: 1 1 620px; margin: 0; font-weight: 600; font-size: clamp(48px, 7.4vw, 108px); line-height: 1; letter-spacing: -0.025em">Swap a tool,<br>not your editor<span aria-hidden="true" style="display: inline-block; width: 0.15em; height: 0.15em; margin-left: 0.04em; border-radius: 50%; background: #E5172F; box-shadow: 0 0 18px rgba(229,23,47,0.75)"></span></h1>
-<div style="flex: 0 1 380px; display: flex; flex-direction: column; gap: 22px; padding-bottom: 8px">
-<p style="margin: 0; font-size: 19px; line-height: 29px; color: #DCDCDC">Safelight is a free RAW editor that grows with you. Keep the tools you like, replace the ones you don't, and add better ones as they come along, all inside the workflow you already know.</p>
-<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px">
-<a href="#download" style="display: inline-flex; align-items: center; height: 52px; padding: 0 26px; border-radius: 999px; background: #FFFFFF; color: #1E1E1E; font-weight: 600; font-size: 16px; text-decoration: none">Download</a>
-<span style="font-size: 14px; line-height: 20px; color: #DCDCDC">Free and open source, for<br>Windows, macOS and Linux</span>
+<header class="hero">
+<div class="wrap cols hero-in">
+<h1><span style="--d:80ms">Swap a tool,</span> <span style="--d:180ms">not your</span> <span style="--d:280ms">editor.</span></h1>
+<div class="hero-side">
+<p class="lede">Safelight is a free RAW editor that grows with you, inside the workflow you already know.</p>
+<div class="cta-row">
+<a class="btn" href="#download" data-download-label>Download</a>
+<span class="cta-note">Free and open source, for<br>Windows, macOS and Linux</span>
 </div>
 </div>
 </div>
-
-<figure style="margin: 64px 0 0">
-<div style="position: relative; overflow: hidden; border-radius: 12px; border: 1px solid rgba(255,255,255,0.16); background: #1E1E1E; box-shadow: 0 30px 80px rgba(0,0,0,0.4)">
-<img src="img/fresh-hero-agx.jpg" alt="Safelight's Develop view: an autumn island in a lake, with editing panels on both sides" style="display: block; width: 100%; height: auto">
-<img id="swap-after" class="sl-fade" src="img/fresh-hero-filmic.jpg" alt="" aria-hidden="true" style="position: absolute; left: 0; top: 0; width: 100%; height: 100%; opacity: 0">
-<span id="swap-ring" aria-hidden="true" style="position: absolute; left: 78.7%; top: 97.3%; width: 3.2%; height: 2.4%; box-sizing: border-box; border: 2px solid #E5172F; border-radius: 4px; box-shadow: 0 0 14px rgba(229,23,47,0.6)"></span>
-</div>
-<figcaption style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 24px; margin-top: 18px">
-<span id="swap-caption" aria-live="polite" style="font-size: 16px; color: #DCDCDC">Your photo, with the tone tool you use today.</span>
-<button type="button" id="swap-toggle" style="display: inline-flex; align-items: center; gap: 10px; min-height: 46px; padding: 0 20px; background: transparent; border: 1px solid rgba(255,255,255,0.5); border-radius: 999px; color: #FFFFFF; font-family: inherit; font-size: 15px; cursor: pointer"><span id="swap-dot" aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: #8A8A8A"></span><span id="swap-label">Swap the tone tool</span></button>
-</figcaption>
-</figure>
+<div class="strips" id="strips" aria-hidden="true"><i class="strip" style="--i:0"></i><i class="strip" style="--i:1"></i><i class="strip" style="--i:2"></i><i class="strip" style="--i:3"></i><i class="strip" style="--i:4"></i><i class="strip" style="--i:5"></i><i class="strip is-swapped" style="--i:6"></i><i class="strip" style="--i:7"></i><i class="strip" style="--i:8"></i><i class="strip" style="--i:9"></i><i class="strip" style="--i:10"></i></div>
 </header>
 
-<main style="max-width: 1280px; margin: 0 auto; padding: 0 clamp(20px, 4.5vw, 64px); box-sizing: border-box">
+<section class="swap on-ink" aria-label="Swap the tone tool">
+<div class="wrap">
+<div class="swap-head">
+<p id="swap-caption" class="swap-cap" aria-live="polite">Your photo, with the tone tool you use today.</p>
+<button type="button" id="swap-toggle" class="btn btn-paper"><span id="swap-label">Swap the tone tool</span></button>
+</div>
+<figure class="plate swap-plate" id="swap-plate">
+<img src="img/ph-swap-a.webp" width="2400" height="1521" alt="Safelight's Develop view: firecrackers going off in coloured smoke at a night procession, with editing panels on both sides and a strip of photos below">
+<img id="swap-after" class="fade over" src="img/ph-swap-b.webp" width="2400" height="1521" alt="" aria-hidden="true" loading="lazy">
+<span id="swap-ring" class="ring" aria-hidden="true" style="left:80.5%;top:97.25%;width:3.3%;height:2.55%"></span>
+</figure>
+</div>
+</section>
 
-<section aria-labelledby="s1" style="margin-top: 150px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap: 40px 72px; align-items: center">
+<main>
+
+<section class="verbs-sec" aria-label="What you can do with every tool">
+<div class="wrap">
+<ul class="verbs">
+<li class="cols"><b>Keep</b> <span>the tools you like.</span></li>
+<li class="cols"><b>Replace</b> <span>the ones you don't.</span></li>
+<li class="cols"><b>Add</b> <span>better ones as they come along.</span></li>
+</ul>
+</div>
+</section>
+
+<section class="ready" aria-labelledby="s1">
+<div class="wrap">
+<div class="cols">
+<div class="ready-text">
+<h2 id="s1" class="h2">Ready the day you install it.</h2>
+<p class="lede">Safelight opens with a full set of familiar editing tools already in place. Pick a starter kit for the way you shoot if you like, open a folder of photos, and start.</p>
+</div>
+<figure class="plate ready-plate"><img src="img/ph-library.webp" width="2400" height="1521" loading="lazy" alt="Safelight's Library: a grid of photos with folders, filters and keywords on the left, and one photo's details and export settings on the right"></figure>
+</div>
+<div class="kits cols" role="group" aria-labelledby="kits-title">
+<div class="kits-head">
+<p id="kits-title" class="kits-title">How do you shoot?</p>
+<p class="kits-sub">Safelight asks once, on first launch. Tick what fits, or skip it and keep the standard tools.</p>
+</div>
+<div class="kits-list">
+<label class="kit"><input type="checkbox" checked><span><span class="kit-name">Film looks</span><span class="kit-about">Film stock simulation, alternative tone rendering, and your camera's own JPEG look.</span></span></label>
+<label class="kit"><input type="checkbox"><span><span class="kit-name">Colour work</span><span class="kit-about">Precise colour editing, and scopes to check the result.</span></span></label>
+<label class="kit"><input type="checkbox"><span><span class="kit-name">Detail and repair</span><span class="kit-about">Noise, local contrast, lens faults and small repairs.</span></span></label>
+<label class="kit"><input type="checkbox"><span><span class="kit-name">Organising</span><span class="kit-about">Collections, keywords, metadata and duplicates for large libraries.</span></span></label>
+<label class="kit"><input type="checkbox"><span><span class="kit-name">Events and volume</span><span class="kit-about">Faster culling and editing across many photos, and galleries for clients.</span></span></label>
+<label class="kit"><input type="checkbox"><span><span class="kit-name">Make it yours</span><span class="kit-about">Restyle the controls and cursors, and tidy panels away.</span></span></label>
+</div>
+</div>
+</div>
+</section>
+
+<section class="setups" aria-labelledby="s2">
+<div class="wrap">
+<div class="cols head-row">
+<h2 id="s2" class="h2">Set it up the way you work.</h2>
+<p class="lede">Keep the tools you reach for where your hands expect them. Turn off the ones you never touch and they're gone, not buried in a menu.</p>
+</div>
+<ol class="setup-grid">
+<li class="setup">
+<figure>
+<div class="plate"><img src="img/ph-setup-few.webp" width="1800" height="1141" loading="lazy" alt="A light interface with one large photo of a night heron, a histogram and one panel of sliders, and a strip of photos below"></div>
+<figcaption><span class="num" aria-hidden="true">1</span>A few tools, one screen</figcaption>
+</figure>
+</li>
+<li class="setup">
+<figure>
+<div class="plate"><img src="img/ph-setup-hand.webp" width="1800" height="1141" loading="lazy" alt="A dark interface around a photo of two fencers: masking, healing, presets and history on the left, histogram and tone tools on the right"></div>
+<figcaption><span class="num" aria-hidden="true">2</span>Everything close at hand</figcaption>
+</figure>
+</li>
+<li class="setup">
+<figure>
+<div class="plate"><img src="img/ph-setup-deep.webp" width="1800" height="1141" loading="lazy" alt="A navy and lilac interface around a sunset over wet sand: a vectorscope and four colour wheels on the left, a tone curve and colour mixing on the right"></div>
+<figcaption><span class="num" aria-hidden="true">3</span>Every tool for the deep edits</figcaption>
+</figure>
+</li>
+<li class="setup">
+<div class="open" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+<p class="setup-cap"><span class="num" aria-hidden="true">4</span>The fourth is yours</p>
+</li>
+</ol>
+</div>
+</section>
+
+<section class="add on-ink" aria-labelledby="s3">
+<div class="wrap cols">
+<figure class="plate add-plate">
+<img src="img/ph-tool-off.webp" width="2200" height="1394" loading="lazy" alt="Safelight's Develop view: a red temple roof against a turquoise sky">
+<img id="tab-photo" class="fade over" src="img/ph-tool-on.webp" width="2200" height="1394" loading="lazy" alt="The same photo with a newly installed colour tool's panel floating over it" style="opacity:1">
+<span id="tab-ring" class="ring" aria-hidden="true" style="left:16.4%;top:13.7%;width:22.6%;height:62.9%"></span>
+<div id="tab-off-note" class="off-note" hidden style="left:16.4%;top:13.7%;width:22.6%"><span>This photo uses a tool that's turned off.</span><u>Turn it on</u></div>
+</figure>
+<div class="add-text">
+<h2 id="s3" class="h2">When something better comes along, add it.</h2>
+<p class="lede">Say you find a colour tool you like more. Install it next to the one you have, try it on your next photo, and keep going. Your layout, your shortcuts and your finished edits stay exactly as they were. You learn one tool, not a new program.</p>
 <div>
-<h2 id="s1" style="margin: 0 0 22px; font-weight: 600; font-size: clamp(34px, 4vw, 54px); line-height: 1.04; letter-spacing: -0.03em">Ready the day you install it.</h2>
-<p style="margin: 0; max-width: 500px; font-size: 19px; line-height: 29px; color: #DCDCDC">Safelight opens with a full set of familiar editing tools already in place. Pick a starter kit for the way you shoot if you like, open a folder of photos, and start.</p>
+<div class="tabs" role="group" aria-label="Adding and turning off tools">
+<button type="button" class="tab" aria-pressed="true" id="tab-add">Add a tool</button>
+<button type="button" class="tab" aria-pressed="false" id="tab-off">Turn one off</button>
 </div>
-<div style="background: #2E2E2E; border-radius: 14px; padding: 28px; box-shadow: 0 24px 60px rgba(0,0,0,0.3)">
-<p style="margin: 0 0 6px; font-weight: 600; font-size: 20px">How do you shoot?</p>
-<p style="margin: 0 0 20px; font-size: 14px; color: #C8C8C8">Pick a starter kit, or skip it and keep the standard tools.</p>
-<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
-
-<div style="display: flex; flex-direction: column; gap: 6px; padding: 14px; border-radius: 10px; background: #383838; border: 1px solid #FFFFFF">
-<span style="display: flex; justify-content: space-between; align-items: center; color: #FFFFFF"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v14H4z M8 5v14 M16 5v14 M4 9h4 M4 15h4 M16 9h4 M16 15h4"></path></svg><span aria-hidden="true" style="display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; box-sizing: border-box; border-radius: 4px; border: 1px solid #FFFFFF; background: #FFFFFF"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#1E1E1E" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"></path></svg></span></span>
-<span style="font-weight: 500; font-size: 15px; line-height: 20px">Film looks</span>
-<span style="font-size: 13px; line-height: 18px; color: #C8C8C8">Film stock simulation, alternative tone rendering, and your camera's own JPEG look.</span>
-<span style="margin-top: auto; padding-top: 4px; font-size: 12px; line-height: 16px; color: #A8A8A8">3 extensions</span>
+<p id="tab-caption" class="tab-cap" aria-live="polite">The new tool joins the ones you already use.</p>
 </div>
-
-
-<div style="display: flex; flex-direction: column; gap: 6px; padding: 14px; border-radius: 10px; background: #383838; border: 1px solid rgba(255,255,255,0.12)">
-<span style="display: flex; justify-content: space-between; align-items: center; color: #FFFFFF"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z M20 20l-4-4"></path></svg><span aria-hidden="true" style="display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; box-sizing: border-box; border-radius: 4px; border: 1px solid #8A8A8A; background: transparent"></span></span>
-<span style="font-weight: 500; font-size: 15px; line-height: 20px">Detail and repair</span>
-<span style="font-size: 13px; line-height: 18px; color: #C8C8C8">Noise, local contrast, lens faults and small repairs.</span>
-<span style="margin-top: auto; padding-top: 4px; font-size: 12px; line-height: 16px; color: #A8A8A8">6 extensions</span>
-</div>
-
-
-<div style="display: flex; flex-direction: column; gap: 6px; padding: 14px; border-radius: 10px; background: #383838; border: 1px solid rgba(255,255,255,0.12)">
-<span style="display: flex; justify-content: space-between; align-items: center; color: #FFFFFF"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h7v7H4z M13 4h7v7h-7z M4 13h7v7H4z M13 13h7v7h-7z"></path></svg><span aria-hidden="true" style="display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; box-sizing: border-box; border-radius: 4px; border: 1px solid #8A8A8A; background: transparent"></span></span>
-<span style="font-weight: 500; font-size: 15px; line-height: 20px">Organising</span>
-<span style="font-size: 13px; line-height: 18px; color: #C8C8C8">Collections, keywords, metadata and duplicates for large libraries.</span>
-<span style="margin-top: auto; padding-top: 4px; font-size: 12px; line-height: 16px; color: #A8A8A8">6 extensions</span>
-</div>
-
-
-<div style="display: flex; flex-direction: column; gap: 6px; padding: 14px; border-radius: 10px; background: #383838; border: 1px solid rgba(255,255,255,0.12)">
-<span style="display: flex; justify-content: space-between; align-items: center; color: #FFFFFF"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 3L5 14h6l-1 7 8-11h-6l1-7z"></path></svg><span aria-hidden="true" style="display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; box-sizing: border-box; border-radius: 4px; border: 1px solid #8A8A8A; background: transparent"></span></span>
-<span style="font-weight: 500; font-size: 15px; line-height: 20px">Events and volume</span>
-<span style="font-size: 13px; line-height: 18px; color: #C8C8C8">Faster culling and editing across many photos, and galleries for clients.</span>
-<span style="margin-top: auto; padding-top: 4px; font-size: 12px; line-height: 16px; color: #A8A8A8">5 extensions</span>
-</div>
-
-</div>
-<div style="display: flex; justify-content: flex-end; margin-top: 20px"><span style="display: inline-flex; align-items: center; height: 40px; padding: 0 18px; border-radius: 999px; background: #FFFFFF; color: #1E1E1E; font-weight: 600; font-size: 14px">Finish</span></div>
-</div>
-</section>
-
-<section aria-labelledby="s2" style="margin-top: 150px">
-<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap: 20px 72px; align-items: end">
-<h2 id="s2" style="margin: 0; font-weight: 600; font-size: clamp(34px, 4vw, 54px); line-height: 1.04; letter-spacing: -0.03em">Set it up the way you work.</h2>
-<p style="margin: 0; font-size: 19px; line-height: 29px; color: #DCDCDC">Keep the tools you reach for where your hands expect them. Turn off the ones you never touch and they're gone, not buried in a menu.</p>
-</div>
-<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 20px; margin-top: 56px">
-
-<figure style="margin: 0">
-<div style="background: #2E2E2E; border-radius: 12px; padding: 8px; box-shadow: 0 18px 44px rgba(0,0,0,0.28)"><img src="img/fresh-setup-culling.jpg" alt="A filmstrip beside one large photo of a sailboat on a lake" style="display: block; width: 100%; height: auto; border-radius: 6px"></div>
-<figcaption style="margin-top: 14px; font-size: 16px; color: #DCDCDC">A few tools, one screen</figcaption>
-</figure>
-
-
-<figure style="margin: 0">
-<div style="background: #2E2E2E; border-radius: 12px; padding: 8px; box-shadow: 0 18px 44px rgba(0,0,0,0.28)"><img src="img/fresh-setup-analog.jpg" alt="Masking, healing and presets on the left, histogram and basic tools on the right, around a photo of kayaks" style="display: block; width: 100%; height: auto; border-radius: 6px"></div>
-<figcaption style="margin-top: 14px; font-size: 16px; color: #DCDCDC">Everything close at hand</figcaption>
-</figure>
-
-
-<figure style="margin: 0">
-<div style="background: #2E2E2E; border-radius: 12px; padding: 8px; box-shadow: 0 18px 44px rgba(0,0,0,0.28)"><img src="img/fresh-setup-digital.jpg" alt="Colour wheels, colour mixing, transform and white balance around a photo of a bird in a berry tree" style="display: block; width: 100%; height: auto; border-radius: 6px"></div>
-<figcaption style="margin-top: 14px; font-size: 16px; color: #DCDCDC">Every tool for the deep edits</figcaption>
-</figure>
-
-</div>
-<p style="margin: 36px 0 0; font-weight: 500; font-size: 22px; line-height: 30px; letter-spacing: -0.01em">Three setups, one Safelight. The fourth is yours.</p>
-</section>
-
-<section aria-labelledby="s3" style="margin-top: 150px">
-<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap: 20px 72px; align-items: end">
-<h2 id="s3" style="margin: 0; font-weight: 600; font-size: clamp(34px, 4vw, 54px); line-height: 1.04; letter-spacing: -0.03em">When something better comes along, add it.</h2>
-<p style="margin: 0; font-size: 19px; line-height: 29px; color: #DCDCDC">Say you find a film look you like more. Install it next to the one you have, try it on your next photo, and keep going. Your layout, your shortcuts and your finished edits stay exactly as they were. You learn one tool, not a new program.</p>
-</div>
-<div role="tablist" aria-label="Adding and turning off tools" style="display: inline-flex; gap: 4px; margin-top: 48px; padding: 4px; border-radius: 999px; background: #2E2E2E">
-<button type="button" role="tab" aria-selected="true" id="tab-add" style="min-height: 44px; padding: 0 20px; border: 0; border-radius: 999px; background: #FFFFFF; color: #1E1E1E; font-family: inherit; font-size: 15px; cursor: pointer">Add a tool</button>
-<button type="button" role="tab" aria-selected="false" id="tab-off" style="min-height: 44px; padding: 0 20px; border: 0; border-radius: 999px; background: transparent; color: #FFFFFF; font-family: inherit; font-size: 15px; cursor: pointer">Turn one off</button>
-</div>
-<div style="margin-top: 16px; background: #2E2E2E; border-radius: 14px; padding: 10px; box-shadow: 0 24px 60px rgba(0,0,0,0.3)">
-<div style="position: relative; overflow: hidden; border-radius: 6px">
-<img id="tab-photo" class="sl-fade" src="img/add-tool.jpg" alt="A crow on autumn leaves, with a newly installed film tool's panel floating over the photo" style="display: block; width: 100%; height: auto; filter: none">
-<span id="tab-ring" aria-hidden="true" style="position: absolute; left: 35.43%; top: 40.48%; width: 28.43%; height: 19.05%; box-sizing: border-box; border: 2px solid #E5172F; border-radius: 4px; box-shadow: 0 0 0 6px rgba(229,23,47,0.16), 0 0 32px rgba(229,23,47,0.45)"></span><div id="tab-off-note" hidden style="position: absolute; left: 35.43%; top: 40.48%; width: 28.43%; height: 19.05%; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; gap: 8px; padding: 14px 18px; border-radius: 4px; background: #232323; border: 1px solid #E5172F; font-size: 15px; line-height: 21px"><span>This photo uses a tool that\'s turned off.</span><span style="text-decoration: underline; text-underline-offset: 4px">Turn it on</span></div>
-
-</div>
-</div>
-<p id="tab-caption" aria-live="polite" style="margin: 16px 0 0; font-size: 16px; color: #DCDCDC">The new tool joins the ones you already use.</p>
-</section>
-</main>
-
-<section aria-labelledby="s4" style="margin-top: 150px; background: #474747">
-<div style="max-width: 1280px; margin: 0 auto; padding: 100px clamp(20px, 4.5vw, 64px); box-sizing: border-box">
-<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 28px; align-items: end">
-<div style="background: #F2F2F2; padding: 18px 18px 44px; box-shadow: 0 18px 40px rgba(0,0,0,0.3)">
-<img src="img/fresh-print-island.jpg" alt="An autumn island in a lake under a streaked blue sky" style="display: block; width: 100%; height: auto">
-</div>
-<div style="background: #F2F2F2; padding: 18px 18px 44px; box-shadow: 0 18px 40px rgba(0,0,0,0.3)">
-<img src="img/fresh-print-sailboat.jpg" alt="A white sailboat moored on a calm lake below a forested hill" style="display: block; width: 100%; height: auto">
-</div>
-<div style="background: #F2F2F2; padding: 18px 18px 44px; box-shadow: 0 18px 40px rgba(0,0,0,0.3)">
-<img src="img/fresh-print-berries.jpg" alt="A bird in a tree of red berries against a deep blue sky" style="display: block; width: 100%; height: auto">
-</div>
-</div>
-<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap: 20px 72px; align-items: end; margin-top: 90px">
-<h2 id="s4" style="margin: 0; font-weight: 600; font-size: clamp(34px, 4vw, 54px); line-height: 1.04; letter-spacing: -0.03em">Your photos stay yours.</h2>
-<p style="margin: 0; font-size: 19px; line-height: 29px; color: #DCDCDC">Whatever tools you choose, the heart of Safelight stays the same, and it looks after your work.</p>
-</div>
-<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 40px; margin-top: 56px">
-<div style="border-top: 1px solid rgba(255,255,255,0.3); padding-top: 22px"><h3 style="margin: 0 0 10px; font-weight: 600; font-size: 21px; line-height: 28px; letter-spacing: -0.01em">Your originals are never touched.</h3><p style="margin: 0; color: #DCDCDC">Edits sit in a small folder beside your photos. Move the folder and your edits go with it.</p></div>
-<div style="border-top: 1px solid rgba(255,255,255,0.3); padding-top: 22px"><h3 style="margin: 0 0 10px; font-weight: 600; font-size: 21px; line-height: 28px; letter-spacing: -0.01em">Safelight updates never change old edits.</h3><p style="margin: 0; color: #DCDCDC">A photo you finished last year opens exactly the way you left it.</p></div>
-<div style="border-top: 1px solid rgba(255,255,255,0.3); padding-top: 22px"><h3 style="margin: 0 0 10px; font-weight: 600; font-size: 21px; line-height: 28px; letter-spacing: -0.01em">Your photos stay on your computer.</h3><p style="margin: 0; color: #DCDCDC">No account, no uploads, no tracking. It's free, and the copy you install is yours to keep.</p></div>
 </div>
 </div>
 </section>
 
-<div style="max-width: 1280px; margin: 0 auto; padding: 0 clamp(20px, 4.5vw, 64px); box-sizing: border-box">
-<section aria-labelledby="s5" style="margin-top: 150px">
-<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap: 20px 72px; align-items: end">
-<h2 id="s5" style="margin: 0; font-weight: 600; font-size: clamp(34px, 4vw, 54px); line-height: 1.04; letter-spacing: -0.03em">The open source extension library.</h2>
-<p style="margin: 0; font-size: 19px; line-height: 29px; color: #DCDCDC">Every tool in it is free and open source, made by photographers and developers for their own work. Browse it from inside Safelight and add whatever suits the way you edit.</p>
+<section class="library" aria-labelledby="s5">
+<div class="wrap">
+<div class="cols head-row">
+<h2 id="s5" class="h2">The open source extension library.</h2>
+<p class="lede">Every tool in it is free and open source, made by photographers and developers for their own work. Browse it from inside Safelight and add whatever suits the way you edit.</p>
 </div>
-<div style="margin-top: 56px; background: #2E2E2E; border-radius: 14px; padding: 10px; box-shadow: 0 24px 60px rgba(0,0,0,0.3)"><img src="img/fresh-library-strip.jpg" alt="The open source extension library inside Safelight: tool cards with Install buttons, and starter kits below" style="display: block; width: 100%; height: auto; border-radius: 6px"></div>
-<div data-live-ready hidden style="margin-top: 44px">
-<p style="margin: 0 0 20px; font-size: 17px; color: #DCDCDC"><span data-live="extensions" style="color: #FFFFFF; font-weight: 600">0</span> tools from <span data-live="developers" style="color: #FFFFFF; font-weight: 600">0</span> developers in the library today, <span data-live="verified" style="color: #FFFFFF; font-weight: 600">0</span> of them verified.</p>
-<div class="sl-strip" aria-label="Popular extensions">
-<div class="sl-track" data-live-list="popular" data-live-limit="12" data-live-loop>
+<figure class="plate lib-row"><img src="img/ph-library-row.webp" width="2108" height="426" loading="lazy" alt="A row of tool cards in the extension library inside Safelight, each with an Install button"></figure>
+<div data-live-ready hidden>
+<p class="count"><b data-live="extensions">0</b> tools from <b data-live="developers">0</b> developers in the library today, <b data-live="verified">0</b> of them verified.</p>
+<div class="sl-strip" tabindex="0" role="group" aria-label="Popular extensions">
+<div class="sl-track" data-live-list="popular" data-live-limit="12">
 <template><a class="sl-card" data-field="link" target="_blank" rel="noopener">
-<img data-field="thumbnail" alt="">
 <span class="sl-card-name"><span data-field="name"></span><span data-show="verified" class="sl-verified">Verified</span></span>
 <span class="sl-card-by">by <span data-field="author"></span></span>
 <span class="sl-card-about" data-field="description"></span>
@@ -217,112 +390,143 @@ summary::-webkit-details-marker{display:none}
 </div>
 </div>
 </div>
-
-<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px 32px; margin-top: 28px">
-<a href="extensions.html" style="display: inline-flex; align-items: center; min-height: 44px; text-underline-offset: 6px">Browse the open source extension library</a>
-<span style="display: flex; flex-wrap: wrap; gap: 8px 28px; font-size: 16px">
-<a href="developers.html" style="min-height: 44px; display: inline-flex; align-items: center; color: #DCDCDC; text-underline-offset: 6px">Make your own tool</a>
-<a href="labs.html" style="min-height: 44px; display: inline-flex; align-items: center; color: #DCDCDC; text-underline-offset: 6px">Safelight for labs</a>
+<div class="lib-links">
+<a href="extensions.html">Browse the open source extension library</a>
+<span>
+<a href="developers.html">Make your own tool</a>
+<a href="labs.html">Safelight for labs</a>
 </span>
 </div>
-</section>
-
-<section aria-labelledby="s6" style="margin-top: 150px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap: 32px 72px; align-items: start">
-<h2 id="s6" style="margin: 0; font-weight: 600; font-size: clamp(34px, 4vw, 54px); line-height: 1.04; letter-spacing: -0.03em">Questions</h2>
-<div>
-
-<details style="border-top: 1px solid rgba(255,255,255,0.24); padding: 8px 0">
-<summary style="min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 16px; cursor: pointer; font-weight: 500; font-size: 18px; list-style: none">What happens if I turn a tool off?<span aria-hidden="true" style="font-size: 22px; color: #DCDCDC">+</span></summary>
-<p style="margin: 4px 0 14px; color: #DCDCDC">Your edits are kept. Photos that used the tool tell you it's off, and turning it back on brings them back exactly as they were.</p>
-</details>
-
-
-<details style="border-top: 1px solid rgba(255,255,255,0.24); padding: 8px 0">
-<summary style="min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 16px; cursor: pointer; font-weight: 500; font-size: 18px; list-style: none">Who makes the tools, and are they safe?<span aria-hidden="true" style="font-size: 22px; color: #DCDCDC">+</span></summary>
-<p style="margin: 4px 0 14px; color: #DCDCDC">Photographers and developers, each in their own open source project. Install the ones you trust, as you would any software, or limit Safelight to Verified tools in Preferences.</p>
-</details>
-
-
-<details style="border-top: 1px solid rgba(255,255,255,0.24); padding: 8px 0">
-<summary style="min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 16px; cursor: pointer; font-weight: 500; font-size: 18px; list-style: none">Do the tools cost anything?<span aria-hidden="true" style="font-size: 22px; color: #DCDCDC">+</span></summary>
-<p style="margin: 4px 0 14px; color: #DCDCDC">No. Every tool in the open source extension library is free and open source.</p>
-</details>
-
-
-<details style="border-top: 1px solid rgba(255,255,255,0.24); padding: 8px 0">
-<summary style="min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 16px; cursor: pointer; font-weight: 500; font-size: 18px; list-style: none">What isn't there yet?<span aria-hidden="true" style="font-size: 22px; color: #DCDCDC">+</span></summary>
-<p style="margin: 4px 0 14px; color: #DCDCDC">AI masks, tethered shooting and importing a catalogue from another editor. Your ratings, labels, keywords and presets can come across.</p>
-</details>
-
-
-<details style="border-top: 1px solid rgba(255,255,255,0.24); padding: 8px 0">
-<summary style="min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 16px; cursor: pointer; font-weight: 500; font-size: 18px; list-style: none">Will it work with my camera and computer?<span aria-hidden="true" style="font-size: 22px; color: #DCDCDC">+</span></summary>
-<p style="margin: 4px 0 14px; color: #DCDCDC">Safelight opens the common RAW formats on Windows, macOS and Linux, and needs graphics that support WebGL2. The supported formats page has the full list.</p>
-</details>
-
 </div>
 </section>
 
-<section id="download" aria-labelledby="s7" style="margin-top: 150px; padding: 120px 0 0; border-top: 1px solid rgba(255,255,255,0.18)">
-<h2 id="s7" style="margin: 0; font-weight: 600; font-size: clamp(56px, 8.6vw, 128px); line-height: 1; letter-spacing: -0.03em">Make it yours.</h2>
-<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 16px 24px; margin-top: 40px">
-<a href="download.html" data-download-label style="display: inline-flex; align-items: center; height: 54px; padding: 0 28px; border-radius: 999px; background: #FFFFFF; color: #1E1E1E; font-weight: 600; font-size: 17px; text-decoration: none">Download</a>
-<span style="font-size: 16px; color: #DCDCDC">Also for <a href="download.html">Windows</a>, <a href="download.html">macOS</a> and <a href="download.html">Linux</a>. <span data-version>Free.</span></span>
+<section class="yours on-ink" aria-labelledby="s4">
+<div class="wrap">
+<div class="mosaic">
+<figure class="m-a"><img src="img/ph-print-egret.webp" width="1100" height="1650" loading="lazy" alt="An egret plunging its head into dark water, drops flying"></figure>
+<figure class="m-b"><img src="img/ph-print-noodles.webp" width="1800" height="1200" loading="lazy" alt="Long strands of noodles hung out to dry, sweeping across a courtyard"></figure>
+<div class="m-pair">
+<figure><img src="img/ph-print-dolphins.webp" width="1200" height="900" loading="lazy" alt="Dolphins surfacing in deep blue water"></figure>
+<figure><img src="img/ph-print-lotus.webp" width="1200" height="900" loading="lazy" alt="The yellow heart of a pink lotus flower, close up"></figure>
 </div>
-<p style="margin: 22px 0 0; max-width: 560px; font-size: 15px; color: #DCDCDC">Open source under GPL v3, with its source, issues and release notes all public. <a href="https://github.com/anthonyreimche/SafeLight" target="_blank" rel="noopener">See the source</a></p>
+<figure class="m-c"><img src="img/ph-print-chilies.webp" width="1100" height="1650" loading="lazy" alt="A heap of red chilies"></figure>
+</div>
+<div class="cols head-row">
+<h2 id="s4" class="h2">Your photos stay yours.</h2>
+<p class="lede">Whatever tools you choose, the heart of Safelight stays the same, and it looks after your work.</p>
+</div>
+<div class="promises">
+<div class="promise"><h3>Your originals are never touched.</h3><p>Edits sit in a small folder beside your photos. Move the folder and your edits go with it.</p></div>
+<div class="promise"><h3>Safelight updates never change old edits.</h3><p>A photo you finished last year opens exactly the way you left it.</p></div>
+<div class="promise"><h3>Your photos stay on your computer.</h3><p>No account, no uploads, no tracking. It's free, and the copy you install is yours to keep.</p></div>
+</div>
+</div>
 </section>
-</div>
 
-<footer style="margin-top: 140px; border-top: 1px solid rgba(255,255,255,0.18)">
-<div style="max-width: 1280px; margin: 0 auto; padding: 40px clamp(20px, 4.5vw, 64px) 56px; box-sizing: border-box; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 32px">
-<div style="display: flex; align-items: center; gap: 16px">
-<img src="img/logo-icon.png" alt="Safelight" style="display: block; width: auto; height: 64px">
-<span style="font-size: 14px; line-height: 22px; color: #DCDCDC">A lean core plus the open source extension library.<br>Named for the red lamp photographers print by.</span>
+<section class="faq" aria-labelledby="s6">
+<div class="wrap cols">
+<div class="faq-head"><h2 id="s6" class="h2">Questions</h2></div>
+<div class="faq-list">
+<details>
+<summary>What happens if I turn a tool off?<span class="plus" aria-hidden="true">+</span></summary>
+<p>Your edits are kept. Photos that used the tool tell you it's off, and turning it back on brings them back exactly as they were.</p>
+</details>
+<details>
+<summary>Who makes the tools, and are they safe?<span class="plus" aria-hidden="true">+</span></summary>
+<p>Photographers and developers, each in their own open source project. Install the ones you trust, as you would any software, or limit Safelight to Verified tools in Preferences.</p>
+</details>
+<details>
+<summary>Do the tools cost anything?<span class="plus" aria-hidden="true">+</span></summary>
+<p>No. Every tool in the open source extension library is free and open source.</p>
+</details>
+<details>
+<summary>What isn't there yet?<span class="plus" aria-hidden="true">+</span></summary>
+<p>AI masks, tethered shooting and importing a catalogue from another editor. Your ratings, labels, keywords and presets can come across.</p>
+</details>
+<details>
+<summary>Will it work with my camera and computer?<span class="plus" aria-hidden="true">+</span></summary>
+<p>Safelight opens the common RAW formats on Windows, macOS and Linux, and needs graphics that support WebGL2. The supported formats page has the full list.</p>
+</details>
 </div>
-<div style="display: flex; flex-wrap: wrap; gap: 4px 24px; font-size: 14px">
-<a href="index.html" style="min-height: 32px; display: inline-flex; align-items: center; text-decoration: none; color: #DCDCDC">Photographers</a>
-<a href="developers.html" style="min-height: 32px; display: inline-flex; align-items: center; text-decoration: none; color: #DCDCDC">Developers</a>
-<a href="labs.html" style="min-height: 32px; display: inline-flex; align-items: center; text-decoration: none; color: #DCDCDC">Labs</a>
-<a href="https://github.com/anthonyreimche/SafeLight/blob/main/docs/user/README.md" target="_blank" rel="noopener" style="min-height: 32px; display: inline-flex; align-items: center; text-decoration: none; color: #DCDCDC">Manual</a>
-<a href="https://github.com/anthonyreimche/SafeLight" target="_blank" rel="noopener" style="min-height: 32px; display: inline-flex; align-items: center; text-decoration: none; color: #DCDCDC">GitHub</a>
-<a href="https://github.com/anthonyreimche/SafeLight/blob/main/PRIVACY.md" target="_blank" rel="noopener" style="min-height: 32px; display: inline-flex; align-items: center; text-decoration: none; color: #DCDCDC">Privacy</a>
+</div>
+</section>
+</main>
+
+<section id="download" class="dl on-ink" aria-labelledby="s7">
+<div class="dl-strips" aria-hidden="true"><i style="background-image:url(img/ph-strip-01.webp)"></i><i style="background-image:url(img/ph-strip-02.webp)"></i><i style="background-image:url(img/ph-strip-03.webp)"></i><i style="background-image:url(img/ph-strip-04.webp)"></i><i style="background-image:url(img/ph-strip-05.webp)"></i><i style="background-image:url(img/ph-strip-06.webp)"></i><i style="background-image:url(img/ph-strip-07.webp)"></i><i style="background-image:url(img/ph-strip-08.webp)"></i><i style="background-image:url(img/ph-strip-09.webp)"></i><i style="background-image:url(img/ph-strip-10.webp)"></i><i style="background-image:url(img/ph-strip-11.webp)"></i><i style="background-image:url(img/ph-strip-12.webp)"></i></div>
+<div class="wrap cols dl-in">
+<h2 id="s7">Make it yours.</h2>
+<div class="dl-side">
+<div class="cta-row">
+<a class="btn btn-lamp" href="download.html" data-download-label>Download</a>
+<span class="cta-note">Also for <a href="download.html">Windows</a>, <a href="download.html">macOS</a> and <a href="download.html">Linux</a>. <span data-version>Free.</span></span>
+</div>
+<p>Open source under GPL v3, with its source, issues and release notes all public. <a href="https://github.com/anthonyreimche/SafeLight" target="_blank" rel="noopener">See the source</a></p>
+</div>
+</div>
+</section>
+
+<footer class="on-ink">
+<div class="wrap foot">
+<div class="foot-brand">
+<img src="img/logo-icon.png" alt="Safelight">
+<span>A lean core plus the open source extension library.<br>Named for the red lamp photographers print by.<br>Photographs by Anthony Reimche.</span>
+</div>
+<div class="foot-links">
+<a href="index.html">Photographers</a>
+<a href="developers.html">Developers</a>
+<a href="labs.html">Labs</a>
+<a href="https://github.com/anthonyreimche/SafeLight/blob/main/docs/user/README.md" target="_blank" rel="noopener">Manual</a>
+<a href="https://github.com/anthonyreimche/SafeLight" target="_blank" rel="noopener">GitHub</a>
+<a href="https://github.com/anthonyreimche/SafeLight/blob/main/PRIVACY.md" target="_blank" rel="noopener">Privacy</a>
 </div>
 </div>
 </footer>
-</div>
+
 <script>
 (function () {
   var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // Any strip of the hero photo can be swapped by hand.
+  document.getElementById("strips").addEventListener("click", function (e) {
+    if (e.target.classList.contains("strip")) {
+      e.target.style.animation = "none";
+      e.target.classList.toggle("is-swapped");
+    }
+  });
+
   var swapped = false, touched = false;
   var after = document.getElementById("swap-after"), ring = document.getElementById("swap-ring");
-  var caption = document.getElementById("swap-caption"), dot = document.getElementById("swap-dot");
-  var label = document.getElementById("swap-label");
+  var caption = document.getElementById("swap-caption"), label = document.getElementById("swap-label");
   function showSwap() {
     after.style.opacity = swapped ? "1" : "0";
-    ring.style.left = swapped ? "76.2%" : "78.7%";
-    ring.style.width = swapped ? "5.7%" : "3.2%";
+    ring.style.left = swapped ? "78.2%" : "80.5%";
+    ring.style.width = swapped ? "5.6%" : "3.3%";
     caption.textContent = swapped ? "One tool swapped. Same photo, same layout, a different look." : "Your photo, with the tone tool you use today.";
     label.textContent = swapped ? "Swap back" : "Swap the tone tool";
-    dot.style.background = swapped ? "#E5172F" : "#8A8A8A";
   }
   document.getElementById("swap-toggle").addEventListener("click", function () {
     touched = true;
     swapped = !swapped;
     showSwap();
   });
-  if (!reduce) setTimeout(function () { if (!touched) { swapped = true; showSwap(); } }, 1800);
+  // Shown once, the first time the screenshot is in view.
+  if (!reduce && "IntersectionObserver" in window) {
+    var seen = new IntersectionObserver(function (entries) {
+      if (!entries[0].isIntersecting) return;
+      seen.disconnect();
+      setTimeout(function () { if (!touched) { swapped = true; showSwap(); } }, 1100);
+    }, { threshold: 0.6 });
+    seen.observe(document.getElementById("swap-plate"));
+  }
 
   var add = document.getElementById("tab-add"), off = document.getElementById("tab-off");
   var photo = document.getElementById("tab-photo"), ringTab = document.getElementById("tab-ring");
   var note = document.getElementById("tab-off-note"), tabCaption = document.getElementById("tab-caption");
   function pick(isAdd) {
-    add.setAttribute("aria-selected", isAdd ? "true" : "false");
-    off.setAttribute("aria-selected", isAdd ? "false" : "true");
-    add.style.background = isAdd ? "#FFFFFF" : "transparent";
-    off.style.background = isAdd ? "transparent" : "#FFFFFF";
-    add.style.color = isAdd ? "#1E1E1E" : "#FFFFFF";
-    off.style.color = isAdd ? "#FFFFFF" : "#1E1E1E";
-    photo.style.filter = isAdd ? "none" : "contrast(1.16) saturate(1.3) brightness(0.96)";
+    add.setAttribute("aria-pressed", isAdd ? "true" : "false");
+    off.setAttribute("aria-pressed", isAdd ? "false" : "true");
+    photo.style.opacity = isAdd ? "1" : "0";
     ringTab.hidden = !isAdd;
     note.hidden = isAdd;
     tabCaption.textContent = isAdd ? "The new tool joins the ones you already use." : "Turned off, not lost. Photos that used it tell you so, and turning it back on brings them back as they were.";

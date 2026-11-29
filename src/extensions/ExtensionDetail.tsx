@@ -17,6 +17,7 @@ import {
   LATEST,
   appBlock,
   installBlock,
+  installFallback,
   latestFull,
   releaseBlock,
   releasesBetween,
@@ -24,6 +25,7 @@ import {
   versionChoices,
 } from "./release-picks";
 import { usePins } from "./pins";
+import { useLatestRemote } from "./use-latest-remote";
 import { Select } from "@/ui/components/Select";
 import { ReleaseNotes } from "./ReleaseNotes";
 import { resolveUrl } from "./markdown-url";
@@ -242,23 +244,14 @@ export function ExtensionDetail({
   // What Install fetches for an extension not yet installed: the registry's
   // record when the listing carries one, and the repo's latest either way, so
   // a version this build can't install greys the button out instead of failing.
-  const [latestBlock, setLatestBlock] = useState<{ repo: string; note: string | null } | null>(null);
-  useEffect(() => {
-    const remoteManifest = window.safelightNative?.plugins?.remoteManifest;
-    if (!repo || target.installed || !remoteManifest) return;
-    let alive = true;
-    remoteManifest(repo)
-      .then((m) => {
-        if (alive) setLatestBlock({ repo, note: appBlock(m?.minAppVersion, __APP_VERSION__) });
-      })
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, [repo, target.installed]);
-  const installBlocked =
-    installBlock(target.search?.versions, __APP_VERSION__) ??
-    (latestBlock?.repo === repo ? latestBlock.note : null);
+  // When an older version runs here, Install fetches that one instead.
+  const latestRemote = useLatestRemote(repo, !target.installed);
+  const fallback = installFallback(latestRemote, __APP_VERSION__);
+  const installBlocked = fallback
+    ? null
+    : (installBlock(target.search?.versions, __APP_VERSION__) ??
+      appBlock(latestRemote?.minAppVersion, __APP_VERSION__));
+  const installLabel = fallback ? `Install ${fallback.version}` : "Install";
 
   // The version picker: LATEST follows new releases, any other value is a
   // version to install.
@@ -485,8 +478,8 @@ export function ExtensionDetail({
             Blocked by the Safelight registry — {banned}
           </span>
         )}
-        {!target.installed && repo && !banned && !chosen && installBlocked && (
-          <span className="text-[11px] text-text-muted">{installBlocked}</span>
+        {!target.installed && repo && !banned && !chosen && (installBlocked ?? fallback?.note) && (
+          <span className="text-[11px] text-text-muted">{installBlocked ?? fallback?.note}</span>
         )}
         {!target.installed && repo && !banned && !chosen && (
           <button
@@ -507,10 +500,10 @@ export function ExtensionDetail({
             ) : busy === repo
               ? "Installing…"
               : vstatus === "verified"
-                ? "Install"
+                ? installLabel
                 : vstatus === "stale"
-                  ? "Install (unreviewed update)"
-                  : "Install (unverified)"}
+                  ? `${installLabel} (unreviewed update)`
+                  : `${installLabel} (unverified)`}
           </button>
         )}
         {target.installed && pendingUpdate && id && repo && !chosen && (

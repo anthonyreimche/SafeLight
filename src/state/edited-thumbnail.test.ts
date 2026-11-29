@@ -78,6 +78,10 @@ import { editFingerprint } from "@/catalog/edit-fingerprint";
 import { loadSavedEdit } from "@/catalog/edit-params";
 import { installMemoryStorage } from "@/catalog/stored-edit.fixtures";
 import { denoiseBag } from "@/rendering/webgl/builtin-denoise";
+import { essentialStages } from "@/rendering/webgl/essential-stages.fixtures";
+import { registerProcessingStage, unregisterExtension } from "@/extensions/registry";
+import { useSettings } from "./settings-store";
+import { framedPreviewEdit, previewFrameCrop } from "./framed-preview";
 
 const PHOTO_ID = "photo-1";
 const THUMB_MAX_EDGE = 640;
@@ -873,5 +877,62 @@ describe("refreshStoredThumbnails", () => {
 
     expect(bridge.renderThumbnailFromSource).not.toHaveBeenCalled();
     expect(written).toEqual([]);
+  });
+});
+
+// Discussion #294: Preferences ▸ Library ▸ Cropped photos shows a cropped photo's
+// preview as the crop's result, or as the whole frame with the crop marked.
+describe("a cropped photo's preview", () => {
+  const CROP_STAGE = essentialStages().find((s) => s.id === "safelight.crop.geometry")!;
+  const crop = { x: 0.1, y: 0.2, width: 0.5, height: 0.6 };
+  const cropped = normalizeParams({ exposure: 1, crop });
+
+  beforeEach(() => {
+    registerProcessingStage("safelight.crop", CROP_STAGE);
+    bridge.renderThumbnailFromSource.mockResolvedValue(rendered);
+  });
+
+  afterEach(() => {
+    unregisterExtension("safelight.crop");
+    useSettings.setState({ thumbnailCrop: "result" });
+  });
+
+  it("is the crop's result by default", async () => {
+    regenerateEditedThumbnail(PHOTO_ID, cropped, 5000);
+    await settle();
+    expect(bridge.renderThumbnailFromSource.mock.calls[0][0].params.crop).toEqual(crop);
+    expect(written[0].previewEdit).toBe(editFingerprint(cropped, {}));
+  });
+
+  it("is the whole frame, named with the crop it marks, when the preference asks for it", async () => {
+    useSettings.setState({ thumbnailCrop: "frame" });
+    regenerateEditedThumbnail(PHOTO_ID, cropped, 5000);
+    await settle();
+    const opts = bridge.renderThumbnailFromSource.mock.calls[0][0];
+    expect(opts.params.crop).toEqual({ x: 0, y: 0, width: 1, height: 1 });
+    expect(opts.params.exposure).toBe(1);
+    expect(written[0].previewEdit).toBe(framedPreviewEdit(editFingerprint(cropped, {}), crop));
+  });
+
+  it("is drawn again when the preference changed since it was stored", async () => {
+    savedEdits.set(PHOTO_ID, {
+      photoId: PHOTO_ID,
+      currentIndex: 1,
+      stack: [
+        { timestamp: 0, label: "Original", params: params(0), paramBag: {} },
+        { timestamp: 1, label: "Crop", params: cropped, paramBag: {} },
+      ],
+    });
+    const saved = await loadSavedEdit(PHOTO_ID);
+    catalog.photos = [photo({ previewEdit: editFingerprint(saved.params, saved.paramBag) })];
+
+    refreshStoredThumbnails([PHOTO_ID]);
+    await settle();
+    expect(bridge.renderThumbnailFromSource).not.toHaveBeenCalled();
+
+    useSettings.setState({ thumbnailCrop: "frame" });
+    refreshStoredThumbnails([PHOTO_ID]);
+    await vi.waitFor(() => expect(written).toHaveLength(1));
+    expect(previewFrameCrop(written[0].previewEdit)).toEqual(crop);
   });
 });

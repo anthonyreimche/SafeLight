@@ -21,6 +21,9 @@ export interface ResolvedPipeline {
   /** The transform's pre-pass, which the renderer runs as a stage of its own
    *  while it draws with this pipeline (transform-prepass.ts). */
   prepass?: TransformPrepass;
+  /** The keys of the transform's derived uniforms, which a pre-pass pass
+   *  uniform of the same name binds in place of a param's value. */
+  derivedKeys?: readonly string[];
   /** Change signature the renderer caches its compiled programs and their
    *  flags by: it differs whenever the shader or either flag does. */
   sig: string;

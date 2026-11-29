@@ -3,13 +3,15 @@
 // attribution-preservation term (GPL v3 §7b) — see LICENSE. This notice must
 // be preserved in derived versions.
 
-import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { CropRect } from "@/catalog/types";
 import type { CatalogPhoto } from "@/catalog/types";
 import { photoDisplayName } from "@/catalog/copy-name";
 import { useEditedAt } from "@/catalog/edit-times";
 import { boundaryKey } from "@/extensions/guard";
 import { useThumbnailBadges } from "@/extensions/registry";
 import { useCatalogStore } from "@/state/catalog-store";
+import { previewFrameCrop } from "@/state/framed-preview";
 import { revokePreviewUrl } from "@/state/preview-urls";
 import { useSettings } from "@/state/settings-store";
 import { ErrorBoundary } from "./ErrorBoundary";
@@ -78,9 +80,9 @@ function ThumbnailImpl({
   // master they share a file with.
   const displayName = photoDisplayName(photo);
 
-  // The grid shows the original compressed preview (generated at import) — no
-  // per-edit re-render or decode. Cheap and space-light; quality is intentionally
-  // modest. Edits are seen in Develop, not the grid.
+  // The grid shows the stored compressed preview: the one built at import, or the
+  // one drawn again after an edit (state/edited-thumbnail.ts). Cheap and
+  // space-light; quality is intentionally modest.
   // photo.thumbnailUrl is owned and revoked by the catalogue store, so it is used
   // as-is. The thumbnailBlob fallback is created (and revoked) here: without the
   // effect cleanup below, every virtualized remount would leak an object URL.
@@ -110,6 +112,17 @@ function ThumbnailImpl({
     paintedSrc.current = src;
   });
   const easeTurn = shownTurn !== undefined && paintedSrc.current === src;
+  const turnStyle = {
+    rotate: shownTurn === undefined ? undefined : `${shownTurn}deg`,
+    transition: easeTurn
+      ? "opacity 150ms ease-out, filter 150ms ease-out, rotate 150ms ease-out"
+      : "opacity 150ms ease-out, filter 150ms ease-out",
+  };
+
+  // A whole-frame preview of a cropped photo (Preferences ▸ Library ▸ Cropped
+  // photos) marks its crop, drawn over the picture once its size is known.
+  const frameCrop = useMemo(() => previewFrameCrop(photo.previewEdit), [photo.previewEdit]);
+  const [natural, setNatural] = useState<{ src: string; width: number; height: number } | null>(null);
 
   // Lazily pull the cached preview when this cell nears the viewport, so a freshly
   // opened folder loads on-screen thumbnails first instead of all of them up front.
@@ -138,15 +151,13 @@ function ThumbnailImpl({
           src={src}
           alt={displayName}
           className="h-full w-full object-contain group-hover:brightness-50 group-focus-visible:brightness-50"
-          style={{
-            opacity: loaded ? (isReject ? 0.4 : 1) : 0,
-            rotate: shownTurn === undefined ? undefined : `${shownTurn}deg`,
-            transition: easeTurn
-              ? "opacity 150ms ease-out, filter 150ms ease-out, rotate 150ms ease-out"
-              : "opacity 150ms ease-out, filter 150ms ease-out",
-          }}
+          style={{ opacity: loaded ? (isReject ? 0.4 : 1) : 0, ...turnStyle }}
           loading="lazy"
-          onLoad={onLoad}
+          onLoad={(e) => {
+            const img = e.currentTarget;
+            setNatural({ src, width: img.naturalWidth, height: img.naturalHeight });
+            onLoad();
+          }}
         />
       ) : photo.decodeError ? (
         // Decode failed — show a static warning + reason on hover, not an endless
@@ -161,6 +172,10 @@ function ThumbnailImpl({
       ) : (
         // Skeleton while the cached preview is still loading.
         <div className="sl-breathe h-full w-full bg-surface-2" />
+      )}
+
+      {src && frameCrop && loaded && natural?.src === src && natural.width > 0 && natural.height > 0 && (
+        <CropFrame crop={frameCrop} width={natural.width} height={natural.height} style={turnStyle} />
       )}
 
       {/* Extension badges by order, then edited, the file type and the flag in the corner. */}
@@ -231,6 +246,54 @@ function ThumbnailImpl({
 }
 
 export const Thumbnail = memo(ThumbnailImpl);
+
+/** The crop bright and what lies outside it darkened, over a `width`×`height`
+ *  picture fitted in the cell as the <img> is (object-contain). */
+function CropFrame({
+  crop,
+  width,
+  height,
+  style,
+}: {
+  crop: CropRect;
+  width: number;
+  height: number;
+  style: React.CSSProperties;
+}) {
+  const r = (n: number) => Math.round(n * 100) / 100;
+  const x = r(crop.x * width);
+  const y = r(crop.y * height);
+  const w = r(crop.width * width);
+  const h = r(crop.height * height);
+  return (
+    <svg
+      data-crop-frame=""
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 h-full w-full"
+      viewBox={`0 0 ${width} ${height}`}
+      preserveAspectRatio="xMidYMid meet"
+      style={style}
+    >
+      <path
+        fill="black"
+        fillOpacity={0.6}
+        fillRule="evenodd"
+        d={`M0 0H${width}V${height}H0Z M${x} ${y}h${w}v${h}h${-w}Z`}
+      />
+      <rect
+        x={x}
+        y={y}
+        width={w}
+        height={h}
+        fill="none"
+        stroke="white"
+        strokeOpacity={0.7}
+        strokeWidth={1}
+        vectorEffect="non-scaling-stroke"
+      />
+    </svg>
+  );
+}
 
 /** A file name's extension in capitals ("NEF", "JPG"), or null when it has none. */
 function fileTypeOf(filename: string): string | null {

@@ -156,7 +156,7 @@ Notes:
 
 - `useVisiblePhotos` returns the grid's photos in grid order. `without` leaves out your own grid filter.
 - `onContextMenu` acts on the selection when the clicked photo is in it, else on that photo alone.
-- `useCullingShortcuts` acts once per press however many surfaces are mounted. Pass `sizeSteps: false` when cells size to their container, so `-`/`=` stay with the grid.
+- `useCullingShortcuts` acts once per press however many surfaces are mounted. Pass `sizeSteps: false` when cells size to their container, so `-`/`=` stay with the grid. Pass `rowSteps: false` (3.2.8) when the surface has no grid rows, so ↑/↓ stay with the page.
 - Call `requestThumbnail` only for photos you draw yourself that have no `thumbnailUrl` yet. A call for a photo that has one still reads from disk. Core releases the `thumbnailUrl` of photos far from view in a big project, so a surface that scrolls should ask again when a photo it draws has none.
 - To read previews of many photos at once without loading them, use `api.catalog.readPreview(photoId)` (see [Stores: `api.catalog`](stores.md#apicatalog)).
 

@@ -611,6 +611,10 @@ export function ExtensionManagerPanel() {
     const upd = updates[m.id]!;
     return !upd.requiresApp && upd.failed?.version !== upd.latestTag && !pins[m.id];
   });
+  // Releases made for a newer Safelight aren't updates on this build, so they
+  // sit apart under their own label.
+  const needsNewerApp = pending.filter((m) => !!updates[m.id]!.requiresApp);
+  const updatable = pending.filter((m) => !updates[m.id]!.requiresApp);
 
   // Verified lookups for the grid subscribe to the trust store: on a first
   // launch the registry can land after the search results, and the filters
@@ -836,6 +840,38 @@ export function ExtensionManagerPanel() {
 
   const target = view === "detail" && selected ? buildTarget(selected) : null;
 
+  const updateRow = (m: ExtensionManifest) => {
+    const upd = updates[m.id]!;
+    const repo = repoFor(m)!;
+    const keptHere = !!pins[m.id] && !upd.requiresApp && !upd.failed;
+    return (
+      <div key={m.id} className="flex flex-col gap-0.5">
+        <ExtensionRow
+          id={m.id}
+          name={m.name}
+          version={m.version}
+          repo={repo}
+          description={
+            upd.requiresApp
+              ? `Version ${upd.latestTag} needs Safelight ${upd.requiresApp} or newer`
+              : keptHere
+                ? `Kept at ${m.version} · ${upd.latestTag} is available`
+                : updateNote(m.version, upd)
+          }
+          enabled={enabled(m.id)}
+          busy={busy !== null}
+          hasSettings={!!extSettings[m.id]}
+          onOpen={() => openDetail(repo)}
+          onUpdate={upd.requiresApp ? undefined : () => void update(m.id, repo)}
+          onSettings={() => openSettings(m.id)}
+          onToggle={() => toggle(m.id, !enabled(m.id))}
+          onUninstall={() => void remove(m.id)}
+        />
+        {upd.latestTag && <UpdateNotes repo={repo} version={upd.latestTag} />}
+      </div>
+    );
+  };
+
   // ── Detail view ────────────────────────────────────────────────────────────
   if (target) {
     return (
@@ -903,7 +939,9 @@ export function ExtensionManagerPanel() {
                 <SectionLabel>
                   {installable.length > 0
                     ? `${installable.length} update${installable.length > 1 ? "s" : ""} available`
-                    : "Updates"}
+                    : updatable.length === 0 && needsNewerApp.length > 0
+                      ? "No updates available"
+                      : "Updates"}
                 </SectionLabel>
                 <div className="flex items-center gap-1.5">
                   {(updatingAll || installable.length > 0) && (
@@ -939,37 +977,21 @@ export function ExtensionManagerPanel() {
                   settings are kept.
                 </div>
               ) : (
-                <div className={rows}>
-                  {pending.map((m) => {
-                    const upd = updates[m.id]!;
-                    const repo = repoFor(m)!;
-                    const keptHere = !!pins[m.id] && !upd.requiresApp && !upd.failed;
-                    return (
-                      <div key={m.id} className="flex flex-col gap-0.5">
-                        <ExtensionRow
-                          id={m.id}
-                          name={m.name}
-                          version={m.version}
-                          repo={repo}
-                          description={
-                            keptHere
-                              ? `Kept at ${m.version} · ${upd.latestTag} is available`
-                              : updateNote(m.version, upd)
-                          }
-                          enabled={enabled(m.id)}
-                          busy={busy !== null}
-                          hasSettings={!!extSettings[m.id]}
-                          onOpen={() => openDetail(repo)}
-                          onUpdate={upd.requiresApp ? undefined : () => void update(m.id, repo)}
-                          onSettings={() => openSettings(m.id)}
-                          onToggle={() => toggle(m.id, !enabled(m.id))}
-                          onUninstall={() => void remove(m.id)}
-                        />
-                        {upd.latestTag && <UpdateNotes repo={repo} version={upd.latestTag} />}
+                <>
+                  {updatable.length > 0 && <div className={rows}>{updatable.map(updateRow)}</div>}
+                  {needsNewerApp.length > 0 && (
+                    <>
+                      <div className="flex flex-col gap-1">
+                        <SectionLabel>Needs a newer Safelight</SectionLabel>
+                        <div className="text-text-muted">
+                          You have Safelight {__APP_VERSION__}. Each of these becomes an update
+                          once you're on the version it needs.
+                        </div>
                       </div>
-                    );
-                  })}
-                </div>
+                      <div className={rows}>{needsNewerApp.map(updateRow)}</div>
+                    </>
+                  )}
+                </>
               )}
 
             </div>

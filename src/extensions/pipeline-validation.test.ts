@@ -138,6 +138,47 @@ describe("a transform's pre-pass", () => {
     expect(pipelineContractError(base({ prepass: { passes: [PASS], dormantWhen: { gain: 0 } } }))).toMatch(/dormantWhen/);
   });
 
+  const DERIVE = (glslType: "vec4" | "float"): PipelineContribution["derive"] => ({
+    uniforms: [{ key: "tint", glslType, default: glslType === "vec4" ? [0, 0, 0, 0] : 0 }],
+    fn: () => ({}),
+  });
+  const TINT_PASS = (glslType: "vec4" | "float") => ({
+    glsl: "c *= 1.0;",
+    uniforms: [{ key: "tint", glslType, default: glslType === "vec4" ? [0, 0, 0, 0] : 0 }],
+  });
+
+  it("takes a pass uniform that names a derived uniform of the same type", () => {
+    expect(
+      pipelineContractError(base({ derive: DERIVE("vec4"), prepass: { passes: [TINT_PASS("vec4")] } })),
+    ).toBeNull();
+  });
+
+  it("refuses a pass uniform that names a derived uniform of another type", () => {
+    expect(
+      pipelineContractError(base({ derive: DERIVE("vec4"), prepass: { passes: [TINT_PASS("float")] } })),
+    ).toMatch(/"tint" is float, but the derived uniform is vec4/);
+  });
+
+  it("refuses a pass uniform whose key is both a param and a derived uniform", () => {
+    expect(
+      pipelineContractError(
+        base({
+          params: [{ key: "tint", glslType: "float", default: 0 }],
+          derive: DERIVE("float"),
+          prepass: { passes: [TINT_PASS("float")] },
+        }),
+      ),
+    ).toMatch(/names both a param and a derived uniform/);
+  });
+
+  it("allows a key that is both a param and a derived uniform while no pass names it", () => {
+    expect(
+      pipelineContractError(
+        base({ params: [{ key: "tint", glslType: "float", default: 0 }], derive: DERIVE("float"), prepass: { passes: [PASS] } }),
+      ),
+    ).toBeNull();
+  });
+
   it("refuses a param or derived key named like the pre-pass's result", () => {
     expect(
       pipelineContractError(

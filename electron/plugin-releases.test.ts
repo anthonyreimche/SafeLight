@@ -21,6 +21,7 @@ import {
   isPrerelease,
   isSemver,
   mustContainFor,
+  newestRunnable,
   normaliseReleases,
   parseRegistryVersions,
   pickLatest,
@@ -30,6 +31,7 @@ import {
   resolveInstallSource,
   safeEntries,
   stripSingleRoot,
+  withRunnable,
 } from "./plugin-releases.cjs";
 
 const REPO = "acme/widget";
@@ -723,5 +725,184 @@ describe("checkInstallFiles", () => {
     expect(() =>
       checkInstallFiles([f("safelight.json", JSON.stringify({ id: "x" }))], { ...base, origin: "the repo" }),
     ).toThrow("Invalid safelight.json");
+  });
+});
+
+// #322: an extension whose newest release needs a newer Safelight installs the
+// newest release that runs here instead of failing.
+const manifestsAt = (map: Record<string, unknown>) =>
+  vi.fn(async (tag: string) => (tag in map ? map[tag] : null));
+
+describe("newestRunnable", () => {
+  const list = [rel("1.4.0-beta.1", true), rel("1.3.0"), rel("1.2.0"), rel("1.1.0")];
+
+  it("returns the newest release below the given version whose manifest fits this build", async () => {
+    const manifestAt = manifestsAt({
+      "v1.3.0": { version: "1.3.0", minAppVersion: "3.2.8" },
+      "v1.2.0": { version: "1.2.0", minAppVersion: "3.2.8" },
+      "v1.1.0": { version: "1.1.0", minAppVersion: "3.2.0" },
+    });
+    const found = await newestRunnable({ list, below: "1.4.0", appVersion: "3.2.7", manifestAt });
+    expect(found).toMatchObject({ version: "1.1.0" });
+  });
+
+  it("never returns the version it is asked to go below, or a newer one", async () => {
+    const manifestAt = manifestsAt({});
+    const found = await newestRunnable({ list, below: "1.3.0", appVersion: "3.2.7", manifestAt });
+    expect(found).toMatchObject({ version: "1.2.0" });
+  });
+
+  it("skips a release whose manifest disagrees with its tag", async () => {
+    const manifestAt = manifestsAt({ "v1.2.0": { version: "1.1.9" }, "v1.1.0": { version: "1.1.0" } });
+    const found = await newestRunnable({ list, below: "1.3.0", appVersion: "3.2.7", manifestAt });
+    expect(found).toMatchObject({ version: "1.1.0" });
+  });
+
+  it("counts a release with no manifest at its tag as running here", async () => {
+    const manifestAt = manifestsAt({});
+    const found = await newestRunnable({ list, below: "1.3.0", appVersion: "3.2.7", manifestAt });
+    expect(found).toMatchObject({ version: "1.2.0" });
+  });
+
+  it("passes over pre-releases unless asked for them", async () => {
+    const manifestAt = manifestsAt({});
+    expect(await newestRunnable({ list, below: "2.0.0", appVersion: "3.2.7", manifestAt })).toMatchObject({
+      version: "1.3.0",
+    });
+    expect(
+      await newestRunnable({ list, below: "2.0.0", prerelease: true, appVersion: "3.2.7", manifestAt }),
+    ).toMatchObject({ version: "1.4.0-beta.1" });
+  });
+
+  it("is null when no release runs here", async () => {
+    const manifestAt = manifestsAt({
+      "v1.2.0": { version: "1.2.0", minAppVersion: "4.0.0" },
+      "v1.1.0": { version: "1.1.0", minAppVersion: "4.0.0" },
+    });
+    expect(await newestRunnable({ list, below: "1.3.0", appVersion: "3.2.7", manifestAt })).toBeNull();
+  });
+});
+
+describe("resolveInstallSource on an older Safelight", () => {
+  const blocked = parseRegistryVersions({
+    fullName: REPO,
+    latest: { version: "1.3.0", tag: "v1.3.0", from: "release", minAppVersion: "3.2.8" },
+  });
+  const list = [rel("1.3.0"), rel("1.2.0"), rel("1.1.0")];
+
+  it("installs the newest release this build runs when the latest needs a newer one", async () => {
+    const manifestAt = manifestsAt({ "v1.2.0": { version: "1.2.0", minAppVersion: "3.2.0" } });
+    const source = await resolveInstallSource({
+      repo: REPO,
+      registry: blocked,
+      releaseList: async () => list,
+      appVersion: "3.2.7",
+      manifestAt,
+    });
+    expect(source).toMatchObject({ kind: "release", release: { version: "1.2.0" } });
+  });
+
+  it("installs the latest without reading older manifests when it runs here", async () => {
+    const manifestAt = manifestsAt({});
+    const releaseList = vi.fn(async () => list);
+    const source = await resolveInstallSource({
+      repo: REPO,
+      registry: blocked,
+      releaseList,
+      appVersion: "3.2.8",
+      manifestAt,
+    });
+    expect(source).toMatchObject({ kind: "release", release: { version: "1.3.0" } });
+    expect(releaseList).not.toHaveBeenCalled();
+    expect(manifestAt).not.toHaveBeenCalled();
+  });
+
+  it("reads the latest's manifest when the registry doesn't list the repo", async () => {
+    const manifestAt = manifestsAt({
+      "v1.3.0": { version: "1.3.0", minAppVersion: "3.2.8" },
+      "v1.2.0": { version: "1.2.0" },
+    });
+    const source = await resolveInstallSource({
+      repo: REPO,
+      registry: undefined,
+      releaseList: async () => list,
+      appVersion: "3.2.7",
+      manifestAt,
+    });
+    expect(source).toMatchObject({ kind: "release", release: { version: "1.2.0" } });
+  });
+
+  it("refuses before downloading when no release runs here", async () => {
+    const manifestAt = manifestsAt({
+      "v1.2.0": { version: "1.2.0", minAppVersion: "3.2.8" },
+      "v1.1.0": { version: "1.1.0", minAppVersion: "3.2.8" },
+    });
+    await expect(
+      resolveInstallSource({
+        repo: REPO,
+        registry: blocked,
+        releaseList: async () => list,
+        appVersion: "3.2.7",
+        manifestAt,
+      }),
+    ).rejects.toThrow(
+      "acme/widget 1.3.0 requires Safelight 3.2.8 or newer — you have 3.2.7, and no earlier release runs on it. Update Safelight first.",
+    );
+  });
+
+  it("still installs a version chosen by name", async () => {
+    const manifestAt = manifestsAt({});
+    const source = await resolveInstallSource({
+      repo: REPO,
+      version: "1.3.0",
+      registry: blocked,
+      releaseList: async () => list,
+      appVersion: "3.2.7",
+      manifestAt,
+    });
+    expect(source).toMatchObject({ kind: "release", release: { version: "1.3.0" } });
+  });
+});
+
+describe("withRunnable", () => {
+  const list = [rel("1.3.0"), rel("1.2.0")];
+
+  it("leaves a latest that runs here as it is", async () => {
+    const releaseList = vi.fn(async () => list);
+    const remote = { version: "1.3.0", minAppVersion: "3.2.0" };
+    expect(
+      await withRunnable({ remote, appVersion: "3.2.7", releaseList, manifestAt: manifestsAt({}) }),
+    ).toEqual(remote);
+    expect(releaseList).not.toHaveBeenCalled();
+  });
+
+  it("names the newest version that runs here when the latest can't", async () => {
+    const remote = { version: "1.3.0", minAppVersion: "3.2.8" };
+    expect(
+      await withRunnable({
+        remote,
+        appVersion: "3.2.7",
+        releaseList: async () => list,
+        manifestAt: manifestsAt({ "v1.2.0": { version: "1.2.0", minAppVersion: "3.2.7" } }),
+      }),
+    ).toEqual({ ...remote, compatible: "1.2.0" });
+  });
+
+  it("says no version runs here when none does", async () => {
+    const remote = { version: "1.3.0", minAppVersion: "3.2.8" };
+    expect(
+      await withRunnable({
+        remote,
+        appVersion: "3.2.7",
+        releaseList: async () => list,
+        manifestAt: manifestsAt({ "v1.2.0": { version: "1.2.0", minAppVersion: "3.2.8" } }),
+      }),
+    ).toEqual({ ...remote, compatible: null });
+  });
+
+  it("keeps a nothing-to-offer answer", async () => {
+    expect(
+      await withRunnable({ remote: null, appVersion: "3.2.7", releaseList: async () => list, manifestAt: manifestsAt({}) }),
+    ).toBeNull();
   });
 });

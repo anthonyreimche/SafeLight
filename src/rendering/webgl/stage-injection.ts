@@ -42,7 +42,7 @@ import type { DormantRule } from "./stage-coverage";
 import { V1_VARIANT, type ShaderVariant, type StageInjection } from "./shaders";
 import { sortStages } from "./stage-order";
 import { STAGE_ANCHORS, anchorOf, openAnchorOf } from "./stage-anchors";
-import { isTransformPrepass } from "./transform-prepass";
+import { derivedKey, derivedKeysOf, isTransformPrepass } from "./transform-prepass";
 import { laterLineReads, standIns } from "./core-reads";
 
 // ---------------------------------------------------------------------------
@@ -525,6 +525,7 @@ function buildPassPrograms(
   space: StageSpace | undefined,
   prefixId = stageId,
   stageTextures: readonly TextureRequirement[] = [],
+  derivedKeys?: ReadonlySet<string>,
 ): {
   fragmentSource: string;
   vertexSource?: string;
@@ -535,7 +536,10 @@ function buildPassPrograms(
   const uPfx = uniformPrefix(prefixId);
   const hPfx = helperPrefix(prefixId);
   const uniforms = pass.uniforms ?? [];
-  const bindings: ContributedBinding[] = uniforms.map((u) => bindingOf({ id: stageId }, u, uPfx));
+  const bindings: ContributedBinding[] = uniforms.map((u) => {
+    const binding = bindingOf({ id: stageId }, u, uPfx);
+    return derivedKeys?.has(u.key) ? { ...binding, qualifiedKey: derivedKey(stageId, u.key) } : binding;
+  });
   const raw = pass.glsl + (pass.helpers ?? "") + (pass.region ?? "");
   const sampled = stageTextures
     .filter((t) => PASS_TEXTURE_KINDS.has(t.kind) && mentionsIdentifier(raw, [t.key]))
@@ -709,7 +713,11 @@ export function dormantRule(s: ProcessingStageContribution): DormantRule | null 
   for (const [key, value] of Object.entries(s.dormantWhen)) {
     const u = declared.find((d) => d.key === key && d.length === undefined);
     if (!u) break;
-    rule.push({ binding: bindingOf(s, u, ""), value });
+    const binding = bindingOf(s, u, "");
+    rule.push({
+      binding: derivedKeysOf(s)?.has(key) ? { ...binding, qualifiedKey: derivedKey(s.id, key) } : binding,
+      value,
+    });
   }
   const whole = rule.length > 0 && rule.length === Object.keys(s.dormantWhen).length;
   const resolved = whole && dormancyIgnored(s) === null ? rule : null;
@@ -1190,7 +1198,7 @@ function declarePrepass(
     declared.uniforms.push(`uniform sampler2D ${resultUniform};`);
   }
   const passes: PrepassPass[] = stagePasses.map((p) => {
-    const built = buildPassPrograms(s.id, p, s.space, passesOf, s.textures);
+    const built = buildPassPrograms(s.id, p, s.space, passesOf, s.textures, derivedKeysOf(s));
     // A copy's pass bindings name its stage's uniforms, which the develop
     // program may declare too: binding a copy's value there would edit the stage.
     for (const b of passesOf ? [] : built.bindings) {

@@ -347,6 +347,10 @@ export interface SafelightAPI {
     SurroundControl: () => JSX.Element | null;
     /** The per-photo display transform (tone mapper) picker. */
     DisplayTransformControl: () => JSX.Element | null;
+    /** The open photo's flag, rating, colour label and keyword count, each set
+     *  with a click, then the "develop-photo-metadata" slot; nothing with no
+     *  photo open. Sized for the Develop status bar. Needs Safelight 3.2.8. */
+    PhotoMetadataControl: () => JSX.Element | null;
     /** "Update processing" for a photo stored with an older process version;
      *  nothing otherwise. */
     ProcessingUpdateControl: () => JSX.Element | null;
@@ -1162,6 +1166,17 @@ export interface SafelightAPI {
      *  `thumbnailBlob` / `thumbnailUrl` of photos far from view once many previews
      *  are loaded, so read them with this rather than from the record. */
     readPreview(photoId: string): Promise<Blob | null>;
+    /** The camera's own JPEG inside a RAW photo: the largest embedded one that
+     *  decodes, with its Exif stripped (the rendering the camera made, not
+     *  Safelight's). It is read from the original on each call, so it costs a
+     *  read of the file, and the caller owns the blob. Resolves to null for a
+     *  file that isn't RAW, for a format whose embedded preview can't be
+     *  trusted, for a photo or file handle that is missing, when access to the
+     *  original isn't already granted (it never asks), and when nothing in the
+     *  file decodes. Decode it with `createImageBitmap(blob, {
+     *  colorSpaceConversion: "none", imageOrientation: "none" })` to read it as
+     *  the camera wrote it (since 3.2.8). */
+    embeddedPreview(photoId: string): Promise<Blob | null>;
     /** The Library's photo right-click menu, for a surface that lists photos.
      *  Wire `onContextMenu` to each cell and render `overlays` inside the
      *  surface; the menu carries the built-in actions (open, rename, copy/paste

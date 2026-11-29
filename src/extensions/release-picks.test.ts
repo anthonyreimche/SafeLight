@@ -10,11 +10,13 @@ import { describe, expect, it } from "vitest";
 import type { ExtensionRelease, RegistryVersions } from "./types";
 import {
   installBlock,
+  installFallback,
   keepAfterInstall,
   keepsVersion,
   latestFull,
   releaseBlock,
   releasesBetween,
+  runnableVersion,
   versionChoices,
 } from "./release-picks";
 
@@ -153,5 +155,39 @@ describe("keeping a version", () => {
     expect(keepAfterInstall("1.4.0-beta.1", list)).toBeNull();
     expect(keepAfterInstall(undefined, list)).toBeNull();
     expect(keepAfterInstall("1.2.0", null)).toBeNull();
+  });
+});
+
+// #322: a plain Install fetches the newest version that runs on this Safelight.
+describe("runnableVersion", () => {
+  it("is the latest when it runs here", () => {
+    expect(runnableVersion({ version: "1.3.0", minAppVersion: "3.2.7" }, "3.2.7")).toBe("1.3.0");
+    expect(runnableVersion({ version: "1.3.0" }, "3.2.7")).toBe("1.3.0");
+  });
+
+  it("is the version that runs here when the latest needs a newer Safelight", () => {
+    expect(
+      runnableVersion({ version: "1.3.0", minAppVersion: "3.2.8", compatible: "1.2.0" }, "3.2.7"),
+    ).toBe("1.2.0");
+  });
+
+  it("is null when no version runs here, or nothing is known", () => {
+    expect(runnableVersion({ version: "1.3.0", minAppVersion: "3.2.8", compatible: null }, "3.2.7")).toBeNull();
+    expect(runnableVersion({ version: "1.3.0", minAppVersion: "3.2.8" }, "3.2.7")).toBeNull();
+    expect(runnableVersion(null, "3.2.7")).toBeNull();
+  });
+});
+
+describe("installFallback", () => {
+  it("names the older version Install fetches and why", () => {
+    expect(
+      installFallback({ version: "1.3.0", minAppVersion: "3.2.8", compatible: "1.2.0" }, "3.2.7"),
+    ).toEqual({ version: "1.2.0", note: "1.3.0 needs Safelight 3.2.8" });
+  });
+
+  it("is null when the latest runs here or nothing does", () => {
+    expect(installFallback({ version: "1.3.0", minAppVersion: "3.2.7" }, "3.2.7")).toBeNull();
+    expect(installFallback({ version: "1.3.0", minAppVersion: "3.2.8", compatible: null }, "3.2.7")).toBeNull();
+    expect(installFallback(undefined, "3.2.7")).toBeNull();
   });
 });
