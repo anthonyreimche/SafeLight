@@ -36,6 +36,7 @@ export function InterfaceSection() {
   const restoreLastProject = useSettings((s) => s.restoreLastProject);
   const autoSaveCollapsedPanels = useSettings((s) => s.autoSaveCollapsedPanels);
   const soloPanels = useSettings((s) => s.soloPanels);
+  const floatPanelHeight = useSettings((s) => s.floatPanelHeight);
 
   return (
     <div className="flex flex-col gap-4">
@@ -62,6 +63,12 @@ export function InterfaceSection() {
         hint="Expanding a panel collapses the others in its column, so a long panel doesn't push the rest out of view. Alt+click a panel to expand or collapse it on its own. Off keeps the default: a click expands or collapses one panel, and Alt+click expands only that panel."
         checked={soloPanels}
         onChange={(v) => updateSettings({ soloPanels: v })}
+      />
+      <ToggleField
+        label="Resize floating panels' height"
+        hint="A floating panel gets a bottom edge and a corner to drag, so it can be as tall as the workspace. Double-click either to fit the height to the panel again. Off keeps the default: a floating panel is as tall as what it shows."
+        checked={floatPanelHeight}
+        onChange={(v) => updateSettings({ floatPanelHeight: v })}
       />
       <Field label="Interface scale">
         <ScaleStepper
@@ -203,6 +210,7 @@ export const interfaceSection: PrefSection = {
     "Panel layout",
     "Save collapsed panels to the layout",
     "Expand one panel at a time",
+    "Resize floating panels' height",
     "Interface scale",
     "Canvas surround",
     "Colour assessment border",

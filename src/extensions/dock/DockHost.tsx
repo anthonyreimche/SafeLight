@@ -480,12 +480,14 @@ const FloatingPanel = memo(function FloatingPanel({ id }: { id: string }) {
   const z = useDockStore((s) => s.zOrder.indexOf(id));
   const collapsed = useDockStore((s) => !!s.collapsed[id]);
   const fill = useRegistry((s) => !!s.panels[id]?.fill);
+  const heightOn = useSettings((s) => s.floatPanelHeight);
   const enter = useExpandedEnter(collapsed);
   if (!pos) return null;
   // Given a height, the window holds it and the body fills what the header
-  // leaves (a fill panel scrolling itself, as in a rail). Without one it takes
-  // the panel's natural height, capped so a tall panel's header stays reachable.
-  const sized = pos.height !== undefined;
+  // leaves (a fill panel scrolling itself, as in a rail). Without one, or with
+  // the setting off, it takes the panel's natural height, capped so a tall
+  // panel's header stays reachable.
+  const sized = heightOn && pos.height !== undefined;
   // Centred windows track the workspace centre by CSS, so they stay centred
   // whatever the panel's natural height; the cap keeps a tall one's header on
   // screen instead of centring it off both edges.
@@ -533,7 +535,7 @@ const FloatingPanel = memo(function FloatingPanel({ id }: { id: string }) {
         className="absolute right-0 top-0 h-full w-1 cursor-col-resize hover:bg-accent/40"
       />
       {/* A folded window is its header alone: no height to set. */}
-      {!collapsed && (
+      {heightOn && !collapsed && (
         <>
           <div
             data-float-resize="y"

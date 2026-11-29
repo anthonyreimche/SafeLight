@@ -3829,6 +3829,9 @@ export interface AppSettings {
     /** Ids of the dock panels pinned to the top of their side column as it
      *  scrolls. Needs Safelight 3.2.8. */
     pinnedPanels: string[];
+    /** Floating dock panels can be given a height by their bottom edge and
+     *  corner. Needs Safelight 3.2.8. */
+    floatPanelHeight: boolean;
     highContrast: boolean;
     strongFocus: boolean;
     colorVisionFilter: ColorVisionFilter;

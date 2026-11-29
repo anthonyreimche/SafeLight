@@ -3,9 +3,10 @@
 // attribution-preservation term (GPL v3 §7b) — see LICENSE. This notice must
 // be preserved in derived versions.
 
-// Floating windows resize both ways (#314): the right edge sets the width, the
-// bottom edge the height and the corner both, up to the whole workspace. A
-// window nobody has given a height keeps its natural one.
+// Floating windows widen from the right edge up to the whole workspace (#314).
+// With Preferences ▸ Interface ▸ Resize floating panels' height on, the bottom
+// edge sets the height and the corner both; off (the default), a window keeps
+// its natural height, as before.
 
 import { describe, it, expect, beforeEach } from "vitest";
 import { act, render } from "@testing-library/react";
@@ -13,7 +14,7 @@ import userEvent from "@testing-library/user-event";
 import { DockHost, useDockStore, type FloatState } from "../dock";
 import { registerPanel, useRegistry } from "../registry";
 import { registerEssentialModules } from "@/test/essential-modules.test-support";
-import { DEFAULT_SETTINGS, useSettings } from "@/state/settings-store";
+import { DEFAULT_SETTINGS, updateSettings, useSettings } from "@/state/settings-store";
 
 const LAYOUT_KEY = "sl_dock_layout_v4:develop";
 const Body = () => <div>body</div>;
@@ -68,18 +69,41 @@ async function drag(handle: Element, dx: number, dy: number) {
   ]);
 }
 
-describe("resizing a floating window", () => {
-  it("has a right edge, a bottom edge and a corner to drag", () => {
+describe("a floating window's height, by default", () => {
+  it("has only its right edge to drag", () => {
     const { grip } = mount({ x: 40, y: 40, width: 300 });
     expect(grip("x")).not.toBeNull();
-    expect(grip("y")).not.toBeNull();
-    expect(grip("xy")).not.toBeNull();
+    expect(grip("y")).toBeNull();
+    expect(grip("xy")).toBeNull();
   });
 
   it("widens past the old 480px limit", async () => {
     const { grip } = mount({ x: 40, y: 40, width: 300 });
     await drag(grip("x"), 400, 0);
     expect(float()).toEqual({ x: 40, y: 40, width: 700 });
+  });
+
+  it("stays its natural height, keeping a height set while the setting was on", () => {
+    const { win } = mount({ x: 40, y: 40, width: 300, height: 500 });
+    expect(win().style.height).toBe("");
+    expect(float().height).toBe(500);
+  });
+
+  it("takes the kept height when the setting is turned on", () => {
+    const { win } = mount({ x: 40, y: 40, width: 300, height: 500 });
+    act(() => updateSettings({ floatPanelHeight: true }));
+    expect(win().style.height).toBe("500px");
+  });
+});
+
+describe("resizing a floating window with its height on", () => {
+  beforeEach(() => updateSettings({ floatPanelHeight: true }));
+
+  it("has a right edge, a bottom edge and a corner to drag", () => {
+    const { grip } = mount({ x: 40, y: 40, width: 300 });
+    expect(grip("x")).not.toBeNull();
+    expect(grip("y")).not.toBeNull();
+    expect(grip("xy")).not.toBeNull();
   });
 
   it("takes a height from the bottom edge, starting at the height it had", async () => {

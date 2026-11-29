@@ -140,6 +140,10 @@ export interface AppSettings {
    *  but sticks to the top of it once scrolled there, under any pinned above
    *  it. A choice about the panel, so it holds in every layout and module. */
   pinnedPanels: string[];
+  /** Floating dock panels get a bottom edge and corner that set their height,
+   *  up to the workspace's. Off (the default), a floating panel takes its
+   *  natural height and any height it was given waits for the setting. */
+  floatPanelHeight: boolean;
 
   // ── Accessibility ──────────────────────────────────────────────────────
   // All off/neutral by default: the themes ship as designed, and a user who
@@ -383,6 +387,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   autoSaveCollapsedPanels: true,
   soloPanels: false,
   pinnedPanels: [],
+  floatPanelHeight: false,
   highContrast: false,
   strongFocus: false,
   colorVisionFilter: "none",

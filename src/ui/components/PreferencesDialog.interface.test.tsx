@@ -90,6 +90,17 @@ describe("Preferences ▸ Interface", () => {
     expect(useSettings.getState().soloPanels).toBe(false);
   });
 
+  it("turns resizing floating panels' height on and off", async () => {
+    const user = userEvent.setup();
+    updateSettings({ floatPanelHeight: false });
+    showInterface();
+    const toggle = screen.getByRole("switch", { name: /Resize floating panels' height/ });
+    await user.click(toggle);
+    expect(useSettings.getState().floatPanelHeight).toBe(true);
+    await user.click(toggle);
+    expect(useSettings.getState().floatPanelHeight).toBe(false);
+  });
+
   it("opens a saved layout's Extensions list under its row", async () => {
     const user = userEvent.setup();
     useUserLayouts.setState({
