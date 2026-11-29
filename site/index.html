@@ -9,208 +9,230 @@
 <meta property="og:description" content="Safelight is a free, open source RAW photo editor. Keep the tools you like, replace the ones you don't, and add better ones from the open source extension library.">
 <meta property="og:type" content="website">
 <meta property="og:image" content="shots/og-cover.jpg">
-<meta name="theme-color" content="#E5172F">
+<meta name="theme-color" content="#F3ECE0">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="fonts/afacad.css">
+<link rel="preload" as="image" href="img/ph-hero.webp" type="image/webp">
 <style>
-/* A run of posters in the manner of the 1960s: the type is the image, colour comes in flat
-   fields butted edge to edge, and the one ornament is a word's own outline echoed outward
-   in parallel lines. Reds only; photos always sit on the app's neutral grey. */
+/* A two-ink job in the manner of a late-1950s photo annual: black and one red on paper,
+   their tints, and nothing else. Colour belongs to the photographs and the screenshots.
+   The one motif is a photograph cut into strips with a single strip swapped. */
 :root{
-  --ink:#000;--paper:#FFF;--neutral:#525252;--lamp:#E5172F;
-  --oxblood:#58111A;--vermilion:#FF5A36;--coral:#F88379;--rose:#FFB6C1;
-  --pad:clamp(20px,4vw,56px);
-  --field:clamp(72px,9vw,140px);
+  --paper:#F3ECE0;--ink:#16110F;--lamp:#E5172F;--lamp-text:#C40F2C;--blush:#F0BDB9;
+  --pad:clamp(20px,4.4vw,72px);
+  --gap:clamp(14px,1.7vw,26px);
+  --field:clamp(72px,9vw,150px);
+  --lap:clamp(36px,6.5vw,104px);
+  --bleed:calc(-1 * (max(0px, (100vw - 1440px) / 2) + var(--pad)));
 }
 *,*::before,*::after{box-sizing:border-box}
 html{scroll-behavior:smooth}
 @media (prefers-reduced-motion: reduce){html{scroll-behavior:auto}}
-body{margin:0;background:var(--paper);color:var(--ink);font-family:'Afacad',system-ui,sans-serif;font-size:20px;line-height:1.45;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:'Afacad',system-ui,sans-serif;font-size:20px;line-height:1.45;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;overflow-x:clip}
 img{display:block;max-width:100%;height:auto}
 a{color:inherit;text-underline-offset:5px;text-decoration-thickness:2px}
-h1,h2,h3,p,figure{margin:0}
+h1,h2,h3,p,figure,ul,ol{margin:0}
+ul,ol{padding:0;list-style:none}
 [hidden]{display:none!important}
 summary::-webkit-details-marker{display:none}
 :focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.on-ink :focus-visible{outline-color:var(--paper)}
+.off-note :focus-visible{outline-color:var(--ink)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
-.wrap{max-width:1320px;margin:0 auto;padding:0 var(--pad)}
-.h2{font-weight:700;font-size:clamp(46px,6.2vw,92px);line-height:.9;letter-spacing:-.03em}
-.lede{font-size:21px;line-height:1.45;max-width:32em}
-.echo{display:block;width:100%;height:auto;overflow:hidden}
+.wrap{max-width:1440px;margin:0 auto;padding:0 var(--pad)}
+.cols{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--gap)}
+.h2{font-weight:700;font-size:clamp(44px,6vw,96px);line-height:.9;letter-spacing:-.035em;text-wrap:balance}
+.lede{font-size:21px;line-height:1.45;max-width:30em}
+.plate img{width:100%}
+.on-ink{background:var(--ink);color:var(--paper)}
 
-.btn{display:inline-flex;align-items:center;justify-content:center;min-height:56px;padding:0 30px;border:3px solid var(--ink);border-radius:999px;background:var(--ink);color:var(--paper);font:inherit;font-weight:700;font-size:18px;line-height:1;text-decoration:none;cursor:pointer;transition:background-color 120ms ease-out,color 120ms ease-out}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:56px;padding:0 28px;border:3px solid var(--ink);background:var(--ink);color:var(--paper);font:inherit;font-weight:700;font-size:19px;line-height:1;text-decoration:none;cursor:pointer;transition:background-color 120ms ease-out,color 120ms ease-out}
 .btn:hover{background:transparent;color:var(--ink)}
-.btn-small{min-height:44px;padding:0 20px;font-size:16px}
+.btn-small{min-height:44px;padding:0 20px;font-size:17px}
 .btn-paper{background:var(--paper);color:var(--ink);border-color:var(--paper)}
 .btn-paper:hover{background:transparent;color:var(--paper)}
+.btn-lamp{background:var(--lamp);color:var(--paper);border-color:var(--lamp)}
+.btn-lamp:hover{background:var(--paper);color:var(--ink);border-color:var(--paper)}
 
 /* Nav */
-.nav{background:var(--paper)}
 .nav-in{display:flex;align-items:center;justify-content:space-between;gap:16px;height:76px}
 .brand{display:inline-flex;align-items:center;gap:10px;min-height:44px;font-weight:700;font-size:22px;text-decoration:none}
 .brand img{height:36px;width:auto}
 .nav-links{display:flex;flex-wrap:wrap;gap:4px 28px;font-size:18px}
 .nav-links a{min-height:44px;display:inline-flex;align-items:center;text-decoration:none}
+.nav-links a:hover{text-decoration:underline}
 .nav-links a[aria-current]{text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:8px}
 @media (max-width:720px){.nav-in{height:auto;flex-wrap:wrap;padding-top:10px;padding-bottom:10px}.nav-links{order:3;width:100%;justify-content:center}}
 
-/* Hero: "Swap" drawn as its own outline echoed out to the edges, the rest of the line set solid. */
-.hero{background:var(--lamp);overflow:hidden}
-.hero-body{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:36px 64px;align-items:end;padding-top:clamp(40px,5vw,72px);padding-bottom:var(--field)}
-.hl-rest{display:block;font-weight:700;font-size:clamp(58px,9.4vw,148px);line-height:.84;letter-spacing:-.04em}
-.hl-rest>span:not(.sr){display:block}
-.hl-rest .l2{padding-left:.55em}
-.hero-lower{background:var(--oxblood);color:var(--paper)}
-.stop{color:var(--lamp)}
-.hero-side{display:flex;flex-direction:column;gap:26px;padding-bottom:8px}
+/* Hero: a photographer printed in black, cut into strips; one strip swapped for the red one. */
+.hero{position:relative;overflow:hidden}
+.hero-in{position:relative;z-index:2;min-height:clamp(600px,58vw,900px);align-content:space-between;row-gap:40px;padding-top:clamp(20px,4.6vw,76px);padding-bottom:clamp(36px,5vw,76px);pointer-events:none}
+.hero-in>*{pointer-events:auto}
+.hero h1{grid-column:1/9;font-weight:700;font-size:clamp(52px,10.4vw,176px);line-height:.82;letter-spacing:-.045em}
+.hero h1{pointer-events:none}
+.hero h1 span{display:block;width:max-content;max-width:100%;pointer-events:auto}
+.hero-side{grid-column:1/5;display:flex;flex-direction:column;gap:26px}
 .cta-row{display:flex;flex-wrap:wrap;align-items:center;gap:14px 20px}
 .cta-note{font-size:17px;line-height:1.3}
-@media (max-width:900px){.hero-body{grid-template-columns:1fr}}
-@media (prefers-reduced-motion: no-preference){
-  .echo-in use{animation:ring-in 380ms ease-out both;animation-delay:calc(var(--i,0) * 38ms)}
-  .hl-rest>span[style]{animation:rise 560ms cubic-bezier(.2,.75,.25,1) both;animation-delay:var(--d)}
-  .hero-side{animation:fade 500ms ease-out 900ms both}
+.strips{--n:11;--g:10px;--sw:61vw;position:absolute;z-index:1;top:0;bottom:0;right:0;width:var(--sw);display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));column-gap:var(--g)}
+.strip{background-color:var(--paper);background-image:url(img/ph-hero.webp);background-blend-mode:multiply;background-repeat:no-repeat;background-size:var(--sw) auto;background-position:calc(-1 * var(--i) * (var(--sw) + var(--g)) / var(--n)) var(--y,0);cursor:pointer;transition:background-color 500ms ease,translate 500ms cubic-bezier(.3,.7,.2,1)}
+.strip.is-swapped{background-color:var(--lamp);translate:0 7%}
+@media (hover:hover){.strip:hover{translate:0 1.6%}.strip.is-swapped:hover{translate:0 5.4%}}
+@media (max-width:900px){
+  .hero-in{min-height:0;padding-bottom:28px}
+  .hero h1,.hero-side{grid-column:1/-1}
+  .hero h1{font-size:clamp(52px,15.4vw,132px)}
+  .strips{--g:6px;--sw:100vw;--y:-13vw;position:relative;height:92vw}
 }
-@keyframes ring-in{from{opacity:0}}
-@keyframes rise{from{opacity:0;transform:translateY(.25em)}}
+@media (prefers-reduced-motion: no-preference){
+  .strip{animation:strip-in 700ms cubic-bezier(.2,.7,.2,1) both;animation-delay:calc(var(--i) * 45ms + 120ms)}
+  .strip.is-swapped{animation:strip-in 700ms cubic-bezier(.2,.7,.2,1) both,strip-swap 600ms cubic-bezier(.3,.7,.2,1) 1250ms both;animation-delay:calc(var(--i) * 45ms + 120ms),1250ms}
+  .hero h1 span{animation:rise 620ms cubic-bezier(.2,.75,.25,1) both;animation-delay:var(--d)}
+  .hero-side{animation:fade 500ms ease-out 700ms both}
+}
+@keyframes strip-in{from{opacity:0;transform:translateY(48px)}}
+@keyframes strip-swap{from{background-color:var(--paper);translate:0 0}}
+@keyframes rise{from{opacity:0;transform:translateY(.22em)}}
 @keyframes fade{from{opacity:0}}
 
-/* The swap, on the grey every photo sits on. */
-.demo{background:var(--neutral);color:var(--paper);padding:var(--field) 0}
-.photo{position:relative;background:var(--neutral)}
-.photo-in{position:relative;overflow:hidden}
-.photo img{width:100%}
-.fade{transition:opacity 900ms ease,filter 600ms ease}
-.ring{position:absolute;border:3px solid var(--lamp);transition:left 400ms ease,width 400ms ease}
-.demo-cap{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:16px 24px;margin-top:32px}
-.tag{display:inline-block;background:var(--paper);color:var(--ink);padding:7px 15px;font-size:18px;line-height:1.35}
-.tag-ink{background:var(--ink);color:var(--paper)}
+/* The swap, shown on the black field; the plate reaches down into the red one. */
+.swap{position:relative;z-index:2;padding-top:var(--field)}
+.swap-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:20px 40px;margin-bottom:clamp(24px,3vw,44px)}
+.swap-cap{font-weight:700;font-size:clamp(26px,3vw,44px);line-height:1;letter-spacing:-.02em;max-width:17em;text-wrap:balance}
+.swap-plate{position:relative;margin-bottom:calc(-1 * var(--lap))}
+.fade{transition:opacity 900ms ease}
+.over{position:absolute;left:0;top:0;width:100%;height:100%;opacity:0}
+.ring{position:absolute;border:3px solid var(--lamp);outline:2px solid var(--paper);transition:left 400ms ease,width 400ms ease}
+@media (max-width:700px){.ring{border-width:2px}}
 
-/* Marquee */
-.band{background:var(--oxblood);color:var(--paper);overflow:hidden}
-.band-track{display:flex;width:max-content;animation:band 46s linear infinite}
-.band:hover .band-track{animation-play-state:paused}
-.band-run{display:flex;align-items:center;gap:.6em;padding:22px .3em;font-weight:700;font-size:clamp(36px,4.6vw,64px);line-height:1;letter-spacing:-.02em;white-space:nowrap}
-.band-run i{flex:none;width:.34em;height:.34em;margin:0 .2em;border-radius:50%;background:var(--lamp)}
-@keyframes band{to{transform:translateX(-50%)}}
-@media (prefers-reduced-motion: reduce){.band-track{animation:none}}
+/* Three verbs set as a table. */
+.verbs-sec{background:var(--lamp);padding:calc(var(--lap) + var(--field) * .7) 0 calc(var(--field) * .8)}
+.verbs li{align-items:baseline;padding:clamp(10px,1.4vw,22px) 0 clamp(14px,1.8vw,28px);border-top:3px solid var(--ink)}
+.verbs li:last-child{border-bottom:3px solid var(--ink)}
+.verbs b{grid-column:1/6;font-weight:700;font-size:clamp(56px,10.6vw,170px);line-height:.84;letter-spacing:-.045em}
+.verbs span{grid-column:6/13;font-size:clamp(22px,2.7vw,40px);line-height:1.1;letter-spacing:-.01em;color:var(--paper);font-weight:500}
+@media (max-width:760px){.verbs b,.verbs span{grid-column:1/-1}.verbs span{margin-top:6px}}
 
-/* Fields: flat panels butted together, no gutters, no rules. */
-.split{display:grid;grid-template-columns:1fr 1fr}
-.split>*{min-width:0}
-.split-wide{grid-template-columns:1.35fr 1fr}
-.cell{padding:var(--field) var(--pad)}
-.cell-in{max-width:620px}
-.cell-coral{background:var(--coral)}
-.cell-vermilion{background:var(--vermilion)}
-.cell-rose{background:var(--rose)}
-.cell-paper{background:var(--paper)}
-.cell-neutral{background:var(--neutral);display:flex;align-items:center}
-.cell-text{display:flex;flex-direction:column;gap:30px}
-.split>.cell:first-child .cell-in{margin-left:auto}
-@media (max-width:900px){.split,.split-wide{grid-template-columns:1fr}.split>.cell:first-child .cell-in{margin-left:0}}
+/* Ready on day one */
+.ready{padding:var(--field) 0}
+.ready-text{grid-column:1/6;display:flex;flex-direction:column;gap:28px;align-self:center}
+.ready-plate{grid-column:6/13;margin-right:var(--bleed)}
+.kits{margin-top:clamp(48px,6vw,96px);border-top:3px solid var(--ink);padding-top:22px}
+.kits-head{grid-column:1/5;display:flex;flex-direction:column;gap:8px}
+.kits-title{font-weight:700;font-size:clamp(28px,2.6vw,38px);line-height:1;letter-spacing:-.02em}
+.kits-sub{font-size:18px;line-height:1.35;max-width:20em}
+.kits-list{grid-column:5/13;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:var(--gap)}
+.kit{display:grid;grid-template-columns:auto 1fr;column-gap:16px;align-items:start;padding:14px 0 16px;border-bottom:1px solid var(--ink);cursor:pointer}
+.kit input{appearance:none;-webkit-appearance:none;margin:3px 0 0;width:26px;height:26px;border:3px solid var(--ink);background:var(--paper);display:grid;place-content:center;cursor:pointer}
+.kit input::after{content:"";width:12px;height:7px;border:solid var(--paper);border-width:0 0 3px 3px;transform:translateY(-2px) rotate(-45deg);opacity:0}
+.kit input:checked{background:var(--ink)}
+.kit input:checked::after{opacity:1}
+.kit-name{display:block;font-weight:700;font-size:21px;line-height:1.15}
+.kit-about{display:block;font-size:17px;line-height:1.3;margin-top:3px}
+@media (max-width:900px){
+  .ready-text,.ready-plate,.kits-head,.kits-list{grid-column:1/-1}
+  .ready-plate{margin-top:36px;margin-right:0}
+  .kits-list{margin-top:18px}
+}
+@media (max-width:560px){.kits-list{grid-template-columns:1fr}}
 
-/* Starter kits, as the app shows them on first launch */
-.kits-title{font-weight:700;font-size:30px;line-height:1.1}
-.kits-sub{margin-top:6px;font-size:18px}
-.kits{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:24px}
-.kit{display:flex;flex-direction:column;gap:6px;padding:16px;border:3px solid var(--ink);background:var(--paper)}
-.kit[data-on="true"]{background:var(--coral)}
-.kit-top{display:flex;justify-content:space-between;align-items:center}
-.kit-box{width:22px;height:22px;border:3px solid var(--ink);background:var(--paper);display:inline-flex;align-items:center;justify-content:center}
-.kit[data-on="true"] .kit-box{background:var(--ink)}
-.kit-name{font-weight:700;font-size:19px;line-height:1.15}
-.kit-about{font-size:16px;line-height:1.3}
-.kit-count{margin-top:auto;padding-top:6px;font-size:15px}
-.kits-end{display:flex;justify-content:flex-end;margin-top:22px}
-@media (max-width:520px){.kits{grid-template-columns:1fr}}
-
-/* Setups: three real layouts and an empty frame echoed inward for the reader's own. */
-.setups{background:var(--rose);padding:var(--field) 0}
-.head-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:24px 72px;align-items:end}
-.collage{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:32px;margin-top:72px}
-.cf figcaption{margin-top:18px}
-.cf-1{grid-column:1/8}
-.cf-2{grid-column:8/13;margin-top:140px}
-.cf-3{grid-column:1/6;margin-top:8px}
-.cf-4{grid-column:6/13;margin-top:40px}
-.yours{position:relative;aspect-ratio:1400/876}
-.yours .echo{position:absolute;inset:0;height:100%}
-.yours span{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:max-content;max-width:52%;text-align:center;font-weight:700;font-size:clamp(22px,2.2vw,32px);line-height:1.05;letter-spacing:-.01em}
-@media (max-width:900px){.collage{grid-template-columns:1fr;gap:44px}.cf-1,.cf-2,.cf-3,.cf-4{grid-column:auto;margin-top:0}}
+/* Setups: three real layouts, counted, and a fourth left open. */
+.setups{background:var(--blush);padding:var(--field) 0}
+.head-row{align-items:end;row-gap:22px}
+.head-row .h2{grid-column:1/8}
+.head-row .lede{grid-column:8/13}
+.setup-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(40px,5vw,84px) var(--gap);margin-top:clamp(48px,6vw,90px)}
+.setup:nth-child(even){margin-top:clamp(40px,8vw,130px)}
+.setup figcaption,.setup-cap{display:flex;align-items:baseline;gap:18px;margin-top:14px;font-weight:700;font-size:clamp(20px,1.9vw,27px);line-height:1.05;letter-spacing:-.01em}
+.num{flex:none;font-size:clamp(64px,8vw,128px);line-height:.8;letter-spacing:-.04em;color:var(--lamp)}
+.open{aspect-ratio:1800/1141;display:grid;grid-template-columns:repeat(9,minmax(0,1fr));column-gap:8px}
+.open i{border:3px solid var(--ink)}
+@media (max-width:820px){.head-row .h2,.head-row .lede{grid-column:1/-1}.setup-grid{grid-template-columns:1fr}.setup:nth-child(even){margin-top:0}}
 
 /* Add a tool */
-.tabs{display:inline-flex;border:3px solid var(--ink);border-radius:999px;padding:3px;gap:3px}
-.tab{min-height:44px;padding:0 20px;border:0;border-radius:999px;background:transparent;color:var(--ink);font:inherit;font-weight:700;font-size:17px;cursor:pointer}
-.tab[aria-selected="true"]{background:var(--ink);color:var(--paper)}
-.add-photo{width:100%;position:relative;overflow:hidden;background:var(--neutral)}
-.off-note{position:absolute;display:flex;flex-direction:column;justify-content:center;gap:6px;padding:12px 16px;background:var(--paper);border:3px solid var(--lamp);font-size:16px;line-height:1.3}
+.add{padding:var(--field) 0}
+.add-plate{grid-column:1/8;margin-left:var(--bleed);position:relative;align-self:center}
+.add-text{grid-column:8/13;display:flex;flex-direction:column;gap:28px;align-self:center;padding-left:clamp(0px,1.5vw,24px)}
+.add-text .h2{font-size:clamp(40px,4.9vw,78px)}
+.tabs{display:inline-flex;border:3px solid var(--paper);padding:3px;gap:3px}
+.tab{min-height:44px;padding:0 18px;border:0;background:transparent;color:var(--paper);font:inherit;font-weight:700;font-size:17px;cursor:pointer}
+.tab[aria-pressed="true"]{background:var(--paper);color:var(--ink)}
+.tab-cap{margin-top:14px;font-size:18px;max-width:26em}
+.off-note{position:absolute;display:flex;flex-direction:column;gap:6px;min-width:190px;padding:12px 14px;background:var(--paper);color:var(--ink);border:3px solid var(--lamp);font-size:16px;line-height:1.3}
 .off-note u{text-underline-offset:4px}
-
-/* Gallery wall */
-.wall{background:var(--neutral);color:var(--paper);padding:var(--field) 0}
-.prints{display:grid;grid-template-columns:1fr 1.25fr 1fr;gap:clamp(20px,3vw,44px);align-items:start}
-.print{background:var(--paper);padding:16px 16px 48px}
-.print:nth-child(1){margin-top:60px}
-.print:nth-child(2){margin-top:150px}
-.wall .head-row{margin-top:var(--field)}
-.promises{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:40px;margin-top:60px}
-.promise{border-top:6px solid var(--paper);padding-top:22px}
-.promise h3{font-weight:700;font-size:27px;line-height:1.05;letter-spacing:-.01em;margin-bottom:12px}
-@media (max-width:760px){.prints{grid-template-columns:1fr}.print:nth-child(n){margin-top:0}}
+@media (max-width:900px){.add-plate,.add-text{grid-column:1/-1}.add-plate{margin-left:0}.add-text{margin-top:36px;padding-left:0}}
 
 /* Library */
 .library{padding:var(--field) 0}
-.strip{margin-top:60px}
-.count{margin:52px 0 22px;font-size:20px}
+.lib-row{margin-top:clamp(40px,5vw,72px)}
+.count{margin:clamp(36px,4vw,56px) 0 22px;font-size:21px}
 .count b{font-weight:700}
-.sl-strip{overflow:hidden;padding:4px 0 8px}
-.sl-track{display:flex;gap:20px;width:max-content;padding-left:4px;animation:sl-scroll 70s linear infinite}
-.sl-strip:hover .sl-track,.sl-strip:focus-within .sl-track{animation-play-state:paused}
-@keyframes sl-scroll{to{transform:translateX(calc(-50% - 10px))}}
-@media (prefers-reduced-motion: reduce){.sl-strip{overflow-x:auto}.sl-track{animation:none}.sl-track>[aria-hidden="true"]{display:none}}
-.sl-card{flex:0 0 270px;display:flex;flex-direction:column;gap:6px;padding:10px 10px 16px;background:var(--paper);border:3px solid var(--ink);color:var(--ink);text-decoration:none;transition:background-color 120ms ease-out}
-.sl-card:hover{background:var(--rose)}
-.sl-card img{width:100%;aspect-ratio:16/9;object-fit:cover;background:var(--neutral);margin-bottom:6px}
-.sl-card-name{display:flex;align-items:center;gap:8px;font-weight:700;font-size:19px;line-height:1.2;padding:0 4px}
-.sl-verified{font-weight:500;font-size:14px;line-height:1.4;padding:0 8px;border-radius:999px;background:var(--lamp);color:var(--paper)}
-.sl-card-by{font-size:16px;padding:0 4px}
-.sl-card-about{font-size:16px;line-height:1.3;padding:0 4px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.lib-links{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:16px 32px;margin-top:34px;font-size:19px}
+.sl-strip{overflow-x:auto;padding-bottom:14px;scrollbar-color:var(--ink) transparent;scrollbar-width:thin}
+.sl-track{display:flex;gap:var(--gap);width:max-content}
+.sl-card{flex:0 0 250px;display:flex;flex-direction:column;gap:5px;padding:14px 0 16px;border-top:3px solid var(--ink);color:var(--ink);text-decoration:none}
+.sl-card-name{display:flex;align-items:center;gap:8px;font-weight:700;font-size:20px;line-height:1.2}
+.sl-card:hover .sl-card-name>span:first-child{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px}
+.sl-verified{font-weight:400;font-size:16px;line-height:1.2;white-space:nowrap}
+.sl-verified::before{content:"";display:inline-block;width:9px;height:9px;margin-right:6px;background:var(--ink)}
+.sl-card-by{font-size:16px}
+.sl-card-about{font-size:16px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.lib-links{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:16px 32px;margin-top:34px;font-size:20px}
 .lib-links a{min-height:44px;display:inline-flex;align-items:center}
+.lib-links>a{font-weight:700}
 .lib-links span{display:flex;flex-wrap:wrap;gap:8px 28px}
 
-/* Questions: one oversized mark, cropped by its field. */
-.faq-head{position:relative;overflow:hidden;min-height:340px}
-.qmark{position:absolute;right:.04em;bottom:-.14em;font-weight:700;font-size:clamp(240px,26vw,400px);line-height:1;color:var(--oxblood)}
-.faq-list{padding:clamp(24px,3vw,44px) var(--pad)}
-.faq-list .cell-in{max-width:720px}
+/* The photographs, whole and in colour. */
+.yours{padding:var(--field) 0}
+.mosaic{display:grid;grid-template-columns:3.7fr 5.3fr 3.7fr;grid-template-rows:auto auto;gap:10px;aspect-ratio:1296/560}
+.mosaic figure{min-height:0;overflow:hidden}
+.mosaic img{width:100%;height:100%;object-fit:cover}
+.m-a{grid-row:1/3}
+.m-c{grid-row:1/3;grid-column:3}
+.m-b{grid-column:2}
+.m-pair{grid-column:2;display:grid;grid-template-columns:1fr 1fr;gap:10px;min-height:0}
+.yours .head-row{margin-top:var(--field)}
+.promises{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:36px var(--gap);margin-top:clamp(40px,5vw,64px)}
+.promise{border-top:3px solid var(--paper);padding-top:20px}
+.promise h3{font-weight:700;font-size:27px;line-height:1.05;letter-spacing:-.01em;margin-bottom:12px}
+.promise p{max-width:24em}
+@media (max-width:760px){
+  .mosaic{grid-template-columns:1fr 1fr;aspect-ratio:auto}
+  .m-b{grid-column:1/-1;grid-row:1;aspect-ratio:3/2}
+  .m-a{grid-column:1;grid-row:2;aspect-ratio:2/3}
+  .m-c{grid-column:2;grid-row:2;aspect-ratio:2/3}
+  .m-pair{grid-column:1/-1;grid-row:3;aspect-ratio:8/3}
+}
+
+/* Questions */
+.faq{padding:var(--field) 0}
+.faq-head{grid-column:1/5}
+.faq-list{grid-column:6/13}
 .faq details{border-top:3px solid var(--ink);padding:6px 0}
-.faq details:first-child{border-top:0}
-.faq summary{min-height:60px;display:flex;align-items:center;justify-content:space-between;gap:16px;cursor:pointer;font-weight:700;font-size:22px;line-height:1.2;list-style:none}
-.plus{flex:none;width:34px;height:34px;border-radius:50%;background:var(--ink);color:var(--paper);display:inline-flex;align-items:center;justify-content:center;font-size:24px;line-height:1;transition:transform 200ms ease,background-color 200ms ease}
+.faq details:last-child{border-bottom:3px solid var(--ink)}
+.faq summary{min-height:64px;display:flex;align-items:center;justify-content:space-between;gap:16px;cursor:pointer;font-weight:700;font-size:clamp(21px,1.9vw,26px);line-height:1.15;list-style:none}
+.plus{flex:none;width:34px;height:34px;background:var(--ink);color:var(--paper);display:inline-flex;align-items:center;justify-content:center;font-size:26px;line-height:1;transition:transform 200ms ease,background-color 200ms ease}
 details[open] .plus{transform:rotate(45deg);background:var(--lamp)}
-.faq details p{margin:2px 0 18px;max-width:36em}
-@media (max-width:900px){.faq-head{min-height:220px}}
+.faq details p{margin:2px 0 20px;max-width:34em}
+@media (max-width:900px){.faq-head,.faq-list{grid-column:1/-1}.faq-list{margin-top:32px}}
 
-/* Download: the closing poster answers the opening one. */
-.dl{background:var(--lamp)}
-.dl-art{position:relative;overflow:hidden}
-.dl-head{position:absolute;left:0;right:0;top:0;padding-top:clamp(28px,3.4vw,52px)}
-.dl h2{font-weight:700;font-size:clamp(52px,8.4vw,132px);line-height:.86;letter-spacing:-.04em}
-.knock{display:inline-block;background:var(--lamp);padding:.08em .14em .12em;margin-left:-.14em}
-.dl-lower{background:var(--oxblood);color:var(--paper)}
-.dl-foot{padding-top:clamp(40px,5vw,72px);padding-bottom:var(--field);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px 64px;align-items:start}
-.dl-foot p{max-width:32em;font-size:18px}
-@media (max-width:900px){.dl-foot{grid-template-columns:1fr}}
-@media (max-width:600px){.dl h2{font-size:12vw}.dl-head{padding-top:2.4vw}}
+/* Download: the strips again, every one swapped, in colour. */
+.dl{padding-top:var(--field)}
+.dl-strips{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:10px;height:clamp(240px,36vw,540px)}
+.dl-strips i{background-size:cover;background-position:50% 50%;transition:translate 300ms cubic-bezier(.3,.7,.2,1)}
+.dl-strips i:hover{translate:0 -4%}
+.dl-in{row-gap:32px;align-items:end;padding-top:clamp(36px,5vw,72px);padding-bottom:var(--field)}
+.dl h2{grid-column:1/8;font-weight:700;font-size:clamp(56px,11vw,184px);line-height:.82;letter-spacing:-.045em}
+.dl-side{grid-column:8/13;display:flex;flex-direction:column;gap:22px;padding-bottom:.6vw}
+.dl-side p{font-size:18px;max-width:26em}
+@media (max-width:900px){.dl h2,.dl-side{grid-column:1/-1}.dl-strips{column-gap:6px}}
+@media (max-width:560px){.dl-strips{grid-template-columns:repeat(6,minmax(0,1fr))}.dl-strips i:nth-child(even){display:none}}
 
-footer{background:var(--ink);color:var(--paper)}
-.foot{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:32px;padding-top:44px;padding-bottom:60px}
+footer{border-top:1px solid color-mix(in srgb,var(--paper) 30%,transparent)}
+.foot{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:32px;padding-top:40px;padding-bottom:56px}
 .foot-brand{display:flex;align-items:center;gap:16px;font-size:17px;line-height:1.4}
 .foot-brand img{height:60px;width:auto}
-.foot-links{display:flex;flex-wrap:wrap;gap:4px 24px;font-size:17px}
-.foot-links a{min-height:36px;display:inline-flex;align-items:center;text-decoration:none}
+.foot-links{display:flex;flex-wrap:wrap;gap:0 24px;font-size:17px}
+.foot-links a{min-height:44px;display:inline-flex;align-items:center;text-decoration:none}
 .foot-links a:hover{text-decoration:underline}
 </style>
 </head>
@@ -229,152 +251,138 @@ footer{background:var(--ink);color:var(--paper)}
 </nav>
 
 <header class="hero">
-<svg class="echo echo-in" viewBox="0 0 1400 700" aria-hidden="true" focusable="false">
-<defs><text id="w-swap" x="52" y="500" font-family="Afacad, sans-serif" font-weight="700" font-size="600" letter-spacing="-30" stroke-linejoin="round">Swap</text></defs>
-<use href="#w-swap" fill="none" stroke="#FFF" stroke-width="432" style="--i:24"/><use href="#w-swap" fill="none" stroke="#E5172F" stroke-width="414" style="--i:23"/><use href="#w-swap" fill="none" stroke="#FFF" stroke-width="396" style="--i:22"/><use href="#w-swap" fill="none" stroke="#E5172F" stroke-width="378" style="--i:21"/><use href="#w-swap" fill="none" stroke="#FFF" stroke-width="360" style="--i:20"/><use href="#w-swap" fill="none" stroke="#E5172F" stroke-width="342" style="--i:19"/><use href="#w-swap" fill="none" stroke="#FFF" stroke-width="324" style="--i:18"/><use href="#w-swap" fill="none" stroke="#E5172F" stroke-width="306" style="--i:17"/><use href="#w-swap" fill="none" stroke="#FFF" stroke-width="288" style="--i:16"/><use href="#w-swap" fill="none" stroke="#E5172F" stroke-width="270" style="--i:15"/><use href="#w-swap" fill="none" stroke="#FFF" stroke-width="252" style="--i:14"/><use href="#w-swap" fill="none" stroke="#E5172F" stroke-width="234" style="--i:13"/><use href="#w-swap" fill="none" stroke="#FFF" stroke-width="216" style="--i:12"/><use href="#w-swap" fill="none" stroke="#E5172F" stroke-width="198" style="--i:11"/><use href="#w-swap" fill="none" stroke="#FFF" stroke-width="180" style="--i:10"/><use href="#w-swap" fill="none" stroke="#E5172F" stroke-width="162" style="--i:9"/><use href="#w-swap" fill="none" stroke="#FFF" stroke-width="144" style="--i:8"/><use href="#w-swap" fill="none" stroke="#E5172F" stroke-width="126" style="--i:7"/><use href="#w-swap" fill="none" stroke="#FFF" stroke-width="108" style="--i:6"/><use href="#w-swap" fill="none" stroke="#E5172F" stroke-width="90" style="--i:5"/><use href="#w-swap" fill="none" stroke="#FFF" stroke-width="72" style="--i:4"/><use href="#w-swap" fill="none" stroke="#E5172F" stroke-width="54" style="--i:3"/><use href="#w-swap" fill="none" stroke="#FFF" stroke-width="36" style="--i:2"/><use href="#w-swap" fill="none" stroke="#E5172F" stroke-width="18" style="--i:1"/><use href="#w-swap" fill="#000"/>
-</svg>
-<div class="hero-lower"><div class="wrap hero-body">
-<h1 class="hl-rest"><span class="sr">Swap </span><span class="l1" style="--d:520ms">a tool,</span> <span class="l2" style="--d:640ms">not your</span> <span class="l3" style="--d:760ms">editor<span class="stop">.</span></span></h1>
+<div class="wrap cols hero-in">
+<h1><span style="--d:80ms">Swap a tool,</span> <span style="--d:180ms">not your</span> <span style="--d:280ms">editor.</span></h1>
 <div class="hero-side">
-<p class="lede">Safelight is a free RAW editor that grows with you. Keep the tools you like, replace the ones you don't, and add better ones as they come along, all inside the workflow you already know.</p>
+<p class="lede">Safelight is a free RAW editor that grows with you, inside the workflow you already know.</p>
 <div class="cta-row">
-<a class="btn btn-paper" href="#download">Download</a>
+<a class="btn" href="#download" data-download-label>Download</a>
 <span class="cta-note">Free and open source, for<br>Windows, macOS and Linux</span>
 </div>
 </div>
-</div></div>
+</div>
+<div class="strips" id="strips" aria-hidden="true"><i class="strip" style="--i:0"></i><i class="strip" style="--i:1"></i><i class="strip" style="--i:2"></i><i class="strip" style="--i:3"></i><i class="strip" style="--i:4"></i><i class="strip" style="--i:5"></i><i class="strip is-swapped" style="--i:6"></i><i class="strip" style="--i:7"></i><i class="strip" style="--i:8"></i><i class="strip" style="--i:9"></i><i class="strip" style="--i:10"></i></div>
 </header>
 
-<section class="demo" aria-label="Swap the tone tool">
-<figure class="wrap">
-<div class="photo"><div class="photo-in">
-<img src="img/fresh-hero-agx.jpg" width="2380" height="1490" alt="Safelight's Develop view: an autumn island in a lake, with editing panels on both sides">
-<img id="swap-after" class="fade" src="img/fresh-hero-filmic.jpg" alt="" aria-hidden="true" style="position:absolute;left:0;top:0;width:100%;height:100%;opacity:0">
-<span id="swap-ring" class="ring" aria-hidden="true" style="left:78.7%;top:97.3%;width:3.2%;height:2.4%"></span>
-</div></div>
-<figcaption class="demo-cap">
-<span id="swap-caption" class="tag" aria-live="polite">Your photo, with the tone tool you use today.</span>
+<section class="swap on-ink" aria-label="Swap the tone tool">
+<div class="wrap">
+<div class="swap-head">
+<p id="swap-caption" class="swap-cap" aria-live="polite">Your photo, with the tone tool you use today.</p>
 <button type="button" id="swap-toggle" class="btn btn-paper"><span id="swap-label">Swap the tone tool</span></button>
-</figcaption>
+</div>
+<figure class="plate swap-plate" id="swap-plate">
+<img src="img/ph-swap-a.webp" width="2400" height="1521" alt="Safelight's Develop view: firecrackers going off in coloured smoke at a night procession, with editing panels on both sides and a strip of photos below">
+<img id="swap-after" class="fade over" src="img/ph-swap-b.webp" width="2400" height="1521" alt="" aria-hidden="true" loading="lazy">
+<span id="swap-ring" class="ring" aria-hidden="true" style="left:80.5%;top:97.25%;width:3.3%;height:2.55%"></span>
 </figure>
+</div>
 </section>
-
-<div class="band" aria-hidden="true">
-<div class="band-track">
-<div class="band-run">Keep the tools you like<i></i>Replace the ones you don't<i></i>Add better ones as they come along<i></i></div>
-<div class="band-run">Keep the tools you like<i></i>Replace the ones you don't<i></i>Add better ones as they come along<i></i></div>
-</div>
-</div>
 
 <main>
 
-<section aria-labelledby="s1">
-<div class="split">
-<div class="cell cell-coral"><div class="cell-in cell-text">
+<section class="verbs-sec" aria-label="What you can do with every tool">
+<div class="wrap">
+<ul class="verbs">
+<li class="cols"><b>Keep</b> <span>the tools you like.</span></li>
+<li class="cols"><b>Replace</b> <span>the ones you don't.</span></li>
+<li class="cols"><b>Add</b> <span>better ones as they come along.</span></li>
+</ul>
+</div>
+</section>
+
+<section class="ready" aria-labelledby="s1">
+<div class="wrap">
+<div class="cols">
+<div class="ready-text">
 <h2 id="s1" class="h2">Ready the day you install it.</h2>
 <p class="lede">Safelight opens with a full set of familiar editing tools already in place. Pick a starter kit for the way you shoot if you like, open a folder of photos, and start.</p>
-</div></div>
-<div class="cell cell-paper"><div class="cell-in">
-<p class="kits-title">How do you shoot?</p>
-<p class="kits-sub">Pick a starter kit, or skip it and keep the standard tools.</p>
-<div class="kits" role="group" aria-label="Starter kits, as Safelight shows them on first launch">
-<div class="kit" data-on="true">
-<span class="kit-top"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v14H4z M8 5v14 M16 5v14 M4 9h4 M4 15h4 M16 9h4 M16 15h4"></path></svg><span class="kit-box" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#FFF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"></path></svg></span></span>
-<span class="kit-name">Film looks</span>
-<span class="kit-about">Film stock simulation, alternative tone rendering, and your camera's own JPEG look.</span>
-<span class="kit-count">3 extensions</span>
 </div>
-<div class="kit" data-on="false">
-<span class="kit-top"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z M20 20l-4-4"></path></svg><span class="kit-box" aria-hidden="true"></span></span>
-<span class="kit-name">Detail and repair</span>
-<span class="kit-about">Noise, local contrast, lens faults and small repairs.</span>
-<span class="kit-count">6 extensions</span>
+<figure class="plate ready-plate"><img src="img/ph-library.webp" width="2400" height="1521" loading="lazy" alt="Safelight's Library: a grid of photos with folders, filters and keywords on the left, and one photo's details and export settings on the right"></figure>
 </div>
-<div class="kit" data-on="false">
-<span class="kit-top"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h7v7H4z M13 4h7v7h-7z M4 13h7v7H4z M13 13h7v7h-7z"></path></svg><span class="kit-box" aria-hidden="true"></span></span>
-<span class="kit-name">Organising</span>
-<span class="kit-about">Collections, keywords, metadata and duplicates for large libraries.</span>
-<span class="kit-count">6 extensions</span>
+<div class="kits cols" role="group" aria-labelledby="kits-title">
+<div class="kits-head">
+<p id="kits-title" class="kits-title">How do you shoot?</p>
+<p class="kits-sub">Safelight asks once, on first launch. Tick what fits, or skip it and keep the standard tools.</p>
 </div>
-<div class="kit" data-on="false">
-<span class="kit-top"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 3L5 14h6l-1 7 8-11h-6l1-7z"></path></svg><span class="kit-box" aria-hidden="true"></span></span>
-<span class="kit-name">Events and volume</span>
-<span class="kit-about">Faster culling and editing across many photos, and galleries for clients.</span>
-<span class="kit-count">5 extensions</span>
+<div class="kits-list">
+<label class="kit"><input type="checkbox" checked><span><span class="kit-name">Film looks</span><span class="kit-about">Film stock simulation, alternative tone rendering, and your camera's own JPEG look.</span></span></label>
+<label class="kit"><input type="checkbox"><span><span class="kit-name">Colour work</span><span class="kit-about">Precise colour editing, and scopes to check the result.</span></span></label>
+<label class="kit"><input type="checkbox"><span><span class="kit-name">Detail and repair</span><span class="kit-about">Noise, local contrast, lens faults and small repairs.</span></span></label>
+<label class="kit"><input type="checkbox"><span><span class="kit-name">Organising</span><span class="kit-about">Collections, keywords, metadata and duplicates for large libraries.</span></span></label>
+<label class="kit"><input type="checkbox"><span><span class="kit-name">Events and volume</span><span class="kit-about">Faster culling and editing across many photos, and galleries for clients.</span></span></label>
+<label class="kit"><input type="checkbox"><span><span class="kit-name">Make it yours</span><span class="kit-about">Restyle the controls and cursors, and tidy panels away.</span></span></label>
 </div>
 </div>
-<div class="kits-end"><span class="btn btn-small" aria-hidden="true" style="cursor:default">Finish</span></div>
-</div></div>
 </div>
 </section>
 
 <section class="setups" aria-labelledby="s2">
 <div class="wrap">
-<div class="head-row">
+<div class="cols head-row">
 <h2 id="s2" class="h2">Set it up the way you work.</h2>
 <p class="lede">Keep the tools you reach for where your hands expect them. Turn off the ones you never touch and they're gone, not buried in a menu.</p>
 </div>
-<div class="collage">
-<figure class="cf cf-1">
-<div class="photo"><img src="img/fresh-setup-culling.jpg" width="1400" height="876" alt="A filmstrip beside one large photo of a sailboat on a lake"></div>
-<figcaption><span class="tag tag-ink">A few tools, one screen</span></figcaption>
+<ol class="setup-grid">
+<li class="setup">
+<figure>
+<div class="plate"><img src="img/ph-setup-few.webp" width="1800" height="1141" loading="lazy" alt="A light interface with one large photo of a night heron, a histogram and one panel of sliders, and a strip of photos below"></div>
+<figcaption><span class="num" aria-hidden="true">1</span>A few tools, one screen</figcaption>
 </figure>
-<figure class="cf cf-2">
-<div class="photo"><img src="img/fresh-setup-analog.jpg" width="1400" height="876" alt="Masking, healing and presets on the left, histogram and basic tools on the right, around a photo of kayaks"></div>
-<figcaption><span class="tag tag-ink">Everything close at hand</span></figcaption>
+</li>
+<li class="setup">
+<figure>
+<div class="plate"><img src="img/ph-setup-hand.webp" width="1800" height="1141" loading="lazy" alt="A dark interface around a photo of two fencers: masking, healing, presets and history on the left, histogram and tone tools on the right"></div>
+<figcaption><span class="num" aria-hidden="true">2</span>Everything close at hand</figcaption>
 </figure>
-<figure class="cf cf-3">
-<div class="photo"><img src="img/fresh-setup-digital.jpg" width="1400" height="876" alt="Colour wheels, colour mixing, transform and white balance around a photo of a bird in a berry tree"></div>
-<figcaption><span class="tag tag-ink">Every tool for the deep edits</span></figcaption>
+</li>
+<li class="setup">
+<figure>
+<div class="plate"><img src="img/ph-setup-deep.webp" width="1800" height="1141" loading="lazy" alt="A navy and lilac interface around a sunset over wet sand: a vectorscope and four colour wheels on the left, a tone curve and colour mixing on the right"></div>
+<figcaption><span class="num" aria-hidden="true">3</span>Every tool for the deep edits</figcaption>
 </figure>
-<figure class="cf cf-4">
-<div class="yours">
-<svg class="echo" viewBox="0 0 1400 876" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect x="0" y="0" width="1400" height="876" rx="132" fill="#000"/><rect x="16" y="16" width="1368" height="844" rx="116" fill="#FFB6C1"/><rect x="32" y="32" width="1336" height="812" rx="100" fill="#000"/><rect x="48" y="48" width="1304" height="780" rx="84" fill="#FFB6C1"/><rect x="64" y="64" width="1272" height="748" rx="68" fill="#000"/><rect x="80" y="80" width="1240" height="716" rx="52" fill="#FFB6C1"/><rect x="96" y="96" width="1208" height="684" rx="36" fill="#000"/><rect x="112" y="112" width="1176" height="652" rx="20" fill="#FFB6C1"/><rect x="128" y="128" width="1144" height="620" rx="4" fill="#000"/><rect x="144" y="144" width="1112" height="588" rx="0" fill="#FFB6C1"/><rect x="160" y="160" width="1080" height="556" rx="0" fill="#000"/><rect x="176" y="176" width="1048" height="524" rx="0" fill="#FFB6C1"/></svg>
-<span>Three setups, one Safelight. The fourth is yours.</span>
-</div>
-</figure>
-</div>
+</li>
+<li class="setup">
+<div class="open" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+<p class="setup-cap"><span class="num" aria-hidden="true">4</span>The fourth is yours</p>
+</li>
+</ol>
 </div>
 </section>
 
-<section aria-labelledby="s3">
-<div class="split split-wide">
-<div class="cell cell-neutral">
-<div style="width:100%">
-<div class="add-photo">
-<img id="tab-photo" class="fade" src="img/add-tool.jpg" width="1386" height="924" alt="A crow on autumn leaves, with a newly installed film tool's panel floating over the photo" style="width:100%">
-<span id="tab-ring" class="ring" aria-hidden="true" style="left:35.43%;top:40.48%;width:28.43%;height:19.05%"></span>
-<div id="tab-off-note" class="off-note" hidden style="left:35.43%;top:40.48%;width:28.43%;height:19.05%"><span>This photo uses a tool that's turned off.</span><u>Turn it on</u></div>
-</div>
-</div>
-</div>
-<div class="cell cell-vermilion"><div class="cell-in cell-text">
+<section class="add on-ink" aria-labelledby="s3">
+<div class="wrap cols">
+<figure class="plate add-plate">
+<img src="img/ph-tool-off.webp" width="2200" height="1394" loading="lazy" alt="Safelight's Develop view: a red temple roof against a turquoise sky">
+<img id="tab-photo" class="fade over" src="img/ph-tool-on.webp" width="2200" height="1394" loading="lazy" alt="The same photo with a newly installed colour tool's panel floating over it" style="opacity:1">
+<span id="tab-ring" class="ring" aria-hidden="true" style="left:16.4%;top:13.7%;width:22.6%;height:62.9%"></span>
+<div id="tab-off-note" class="off-note" hidden style="left:16.4%;top:13.7%;width:22.6%"><span>This photo uses a tool that's turned off.</span><u>Turn it on</u></div>
+</figure>
+<div class="add-text">
 <h2 id="s3" class="h2">When something better comes along, add it.</h2>
-<p class="lede">Say you find a film look you like more. Install it next to the one you have, try it on your next photo, and keep going. Your layout, your shortcuts and your finished edits stay exactly as they were. You learn one tool, not a new program.</p>
+<p class="lede">Say you find a colour tool you like more. Install it next to the one you have, try it on your next photo, and keep going. Your layout, your shortcuts and your finished edits stay exactly as they were. You learn one tool, not a new program.</p>
 <div>
-<div class="tabs" role="tablist" aria-label="Adding and turning off tools">
-<button type="button" class="tab" role="tab" aria-selected="true" id="tab-add">Add a tool</button>
-<button type="button" class="tab" role="tab" aria-selected="false" id="tab-off">Turn one off</button>
+<div class="tabs" role="group" aria-label="Adding and turning off tools">
+<button type="button" class="tab" aria-pressed="true" id="tab-add">Add a tool</button>
+<button type="button" class="tab" aria-pressed="false" id="tab-off">Turn one off</button>
 </div>
-<p id="tab-caption" aria-live="polite" style="margin-top:16px;font-size:18px">The new tool joins the ones you already use.</p>
+<p id="tab-caption" class="tab-cap" aria-live="polite">The new tool joins the ones you already use.</p>
 </div>
-</div></div>
+</div>
 </div>
 </section>
 
-
-<section class="library wrap" aria-labelledby="s5">
-<div class="head-row">
+<section class="library" aria-labelledby="s5">
+<div class="wrap">
+<div class="cols head-row">
 <h2 id="s5" class="h2">The open source extension library.</h2>
 <p class="lede">Every tool in it is free and open source, made by photographers and developers for their own work. Browse it from inside Safelight and add whatever suits the way you edit.</p>
 </div>
-<div class="strip"><div class="photo"><img src="img/fresh-library-strip.jpg" width="1994" height="502" alt="The open source extension library inside Safelight: tool cards with Install buttons, and starter kits below"></div></div>
+<figure class="plate lib-row"><img src="img/ph-library-row.webp" width="2108" height="426" loading="lazy" alt="A row of tool cards in the extension library inside Safelight, each with an Install button"></figure>
 <div data-live-ready hidden>
 <p class="count"><b data-live="extensions">0</b> tools from <b data-live="developers">0</b> developers in the library today, <b data-live="verified">0</b> of them verified.</p>
-<div class="sl-strip" aria-label="Popular extensions">
-<div class="sl-track" data-live-list="popular" data-live-limit="12" data-live-loop>
+<div class="sl-strip" tabindex="0" role="group" aria-label="Popular extensions">
+<div class="sl-track" data-live-list="popular" data-live-limit="12">
 <template><a class="sl-card" data-field="link" target="_blank" rel="noopener">
-<img data-field="thumbnail" alt="">
 <span class="sl-card-name"><span data-field="name"></span><span data-show="verified" class="sl-verified">Verified</span></span>
 <span class="sl-card-by">by <span data-field="author"></span></span>
 <span class="sl-card-about" data-field="description"></span>
@@ -389,16 +397,21 @@ footer{background:var(--ink);color:var(--paper)}
 <a href="labs.html">Safelight for labs</a>
 </span>
 </div>
+</div>
 </section>
 
-<section class="wall" aria-labelledby="s4">
+<section class="yours on-ink" aria-labelledby="s4">
 <div class="wrap">
-<div class="prints">
-<div class="print"><img src="img/fresh-print-island.jpg" width="884" height="1325" alt="An autumn island in a lake under a streaked blue sky"></div>
-<div class="print"><img src="img/fresh-print-sailboat.jpg" width="1100" height="733" alt="A white sailboat moored on a calm lake below a forested hill"></div>
-<div class="print"><img src="img/fresh-print-berries.jpg" width="884" height="1325" alt="A bird in a tree of red berries against a deep blue sky"></div>
+<div class="mosaic">
+<figure class="m-a"><img src="img/ph-print-egret.webp" width="1100" height="1650" loading="lazy" alt="An egret plunging its head into dark water, drops flying"></figure>
+<figure class="m-b"><img src="img/ph-print-noodles.webp" width="1800" height="1200" loading="lazy" alt="Long strands of noodles hung out to dry, sweeping across a courtyard"></figure>
+<div class="m-pair">
+<figure><img src="img/ph-print-dolphins.webp" width="1200" height="900" loading="lazy" alt="Dolphins surfacing in deep blue water"></figure>
+<figure><img src="img/ph-print-lotus.webp" width="1200" height="900" loading="lazy" alt="The yellow heart of a pink lotus flower, close up"></figure>
 </div>
-<div class="head-row">
+<figure class="m-c"><img src="img/ph-print-chilies.webp" width="1100" height="1650" loading="lazy" alt="A heap of red chilies"></figure>
+</div>
+<div class="cols head-row">
 <h2 id="s4" class="h2">Your photos stay yours.</h2>
 <p class="lede">Whatever tools you choose, the heart of Safelight stays the same, and it looks after your work.</p>
 </div>
@@ -411,9 +424,9 @@ footer{background:var(--ink);color:var(--paper)}
 </section>
 
 <section class="faq" aria-labelledby="s6">
-<div class="split">
-<div class="cell cell-rose faq-head"><div class="cell-in"><h2 id="s6" class="h2">Questions</h2></div><span class="qmark" aria-hidden="true">?</span></div>
-<div class="cell cell-paper faq-list"><div class="cell-in">
+<div class="wrap cols">
+<div class="faq-head"><h2 id="s6" class="h2">Questions</h2></div>
+<div class="faq-list">
 <details>
 <summary>What happens if I turn a tool off?<span class="plus" aria-hidden="true">+</span></summary>
 <p>Your edits are kept. Photos that used the tool tell you it's off, and turning it back on brings them back exactly as they were.</p>
@@ -434,23 +447,18 @@ footer{background:var(--ink);color:var(--paper)}
 <summary>Will it work with my camera and computer?<span class="plus" aria-hidden="true">+</span></summary>
 <p>Safelight opens the common RAW formats on Windows, macOS and Linux, and needs graphics that support WebGL2. The supported formats page has the full list.</p>
 </details>
-</div></div>
+</div>
 </div>
 </section>
 </main>
 
-<section id="download" class="dl" aria-labelledby="s7">
-<div class="dl-art">
-<svg class="echo" viewBox="0 0 1400 700" aria-hidden="true" focusable="false">
-<defs><text id="w-yours" x="34" y="520" font-family="Afacad, sans-serif" font-weight="700" font-size="540" letter-spacing="-24" stroke-linejoin="round">yours.</text></defs>
-<use href="#w-yours" fill="none" stroke="#FFF" stroke-width="448" style="--i:28"/><use href="#w-yours" fill="none" stroke="#E5172F" stroke-width="432" style="--i:27"/><use href="#w-yours" fill="none" stroke="#FFF" stroke-width="416" style="--i:26"/><use href="#w-yours" fill="none" stroke="#E5172F" stroke-width="400" style="--i:25"/><use href="#w-yours" fill="none" stroke="#FFF" stroke-width="384" style="--i:24"/><use href="#w-yours" fill="none" stroke="#E5172F" stroke-width="368" style="--i:23"/><use href="#w-yours" fill="none" stroke="#FFF" stroke-width="352" style="--i:22"/><use href="#w-yours" fill="none" stroke="#E5172F" stroke-width="336" style="--i:21"/><use href="#w-yours" fill="none" stroke="#FFF" stroke-width="320" style="--i:20"/><use href="#w-yours" fill="none" stroke="#E5172F" stroke-width="304" style="--i:19"/><use href="#w-yours" fill="none" stroke="#FFF" stroke-width="288" style="--i:18"/><use href="#w-yours" fill="none" stroke="#E5172F" stroke-width="272" style="--i:17"/><use href="#w-yours" fill="none" stroke="#FFF" stroke-width="256" style="--i:16"/><use href="#w-yours" fill="none" stroke="#E5172F" stroke-width="240" style="--i:15"/><use href="#w-yours" fill="none" stroke="#FFF" stroke-width="224" style="--i:14"/><use href="#w-yours" fill="none" stroke="#E5172F" stroke-width="208" style="--i:13"/><use href="#w-yours" fill="none" stroke="#FFF" stroke-width="192" style="--i:12"/><use href="#w-yours" fill="none" stroke="#E5172F" stroke-width="176" style="--i:11"/><use href="#w-yours" fill="none" stroke="#FFF" stroke-width="160" style="--i:10"/><use href="#w-yours" fill="none" stroke="#E5172F" stroke-width="144" style="--i:9"/><use href="#w-yours" fill="none" stroke="#FFF" stroke-width="128" style="--i:8"/><use href="#w-yours" fill="none" stroke="#E5172F" stroke-width="112" style="--i:7"/><use href="#w-yours" fill="none" stroke="#FFF" stroke-width="96" style="--i:6"/><use href="#w-yours" fill="none" stroke="#E5172F" stroke-width="80" style="--i:5"/><use href="#w-yours" fill="none" stroke="#FFF" stroke-width="64" style="--i:4"/><use href="#w-yours" fill="none" stroke="#E5172F" stroke-width="48" style="--i:3"/><use href="#w-yours" fill="none" stroke="#FFF" stroke-width="32" style="--i:2"/><use href="#w-yours" fill="none" stroke="#E5172F" stroke-width="16" style="--i:1"/><use href="#w-yours" fill="#000"/>
-</svg>
-<div class="wrap dl-head"><h2 id="s7"><span class="knock">Make it</span><span class="sr"> yours.</span></h2></div>
-</div>
-<div class="dl-lower">
-<div class="wrap dl-foot">
+<section id="download" class="dl on-ink" aria-labelledby="s7">
+<div class="dl-strips" aria-hidden="true"><i style="background-image:url(img/ph-strip-01.webp)"></i><i style="background-image:url(img/ph-strip-02.webp)"></i><i style="background-image:url(img/ph-strip-03.webp)"></i><i style="background-image:url(img/ph-strip-04.webp)"></i><i style="background-image:url(img/ph-strip-05.webp)"></i><i style="background-image:url(img/ph-strip-06.webp)"></i><i style="background-image:url(img/ph-strip-07.webp)"></i><i style="background-image:url(img/ph-strip-08.webp)"></i><i style="background-image:url(img/ph-strip-09.webp)"></i><i style="background-image:url(img/ph-strip-10.webp)"></i><i style="background-image:url(img/ph-strip-11.webp)"></i><i style="background-image:url(img/ph-strip-12.webp)"></i></div>
+<div class="wrap cols dl-in">
+<h2 id="s7">Make it yours.</h2>
+<div class="dl-side">
 <div class="cta-row">
-<a class="btn btn-paper" href="download.html" data-download-label>Download</a>
+<a class="btn btn-lamp" href="download.html" data-download-label>Download</a>
 <span class="cta-note">Also for <a href="download.html">Windows</a>, <a href="download.html">macOS</a> and <a href="download.html">Linux</a>. <span data-version>Free.</span></span>
 </div>
 <p>Open source under GPL v3, with its source, issues and release notes all public. <a href="https://github.com/anthonyreimche/SafeLight" target="_blank" rel="noopener">See the source</a></p>
@@ -458,11 +466,11 @@ footer{background:var(--ink);color:var(--paper)}
 </div>
 </section>
 
-<footer>
+<footer class="on-ink">
 <div class="wrap foot">
 <div class="foot-brand">
 <img src="img/logo-icon.png" alt="Safelight">
-<span>A lean core plus the open source extension library.<br>Named for the red lamp photographers print by.</span>
+<span>A lean core plus the open source extension library.<br>Named for the red lamp photographers print by.<br>Photographs by Anthony Reimche.</span>
 </div>
 <div class="foot-links">
 <a href="index.html">Photographers</a>
@@ -478,13 +486,22 @@ footer{background:var(--ink);color:var(--paper)}
 <script>
 (function () {
   var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // Any strip of the hero photo can be swapped by hand.
+  document.getElementById("strips").addEventListener("click", function (e) {
+    if (e.target.classList.contains("strip")) {
+      e.target.style.animation = "none";
+      e.target.classList.toggle("is-swapped");
+    }
+  });
+
   var swapped = false, touched = false;
   var after = document.getElementById("swap-after"), ring = document.getElementById("swap-ring");
   var caption = document.getElementById("swap-caption"), label = document.getElementById("swap-label");
   function showSwap() {
     after.style.opacity = swapped ? "1" : "0";
-    ring.style.left = swapped ? "76.2%" : "78.7%";
-    ring.style.width = swapped ? "5.7%" : "3.2%";
+    ring.style.left = swapped ? "78.2%" : "80.5%";
+    ring.style.width = swapped ? "5.6%" : "3.3%";
     caption.textContent = swapped ? "One tool swapped. Same photo, same layout, a different look." : "Your photo, with the tone tool you use today.";
     label.textContent = swapped ? "Swap back" : "Swap the tone tool";
   }
@@ -493,15 +510,23 @@ footer{background:var(--ink);color:var(--paper)}
     swapped = !swapped;
     showSwap();
   });
-  if (!reduce) setTimeout(function () { if (!touched) { swapped = true; showSwap(); } }, 2400);
+  // Shown once, the first time the screenshot is in view.
+  if (!reduce && "IntersectionObserver" in window) {
+    var seen = new IntersectionObserver(function (entries) {
+      if (!entries[0].isIntersecting) return;
+      seen.disconnect();
+      setTimeout(function () { if (!touched) { swapped = true; showSwap(); } }, 1100);
+    }, { threshold: 0.6 });
+    seen.observe(document.getElementById("swap-plate"));
+  }
 
   var add = document.getElementById("tab-add"), off = document.getElementById("tab-off");
   var photo = document.getElementById("tab-photo"), ringTab = document.getElementById("tab-ring");
   var note = document.getElementById("tab-off-note"), tabCaption = document.getElementById("tab-caption");
   function pick(isAdd) {
-    add.setAttribute("aria-selected", isAdd ? "true" : "false");
-    off.setAttribute("aria-selected", isAdd ? "false" : "true");
-    photo.style.filter = isAdd ? "none" : "contrast(1.16) saturate(1.3) brightness(0.96)";
+    add.setAttribute("aria-pressed", isAdd ? "true" : "false");
+    off.setAttribute("aria-pressed", isAdd ? "false" : "true");
+    photo.style.opacity = isAdd ? "1" : "0";
     ringTab.hidden = !isAdd;
     note.hidden = isAdd;
     tabCaption.textContent = isAdd ? "The new tool joins the ones you already use." : "Turned off, not lost. Photos that used it tell you so, and turning it back on brings them back as they were.";

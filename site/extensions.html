@@ -9,137 +9,291 @@
 <meta property="og:description" content="Every tool in Safelight is an extension. Browse the open source extension library: colour, tone, looks, repair, workflow, export, themes and more.">
 <meta property="og:type" content="website">
 <meta property="og:image" content="shots/og-cover.jpg">
-<meta name="theme-color" content="#FFFFFF">
+<meta name="theme-color" content="#16110F">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="fonts/afacad.css">
+<link rel="preload" as="image" href="img/ex-hands.webp" type="image/webp">
+<script>document.documentElement.setAttribute("data-lib", "waiting");</script>
 <style>
+/* The photographer page prints black on paper; this page opens as its negative, two hands and a blade
+   on the black field, cut into the same strips with one strip swapped for the red. Below it the library
+   is set as a two-ink directory: a count for each category, then every tool on a ruled line under its letter. */
 :root{
-  --ink:#000;--paper:#FFF;--neutral:#525252;--lamp:#E5172F;
-  --oxblood:#58111A;--vermilion:#FF5A36;--coral:#F88379;--rose:#FFB6C1;
-  --rule:3px solid var(--ink);
-  --pad:clamp(20px,4vw,56px);
+  --paper:#F3ECE0;--ink:#16110F;--lamp:#E5172F;--lamp-text:#C40F2C;--blush:#F0BDB9;
+  --pad:clamp(20px,4.4vw,72px);
+  --gap:clamp(14px,1.7vw,26px);
+  --field:clamp(72px,9vw,150px);
+  --bleed:calc(-1 * (max(0px, (100vw - 1440px) / 2) + var(--pad)));
+  --edge:calc(max(0px, (100vw - 1440px) / 2) + var(--pad));
+  --bar:68px;--tab:48px;--zone:clamp(64px,min(7.2vw,10.4vh),104px);--fig:clamp(40px,min(5.3vw,7.6vh),76px);
+  --stuck:calc(var(--bar) + var(--tab));
+  --plate:176px;
+  /* The hero's strips: nine, and the ninth is the one that is swapped. */
+  --g:10px;--sw:41vw;
+  --key-x:calc(8 * (var(--sw) + var(--g)) / 9);
+  --key-w:calc((var(--sw) - 8 * var(--g)) / 9);
 }
 *,*::before,*::after{box-sizing:border-box}
-body{margin:0;background:var(--paper);color:var(--ink);font-family:'Afacad',system-ui,sans-serif;font-size:20px;line-height:1.45;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:'Afacad',system-ui,sans-serif;font-size:20px;line-height:1.45;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;overflow-x:clip}
 img{display:block;max-width:100%;height:auto}
 a{color:inherit;text-underline-offset:5px;text-decoration-thickness:2px}
-h1,h2,h3,p{margin:0}
+h1,h2,h3,p,figure,ul,ol{margin:0}
+ul,ol{padding:0;list-style:none}
+button,input{font:inherit;color:inherit}
 [hidden]{display:none!important}
-:focus-visible{outline:3px solid var(--ink);outline-offset:3px;box-shadow:0 0 0 9px var(--paper)}
-.wrap{max-width:1320px;margin:0 auto;padding:0 var(--pad)}
-.h2{font-weight:700;font-size:clamp(40px,5.4vw,76px);line-height:.92;letter-spacing:-.02em}
-.lede{font-size:21px;line-height:1.45;max-width:34em}
+::selection{background:var(--ink);color:var(--paper)}
+:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.on-ink :focus-visible{outline-color:var(--paper)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
+.wrap{max-width:1440px;margin:0 auto;padding:0 var(--pad)}
+.cols{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--gap)}
+.lede{font-size:21px;line-height:1.45;max-width:30em}
+.on-ink{background:var(--ink);color:var(--paper)}
 
-.btn{display:inline-flex;align-items:center;gap:10px;min-height:52px;padding:0 26px;border:var(--rule);border-radius:999px;background:var(--paper);color:var(--ink);font:inherit;font-weight:700;font-size:18px;text-decoration:none;cursor:pointer;box-shadow:4px 4px 0 var(--ink);transition:transform 90ms ease-out,box-shadow 90ms ease-out}
-.btn:hover{transform:translate(-1px,-1px);box-shadow:5px 5px 0 var(--ink)}
-.btn:active{transform:translate(4px,4px);box-shadow:0 0 0 var(--ink)}
-.btn-coral{background:var(--coral)}
-.btn-small{min-height:42px;padding:0 18px;font-size:16px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:56px;padding:0 28px;border:3px solid var(--ink);background:var(--ink);color:var(--paper);font:inherit;font-weight:700;font-size:19px;line-height:1;text-decoration:none;cursor:pointer;transition:background-color 120ms ease-out,color 120ms ease-out}
+.btn:hover{background:transparent;color:var(--ink)}
+.btn-small{min-height:44px;padding:0 20px;font-size:17px}
+.btn-paper{background:var(--paper);color:var(--ink);border-color:var(--paper)}
+.btn-paper:hover{background:transparent;color:var(--paper)}
 
-.nav{border-bottom:var(--rule);background:var(--paper)}
-.nav-in{display:flex;align-items:center;justify-content:space-between;gap:16px;height:72px}
+/* Nav */
+.nav-in{display:flex;align-items:center;justify-content:space-between;gap:16px;height:76px}
 .brand{display:inline-flex;align-items:center;gap:10px;min-height:44px;font-weight:700;font-size:22px;text-decoration:none}
 .brand img{height:36px;width:auto}
 .nav-links{display:flex;flex-wrap:wrap;gap:4px 28px;font-size:18px}
 .nav-links a{min-height:44px;display:inline-flex;align-items:center;text-decoration:none}
+.nav-links a:hover{text-decoration:underline}
 @media (max-width:720px){.nav-in{height:auto;flex-wrap:wrap;padding-top:10px;padding-bottom:10px}.nav-links{order:3;width:100%;justify-content:center}}
 
-/* Hero: the headline stepped across the page, darkroom pieces around it. */
-.hero{position:relative;padding-top:clamp(48px,7vw,96px);padding-bottom:clamp(56px,6vw,84px)}
-.hl{position:relative;z-index:2;font-weight:700;font-size:clamp(60px,9.4vw,140px);line-height:.86;letter-spacing:-.035em}
-.hl span{display:block;width:max-content;max-width:100%}
-.hl .lamp{display:inline-block;width:.17em;max-width:none}
-.hl .l2{margin-left:18%}
-.lamp{display:inline-block;width:.17em;height:.17em;margin-left:.05em;border-radius:50%;background:var(--lamp);vertical-align:baseline}
-.hero-foot{position:relative;z-index:2;display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:24px 56px;align-items:end;margin-top:48px}
-.hero-foot .lede{background:var(--paper);border:var(--rule);padding:20px 22px}
-.count{font-size:20px}
-.count b{font-weight:700}
-.sh{position:absolute;z-index:1;pointer-events:none}
-.sh-bulb{right:7%;top:8%;width:clamp(96px,11vw,160px);height:auto;transform:rotate(9deg)}
-.sh-can{right:20%;top:4%;width:clamp(90px,9vw,130px);height:auto;transform:rotate(-14deg)}
-.sh-reel{right:2%;top:56%;width:clamp(90px,9vw,130px);height:auto}
-@media (max-width:900px){
-  .hero-foot{grid-template-columns:1fr}
-  .sh-can,.sh-reel{display:none}
-  .sh-bulb{width:56px;top:4px;right:3%}
+/* Hero. The headline is sized by the window's height as well as its width, so the search and the
+   counts below it are in the first screen on a laptop. */
+.hero{position:relative;overflow:hidden}
+.hero-in{position:relative;z-index:2;row-gap:clamp(10px,1.8vh,24px);padding-top:clamp(8px,1.8vh,30px);padding-bottom:clamp(14px,2.6vh,40px);pointer-events:none}
+.hero-in>*{pointer-events:auto}
+.hero h1{grid-column:6/13;margin-left:-.045em;font-weight:700;font-size:clamp(52px,min(8.6vw,12.6vh),132px);line-height:.84;letter-spacing:-.045em;pointer-events:none}
+.hero h1 span{display:block;width:max-content;max-width:100%;pointer-events:auto}
+.hero-side{grid-column:6/13;display:flex;flex-direction:column;gap:8px}
+.hero .lede{font-size:clamp(18px,2.5vh,20px);max-width:36em;text-wrap:pretty}
+.tally{min-height:1.45em;font-size:clamp(18px,2.5vh,20px);font-weight:700;font-variant-numeric:proportional-nums}
+.strips{position:absolute;z-index:1;left:0;top:0;bottom:0;width:var(--sw);display:grid;grid-template-columns:repeat(9,minmax(0,1fr));column-gap:var(--g)}
+.strip{--pw:max(48vw,58vh);background-color:var(--ink);background-image:url(img/ex-hands.webp);background-blend-mode:screen;background-repeat:no-repeat;background-size:var(--pw) auto;background-position:calc(-1 * var(--i) * (var(--sw) + var(--g)) / 9 + var(--sw) * .955 - var(--pw) * .94) 38%;cursor:pointer}
+.strip.is-swapped{background-color:var(--lamp);translate:0 7%}
+
+/* The search: an ink bar that carries the red strip on down, and stays at the top of the window. */
+.find{position:sticky;top:0;z-index:6}
+.find::before{content:"";position:absolute;left:var(--key-x);width:var(--key-w);top:0;bottom:0;background:var(--lamp)}
+.no-key .find::before{content:none}
+.find-in{position:relative;align-items:center;min-height:var(--bar);padding-top:10px;padding-bottom:10px}
+.find-live{display:contents}
+.find-say{grid-column:1/5;grid-row:1;display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px;min-width:0}
+.status{font-size:18px;line-height:1.2}
+.linkish{min-height:44px;margin:-10px 0;padding:0;border:0;background:none;font-weight:700;font-size:18px;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:5px;cursor:pointer}
+.find-box{grid-column:6/13;grid-row:1;position:relative;display:flex;align-items:center;height:48px;background:var(--paper);color:var(--ink)}
+.find-label{flex:none;padding:0 4px 2px 14px;font-weight:700;font-size:21px;line-height:1;letter-spacing:-.01em}
+#lib-search{flex:1;min-width:0;height:100%;margin:0;padding:0 8px 2px;border:0;border-radius:0;background:transparent;-webkit-appearance:none;appearance:none;font-weight:700;font-size:21px;line-height:1;letter-spacing:-.01em;caret-color:var(--lamp)}
+#lib-search::placeholder{font-weight:400;color:color-mix(in srgb,var(--ink) 66%,var(--paper));opacity:1}
+#lib-search::-webkit-search-cancel-button,#lib-search::-webkit-search-decoration{-webkit-appearance:none;appearance:none}
+#lib-search:focus-visible{outline:0}
+.find-box:focus-within{outline:3px solid var(--paper);outline-offset:3px}
+.clear{flex:none;display:inline-flex;align-items:center;justify-content:center;width:48px;height:48px;margin:0;padding:0;border:0;border-radius:0;background:transparent;cursor:pointer}
+.clear i{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;background:var(--ink);color:var(--paper);font-style:normal;font-size:24px;line-height:1;transform:rotate(45deg)}
+.clear:hover i{background:var(--lamp)}
+.clear:focus-visible{outline-color:var(--ink);outline-offset:-6px}
+.cats-toggle{display:none}
+.fallback{grid-column:6/13;grid-row:1;font-weight:700;font-size:21px;line-height:1.25;text-wrap:balance}
+[data-lib="waiting"] .fallback{visibility:hidden}
+
+/* The counts. Each category is a tab on a black running head with its count standing above it on the
+   paper. Scrolled, the counts ride up behind the search and the tabs stay. */
+[data-lib="waiting"] .find{margin-bottom:calc(var(--zone) + var(--tab))}
+.band{position:sticky;top:var(--bar);z-index:5;margin-top:var(--zone);background:var(--ink);color:var(--paper)}
+.index{display:grid;grid-template-columns:repeat(var(--cells,12),minmax(0,1fr));column-gap:var(--gap)}
+.lib-chip{position:relative;z-index:0;display:block;min-width:0;height:var(--tab);margin:0;padding:0;border:0;border-radius:0;background:none;color:inherit;font:inherit;font-size:16px;line-height:17px;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.chip-all{grid-column:span 2}
+.lib-chip::before{content:"";position:absolute;z-index:-1;inset:0 calc(var(--gap) / -2);background:var(--paper);opacity:0}
+.chip-l{display:flex;align-items:center;height:100%;margin-right:-6px}
+.chip-n{position:absolute;z-index:0;left:0;bottom:100%;width:100%;height:var(--zone);display:flex;align-items:center;color:var(--ink);font-weight:700;font-size:var(--fig);line-height:.8;letter-spacing:-.04em}
+.chip-n::before{content:"";position:absolute;z-index:-1;inset:0 calc(var(--gap) / -2);background:var(--blush);opacity:0}
+.chip-n::after{content:"";position:absolute;top:0;bottom:0;left:calc(var(--gap) / -2);width:1px;background:var(--ink)}
+.lib-chip:first-child .chip-n::after{content:none}
+@media (hover:hover){
+  .lib-chip:hover .chip-n::before{opacity:1}
+  .lib-chip:hover .chip-l{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px}
 }
+.lib-chip[aria-pressed="true"]{color:var(--ink);font-weight:700}
+.lib-chip[aria-pressed="true"]::before{opacity:1}
+.lib-chip[aria-pressed="true"] .chip-l{text-decoration:none}
+.lib-chip[aria-pressed="true"] .chip-n{color:var(--paper)}
+.lib-chip[aria-pressed="true"] .chip-n::before{background:var(--ink);opacity:1}
+.lib-chip[aria-pressed="true"] .chip-n::after,.lib-chip[aria-pressed="true"]+.lib-chip .chip-n::after{opacity:0}
+.lib-chip:focus-visible{outline-offset:2px}
+.lib-chip[aria-pressed="true"]:focus-visible{outline-color:var(--lamp)}
 
-/* Search bar: white, held at the top of the window while the grid scrolls. */
-.tools{position:sticky;top:0;z-index:3;background:var(--paper);border-block:var(--rule)}
-.tools-in{display:flex;flex-direction:column;align-items:flex-start;gap:14px;padding-top:16px;padding-bottom:16px}
-.lib-search{max-width:520px;width:100%;height:50px;padding:0 20px;border:var(--rule);border-radius:999px;background:var(--paper);color:var(--ink);font:inherit;font-size:18px}
-.lib-search::placeholder{color:#555}
-.lib-chips{display:flex;flex-wrap:wrap;gap:8px}
-.lib-chip{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 14px;border:var(--rule);border-radius:999px;background:var(--paper);color:var(--ink);font:inherit;font-weight:700;font-size:16px;cursor:pointer}
-.lib-chip:hover{background:var(--coral)}
-.lib-chip[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
-.lib-chip span{font-weight:400;font-size:14px}
-@media (max-width:720px){.tools{position:static}}
+/* The directory. A letter in the margin, then the name, what the tool does, where it is filed and who made it.
+   Lines sit on a 24px grid: a row is 48px, a row with a picture 96px. */
+.dir{padding-bottom:var(--field)}
+[data-lib="waiting"] .dir{min-height:70vh}
+.about-cat{padding:22px 0 20px;border-bottom:3px solid var(--ink);font-weight:700;font-size:clamp(22px,2.2vw,30px);line-height:1.12;letter-spacing:-.015em;max-width:none;text-wrap:balance}
+.grp{position:relative;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--gap)}
+.grp::after{content:"";position:absolute;z-index:3;left:0;right:0;bottom:0;height:3px;background:var(--ink);pointer-events:none}
+.grp-letter{grid-column:1;align-self:start;position:sticky;top:var(--stuck);padding:12px 0 16px;font-weight:700;font-size:var(--fig);line-height:.8;letter-spacing:-.04em;color:var(--lamp)}
+.grp-rows{grid-column:2/13;display:flex;flex-direction:column;min-height:72px}
+.t{position:relative;isolation:isolate;flex:1 0 auto;display:grid;grid-template-columns:repeat(11,minmax(0,1fr));column-gap:var(--gap);align-items:start;min-height:48px;border-bottom:1px solid var(--ink)}
+.grp-rows>.t:last-child{border-bottom-color:transparent}
+.t::before{content:"";position:absolute;z-index:-1;inset:0 calc(var(--gap) / -2);background:var(--blush);opacity:0}
+.t:hover::before,.t:focus-within::before{opacity:1}
+.t-name{grid-column:1/5;grid-row:1;padding:11px 0 9px;font-weight:700;font-size:28px;line-height:26px;letter-spacing:-.02em;overflow-wrap:anywhere}
+.t-name a{text-decoration:none;scroll-margin:calc(var(--stuck) + 14px) 0 14px}
+.t-name a::after{content:"";position:absolute;z-index:1;inset:0 calc(var(--gap) / -2)}
+.verified{grid-column:3;white-space:nowrap}
+.verified::before{content:"";display:inline-block;width:9px;height:9px;margin-right:7px;background:var(--ink)}
+.t-rest{grid-column:5/12;grid-row:1;display:grid;grid-template-columns:minmax(0,1fr) 404px;column-gap:var(--gap);align-items:start}
+.t-about{padding:12px 0 11px;font-size:17px;line-height:24px}
+.t-about>span:first-child{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.t-key{display:block}
+.t-meta{display:grid;grid-template-columns:minmax(0,1fr) 142px 82px;column-gap:14px;align-items:start;padding:12px 0 11px;font-size:16px;line-height:24px}
+.t-cat{display:inline-block;white-space:nowrap}
+.t-by{grid-column:2;overflow-wrap:anywhere}
+mark{background:var(--blush);color:inherit}
+.t:hover mark,.t:focus-within mark{background:var(--paper)}
+/* A tool with a picture of its own has it tipped in beside its name, butted to the rule above. */
+.t.has-plate{min-height:96px}
+.t.has-plate .t-name{padding-right:calc(var(--plate) + 14px)}
+.t-plate{grid-column:1/5;grid-row:1;justify-self:end;position:relative;width:var(--plate);height:88px;background:var(--ink)}
+.t-plate img{position:absolute;inset:0;width:100%;height:100%;max-width:none;object-fit:cover}
+/* Sifted, the list is one run without its letters. */
+.dir.is-flat .grp::after{content:none}
+.dir.is-flat .grp-letter{display:none}
+.dir.is-flat .grp-rows{min-height:0}
+.dir.is-flat .grp-rows>.t:last-child{border-bottom-color:var(--ink)}
+.none{padding:clamp(28px,4vw,56px) 0;border-bottom:3px solid var(--ink)}
+.none p{font-weight:700;font-size:clamp(26px,3vw,44px);line-height:1;letter-spacing:-.02em;max-width:17em;text-wrap:balance}
+.none-do{display:flex;flex-wrap:wrap;gap:12px;margin-top:26px}
+.list-end{padding-top:18px;font-size:17px}
 
-/* The grid hangs on the app's neutral grey, like the prints on the photographer page. */
-.wall{background:var(--neutral);color:var(--paper);border-bottom:var(--rule)}
-.wall-in{padding-top:clamp(40px,5vw,64px);padding-bottom:clamp(70px,8vw,110px)}
-.wall a{color:var(--paper)}
-.lib-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,264px),1fr));gap:26px 22px}
-.sl-card{display:flex;flex-direction:column;gap:6px;padding:10px 10px 16px;background:var(--paper);border:var(--rule);color:var(--ink)!important;text-decoration:none;box-shadow:6px 6px 0 var(--ink);transition:transform 90ms ease-out,box-shadow 90ms ease-out}
-.sl-card:hover{transform:translate(-2px,-2px);box-shadow:8px 8px 0 var(--ink)}
-.sl-card img{width:100%;aspect-ratio:16/9;object-fit:cover;background:var(--neutral);border:2px solid var(--ink);margin-bottom:6px}
-.sl-card-name{display:flex;align-items:center;gap:8px;font-weight:700;font-size:19px;line-height:1.2;padding:0 4px}
-.sl-verified{font-weight:500;font-size:14px;line-height:1.4;padding:0 8px;border-radius:999px;border:2px solid var(--ink);background:var(--rose)}
-.sl-card-by{font-size:16px;padding:0 4px}
-.sl-card-about{font-size:16px;line-height:1.3;padding:0 4px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
-.sl-card-cats{margin-top:auto;padding:8px 4px 0;font-size:14px;line-height:1.3}
-.sl-card-cats:empty{display:none}
-.lib-none{font-size:21px;max-width:34em}
+/* Build one: the same cut on the red, with one strip left open. */
+.build{background:var(--lamp);padding:var(--field) 0 calc(var(--field) * .8)}
+.open{--n:12;display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));column-gap:var(--g);height:clamp(190px,27vw,400px)}
+.open i{--ow:calc(min(100vw,1440px) - 2 * var(--pad));background-color:var(--lamp);background-image:url(img/ex-facade.webp);background-blend-mode:multiply;background-repeat:no-repeat;background-size:var(--ow) auto;background-position:calc(-1 * var(--i) * (var(--ow) + var(--g)) / var(--n)) 44%}
+.open i:nth-child(9){background:none;border:3px solid var(--ink)}
+.build-in{row-gap:30px;align-items:end;padding-top:clamp(32px,4.4vw,64px)}
+.build h2{grid-column:1/8;font-weight:700;font-size:clamp(54px,9.7vw,140px);line-height:.84;letter-spacing:-.045em}
+.build-side{grid-column:8/13;display:flex;flex-direction:column;align-items:flex-start;gap:26px;padding-bottom:.5vw}
+.build-side p{font-size:24px;line-height:1.32;max-width:23em}
+.service{background:var(--blush)}
+.service-in{padding-top:14px;padding-bottom:16px;font-size:19px;line-height:1.35}
+.service a{display:inline-block;padding:10px 0;margin:-10px 0}
 
-/* Build one: a colour split, as on the photographer page. */
-.split{display:grid;grid-template-columns:1fr 1.2fr;gap:3px;background:var(--ink);border:var(--rule);margin-top:clamp(90px,10vw,150px)}
-.split>*{min-width:0}
-.cell{padding:clamp(28px,4vw,56px)}
-.cell-vermilion{background:var(--vermilion)}
-.cell-paper{background:var(--paper);display:flex;flex-direction:column;align-items:flex-start;gap:26px}
-.small{font-size:17px}
-@media (max-width:900px){.split{grid-template-columns:1fr}}
-
-footer{margin-top:clamp(100px,11vw,160px);background:var(--ink);color:var(--paper)}
-.foot{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:32px;padding-top:44px;padding-bottom:60px}
+footer{border-top:1px solid color-mix(in srgb,var(--paper) 30%,transparent)}
+.foot{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:32px;padding-top:40px;padding-bottom:56px}
 .foot-brand{display:flex;align-items:center;gap:16px;font-size:17px;line-height:1.4}
 .foot-brand img{height:60px;width:auto}
-.foot-links{display:flex;flex-wrap:wrap;gap:4px 24px;font-size:17px}
-.foot-links a{min-height:36px;display:inline-flex;align-items:center;text-decoration:none}
+.foot-links{display:flex;flex-wrap:wrap;gap:0 24px;font-size:17px}
+.foot-links a{min-height:44px;display:inline-flex;align-items:center;text-decoration:none}
 .foot-links a:hover{text-decoration:underline}
+
+@media (max-width:1279px){
+  .t-rest{grid-template-columns:minmax(0,1fr) 372px}
+  .t-meta{grid-template-columns:minmax(0,1fr) 138px 80px;column-gap:10px}
+  :root{--plate:152px}
+  .t-plate{height:76px}
+}
+/* Narrower than eleven counts can stand in a row: the categories fold into the search bar,
+   and each tool sets its text in one column. */
+@media (max-width:1099px){
+  :root{--stuck:var(--bar-now,68px)}
+  .find-say{gap:6px 14px}
+  .cats-toggle{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border:3px solid var(--paper);border-radius:0;background:transparent;font-weight:700;font-size:17px;line-height:1.1;text-align:left;cursor:pointer}
+  .cats-toggle[aria-expanded="true"]{background:var(--paper);color:var(--ink)}
+  .cats-toggle i{font-style:normal;font-weight:400}
+  .status-cat{display:none}
+  [data-lib="waiting"] .find{margin-bottom:0}
+  .band{top:var(--bar-now,68px);margin-top:0;display:none;padding:2px 0 14px}
+  .band.is-open{display:block}
+  .index{grid-template-columns:repeat(3,minmax(0,1fr));column-gap:var(--gap)}
+  .lib-chip,.chip-all{grid-column:auto;display:flex;align-items:center;justify-content:space-between;gap:10px;height:auto;min-height:44px;padding:6px 0;border-top:1px solid color-mix(in srgb,var(--paper) 45%,transparent);font-size:17px;line-height:1.15}
+  .lib-chip::before{inset:0 -8px}
+  .chip-l{display:block;height:auto;margin:0}
+  .chip-n{position:static;display:block;width:auto;height:auto;color:inherit;font-size:17px;font-weight:400;line-height:1.15;letter-spacing:0}
+  .chip-n::before,.chip-n::after{content:none}
+  .lib-chip[aria-pressed="true"] .chip-n{color:inherit}
+  .grp{grid-template-columns:64px minmax(0,1fr);column-gap:0}
+  .grp-letter{font-size:60px;padding-top:13px}
+  .grp-rows{grid-column:2}
+  .t{grid-template-columns:minmax(0,1fr) auto;column-gap:16px}
+  .t-name{grid-column:1;font-size:26px}
+  .t.has-plate .t-name{padding-right:0}
+  .t-plate{grid-column:2;grid-row:1/span 2;align-self:start;width:var(--plate);height:76px}
+  .t-rest,.t.has-plate .t-rest{grid-column:1;grid-row:2;display:block}
+  .t-about{padding:0 0 4px}
+  .t-meta{display:flex;flex-wrap:wrap;gap:0 18px;padding:0 0 11px}
+  .t-by{overflow-wrap:normal}
+}
+/* A phone: the photograph goes between the words and the search. */
+@media (max-width:759px){
+  :root{--sw:100vw}
+  .hero{display:flex;flex-direction:column}
+  .hero-in{order:1;padding-top:14px;padding-bottom:18px}
+  .hero h1,.hero-side{grid-column:1/-1}
+  .hero h1{font-size:clamp(52px,min(15.4vw,13vh),120px)}
+  .strips{order:2;position:relative;width:100%;height:clamp(120px,36vw,280px);column-gap:6px;--g:6px}
+  .strip{--pw:104vw;background-position:calc(-1 * var(--i) * (100vw + 6px) / 9 + 100vw * .955 - var(--pw) * .94) 36%}
+  .strip.is-swapped{translate:0 0}
+  .find::before{top:0;bottom:auto;height:10px}
+  .find-in{display:flex;flex-wrap:wrap;gap:8px var(--gap);padding-top:18px;padding-bottom:10px}
+  .find-live{display:flex;flex-wrap:wrap;align-items:center;gap:8px var(--gap);width:100%}
+  .find-box{order:1;width:100%;flex:none}
+  .cats-toggle{order:2}
+  .find-say{order:3;flex:1 1 auto}
+  .fallback{width:100%}
+}
+@media (max-width:900px){
+  .build h2,.build-side{grid-column:1/-1}
+}
+@media (max-width:699px){
+  :root{--plate:104px}
+  .lede,.hero .lede,.tally{font-size:19px}
+  .index{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .grp{display:block}
+  .grp-letter{position:static;font-size:48px;line-height:.8;padding:14px 0 0}
+  .grp-rows{min-height:0}
+  .t{column-gap:12px}
+  .t-name{padding-top:10px;font-size:23px;line-height:24px}
+  .t-plate{height:52px}
+  .t.has-plate .t-rest{grid-column:1/-1}
+  .t-plate{grid-row:1}
+  .t-about{padding-top:2px;font-size:17px;line-height:23px}
+  .t-about>span:first-child{display:block;-webkit-line-clamp:unset;overflow:visible}
+  .t-meta{font-size:16px;line-height:23px}
+  .open{--n:6}
+  .open i:nth-child(n+7){display:none}
+  .open i:nth-child(9){background-color:var(--lamp);background-image:url(img/ex-facade.webp);border:0}
+  .open i:nth-child(5){background:none;border:3px solid var(--ink)}
+  .build-side p{font-size:22px}
+}
+/* A window too short to give a quarter of itself to the bar lets the bar scroll away. */
+@media (max-height:460px){.find,.band,.grp-letter{position:static}}
+
+@media (hover:hover){.strip:hover{translate:0 1.6%}.strip.is-swapped:hover{translate:0 5.4%}}
+@media (hover:hover) and (max-width:759px){.strip:hover,.strip.is-swapped:hover{translate:0 0}}
+@media (prefers-reduced-motion: no-preference){
+  .strip{transition:background-color 500ms ease,translate 500ms cubic-bezier(.3,.7,.2,1);animation:strip-in 700ms cubic-bezier(.2,.7,.2,1) both;animation-delay:calc(var(--i) * 45ms + 120ms)}
+  .strip.is-key{animation:strip-in 700ms cubic-bezier(.2,.7,.2,1) both,strip-swap 600ms cubic-bezier(.3,.7,.2,1) 1150ms both;animation-delay:calc(var(--i) * 45ms + 120ms),1150ms}
+  .strip.is-touched{animation:none}
+  .find::before{animation:key-in 500ms cubic-bezier(.3,.7,.2,1) 1250ms both}
+  .hero h1 span{animation:rise 620ms cubic-bezier(.2,.75,.25,1) both;animation-delay:var(--d)}
+  .hero-side{animation:fade 500ms ease-out 520ms both}
+}
+@keyframes strip-in{from{opacity:0;transform:translateY(40px)}}
+@keyframes strip-swap{from{background-color:var(--ink);translate:0 0}}
+@keyframes key-in{from{clip-path:inset(0 0 100% 0)}to{clip-path:inset(0)}}
+@keyframes rise{from{opacity:0;transform:translateY(.22em)}}
+@keyframes fade{from{opacity:0}}
 </style>
 </head>
 <body>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
-<symbol id="i-bulb" viewBox="0 0 100 160">
-<path d="M50 6C22 6 6 28 6 52c0 20 14 32 22 44 4 6 5 12 5 18h34c0-6 1-12 5-18 8-12 22-24 22-44C94 28 78 6 50 6z" style="fill:var(--a,#FF5A36);stroke-width:var(--sw,3)" stroke="#000" vector-effect="non-scaling-stroke"/>
-<path d="M24 46c1-12 10-22 22-24" fill="none" stroke="#FFF" stroke-linecap="round" style="stroke-width:var(--sw,3)" vector-effect="non-scaling-stroke"/>
-<path d="M42 114V80M58 114V80M42 80l4-9 4 9 4-9 4 9" fill="none" stroke="#000" stroke-linejoin="round" style="stroke-width:var(--sw,3)" vector-effect="non-scaling-stroke"/>
-<rect x="33" y="114" width="34" height="30" fill="#000"/>
-<path d="M33 123l34-5M33 132l34-5M33 141l34-5" stroke="#FFF" style="stroke-width:var(--sw,3)" vector-effect="non-scaling-stroke"/>
-<path d="M42 144h16l-4 10h-8z" fill="#000"/>
-</symbol>
-<symbol id="i-can" viewBox="0 0 130 150">
-<path d="M84 38h32l10 10v50H84z" style="fill:var(--b,#58111A);stroke-width:var(--sw,3)" stroke="#000" vector-effect="non-scaling-stroke"/>
-<path d="M92 43h7v6h-7zM106 43h7v6h-7zM92 87h7v6h-7zM106 87h7v6h-7z" fill="#FFF"/>
-<rect x="40" y="0" width="20" height="10" fill="#000"/>
-<rect x="20" y="8" width="60" height="14" fill="#000"/>
-<rect x="16" y="20" width="68" height="108" style="fill:var(--a,#F88379);stroke-width:var(--sw,3)" stroke="#000" vector-effect="non-scaling-stroke"/>
-<rect x="16" y="52" width="68" height="44" fill="#FFF" stroke="#000" style="stroke-width:var(--sw,3)" vector-effect="non-scaling-stroke"/>
-<circle cx="50" cy="74" r="11" fill="#E5172F"/>
-<rect x="20" y="126" width="60" height="14" fill="#000"/>
-</symbol>
-<symbol id="i-reel" viewBox="0 0 200 200">
-<circle cx="100" cy="100" r="94" style="fill:var(--a,#FFF);stroke-width:var(--sw,3)" stroke="#000" vector-effect="non-scaling-stroke"/>
-<polyline points="126.0,100.0 126.2,102.6 126.1,105.3 125.8,108.0 125.1,110.6 124.2,113.2 123.0,115.8 121.6,118.2 119.9,120.5 117.9,122.6 115.8,124.6 113.4,126.3 110.8,127.8 108.1,129.0 105.2,130.0 102.2,130.7 99.1,131.1 96.0,131.1 92.8,130.9 89.6,130.3 86.5,129.4 83.5,128.2 80.6,126.7 77.8,124.8 75.2,122.7 72.8,120.3 70.6,117.7 68.7,114.8 67.1,111.7 65.8,108.4 64.8,105.0 64.2,101.5 63.9,97.9 64.0,94.2 64.4,90.6 65.2,87.0 66.4,83.4 68.0,80.0 69.9,76.7 72.1,73.6 74.7,70.7 77.6,68.0 80.7,65.7 84.1,63.6 87.7,61.9 91.5,60.6 95.4,59.6 99.5,59.0 103.6,58.9 107.8,59.1 111.9,59.8 116.0,60.9 119.9,62.4 123.8,64.3 127.4,66.6 130.8,69.3 134.0,72.3 136.8,75.7 139.4,79.3 141.5,83.3 143.3,87.4 144.7,91.7 145.6,96.2 146.0,100.8 146.1,105.4 145.6,110.0 144.7,114.6 143.3,119.2 141.4,123.5 139.1,127.7 136.4,131.7 133.3,135.4 129.8,138.8 125.9,141.9 121.7,144.5 117.3,146.8 112.6,148.6 107.7,149.9 102.7,150.8 97.6,151.1 92.5,150.9 87.4,150.2 82.3,149.0 77.4,147.3 72.6,145.1 68.1,142.4 63.8,139.2 59.8,135.6 56.2,131.6 53.0,127.2 50.2,122.5 47.9,117.5 46.1,112.3 44.8,106.9 44.1,101.4 43.9,95.8 44.3,90.1 45.3,84.5 46.8,79.0 48.9,73.7 51.5,68.5 54.6,63.7 58.2,59.1 62.3,54.9 66.8,51.1 71.7,47.7 77.0,44.9 82.5,42.5 88.3,40.8 94.2,39.6 100.3,39.0 106.4,39.0 112.5,39.6 118.6,40.9 124.5,42.7 130.3,45.2 135.8,48.2 141.0,51.8 145.8,55.9 150.2,60.5 154.2,65.6 157.6,71.0 160.5,76.8 162.9,82.8 164.6,89.2 165.6,95.6 166.1,102.2 165.8,108.8 164.9,115.5 163.4,122.0 161.1,128.3 158.3,134.4 154.8,140.3 150.8,145.8 146.1,150.8 141.0,155.4 135.5,159.5 129.5,163.1 123.1,166.0 116.5,168.3 109.6,169.9 102.6,170.8 95.5,171.1 88.4,170.6 81.3,169.4 74.4,167.5 67.6,164.8 61.2,161.6 55.0,157.6 49.3,153.1 44.0,148.0 39.2,142.3 35.0,136.2 31.4,129.6 28.5,122.7 26.3,115.6 24.8,108.2 24.0,100.6 24.0,93.0 24.8,85.4 26.3,77.9 28.6,70.5 31.6,63.4 35.4,56.5 39.8,50.1 44.8,44.1 50.5,38.6 56.7,33.7 63.4,29.5 70.5,25.9 78.0,23.0 85.7,20.9 93.6,19.5 101.7,19.0 109.8,19.2 117.9,20.3 125.9,22.2 133.7,24.9 141.2,28.3 148.3,32.5 155.0,37.4 161.2,43.0 166.8,49.2 171.8,56.0 176.2,63.2 179.8,70.9 182.6,79.0 184.6,87.3 185.7,95.7" fill="none" stroke="#000" style="stroke-width:var(--sw,3)" vector-effect="non-scaling-stroke"/>
-<path d="M100 100L100 8M100 100L180 146M100 100L20 146" stroke="#000" style="stroke-width:var(--sw,3)" vector-effect="non-scaling-stroke"/>
-<circle cx="100" cy="100" r="18" fill="#000"/>
-<circle cx="100" cy="100" r="6" fill="#FFF"/>
-</symbol>
-</svg>
 
+<div class="on-ink">
 <nav class="nav">
 <div class="wrap nav-in sl-nav">
 <a class="brand" href="index.html" aria-label="Safelight home"><img src="img/logo-icon.png" alt="">Safelight</a>
@@ -148,58 +302,89 @@ footer{margin-top:clamp(100px,11vw,160px);background:var(--ink);color:var(--pape
 <a href="developers.html">Developers</a>
 <a href="labs.html">Labs</a>
 </div>
-<a class="btn btn-coral btn-small" href="download.html">Download</a>
+<a class="btn btn-small btn-paper" href="download.html">Download</a>
 </div>
 </nav>
 
-<header class="wrap hero">
-<svg class="sh sh-bulb" viewBox="0 0 100 160" aria-hidden="true"><use href="#i-bulb"/></svg>
-<svg class="sh sh-can" viewBox="0 0 130 150" aria-hidden="true"><use href="#i-can"/></svg>
-<svg class="sh sh-reel" viewBox="0 0 200 200" aria-hidden="true" style="--a:#FFB6C1"><use href="#i-reel"/></svg>
-<h1 class="hl"><span class="l1">Every tool is</span> <span class="l2">an extension<span class="lamp" aria-hidden="true"></span></span></h1>
-<div class="hero-foot">
+<header class="hero">
+<div class="strips" id="strips" aria-hidden="true"><i class="strip" style="--i:0"></i><i class="strip" style="--i:1"></i><i class="strip" style="--i:2"></i><i class="strip" style="--i:3"></i><i class="strip" style="--i:4"></i><i class="strip" style="--i:5"></i><i class="strip" style="--i:6"></i><i class="strip" style="--i:7"></i><i class="strip is-key is-swapped" style="--i:8"></i></div>
+<div class="wrap cols hero-in">
+<h1><span style="--d:80ms">Every tool is</span> <span style="--d:180ms">an extension.</span></h1>
+<div class="hero-side">
 <p class="lede">Safelight's own tools install on first launch as the Essentials, and you can turn off or replace any of them. Everything else is here. Install any of it from inside Safelight, under Extensions, and set it back down when the job is done.</p>
-<p class="count" data-live-ready hidden><b data-live="extensions">0</b> extensions from <b data-live="developers">0</b> developers, <b data-live="verified">0</b> of them verified.</p>
+<p class="tally"><span data-live-ready hidden>From <b data-live="developers">0</b> developers<span id="tally-verified">, <b data-live="verified">0</b> of them verified</span>.</span></p>
+</div>
 </div>
 </header>
+</div>
 
 <main>
-<section aria-label="Browse the library">
-<div class="tools" data-live-ready hidden>
-<div class="wrap tools-in">
-<label for="lib-search" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Search the library</label>
-<input class="lib-search" id="lib-search" type="search" placeholder="Search by name, developer or what it does" autocomplete="off" spellcheck="false">
-<div class="lib-chips" id="lib-chips" role="group" aria-label="Category"></div>
+<section class="lib" id="lib" aria-labelledby="lib-title">
+<h2 class="sr" id="lib-title">Find a tool</h2>
+
+<div class="find on-ink" id="lib-find">
+<div class="wrap cols find-in">
+<div class="find-live" data-live-ready hidden>
+<div class="find-box" role="search">
+<label class="find-label" for="lib-search">Search</label>
+<input id="lib-search" type="search" placeholder="by name, developer or what it does" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-controls="lib-grid">
+<button type="button" class="clear" id="lib-clear" aria-label="Clear the search" hidden><i aria-hidden="true">+</i></button>
+</div>
+<div class="find-say">
+<button type="button" class="cats-toggle" id="lib-cats-toggle" aria-expanded="false" aria-controls="lib-band"><span>Category:</span> <span id="lib-cats-now">All</span> <i aria-hidden="true">+</i></button>
+<p class="status" aria-hidden="true"><span id="lib-status"></span><span class="status-cat" id="lib-status-cat"></span></p>
+<button type="button" class="linkish" id="lib-all" hidden>Show all</button>
 </div>
 </div>
-<div class="wall">
-<div class="wrap wall-in">
-<p class="lib-none" id="lib-fallback">Browse the library inside Safelight, under Extensions, or on <a href="https://github.com/topics/safelight-extension" target="_blank" rel="noopener">GitHub</a>.</p>
-<div class="lib-grid" id="lib-grid" data-live-list="library" aria-live="polite">
-<template><a class="sl-card" data-field="link" data-attr="data-categories=slugs" target="_blank" rel="noopener"><img data-field="thumbnail" alt="" loading="lazy"><span class="sl-card-name"><span data-field="name"></span><span class="sl-verified" data-show="verified">Verified</span></span><span class="sl-card-by">by <span data-field="author"></span></span><span class="sl-card-about" data-field="description"></span><span class="sl-card-cats" data-field="categories"></span></a></template>
+<p class="fallback" id="lib-fallback">Browse the library inside Safelight, under Extensions, or on <a href="https://github.com/topics/safelight-extension" target="_blank" rel="noopener">GitHub</a>.</p>
 </div>
-<p class="lib-none" id="lib-none" hidden>Nothing in the library matches that yet.</p>
 </div>
+
+<div class="band on-ink" id="lib-band" data-live-ready hidden>
+<div class="wrap"><div class="index" id="lib-chips" role="group" aria-label="Category"></div></div>
+</div>
+
+<div class="wrap dir-wrap">
+<p class="about-cat" id="lib-about" hidden></p>
+<div class="dir" id="lib-grid" data-live-list="library">
+<template><li class="t" data-attr="data-categories=slugs"><p class="t-name"><a class="sl-card" data-field="link" data-attr="data-repo=repo" target="_blank" rel="noopener"><span data-field="name"></span></a></p><div class="t-rest"><p class="t-about"><span data-field="description"></span></p><p class="t-meta"><span class="t-cats" data-field="categories"></span><span class="t-by">by <span data-field="author"></span></span><span class="verified" data-show="verified">Verified</span></p></div></li></template>
+<div class="none" id="lib-none" hidden>
+<p>Nothing in the library matches that yet.</p>
+<div class="none-do">
+<button type="button" class="btn btn-small" id="none-clear">Clear the search</button>
+<button type="button" class="btn btn-small" id="none-all">Show every category</button>
+</div>
+</div>
+<p class="list-end" id="lib-end" hidden>Each tool opens its project on GitHub, in a new tab.</p>
+</div>
+<p class="sr" id="lib-said" role="status" aria-live="polite"></p>
 </div>
 </section>
 
+<section class="build" aria-labelledby="build-title">
 <div class="wrap">
-<section class="split" aria-labelledby="build-title">
-<div class="cell cell-vermilion"><h2 class="h2" id="build-title">Missing a tool?<br>Build it.</h2></div>
-<div class="cell cell-paper">
-<p class="lede">An extension is a folder with a safelight.json and your code, kept in your own GitHub repo under your own licence. Give it the safelight-extension topic and it shows up here and in Safelight, right beside everyone else's.</p>
-<a class="btn btn-coral" href="developers.html">Safelight for developers</a>
-<p class="small">Found one that harms people's photos, files or privacy? <a href="registry.html#report">Report it privately</a>.</p>
+<div class="open" aria-hidden="true"><i style="--i:0"></i><i style="--i:1"></i><i style="--i:2"></i><i style="--i:3"></i><i style="--i:4"></i><i style="--i:5"></i><i style="--i:6"></i><i style="--i:7"></i><i style="--i:8"></i><i style="--i:9"></i><i style="--i:10"></i><i style="--i:11"></i></div>
+<div class="cols build-in">
+<h2 id="build-title">Missing a tool?<br>Build it.</h2>
+<div class="build-side">
+<p>An extension is a folder with a safelight.json and your code, kept in your own GitHub repo under your own licence. Give it the safelight-extension topic and it shows up here and in Safelight, right beside everyone else's.</p>
+<a class="btn" href="developers.html">Safelight for developers</a>
+</div>
+</div>
 </div>
 </section>
+<div class="service">
+<div class="wrap service-in">
+<p>Found one that harms people's photos, files or privacy? <a href="registry.html#report">Report it privately</a>.</p>
+</div>
 </div>
 </main>
 
-<footer>
+<footer class="on-ink">
 <div class="wrap foot">
 <div class="foot-brand">
 <img src="img/logo-icon.png" alt="Safelight">
-<span>A lean core plus the open source extension library.<br>Named for the red lamp photographers print by.</span>
+<span>A lean core plus the open source extension library.<br>Named for the red lamp photographers print by.<br>Photographs by Anthony Reimche.</span>
 </div>
 <div class="foot-links">
 <a href="index.html">Photographers</a>
@@ -213,60 +398,416 @@ footer{margin-top:clamp(100px,11vw,160px);background:var(--ink);color:var(--pape
 </footer>
 
 <script>
-// Search and category filters over the library live.js fills in.
-document.addEventListener("safelight:live", function (event) {
+// The library page: the strips, then the directory that live.js fills in.
+(function () {
   "use strict";
-  var index = event.detail.index || {};
-  var grid = document.getElementById("lib-grid");
-  var chips = document.getElementById("lib-chips");
-  var search = document.getElementById("lib-search");
-  var none = document.getElementById("lib-none");
-  var cards = Array.prototype.filter.call(grid.children, function (c) { return c.tagName === "A"; });
-  if (!cards.length) return;
-  document.getElementById("lib-fallback").hidden = true;
+  var doc = document;
+  var root = doc.documentElement;
+  function byId(id) { return doc.getElementById(id); }
+  var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var wide = window.matchMedia("(min-width: 1100px)");
 
-  var counts = {};
-  cards.forEach(function (card) {
-    (card.getAttribute("data-categories") || "").split(" ").filter(Boolean).forEach(function (slug) {
-      counts[slug] = (counts[slug] || 0) + 1;
-    });
+  // Any strip of the photograph can be swapped by hand. The red strip's run down
+  // through the search bar belongs to the ninth strip, so it goes when that one does.
+  byId("strips").addEventListener("click", function (e) {
+    var strip = e.target;
+    if (!strip.classList || !strip.classList.contains("strip")) return;
+    strip.classList.add("is-touched");
+    strip.classList.toggle("is-swapped");
+    if (strip.classList.contains("is-key")) root.classList.toggle("no-key", !strip.classList.contains("is-swapped"));
   });
-  var current = "";
-  function chip(slug, label, n) {
-    var b = document.createElement("button");
-    b.type = "button";
-    b.className = "lib-chip";
-    b.setAttribute("aria-pressed", slug === current ? "true" : "false");
-    b.append(label + " ");
-    var count = document.createElement("span");
-    count.textContent = String(n);
-    b.append(count);
-    b.addEventListener("click", function () {
+
+  var find = byId("lib-find");
+  var band = byId("lib-band");
+  var chips = byId("lib-chips");
+  var toggle = byId("lib-cats-toggle");
+  var toggleNow = byId("lib-cats-now");
+  var search = byId("lib-search");
+  var clear = byId("lib-clear");
+  var statusLine = byId("lib-status");
+  var statusCat = byId("lib-status-cat");
+  var showAll = byId("lib-all");
+  var grid = byId("lib-grid");
+  var about = byId("lib-about");
+  var none = byId("lib-none");
+  var noneClear = byId("none-clear");
+  var noneAll = byId("none-all");
+  var end = byId("lib-end");
+  var said = byId("lib-said");
+  var fallback = byId("lib-fallback");
+
+  // Until the library answers its space is held; if it has not answered after a moment
+  // the way to it is offered in words instead.
+  var patience = setTimeout(function () {
+    if (root.getAttribute("data-lib") === "waiting") root.setAttribute("data-lib", "none");
+  }, navigator.onLine === false ? 0 : 1500);
+
+  /** Lower case, accents off, one character out for each one in, so positions still line up. */
+  function fold(text) {
+    var out = "";
+    for (var i = 0; i < text.length; i++) {
+      var ch = text.charAt(i);
+      var plain = ch.normalize("NFD").charAt(0).toLowerCase();
+      out += plain.length === 1 ? plain : ch;
+    }
+    return out;
+  }
+  /** A word and its other spelling: colour finds color, equaliser finds equalizer. */
+  var SPELLINGS = [["colour", "color"], ["grey", "gray"], ["centre", "center"], ["is", "iz"]];
+  function spellings(word) {
+    var all = [word];
+    SPELLINGS.forEach(function (pair) {
+      if (word.indexOf(pair[0]) >= 0) all.push(word.split(pair[0]).join(pair[1]));
+      else if (word.indexOf(pair[1]) >= 0) all.push(word.split(pair[1]).join(pair[0]));
+    });
+    return all;
+  }
+  function hasAny(text, words) {
+    return words.some(function (w) { return text.indexOf(w) >= 0; });
+  }
+  /** Marks each match in one piece of text; puts the plain text back when there is none. */
+  function mark(part, sets) {
+    var spans = [];
+    if (part.folded.length === part.text.length) {
+      sets.forEach(function (words) {
+        words.forEach(function (w) {
+          if (w.length < 2) return;
+          for (var at = part.folded.indexOf(w); at >= 0; at = part.folded.indexOf(w, at + w.length)) spans.push([at, at + w.length]);
+        });
+      });
+    }
+    if (!spans.length) {
+      if (part.marked) { part.el.textContent = part.text; part.marked = false; }
+      return;
+    }
+    spans.sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; });
+    var piece = doc.createDocumentFragment();
+    var done = 0;
+    spans.forEach(function (span) {
+      if (span[1] <= done) return;
+      var from = Math.max(span[0], done);
+      if (from > done) piece.append(part.text.slice(done, from));
+      var m = doc.createElement("mark");
+      m.textContent = part.text.slice(from, span[1]);
+      piece.append(m);
+      done = span[1];
+    });
+    if (done < part.text.length) piece.append(part.text.slice(done));
+    part.el.replaceChildren(piece);
+    part.marked = true;
+  }
+
+  doc.addEventListener("safelight:live", function (event) {
+    var data = event.detail || {};
+    var registry = data.index || {};
+    var rows = Array.prototype.slice.call(grid.querySelectorAll("li.t"));
+    if (!rows.length) {
+      // A registry with nothing in it is treated as one that could not be read.
+      Array.prototype.forEach.call(doc.querySelectorAll("[data-live-ready]"), function (el) { el.hidden = true; });
+      clearTimeout(patience);
+      root.setAttribute("data-lib", "none");
+      return;
+    }
+    clearTimeout(patience);
+
+    var entries = {};
+    (Array.isArray(registry.extensions) ? registry.extensions : []).forEach(function (e) {
+      if (e && typeof e.fullName === "string") entries[e.fullName.toLowerCase()] = e;
+    });
+    var labels = {};
+    var abouts = {};
+    var order = [];
+    (Array.isArray(registry.categories) ? registry.categories : []).forEach(function (c) {
+      if (!c || typeof c.slug !== "string" || labels[c.slug]) return;
+      labels[c.slug] = typeof c.label === "string" && c.label ? c.label : c.slug;
+      abouts[c.slug] = typeof c.description === "string" ? c.description : "";
+      order.push(c.slug);
+    });
+
+    var items = [];
+    var groups = [];
+    var letters = {};
+    var tally = {};
+    var sheet = doc.createDocumentFragment();
+
+    rows.forEach(function (row) {
+      var link = row.querySelector("a.sl-card");
+      var nameEl = link.querySelector("[data-field=name]");
+      var aboutEl = row.querySelector(".t-about [data-field=description]");
+      var catsEl = row.querySelector(".t-cats");
+      var byEl = row.querySelector("[data-field=author]");
+      var entry = entries[String(link.getAttribute("data-repo") || "").toLowerCase()] || {};
+      var slugs = (row.getAttribute("data-categories") || "").split(" ").filter(Boolean);
+      slugs.forEach(function (s) { tally[s] = (tally[s] || 0) + 1; });
+      var keywords = (Array.isArray(entry.keywords) ? entry.keywords : []).filter(function (k) { return typeof k === "string" && k; });
+
+      // Two categories break between them, never inside one.
+      var filed = catsEl.textContent;
+      var catParts = [];
+      catsEl.textContent = "";
+      filed.split(", ").filter(Boolean).forEach(function (label, i, all) {
+        var word = doc.createElement("span");
+        word.className = "t-cat";
+        var text = doc.createElement("span");
+        text.textContent = label;
+        word.append(text, i < all.length - 1 ? "," : "");
+        if (i) catsEl.append(" ");
+        catsEl.append(word);
+        catParts.push({ el: text, text: label, folded: fold(label), marked: false });
+      });
+
+      // A picture only when the tool has one of its own; the developer's avatar is never fetched.
+      var art = entry.thumbnail;
+      if (art && art.custom === true && typeof art.url === "string" && /^https:\/\//i.test(art.url)) {
+        var plate = doc.createElement("span");
+        plate.className = "t-plate";
+        var picture = doc.createElement("img");
+        picture.alt = "";
+        picture.width = 352;
+        picture.height = 176;
+        picture.loading = "lazy";
+        picture.decoding = "async";
+        picture.addEventListener("error", function () { row.classList.remove("has-plate"); plate.remove(); });
+        picture.src = art.url;
+        plate.append(picture);
+        row.insertBefore(plate, row.querySelector(".t-rest"));
+        row.classList.add("has-plate");
+      }
+
+      var description = aboutEl.textContent;
+      if (description.length > 150) aboutEl.title = description;
+      var keyLine = doc.createElement("span");
+      keyLine.className = "t-key";
+      keyLine.hidden = true;
+      var keyLabel = doc.createElement("span");
+      var keyValue = doc.createElement("span");
+      keyLine.append(keyLabel, keyValue);
+      row.querySelector(".t-about").append(keyLine);
+
+      var parts = [
+        { el: nameEl, text: nameEl.textContent, folded: fold(nameEl.textContent), marked: false },
+        { el: byEl, text: byEl.textContent, folded: fold(byEl.textContent), marked: false },
+        { el: aboutEl, text: description, folded: fold(description), marked: false },
+      ].concat(catParts);
+      var seen = parts.map(function (p) { return p.folded; }).join(" \n ");
+      var item = {
+        row: row, link: link, slugs: slugs, keywords: keywords, parts: parts, seen: seen,
+        all: seen + " \n " + fold(keywords.join(" \n ")) + (row.querySelector(".verified") ? " \n verified" : ""),
+        keyLine: keyLine, keyLabel: keyLabel, key: { el: keyValue, text: "", folded: "", marked: false },
+      };
+      items.push(item);
+
+      // The letter a name is filed under; a name that starts with a figure is filed under that figure.
+      var first = fold(parts[0].text.trim()).charAt(0).toUpperCase();
+      if (!/^[A-Z0-9]$/.test(first)) first = "#";
+      var group = letters[first];
+      if (!group) {
+        group = letters[first] = { el: doc.createElement("div"), rows: doc.createElement("ul"), items: [] };
+        group.el.className = "grp";
+        group.rows.className = "grp-rows";
+        var letter = doc.createElement("h3");
+        letter.className = "grp-letter";
+        letter.textContent = first;
+        if (first === "#") letter.setAttribute("aria-label", "Other");
+        group.el.append(letter, group.rows);
+        groups.push(group);
+        sheet.append(group.el);
+      }
+      group.rows.append(row);
+      group.items.push(item);
+    });
+    grid.insertBefore(sheet, none);
+
+    var total = items.length;
+    var buttons = [];
+    var current = "";
+    var queued = 0;
+    var sayTimer = 0;
+
+    /** Where the bar that follows ends: the search, and on a wide window the row of tabs under it. */
+    function stuckBottom() {
+      if (getComputedStyle(find).position !== "sticky") return 0;
+      var h = find.getBoundingClientRect().height;
+      if (wide.matches) h += parseFloat(getComputedStyle(band).height) || 0;
+      else if (band.classList.contains("is-open")) h += band.getBoundingClientRect().height;
+      return h;
+    }
+    function measure() {
+      root.style.setProperty("--bar-now", Math.round(find.getBoundingClientRect().height) + "px");
+    }
+    /** After a change the first result is in view under the bar: brought back if the reader had
+        scrolled past it, brought up if it was below the window. A jump, never a glide. */
+    function settle() {
+      var start = (none.hidden ? (about.hidden ? grid : about) : none).getBoundingClientRect().top;
+      var under = stuckBottom();
+      var view = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+      if (start < under - 1 || start > view - 110) window.scrollBy({ top: start - under, behavior: "instant" });
+    }
+
+    function apply() {
+      queued = 0;
+      var query = search.value.trim();
+      var sets = fold(query).split(/\s+/).filter(Boolean).map(spellings);
+      var sifted = !!current || sets.length > 0;
+      var shown = 0;
+
+      items.forEach(function (item) {
+        var keep = (!current || item.slugs.indexOf(current) >= 0) && sets.every(function (words) { return hasAny(item.all, words); });
+        if (item.row.hidden === keep) item.row.hidden = !keep;
+        if (!keep) return;
+        shown += 1;
+        item.parts.forEach(function (part) { if (sets.length || part.marked) mark(part, sets); });
+        // A match that rests on a keyword says which one.
+        var found = [];
+        sets.forEach(function (words) {
+          if (hasAny(item.seen, words)) return;
+          var hit = item.keywords.filter(function (k) { return hasAny(fold(k), words); })[0];
+          if (hit && found.indexOf(hit) < 0) found.push(hit);
+        });
+        var line = found.join(", ");
+        if (item.key.text !== line) {
+          item.key.text = line;
+          item.key.folded = fold(line);
+          item.key.marked = false;
+          item.key.el.textContent = line;
+          item.keyLabel.textContent = found.length === 1 ? "Keyword: " : "Keywords: ";
+          item.keyLine.hidden = !line;
+        }
+        if (line) mark(item.key, sets);
+      });
+      groups.forEach(function (group) {
+        var any = group.items.some(function (item) { return !item.row.hidden; });
+        if (group.el.hidden === any) group.el.hidden = !any;
+      });
+
+      var label = "";
+      var note = "";
+      buttons.forEach(function (b) {
+        var on = b.slug === current;
+        b.el.setAttribute("aria-pressed", on ? "true" : "false");
+        if (on) { label = b.label; note = b.about; }
+      });
+      toggleNow.textContent = label || "All";
+
+      grid.classList.toggle("is-flat", sifted);
+      none.hidden = shown > 0;
+      end.hidden = shown === 0;
+      noneClear.hidden = !query;
+      noneAll.hidden = !current;
+      clear.hidden = !search.value;
+      showAll.hidden = !sifted;
+      about.textContent = note;
+      about.hidden = !note || shown === 0;
+
+      var words = shown === 0 ? "Nothing matches"
+        : !sifted ? "Every tool, A to Z"
+        : shown + " of " + total;
+      statusLine.textContent = words;
+      statusCat.textContent = shown && current ? " in " + label : "";
+      var sentence = shown === 0 ? "Nothing in the library matches that yet."
+        : !sifted ? total + " tools, A to Z."
+        : shown + (shown === 1 ? " tool" : " tools") + (current ? " in " + label : "") + (query ? (shown === 1 ? " matches " : " match ") + "“" + query + "”" : "") + ".";
+      clearTimeout(sayTimer);
+      sayTimer = setTimeout(function () { said.textContent = sentence; }, 500);
+    }
+    function soon() {
+      if (!queued) queued = requestAnimationFrame(function () { apply(); settle(); });
+    }
+    function setOpen(open) {
+      band.classList.toggle("is-open", open);
+      toggle.setAttribute("aria-expanded", open ? "true" : "false");
+      toggle.lastElementChild.textContent = open ? "−" : "+";
+    }
+    function choose(slug) {
       current = slug;
-      Array.prototype.forEach.call(chips.children, function (c) { c.setAttribute("aria-pressed", c === b ? "true" : "false"); });
+      setOpen(false);
       apply();
-    });
-    return b;
-  }
-  chips.append(chip("", "All", cards.length));
-  (Array.isArray(index.categories) ? index.categories : []).forEach(function (c) {
-    if (c && counts[c.slug]) chips.append(chip(c.slug, c.label || c.slug, counts[c.slug]));
-  });
+      settle();
+    }
+    function reset() {
+      search.value = "";
+      choose("");
+    }
 
-  function apply() {
-    var words = search.value.toLowerCase().split(/\s+/).filter(Boolean);
-    var shown = 0;
-    cards.forEach(function (card) {
-      var inCategory = !current || (" " + card.getAttribute("data-categories") + " ").indexOf(" " + current + " ") >= 0;
-      var text = card.textContent.toLowerCase();
-      var matches = inCategory && words.every(function (w) { return text.indexOf(w) >= 0; });
-      card.hidden = !matches;
-      if (matches) shown += 1;
+    function category(slug, label, note, n) {
+      var el = doc.createElement("button");
+      el.type = "button";
+      el.className = slug ? "lib-chip" : "lib-chip chip-all";
+      el.setAttribute("aria-pressed", slug === current ? "true" : "false");
+      el.setAttribute("aria-label", label + ", " + n + (n === 1 ? " tool" : " tools"));
+      if (note) el.title = note;
+      var number = doc.createElement("span");
+      number.className = "chip-n";
+      number.textContent = n.toLocaleString("en-CA");
+      var text = doc.createElement("span");
+      text.className = "chip-l";
+      text.textContent = label;
+      el.append(text, " ", number);
+      el.addEventListener("click", function () { choose(slug); });
+      buttons.push({ el: el, slug: slug, label: label, about: note });
+      chips.append(el);
+    }
+    category("", "All", "", total);
+    order.forEach(function (slug) { if (tally[slug]) category(slug, labels[slug], abouts[slug], tally[slug]); });
+    chips.style.setProperty("--cells", String(buttons.length + 1));
+    if (buttons.length < 2) { band.hidden = true; toggle.hidden = true; }
+
+    function visibleLinks() {
+      return items.filter(function (item) { return !item.row.hidden; }).map(function (item) { return item.link; });
+    }
+    search.addEventListener("input", soon);
+    clear.addEventListener("click", function () { search.value = ""; apply(); settle(); search.focus(); });
+    noneClear.addEventListener("click", function () { search.value = ""; apply(); settle(); search.focus(); });
+    noneAll.addEventListener("click", function () { choose(""); });
+    showAll.addEventListener("click", function () { reset(); search.focus(); });
+    toggle.addEventListener("click", function () { setOpen(!band.classList.contains("is-open")); });
+
+    // From the search, Enter or the down arrow steps into the results; the arrows walk them; Escape clears.
+    search.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && search.value) {
+        e.preventDefault();
+        search.value = "";
+        apply();
+        settle();
+      } else if (e.key === "Enter" || e.key === "ArrowDown") {
+        var first = visibleLinks()[0];
+        if (first) { e.preventDefault(); first.focus(); }
+      }
     });
-    none.hidden = shown > 0;
-  }
-  search.addEventListener("input", apply);
-});
+    grid.addEventListener("keydown", function (e) {
+      if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+      var open = visibleLinks();
+      var at = open.indexOf(doc.activeElement);
+      if (at < 0) return;
+      e.preventDefault();
+      if (e.key === "ArrowUp" && at === 0) search.focus();
+      else if (open[at + (e.key === "ArrowDown" ? 1 : -1)]) open[at + (e.key === "ArrowDown" ? 1 : -1)].focus();
+    });
+    chips.addEventListener("keydown", function (e) {
+      if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+      var at = Array.prototype.indexOf.call(chips.children, doc.activeElement);
+      var next = chips.children[at + (e.key === "ArrowRight" ? 1 : -1)];
+      if (at >= 0 && next) { e.preventDefault(); next.focus(); }
+    });
+
+    // Phones have no room for the whole prompt.
+    var narrow = window.matchMedia("(max-width: 520px)");
+    function prompt() { search.placeholder = narrow.matches ? "name, developer or use" : "by name, developer or what it does"; }
+    prompt();
+    if (narrow.addEventListener) narrow.addEventListener("change", prompt);
+    if (wide.addEventListener) wide.addEventListener("change", function () { setOpen(false); measure(); });
+
+    // Without the verified list there is no verified count to print.
+    if (!data.verified) byId("tally-verified").hidden = true;
+
+    fallback.hidden = true;
+    root.setAttribute("data-lib", "ready");
+    apply();
+    measure();
+    if ("ResizeObserver" in window) new ResizeObserver(measure).observe(find);
+    else window.addEventListener("resize", measure);
+  });
+})();
 </script>
 <script src="live.js"></script>
 </body>
