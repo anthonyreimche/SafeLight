@@ -119,7 +119,7 @@ Treat it as read-only. Core writes through its own `updateSettings`, which saves
 
 | Group | Keys |
 |---|---|
-| Interface | `uiScale`, `reduceMotion`, `uiFont`, `sliderJumpToCursor`, `dropdownWheelSelect`, `editingHighlights`, `colorOverrides`, `autoSaveCollapsedPanels`, `soloPanels` (3.2.8: expanding a dock panel collapses the others in its column) |
+| Interface | `uiScale`, `reduceMotion`, `uiFont`, `sliderJumpToCursor`, `dropdownWheelSelect`, `editingHighlights`, `colorOverrides`, `autoSaveCollapsedPanels`, `soloPanels` (3.2.8: expanding a dock panel collapses the others in its column), `pinnedPanels` (3.2.8: ids of the panels pinned to the top of their side column) |
 | Canvas | `canvasSurroundOverride`, `canvasSurround`, `assessBorderPct`, `windowDim` |
 | Accessibility | `highContrast`, `strongFocus`, `largerText`, `largerControls`, `lowercaseHeadings`, `reduceTransparency`, `keyboardCanvasEditing`, `colorVisionFilter`, `syncOSAccessibility` |
 | Startup, Library | `restoreLastProject`, `defaultGridSize`, `defaultSortField`, `defaultSortDirection`, `confirmRemovePhotos`, `showSubfolderPhotos`, `thumbnailFileType`, `thumbnailEdited`, `thumbnailCrop` (3.2.8: `"result"` or `"frame"`) |

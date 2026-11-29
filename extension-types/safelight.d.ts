@@ -3826,6 +3826,9 @@ export interface AppSettings {
     autoSaveCollapsedPanels: boolean;
     /** Expanding a dock panel collapses the others in its column. */
     soloPanels: boolean;
+    /** Ids of the dock panels pinned to the top of their side column as it
+     *  scrolls. Needs Safelight 3.2.8. */
+    pinnedPanels: string[];
     highContrast: boolean;
     strongFocus: boolean;
     colorVisionFilter: ColorVisionFilter;
