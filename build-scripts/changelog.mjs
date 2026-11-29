@@ -3,9 +3,11 @@
 // attribution-preservation term (GPL v3 §7b) — see LICENSE. This notice must
 // be preserved in derived versions.
 
-// Release steps for docs/user/changelog.md, run by the milestone release:
-//   node build-scripts/changelog.mjs stamp <version> [date]   [Unreleased] becomes the release
-//   node build-scripts/changelog.mjs notes <version>          prints the release's notes
+// Release steps for docs/user/changelog.md:
+//   node build-scripts/changelog.mjs stamp <version> [date]   [Unreleased] becomes the release;
+//                                                             run it with the version bump
+//   node build-scripts/changelog.mjs notes <version>          prints the release's notes; the
+//                                                             milestone release fails without them
 // The app bundles the changelog, so a release's section must exist before its
 // tag is cut, or that build has no notes of its own to show.
 
