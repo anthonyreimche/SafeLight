@@ -59,6 +59,13 @@ export type ThumbnailCrop = (typeof THUMBNAIL_CROPS)[number];
  *  extension; absent keys fall back to the theme's own value. */
 export type ColorOverrides = Record<string, Record<string, string>>;
 
+/** A pop-up window's size in layout px, per side: a side never resized is
+ *  absent and keeps the window's usual size. */
+export interface WindowSize {
+  width?: number;
+  height?: number;
+}
+
 /** Colour-vision simulation filter applied over the whole window so you can
  *  check how the UI and your photo read to colour-blind viewers. "none" = off. */
 export type ColorVisionFilter =
@@ -324,6 +331,9 @@ export interface AppSettings {
   /** The Preferences window opens maximized, filling the app below the top
    *  bar, instead of as the centred pop-up. Set by its titlebar button. */
   preferencesMaximized: boolean;
+  /** The size each pop-up window (Preferences, Extensions, …) was last resized
+   *  to, by its ModalWindow sizeKey, so it reopens at it. */
+  windowSizes: Record<string, WindowSize>;
 
   // ── Updates ────────────────────────────────────────────────────────────
   /** Check GitHub for a newer release on startup and show a banner. */
@@ -445,6 +455,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   onlyVerifiedExtensions: false,
   extensionsMaximized: false,
   preferencesMaximized: false,
+  windowSizes: {},
   checkForUpdates: true,
   updateChannel: "stable",
 };
@@ -456,6 +467,21 @@ export const SETTINGS_STORAGE_KEY = KEY;
 
 const isPlainObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
+
+const isSide = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v > 0;
+
+/** The sizes with a positive width or height, keeping only those sides. */
+function validWindowSizes(value: Record<string, unknown>): Record<string, WindowSize> {
+  const out: Record<string, WindowSize> = {};
+  for (const [key, size] of Object.entries(value)) {
+    if (!isPlainObject(size)) continue;
+    const kept: WindowSize = {};
+    if (isSide(size.width)) kept.width = size.width;
+    if (isSide(size.height)) kept.height = size.height;
+    if (kept.width !== undefined || kept.height !== undefined) out[key] = kept;
+  }
+  return out;
+}
 
 /** The value if it fits setting `key`, else undefined (no setting is undefined).
  *  The scale is clamped rather than refused, except when it isn't a positive
@@ -478,6 +504,7 @@ function validSetting(key: keyof AppSettings, value: unknown): unknown {
       ? value.filter((id): id is string => typeof id === "string")
       : undefined;
   }
+  if (key === "windowSizes") return isPlainObject(value) ? validWindowSizes(value) : undefined;
   if (key === "developMaxZoom") return DEVELOP_MAX_ZOOMS.find((z) => z === value);
   if (key === "thumbnailCrop") return THUMBNAIL_CROPS.find((c) => c === value);
   if (key === "developZoomStops") {
@@ -541,6 +568,14 @@ function applySideEffects(s: AppSettings): void {
   // CSS zoom scales the whole px-based UI cleanly in Chromium.
   (document.body.style as CSSStyleDeclaration & { zoom: string }).zoom =
     s.uiScale === 1 ? "" : String(s.uiScale);
+  // The zoom multiplies vh/vw too, so a 70vh cap outgrows the window at high
+  // scales; such caps divide by this to stay in window terms (#330):
+  // max-h-[calc(70vh/var(--sl-ui-scale,1))].
+  if (s.uiScale === 1) {
+    document.documentElement.style.removeProperty("--sl-ui-scale");
+  } else {
+    document.documentElement.style.setProperty("--sl-ui-scale", String(s.uiScale));
+  }
   // Reduce-motion holds even when the accessibility extension is disabled. Both
   // this and the extension's applyAccessibility write the class absolutely, so
   // both MUST resolve it to the same value — manual OR the OS signal — or the two

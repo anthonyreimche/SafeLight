@@ -21,6 +21,8 @@ const { dropImageDecoders, registerImageDecoder } = await import("@/catalog/imag
 const { getSettings, updateSettings } = await import("@/state/settings-store");
 const { fileFormatsSection } = await import("./FileFormats");
 const { setExtensionName } = await import("@/extensions/param-registry");
+const { PrefSearchContext } = await import("@/ui/preferences/fields");
+const { preparePrefQuery } = await import("@/ui/preferences/search");
 
 const decode = () => Promise.resolve(null);
 
@@ -157,6 +159,12 @@ describe("File formats", () => {
 
   it("is a section of General that the header search finds", () => {
     expect(fileFormatsSection.group).toBe("General");
-    expect(fileFormatsSection.items.map((i) => i.label)).toContain("HEIC / HEIF");
+    render(
+      <PrefSearchContext.Provider value={{ query: preparePrefQuery("heic"), context: null, onHit: null }}>
+        {fileFormatsSection.render("heic")}
+      </PrefSearchContext.Provider>,
+    );
+    screen.getByRole("group", { name: "HEIC / HEIF" });
+    expect(screen.queryByRole("group", { name: "JPEG" })).toBeNull();
   });
 });

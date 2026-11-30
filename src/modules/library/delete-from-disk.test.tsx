@@ -25,10 +25,15 @@ import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { photo } from "@/catalog/stored-edit.fixtures";
 import { useCatalogStore } from "@/state/catalog-store";
+import { useProjectStore } from "@/project/project-store";
 import { nativeDirectoryHandle } from "@/project/native-fs";
 import { popEscapeHandler } from "@/ui/escape-stack";
 import { ConfirmDialogHost } from "@/ui/components/ConfirmDialog";
-import { confirmAndDeleteFromDisk, trashLabel } from "./delete-from-disk";
+import {
+  confirmAndDeleteFromDisk,
+  deletePhotosFromDisk,
+  trashLabel,
+} from "./delete-from-disk";
 
 const trash = vi.fn(async (_p: string): Promise<void> => {});
 const exists = vi.fn(async (_p: string): Promise<boolean> => false);
@@ -39,6 +44,7 @@ vi.stubGlobal("safelightNative", {
 });
 
 const removePhotos = vi.fn(async (_ids: string[]): Promise<void> => {});
+const refreshTree = vi.fn(async (): Promise<void> => {});
 let confirmSpy: MockInstance<Window["confirm"]>;
 let alertSpy: MockInstance<Window["alert"]>;
 
@@ -56,6 +62,8 @@ beforeEach(async () => {
   trash.mockClear().mockResolvedValue(undefined);
   exists.mockClear().mockResolvedValue(false);
   removePhotos.mockClear();
+  refreshTree.mockClear();
+  useProjectStore.setState({ refreshTree });
   await seedPhoto("a");
   // Answering "yes" keeps a legacy native path observable rather than crashing
   // on jsdom's unimplemented confirm — the assertion is that it never runs.
@@ -137,6 +145,26 @@ describe("confirmAndDeleteFromDisk", () => {
     await third;
   });
 
+  it("resolves with what it did once it ran, and null when cancelled", async () => {
+    const user = userEvent.setup();
+    render(<ConfirmDialogHost />);
+    let ran!: ReturnType<typeof confirmAndDeleteFromDisk>;
+    act(() => {
+      ran = confirmAndDeleteFromDisk(["a"]);
+    });
+    await user.click(
+      await screen.findByRole("button", { name: `Move to ${trashLabel()}` }),
+    );
+    expect(await ran).toEqual({ deleted: 1, skippedCopies: 0, failed: [] });
+
+    let cancelled!: ReturnType<typeof confirmAndDeleteFromDisk>;
+    act(() => {
+      cancelled = confirmAndDeleteFromDisk(["a"]);
+    });
+    await user.click(await screen.findByRole("button", { name: "Cancel" }));
+    expect(await cancelled).toBeNull();
+  });
+
   it("reports failures through the in-app alert, never window.alert", async () => {
     trash.mockRejectedValue(new Error("EBUSY: locked"));
     const user = userEvent.setup();
@@ -163,5 +191,21 @@ describe("confirmAndDeleteFromDisk", () => {
     expect(removePhotos).not.toHaveBeenCalled();
     expect(confirmSpy).not.toHaveBeenCalled();
     expect(alertSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe("deletePhotosFromDisk", () => {
+  it("rescans the folder tree once so folder counts drop", async () => {
+    await deletePhotosFromDisk(["a"]);
+    expect(refreshTree).toHaveBeenCalledTimes(1);
+    expect(refreshTree.mock.invocationCallOrder[0]).toBeGreaterThan(
+      removePhotos.mock.invocationCallOrder[0],
+    );
+  });
+
+  it("leaves the tree alone when no file was trashed", async () => {
+    trash.mockRejectedValue(new Error("EBUSY: locked"));
+    await deletePhotosFromDisk(["a"]);
+    expect(refreshTree).not.toHaveBeenCalled();
   });
 });

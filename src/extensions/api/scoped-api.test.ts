@@ -78,6 +78,7 @@ import type {
 } from "@/project/folder-ops";
 import type { nativePathOf, pickDirectoryHandle, revealNativePath } from "@/project/native-fs";
 import type {
+  CapturePoint as RealCapturePoint,
   FloatCaptureOptions as RealFloatCaptureOptions,
   FloatFrame as RealFloatFrame,
   LiveFloatCaptureOptions as RealLiveFloatCaptureOptions,
@@ -147,6 +148,7 @@ describe("SafelightAPI public shapes", () => {
     same<Parameters<Dev["captureFloatFrame"]>[1], RealLiveFloatCaptureOptions | undefined>();
     same<Parameters<Dev["renderPhotoFloatFrame"]>[2], RealFloatCaptureOptions | undefined>();
     same<Awaited<ReturnOf<Dev["captureFloatFrame"]>>, RealFloatFrame | null>();
+    same<Dev["capturePoints"], readonly RealCapturePoint[]>();
     same<FirstParam<Dev["setCanvasTool"]>, RealCanvasTool | null>();
     same<Awaited<ReturnOf<Dev["readDevelopedPixels"]>>, RealDevelopedPixels | null>();
     same<ReturnOf<Dev["useMaskPanels"]>, RealMaskPanelEntry[]>();

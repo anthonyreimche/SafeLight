@@ -1936,6 +1936,17 @@ describe("RenderBridge worker replies", () => {
         expect(worker.transfers[worker.posted.indexOf(fromImage[0])]).toEqual([image.image.data.buffer]);
       });
 
+      it("names the stage for a stage-input frame", () => {
+        const asked = { point: "stage-input", stage: "acme.look.scene" } as const;
+        track(bridge.renderThumbnailFloat({ ...sourceRequest("s1"), float: asked }));
+        track(bridge.renderThumbnailFloat({ ...thumbRequest("t1"), float: asked }));
+        const floats = [...sent(worker, "renderThumbnailFromSource"), ...sent(worker, "renderThumbnail")].map((m) => m.float);
+        expect(floats).toEqual([
+          { point: "stage-input", space: DEFAULT_CAPTURE_SPACE, stage: "acme.look.scene" },
+          { point: "stage-input", space: DEFAULT_CAPTURE_SPACE, stage: "acme.look.scene" },
+        ]);
+      });
+
       it("resolves each with its frame, or null, by requestId", async () => {
         const blob = track(bridge.renderThumbnailFromSource(sourceRequest("b")));
         const first = track(bridge.renderThumbnailFloat({ ...sourceRequest("f1"), float: {} }));
@@ -2147,6 +2158,14 @@ describe("RenderBridge worker replies", () => {
       expect(plain.params).toBe(params);
       expect([plain.point, plain.space, "bagPatch" in plain]).toEqual(["pre-output", DEFAULT_CAPTURE_SPACE, false]);
       expect([asked.point, asked.space, asked.bagPatch]).toEqual(["output", WIDE, { "a.mode": 1 }]);
+    });
+
+    it("names the stage for a stage-input capture, and for no other point", () => {
+      void bridge.captureFloat(params, { point: "stage-input", stage: "acme.look.scene" });
+      void bridge.captureFloat(params, { point: "scene", stage: "acme.look.scene" });
+      const [input, scene] = sent(worker, "captureFloat");
+      expect([input.point, input.stage]).toEqual(["stage-input", "acme.look.scene"]);
+      expect("stage" in scene).toBe(false);
     });
 
     // A frame at the Develop render resolution is about 180 MB of floats and a

@@ -10,7 +10,11 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { deleteExtensionSettings, getExtSetting, setExtSetting } from "@/extensions/ext-settings";
+import { useTrust } from "@/extensions/trust";
 import { updateSettings, useSettings } from "@/state/settings-store";
+import { XMP_TOOLS } from "./photo-data";
+import { EMPTY_TRUST, trustList } from "./setup.test-support";
 import { resetSetupForTests, useSetupStore } from "./setup-store";
 import { WorkspaceStep } from "./WorkspaceStep";
 
@@ -24,6 +28,8 @@ beforeEach(() => {
     singleKeyShortcuts: true,
     restoreLastProject: false,
   });
+  deleteExtensionSettings(XMP_TOOLS.id);
+  useTrust.setState({ list: trustList({ verified: ["anthonyreimche/XMP-Tools"] }), loadedAt: 1 });
 });
 
 const renderWorkspace = () => render(<WorkspaceStep headingId="setup-heading" />);
@@ -100,6 +106,39 @@ describe("WorkspaceStep", () => {
     expect(useSetupStore.getState().step).toBe("look");
     await user.click(screen.getByRole("button", { name: "Continue" }));
     expect(useSetupStore.getState().step).toBe("extensions");
+  });
+
+  it("asks where photo data lives, Safelight only by default", () => {
+    renderWorkspace();
+    const group = screen.getByRole("radiogroup", { name: "Photo data" });
+    const only = within(group).getByRole("radio", { name: /Safelight only/ }) as HTMLInputElement;
+    const xmp = within(group).getByRole("radio", { name: /XMP sidecars too/ }) as HTMLInputElement;
+    expect(only.checked).toBe(true);
+    expect(xmp.checked).toBe(false);
+  });
+
+  it("picks XMP sidecars for an install with the rest", async () => {
+    const user = userEvent.setup();
+    renderWorkspace();
+    await user.click(screen.getByRole("radio", { name: /XMP sidecars too/ }));
+    expect(useSetupStore.getState().photoData).toBe("xmp");
+    expect((screen.getByRole("radio", { name: /XMP sidecars too/ }) as HTMLInputElement).checked).toBe(true);
+  });
+
+  it("shows and switches what an installed XMP Tools is doing", async () => {
+    setExtSetting(XMP_TOOLS.id, XMP_TOOLS.writeSetting, true);
+    useSetupStore.setState({ installed: [XMP_TOOLS.repo], photoData: "xmp" });
+    const user = userEvent.setup();
+    renderWorkspace();
+    expect((screen.getByRole("radio", { name: /XMP sidecars too/ }) as HTMLInputElement).checked).toBe(true);
+    await user.click(screen.getByRole("radio", { name: /Safelight only/ }));
+    expect(getExtSetting(XMP_TOOLS.id, XMP_TOOLS.writeSetting, true)).toBe(false);
+  });
+
+  it("leaves the question out when XMP Tools can't be installed", () => {
+    useTrust.setState({ list: EMPTY_TRUST, loadedAt: 1 });
+    renderWorkspace();
+    expect(screen.queryByRole("radiogroup", { name: "Photo data" })).toBeNull();
   });
 
   it("keeps its text at readable contrast", () => {

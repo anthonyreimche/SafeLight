@@ -27,7 +27,7 @@ const native = vi.hoisted(() => {
 });
 
 // Boot claims the privileged bridge after the app's modules load; Preferences must
-// not claim it first, while it builds its search index.
+// not claim it first as its modules load.
 const claimedAtImport = native.claim.mock.calls.length;
 
 class SilentChannel {

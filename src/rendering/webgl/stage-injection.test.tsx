@@ -18,7 +18,9 @@ import {
   type StageSpace,
   type UniformDeclaration,
 } from "@/extensions/types";
+import { defaultMaskAdjustments, type Mask } from "@/catalog/types";
 import { BUILTIN_DENOISE_ID, DENOISE_STAGE } from "./builtin-denoise";
+import { maskInstances } from "./mask-stage-instances";
 import { uniformPrefix } from "./shader-compiler";
 import { simpleHash } from "./hash";
 import { V1_VARIANT, V2_VARIANT, V3_VARIANT, type ShaderVariant } from "./shaders";
@@ -1568,5 +1570,130 @@ describe("rebuilders", () => {
     expect(buildStageInjection([stage("ext.look", "display-adjust")], V2_VARIANT).rebuilders).toEqual([]);
     expect(buildStageInjection([DENOISE_STAGE], V2_VARIANT).rebuilders).toEqual([]);
     expect(buildStageInjection([], V2_VARIANT).rebuilders).toEqual([]);
+  });
+});
+
+// A "stage-input" capture (float-frame.ts) stops the program right ahead of
+// one stage, in the perceptual Rec.709 every float frame is drawn in.
+describe("a stage-input exit", () => {
+  const SCENE_EXIT = "{ fragColor = vec4(slEncodePerceptual(lin), 1.0); return; }";
+  const DISPLAY_EXIT = "{ fragColor = vec4(c, 1.0); return; }";
+  const before = flagged({ id: "acme.before", priority: 10, glsl: "lin *= 3.0;" });
+  const target = flagged({ id: "acme.target", priority: 20, glsl: "lin *= 2.0;" });
+  const after = flagged({ id: "acme.after", priority: 30, glsl: "lin *= 5.0;" });
+  const statements = (glsl: string): string[] =>
+    glsl
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => /^(lin |c |if |\{ fragColor)/.test(line));
+
+  it("stops ahead of a scene-linear stage, after the stages before it", () => {
+    const { injection } = buildStageInjection([before, target, after], V2_VARIANT, Infinity, target);
+    expect(statements(injection.sceneLinear)).toEqual(["lin *= 3.0;", SCENE_EXIT, "lin *= 2.0;", "lin *= 5.0;"]);
+    expect(injection.needsSpaceHelpers).toBe(true);
+  });
+
+  it("adds nothing when no stage is named", () => {
+    const plain = buildStageInjection([before, target, after], V2_VARIANT);
+    expect(plain.injection.sceneLinear).not.toContain("fragColor");
+    expect(plain.injection.needsSpaceHelpers).toBe(false);
+  });
+
+  it("takes the input in working values, ahead of the stage's own space", () => {
+    const wide = flagged({ ...target, space: { encoding: "linear", primaries: "rec2020" } });
+    const { injection } = buildStageInjection([wide], V2_VARIANT, Infinity, wide);
+    expect(statements(injection.sceneLinear)).toEqual([
+      SCENE_EXIT,
+      "lin = (SL_REC709_TO_REC2020 * lin);",
+      "lin *= 2.0;",
+      "lin = (SL_REC2020_TO_REC709 * lin);",
+    ]);
+  });
+
+  it("stops ahead of a decode stage in the noise-reduction group", () => {
+    const decode = flagged({ id: "acme.decode", phase: "decode", glsl: "lin *= 0.5;" });
+    const { injection } = buildStageInjection([decode, after], V2_VARIANT, Infinity, decode);
+    expect(statements(injection.noiseReduction)).toEqual([SCENE_EXIT, "lin *= 0.5;"]);
+    expect(injection.sceneLinear).not.toContain("fragColor");
+  });
+
+  it("stops ahead of a display stage at c, clipped for a legacy display stage on version 2", () => {
+    const legacy = flagged({ id: "acme.look", phase: "display-adjust", glsl: "c *= 0.5;" });
+    const clipped = buildStageInjection([legacy], V2_VARIANT, Infinity, legacy).injection.effects;
+    expect(statements(clipped)[0]).toBe("{ fragColor = vec4(clamp(c, 0.0, 1.0), 1.0); return; }");
+    const spaced = flagged({ ...legacy, space: { encoding: "perceptual" } });
+    expect(statements(buildStageInjection([spaced], V2_VARIANT, Infinity, spaced).injection.effects)).toEqual([
+      DISPLAY_EXIT,
+      "c *= 0.5;",
+    ]);
+  });
+
+  it("goes ahead of the stage's mask copies", () => {
+    const maskable = flagged({ ...target, uniforms: [AMOUNT], glsl: "lin *= amount;", mask: { maskable: true } });
+    const masks: Mask[] = [
+      {
+        id: "m0",
+        name: "m0",
+        visible: true,
+        invert: false,
+        opacity: 100,
+        adj: defaultMaskAdjustments(),
+        panels: [],
+        components: [],
+        bag: { "acme.target.amount": 2 },
+      },
+    ];
+    const { stages } = maskInstances([maskable], masks, V2_VARIANT);
+    const text = buildStageInjection(stages, V2_VARIANT, Infinity, maskable).injection.sceneLinear;
+    const exit = text.indexOf(SCENE_EXIT);
+    expect(exit).toBeGreaterThanOrEqual(0);
+    expect(exit).toBeLessThan(text.indexOf("int slInstSlot"));
+    expect(text.split(SCENE_EXIT)).toHaveLength(2);
+  });
+
+  // A dormant stage is left out of the program, and so out of the set the
+  // renderer builds from; its input is the colour it would receive.
+  it("sits where a stage left out of the set would run, without its block", () => {
+    const dormant = flagged({ ...target, uniforms: [AMOUNT], glsl: "lin *= 2.0 + amount;" });
+    const built = buildStageInjection([before, after], V2_VARIANT, Infinity, dormant);
+    expect(statements(built.injection.sceneLinear)).toEqual(["lin *= 3.0;", SCENE_EXIT, "lin *= 5.0;"]);
+    expect(built.injection.uniforms).not.toContain("amount");
+    expect(built.bindings).toEqual([]);
+    expect(built.steps.flatMap((s) => (s.kind === "stage" ? [s.stageId] : []))).toEqual(["acme.before", "acme.after"]);
+    expect(built.sig).toBe(buildStageInjection([before, after], V2_VARIANT).sig);
+  });
+
+  it("keeps a stage left out of the set at its registered place among stages of its priority", () => {
+    const first = flagged({ id: "acme.first", glsl: "lin *= 7.0;" });
+    const second = flagged({ id: "acme.second", glsl: "lin *= 11.0;" });
+    const built = buildStageInjection([second], V2_VARIANT, Infinity, first, [first, second]);
+    expect(statements(built.injection.sceneLinear)).toEqual([SCENE_EXIT, "lin *= 11.0;"]);
+    const later = buildStageInjection([first], V2_VARIANT, Infinity, second, [first, second]);
+    expect(statements(later.injection.sceneLinear)).toEqual(["lin *= 7.0;", SCENE_EXIT]);
+  });
+
+  it("sits ahead of a stage left out of the set when it is the last of its group", () => {
+    const look = flagged({ id: "acme.look", phase: "display-adjust", glsl: "c *= 0.5;" });
+    const built = buildStageInjection([before, look], V2_VARIANT, Infinity, after);
+    expect(statements(built.injection.sceneLinear)).toEqual(["lin *= 3.0;", SCENE_EXIT]);
+    expect(built.injection.effects).not.toContain("fragColor");
+  });
+
+  it("is passed over by a split draw", () => {
+    const reader = flagged({ id: "acme.reader", priority: 40, reads: "current", passes: [{ glsl: "c = readPrev(vUv);" }] });
+    const { injection } = buildStageInjection([target, reader], V2_VARIANT, Infinity, target);
+    expect(injection.sceneLinear).toContain(`if (uSplitAt < 0) ${SCENE_EXIT}`);
+  });
+
+  it("stops ahead of a stage at the open tone anchor", () => {
+    const exposure = flagged({ id: "acme.exposure", anchor: "tone", glsl: "lin *= 4.0;" });
+    const { injection } = buildStageInjection([exposure], V2_VARIANT, Infinity, exposure);
+    expect(statements(injection.anchors?.tone ?? "")).toEqual([SCENE_EXIT, "lin *= 4.0;"]);
+  });
+
+  it("isn't written for a geometry stage, which moves texels rather than colour", () => {
+    const warp = flagged({ id: "acme.warp", phase: "geometry", glsl: "srcUv.x += 0.0;" });
+    const named = buildStageInjection([warp, target], V2_VARIANT, Infinity, warp);
+    expect(named.injection).toEqual(buildStageInjection([warp, target], V2_VARIANT).injection);
   });
 });

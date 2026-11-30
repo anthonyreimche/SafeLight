@@ -38,6 +38,9 @@ interface SliderProps {
   // Shift+double-click sets this one value automatically (a plain double-click
   // still resets). The caller makes its own undo step.
   onAuto?: () => void;
+  // On the row, not the range input: the input keeps its own drag-hint title,
+  // which hides this one over the track.
+  title?: string;
 }
 
 // Fine-control factor while Shift is held during a drag.
@@ -86,6 +89,7 @@ const SliderView = memo(function SliderView({
   hideValue = false,
   compact = false,
   trackBackground,
+  title,
   onChange,
   onCommit,
   onModifierPreview,
@@ -322,7 +326,7 @@ const SliderView = memo(function SliderView({
   };
 
   return (
-    <div className="flex items-center gap-2 py-0.5">
+    <div className="flex items-center gap-2 py-0.5" title={title}>
       {iconSvg && (
         <span
           className="h-3 w-3 shrink-0 text-text-muted [&_svg]:h-full [&_svg]:w-full"

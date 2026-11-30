@@ -58,6 +58,25 @@ describe("Slider styling hooks", () => {
   });
 });
 
+describe("Slider title", () => {
+  it("puts the tooltip on the row, keeping the track's own drag hint", () => {
+    const { container } = render(
+      <Slider label="Amount" title="How strongly the effect applies" {...at25} onChange={noop} />,
+    );
+    const row = container.firstElementChild as HTMLElement;
+    expect(row.getAttribute("title")).toBe("How strongly the effect applies");
+    expect(row.contains(container.querySelector("label.sl-slider-label"))).toBe(true);
+    expect(row.contains(container.querySelector("input.sl-slider-value"))).toBe(true);
+    const track = container.querySelector<HTMLInputElement>('input[type="range"]')!;
+    expect(track.title).toMatch(/to adjust/);
+  });
+
+  it("adds no title to the row without one", () => {
+    const { container } = render(<Slider label="Amount" {...at25} onChange={noop} />);
+    expect((container.firstElementChild as HTMLElement).hasAttribute("title")).toBe(false);
+  });
+});
+
 /** A slider over real state, recording its changes and commits. */
 function Harness({
   initial,

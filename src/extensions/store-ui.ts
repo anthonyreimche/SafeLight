@@ -17,6 +17,8 @@ import type { StarterKit } from "@/modules/welcome/setup/kits";
 import type { InstallRow } from "@/modules/welcome/setup/install-queue";
 
 export type StoreSort = "popular" | "updated" | "name";
+/** A search's order: the main process's ranking ("best") or a browse sort. */
+export type StoreSearchSort = "best" | StoreSort;
 /** Browse's filter: every extension, only installed ones, or only new ones. */
 export type StoreOwned = "all" | "installed" | "available";
 
@@ -104,6 +106,8 @@ interface ExtStoreUI {
    *  list (openExtensionsOn); null for the list. */
   pendingDetail: string | null;
   sort: StoreSort;
+  /** The order of search results, kept apart from the browse sort. */
+  searchSort: StoreSearchSort;
   /** Which extensions Browse lists: all, only installed ones, or only ones
    *  that aren't installed. */
   owned: StoreOwned;
@@ -134,6 +138,7 @@ interface ExtStoreUI {
   openDetail: (selected: string) => void;
   back: () => void;
   setSort: (s: StoreSort) => void;
+  setSearchSort: (s: StoreSearchSort) => void;
   setOwned: (o: StoreOwned) => void;
   openCategory: (key: string) => void;
   goHome: () => void;
@@ -150,6 +155,7 @@ export const useExtStoreUI = create<ExtStoreUI>((set) => ({
   selected: null,
   pendingDetail: null,
   sort: "popular",
+  searchSort: "best",
   owned: "all",
   browse: "home",
   railExpanded: false,
@@ -166,6 +172,7 @@ export const useExtStoreUI = create<ExtStoreUI>((set) => ({
   openDetail: (selected) => set({ selected, view: "detail" }),
   back: () => set({ view: "list", selected: null }),
   setSort: (sort) => set({ sort }),
+  setSearchSort: (searchSort) => set({ searchSort }),
   setOwned: (owned) => set({ owned, kit: null, view: "list", selected: null }),
   openCategory: (browse) => set({ browse, kit: null, railExpanded: true, view: "list", selected: null }),
   goHome: () => set({ browse: "home", kit: null, railExpanded: true, view: "list", selected: null }),

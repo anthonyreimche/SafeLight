@@ -30,7 +30,7 @@ interface SafelightAPI {
 
   components: { Panel; Slider; Histogram; CurveEditor; Rating; Thumbnail; PhotoListRow };
   ui: { Button; Select; TextInput; NumberInput; TextArea; Toggle; SegmentedControl;
-        Field; Section; Card; Badge; ProgressBar; LoadingDots; Skeleton;
+        Field; Section; Card; Badge; Text; ProgressBar; LoadingDots; Skeleton;
         useDelayedFlag; Stack; Row; tokens };
   stores: { useDevelopStore; useCatalogStore; useUIStore; useSettings; usePresetsStore;
             useKeybindings; useThemeStore; useLayoutStore; usePipelineStore; create };
@@ -59,7 +59,7 @@ Notes:
 | Surface | Methods |
 |---|---|
 | `settings` | `get(key, fallback)`, `set(key, value)`, `onChange(cb)`. Per extension, any window. Kept on disable, deleted on uninstall. |
-| `params` | `list()`, `get(qualifiedKey)`. Read-only metadata for every stage uniform. See [`api.params`](stores.md#apiparams). |
+| `params` | `list()`, `get(qualifiedKey)`. Read-only metadata for every stage uniform, with `computed` for a value worked out per photo (3.2.9). See [`api.params`](stores.md#apiparams). |
 | `dock` | `togglePanel(id, placement?)`, `usePanelPlacement()`, `isPanelOpen(id)`. See [Panels](ui-shell.md#panels-registerpanel). |
 | `themes` | `apply(id)` |
 | `layouts` | `apply(id)`, `capture`, `shows`, `show`, `saved` ([UI Shell](ui-shell.md#managing-layouts-apilayouts)) |
@@ -71,8 +71,8 @@ Notes:
 | `develop` | Develop canvas: overlays, mask scope, frame capture, cursors, per-photo data. See [`api.develop`](stores.md#apidevelop). |
 | `export` | `getDefaultSettings()`, `renderPhotos(photos, settings?, onProgress?, options?)` (render without writing), `exportPhotos(photos, settings, onProgress?, destDir?, options?)` (the Export panel's whole run, into a folder from `project.pickDirectory`), or `exportPhotos(photos, jobs, onProgress?, options?)` for several exports of one selection, each photo decoded once. `describeResult(result)` words the outcome as the Export panel does (3.2.8). See [`api.export`](stores.md#apiexport). |
 | `catalog` | Records, edit stacks, rename, photo surfaces, the photos a command targets (`targetIds`, 3.2.8). See [`api.catalog`](stores.md#apicatalog). |
-| `project` | `pickDirectory(id)` asks the user for a folder to write into (null if they cancel). `pickKeptDirectory(id, replacing?)` does the same and keeps the folder across launches behind a token; `openKeptDirectory(token)` opens it again, or says it is `"gone"`, `"unwritable"` or `"unknown"` (on Windows a folder whose permissions refuse writes is reported by the first file written there, not here); `forgetKeptDirectory(token)` lets it go, and uninstalling the extension forgets all of them. `pathOf(handle)` and `reveal(path)` show it in the file manager on the desktop. `createFolder`, `renameFolder`, `moveFolder`, `movePhotos`, `deleteFolder` change the project's folders on disk, with paths relative to the project root. |
-| `library` | `importFiles` brings files into the project; `readMetadata`, `isSupportedName`, `useMemoryCards()` and `onMemoryCards` read a memory card before it is copied (3.2.8); library sources and decoders. See [`api.library`](stores.md#apilibrary). |
+| `project` | `pickDirectory(id)` asks the user for a folder to write into (null if they cancel). `pickKeptDirectory(id, replacing?)` does the same and keeps the folder across launches behind a token; `openKeptDirectory(token)` opens it again, or says it is `"gone"`, `"unwritable"` or `"unknown"` (on Windows a folder whose permissions refuse writes is reported by the first file written there, not here); `forgetKeptDirectory(token)` lets it go, and uninstalling the extension forgets all of them. `pathOf(handle)` and `reveal(path)` show it in the file manager on the desktop. `createFolder`, `renameFolder`, `moveFolder`, `movePhotos`, `deleteFolder` change the project's folders on disk, with paths relative to the project root. `trashPhotos(ids)` (3.2.9) sends photos' files to the Recycle Bin and out of the catalogue the way the grid's **Delete from disk** does, with the same confirmation and report, and resolves with `{ deleted, skippedCopies, failed }` or null when cancelled; `canTrashPhotos()` is false in the browser build. |
+| `library` | `importFiles` brings files into the project; `readMetadata`, `isSupportedName`, `useMemoryCards()` and `onMemoryCards` read a memory card before it is copied (3.2.8); `isRawName` tells a RAW from a bitmap by its name `captureTimeMs` reads when a photo was taken and `shutterSeconds` its shutter speed (3.2.9); library sources and decoders. See [`api.library`](stores.md#apilibrary). |
 | `naming` | File names and folders from a file's metadata: `render`, `renderFolder`, `expand`, `unknownTokens` and the `tokens` palette (3.2.8). See [`api.naming`](stores.md#apinaming-328). |
 | `presets` | `importFile`, `exportFile`, `pickFile`, `fields`, `summarize`, `describeBag`, `useImporters()`: what the Presets panel and Copy Settings use. |
 | `appSettings` | `update(patch)` writes Preferences and runs their side effects. Read them with `stores.useSettings`. |

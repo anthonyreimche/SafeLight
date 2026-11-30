@@ -56,6 +56,7 @@ import type {
 import type {
   AutoAdjust,
   CanvasTool,
+  CapturePoint,
   DevelopedPixels,
   FloatCaptureOptions,
   FloatFrame,
@@ -458,7 +459,9 @@ export interface SafelightAPI {
    *  GLSL type. For tools that drive or inspect ANOTHER extension's sliders; the
    *  values themselves live in the develop store's paramBag (read
    *  `paramBag[qualifiedKey] ?? default`, write via `setDynParam`). Non-reactive:
-   *  the list only changes as extensions load/unload — read it when you need it. */
+   *  the list only changes as extensions load/unload — read it when you need it.
+   *  From 3.2.9 each descriptor says whether its value is `computed`: worked out
+   *  for each photo by its extension, never an edit to copy or blend. */
   params: {
     list(): ParamDescriptor[];
     get(qualifiedKey: string): ParamDescriptor | undefined;
@@ -679,11 +682,25 @@ export interface SafelightAPI {
      *  dab's y), without the crop or geometry, at most 2048 px on its long
      *  edge; the frame carries `inputKey` (maskInputKey) and `finalSource`,
      *  false while it was drawn from the camera preview. Needs Safelight
-     *  3.2.8. */
+     *  3.2.8.
+     *  `point: "stage-input"` with `stage` set to a stage's id reads the colour
+     *  that stage receives, right ahead of its own block and its mask copies,
+     *  in the view's frame as `"scene"` is: what a scene-linear stage sees of a
+     *  colour chart, say. It is taken where the stage runs even while the
+     *  stage is dormant, and the frame carries `stage`. Null for an id that
+     *  isn't registered, a geometry or view-only stage, a stage of another
+     *  display transform and a stage the GPU refused. Needs Safelight 3.2.9:
+     *  check `capturePoints` first, since 3.2.8 draws a point it doesn't know
+     *  as "output" and labels the frame with the point asked for. */
     captureFloatFrame(
       params: import("@/catalog/types").DevelopParams,
       options?: LiveFloatCaptureOptions,
     ): Promise<FloatFrame | null>;
+    /** The capture points this build's captureFloatFrame and
+     *  renderPhotoFloatFrame take, for feature detection:
+     *  `api.develop.capturePoints?.includes("stage-input")`. Needs Safelight
+     *  3.2.9; on older builds it is undefined. */
+    readonly capturePoints: readonly CapturePoint[];
     /** A patch of the live frame at the frame's own pixels: the view's whole
      *  frame at fit (at most the Develop render resolution, the pixels Develop's
      *  zoom counts), over the region the view shows, whatever the view is zoomed
@@ -745,7 +762,9 @@ export interface SafelightAPI {
      *  too. Needs Safelight 3.1.0; on older builds it is undefined.
      *  At `point: "mask"` it is captureFloatFrame's mask frame for the photo,
      *  read at `options.maxEdge` up to 2048 px (default 640), with `inputKey`
-     *  and `finalSource`. Needs Safelight 3.2.8. */
+     *  and `finalSource`. Needs Safelight 3.2.8. At `point: "stage-input"` it
+     *  is the input of the stage `options.stage` names, as captureFloatFrame
+     *  reads it. Needs Safelight 3.2.9. */
     renderPhotoFloatFrame(
       photoId: string,
       params: import("@/catalog/types").DevelopParams,
@@ -852,8 +871,15 @@ export interface SafelightAPI {
      *  highlight: never saved, undone or exported, and not in thumbnails.
      *  Keys of other extensions' stages are ignored, and holding the panel's
      *  preview off drops them with its stages' values. Cleared when the
-     *  extension stops. Needs Safelight 3.2.1. */
-    setViewValues(values: Record<string, unknown> | null): void;
+     *  extension stops. Needs Safelight 3.2.1.
+     *
+     *  With `maskId` (a mask panel's useParamScope().maskId), they are drawn
+     *  over that mask's values instead, so they reach only the mask's copy of
+     *  a maskable stage. Each call replaces your last set for that mask
+     *  only, and null clears only that mask's. Older builds ignore `maskId`
+     *  and draw them over the photo's, so check the version first. Needs
+     *  Safelight 3.2.9. */
+    setViewValues(values: Record<string, unknown> | null, options?: { maskId?: string | null }): void;
     /** A hint that this extension's stages are about to be needed (a view aid
      *  the user may turn on at any moment): the live view starts building, in
      *  the background, the programs their first frame would build (their
@@ -1125,9 +1151,16 @@ export interface SafelightAPI {
      *  value is left out. Every patch is checked first: an unknown setting,
      *  `processVersion`, a value of the wrong kind or a photo the catalogue
      *  doesn't hold rejects the call with nothing written. Resolves to how many
-     *  photos changed. Needs Safelight 3.2.8. */
+     *  photos changed. Needs Safelight 3.2.8. From 3.2.9 a patch may carry
+     *  `paramBag` too, bag keys ("{stageId}.{key}") merged over the photo's bag
+     *  in the same step and write, and may leave out `params`; a bag that isn't
+     *  an object rejects the call like a bad setting. */
     applyParamPatches(
-      patches: { photoId: string; params: Partial<import("@/catalog/types").DevelopParams> }[],
+      patches: {
+        photoId: string;
+        params?: Partial<import("@/catalog/types").DevelopParams>;
+        paramBag?: Record<string, unknown>;
+      }[],
       label: string,
     ): Promise<number>;
     /** Rename one photo's file on disk, in place (same folder), preserving its
@@ -1301,6 +1334,21 @@ export interface SafelightAPI {
     pathOf(handle: unknown): string | null;
     /** Show a path in the OS file manager; false outside the desktop app. */
     reveal(path: string): Promise<boolean>;
+    /** Move the photos' files to the OS trash (Recycle Bin) and take them out
+     *  of the catalogue, as the grid's Delete from disk does: the same
+     *  confirmation first, and the same report of anything that couldn't go.
+     *  Virtual copies are skipped; a file that can't be trashed stays in the
+     *  catalogue. Resolves with what was done, or null when the person
+     *  cancelled, the build can't trash files, or a confirmation is already
+     *  open. Needs Safelight 3.2.9. */
+    trashPhotos(ids: string[]): Promise<{
+      deleted: number;
+      skippedCopies: number;
+      failed: { filename: string; message: string }[];
+    } | null>;
+    /** Whether trashPhotos can run here: false in the browser build. Needs
+     *  Safelight 3.2.9. */
+    canTrashPhotos(): boolean;
   };
   /** Bring files into the open project from outside it (a tether, a watch
    *  folder, a download), and open photos kept elsewhere as a project of their
@@ -1380,6 +1428,19 @@ export interface SafelightAPI {
     /** Whether Safelight imports a file of this name (the project scan's
      *  rule). Needs Safelight 3.2.8. */
     isSupportedName(name: string): boolean;
+    /** Whether a file of this name is one of the RAW formats Safelight opens,
+     *  by its extension: a photo whose name it takes is developed from the
+     *  sensor data, and shows its camera preview until that decode lands.
+     *  Needs Safelight 3.2.9. */
+    isRawName(name: string): boolean;
+    /** When a photo was taken, from its EXIF: the camera's clock reading with its
+     *  sub-seconds, in milliseconds on one fixed clock (read as UTC, so only
+     *  differences mean anything and a daylight-saving change can't reorder a
+     *  time-lapse). Null without a usable time. Needs Safelight 3.2.9. */
+    captureTimeMs(exif: Pick<import("@/catalog/types").ExifData, "dateTimeOriginal" | "subSecTimeOriginal">): number | null;
+    /** A photo's shutter speed in seconds, read from its EXIF text ("1/250",
+     *  "2.5s"); null without a usable speed. Needs Safelight 3.2.9. */
+    shutterSeconds(exif: Pick<import("@/catalog/types").ExifData, "shutterSpeed">): number | null;
     /** React hook: the memory cards in the computer now, each a mounted volume
      *  holding a DCIM folder: `{ id, name, path, folder }`. `id` is new for
      *  each card put in, even in the same slot; `folder` is the card's root,

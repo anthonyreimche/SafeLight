@@ -13,6 +13,7 @@
 
 const { validRepo } = require("./window-policy.cjs");
 const { parseRegistryVersions } = require("./plugin-releases.cjs");
+const { searchCatalogue } = require("./store-search.cjs");
 
 const SLUG = /^[a-z][a-z0-9-]{0,23}$/;
 // The store's Browse keys: never category slugs.
@@ -135,23 +136,12 @@ function readIndexCache(raw) {
   return { at: raw.at, items: raw.items, vocabulary: parseVocabulary(raw.vocabulary) };
 }
 
-// Client-side query filter over the registry index: substring match on
-// "owner/repo", name, description, topics, keywords and the labels of the
-// entry's categories. Instant and offline: the index is already the whole catalogue.
+// The store's search over the registry index, best match first (see
+// store-search.cjs), with the vocabulary's labels for each entry's categories.
+// Instant and offline: the index is already the whole catalogue.
 function filterRegistry(items, query, vocabulary) {
-  const q = String(query || "").trim().toLowerCase();
-  if (!q) return items;
   const labels = new Map((vocabulary ? vocabulary.categories : []).map((c) => [c.slug, c.label.toLowerCase()]));
-  const has = (s) => String(s).toLowerCase().includes(q);
-  return items.filter(
-    (it) =>
-      has(it.fullName) ||
-      (it.name && has(it.name)) ||
-      (it.description && has(it.description)) ||
-      (it.topics || []).some(has) ||
-      (it.keywords || []).some(has) ||
-      (it.categories || []).some((slug) => (labels.get(slug) || "").includes(q)),
-  );
+  return searchCatalogue(items, query, labels);
 }
 
 /** A response body as text, or null once it passes `limit` bytes, whether the

@@ -134,9 +134,14 @@ function transferOf(image: SourceImage): Transferable[] {
 }
 
 /** Where a float frame is read and the space it is converted into: pre-output
- *  in linear Rec.709 unless asked otherwise. */
-function floatRead(opts: Pick<FloatCaptureOptions, "point" | "space">): Pick<FloatFrame, "point" | "space"> {
-  return { point: opts.point ?? "pre-output", space: opts.space ?? DEFAULT_CAPTURE_SPACE };
+ *  in linear Rec.709 unless asked otherwise, and at "stage-input" the stage
+ *  whose input it is. */
+function floatRead(
+  opts: Pick<FloatCaptureOptions, "point" | "space" | "stage">,
+): Pick<FloatFrame, "point" | "space" | "stage"> {
+  const point = opts.point ?? "pre-output";
+  const stage = point === "stage-input" && opts.stage !== undefined ? { stage: opts.stage } : {};
+  return { point, space: opts.space ?? DEFAULT_CAPTURE_SPACE, ...stage };
 }
 
 export class RenderBridge {
@@ -835,7 +840,7 @@ export class RenderBridge {
 
   renderThumbnail(opts: ThumbEncodeOptions & {
     image: SourceImage;
-    float?: Pick<FloatFrame, "point" | "space">;
+    float?: Pick<FloatFrame, "point" | "space" | "stage">;
   }) {
     const { image } = opts;
     flushStageSync();
@@ -873,7 +878,7 @@ export class RenderBridge {
    *  fails, the worker has no float render targets or doesn't answer, or the
    *  bridge is disposed. */
   renderThumbnailFloat(
-    opts: ThumbRequest & { float: Pick<FloatCaptureOptions, "point" | "space"> },
+    opts: ThumbRequest & { float: Pick<FloatCaptureOptions, "point" | "space" | "stage"> },
   ): Promise<FloatFrame | null> {
     if (this.transport.disposed) return Promise.resolve(null);
     return this.withStageVariants(opts.contributedParams, () => new Promise<FloatFrame | null>((resolve) => {

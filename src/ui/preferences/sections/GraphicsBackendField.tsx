@@ -33,12 +33,6 @@ function graphicsBackendSupported(): boolean {
   return privilegedGpu() !== null;
 }
 
-// The search index is built as this module loads, before boot claims the
-// privileged bridge, so it only asks whether there is one to claim.
-export function graphicsBackendListed(): boolean {
-  return window.safelightNative?.claimPrivileged !== undefined;
-}
-
 // Automatic tries this platform's backends in order and moves to software by
 // itself when the graphics card can't run WebGL2 or its driver keeps crashing,
 // which a virtual machine often does. Any other entry pins that backend, for a

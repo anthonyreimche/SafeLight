@@ -31,6 +31,7 @@ import { LoadingDots } from "@/ui/components/LoadingDots";
 import { Skeleton } from "@/ui/components/Skeleton";
 import { useDelayedFlag } from "@/ui/use-delayed-flag";
 import { parseDecimal } from "@/ui/parse-decimal";
+import type { TextProps, TextSize, TextTone } from "./api/components";
 
 // ── Buttons ──────────────────────────────────────────────────────────────────
 
@@ -173,14 +174,17 @@ export interface ToggleProps {
   /** Optional inline label shown before the switch. */
   label?: ReactNode;
   ariaLabel?: string;
+  /** Tooltip over the label and the switch. Needs Safelight 3.2.9. */
+  title?: string;
 }
 
-export function Toggle({ checked, onChange, label, ariaLabel }: ToggleProps) {
+export function Toggle({ checked, onChange, label, ariaLabel, title }: ToggleProps) {
   return (
     <Switch
       checked={checked}
       onChange={onChange}
       ariaLabel={ariaLabel ?? (typeof label === "string" ? label : undefined)}
+      title={title}
       className="gap-2"
     >
       {label != null && <span className="text-[11px] text-text-primary">{label}</span>}
@@ -231,12 +235,15 @@ export interface FieldProps {
   label?: ReactNode;
   hint?: ReactNode;
   children: ReactNode;
+  /** Tooltip over the whole field. A control inside with its own title shows
+   *  that one instead. Needs Safelight 3.2.9. */
+  title?: string;
 }
 
 /** A stacked label + control + hint, matching the Preferences field look. */
-export function Field({ label, hint, children }: FieldProps) {
+export function Field({ label, hint, children, title }: FieldProps) {
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex flex-col gap-1.5" title={title}>
       {label != null && <span className={labelCls}>{label}</span>}
       {children}
       {hint != null && (
@@ -293,6 +300,46 @@ export function Badge({ children, color }: BadgeProps) {
         color ? "text-white" : "bg-surface-3 text-text-secondary"
       }`}
       style={color ? { background: color } : undefined}
+    >
+      {children}
+    </span>
+  );
+}
+
+// ── Text ─────────────────────────────────────────────────────────────────────
+
+// The text-[Npx] classes, not inline sizes: index.css's Larger text rules target them.
+const TEXT_SIZE: Record<TextSize, string> = {
+  "2xs": "text-[9px]",
+  xs: "text-[10px]",
+  sm: "text-[11px]",
+};
+const TEXT_TONE: Record<TextTone, string> = {
+  primary: "text-text-primary",
+  secondary: "text-text-secondary",
+  muted: "text-text-muted",
+  danger: "text-danger",
+  warning: "text-warning",
+  success: "text-label-green",
+};
+
+export function Text({
+  tone = "primary",
+  size = "sm",
+  mono = false,
+  truncate = false,
+  selectable = false,
+  role,
+  title,
+  children,
+}: TextProps) {
+  return (
+    <span
+      role={role}
+      title={title}
+      className={`${TEXT_SIZE[size]} ${TEXT_TONE[tone]}${mono ? " font-code" : ""}${
+        truncate ? " block min-w-0 truncate" : ""
+      }${selectable ? " select-text" : ""}`}
     >
       {children}
     </span>
@@ -402,6 +449,16 @@ export const tokens = {
   white: "var(--color-white)",
   fontMono: "var(--font-mono)",
   fontCode: "var(--font-code)",
+  text2xs: "var(--sl-text-2xs)",
+  textXs: "var(--sl-text-xs)",
+  textSm: "var(--sl-text-sm)",
+  headingCase: "var(--sl-heading-case)",
+  headingTracking: "var(--sl-heading-tracking)",
+  shadowMenu: "var(--shadow-menu)",
+  shadowOverlay: "var(--shadow-overlay)",
+  scrim: "var(--color-scrim)",
+  warning: "var(--color-warning)",
+  danger: "var(--color-danger)",
 } as const;
 
 /** The whole kit, as handed to extensions via api.ui. */
@@ -417,6 +474,7 @@ export const uiKit = {
   Section,
   Card,
   Badge,
+  Text,
   ProgressBar,
   LoadingDots,
   Skeleton,

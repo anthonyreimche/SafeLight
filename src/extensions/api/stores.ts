@@ -348,6 +348,12 @@ export type ExportFormatPref = "image/jpeg" | "image/png" | "image/webp" | "imag
 export type PreviewSource = "auto" | "embedded" | "rendered";
 /** Per-theme custom UI colour overrides: theme id → (CSS custom property → hex). */
 export type ColorOverrides = Record<string, Record<string, string>>;
+
+/** A pop-up window's size in layout px; a side never resized is absent. */
+export interface WindowSize {
+  width?: number;
+  height?: number;
+}
 /** Colour-vision simulation over the whole window. "none" = off. */
 export type ColorVisionFilter =
   | "none"
@@ -503,6 +509,8 @@ export interface AppSettings {
   onlyVerifiedExtensions: boolean;
   extensionsMaximized: boolean;
   preferencesMaximized: boolean;
+  /** The size each pop-up window was last resized to, by window. */
+  windowSizes: Record<string, WindowSize>;
 
   // Updates
   checkForUpdates: boolean;

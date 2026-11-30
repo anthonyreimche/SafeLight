@@ -71,6 +71,7 @@ import {
   VIEW_STAGES_UNIFORM,
   buildStageInjection,
   dormantRule,
+  hasInput,
   stageKey,
   stageSignature,
   type BuiltStageInjection,
@@ -207,9 +208,11 @@ interface ProbeDraw {
 // overlays nor the screen's space; "pre-output" draws `c` as the output stage
 // receives it, which output sharpening and float captures read. `region` is
 // readRegion's patch, in setViewport's terms, drawn as the screen shows it.
+// `stage` names the stage a "stage-input" measurement stops ahead of.
 interface Redirect extends DrawTarget {
   probe?: ProbeDraw;
   measure?: CapturePoint;
+  stage?: string;
   region?: { x: number; y: number; w: number; h: number };
 }
 
@@ -2069,6 +2072,7 @@ export class WebGLRenderer {
     variant: ShaderVariant,
     exit: ProgramExit | undefined,
     failure: unknown,
+    inputOf: ProcessingStageContribution | undefined,
   ): boolean {
     const stages = this.stagesFor(variant);
     const own = stages.filter(isBuiltInStage);
@@ -2080,7 +2084,7 @@ export class WebGLRenderer {
       (subset) => {
         const set = [...own, ...subset];
         try {
-          const built = buildStageInjection(set, variant, this.samplerBudget);
+          const built = buildStageInjection(set, variant, this.samplerBudget, inputOf, stages);
           this.programs.entryFor(p, built, variant, new Set(set.map((s) => s.id)), exit);
           return null;
         } catch (err) {
@@ -2142,14 +2146,16 @@ export class WebGLRenderer {
    *  more mask copies than this GPU's shader limits hold, it is built without them,
    *  and `dropped` names them. When it can't be built at all, the extension stages
    *  it fails for are quarantined and it is built without them; it throws only when
-   *  no stage is to blame. */
+   *  no stage is to blame. `inputOf`: the stage a "stage-input" exit stops
+   *  ahead of. */
   private developEntry(
     p: ResolvedPipeline,
     variant: ShaderVariant,
     exit: ProgramExit | undefined,
+    inputOf?: ProcessingStageContribution,
   ): { entry: PipelineProgram; stages: ProgramStages; dropped: string[] } {
     for (;;) {
-      let stages = this.stageInjection(variant);
+      let stages = this.stageInjection(variant, true, undefined, inputOf);
       let failure: unknown;
       try {
         const entry = this.programs.entryFor(p, stages.built, variant, stages.ids, exit);
@@ -2159,7 +2165,7 @@ export class WebGLRenderer {
       }
       const copies = this.maskCopies(variant);
       if (copies.sig !== "") {
-        stages = this.stageInjection(variant, false);
+        stages = this.stageInjection(variant, false, undefined, inputOf);
         try {
           const entry = this.programs.entryFor(p, stages.built, variant, stages.ids, exit);
           return { entry, stages, dropped: [...copies.slots.keys()] };
@@ -2168,12 +2174,18 @@ export class WebGLRenderer {
         }
       }
       // Each pass quarantines at least one more stage, so this ends.
-      if (!this.quarantineFailing(p, variant, exit, failure)) throw failure;
+      if (!this.quarantineFailing(p, variant, exit, failure, inputOf)) throw failure;
     }
   }
 
   // `hinted`: stages taken as awake without waking them (prewarmStages).
-  private stageInjection(variant: ShaderVariant, withCopies = true, hinted?: ReadonlySet<string>): ProgramStages {
+  // `inputOf`: the stage a "stage-input" exit stops ahead of.
+  private stageInjection(
+    variant: ShaderVariant,
+    withCopies = true,
+    hinted?: ReadonlySet<string>,
+    inputOf?: ProcessingStageContribution,
+  ): ProgramStages {
     const source = this.stageList();
     let memo = this.injectionMemo;
     if (memo?.source !== source) {
@@ -2190,11 +2202,12 @@ export class WebGLRenderer {
     const copies = this.maskCopies(variant);
     const given = withCopies ? copies.stages : this.stagesFor(variant);
     const { stages, dormant } = this.withoutDormant(given, variant, this.frameBag(copies), hinted);
-    const key = `${variantKey(variant)}|${withCopies ? copies.sig : ""}|${dormant.join(",")}`;
+    const input = inputOf ? `|${stageKey(inputOf)}` : "";
+    const key = `${variantKey(variant)}|${withCopies ? copies.sig : ""}|${dormant.join(",")}${input}`;
     let built = builds.get(key);
     if (!built) {
       built = {
-        built: buildStageInjection(stages, variant, this.samplerBudget),
+        built: buildStageInjection(stages, variant, this.samplerBudget, inputOf, given),
         ids: new Set(stages.map((s) => (isMaskInstance(s) ? s.instanceOf : s.id))),
         dormant,
       };
@@ -2279,26 +2292,39 @@ export class WebGLRenderer {
     return bag;
   }
 
+  /** The stage a "stage-input" measurement of `variant` stops ahead of: one of
+   *  the stages its programs are built from (stagesFor), dormant or not, that
+   *  has an input (hasInput). */
+  private inputStage(id: string | undefined, variant: ShaderVariant): ProcessingStageContribution | undefined {
+    if (id === undefined) return undefined;
+    const stage = this.stagesFor(variant).find((s) => s.id === id);
+    return stage && hasInput(stage) ? stage : undefined;
+  }
+
   private syncPipeline() {
     const variant = this.params
       ? shaderVariantFor(this.params.processVersion, this.newestVersion)
       : this.variant;
     const p = this.drawingPipeline(variant);
-    const stages = this.stageInjection(variant);
-    let built = stages.built;
     // A mask probe's frame stops where the mask components read `lin`, a scene
     // measurement where the display transform takes it, a decode measurement
-    // where the decode and noise-reduction stages leave it, and a mask
-    // measurement where the mask components read it, over the whole source.
+    // where the decode and noise-reduction stages leave it, a mask
+    // measurement where the mask components read it, over the whole source,
+    // and a stage-input measurement right ahead of its stage.
     const measure = this.redirect?.measure;
+    const inputOf = measure === "stage-input" ? this.inputStage(this.redirect?.stage, variant) : undefined;
     const exit: ProgramExit | undefined =
       this.redirect?.probe?.point === "mask"
         ? "mask"
-        : measure === "scene" || measure === "decode"
-          ? measure
-          : measure === "mask"
-            ? "mask-source"
-            : undefined;
+        : inputOf
+          ? `stage-input:${stageKey(inputOf)}`
+          : measure === "scene" || measure === "decode"
+            ? measure
+            : measure === "mask"
+              ? "mask-source"
+              : undefined;
+    const stages = this.stageInjection(variant, true, undefined, inputOf);
+    let built = stages.built;
     const unchanged =
       p.sig === this.pipelineSig &&
       built.sig === this.stageSig &&
@@ -2320,7 +2346,7 @@ export class WebGLRenderer {
     // so switching back to that set finds its own bindings, not the failed set's.
     const stageIds = this.currentStageIds();
     // Dropped mask copies are named by the overflow notice.
-    const chosen = this.developEntry(p, variant, exit);
+    const chosen = this.developEntry(p, variant, exit, inputOf);
     const e = chosen.entry;
     built = chosen.stages.built;
     this.droppedCopies = chosen.dropped;
@@ -2649,7 +2675,10 @@ export class WebGLRenderer {
    *  "decode" the linear `lin` the decode and noise-reduction stages leave, and
    *  at "mask" the scene-linear `lin` the mask components compare, over the
    *  whole uncropped source at the prepasses' size, without the geometry
-   *  stages, its rows the source's (row 0 at source v 0). A
+   *  stages, its rows the source's (row 0 at source v 0). At "stage-input" it
+   *  is the colour the stage `stage` receives, drawn as "scene" is: null for
+   *  a stage that isn't in the set or that no measured frame runs
+   *  (inputStage). A
    *  measurement, like an export frame: without the view's overlays, the
    *  screen's space, the monitor profile or the proof. Null with no source,
    *  without float render targets, or when a target can't be allocated or
@@ -2658,9 +2687,11 @@ export class WebGLRenderer {
     point: CapturePoint,
     captureEdge = Infinity,
     space: StageSpace = DEFAULT_CAPTURE_SPACE,
+    stage?: string,
   ): { data: Float32Array; width: number; height: number } | null {
     if (!this.hasImage || !this.params || !this.caps.colorBufferFloat) return null;
     this.syncPipeline();
+    if (point === "stage-input" && !this.inputStage(stage, this.variant)) return null;
     this.resize();
     const gl = this.gl;
     // A mask measurement is the whole source, at the prepasses' size, whose
@@ -2676,7 +2707,7 @@ export class WebGLRenderer {
       // left for the next reader.
       ranOutOfMemory(gl);
       if (w === full.w && h === full.h && isIdentitySpace(space, "display")) {
-        raw = this.drawFloat(w, h, { measure: point }, gl.RGBA32F);
+        raw = this.drawFloat(w, h, { measure: point, stage }, gl.RGBA32F);
         if (ranOutOfMemory(gl)) raw = null;
       } else {
         // Converted and averaged down on the GPU from the full view's frame:
@@ -2684,7 +2715,7 @@ export class WebGLRenderer {
         // frame, and the detail tools still act at the view's scale, as a
         // smaller view of it shows them.
         raw = this.readback.downsampled(full, { w, h }, space, (fbo) =>
-          this.drawRedirected({ fbo, ...full, measure: point }),
+          this.drawRedirected({ fbo, ...full, measure: point, stage }),
         );
       }
     } finally {
@@ -2843,7 +2874,7 @@ export class WebGLRenderer {
   private drawFloat(
     w: number,
     h: number,
-    draw: Pick<Redirect, "probe" | "measure" | "region"> = {},
+    draw: Pick<Redirect, "probe" | "measure" | "region" | "stage"> = {},
     format: number = this.gl.RGBA16F,
   ): Float32Array | null {
     return this.readback.floatPixels(w, h, format, (fbo) => this.drawRedirected({ ...draw, fbo, w, h }));

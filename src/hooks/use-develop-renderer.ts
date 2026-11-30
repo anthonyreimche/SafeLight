@@ -333,6 +333,7 @@ export function useDevelopRenderer(
     shownMaskId ? drawnParams(s).masks.findIndex((m) => m.id === shownMaskId) : -1,
   );
   const viewValues = useStageViewValues((s) => s.merged);
+  const maskViewValues = useStageViewValues((s) => s.masks);
   const sharpenViz = useDevelopStore((s) => s.sharpenViz);
   const bypassedPanels = useDevelopStore((s) => s.bypassedPanels);
   const fileAccessNonce = useCatalogStore((s) => s.fileAccessNonce);
@@ -357,7 +358,7 @@ export function useDevelopRenderer(
   // instead of a rebuilt copy it would clone to the worker again.
   const [renderParams] = useState(createRenderParams);
   const forRender = (p: DevelopParams, v: ViewParams | null): DevelopParams =>
-    renderParams(p, v, aspect, useDevelopStore.getState().bypassedPanels);
+    renderParams(p, v, aspect, useDevelopStore.getState().bypassedPanels, useStageViewValues.getState().masks);
 
   // Draws the source just handed over (sent, or bound from the GPU cache) with the
   // photo's edit. The frame carries its own histogram, extended for the clipping
@@ -644,7 +645,7 @@ export function useDevelopRenderer(
   // what it doesn't watch.
   useEffect(() => {
     pushRef.current();
-  }, [view, pipelineId, asShotTemperature, viewAspect, bypassedPanels, viewValues]);
+  }, [view, pipelineId, asShotTemperature, viewAspect, bypassedPanels, viewValues, maskViewValues]);
 
   // A new photo starts from metadata aspect until a frame of its source is drawn,
   // so a failed/slow decode never leaves the previous photo's aspect in place.

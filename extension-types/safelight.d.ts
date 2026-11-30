@@ -4,7 +4,7 @@
 //
 // Import its types with `import type`. It declares a few of the host's
 // functions for their types only; reach those through `api`.
-// Safelight 3.2.8. GPL-3.0-only.
+// Safelight 3.2.9. GPL-3.0-only.
 
 import type { ButtonHTMLAttributes, CSSProperties, ComponentType, DragEvent, InputHTMLAttributes, JSX, MemoExoticComponent, MouseEvent, ReactNode, TextareaHTMLAttributes } from "react";
 import type { StoreApi, UseBoundStore } from "zustand";
@@ -2138,7 +2138,9 @@ export interface SafelightAPI {
      *  GLSL type. For tools that drive or inspect ANOTHER extension's sliders; the
      *  values themselves live in the develop store's paramBag (read
      *  `paramBag[qualifiedKey] ?? default`, write via `setDynParam`). Non-reactive:
-     *  the list only changes as extensions load/unload — read it when you need it. */
+     *  the list only changes as extensions load/unload — read it when you need it.
+     *  From 3.2.9 each descriptor says whether its value is `computed`: worked out
+     *  for each photo by its extension, never an edit to copy or blend. */
     params: {
         list(): ParamDescriptor[];
         get(qualifiedKey: string): ParamDescriptor | undefined;
@@ -2366,8 +2368,22 @@ export interface SafelightAPI {
          *  dab's y), without the crop or geometry, at most 2048 px on its long
          *  edge; the frame carries `inputKey` (maskInputKey) and `finalSource`,
          *  false while it was drawn from the camera preview. Needs Safelight
-         *  3.2.8. */
+         *  3.2.8.
+         *  `point: "stage-input"` with `stage` set to a stage's id reads the colour
+         *  that stage receives, right ahead of its own block and its mask copies,
+         *  in the view's frame as `"scene"` is: what a scene-linear stage sees of a
+         *  colour chart, say. It is taken where the stage runs even while the
+         *  stage is dormant, and the frame carries `stage`. Null for an id that
+         *  isn't registered, a geometry or view-only stage, a stage of another
+         *  display transform and a stage the GPU refused. Needs Safelight 3.2.9:
+         *  check `capturePoints` first, since 3.2.8 draws a point it doesn't know
+         *  as "output" and labels the frame with the point asked for. */
         captureFloatFrame(params: DevelopParams, options?: LiveFloatCaptureOptions): Promise<FloatFrame | null>;
+        /** The capture points this build's captureFloatFrame and
+         *  renderPhotoFloatFrame take, for feature detection:
+         *  `api.develop.capturePoints?.includes("stage-input")`. Needs Safelight
+         *  3.2.9; on older builds it is undefined. */
+        readonly capturePoints: readonly CapturePoint[];
         /** A patch of the live frame at the frame's own pixels: the view's whole
          *  frame at fit (at most the Develop render resolution, the pixels Develop's
          *  zoom counts), over the region the view shows, whatever the view is zoomed
@@ -2424,7 +2440,9 @@ export interface SafelightAPI {
          *  too. Needs Safelight 3.1.0; on older builds it is undefined.
          *  At `point: "mask"` it is captureFloatFrame's mask frame for the photo,
          *  read at `options.maxEdge` up to 2048 px (default 640), with `inputKey`
-         *  and `finalSource`. Needs Safelight 3.2.8. */
+         *  and `finalSource`. Needs Safelight 3.2.8. At `point: "stage-input"` it
+         *  is the input of the stage `options.stage` names, as captureFloatFrame
+         *  reads it. Needs Safelight 3.2.9. */
         renderPhotoFloatFrame(photoId: string, params: DevelopParams, options?: FloatCaptureOptions): Promise<FloatFrame | null>;
         /** The centre of the open photo's decoded source at native resolution.
          *  Safelight keeps it from the live RAW decode before capping the GPU
@@ -2523,8 +2541,17 @@ export interface SafelightAPI {
          *  highlight: never saved, undone or exported, and not in thumbnails.
          *  Keys of other extensions' stages are ignored, and holding the panel's
          *  preview off drops them with its stages' values. Cleared when the
-         *  extension stops. Needs Safelight 3.2.1. */
-        setViewValues(values: Record<string, unknown> | null): void;
+         *  extension stops. Needs Safelight 3.2.1.
+         *
+         *  With `maskId` (a mask panel's useParamScope().maskId), they are drawn
+         *  over that mask's values instead, so they reach only the mask's copy of
+         *  a maskable stage. Each call replaces your last set for that mask
+         *  only, and null clears only that mask's. Older builds ignore `maskId`
+         *  and draw them over the photo's, so check the version first. Needs
+         *  Safelight 3.2.9. */
+        setViewValues(values: Record<string, unknown> | null, options?: {
+            maskId?: string | null;
+        }): void;
         /** A hint that this extension's stages are about to be needed (a view aid
          *  the user may turn on at any moment): the live view starts building, in
          *  the background, the programs their first frame would build (their
@@ -2778,10 +2805,14 @@ export interface SafelightAPI {
          *  value is left out. Every patch is checked first: an unknown setting,
          *  `processVersion`, a value of the wrong kind or a photo the catalogue
          *  doesn't hold rejects the call with nothing written. Resolves to how many
-         *  photos changed. Needs Safelight 3.2.8. */
+         *  photos changed. Needs Safelight 3.2.8. From 3.2.9 a patch may carry
+         *  `paramBag` too, bag keys ("{stageId}.{key}") merged over the photo's bag
+         *  in the same step and write, and may leave out `params`; a bag that isn't
+         *  an object rejects the call like a bad setting. */
         applyParamPatches(patches: {
             photoId: string;
-            params: Partial<DevelopParams>;
+            params?: Partial<DevelopParams>;
+            paramBag?: Record<string, unknown>;
         }[], label: string): Promise<number>;
         /** Rename one photo's file on disk, in place (same folder), preserving its
          *  extension. This is core's own rename path: an atomic native rename (no
@@ -2957,6 +2988,24 @@ export interface SafelightAPI {
         pathOf(handle: unknown): string | null;
         /** Show a path in the OS file manager; false outside the desktop app. */
         reveal(path: string): Promise<boolean>;
+        /** Move the photos' files to the OS trash (Recycle Bin) and take them out
+         *  of the catalogue, as the grid's Delete from disk does: the same
+         *  confirmation first, and the same report of anything that couldn't go.
+         *  Virtual copies are skipped; a file that can't be trashed stays in the
+         *  catalogue. Resolves with what was done, or null when the person
+         *  cancelled, the build can't trash files, or a confirmation is already
+         *  open. Needs Safelight 3.2.9. */
+        trashPhotos(ids: string[]): Promise<{
+            deleted: number;
+            skippedCopies: number;
+            failed: {
+                filename: string;
+                message: string;
+            }[];
+        } | null>;
+        /** Whether trashPhotos can run here: false in the browser build. Needs
+         *  Safelight 3.2.9. */
+        canTrashPhotos(): boolean;
     };
     /** Bring files into the open project from outside it (a tether, a watch
      *  folder, a download), and open photos kept elsewhere as a project of their
@@ -3045,6 +3094,19 @@ export interface SafelightAPI {
         /** Whether Safelight imports a file of this name (the project scan's
          *  rule). Needs Safelight 3.2.8. */
         isSupportedName(name: string): boolean;
+        /** Whether a file of this name is one of the RAW formats Safelight opens,
+         *  by its extension: a photo whose name it takes is developed from the
+         *  sensor data, and shows its camera preview until that decode lands.
+         *  Needs Safelight 3.2.9. */
+        isRawName(name: string): boolean;
+        /** When a photo was taken, from its EXIF: the camera's clock reading with its
+         *  sub-seconds, in milliseconds on one fixed clock (read as UTC, so only
+         *  differences mean anything and a daylight-saving change can't reorder a
+         *  time-lapse). Null without a usable time. Needs Safelight 3.2.9. */
+        captureTimeMs(exif: Pick<ExifData, "dateTimeOriginal" | "subSecTimeOriginal">): number | null;
+        /** A photo's shutter speed in seconds, read from its EXIF text ("1/250",
+         *  "2.5s"); null without a usable speed. Needs Safelight 3.2.9. */
+        shutterSeconds(exif: Pick<ExifData, "shutterSpeed">): number | null;
         /** React hook: the memory cards in the computer now, each a mounted volume
          *  holding a DCIM folder: `{ id, name, path, folder }`. `id` is new for
          *  each card put in, even in the same slot; `folder` is the card's root,
@@ -3779,6 +3841,12 @@ export type PreviewSource = "auto" | "embedded" | "rendered";
 /** Per-theme custom UI colour overrides: theme id → (CSS custom property → hex). */
 export type ColorOverrides = Record<string, Record<string, string>>;
 
+/** A pop-up window's size in layout px; a side never resized is absent. */
+export interface WindowSize {
+    width?: number;
+    height?: number;
+}
+
 /** Colour-vision simulation over the whole window. "none" = off. */
 export type ColorVisionFilter = "none" | "protanopia" | "deuteranopia" | "tritanopia";
 
@@ -3912,6 +3980,8 @@ export interface AppSettings {
     onlyVerifiedExtensions: boolean;
     extensionsMaximized: boolean;
     preferencesMaximized: boolean;
+    /** The size each pop-up window was last resized to, by window. */
+    windowSizes: Record<string, WindowSize>;
     checkForUpdates: boolean;
     updateChannel: UpdateChannel;
 }
@@ -5523,6 +5593,9 @@ export interface SliderProps {
      *  plain double-click still resets. Make your own undo step. Needs
      *  Safelight 3.2.5; older builds reset on any double-click. */
     onAuto?: () => void;
+    /** Tooltip for the label and value. The track keeps its own drag hint,
+     *  which shows over the track instead. Needs Safelight 3.2.9. */
+    title?: string;
 }
 
 /** Tonal zones across the histogram, left (dark) to right (light). */
@@ -5676,6 +5749,8 @@ export interface ToggleProps {
     /** Optional inline label shown before the switch. */
     label?: ReactNode;
     ariaLabel?: string;
+    /** Tooltip over the label and the switch. Needs Safelight 3.2.9. */
+    title?: string;
 }
 
 export interface SegmentedOption {
@@ -5695,6 +5770,9 @@ export interface FieldProps {
     label?: ReactNode;
     hint?: ReactNode;
     children: ReactNode;
+    /** Tooltip over the whole field. A control inside with its own title shows
+     *  that one instead. Needs Safelight 3.2.9. */
+    title?: string;
 }
 
 export interface SectionProps {
@@ -5713,6 +5791,27 @@ export interface BadgeProps {
     children: ReactNode;
     /** Explicit background colour; defaults to a neutral surface chip. */
     color?: string;
+}
+
+export type TextTone = "primary" | "secondary" | "muted" | "danger" | "warning" | "success";
+
+/** Core's small sizes: 9, 10 and 11px, which Larger text raises to 11, 12 and 13px. */
+export type TextSize = "2xs" | "xs" | "sm";
+
+export interface TextProps {
+    /** Defaults to `primary`. */
+    tone?: TextTone;
+    /** Defaults to `sm`, the size of the kit's controls. */
+    size?: TextSize;
+    /** The code font, as TextArea's `mono`. */
+    mono?: boolean;
+    /** One line, cut with an ellipsis; it renders as a block that can shrink in a Row. */
+    truncate?: boolean;
+    /** Selectable even inside a container that turns selection off. */
+    selectable?: boolean;
+    role?: "status" | "alert";
+    title?: string;
+    children: ReactNode;
 }
 
 export interface ProgressBarProps {
@@ -5777,6 +5876,18 @@ export interface UITokens {
     readonly white: "var(--color-white)";
     readonly fontMono: "var(--font-mono)";
     readonly fontCode: "var(--font-code)";
+    /** 9px; 11px under Larger text. Needs Safelight 3.2.9. */
+    readonly text2xs: "var(--sl-text-2xs)";
+    /** 10px; 12px under Larger text. Needs Safelight 3.2.9. */
+    readonly textXs: "var(--sl-text-xs)";
+    /** 11px; 13px under Larger text. Needs Safelight 3.2.9. */
+    readonly textSm: "var(--sl-text-sm)";
+    /** A heading's `text-transform`: uppercase, none under Larger text, capitalize
+     *  under Lowercase headings. Needs Safelight 3.2.9. */
+    readonly headingCase: "var(--sl-heading-case)";
+    /** A heading's `letter-spacing`: 0.1em, normal under Larger text. Needs
+     *  Safelight 3.2.9. */
+    readonly headingTracking: "var(--sl-heading-tracking)";
 }
 
 export interface UIKit {
@@ -5791,6 +5902,9 @@ export interface UIKit {
     Section: (props: SectionProps) => JSX.Element;
     Card: (props: CardProps) => JSX.Element;
     Badge: (props: BadgeProps) => JSX.Element;
+    /** Small text at core's sizes and theme colours, which grows with Larger text.
+     *  Needs Safelight 3.2.9. */
+    Text: (props: TextProps) => JSX.Element;
     /** Renders nothing until `delayMs` has passed. */
     ProgressBar: (props: ProgressBarProps) => JSX.Element | null;
     /** An ellipsis whose dots step in turn, for status text of a wait with no known end. */
@@ -5835,11 +5949,16 @@ declare const VARIANTS: {
     };
 };
 
-declare function ResolutionControl({ value, onChange, variant, }: {
+export interface ResolutionControlProps {
     value: number | null;
     onChange: (v: number | null) => void;
     variant: keyof typeof VARIANTS;
-}): import("react").JSX.Element;
+    /** Tooltip over the preset chips and the custom field. Needs Safelight
+     *  3.2.9. */
+    title?: string;
+}
+
+declare function ResolutionControl({ value, onChange, variant, title }: ResolutionControlProps): import("react").JSX.Element;
 
 // src/ui/components/VirtualGrid.ts
 
@@ -6196,6 +6315,8 @@ export interface ParamDescriptor {
     /** Human-facing name of the owning extension (its manifest name). */
     extensionName: string;
     glslType: GlslType;
+    /** UniformDeclaration.length: the uniform is an array of this many, its value a flat number array. */
+    length?: number;
     default: number | number[] | boolean;
     range?: {
         min: number;
@@ -6203,11 +6324,15 @@ export interface ParamDescriptor {
         step?: number;
     };
     label?: string;
+    /** The extension works this value out for each photo (UniformDeclaration.computed),
+     *  so it is never an edit: Copy Settings and presets leave it out, and a tool
+     *  that blends or copies looks should too. Needs Safelight 3.2.9. */
+    computed: boolean;
 }
 
 // src/ui/preferences/fields.ts
 
-/** A field wrapper is visible when there's no active filter, or its text matches it.
+/** A field wrapper is visible when there's no active search, or its text matches it.
  *  Exported so extension-contributed settings sections (e.g. Accessibility)
  *  can reuse the same search-aware field primitives. */
 declare function useFieldVisible(label: string, hint?: string): boolean;
@@ -6358,14 +6483,25 @@ export interface CanvasTool {
  *  the scene-linear colour the mask components compare (after white balance
  *  and the tone tools, before any mask applies), over the whole uncropped
  *  source in source UV, without the crop or the geometry stages: row 0 is
- *  source v 0, the orientation of a brush dab's y. Needs Safelight 3.2.8. */
-export type CapturePoint = "pre-output" | "output" | "scene" | "decode" | "mask";
+ *  source v 0, the orientation of a brush dab's y. Needs Safelight 3.2.8.
+ *  "stage-input": the colour the stage `stage` names receives, right ahead of
+ *  its own block and its mask copies, in the view's frame as at "scene":
+ *  `lin` for a stage from decode through tone-map, `c` for a display stage.
+ *  A dormant stage's input is taken where it would run. Needs Safelight
+ *  3.2.9; check api.develop.capturePoints, since 3.2.8 draws a point it
+ *  doesn't know as "output" and labels the frame with the point asked for. */
+export type CapturePoint = "pre-output" | "output" | "scene" | "decode" | "mask" | "stage-input";
 
 export interface FloatCaptureOptions {
     /** Default linear Rec.709. */
     space?: StageSpace;
     /** Default "pre-output". */
     point?: CapturePoint;
+    /** For "stage-input": the id of the stage whose input is read, as it was
+     *  registered. The frame is null for an id that isn't registered, a
+     *  geometry stage, a view-only stage, a stage of another display transform
+     *  and a stage the GPU refused. Needs Safelight 3.2.9. */
+    stage?: string;
     /** Merged over the photo's extension-stage params for this capture only. */
     paramBag?: Record<string, unknown>;
     /** For renderPhotoFloatFrame at "mask": the frame's long edge in pixels, up
@@ -6388,6 +6524,9 @@ export interface FloatFrame {
     height: number;
     space: StageSpace;
     point: CapturePoint;
+    /** For a "stage-input" frame: the stage whose input it is. Needs Safelight
+     *  3.2.9. */
+    stage?: string;
     /** For a "mask" frame: what the colour the mask components compare is made
      *  from, as api.develop.maskInputKey keys it: compare it with the key a
      *  saved result was made from. Needs Safelight 3.2.8. */

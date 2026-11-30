@@ -11,7 +11,7 @@
 // must get the object it already posted: else every frame clones every brush dab.
 
 import { describe, expect, it } from "vitest";
-import { DEFAULT_DEVELOP_PARAMS, type CropRect, type DevelopParams } from "@/catalog/types";
+import { DEFAULT_DEVELOP_PARAMS, defaultMaskAdjustments, type CropRect, type DevelopParams, type Mask } from "@/catalog/types";
 import { applyPanelBypass } from "@/modules/develop/panel-bypass";
 import { createRenderParams, type RenderParamsFor } from "./render-params";
 
@@ -50,6 +50,52 @@ describe("createRenderParams", () => {
       const drawn = createRenderParams()(params, widen, ASPECT, BASIC_OFF);
       expect(drawn).toEqual(widen(applyPanelBypass(params, BASIC_OFF)));
       expect(params.crop).toEqual({ x: 0.2, y: 0.2, width: 0.5, height: 0.5 });
+    });
+  });
+
+  // A mask's panel shows its own copy of a stage (api.develop.setViewValues
+  // with a mask): the values join that mask's bag for drawing only.
+  describe("with a mask's view values", () => {
+    const mask = (id: string, bag: Record<string, unknown>): Mask => ({
+      id,
+      name: id,
+      visible: true,
+      invert: false,
+      opacity: 100,
+      adj: defaultMaskAdjustments(),
+      panels: [],
+      components: [],
+      bag,
+    });
+    const masked = (): DevelopParams => edit({ masks: [mask("m1", { "acme.s.amount": 1 }), mask("m2", {})] });
+
+    it("draws them over that mask's bag, leaving the other masks and the stored edit alone", () => {
+      const params = masked();
+      const drawn = createRenderParams()(params, null, ASPECT, OPEN, { m1: { "acme.s.view": -1 } });
+      expect(drawn.masks[0].bag).toEqual({ "acme.s.amount": 1, "acme.s.view": -1 });
+      expect(drawn.masks[1]).toBe(params.masks[1]);
+      expect(params.masks[0].bag).toEqual({ "acme.s.amount": 1 });
+    });
+
+    it("is the params themselves when no mask they name is in the edit", () => {
+      const params = masked();
+      expect(createRenderParams()(params, null, ASPECT, OPEN, { gone: { "acme.s.view": -1 } })).toBe(params);
+    });
+
+    it("drops them with the masks while the Masks panel is held off", () => {
+      const drawn = createRenderParams()(masked(), null, ASPECT, { "core.masks": true }, { m1: { "acme.s.view": -1 } });
+      expect(drawn.masks).toEqual([]);
+    });
+
+    it("returns the same object for the same inputs, and a new one once they change", () => {
+      const render = createRenderParams();
+      const params = masked();
+      const views = { m1: { "acme.s.view": -1 } };
+      const first = render(params, null, ASPECT, OPEN, views);
+      expect(render(params, null, ASPECT, OPEN, views)).toBe(first);
+      const next = render(params, null, ASPECT, OPEN, { m1: { "acme.s.view": 2 } });
+      expect(next).not.toBe(first);
+      expect(next.masks[0].bag?.["acme.s.view"]).toBe(2);
     });
   });
 

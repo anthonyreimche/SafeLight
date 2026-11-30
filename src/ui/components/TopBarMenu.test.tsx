@@ -96,6 +96,13 @@ describe("TopBarMenu", () => {
     expect(queryItem("Histogram")).toBeNull();
   });
 
+  it("caps its height in window terms, undoing the UI-scale zoom's inflation of vh", async () => {
+    const user = userEvent.setup();
+    render(<Menu />);
+    await user.click(trigger());
+    expect(screen.getByRole("menu").className).toContain("max-h-[calc(70vh/var(--sl-ui-scale,1))]");
+  });
+
   it("stays open while items are used, and closes on a press outside", async () => {
     const user = userEvent.setup();
     const onPick = vi.fn();

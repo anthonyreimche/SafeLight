@@ -168,6 +168,35 @@ describe("cropped photos' thumbnails", () => {
   });
 });
 
+describe("window sizes", () => {
+  it("remember none by default", async () => {
+    expect((await boot()).getSettings().windowSizes).toEqual({});
+  });
+
+  it("keep positive sizes and drop anything else", async () => {
+    const { getSettings } = await boot(
+      JSON.stringify({
+        windowSizes: {
+          preferences: { width: 900, height: 600 },
+          extensions: { width: 700, height: -5 },
+          "whats-new": { height: 500, colour: "red" },
+          broken: "wide",
+          empty: { width: null },
+        },
+      }),
+    );
+    expect(getSettings().windowSizes).toEqual({
+      preferences: { width: 900, height: 600 },
+      extensions: { width: 700 },
+      "whats-new": { height: 500 },
+    });
+  });
+
+  it("fall back to none when the stored value isn't a map", async () => {
+    expect((await boot(JSON.stringify({ windowSizes: [1, 2] }))).getSettings().windowSizes).toEqual({});
+  });
+});
+
 describe("Develop zoom", () => {
   it("defaults to 800% at most, with the status bar's 25% to 200% buttons", async () => {
     const { getSettings } = await boot();
@@ -307,6 +336,16 @@ describe("document side effects", () => {
 
     updateSettings({ uiScale: 1 });
     expect(dom.bodyStyle.zoom).toBe("");
+  });
+
+  it("publishes the zoom as --sl-ui-scale so vh caps can divide it back out", async () => {
+    const { updateSettings } = await boot();
+
+    updateSettings({ uiScale: 1.25 });
+    expect(dom.rootVars.get("--sl-ui-scale")).toBe("1.25");
+
+    updateSettings({ uiScale: 1 });
+    expect(dom.rootVars.has("--sl-ui-scale")).toBe(false);
   });
 
   it("overrides the mono stack only while a font is chosen", async () => {

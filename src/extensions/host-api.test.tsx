@@ -29,6 +29,7 @@ import { setCatalogStorage, type CatalogStorage } from "@/catalog/storage";
 import { useCatalogStore } from "@/state/catalog-store";
 import * as folderOps from "@/project/folder-ops";
 import * as nativeFs from "@/project/native-fs";
+import * as deleteFromDisk from "@/modules/library/delete-from-disk";
 import { ContextMenu } from "@/ui/components/ContextMenu";
 import { ScaleStepper } from "@/ui/components/ScaleStepper";
 import { ResolutionControl } from "@/modules/export/ResolutionControl";
@@ -59,6 +60,8 @@ import { readAppVersion, readWebGLInfo } from "@/diagnostics/environment";
 import { inputProfileOwner, inputProfileRevision } from "@/catalog/input-profiles";
 import { BRUSH_ACTIONS, BRUSH_DEFAULTS, stepBrush } from "@/modules/develop/brush";
 import { BrushCursor } from "@/modules/develop/BrushCursor";
+import { captureTimeMs, shutterSeconds } from "@/catalog/exif";
+import { registerComputedParams, registerStageParams, unregisterExtensionParams } from "./param-registry";
 
 class SilentChannel {
   postMessage(): void {}
@@ -307,10 +310,39 @@ describe("api.project", () => {
     expect(project.pickDirectory).toBe(nativeFs.pickDirectoryHandle);
     expect(project.pathOf).toBe(nativeFs.nativePathOf);
     expect(project.reveal).toBe(nativeFs.revealNativePath);
+    expect(project.trashPhotos).toBe(deleteFromDisk.confirmAndDeleteFromDisk);
+    expect(project.canTrashPhotos).toBe(deleteFromDisk.diskTrashAvailable);
   });
 
   it("gives no handle for an arbitrary path", () => {
     expect(Object.keys(api().project)).not.toContain("directoryHandle");
+  });
+});
+
+describe("api.library's EXIF readings", () => {
+  it("are core's capture time and shutter speed", () => {
+    expect(api().library.captureTimeMs).toBe(captureTimeMs);
+    expect(api().library.shutterSeconds).toBe(shutterSeconds);
+  });
+});
+
+describe("api.params", () => {
+  afterEach(() => unregisterExtensionParams("ext.computed"));
+
+  it("says which values the extension computes for each photo", () => {
+    registerStageParams("ext.computed.s", "S", "ext.computed", [
+      { key: "amount", glslType: "float", default: 0 },
+      { key: "ref", glslType: "vec4", default: [0, 0, 0, 0], computed: true },
+    ]);
+    registerComputedParams("ext.computed.s", "ext.computed", ["ref"]);
+    const { params } = api();
+    expect(params.get("ext.computed.s.amount")).toMatchObject({ default: 0, computed: false });
+    expect(params.get("ext.computed.s.ref")).toMatchObject({ glslType: "vec4", computed: true });
+    expect(params.list().filter((d) => d.extensionId === "ext.computed").map((d) => [d.localKey, d.computed])).toEqual([
+      ["amount", false],
+      ["ref", true],
+    ]);
+    expect(params.get("ext.computed.s.none")).toBeUndefined();
   });
 });
 

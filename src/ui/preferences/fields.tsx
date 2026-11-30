@@ -3,26 +3,50 @@
 // attribution-preservation term (GPL v3 §7b) — see LICENSE. This notice must
 // be preserved in derived versions.
 
-import { createContext, useContext } from "react";
+import { createContext, useContext, useLayoutEffect } from "react";
 import { Switch } from "@/ui/components/Switch";
 import { inputCls, labelCls } from "@/ui/field-styles";
+import { prefTextMatches, type PrefQuery, type TextIndex } from "./search";
 
-// While searching, section bodies render their *real* controls inside this
+// While searching, every section body renders its *real* controls inside this
 // context. The Field/Toggle/Slider wrappers read it and hide themselves when
-// their label/hint doesn't match — so the results show the matching settings as
-// live, editable controls rather than static text. Empty string = no filtering.
-export const PrefSearchContext = createContext("");
+// their label and hint don't match, so the results show the matching settings
+// as live, editable controls rather than static text, and each one that shows
+// tells its section, which hides itself when none does.
+export interface PrefSearch {
+  /** null: nothing is searched, so everything shows. */
+  query: PrefQuery | null;
+  /** The section's name and synonyms, which a setting's match may lean on. */
+  context: TextIndex | null;
+  /** Called by a setting that shows a result; returns its retraction. */
+  onHit: (() => () => void) | null;
+}
 
-/** A field wrapper is visible when there's no active filter, or its text matches it.
+export const NO_PREF_SEARCH: PrefSearch = { query: null, context: null, onHit: null };
+export const PrefSearchContext = createContext<PrefSearch>(NO_PREF_SEARCH);
+
+/** Whether text matches the search in progress, or null with no search. For
+ *  rows the field wrappers don't cover, such as a list of key bindings. */
+export function usePrefFilter(): ((...texts: (string | undefined)[]) => boolean) | null {
+  const { query, context } = useContext(PrefSearchContext);
+  if (!query) return null;
+  return (...texts) => prefTextMatches(query, texts, context);
+}
+
+/** Tells the section a result of this component's shows. */
+export function usePrefHit(shown: boolean): void {
+  const { onHit } = useContext(PrefSearchContext);
+  useLayoutEffect(() => (shown && onHit ? onHit() : undefined), [shown, onHit]);
+}
+
+/** A field wrapper is visible when there's no active search, or its text matches it.
  *  Exported so extension-contributed settings sections (e.g. Accessibility)
  *  can reuse the same search-aware field primitives. */
 export function useFieldVisible(label: string, hint?: string): boolean {
-  const q = useContext(PrefSearchContext);
-  if (!q) return true;
-  return (
-    label.toLowerCase().includes(q) ||
-    (hint?.toLowerCase().includes(q) ?? false)
-  );
+  const filter = usePrefFilter();
+  const visible = !filter || filter(label, hint);
+  usePrefHit(!!filter && visible);
+  return visible;
 }
 
 // ─── Small controls ──────────────────────────────────────────────────────────

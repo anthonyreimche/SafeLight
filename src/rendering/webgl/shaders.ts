@@ -91,8 +91,10 @@ export const LINEAR_TO_SRGB_GLSL = `vec3 linearToSrgb(vec3 c) {
  *  "scene" at the `lin` the display transform receives. "mask-source" is a
  *  mask measurement: the mask components' `lin` over the whole source, drawn
  *  in source texels as a split draw is, without the crop or the geometry
- *  stages, so row r of its target is source row r. */
-export type ProgramExit = "decode" | "mask" | "mask-source" | "scene";
+ *  stages, so row r of its target is source row r. "stage-input:{stageKey}"
+ *  stops ahead of that stage, at the exit its injection writes
+ *  (buildStageInjection's `inputOf`). */
+export type ProgramExit = "decode" | "mask" | "mask-source" | "scene" | `stage-input:${string}`;
 
 // Single-pass develop shader, assembled per process version. Most stages are
 // per-pixel point operations; clarity is a midtone-contrast approximation.

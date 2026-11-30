@@ -85,14 +85,25 @@ export interface CanvasTool {
  *  the scene-linear colour the mask components compare (after white balance
  *  and the tone tools, before any mask applies), over the whole uncropped
  *  source in source UV, without the crop or the geometry stages: row 0 is
- *  source v 0, the orientation of a brush dab's y. Needs Safelight 3.2.8. */
-export type CapturePoint = "pre-output" | "output" | "scene" | "decode" | "mask";
+ *  source v 0, the orientation of a brush dab's y. Needs Safelight 3.2.8.
+ *  "stage-input": the colour the stage `stage` names receives, right ahead of
+ *  its own block and its mask copies, in the view's frame as at "scene":
+ *  `lin` for a stage from decode through tone-map, `c` for a display stage.
+ *  A dormant stage's input is taken where it would run. Needs Safelight
+ *  3.2.9; check api.develop.capturePoints, since 3.2.8 draws a point it
+ *  doesn't know as "output" and labels the frame with the point asked for. */
+export type CapturePoint = "pre-output" | "output" | "scene" | "decode" | "mask" | "stage-input";
 
 export interface FloatCaptureOptions {
   /** Default linear Rec.709. */
   space?: StageSpace;
   /** Default "pre-output". */
   point?: CapturePoint;
+  /** For "stage-input": the id of the stage whose input is read, as it was
+   *  registered. The frame is null for an id that isn't registered, a
+   *  geometry stage, a view-only stage, a stage of another display transform
+   *  and a stage the GPU refused. Needs Safelight 3.2.9. */
+  stage?: string;
   /** Merged over the photo's extension-stage params for this capture only. */
   paramBag?: Record<string, unknown>;
   /** For renderPhotoFloatFrame at "mask": the frame's long edge in pixels, up
@@ -115,6 +126,9 @@ export interface FloatFrame {
   height: number;
   space: StageSpace;
   point: CapturePoint;
+  /** For a "stage-input" frame: the stage whose input it is. Needs Safelight
+   *  3.2.9. */
+  stage?: string;
   /** For a "mask" frame: what the colour the mask components compare is made
    *  from, as api.develop.maskInputKey keys it: compare it with the key a
    *  saved result was made from. Needs Safelight 3.2.8. */

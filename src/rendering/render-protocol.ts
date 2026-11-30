@@ -132,8 +132,8 @@ export type WorkerRequest =
       bagPatch?: Record<string, unknown>;
     }
   // A capture as floats, for measuring (see render-bridge.captureFloat): read
-  // at most `maxEdge` px on its long edge, at `point` and in `space`, which the
-  // renderer converts it into on the GPU.
+  // at most `maxEdge` px on its long edge, at `point` (ahead of `stage` at
+  // "stage-input") and in `space`, which the renderer converts it into on the GPU.
   | {
       cmd: "captureFloat";
       reqId: number;
@@ -141,6 +141,7 @@ export type WorkerRequest =
       derived: Record<string, unknown>;
       pipeline: ResolvedPipeline;
       point: CapturePoint;
+      stage?: string;
       space: StageSpace;
       maxEdge: number;
       bagPatch?: Record<string, unknown>;
@@ -184,7 +185,7 @@ export type WorkerRequest =
       pipeline: ResolvedPipeline;
       // Read the frame as floats at this point, converted into this space, and
       // answer thumbnailFloat instead of encoding a blob (renderPhotoFloatFrame).
-      float?: Pick<FloatFrame, "point" | "space">;
+      float?: Pick<FloatFrame, "point" | "space" | "stage">;
     } & ThumbEncodeOptions)
   | { cmd: "setShowClipping"; mode: number }
   | { cmd: "setOutsideColor"; rgb: [number, number, number] }
@@ -225,7 +226,7 @@ export type WorkerRequest =
       // See renderThumbnail.pipeline.
       pipeline: ResolvedPipeline;
       // See renderThumbnail.float.
-      float?: Pick<FloatFrame, "point" | "space">;
+      float?: Pick<FloatFrame, "point" | "space" | "stage">;
     } & ThumbEncodeOptions);
 
 export type WorkerResponse =

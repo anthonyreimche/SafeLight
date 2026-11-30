@@ -65,15 +65,16 @@ const VARIANTS = {
   },
 };
 
-export function ResolutionControl({
-  value,
-  onChange,
-  variant,
-}: {
+export interface ResolutionControlProps {
   value: number | null;
   onChange: (v: number | null) => void;
   variant: keyof typeof VARIANTS;
-}) {
+  /** Tooltip over the preset chips and the custom field. Needs Safelight
+   *  3.2.9. */
+  title?: string;
+}
+
+export function ResolutionControl({ value, onChange, variant, title }: ResolutionControlProps) {
   const styles = VARIANTS[variant];
   const inputRef = useRef<HTMLInputElement>(null);
   // Last value this control committed (or received); lets the sync effect tell
@@ -117,7 +118,7 @@ export function ResolutionControl({
   };
 
   return (
-    <div className={styles.container}>
+    <div className={styles.container} title={title}>
       {RESOLUTION_PRESETS.map((p) => {
         const active = !customActive && value === p.value;
         return (

@@ -1,7 +1,7 @@
 {
   "name": "safelight",
   "private": true,
-  "version": "3.2.8",
+  "version": "3.2.9",
   "description": "Safelight — a fast RAW photo editor.",
   "homepage": "https://github.com/anthonyreimche/SafeLight",
   "desktopName": "safelight",
@@ -111,6 +111,8 @@
       "electron/remote-json-cache.cjs",
       "electron/self-update.cjs",
       "electron/socket-access.cjs",
+      "electron/store-search.cjs",
+      "electron/text-search.mjs",
       "electron/unzip.cjs",
       "electron/window-bounds.cjs",
       "electron/window-material.cjs",

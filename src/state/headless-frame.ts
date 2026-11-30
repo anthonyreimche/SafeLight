@@ -103,7 +103,7 @@ export async function renderPhotoFloatFrame(
   // The thumb renderer shares the worker's GPU: without float targets every rung
   // would read null, each after decoding the photo for nothing.
   if (!bridge.pipelineFloat) return null;
-  const float = { point: opts.point, space: opts.space };
+  const float = { point: opts.point, space: opts.space, stage: opts.stage };
   const mask = opts.point === "mask";
   const size: MeasureSize = mask
     ? {

@@ -310,7 +310,7 @@ export function DevelopCanvas({
           <img
             src={photo.thumbnailUrl}
             alt={photo.filename}
-            className="max-h-[80vh] max-w-full object-contain opacity-80"
+            className="max-h-[calc(80vh/var(--sl-ui-scale,1))] max-w-full object-contain opacity-80"
           />
         )}
         <p className="text-xs">Can't show edits on this computer. Showing the unedited preview.</p>

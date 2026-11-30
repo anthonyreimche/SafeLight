@@ -12,11 +12,14 @@ import { catalogStorage } from "./storage";
 import { currentLook } from "./edit-steps";
 import { appendStoredSnapshots, storedSnapshotTargets, type StoredLook } from "./stored-edit";
 import { freshParams, type DevelopParams } from "./types";
+import { normalizeParamBag } from "@/extensions/param-registry";
 
-/** New values for some of one photo's settings. */
+/** New values for some of one photo's settings, and for some of its bag keys
+ *  ("{stageId}.{key}", from 3.2.9). */
 export interface ParamPatch {
   photoId: string;
-  params: Partial<DevelopParams>;
+  params?: Partial<DevelopParams>;
+  paramBag?: Record<string, unknown>;
 }
 
 const PATCHABLE: ReadonlyMap<string, unknown> = new Map(
@@ -36,7 +39,7 @@ export async function storedLook(photoId: string): Promise<StoredLook> {
 
 /** Why `params` can't be committed, or null. A key must be one of the settings,
  *  other than the process version, and its value of the setting's kind. */
-function patchError(params: unknown): string | null {
+function paramsError(params: unknown): string | null {
   if (kindOf(params) !== "object") return "params must be an object of settings";
   for (const [key, value] of Object.entries(params as Record<string, unknown>)) {
     if (!PATCHABLE.has(key)) return `${key} is not a setting a patch can change`;
@@ -47,20 +50,37 @@ function patchError(params: unknown): string | null {
   return null;
 }
 
-/** Commit each photo's patch over its stored settings as one step labelled
- *  `label`, made for extension `source`, every photo in one catalogue write.
- *  Two patches for one photo merge in order. A photo that already holds every
- *  value is left out. Every patch is checked first, so a bad one, or a photo the
- *  catalogue doesn't hold, rejects the call with nothing written. Resolves to
- *  how many photos changed. */
+/** Why `patch` can't be committed, or null: it needs settings, a bag, or both. */
+function patchError(patch: ParamPatch | undefined): string | null {
+  if (patch?.paramBag === undefined || patch.params !== undefined) {
+    const error = paramsError(patch?.params);
+    if (error) return error;
+  }
+  if (patch?.paramBag !== undefined && kindOf(patch.paramBag) !== "object") return "paramBag must be an object of bag keys";
+  return null;
+}
+
+const holdsAll = (current: object, values: Record<string, unknown>) =>
+  Object.entries(values).every(([key, value]) => JSON.stringify((current as Record<string, unknown>)[key]) === JSON.stringify(value));
+
+/** Commit each photo's patch over its stored settings, and its bag keys over
+ *  its bag, as one step labelled `label`, made for extension `source`, every
+ *  photo in one catalogue write. Two patches for one photo merge in order. A
+ *  photo that already holds every value is left out. Every patch is checked
+ *  first, so a bad one, or a photo the catalogue doesn't hold, rejects the call
+ *  with nothing written. Resolves to how many photos changed. */
 export async function applyParamPatches(patches: ParamPatch[], label: string, source: string): Promise<number> {
   if (!Array.isArray(patches)) throw new Error("applyParamPatches: patches must be a list of { photoId, params }");
   if (typeof label !== "string") throw new Error("applyParamPatches: label must be a string");
-  const merged = new Map<string, Partial<DevelopParams>>();
+  const merged = new Map<string, { params: Partial<DevelopParams>; paramBag: Record<string, unknown> }>();
   for (const patch of patches) {
-    const error = patchError(patch?.params);
+    const error = patchError(patch);
     if (error) throw new Error(`applyParamPatches: ${error} (photo ${String(patch?.photoId)})`);
-    merged.set(patch.photoId, { ...merged.get(patch.photoId), ...patch.params });
+    const before = merged.get(patch.photoId);
+    merged.set(patch.photoId, {
+      params: { ...before?.params, ...patch.params },
+      paramBag: { ...before?.paramBag, ...normalizeParamBag(patch.paramBag) },
+    });
   }
   const targets = storedSnapshotTargets([...merged.keys()]);
   if (targets.length !== merged.size) {
@@ -72,11 +92,9 @@ export async function applyParamPatches(patches: ParamPatch[], label: string, so
     targets,
     label,
     (base, target) => {
-      const patch = merged.get(target.photoId) ?? {};
-      const same = Object.entries(patch).every(
-        ([key, value]) => JSON.stringify(base.params[key as keyof DevelopParams]) === JSON.stringify(value),
-      );
-      return same ? null : { params: { ...base.params, ...patch }, paramBag: base.paramBag };
+      const patch = merged.get(target.photoId);
+      if (!patch || (holdsAll(base.params, patch.params) && holdsAll(base.paramBag, patch.paramBag))) return null;
+      return { params: { ...base.params, ...patch.params }, paramBag: { ...base.paramBag, ...patch.paramBag } };
     },
     { source },
   );

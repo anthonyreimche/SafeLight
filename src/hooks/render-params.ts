@@ -9,20 +9,28 @@ import { applyPanelBypass } from "@/modules/develop/panel-bypass";
 /** The params a held canvas tool has the live view draw (CanvasTool.viewParams). */
 export type ViewParams = (params: DevelopParams) => DevelopParams;
 
+/** View-only values for masks' copies of extension stages, by mask id
+ *  (api.develop.setViewValues with a mask). */
+export type MaskViewValues = Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+
+const NO_MASK_VIEWS: MaskViewValues = Object.freeze({});
+
 export type RenderParamsFor = (
   params: DevelopParams,
   view: ViewParams | null,
   aspect: number,
   bypassed: Record<string, boolean>,
+  maskViews?: MaskViewValues,
 ) => DevelopParams;
 
-/** Makes the function that returns the params the live view draws: the edit with its
- *  bypassed panels neutralized, passed through the held canvas tool's view (crop mode
+/** Makes the function that returns the params the live view draws: the edit with the
+ *  masks' view values over their bags and its bypassed panels neutralized, passed
+ *  through the held canvas tool's view (crop mode
  *  widens the crop to enclose the whole transformed image). View-only; the stored edit is
  *  untouched. Either step builds a new object whenever it applies, and the bridge posts
  *  each object it is handed once, so the last result is kept and returned again while
- *  `params` and `bypassed` are the same objects (callers replace them on change, never
- *  mutate them) and `view` and `aspect` the same. With a view, params that draw the same
+ *  `params`, `bypassed` and `maskViews` are the same objects (callers replace them on
+ *  change, never mutate them) and `view` and `aspect` the same. With a view, params that draw the same
  *  values as the last get the last result too: a drag of the crop box, which crop mode
  *  doesn't draw, then asks the renderer for nothing. */
 export function createRenderParams(): RenderParamsFor {
@@ -31,21 +39,34 @@ export function createRenderParams(): RenderParamsFor {
     view: ViewParams | null;
     aspect: number;
     bypassed: Record<string, boolean>;
+    maskViews: MaskViewValues;
     drawn: DevelopParams;
   } | null = null;
 
-  return (params, view, aspect, bypassed) => {
-    const same = last && last.view === view && last.aspect === aspect && last.bypassed === bypassed;
+  return (params, view, aspect, bypassed, maskViews = NO_MASK_VIEWS) => {
+    const same =
+      last && last.view === view && last.aspect === aspect && last.bypassed === bypassed && last.maskViews === maskViews;
     if (same && last!.params === params) return last!.drawn;
-    const bp = applyPanelBypass(params, bypassed);
+    const bp = applyPanelBypass(withMaskViews(params, maskViews), bypassed);
     const drawn = view ? view(bp) : bp;
     if (same && view && sameValues(drawn, last!.drawn)) {
       last!.params = params;
       return last!.drawn;
     }
-    last = { params, view, aspect, bypassed, drawn };
+    last = { params, view, aspect, bypassed, maskViews, drawn };
     return drawn;
   };
+}
+
+/** `params` with each mask's view values over its bag; the params themselves when
+ *  no mask they hold has any. */
+function withMaskViews(params: DevelopParams, maskViews: MaskViewValues): DevelopParams {
+  if (maskViews === NO_MASK_VIEWS || !params.masks.some((m) => maskViews[m.id])) return params;
+  const masks = params.masks.map((m) => {
+    const values = maskViews[m.id];
+    return values ? { ...m, bag: { ...m.bag, ...values } } : m;
+  });
+  return { ...params, masks };
 }
 
 /** Whether every top-level field holds the same value in both, by identity or,

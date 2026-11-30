@@ -8,21 +8,22 @@
 // persisted settings store immediately — there is no OK/Apply; close when done.
 // Theme and layout drive their own stores (themes.ts / dock.ts) directly.
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { pushEscapeHandler } from "@/ui/escape-stack";
 import { uiZoom } from "@/ui/frame-point";
 import { SettingsFieldList } from "@/extensions/SettingsFieldList";
 import { useRegistry } from "@/extensions/registry";
 import { ModalWindow } from "@/ui/components/ModalWindow";
 import { getSettings, resetSettings, updateSettings, useSettings } from "@/state/settings-store";
-import { PrefSearchContext } from "@/ui/preferences/fields";
+import { NO_PREF_SEARCH, PrefSearchContext, type PrefSearch } from "@/ui/preferences/fields";
 import { closePreferences, usePreferencesStore } from "@/ui/preferences/preferences-store";
 import {
+  declaredSettingMatches,
   sectionMatches,
   type PrefGroup,
   type PrefSection,
-  type SearchGroup,
 } from "@/ui/preferences/section-model";
+import { preparePrefQuery, sectionContext, type PrefQuery } from "@/ui/preferences/search";
 import { CORE_SECTIONS } from "@/ui/preferences/sections";
 
 export {
@@ -113,16 +114,17 @@ export function PreferencesDialog() {
           label: c.title ?? id,
           group: "Extensions" as const,
           order: c.order ?? 100,
-          items: c.fields.map((f) => ({
+          // A custom component may not use the field primitives, so its
+          // declared fields stand in for the matches it can't report.
+          items: c.component ? c.fields.map((f) => ({
             label: f.label,
             terms: [
               f.label,
               f.hint ?? "",
               ...(f.type === "select" ? f.options.map((o) => o.label) : []),
             ]
-              .join(" ")
-              .toLowerCase(),
-          })),
+              .join(" "),
+          })) : undefined,
           keywords: c.keywords ?? [],
           render: (q: string) => {
             const Custom = c.component;
@@ -145,25 +147,7 @@ export function PreferencesDialog() {
   );
 
   const q = query.trim().toLowerCase();
-  const visible = useMemo(
-    () => sections.filter((s) => !q || sectionMatches(s, q)),
-    [sections, q],
-  );
-
-  // Flat, grouped-by-section search results: the individual settings that match,
-  // each landing under its section so the user sees the setting *and* where it
-  // lives. A section that matches only via its label/synonyms (no specific item)
-  // still appears, as a single jump-to-section entry.
-  const results = useMemo<SearchGroup[]>(() => {
-    if (!q) return [];
-    const out: SearchGroup[] = [];
-    for (const s of sections) {
-      const items = s.items.filter((it) => it.terms.includes(q));
-      if (items.length === 0 && !sectionMatches(s, q)) continue;
-      out.push({ section: s, items });
-    }
-    return out;
-  }, [sections, q]);
+  const prepared = useMemo(() => (q ? preparePrefQuery(q) : null), [q]);
 
   // Deep-link: when opened with a target id, jump there and clear any search.
   useEffect(() => {
@@ -173,14 +157,14 @@ export function PreferencesDialog() {
     }
   }, [open, target]);
 
-  // Keep the selection valid as search filters the list (or an extension that
-  // owned the open section is uninstalled).
+  // Keep the selection valid when an extension that owned the open section is
+  // uninstalled.
   useEffect(() => {
     if (!open) return;
-    if (!visible.some((s) => s.id === sectionId)) {
-      setSectionId(visible[0]?.id ?? "Interface");
+    if (!sections.some((s) => s.id === sectionId)) {
+      setSectionId(sections[0]?.id ?? "Interface");
     }
-  }, [open, visible, sectionId]);
+  }, [open, sections, sectionId]);
 
   // Esc clears the search first, then closes (via the shared modal stack, so a
   // nested dialogue on top still closes before us).
@@ -194,12 +178,13 @@ export function PreferencesDialog() {
 
   if (!open) return null;
 
-  const active = sections.find((s) => s.id === sectionId) ?? visible[0];
-  const hasExtensions = visible.some((s) => s.group === "Extensions");
+  const active = sections.find((s) => s.id === sectionId) ?? sections[0];
+  const hasExtensions = sections.some((s) => s.group === "Extensions");
 
   return (
     <ModalWindow
       title="Preferences"
+      sizeKey="preferences"
       onClose={closePreferences}
       maximized={maximized}
       onToggleMaximize={toggleMaximized}
@@ -254,8 +239,9 @@ export function PreferencesDialog() {
             // Search mode: a flat results list (setting → its section) replaces the
             // rail+panel. Picking a result jumps to that section and clears search.
             <SearchResults
-              groups={results}
-              query={q}
+              sections={sections}
+              query={prepared}
+              typed={q}
               onPick={(id) => {
                 setSectionId(id);
                 setQuery("");
@@ -268,7 +254,7 @@ export function PreferencesDialog() {
                 className="shrink-0 overflow-y-auto bg-surface-0/40 py-2"
               >
                 {GROUPS.map((g) => {
-                  const items = visible.filter((s) => s.group === g);
+                  const items = sections.filter((s) => s.group === g);
                   if (items.length === 0) return null;
                   return (
                     <div key={g} className="mb-1">
@@ -330,57 +316,94 @@ export function PreferencesDialog() {
 }
 
 // ─── Search results ──────────────────────────────────────────────────────────
-// Shown in place of the rail+panel while the search box has text. Each matching
-// setting is listed under its section heading, so the result tells you both the
-// setting and where to find it. Clicking either the setting or the heading opens
+// Shown in place of the rail+panel while the search box has text. Every section
+// renders under its heading with the search in context, so each setting shows
+// only if it matches, and a section none of whose settings shows hides itself.
+// A section whose name or synonyms match shows whole. Clicking a heading opens
 // that section.
 
 function SearchResults({
-  groups,
+  sections,
   query,
+  typed,
   onPick,
 }: {
-  groups: SearchGroup[];
-  query: string;
+  sections: PrefSection[];
+  query: PrefQuery | null;
+  typed: string;
   onPick: (sectionId: string) => void;
 }) {
-  if (groups.length === 0) {
-    return (
-      <div className="flex-1 overflow-y-auto p-4">
-        <p className="text-[11px] leading-relaxed text-text-muted">
-          No settings match “{query}”.
-        </p>
-      </div>
-    );
-  }
+  const [shown, setShown] = useState<ReadonlySet<string>>(() => new Set());
+  const onShown = useCallback((id: string, on: boolean) => {
+    setShown((prev) => {
+      if (prev.has(id) === on) return prev;
+      const next = new Set(prev);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }, []);
 
   return (
     <div className="flex-1 overflow-y-auto p-4">
-      <div style={{ maxWidth: CONTENT_MAX_WIDTH }}>
-        {groups.map(({ section, items }) => {
-          // Sections matched by a specific setting render only the matching
-          // controls (filter = query). Sections matched only by their title or a
-          // synonym have no single setting to isolate, so show the whole panel.
-          const filter = items.length > 0 ? query : "";
-          return (
-            <div key={section.id} className="mb-6 last:mb-0">
-              <button
-                onClick={() => onPick(section.id)}
-                title={`Open ${section.label}`}
-                className="mb-2 flex items-center gap-1 text-[9px] uppercase tracking-widest text-text-muted hover:text-text-secondary"
-              >
-                {section.group === "Extensions" && (
-                  <span className="opacity-70">Extensions ›</span>
-                )}
-                {section.label}
-              </button>
-              <PrefSearchContext.Provider value={filter}>
-                {section.render(filter)}
-              </PrefSearchContext.Provider>
-            </div>
-          );
-        })}
-      </div>
+      {shown.size === 0 && (
+        <p className="text-[11px] leading-relaxed text-text-muted">
+          No settings match “{typed}”.
+        </p>
+      )}
+      {query && (
+        <div style={{ maxWidth: CONTENT_MAX_WIDTH }}>
+          {sections.map((s) => (
+            <SectionResult key={s.id} section={s} query={query} typed={typed} onPick={onPick} onShown={onShown} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SectionResult({
+  section,
+  query,
+  typed,
+  onPick,
+  onShown,
+}: {
+  section: PrefSection;
+  query: PrefQuery;
+  typed: string;
+  onPick: (sectionId: string) => void;
+  onShown: (id: string, shown: boolean) => void;
+}) {
+  const whole = sectionMatches(section, query);
+  const declared = declaredSettingMatches(section, query);
+  const [hits, setHits] = useState(0);
+  const onHit = useCallback(() => {
+    setHits((n) => n + 1);
+    return () => setHits((n) => n - 1);
+  }, []);
+  const context = useMemo(() => sectionContext(section.label, section.keywords), [section]);
+  const search = useMemo<PrefSearch>(
+    () => (whole ? NO_PREF_SEARCH : { query, context, onHit }),
+    [whole, query, context, onHit],
+  );
+  const shown = whole || declared || hits > 0;
+  useLayoutEffect(() => onShown(section.id, shown), [section.id, shown, onShown]);
+  useLayoutEffect(() => () => onShown(section.id, false), [section.id, onShown]);
+
+  return (
+    <div hidden={!shown} className="mb-6 last:mb-0">
+      <button
+        onClick={() => onPick(section.id)}
+        title={`Open ${section.label}`}
+        className="mb-2 flex items-center gap-1 text-[9px] uppercase tracking-widest text-text-muted hover:text-text-secondary"
+      >
+        {section.group === "Extensions" && <span className="opacity-70">Extensions ›</span>}
+        {section.label}
+      </button>
+      <PrefSearchContext.Provider value={search}>
+        {section.render(whole ? "" : typed)}
+      </PrefSearchContext.Provider>
     </div>
   );
 }

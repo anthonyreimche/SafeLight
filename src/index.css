@@ -43,6 +43,7 @@
   /* Text on a danger fill: white on this red is 3.8:1, under AA for small text. */
   --color-on-danger: #111111;
   --color-label-yellow: #f39c12;
+  --color-warning: var(--color-label-yellow);
   --color-label-green: #27ae60;
   --color-label-blue: #3498db;
   --color-label-purple: #9b59b6;
@@ -50,6 +51,8 @@
      every theme, so this is too. */
   --color-on-media: #f4f4f4;
   --color-on-media-muted: #d0d0d0;
+  /* The dim behind a dialogue. */
+  --color-scrim: rgb(0 0 0 / 0.5);
   --font-mono: "Afacad", system-ui, -apple-system, "Segoe UI", Roboto,
     sans-serif;
   --font-code: "JetBrains Mono", "SF Mono", "Cascadia Code", "Fira Code",
@@ -248,20 +251,48 @@ html[data-sl-cvd="tritanopia"] #root {
   filter: url(#sl-cvd-tritanopia);
 }
 
+/* Core's small type sizes and heading style as variables, for extension
+   markup the size and .uppercase classes don't reach (api.ui.tokens). The two
+   accessibility blocks below remap them. Outside @theme and the --text-*
+   names: those are Tailwind's, and core's text-xs/text-sm read them. */
+:root {
+  --sl-text-2xs: 9px;
+  --sl-text-xs: 10px;
+  --sl-text-sm: 11px;
+  --sl-heading-case: uppercase;
+  --sl-heading-tracking: 0.1em;
+}
+
+/* Shadows a theme may set: menus, popovers and dialogue cards, then notices and
+   toolbars floating over the workspace (Tailwind's shadow-xl and shadow-lg).
+   Outside @theme: Tailwind copies a theme shadow's value into its utility, so
+   a theme's override wouldn't reach core's shadow-(--shadow-menu). */
+:root {
+  --shadow-menu: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
+  --shadow-overlay: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+}
+
 /* Preferences ▸ Accessibility ▸ Larger text. The UI's labels are small fixed-px
    (down to 9–10px) and many are uppercase with wide tracking — the hardest case
    to read at size (the report's Issue 4). This bumps the smallest sizes and
    drops the all-caps + letter-spacing so enlarged labels read as words. Targets
    Tailwind's generated size/transform classes directly. Opt-in: it can reflow
    tight rows. */
+html.sl-larger-text {
+  --sl-text-2xs: 11px;
+  --sl-text-xs: 12px;
+  --sl-text-sm: 13px;
+  --sl-heading-case: none;
+  --sl-heading-tracking: normal;
+}
 html.sl-larger-text .text-\[9px\] {
-  font-size: 11px !important;
+  font-size: var(--sl-text-2xs) !important;
 }
 html.sl-larger-text .text-\[10px\] {
-  font-size: 12px !important;
+  font-size: var(--sl-text-xs) !important;
 }
 html.sl-larger-text .text-\[11px\] {
-  font-size: 13px !important;
+  font-size: var(--sl-text-sm) !important;
   line-height: 1.45 !important;
 }
 html.sl-larger-text .uppercase {
@@ -278,6 +309,9 @@ html.sl-larger-text .tracking-wider {
    mixed-case and only displayed uppercase via .uppercase, so `capitalize` yields
    proper Title Case. Placed after the larger-text rule so it wins when both are
    enabled. */
+html.sl-title-headings {
+  --sl-heading-case: capitalize;
+}
 html.sl-title-headings .uppercase {
   text-transform: capitalize !important;
 }

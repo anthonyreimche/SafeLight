@@ -7,4 +7,4 @@
  *  menu, a Select's list and the status-bar popovers. Rows inside it highlight
  *  with surface-3; inside `p-1` padding they take `rounded-sm`, the menu's
  *  radius less the padding, so their corners run parallel to its own. */
-export const MENU_SURFACE = "rounded-md border border-border bg-surface-2 shadow-xl";
+export const MENU_SURFACE = "rounded-md border border-border bg-surface-2 shadow-(--shadow-menu)";

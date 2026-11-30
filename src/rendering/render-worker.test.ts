@@ -109,6 +109,7 @@ const { FakeRenderer } = vi.hoisted(() => {
       point: CapturePoint;
       maxEdge: number | undefined;
       space: StageSpace | undefined;
+      stage?: string;
       params: DevelopParams | undefined;
       derived?: Record<string, unknown>;
       bag: Record<string, unknown> | null;
@@ -351,12 +352,13 @@ const { FakeRenderer } = vi.hoisted(() => {
       return FakeRenderer.region;
     }
 
-    readFloatFrame(point: CapturePoint, maxEdge?: number, space?: StageSpace) {
+    readFloatFrame(point: CapturePoint, maxEdge?: number, space?: StageSpace, stage?: string) {
       this.calls.push("readFloatFrame");
       this.floatReads.push({
         point,
         maxEdge,
         space,
+        ...(stage === undefined ? {} : { stage }),
         params: this.paramsSeen.at(-1),
         derived: this.derivedSeen.at(-1),
         bag: this.contributedParams,
@@ -2958,6 +2960,14 @@ describe("render-worker float capture", () => {
     send({ ...CAPTURE, point: "output" });
     expect(develop().floatReads.map((r) => r.point)).toEqual(["output"]);
     expect(posted[0]).toMatchObject({ type: "capturedFloat", frame: { point: "output" } });
+  });
+
+  it("reads the input of the stage asked for", () => {
+    FakeRenderer.floatFrame = FLOAT_READ;
+    liveView();
+    send({ ...CAPTURE, point: "stage-input", stage: "acme.look.scene" });
+    expect(develop().floatReads.map((r) => [r.point, r.stage])).toEqual([["stage-input", "acme.look.scene"]]);
+    expect(posted[0]).toMatchObject({ type: "capturedFloat", frame: { point: "stage-input", stage: "acme.look.scene" } });
   });
 
   it("draws the frame capped at the long edge asked for", () => {

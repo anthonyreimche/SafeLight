@@ -15,7 +15,7 @@ import {
   rebuildThumbnails,
 } from "@/modules/library/import-photos";
 import { btnCls, Field, labelCls, OptionRow, ToggleField } from "@/ui/preferences/fields";
-import { settings, type PrefSection } from "@/ui/preferences/section-model";
+import type { PrefSection } from "@/ui/preferences/section-model";
 import { StoredCatalogsField } from "./StoredCatalogsField";
 
 // Cache-mode tri-state derived from two booleans: caching off, or on with/without
@@ -314,18 +314,6 @@ export const previewsSection: PrefSection = {
   id: "Previews",
   label: "Previews",
   group: "General",
-  items: settings(
-    "Preview source",
-    "Thumbnail quality",
-    "Store previews on disk",
-    "Grid thumbnails",
-    "Cache decoded RAW previews",
-    "Cached preview resolution",
-    "Cache storage",
-    "Catalogue location",
-    "Separate catalogue location",
-    "Stored catalogues",
-  ),
   keywords: [
     "Embedded JPEG",
     "Rebuild thumbnails",

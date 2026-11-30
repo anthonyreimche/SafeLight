@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import photoTypes from "../../electron/photo-types.json";
 import { isSupportedName as appIsSupportedName } from "@/modules/library/import-record";
 import { folderSegments, isEntryName } from "@/project/entry-names";
-import { isSupportedName } from "./photo-names";
+import { isRawName, isSupportedName } from "./photo-names";
 
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -65,6 +65,24 @@ describe("isSupportedName", () => {
     for (const entry of ["catalog/photo-names.ts", "project/entry-names.ts"]) {
       expect(reach(path.join(SRC, entry)).filter((f) => BANNED.test(f)), entry).toEqual([]);
     }
+  });
+});
+
+describe("isRawName", () => {
+  it("takes every RAW extension photo-types.json lists, in any case", () => {
+    for (const ext of Object.keys(photoTypes.raw)) {
+      expect(isRawName(`IMG_0001${ext}`), ext).toBe(true);
+      expect(isRawName(`IMG_0001${ext.toUpperCase()}`), ext).toBe(true);
+    }
+  });
+
+  it("refuses the bitmap formats and names that aren't photos", () => {
+    for (const ext of Object.keys(photoTypes.standard)) expect(isRawName(`IMG_0001${ext}`), ext).toBe(false);
+    for (const name of ["", "NEF", ".nef.jpg", "a.nef.bak", "notes.txt", "a."]) expect(isRawName(name), name).toBe(false);
+  });
+
+  it("is a photo the app opens", () => {
+    for (const ext of Object.keys(photoTypes.raw)) expect(isSupportedName(`a${ext}`), ext).toBe(true);
   });
 });
 

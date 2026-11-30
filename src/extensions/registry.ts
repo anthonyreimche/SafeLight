@@ -57,7 +57,7 @@ import { unregisterExtensionActions } from "@/state/keybindings-store";
 import { clearExtensionCursors } from "@/state/cursor-store";
 import { setPickDrag } from "@/modules/develop/pick-drag";
 import { setCanvasTool } from "@/modules/develop/canvas-tool";
-import { setStageViewValues } from "@/modules/develop/stage-view-values";
+import { dropStageViewValues } from "@/modules/develop/stage-view-values";
 import { dropBrushTips } from "@/rendering/brush-tip-registry";
 import { unregisterMaskComponentKindsOf } from "@/rendering/mask-component-kinds";
 import { dropInputProfiles } from "@/catalog/input-profiles";
@@ -1246,7 +1246,7 @@ const OTHER_SWEEPS: readonly ((extensionId: string) => void)[] = [
   (id) => clearExtensionCursors(id),
   (id) => setPickDrag(id, null),
   (id) => setCanvasTool(id, null),
-  (id) => setStageViewValues(id, null),
+  (id) => dropStageViewValues(id),
   (id) => dropBrushTips(id),
   (id) => unregisterMaskComponentKindsOf(id),
   (id) => dropInputProfiles(id),

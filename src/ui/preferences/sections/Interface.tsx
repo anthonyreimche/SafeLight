@@ -22,7 +22,7 @@ import {
   useFieldVisible,
 } from "@/ui/preferences/fields";
 import { closePreferences } from "@/ui/preferences/preferences-store";
-import { settings, type PrefSection } from "@/ui/preferences/section-model";
+import type { PrefSection } from "@/ui/preferences/section-model";
 import { LayoutField } from "./LayoutField";
 
 export function InterfaceSection() {
@@ -205,22 +205,6 @@ export const interfaceSection: PrefSection = {
   id: "Interface",
   label: "Interface",
   group: "General",
-  items: settings(
-    "Theme",
-    "Panel layout",
-    "Save collapsed panels to the layout",
-    "Expand one panel at a time",
-    "Resize floating panels' height",
-    "Interface scale",
-    "Canvas surround",
-    "Colour assessment border",
-    "Background dimming",
-    "Sliders jump to cursor",
-    "Scroll to change dropdowns",
-    "Restore last project on launch",
-    "Welcome setup",
-    "Interface font",
-  ),
   keywords: ["surround", "background", "grey", "gray", "neutral", "assessment", "proof", "mat", "border", "dim", "darken", "window", "preferences", "modal", "slider", "jump", "cursor", "click", "drag", "dropdown", "scroll", "wheel", "solo", "accordion", "collapse", "expand", "panel"],
   render: () => <InterfaceSection />,
 };

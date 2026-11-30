@@ -14,6 +14,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   getParamDescriptor,
   normalizeParamBag,
+  registerComputedParams,
   registerStageParams,
   unregisterExtensionParams,
   unregisterStageParams,
@@ -132,6 +133,18 @@ describe("stage param registration lifecycle", () => {
     expect(d?.stageId).toBe("test.stage");
     expect(d?.extensionId).toBe(EXT);
     expect(d?.default).toBe(0.25);
+  });
+
+  it("marks a computed uniform's descriptor, whichever is registered first", () => {
+    registerStageParams("test.stage", STAGE, EXT, [
+      { key: "amount", glslType: "float", default: 0 },
+      { key: "ref", glslType: "vec4", default: [0, 0, 0, 0] },
+    ]);
+    registerComputedParams("test.stage", EXT, ["ref"]);
+    expect(getParamDescriptor("test.stage.amount")?.computed).toBe(false);
+    expect(getParamDescriptor("test.stage.ref")?.computed).toBe(true);
+    registerStageParams("test.stage", STAGE, EXT, [{ key: "ref", glslType: "vec4", default: [0, 0, 0, 0] }]);
+    expect(getParamDescriptor("test.stage.ref")?.computed).toBe(true);
   });
 
   it("unregisterStageParams removes only that stage's descriptors", () => {

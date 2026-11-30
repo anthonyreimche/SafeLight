@@ -15,7 +15,7 @@ import { deletePhotoDecodes } from "@/raw/photo-cache-key";
 import { SIDECAR_SUFFIX } from "@/project/folder-ops";
 import { alertDialog, confirmDialog } from "@/ui/components/ConfirmDialog";
 import { fsErrorText } from "@/project/fs-errors";
-import { projectPassSignal } from "@/project/project-store";
+import { projectPassSignal, useProjectStore } from "@/project/project-store";
 
 /** Trashed photos taken out of the catalogue at a time. */
 const REMOVE_BATCH = 10;
@@ -118,6 +118,9 @@ export async function deletePhotosFromDisk(
   } finally {
     await flush();
   }
+  // The folder tree keeps its own photo counts; rescan so they drop too.
+  if (result.deleted > 0 && !signal?.aborted)
+    await useProjectStore.getState().refreshTree();
   return result;
 }
 
@@ -126,9 +129,12 @@ let confirmOpen = false;
 /** Confirm, trash, then report anything that didn't go cleanly. Shared by the
  *  grid context menu and the keyboard action so the wording never drifts. A
  *  request made while the confirmation is already open is dropped, not queued
- *  behind it. */
-export async function confirmAndDeleteFromDisk(ids: string[]): Promise<void> {
-  if (ids.length === 0 || !diskTrashAvailable() || confirmOpen) return;
+ *  behind it. Resolves with what was done, or null when nothing ran (cancelled,
+ *  unavailable, or a confirmation already open). */
+export async function confirmAndDeleteFromDisk(
+  ids: string[],
+): Promise<DeleteFromDiskResult | null> {
+  if (ids.length === 0 || !diskTrashAvailable() || confirmOpen) return null;
   const n = ids.length;
   const bin = trashLabel();
   confirmOpen = true;
@@ -140,7 +146,7 @@ export async function confirmAndDeleteFromDisk(ids: string[]): Promise<void> {
   }).finally(() => {
     confirmOpen = false;
   });
-  if (!ok) return;
+  if (!ok) return null;
   const r = await deletePhotosFromDisk(ids);
   const notes: string[] = [];
   if (r.skippedCopies > 0)
@@ -155,4 +161,5 @@ export async function confirmAndDeleteFromDisk(ids: string[]): Promise<void> {
     );
   if (notes.length > 0)
     await alertDialog({ title: "Delete from disk", message: notes.join("\n\n") });
+  return r;
 }

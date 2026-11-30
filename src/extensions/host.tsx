@@ -160,13 +160,14 @@ import {
   renamePhoto,
 } from "@/project/folder-ops";
 import { nativePathOf, pickDirectoryHandle, revealNativePath } from "@/project/native-fs";
+import { confirmAndDeleteFromDisk, diskTrashAvailable } from "@/modules/library/delete-from-disk";
 import { useProjectStore } from "@/project/project-store";
 import { isEditState } from "@/project/edit-files";
 import { isPlainObject } from "@/project/fs";
 import { settleSelectedPhoto } from "@/modules/library/import-photos";
 import { importFiles } from "@/modules/library/import-files";
 import { readMetadata } from "@/modules/library/read-metadata";
-import { isSupportedName } from "@/catalog/photo-names";
+import { isRawName, isSupportedName } from "@/catalog/photo-names";
 import { onMemoryCards, useMemoryCards } from "@/project/memory-cards";
 import { NAME_TOKENS, expandName, renderFolder, renderName, unknownTokens } from "@/catalog/naming";
 import { librarySourcesAPI } from "./library-sources-api";
@@ -182,6 +183,7 @@ import { presetFields, summarizePreset } from "@/modules/develop/preset-summary"
 import { loadSavedEdit } from "@/catalog/edit-params";
 import { normalizeParams, usesOlderProcessing } from "@/catalog/types";
 import { renderPhotoHistogram } from "@/rendering/thumbnail-renderer";
+import { CAPTURE_POINTS } from "@/rendering/float-frame";
 import { onBroadcast } from "@/state/broadcast";
 import {
   activateAccessibility,
@@ -213,6 +215,7 @@ import {
 import { uiKit } from "./ui-kit";
 import { colourFieldFor, sampleCapture } from "./colour-field-host";
 import { getAllDescriptors, getParamDescriptor } from "./param-registry";
+import { captureTimeMs, shutterSeconds } from "@/catalog/exif";
 import {
   listAdjustments,
   getAdjustment,
@@ -564,6 +567,7 @@ export function makeScopedAPI(extensionId: string, extensionVersion?: string): S
       chooseHistorySource,
       captureFrame: captureDevelopFrame,
       captureFloatFrame: captureDevelopFloatFrame,
+      capturePoints: CAPTURE_POINTS,
       captureRegion: captureDevelopRegion,
       renderPhotoFrame: renderDevelopPhotoFrame,
       renderPhotoFloatFrame: renderDevelopPhotoFloatFrame,
@@ -604,10 +608,11 @@ export function makeScopedAPI(extensionId: string, extensionVersion?: string): S
       framePoint: (el, clientX, clientY) => frameLocalPoint(el.getBoundingClientRect(), clientX, clientY),
       registerInputProfiles: (resolver) => registerInputProfiles(extensionId, resolver),
       invalidateInputProfiles: () => invalidateInputProfiles(extensionId),
-      setViewValues: (values) =>
+      setViewValues: (values, options) =>
         setStageViewValues(
           extensionId,
           values && ownStageValues(extensionId, values, Object.values(useRegistry.getState().processingStages)),
+          options?.maskId ?? null,
         ),
       prewarmStages: () => prewarmExtension(extensionId),
       useMaskPanels,
@@ -723,6 +728,8 @@ export function makeScopedAPI(extensionId: string, extensionVersion?: string): S
       ...keptDirectoriesAPI(extensionId),
       pathOf: nativePathOf,
       reveal: revealNativePath,
+      trashPhotos: confirmAndDeleteFromDisk,
+      canTrashPhotos: diskTrashAvailable,
     },
     library: {
       importFiles,
@@ -732,6 +739,9 @@ export function makeScopedAPI(extensionId: string, extensionVersion?: string): S
       useDecoders,
       readMetadata,
       isSupportedName,
+      isRawName,
+      captureTimeMs,
+      shutterSeconds,
       useMemoryCards,
       onMemoryCards: trackSubscription(extensionId, onMemoryCards),
     },

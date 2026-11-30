@@ -160,13 +160,15 @@ adjustments: { list(); get(key); set(key, value) };
 captureFrame(params, opts?: { asShown?; paramBag? }): Promise<ImageBitmap>;
 captureFloatFrame(params, opts?: {                 // 3.1.0
   space?: StageSpace;                              // default linear Rec.709
-  point?: "pre-output" | "output" | "scene" | "decode" | "mask"; // default "pre-output"; "mask": 3.2.8
+  point?: "pre-output" | "output" | "scene" | "decode" | "mask" | "stage-input"; // default "pre-output"; "mask": 3.2.8; "stage-input": 3.2.9
+  stage?: string;                                  // 3.2.9: the stage "stage-input" reads ahead of
   paramBag?; maxEdge?: number;                     // default 1280 px
-}): Promise<FloatFrame | null>;  // { data: Float32Array; width; height; space; point; inputKey?; finalSource? }
+}): Promise<FloatFrame | null>;  // { data: Float32Array; width; height; space; point; stage?; inputKey?; finalSource? }
+capturePoints: readonly CapturePoint[];            // 3.2.9: the points captures take here
 readSourceSample(): Promise<SourceSample | null>;  // 3.1.0
 captureRegion({ x, y, width, height }): Promise<{ bitmap: ImageBitmap; rect: { x; y; width; height }; frameWidth; frameHeight; colorSpace } | null>; // 3.2.7
 renderPhotoFrame(photoId, params, paramBag?, opts?: { lossless? }): Promise<ImageBitmap | null>;
-renderPhotoFloatFrame(photoId, params, opts?: { space?; point?; paramBag?; maxEdge? }): Promise<FloatFrame | null>; // 3.1.0; maxEdge at "mask": 3.2.8
+renderPhotoFloatFrame(photoId, params, opts?: { space?; point?; stage?; paramBag?; maxEdge? }): Promise<FloatFrame | null>; // 3.1.0; maxEdge at "mask": 3.2.8; stage: 3.2.9
 putPhotoData(key, data: Uint8Array | null, photoId?): void;  // null deletes; photoId: 3.2.8, another photo's
 getPhotoData(key, photoId?): Promise<Uint8Array | null>; // photoId: 3.2.7, another photo's
 setPickDrag(tool: PickDragTool | null): void;      // 3.2.0
@@ -180,7 +182,7 @@ sourcePixels(): { data: Uint8ClampedArray; width; height } | null; // 3.2.0
 onSourcePixels(listener): () => void;              // 3.2.0
 probeMaskColour(u, v): Promise<[r, g, b] | null>;  // 3.2.0
 showMaskCoverage(maskId: string | null): void;     // 3.2.0
-setViewValues(values: Record<string, unknown> | null): void; // 3.2.1
+setViewValues(values: Record<string, unknown> | null, options?: { maskId?: string | null }): void; // 3.2.1, maskId 3.2.9
 prewarmStages(): void;                            // 3.2.4
 registerBrushTip(tip: BrushTipContribution): void; // 3.2.1: { id, label, alpha: { width, height, data: Uint8Array } }
 unregisterBrushTip(id: string): void; // 3.2.5: one of your own
@@ -222,7 +224,7 @@ A tool that paints uses the official brush, Masking's, rather than its own (Safe
 - `sourcePixels` is a small 8-bit sRGB copy of the open photo's source (RGBA8 rows from the top, about 1024 px on its long edge), for searches of the image itself (Heal's source pick). It is `null` before the first frame. `onSourcePixels` calls you with each new one: another photo, or a new decode.
 - `probeMaskColour` reads the colour a mask's colour range compares at a point of the live frame buffer (0 to 1 across `useDevelopOverlay` `rect`): scene-linear, before the display transform.
 - `showMaskCoverage` tints a mask's coverage over the image, fading in and out, or with `null` none: the mask a masking panel points at.
-- `setViewValues` gives the live view values for your own stages' params and textures, by qualified key (`"{stageId}.{key}"`), drawn over the photo's own: feedback that is not part of the edit, such as Paint Layers tinting the layer you hover. They are never saved, undone, exported or drawn in thumbnails. Each call replaces your last set, `null` clears it, keys of other extensions' stages are ignored, and holding your panel's preview off drops them. They are cleared when your extension stops. A stage that only ever shows feedback, such as a focus overlay, should also declare [`viewOnly`](contributions.md#view-aids-viewonly), which keeps it out of captures, probes and the histogram as well.
+- `setViewValues` gives the live view values for your own stages' params and textures, by qualified key (`"{stageId}.{key}"`), drawn over the photo's own: feedback that is not part of the edit, such as Paint Layers tinting the layer you hover. They are never saved, undone, exported or drawn in thumbnails. Each call replaces your last set, `null` clears it, keys of other extensions' stages are ignored, and holding your panel's preview off drops them. They are cleared when your extension stops. From 3.2.9, pass `{ maskId }` (your mask panel's `useParamScope().maskId`) and they are drawn over that mask's values instead, so they reach only the mask's copy of a [maskable](contributions.md#masks) stage: Wavelet Decompose shows one scale of a mask this way, inside the mask only. Each mask keeps its own set, and `null` with the same `maskId` clears only that one. Older builds ignore `maskId` and draw them over the photo's, so leave the view out of a mask panel there. A stage that only ever shows feedback, such as a focus overlay, should also declare [`viewOnly`](contributions.md#view-aids-viewonly), which keeps it out of captures, probes and the histogram as well.
 - `prewarmStages` hints that your stages are about to be needed, when nothing else says so: a view aid the user can turn on with a key at any moment. The live view starts building, in the background, the programs their first frame would build: their passes' programs, and while a stage is dormant the program with it in. That frame then waits for none. A hint for programs already built costs nothing. Opening or hovering your panel gives the same hint by itself. Send it once the user is idle in Develop, not on every frame.
 - `registerBrushTip` adds a brush shape that masks and paint strokes can stamp with, named by a dab's `tip` (see [`BrushDab`](types.md)). `alpha` is the shape's coverage, one byte a pixel, at most 128 px a side (`MAX_BRUSH_TIP_EDGE`). Tip ids are shared by every extension: registering your own id again replaces it, and another extension's id is refused with a warning, as is a malformed tip. Your tips go when your extension stops, and strokes that name them stamp the round disc until they are back. A tip may carry a `group` (a picker heading) and `brush`, the settings it was made for: `spacing`, `scatter`, `count`, `sizeJitter`, `angleJitter`, `flowJitter`, `angle`, `followStroke`. Core clamps them into range and stamps nothing by them; a painter loads them when the tip is picked (3.2.5).
 - `unregisterBrushTip` takes back one tip of your own, as when the person removes it from your library; strokes that name it stamp the round disc from then on (3.2.5).
@@ -259,6 +261,8 @@ interface InputTransform {
 - `maxEdge: Infinity` gives the full view (about 180 MB at 4096 px, more on the GPU). A smaller frame is the full one averaged down, so ask for full size only when you need the detail.
 - `point: "mask"` (3.2.8) is the colour the mask components compare: scene-linear, after white balance and the tone tools, before any mask applies. It covers the whole uncropped source in source UV, without the crop or the geometry stages, so row 0 is source v 0, the orientation of a brush dab's y and of a mask coverage bitmap. It is read at most 2048 px on its long edge. The frame carries `inputKey`, what `maskInputKey()` answers for its params and source, and `finalSource`, false while Develop still draws from the camera preview before the RAW decodes: fill a region from such a frame again once a final one comes. A mask capture never waits for the mask raster your own kind may be making.
 - `maskInputKey()` (3.2.8) is a key of that colour for the open photo: it changes with an edit, a stage ahead of the masks or the source that changes it (exposure, white balance, a denoiser), and holds through masks, the crop, geometry and every tool after the masks. The same edit gives the same key in every session, so you can save it beside a region you filled and fill again only when it changes. `null` with no photo open.
+- `point: "stage-input"` (3.2.9) with `stage` set to a stage's id is the colour that stage receives: right ahead of its own block and its mask copies, in the view's frame as `"scene"` is, `lin` for a stage from decode through tone-map and `c` for a display stage. A scene-linear stage measures a colour chart as it will see it this way. The input is taken where the stage runs even while it is dormant. The frame is `null` for an id that isn't registered, a geometry or view-only stage, a stage of another display transform and a stage the GPU refused.
+- `capturePoints` (3.2.9) lists the points this build takes. 3.2.8 draws a point it doesn't know as `"output"` and labels the frame with the point you asked for, so check `api.develop.capturePoints?.includes("stage-input")` before asking for one, and fall back to `"scene"` with your stage's values set to do nothing.
 - `captureRegion` (3.2.7) draws a small patch of the live frame at the frame's own pixels, whatever the view is zoomed to: what a magnifier shows at true pixel scale. The frame is the view's whole frame at fit, at most the Develop render resolution (the pixels Develop's zoom counts), over the region the view shows. Drawn at `useDevelopOverlay` `zoomScale` (3.2.7) device pixels a frame pixel, it matches Develop's 100 %: `zoomScale` is 1, except with Dynamic render resolution on a RAW larger than the frame Develop holds, where Develop's zoom counts the photo's own pixels. `x` and `y` are the patch's centre, 0 to 1 across the frame (`useDevelopOverlay` `imageRect`), and `width` and `height` its size in frame pixels, 1 to 1024. The patch is drawn as the canvas shows it, with the view's overlays and in the screen's space. Only the patch is drawn, away from the canvas, so the live view isn't touched and a small patch is cheap enough to ask for as the pointer moves; keep one request in flight. Near an edge only the part inside the frame is drawn, and `rect` says where the bitmap sits. `colorSpace` is the canvas's (`"display-p3"` on a wide-gamut screen): open your 2D context with it, or wide colour clips. It is `null` with no photo open, between photos, without float render targets, or for a patch wholly outside the frame. The Magnifier Loupe extension uses it.
 - `readSourceSample` gives up to 1024 px from the centre of the open RAW at native resolution: linear Rec.709, white balance applied, before every edit. It is `null` for bitmaps and until the RAW decodes; wait for `useDevelopStore` `sourceSize.native` to be true. Each call copies about 16 MB.
 
@@ -289,9 +293,11 @@ interface ParamDescriptor {
   extensionId: string;
   extensionName: string;   // the owning extension's manifest name
   glslType: GlslType;
+  length?: number;         // an array uniform's length; its value is a flat number array
   default: number | number[] | boolean;
   range?: { min: number; max: number; step?: number };
   label?: string;
+  computed: boolean;       // 3.2.9: worked out for each photo, never an edit
 }
 ```
 
@@ -300,6 +306,7 @@ interface ParamDescriptor {
 - Values live in `useDevelopStore`'s `paramBag`. Read `paramBag[qualifiedKey] ?? descriptor.default`, write with `setDynParam(qualifiedKey, value)`.
 - Pass a new array or object whenever one changes (a painted `BrushDab[]` included). A value edited in place never reaches the renderer.
 - The list is not reactive. It changes only as extensions load and unload.
+- `computed` (3.2.9) is true for a uniform declared `computed`: its extension works the value out for each photo, from its lens, metadata or pixels. Copy Settings and presets leave such values out. A tool that copies or blends looks between photos should leave them out too, so each photo keeps its own.
 
 ## `api.export`
 
@@ -355,7 +362,7 @@ getEditState(photoId): Promise<EditState | null>;  // recipe + undo stack
 putEditState(editState): Promise<void>;
 applyBagPatch(photoId, patch, label): Promise<boolean>; // 3.2.8: one history step, photo needn't be open
 getLook(photoId): Promise<{ params; paramBag }>;   // 3.2.8: stored look, photo needn't be open
-applyParamPatches(patches: { photoId; params }[], label): Promise<number>; // 3.2.8: one write
+applyParamPatches(patches: { photoId; params?; paramBag? }[], label): Promise<number>; // 3.2.8: one write; paramBag 3.2.9
 renamePhoto(photoId, newBaseName): Promise<RenamePhotoResult>;
 useVisiblePhotos(opts?: { without?: string[] }): CatalogPhoto[]; // grid order
 usePhotoActions(): { onContextMenu; overlays };    // Library menu
@@ -378,7 +385,7 @@ useTargetPhotos(): CatalogPhoto[];                 // 3.2.8: targetIds' photos, 
 - Writing the photo open in Develop with `putEditState` reloads it there, which clears the active tool and the mask and spot selection.
 - `applyBagPatch` (3.2.8) commits `patch`, bag keys by qualified key, computed values included, over a photo's bag as one history step labelled `label`, made in your extension's name (its local history). Every extension's `onEditCommit` runs, the grid preview is drawn from the new look, and the photo open in Develop reloads from it. It resolves `false` and writes nothing when the photo already holds every value, and rejects for a photo the catalogue doesn't hold. Use it for a Library batch; `putEditState` does none of this.
 - `getLook` (3.2.8) reads a photo's settings and bag as its stored history stands, without opening it: the as-shot defaults for a photo never edited. A batch tool measures each photo from it with `api.develop.renderPhotoFloatFrame`. Changes the open photo hasn't committed yet aren't in it.
-- `applyParamPatches` (3.2.8) gives each photo its own settings: every `{ photoId, params }` patch, top-level `DevelopParams` keys such as `exposure`, `temperature` and `tint`, is committed over that photo's stored settings as one history step labelled `label` in your extension's name, all in one catalogue write, with the same hooks, previews and reload as `applyBagPatch`. Photos that already hold every value are left out; it resolves to how many changed. Every patch is checked before anything is written, so an unknown setting, `processVersion`, a value of the wrong kind or a photo the catalogue doesn't hold rejects the whole call.
+- `applyParamPatches` (3.2.8) gives each photo its own settings: every `{ photoId, params }` patch, top-level `DevelopParams` keys such as `exposure`, `temperature` and `tint`, is committed over that photo's stored settings as one history step labelled `label` in your extension's name, all in one catalogue write, with the same hooks, previews and reload as `applyBagPatch`. Photos that already hold every value are left out; it resolves to how many changed. Every patch is checked before anything is written, so an unknown setting, `processVersion`, a value of the wrong kind or a photo the catalogue doesn't hold rejects the whole call. From 3.2.9 a patch can carry `paramBag` too: bag keys merged over that photo's bag in the same step and the same write, as `applyBagPatch` merges them. A patch may then leave out `params`. A bag that isn't an object rejects the call.
 - `renamePhoto` takes the name without its extension and keeps the sidecar, virtual copies, ratings and edits. It returns `{ ok: false, reason }` rather than throwing. To shuffle a numbering range, rename through temporary names first.
 - `useVisiblePhotos`'s `without` names grid filters to ignore, for a surface that registers a filter of its own.
 - `targetIds` is the rule core's rating, rotate and remove shortcuts use for "these photos": the selection, else the active photo, else none. Use it for a command of your own rather than reading `selectedIds` yourself.
@@ -434,6 +441,8 @@ readMetadata(file: FileSystemFileHandle | Blob): Promise<{
   exif: ExifData; dateCreated: number | undefined; rating?: number; keywords: string[]; size: number;
 } | null>;
 isSupportedName(name: string): boolean;
+captureTimeMs(exif: Pick<ExifData, "dateTimeOriginal" | "subSecTimeOriginal">): number | null; // 3.2.9
+shutterSeconds(exif: Pick<ExifData, "shutterSpeed">): number | null;                     // 3.2.9
 useMemoryCards(): { id; name; path; folder: FileSystemDirectoryHandle }[];   // React hook
 onMemoryCards(listener: (cards) => void): () => void;
 ```
@@ -442,6 +451,9 @@ These are what Card Ingest is built on: read a card, plan names and folders, the
 
 - `readMetadata` reads the EXIF and XMP Safelight reads when it imports a file, before it is imported, so a file can be named, sorted or filed by its capture date first. A desktop file handle reads the file's first 256 KB, and on to its first MiB only when no capture time turned up; a HEIF file is read whole. `dateCreated` is the capture time, else the file's modification time. It is null for a type Safelight doesn't import, by its name, or a file that can't be read. Canon CR3 files are read too (their EXIF sits in Canon's own boxes), and import now dates them from the start as well.
 - `isSupportedName` is the project scan's rule for which files are photos.
+- `isRawName(name)` (3.2.9) says whether a name is one of the RAW formats, by its extension. A RAW photo is developed from its sensor data and shows the camera's preview until that decode lands; a stage pass can tell the two apart only with this, since the preview arrives as an ordinary bitmap (`uSrcLinear` false, as for a JPEG).
+- `captureTimeMs(exif)` (3.2.9) is when a photo was taken: its EXIF date-time with the sub-second digits, in milliseconds. EXIF has no time zone, so the camera's reading is taken as UTC. Only differences between photos mean anything, and a daylight-saving change can't reorder a time-lapse. It is null for a photo without a usable time. Use it to put a burst or a sequence in capture order rather than reading the date yourself.
+- `shutterSeconds(exif)` (3.2.9) is a photo's shutter speed in seconds, read from the text Safelight keeps (`"1/250"`, `"2.5s"`) or a bare number. It is null without a usable speed. With `exif.iso` and `exif.aperture`, it gives a photo's exposure: log2(seconds × ISO / f-number²) in stops.
 - `useMemoryCards` lists the mounted volumes that hold a `DCIM` folder: the drive letters on Windows (not the system drive), `/Volumes` on macOS, and the user's media folders on Linux. They are checked every 3 seconds and when the window comes to the front, only while a component uses the hook or a listener is subscribed. A drive that takes over a second to answer is left alone for a minute. `id` is new for each card put in, even in the same slot, so a swapped card reads as a new one. The list keeps its identity while nothing changes, and is empty in the browser build.
 - Each card's `folder` is its root, and it only reads: it lists and reads files, and has no way to write, make or remove anything, at any depth. `api.project.pathOf` gives null for it.
 - `onMemoryCards` is the same outside React. The listener hears what the first check found (maybe nothing), then each change. Core drops the subscription when your extension stops.

@@ -39,7 +39,7 @@ import {
 
 const CONTACT_EMAIL = "anthonyreimche@gmail.com";
 const BOX =
-  "flex max-h-[90vh] w-[680px] max-w-[94vw] flex-col overflow-hidden rounded-lg border border-border bg-surface-1 shadow-2xl";
+  "flex max-h-[90%] w-[680px] max-w-[94%] flex-col overflow-hidden rounded-lg border border-border bg-surface-1 shadow-2xl";
 
 const pasteKey = (): string => (window.safelightNative?.platform === "darwin" ? "⌘V" : "Ctrl+V");
 
@@ -201,7 +201,7 @@ function ReportIssueWindow() {
   };
 
   return (
-    <ModalWindow title="Report an issue" onClose={closeReportIssue} boxClassName={BOX}>
+    <ModalWindow title="Report an issue" sizeKey="report-issue" onClose={closeReportIssue} boxClassName={BOX}>
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
         <div className="space-y-1">
           <label htmlFor={titleId} className={labelCls}>

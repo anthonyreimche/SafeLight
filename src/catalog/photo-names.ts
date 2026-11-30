@@ -16,3 +16,8 @@ export function isSupportedName(name: string): boolean {
   const ext = getExtension(name);
   return STANDARD_EXTENSIONS.has(ext) || RAW_EXTENSIONS.has(ext);
 }
+
+/** Whether `name` is a RAW format the app opens, by its extension alone. */
+export function isRawName(name: string): boolean {
+  return RAW_EXTENSIONS.has(getExtension(name));
+}

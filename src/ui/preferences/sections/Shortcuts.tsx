@@ -3,7 +3,6 @@
 // attribution-preservation term (GPL v3 §7b) — see LICENSE. This notice must
 // be preserved in derived versions.
 
-import { useContext } from "react";
 import {
   KEY_ACTIONS,
   resetAllBindings,
@@ -12,8 +11,8 @@ import {
 } from "@/state/keybindings-store";
 import { ShortcutField } from "@/ui/components/ShortcutField";
 import { updateSettings, useSettings } from "@/state/settings-store";
-import { btnCls, labelCls, PrefSearchContext, ToggleField } from "@/ui/preferences/fields";
-import { settings, type PrefSection } from "@/ui/preferences/section-model";
+import { btnCls, labelCls, ToggleField, usePrefFilter, usePrefHit } from "@/ui/preferences/fields";
+import type { PrefSection } from "@/ui/preferences/section-model";
 
 // Fixed viewport gestures shown (read-only) at the bottom of the Shortcuts
 // section. Hoisted to module scope so both the search index (Shortcuts `items`)
@@ -36,8 +35,8 @@ export function ShortcutsSection() {
   // When the Preferences search is active, show only the bindings whose label
   // matches — otherwise the whole key list buries the one you searched for. The
   // explanatory text and reset button are chrome, so they hide while searching.
-  const filterQ = useContext(PrefSearchContext);
-  const matches = (label: string) => !filterQ || label.toLowerCase().includes(filterQ);
+  const filter = usePrefFilter();
+  const matches = (label: string) => !filter || filter(label);
 
   // One editable binding row, shared by the built-in categories and extensions.
   const bindingRow = (a: { id: string; label: string }) => (
@@ -51,6 +50,10 @@ export function ShortcutsSection() {
 
   const extVisible = extActions.filter((a) => matches(a.label));
   const fixedVisible = VIEWPORT_FIXED.filter(([, label]) => matches(label));
+  usePrefHit(
+    !!filter &&
+      (KEY_ACTIONS.some((a) => matches(a.label)) || extVisible.length > 0 || fixedVisible.length > 0),
+  );
 
   return (
     <div className="flex flex-col gap-4">
@@ -60,7 +63,7 @@ export function ShortcutsSection() {
         checked={singleKeys}
         onChange={(v) => updateSettings({ singleKeyShortcuts: v })}
       />
-      {!filterQ && (
+      {!filter && (
         <p className="text-[10px] leading-relaxed text-text-muted">
           Click a shortcut, then press the new keys. Esc cancels. Develop and
           Library shortcuts may share keys — they're active in different modules.
@@ -108,7 +111,7 @@ export function ShortcutsSection() {
           </table>
         </div>
       )}
-      {!filterQ && (
+      {!filter && (
         <div>
           <button onClick={resetAllBindings} className={btnCls}>
             Reset all shortcuts
@@ -123,11 +126,6 @@ export const shortcutsSection: PrefSection = {
   id: "Shortcuts",
   label: "Shortcuts",
   group: "General",
-  items: settings(
-    "Single-key shortcuts",
-    ...KEY_ACTIONS.map((a) => a.label),
-    ...VIEWPORT_FIXED.map(([, label]) => label),
-  ),
   keywords: ["keybindings", "keyboard"],
   render: () => <ShortcutsSection />,
 };

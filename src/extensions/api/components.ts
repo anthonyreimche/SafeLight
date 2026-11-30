@@ -62,6 +62,9 @@ export interface SliderProps {
    *  plain double-click still resets. Make your own undo step. Needs
    *  Safelight 3.2.5; older builds reset on any double-click. */
   onAuto?: () => void;
+  /** Tooltip for the label and value. The track keeps its own drag hint,
+   *  which shows over the track instead. Needs Safelight 3.2.9. */
+  title?: string;
 }
 
 /** Tonal zones across the histogram, left (dark) to right (light). */
@@ -225,6 +228,8 @@ export interface ToggleProps {
   /** Optional inline label shown before the switch. */
   label?: ReactNode;
   ariaLabel?: string;
+  /** Tooltip over the label and the switch. Needs Safelight 3.2.9. */
+  title?: string;
 }
 
 export interface SegmentedOption {
@@ -244,6 +249,9 @@ export interface FieldProps {
   label?: ReactNode;
   hint?: ReactNode;
   children: ReactNode;
+  /** Tooltip over the whole field. A control inside with its own title shows
+   *  that one instead. Needs Safelight 3.2.9. */
+  title?: string;
 }
 
 export interface SectionProps {
@@ -262,6 +270,27 @@ export interface BadgeProps {
   children: ReactNode;
   /** Explicit background colour; defaults to a neutral surface chip. */
   color?: string;
+}
+
+export type TextTone = "primary" | "secondary" | "muted" | "danger" | "warning" | "success";
+
+/** Core's small sizes: 9, 10 and 11px, which Larger text raises to 11, 12 and 13px. */
+export type TextSize = "2xs" | "xs" | "sm";
+
+export interface TextProps {
+  /** Defaults to `primary`. */
+  tone?: TextTone;
+  /** Defaults to `sm`, the size of the kit's controls. */
+  size?: TextSize;
+  /** The code font, as TextArea's `mono`. */
+  mono?: boolean;
+  /** One line, cut with an ellipsis; it renders as a block that can shrink in a Row. */
+  truncate?: boolean;
+  /** Selectable even inside a container that turns selection off. */
+  selectable?: boolean;
+  role?: "status" | "alert";
+  title?: string;
+  children: ReactNode;
 }
 
 export interface ProgressBarProps {
@@ -326,6 +355,32 @@ export interface UITokens {
   readonly white: "var(--color-white)";
   readonly fontMono: "var(--font-mono)";
   readonly fontCode: "var(--font-code)";
+  /** 9px; 11px under Larger text. Needs Safelight 3.2.9. */
+  readonly text2xs: "var(--sl-text-2xs)";
+  /** 10px; 12px under Larger text. Needs Safelight 3.2.9. */
+  readonly textXs: "var(--sl-text-xs)";
+  /** 11px; 13px under Larger text. Needs Safelight 3.2.9. */
+  readonly textSm: "var(--sl-text-sm)";
+  /** A heading's `text-transform`: uppercase, none under Larger text, capitalize
+   *  under Lowercase headings. Needs Safelight 3.2.9. */
+  readonly headingCase: "var(--sl-heading-case)";
+  /** A heading's `letter-spacing`: 0.1em, normal under Larger text. Needs
+   *  Safelight 3.2.9. */
+  readonly headingTracking: "var(--sl-heading-tracking)";
+  /** The shadow under menus, popovers and dialogue cards, core's own included;
+   *  a `box-shadow` value. Needs Safelight 3.2.9. */
+  readonly shadowMenu: "var(--shadow-menu)";
+  /** The lighter shadow under notices and toolbars floating over the
+   *  workspace; a `box-shadow` value. Needs Safelight 3.2.9. */
+  readonly shadowOverlay: "var(--shadow-overlay)";
+  /** The dim behind a dialogue, as core's dialogues use. Needs Safelight 3.2.9. */
+  readonly scrim: "var(--color-scrim)";
+  /** Warning text and marks: the label orange unless the theme sets its own.
+   *  Needs Safelight 3.2.9. */
+  readonly warning: "var(--color-warning)";
+  /** Errors and destructive actions: the label red unless the theme sets its
+   *  own. Needs Safelight 3.2.9. */
+  readonly danger: "var(--color-danger)";
 }
 
 export interface UIKit {
@@ -340,6 +395,9 @@ export interface UIKit {
   Section: (props: SectionProps) => JSX.Element;
   Card: (props: CardProps) => JSX.Element;
   Badge: (props: BadgeProps) => JSX.Element;
+  /** Small text at core's sizes and theme colours, which grows with Larger text.
+   *  Needs Safelight 3.2.9. */
+  Text: (props: TextProps) => JSX.Element;
   /** Renders nothing until `delayMs` has passed. */
   ProgressBar: (props: ProgressBarProps) => JSX.Element | null;
   /** An ellipsis whose dots step in turn, for status text of a wait with no known end. */

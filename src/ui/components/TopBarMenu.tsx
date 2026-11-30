@@ -141,7 +141,7 @@ export function TopBarMenu({
           role="menu"
           aria-label={label}
           onKeyDown={(e) => handleMenuKeyDown(menuRef.current, e, "vertical")}
-          className={`sl-enter-fade absolute left-0 top-full z-50 mt-1 max-h-[70vh] w-56 overflow-y-auto py-1 ${MENU_SURFACE}`}
+          className={`sl-enter-fade absolute left-0 top-full z-50 mt-1 max-h-[calc(70vh/var(--sl-ui-scale,1))] w-56 overflow-y-auto py-1 ${MENU_SURFACE}`}
         >
           {children(dismiss)}
         </div>

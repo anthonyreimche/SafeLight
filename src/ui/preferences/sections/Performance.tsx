@@ -16,7 +16,7 @@ import {
   type DevelopMaxZoom,
 } from "@/state/settings-store";
 import { btnCls, Field, MultiOptionRow, OptionRow, ToggleField } from "@/ui/preferences/fields";
-import { settings, type PrefSection } from "@/ui/preferences/section-model";
+import type { PrefSection } from "@/ui/preferences/section-model";
 
 type DevelopMaxEdge = AppSettings["developMaxEdge"];
 type RenderResolution = DevelopMaxEdge | "dynamic";
@@ -168,17 +168,6 @@ export const performanceSection: PrefSection = {
   id: "Performance",
   label: "Performance",
   group: "General",
-  items: settings(
-    "Integrated graphics",
-    "Develop render resolution",
-    "Open photos at",
-    "Maximum zoom",
-    "Zoom buttons",
-    "GPU source cache",
-    "Prefetch neighbours",
-    "High bit-depth previews",
-    "Live histogram",
-  ),
   keywords: ["integrated graphics", "slow", "gpu memory", "laptop", "dynamic", "zoom"],
   render: () => <PerformanceSection />,
 };

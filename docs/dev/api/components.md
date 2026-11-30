@@ -40,6 +40,7 @@ interface SliderProps {
   trackBackground?: string; // CSS gradient track, with a marker
   onModifierPreview?: (active: boolean) => void; // Alt/Ctrl mid-drag
   onAuto?: () => void;     // 3.2.5: Shift+double-click sets this value automatically
+  title?: string;          // 3.2.9: tooltip for the label and value
 }
 ```
 
@@ -48,6 +49,7 @@ Notes:
 - Update live state in `onChange` (cheap enough to bind straight to a store setter). Snapshot undo history in `onCommit`.
 - With `onAuto`, Shift+double-click on the track calls it instead of resetting, and the track's tooltip names the gesture. A plain double-click still resets. Set the value and make the undo step yourself; the slider commits nothing for it. Older builds reset on any double-click.
 - A typed value may pass `min`/`max` (the field turns red). Dragging and arrow keys clamp.
+- `title` covers the whole row, so there's no need for a wrapper `div` to carry it. The track keeps its own tooltip, the drag gestures, which shows over the track instead. Needs Safelight 3.2.9.
 
 ## `Histogram`
 
@@ -141,6 +143,19 @@ interface PhotoListRowProps {
 }
 ```
 
+## `ResolutionControl`
+
+The long-edge picker of the Export panel and Preferences ▸ Export: the preset sizes, **Original** (`null`) and a custom pixel value, which commits on blur or Enter and clamps to 16–65536.
+
+```typescript
+interface ResolutionControlProps {
+  value: number | null;
+  onChange: (v: number | null) => void;
+  variant: "panel" | "preferences"; // the chip look of the surface it sits in
+  title?: string;                   // 3.2.9: tooltip over the chips and the field
+}
+```
+
 ## Photo surfaces: menu and shortcuts
 
 A surface that lists photos (a filmstrip, a map) should reuse the grid's behaviour, which includes extension menu items and the user's rebound keys.
@@ -171,12 +186,13 @@ Themed controls that match Preferences. Controlled inputs take `value` and an `o
 | `TextInput` | `value`, `onChange`, `<input>` attrs | Spellcheck off. |
 | `NumberInput` | `value: number`, `onChange`, `width?` (default `"56px"`), `<input>` attrs | Ignores empty and non-finite input. |
 | `TextArea` | `value`, `onChange`, `mono?`, `rows?` (default 4) | `mono` uses the code font. |
-| `Toggle` | `checked`, `onChange`, `label?`, `ariaLabel?` | The app switch. |
+| `Toggle` | `checked`, `onChange`, `label?`, `ariaLabel?`, `title?` | The app switch. `title` is the tooltip over the label and the switch (3.2.9). |
 | `SegmentedControl` | `value`, `onChange`, `options` (`{ value, label, title? }[]`), `size?` | Mutually exclusive buttons. |
-| `Field` | `label?`, `hint?`, `children` | Label, control and hint, stacked. |
+| `Field` | `label?`, `hint?`, `children`, `title?` | Label, control and hint, stacked. `title` is the tooltip over the whole field; a control inside with its own title shows that one instead (3.2.9). |
 | `Section` | `title`, `right?`, `children` | Uppercase header over its children. |
 | `Card` | `children`, `className?` | Bordered, raised container. |
 | `Badge` | `children`, `color?` | Small pill; `color` sets its background. |
+| `Text` | `children`, `tone?` (`primary`, `secondary`, `muted`, `danger`, `warning`, `success`), `size?` (`2xs`, `xs`, `sm`), `mono?`, `truncate?`, `selectable?`, `role?` (`status`, `alert`), `title?` | Small text at core's sizes, 9, 10 and 11px, which **Larger text** raises to 11, 12 and 13px. Defaults `primary`, `sm`. `mono` uses the code font, `truncate` keeps one line with an ellipsis, and `selectable` turns selection back on inside a container that turns it off. Use it rather than an inline `fontSize`, which stays small under Larger text. Needs Safelight 3.2.9. |
 | `ProgressBar` | `value?` (0..1), `indeterminate?`, `delayMs?`, `label?` | Thin accent bar. `indeterminate` slides a segment along it for a wait of unknown length. `delayMs` keeps it hidden until that long has passed. |
 | `LoadingDots` | `label?` | Status text with an ellipsis whose dots step in turn, such as `Loading...`. The dots are hidden from screen readers. Under Reduce motion it shows a still `…`. |
 | `Skeleton` | `style?`, `className?` | A breathing block standing in for content still loading. Give it the size of what will arrive, so nothing jumps when it does. |
@@ -314,6 +330,11 @@ Extension bundles get no Tailwind CSS. Style custom UI inline with these CSS var
 | `--color-label-red` / `-yellow` / `-green` / `-blue` / `-purple` | | Colour labels |
 | `--font-mono` | `fontMono` | Interface font (despite the name) |
 | `--font-code` | `fontCode` | Monospace font |
+| `--sl-text-2xs` / `-xs` / `-sm` | `text2xs` / `textXs` / `textSm` | Small type: 9, 10 and 11px, and 11, 12 and 13px under **Larger text** (3.2.9) |
+| `--sl-heading-case` | `headingCase` | A heading's `text-transform`: `uppercase`, `none` under Larger text, `capitalize` under **Lowercase headings** (3.2.9) |
+| `--sl-heading-tracking` | `headingTracking` | A heading's `letter-spacing`: `0.1em`, `normal` under Larger text (3.2.9) |
+
+Size your own small text and headings with the `--sl-` variables, in a stylesheet or inline (`fontSize: tokens.textXs`), and they follow the accessibility preferences with no rules of your own. Themes don't set them. Needs Safelight 3.2.9.
 
 A variable a [`ThemeContribution`](contributions.md#themecontribution) leaves out keeps the **Safelight Neutral** value. Set at least the first 13 (`surface-0` to `slider-fill`), or the theme's own colours end up mixed with Neutral's surfaces and text.
 

@@ -26,7 +26,7 @@ Run the installed **Safelight** shortcut. If you haven't installed it yet, see [
 The first time you open Safelight, a short setup walks you through three things:
 
 1. **Look**: pick a theme, an interface font and the interface scale, and switch on accessibility options such as high contrast, larger text or reduced motion.
-2. **Workspace**: choose the canvas surround behind photos in Develop, how sliders respond, whether single-key shortcuts are on, and whether Safelight reopens your last project.
+2. **Workspace**: choose the canvas surround behind photos in Develop, how sliders respond, whether single-key shortcuts are on, whether Safelight reopens your last project, and where your photo data is kept. **Safelight only** keeps ratings, keywords and edits in Safelight's own catalogue, fast and light. If you also use other photo programs, pick **XMP sidecars too**: setup installs **XMP Tools**, which saves them to .xmp files beside your photos as well.
 3. **Extensions**: the standard tools (the **Essentials** kit: Basic, White Balance, Tone Curve, Crop, Masking, Export and the rest) are already picked. Leave them picked unless you know you want something else. You can also pick starter kits of extra tools for how you shoot, or add extensions any time later. Anything you pick installs from GitHub when you finish, after a notice that extensions are made by other people.
 
 Everything in the first two steps also lives in Preferences. You can skip setup at any point. To run it again, use **Welcome setup** on the welcome screen or **Preferences ▸ Interface ▸ Welcome setup**.

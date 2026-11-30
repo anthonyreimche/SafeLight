@@ -7,7 +7,23 @@
 // at. The conversion into the space runs on the GPU (float-capture.webgl.test.ts).
 
 import { describe, expect, it } from "vitest";
-import { DEFAULT_CAPTURE_MAX_EDGE, DEFAULT_CAPTURE_SPACE, measureSize } from "./float-frame";
+import { CAPTURE_POINTS, DEFAULT_CAPTURE_MAX_EDGE, DEFAULT_CAPTURE_SPACE, measureSize, type CapturePoint } from "./float-frame";
+
+// api.develop.capturePoints: what an extension feature-detects a point by.
+describe("CAPTURE_POINTS", () => {
+  it("lists every capture point once, frozen", () => {
+    const every: Record<CapturePoint, true> = {
+      "pre-output": true,
+      output: true,
+      scene: true,
+      decode: true,
+      mask: true,
+      "stage-input": true,
+    };
+    expect([...CAPTURE_POINTS].sort()).toEqual(Object.keys(every).sort());
+    expect(Object.isFrozen(CAPTURE_POINTS)).toBe(true);
+  });
+});
 
 describe("DEFAULT_CAPTURE_SPACE", () => {
   it("is linear Rec.709", () => {

@@ -18,7 +18,7 @@ import {
   type UpdateChannel,
 } from "@/update/update-checker";
 import { btnCls, Field, OptionRow, ToggleField } from "@/ui/preferences/fields";
-import { settings, type PrefSection } from "@/ui/preferences/section-model";
+import type { PrefSection } from "@/ui/preferences/section-model";
 
 /** View release + Download where this copy can install the release (Update &
  *  restart where it replaces itself), or one Open release page button where
@@ -292,12 +292,6 @@ export const updatesSection: PrefSection = {
   id: "Updates",
   label: "Updates",
   group: "General",
-  items: settings(
-    "Check for updates on startup",
-    "Update channel",
-    "Manual check",
-    "Release history",
-  ),
   keywords: [],
   render: () => <UpdatesSection />,
 };

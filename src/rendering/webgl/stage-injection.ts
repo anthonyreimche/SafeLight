@@ -1254,20 +1254,64 @@ function inAnchorOrder(ordered: ProcessingStageContribution[]): ProcessingStageC
   return ordered.map((s) => (anchorRank(s) >= 0 ? anchored[next++] : s));
 }
 
+/** Whether a "stage-input" capture can stop ahead of `s`: not ahead of a
+ *  geometry stage, which moves texels rather than colour, nor of a view-only
+ *  stage, which no measured frame runs. */
+export function hasInput(s: ProcessingStageContribution): boolean {
+  if (s.viewOnly === true) return false;
+  const anchor = anchorOf(s) ?? openAnchorOf(s);
+  if (anchor) return STAGE_ANCHORS[anchor].group !== "srcUv";
+  return phaseInfo(s.phase).domain !== null;
+}
+
+/** The exit a "stage-input" capture stops at, ahead of `s`: the colour `s`
+ *  receives, in the perceptual Rec.709 every float frame is drawn in. A split
+ *  draw (`guarded`) runs past it, as it runs past main()'s measurement exits. */
+function inputExit(s: ProcessingStageContribution, domain: StageDomain, variant: ShaderVariant, guarded: boolean): string {
+  const clipped = domain === "display" && !writesRawNames(s) && needsClippedInput(s, domain, variant);
+  const value = domain === "scene" ? "slEncodePerceptual(lin)" : clipped ? "clamp(c, 0.0, 1.0)" : "c";
+  return `${guarded ? "if (uSplitAt < 0) " : ""}{ fragColor = vec4(${value}, 1.0); return; }`;
+}
+
+/** `stages` with `absent` put back where it was registered among them, so
+ *  the sort, which keeps ties in the order it is handed, places it as it
+ *  would run; at the end without an order to go by. */
+function withAbsent(
+  stages: readonly ProcessingStageContribution[],
+  absent: ProcessingStageContribution,
+  order: readonly ProcessingStageContribution[] | undefined,
+): ProcessingStageContribution[] {
+  const rank = new Map((order ?? []).map((s, i) => [s.id, i]));
+  const at = rank.get(absent.id);
+  if (at === undefined) return [...stages, absent];
+  const next = stages.findIndex((s) => (rank.get(s.id) ?? -1) > at);
+  return next < 0 ? [...stages, absent] : [...stages.slice(0, next), absent, ...stages.slice(next)];
+}
+
 /** The injection, bindings and prepass programs for the stages passed in. It
  *  never consults the registry: the caller decides which stages are active.
  *  `variant` must be the one the program is assembled with: version 2 clips
  *  display values ahead of extension stages that declared no space, and its built-in denoiser
  *  reads the image as the decode stages ahead of it left it. `samplerBudget` is
  *  how many samplers the shader's limit leaves the stages; a version 2 set that
- *  would pass it reads its results from one array (layersResults). */
+ *  would pass it reads its results from one array (layersResults). `inputOf`:
+ *  a "stage-input" capture's stage, ahead of which the program stops. Left out
+ *  of `stages` (dormant), it is placed where it would run and only its exit is
+ *  written: among stages of its phase and priority at its place in
+ *  `registeredOrder`, the set before the dormant stages were taken out. */
 export function buildStageInjection(
   stages: readonly ProcessingStageContribution[],
   variant: ShaderVariant = V1_VARIANT,
   samplerBudget = Infinity,
+  inputOf?: ProcessingStageContribution,
+  registeredOrder?: readonly ProcessingStageContribution[],
 ): BuiltStageInjection {
   const registered = new Map(stages.map((s) => [s.id, s]));
-  const ordered = inAnchorOrder(sortStages(withoutSupersededDenoiser(withoutOrphanConsumers(stages))));
+  const kept = withoutSupersededDenoiser(withoutOrphanConsumers(stages));
+  const input = inputOf && hasInput(inputOf) ? inputOf : undefined;
+  const absent = input && !kept.some((s) => s.id === input.id) ? input : undefined;
+  const placed = inAnchorOrder(sortStages(absent ? withAbsent(kept, absent, registeredOrder) : kept));
+  const ordered = absent ? placed.filter((s) => s !== absent) : placed;
   warnConsumersAhead(ordered);
   const layered = layersResults(ordered, variant, samplerBudget);
   const writer = new GroupWriter();
@@ -1284,7 +1328,25 @@ export function buildStageInjection(
 
   const anchored: Partial<Record<StageAnchor, string[]>> = {};
 
-  for (const stage of ordered) {
+  const writeInputExit = (stage: ProcessingStageContribution): void => {
+    const guarded = exits.count > 0;
+    const at = anchorOf(stage) ?? openAnchorOf(stage);
+    if (at) {
+      const { domain } = STAGE_ANCHORS[at];
+      if (domain === "scene") writer.markSpaceHelpers();
+      (anchored[at] ??= []).push(inputExit(stage, domain, variant, guarded));
+      return;
+    }
+    const { group, domain } = phaseInfo(stage.phase);
+    if (group === "srcUv" || !domain) return;
+    if (domain === "scene") writer.markSpaceHelpers();
+    writer.convert(group, domain, undefined);
+    writer.push(group, inputExit(stage, domain, variant, guarded));
+  };
+
+  for (const stage of placed) {
+    if (stage.id === input?.id) writeInputExit(stage);
+    if (stage === absent) continue;
     const anchor = anchorOf(stage);
     if (anchor) {
       (anchored[anchor] ??= []).push(emitAnchoredStage(stage, declared));

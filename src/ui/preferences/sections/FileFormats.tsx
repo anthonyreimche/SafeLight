@@ -18,7 +18,7 @@ import { rebuildFormatPreviews } from "@/modules/library/format-rebuild";
 import { getExtensionName } from "@/extensions/param-registry";
 import { getSettings, updateSettings, useSettings } from "@/state/settings-store";
 import { btnCls, Field, labelCls } from "@/ui/preferences/fields";
-import { settings, type PrefSection } from "@/ui/preferences/section-model";
+import type { PrefSection } from "@/ui/preferences/section-model";
 
 type Direction = "up" | "down";
 
@@ -164,7 +164,6 @@ export const fileFormatsSection: PrefSection = {
   id: "File formats",
   label: "File formats",
   group: "General",
-  items: settings(...STANDARD_FORMATS.map((format) => format.label), "RAW"),
   keywords: ["decoder", "decoders", "priority", "order", "heic", "heif", "extension decoder", "codec"],
   render: () => <FileFormatsSection />,
 };

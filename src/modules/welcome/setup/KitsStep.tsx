@@ -158,12 +158,13 @@ export function KitsStep({ headingId }: StepProps) {
   const selectedRepos = useSetupStore((s) => s.selected);
   const installedRepos = useSetupStore((s) => s.installed);
   const expandedKit = useSetupStore((s) => s.expandedKit);
+  const photoData = useSetupStore((s) => s.photoData);
   const trust = useTrust((s) => s.list);
   const selected = new Set(selectedRepos);
   const installed = new Set(installedRepos);
   const kits = load.status === "ready" ? visibleKits(load.kits, trust) : [];
   const count = setupPending(
-    { kits: load, selected: selectedRepos, installed: installedRepos },
+    { kits: load, selected: selectedRepos, installed: installedRepos, photoData },
     trust,
   ).length;
   const open = kits.find((k) => k.id === expandedKit) ?? null;

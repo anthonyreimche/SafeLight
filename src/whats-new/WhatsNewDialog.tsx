@@ -16,7 +16,7 @@ import type { ChangelogRelease } from "./changelog";
 import { CHANGELOG_URL, closeWhatsNew, useWhatsNew } from "./whats-new-store";
 
 const BOX =
-  "flex max-h-[90vh] w-[680px] max-w-[94vw] flex-col overflow-hidden rounded-lg border border-border bg-surface-1 shadow-2xl";
+  "flex max-h-[90%] w-[680px] max-w-[94%] flex-col overflow-hidden rounded-lg border border-border bg-surface-1 shadow-2xl";
 
 const dateOf = (iso: string): string => {
   const t = Date.parse(`${iso}T12:00:00`);
@@ -34,7 +34,7 @@ function WhatsNewWindow({ releases }: { releases: ChangelogRelease[] }) {
   useEffect(() => pushEscapeHandler(closeWhatsNew), []);
   const title = releases.length === 1 ? `What's new in Safelight ${releases[0].version}` : "What's new in Safelight";
   return (
-    <ModalWindow title={title} onClose={closeWhatsNew} boxClassName={BOX}>
+    <ModalWindow title={title} sizeKey="whats-new" onClose={closeWhatsNew} boxClassName={BOX}>
       <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4">
         {releases.map((release) => (
           <section key={release.version} className="space-y-3">

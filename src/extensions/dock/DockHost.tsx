@@ -520,7 +520,7 @@ const FloatingPanel = memo(function FloatingPanel({ id }: { id: string }) {
             className={
               sized
                 ? `min-h-0 flex-1 ${fill ? "overflow-hidden" : "overflow-y-auto"}`
-                : "max-h-[70vh] overflow-y-auto"
+                : "max-h-[calc(70vh/var(--sl-ui-scale,1))] overflow-y-auto"
             }
           >
             <PanelErrorBoundary id={id}>

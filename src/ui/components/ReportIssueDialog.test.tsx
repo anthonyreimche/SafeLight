@@ -62,6 +62,13 @@ describe("ReportIssueDialog", () => {
     expect(document.activeElement).toBe(screen.getByLabelText("Title"));
   });
 
+  it("caps its size against the backdrop so the UI-scale zoom can't push it off screen (#330)", async () => {
+    await openDialog();
+    const box = screen.getByRole("dialog").className;
+    expect(box).toContain("max-h-[90%]");
+    expect(box).not.toMatch(/\d+v[hw]\]/);
+  });
+
   it("waits for a title and a description before opening GitHub", async () => {
     const user = userEvent.setup();
     await openDialog();

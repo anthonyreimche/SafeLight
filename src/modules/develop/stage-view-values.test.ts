@@ -8,7 +8,7 @@
 // layer's highlight. Never part of the edit.
 
 import { afterEach, describe, expect, it } from "vitest";
-import { ownStageValues, setStageViewValues, useStageViewValues } from "./stage-view-values";
+import { dropStageViewValues, ownStageValues, setStageViewValues, useStageViewValues } from "./stage-view-values";
 
 const stages = [
   { id: "paint.composite", extensionId: "paint" },
@@ -16,8 +16,8 @@ const stages = [
 ];
 
 afterEach(() => {
-  setStageViewValues("paint", null);
-  setStageViewValues("other", null);
+  dropStageViewValues("paint");
+  dropStageViewValues("other");
 });
 
 describe("ownStageValues", () => {
@@ -51,5 +51,52 @@ describe("setStageViewValues", () => {
     setStageViewValues("paint", null);
     expect(useStageViewValues.getState().merged).toBe(empty);
     expect(empty).toEqual({});
+  });
+});
+
+// A mask's panel shows its own copy of a stage: the values go to that mask
+// alone, and the photo's view stays as it was.
+describe("setStageViewValues for a mask", () => {
+  it("keeps a mask's values apart from the photo's, by mask", () => {
+    setStageViewValues("paint", { "paint.composite.highlight": 1 });
+    setStageViewValues("paint", { "paint.composite.highlight": 2 }, "m1");
+    setStageViewValues("other", { "other.glow.amount": 3 }, "m1");
+    setStageViewValues("paint", { "paint.composite.highlight": 4 }, "m2");
+    const { merged, masks } = useStageViewValues.getState();
+    expect(merged).toEqual({ "paint.composite.highlight": 1 });
+    expect(masks).toEqual({
+      m1: { "paint.composite.highlight": 2, "other.glow.amount": 3 },
+      m2: { "paint.composite.highlight": 4 },
+    });
+  });
+
+  it("clears one mask's values with null, leaving the photo's and other masks'", () => {
+    setStageViewValues("paint", { "paint.composite.highlight": 1 });
+    setStageViewValues("paint", { "paint.composite.highlight": 2 }, "m1");
+    setStageViewValues("paint", { "paint.composite.highlight": 4 }, "m2");
+    setStageViewValues("paint", null, "m1");
+    const { merged, masks } = useStageViewValues.getState();
+    expect(merged).toEqual({ "paint.composite.highlight": 1 });
+    expect(masks).toEqual({ m2: { "paint.composite.highlight": 4 } });
+  });
+
+  it("keeps the same empty object while no mask has any", () => {
+    const empty = useStageViewValues.getState().masks;
+    setStageViewValues("paint", { "paint.composite.highlight": 2 }, "m1");
+    setStageViewValues("paint", null, "m1");
+    expect(useStageViewValues.getState().masks).toBe(empty);
+    expect(empty).toEqual({});
+  });
+});
+
+describe("dropStageViewValues", () => {
+  it("clears every value an extension set, the photo's and each mask's", () => {
+    setStageViewValues("paint", { "paint.composite.highlight": 1 });
+    setStageViewValues("paint", { "paint.composite.highlight": 2 }, "m1");
+    setStageViewValues("other", { "other.glow.amount": 3 }, "m1");
+    dropStageViewValues("paint");
+    const { merged, masks } = useStageViewValues.getState();
+    expect(merged).toEqual({});
+    expect(masks).toEqual({ m1: { "other.glow.amount": 3 } });
   });
 });
