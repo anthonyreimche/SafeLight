@@ -4,6 +4,17 @@ All notable changes to Safelight are documented in this file.
 
 ## [Unreleased]
 
+### Planned
+- B&W and HDR image support
+- HDR / focus stacking and photo merge
+- AI masking via ONNX.js (Select Subject, Sky)
+- Lightroom catalogue import (sql.js)
+- Mobile-responsive viewing
+- Camera profile / base tuning controls
+- Stage-by-stage migration of the develop shader to extension-contributed processing stages
+
+## [3.2.9] - 2026-12-04
+
 ### Added
 - **Panel Switches** — a new extension puts an on/off switch in the header of every Develop panel that changes the image (#343). Switching a panel off puts its settings at their defaults and keeps them with the photo, as one undoable step named for the panel; switching it on brings them back. Because the switch is part of the edit, thumbnails and exports always match what Develop shows, and changing a panel after switching it off counts as switching it back on. Panel Toggle's hold-to-preview eye stays the quick way to compare. For extension authors: `api.develop.switchPanelsOff(edit, panelIds)` gives an edit with panels switched off by the rules the preview eye draws with, and what that took out, to commit with `restoreEdit`. Needs Safelight 3.2.9.
 - **Colour Look Up Table 2.0** — the **Colour Look Up Table** now works on the scene-referred colour, before the tone mapping, and calibrates from a colour chart (#284). Choose **CIE XYZ** to correct colour against the white patch or middle grey without changing the exposure, and **Colour smoothness** to keep steep colour changes from sharpening noise. Under **Calibrate with a colour chart**, drag a box onto an X-Rite or Datacolor chart in the photo, **Measure** to preview the correction with its ΔE accuracy, and **Accept**; **Measure as target** turns a camera JPEG of the chart into a look. Version 1.0 never reached the photo (Safelight turned its tool away), so photos edited with it look as they always have and start fresh. Needs **Colour Look Up Table** 2.0.0; on Safelight 3.2.9 the chart is measured right at the tool's input, with every tool ahead of it applied and none after it. For extension authors: `api.develop.captureFloatFrame` and `renderPhotoFloatFrame` take `point: "stage-input"` with `stage` set to a stage's id, and `api.develop.capturePoints` lists the points a build takes, so you can check for it before asking. Needs Safelight 3.2.9.
@@ -51,15 +62,6 @@ All notable changes to Safelight are documented in this file.
 - **Blank space under the panels** — with the Tone Curve open, moving to a control low in the right panel column could scroll the whole Develop area up and leave the bottom of the window blank. It no longer scrolls.
 - **Altitude in Info** — an altitude written by a GPS track showed every decimal, such as 116.28333333333333 m. It now shows to a tenth of a metre, as a camera's own does. Needs **Info** 1.1.3.
 - **Recycle Bin wording** — the confirmation for sending one photo to the Recycle Bin said "They'll also be removed". It now reads "It'll".
-
-### Planned
-- B&W and HDR image support
-- HDR / focus stacking and photo merge
-- AI masking via ONNX.js (Select Subject, Sky)
-- Lightroom catalogue import (sql.js)
-- Mobile-responsive viewing
-- Camera profile / base tuning controls
-- Stage-by-stage migration of the develop shader to extension-contributed processing stages
 
 ## [3.2.8] - 2026-11-28
 

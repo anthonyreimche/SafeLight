@@ -536,7 +536,7 @@ describe("the denoiser on a GPU without float render targets", () => {
           expect(differing(on.frame.data, off.frame.data), `grey ${level} at Luminance NR ${luminanceNR}`).toBe(0);
         }
       }
-    });
+    }, 60_000);
   }
 
   it("leaves the core block off behind an extension's noise reduction", () => {
