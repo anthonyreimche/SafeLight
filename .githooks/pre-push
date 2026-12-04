@@ -2,4 +2,9 @@
 # Runs what the PR build runs before anything is pushed: the type check and
 # the unit tests. A push that would fail CI stops here instead.
 # Skip once with: git push --no-verify
-exec npm run check
+#
+# node runs the local tools directly: GitHub Desktop's Git can't start npm's
+# launcher script on Windows.
+cd "$(git rev-parse --show-toplevel)" || exit 1
+node node_modules/typescript/bin/tsc --noEmit || exit 1
+exec node node_modules/vitest/vitest.mjs run
