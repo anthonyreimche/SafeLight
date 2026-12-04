@@ -10,12 +10,24 @@ import { getExtensionName } from "@/extensions/param-registry";
 
 export type NoticeTone = "info" | "success" | "warning" | "error";
 
+export interface NoticeAction {
+  /** The button's text: a short verb, such as "Browse importers". */
+  label: string;
+  /** Called on a click, after the notice is taken down. Needs Safelight 3.2.9. */
+  run(): void;
+}
+
 export interface NoticeOptions {
   message: string;
-  /** info and success go by themselves; warning and error stay until dismissed. */
+  /** info and success go by themselves unless they carry an action; warning
+   *  and error stay until dismissed. */
   tone?: NoticeTone;
   /** 0..1 while a run is under way, which keeps the notice up; null for none. */
   progress?: number | null;
+  /** A button beside the message. It keeps the notice up until it is used or
+   *  dismissed, and using it takes the notice down; null for none. Needs
+   *  Safelight 3.2.9. */
+  action?: NoticeAction | null;
 }
 
 export interface Notice {
@@ -26,6 +38,7 @@ export interface Notice {
   message: string;
   tone: NoticeTone;
   progress: number | null;
+  action: NoticeAction | null;
 }
 
 export interface NoticeHandle {
@@ -53,7 +66,7 @@ export function dismissNotice(id: number): void {
 }
 
 function passes(notice: Notice): boolean {
-  return notice.progress === null && (notice.tone === "info" || notice.tone === "success");
+  return notice.progress === null && notice.action === null && (notice.tone === "info" || notice.tone === "success");
 }
 
 function schedule(notice: Notice): void {
@@ -65,6 +78,25 @@ function heldProgress(progress: number | null | undefined): number | null {
   return progress === null || progress === undefined ? null : Math.max(0, Math.min(1, progress));
 }
 
+function heldAction(action: NoticeAction | null | undefined): NoticeAction | null {
+  return action && typeof action.run === "function" && typeof action.label === "string" && action.label.trim() !== ""
+    ? action
+    : null;
+}
+
+export function runNoticeAction(id: number): void {
+  const notice = useNotifications.getState().notices.find((n) => n.id === id);
+  if (!notice?.action) return;
+  dismissNotice(id);
+  const report = (e: unknown) => console.error(`[extensions] ${notice.owner}: notice action threw:`, e);
+  try {
+    const result: unknown = notice.action.run();
+    if (result instanceof Promise) result.catch(report);
+  } catch (e) {
+    report(e);
+  }
+}
+
 export function notify(owner: string, options: NoticeOptions | string): NoticeHandle {
   const opts = typeof options === "string" ? { message: options } : options;
   const notice: Notice = {
@@ -74,6 +106,7 @@ export function notify(owner: string, options: NoticeOptions | string): NoticeHa
     message: opts.message,
     tone: opts.tone ?? "info",
     progress: heldProgress(opts.progress),
+    action: heldAction(opts.action),
   };
   useNotifications.setState((s) => ({ notices: [...s.notices, notice] }));
   schedule(notice);
@@ -86,6 +119,7 @@ export function notify(owner: string, options: NoticeOptions | string): NoticeHa
         ...(next.message !== undefined && { message: next.message }),
         ...(next.tone !== undefined && { tone: next.tone }),
         ...(next.progress !== undefined && { progress: heldProgress(next.progress) }),
+        ...(next.action !== undefined && { action: heldAction(next.action) }),
       };
       useNotifications.setState((s) => ({ notices: s.notices.map((n) => (n.id === notice.id ? updated : n)) }));
       schedule(updated);

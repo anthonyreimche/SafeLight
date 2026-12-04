@@ -12,7 +12,9 @@ import type {
   InputHTMLAttributes,
   JSX,
   MouseEvent,
+  MouseEventHandler,
   ReactNode,
+  Ref,
   TextareaHTMLAttributes,
 } from "react";
 import type {
@@ -22,6 +24,7 @@ import type {
   ToneCurves,
 } from "@/catalog/types";
 import type { HistogramData } from "@/rendering/histogram";
+import type { NoticeTone } from "@/state/notification-store";
 import type { SlotName } from "./contributions";
 import type { ClippingMask } from "./stores";
 
@@ -40,9 +43,14 @@ export interface SliderProps {
   /** Slider-icon contribution id (e.g. "core.exposure"); renders nothing if
    *  unregistered. */
   icon?: string;
+  /** Shown with a "+" when positive only if `min` is below zero (from
+   *  Safelight 3.2.9; older builds sign every positive value). */
   value: number;
   min?: number;
   max?: number;
+  /** A value typed into the box lands on the step, and may go past `min` and
+   *  `max`, which bound the track. Typed values snap from Safelight 3.2.9;
+   *  older builds pass them on as typed. */
   step?: number;
   /** Double-clicking the track resets to this. */
   defaultValue?: number;
@@ -65,6 +73,10 @@ export interface SliderProps {
   /** Tooltip for the label and value. The track keeps its own drag hint,
    *  which shows over the track instead. Needs Safelight 3.2.9. */
   title?: string;
+  /** Dimmed, with the track and value field out of reach of the pointer,
+   *  wheel and keyboard. The track drops its drag hint, so `title` shows over
+   *  the whole row. Needs Safelight 3.2.9. */
+  disabled?: boolean;
 }
 
 /** Tonal zones across the histogram, left (dark) to right (light). */
@@ -164,15 +176,41 @@ export interface DevelopCanvasProps {
 
 // ── api.ui ───────────────────────────────────────────────────────────────────
 
-export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
+/** `header` is the look of a control in a dock panel's header, as core's Pin:
+ *  secondary text that lifts to surface-3 and primary under the pointer, where
+ *  `ghost`'s hover matches the header and can't be seen. Needs
+ *  Safelight 3.2.9. */
+export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "header";
+
+/** `icon` is a 20px square with no padding for an icon or a single glyph, as the
+ *  dock header's Pin; a glyph is set at 11px, 13px under Larger text. Give it
+ *  an `aria-label` and a `title`. Needs Safelight 3.2.9. */
+export type ButtonSize = "sm" | "md" | "icon";
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
-  size?: "sm" | "md";
-  /** Render as the selected/active state (accent fill), overriding the variant. */
+  size?: ButtonSize;
+  /** Render as the selected/active state (accent fill), overriding the variant.
+   *  Set, true or false, it makes the button a toggle announced as pressed or
+   *  not (from Safelight 3.2.9); leave it out for a one-off action. */
   active?: boolean;
   /** Stretch to the container width. */
   full?: boolean;
+}
+
+export interface StatusButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  /** A toggle's state: lit while true, and announced as pressed or not. Leave it
+   *  out for a one-off action. */
+  pressed?: boolean;
+  /** A menu trigger's state: lit while its menu is open, and announced as
+   *  expanded or collapsed. */
+  expanded?: boolean;
+}
+
+export interface ToolbarButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  /** A toggle's state: lit while true, and announced as pressed or not. Leave it
+   *  out for a one-off action. */
+  active?: boolean;
 }
 
 export interface SelectOption {
@@ -200,12 +238,40 @@ export interface SelectProps {
   title?: string;
 }
 
+/** A row in a `TextInput`'s suggestion list. Needs Safelight 3.2.9. */
+export interface TextSuggestion {
+  /** What taking it hands `onAccept`, and the row's text when `label` is left
+   *  out. */
+  value: string;
+  /** The row's text in place of `value`. */
+  label?: ReactNode;
+  /** Muted text at the row's end, such as a keyword's count or its path. */
+  context?: ReactNode;
+}
+
 export interface TextInputProps
   extends Omit<InputHTMLAttributes<HTMLInputElement>, "onChange" | "value"> {
   value: string;
   onChange: (value: string) => void;
+  /** Makes the field a combobox: while it has focus these show in a list under
+   *  it, on the surface core's menus wear, in the order given. Filter them
+   *  yourself as `value` changes; an empty list shows nothing. The first starts
+   *  highlighted unless Preferences ▸ Interface ▸ Highlight the top suggestion
+   *  is off; ↑ and ↓ move the highlight, Enter or a click takes it, Tab takes it
+   *  only once the arrows have moved it, and Esc shuts the list until the next
+   *  keystroke. While the list is open those keys don't reach `onKeyDown`.
+   *  Needs Safelight 3.2.9. */
+  suggestions?: TextSuggestion[];
+  /** Called with a suggestion's `value` when one is taken. Defaults to putting
+   *  it in the field through `onChange`. Needs Safelight 3.2.9. */
+  onAccept?: (value: string) => void;
 }
 
+/** A text field for a number. `onChange` gets only numbers inside `min` and
+ *  `max` as they are typed; text on its way to one ("-", "1.") waits, a value
+ *  outside them lands clamped on Enter or blur, and text that isn't a number
+ *  puts `value` back. "," or "." is the decimal separator, and the arrow keys
+ *  move by `step` (default 1). */
 export interface NumberInputProps
   extends Omit<InputHTMLAttributes<HTMLInputElement>, "onChange" | "value" | "type"> {
   value: number;
@@ -230,11 +296,36 @@ export interface ToggleProps {
   ariaLabel?: string;
   /** Tooltip over the label and the switch. Needs Safelight 3.2.9. */
   title?: string;
+  /** Dimmed and out of reach of the pointer and keyboard; the tooltip still
+   *  shows. Needs Safelight 3.2.9. */
+  disabled?: boolean;
+}
+
+export interface CheckboxProps {
+  /** `"mixed"` for a choice that holds for only some of what it covers, such
+   *  as a keyword on some of the selected photos: the box shows a dash. */
+  checked: boolean | "mixed";
+  /** Called with the state a click asks for: the opposite of `checked`, and
+   *  true from `"mixed"`, as a native checkbox does. */
+  onChange: (checked: boolean) => void;
+  /** Shown after the box; clicking it clicks the box. */
+  label?: ReactNode;
+  /** The box's accessible name when `label` is absent or isn't text. */
+  ariaLabel?: string;
+  /** Tooltip over the label and the box. */
+  title?: string;
+  /** Dimmed and out of reach of the pointer and keyboard; the tooltip still
+   *  shows. */
+  disabled?: boolean;
 }
 
 export interface SegmentedOption {
   value: string;
+  /** Cut short with an ellipsis when the control is too wide for its panel
+   *  (from Safelight 3.2.9). */
   label: ReactNode;
+  /** Tooltip; defaults to a text `label`, so a shortened one can be read in
+   *  full (from Safelight 3.2.9). */
   title?: string;
 }
 
@@ -243,6 +334,9 @@ export interface SegmentedControlProps {
   onChange: (value: string) => void;
   options: SegmentedOption[];
   size?: "sm" | "md";
+  /** Every option dimmed and out of reach of the pointer and keyboard; their
+   *  tooltips still show. Needs Safelight 3.2.9. */
+  disabled?: boolean;
 }
 
 export interface FieldProps {
@@ -256,9 +350,29 @@ export interface FieldProps {
 
 export interface SectionProps {
   title: ReactNode;
-  /** Optional control rendered at the right of the section header. */
+  /** Optional control rendered at the right of the section header. In a
+   *  collapsible section it sits beside the header button, so using it never
+   *  folds the section. */
   right?: ReactNode;
   children: ReactNode;
+  /** Tooltip over the header title (the header button when `collapsible`),
+   *  not over `right`. Needs Safelight 3.2.9. */
+  titleTip?: string;
+  /** The header becomes a button that folds the body away, with a marker
+   *  before the title as a dock panel's header has. The body unmounts while
+   *  folded. Needs Safelight 3.2.9. */
+  collapsible?: boolean;
+  /** Whether a collapsible section starts open when `open` is left out.
+   *  Defaults to true. The section doesn't remember it; keep it in your
+   *  settings through `open` and `onOpenChange` if it should last. Needs
+   *  Safelight 3.2.9. */
+  defaultOpen?: boolean;
+  /** Holds a collapsible section open or folded; the header then only asks
+   *  through `onOpenChange`. Needs Safelight 3.2.9. */
+  open?: boolean;
+  /** Called with the state the header asks for each time it is clicked.
+   *  Needs Safelight 3.2.9. */
+  onOpenChange?: (open: boolean) => void;
 }
 
 export interface CardProps {
@@ -266,10 +380,60 @@ export interface CardProps {
   className?: string;
 }
 
+/** `accent` tints a chip with the accent, for a choice that's on, such as a
+ *  keyword in a filter; `neutral` is grey. */
+export type BadgeTone = "neutral" | "accent";
+
 export interface BadgeProps {
   children: ReactNode;
-  /** Explicit background colour; defaults to a neutral surface chip. */
+  /** Explicit background colour, with white text; defaults to a neutral surface chip. */
   color?: string;
+  /** Makes the badge a chip, drawn in the look the user picks in Preferences ▸
+   *  Interface ▸ Chip style: 10px on a 4px corner by default, or the 9px grey
+   *  pill, where every tone is grey. Defaults to `neutral` on a chip. Needs
+   *  Safelight 3.2.9. */
+  tone?: BadgeTone;
+  /** Makes the badge a chip with an ✕ after its text that calls this. Needs
+   *  Safelight 3.2.9. */
+  onRemove?: () => void;
+  /** The ✕'s accessible name and tooltip, such as "Remove Sunset from keyword
+   *  filter". Defaults to "Remove" and the badge's text. Needs Safelight 3.2.9. */
+  removeLabel?: string;
+}
+
+/** A keyword `KeywordInput` may suggest. Needs Safelight 3.2.9. */
+export interface KeywordSuggestion {
+  value: string;
+  /** How many photos carry it, shown muted at the row's end. */
+  count?: number;
+}
+
+export interface KeywordInputProps {
+  /** The keywords, each shown as a chip with an ✕ above the field. */
+  values: string[];
+  /** Called with a keyword to add, trimmed: what was typed, on Enter or a
+   *  comma, each keyword in turn when it holds commas, or a suggestion taken.
+   *  Never one already in `values`, whatever its case. */
+  onAdd: (keyword: string) => void;
+  /** Called from a chip's ✕, and with the last keyword on Backspace in the
+   *  empty field. */
+  onRemove: (keyword: string) => void;
+  /** Every keyword to suggest from, such as the catalogue's with their counts.
+   *  The field shows up to eight that contain what's typed and aren't in
+   *  `values`: one matching it exactly first, then those starting with it, then
+   *  the most used. */
+  suggestions?: KeywordSuggestion[];
+  placeholder?: string;
+  /** The field's accessible name; defaults to `placeholder`. */
+  ariaLabel?: string;
+  /** The chips' tone: `accent` for keywords that are on as a choice, such as
+   *  a filter's. Defaults to `neutral`. */
+  tone?: BadgeTone;
+  /** Each chip's ✕ name and tooltip, such as `` (k) => `Remove ${k} from keyword
+   *  filter` ``. Defaults to "Remove" and the keyword. */
+  removeLabel?: (keyword: string) => string;
+  /** The text field, to focus it from a shortcut. */
+  inputRef?: Ref<HTMLInputElement>;
 }
 
 export type TextTone = "primary" | "secondary" | "muted" | "danger" | "warning" | "success";
@@ -290,6 +454,124 @@ export interface TextProps {
   selectable?: boolean;
   role?: "status" | "alert";
   title?: string;
+  children: ReactNode;
+}
+
+export interface CalloutProps {
+  /** The bar's colour, in `notify`'s tones: the slider fill for `info`, green,
+   *  the warning colour or the danger colour. Defaults to `info`. */
+  tone?: NoticeTone;
+  /** `alert` for an error that appears after an action, `status` for a result
+   *  that replaces the last one; none for a note that's there from the start. */
+  role?: "status" | "alert";
+  children: ReactNode;
+}
+
+export interface ListProps {
+  /** `ListRow`s, and `ListGroup`s of them. */
+  children: ReactNode;
+  /** The list's accessible name, such as "Snapshots". */
+  ariaLabel?: string;
+  /** Called for a click on the list's own space, such as the gaps between
+   *  its rows or a group's, and never for one on a row or a group's header:
+   *  for deselecting the picked row. Needs Safelight 3.2.9. */
+  onBackgroundClick?(): void;
+}
+
+/** A small button after a row's main button, shown while the row is under the
+ *  pointer or holds focus, and always without a pointer that hovers. */
+export interface ListRowAction {
+  /** The button's accessible name, such as "Compare with Warm", and its text
+   *  when `icon` is left out. */
+  label: string;
+  /** A glyph or icon shown in place of `label`, such as "⇆". */
+  icon?: ReactNode;
+  /** The tooltip; defaults to `label`. */
+  title?: string;
+  onClick(): void;
+  disabled?: boolean;
+  /** Turns the danger colour under the pointer, as a Delete does. */
+  danger?: boolean;
+  /** A toggle's state: lit in the accent and shown while the row isn't
+   *  hovered, and announced as pressed or not. Leave it out for a one-off
+   *  action. */
+  pressed?: boolean;
+}
+
+/** The row's main button takes every `<button>` attribute and handler given,
+ *  so a click, a held press, a context menu or a key reaches it as it would a
+ *  button of your own. `title` is its tooltip. `onMouseEnter` and
+ *  `onMouseLeave` go to the whole row instead. */
+export interface ListRowProps
+  extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children" | "onMouseEnter" | "onMouseLeave"> {
+  /** Called as the pointer comes onto the row, its switch, actions, ✕ and name
+   *  field included, so moving among them never leaves it: for a preview of
+   *  the row's layer while it is pointed at. Needs Safelight 3.2.9. */
+  onMouseEnter?: MouseEventHandler<HTMLLIElement>;
+  /** Called as the pointer leaves the whole row. Needs Safelight 3.2.9. */
+  onMouseLeave?: MouseEventHandler<HTMLLIElement>;
+  /** The row's name, cut with an ellipsis when it doesn't fit. */
+  label: ReactNode;
+  /** Muted text at the row's end, such as a count or what a step changed. */
+  detail?: ReactNode;
+  /** Before the label, inside the main button: a colour swatch or a kind's
+   *  icon. Not for a control; use `onToggleVisible` or `actions`. */
+  leading?: ReactNode;
+  /** The row picked in the list, such as the mask being edited or a keyword
+   *  filtered by: drawn in the tint Preferences ▸ Interface ▸ Selected row
+   *  picks, the accent at 20% by default or surface 3, in primary text, and
+   *  announced as current. */
+  selected?: boolean;
+  /** The row in force, such as the history step or the snapshot shown: the
+   *  selected tint with a 2px accent bar at its start, announced as current.
+   *  Pass `aria-current="step"` for a history step. */
+  current?: boolean;
+  /** Faded, as a step that would be redone or a hidden layer. */
+  dimmed?: boolean;
+  /** Whether the row's layer shows; the switch's state. Defaults to true. */
+  visible?: boolean;
+  /** Puts a visibility switch before the main button, ◉ while `visible` and ○
+   *  while not, named "Hide" or "Show" and the label. A hidden row isn't
+   *  dimmed unless `dimmed` says so. */
+  onToggleVisible?(): void;
+  /** Lets the row be renamed in place: a double-click or F2 on it opens a name
+   *  field holding the label's text, and the app's shortcuts leave F2 to the
+   *  row while it has focus (`data-own-keys`), so Rename photo stays out of
+   *  it. Enter or leaving the field calls this with the trimmed name, unless
+   *  it's empty or unchanged; Escape keeps the old name. A caller's
+   *  `onDoubleClick` or `onKeyDown` runs first and keeps the field shut by
+   *  calling `preventDefault`. */
+  onRename?(name: string): void;
+  /** Holds the name field open or shut, for a Rename button or menu item of
+   *  your own; the row then only asks through `onRenamingChange`. */
+  renaming?: boolean;
+  /** Called with true when a double-click or F2 asks to open the name field,
+   *  and false when Enter, Escape or leaving it closes it. */
+  onRenamingChange?(renaming: boolean): void;
+  /** Small buttons after the main button, shown under the pointer. */
+  actions?: ListRowAction[];
+  /** Puts an ✕ at the row's end, shown under the pointer, that calls this. */
+  onRemove?(): void;
+  /** The ✕'s accessible name and tooltip, such as "Delete preset Warm".
+   *  Defaults to "Remove" and the label's text. */
+  removeLabel?: string;
+}
+
+export interface ListGroupProps {
+  /** The group's heading, in core's small uppercase muted text. */
+  title: ReactNode;
+  /** How many rows the group holds, shown at the header's end. */
+  count?: number;
+  /** Whether the group starts open when `open` is left out. Defaults to true.
+   *  The group doesn't remember it; keep it in your settings through `open`
+   *  and `onOpenChange` if it should last. */
+  defaultOpen?: boolean;
+  /** Holds the group open or folded; the header then only asks through
+   *  `onOpenChange`. */
+  open?: boolean;
+  /** Called with the state the header asks for each time it is clicked. */
+  onOpenChange?(open: boolean): void;
+  /** The group's `ListRow`s, unmounted while it is folded. */
   children: ReactNode;
 }
 
@@ -375,29 +657,81 @@ export interface UITokens {
   readonly shadowOverlay: "var(--shadow-overlay)";
   /** The dim behind a dialogue, as core's dialogues use. Needs Safelight 3.2.9. */
   readonly scrim: "var(--color-scrim)";
-  /** Warning text and marks: the label orange unless the theme sets its own.
+  /** Warning text and marks: `labelYellow` unless the theme sets its own.
    *  Needs Safelight 3.2.9. */
   readonly warning: "var(--color-warning)";
-  /** Errors and destructive actions: the label red unless the theme sets its
+  /** Errors and destructive actions: `labelRed` unless the theme sets its
    *  own. Needs Safelight 3.2.9. */
   readonly danger: "var(--color-danger)";
+  /** The background of a selected row in a list, as Preferences ▸ Interface ▸
+   *  Selected row picks: the accent at 20% by default, or surface 3. For a
+   *  list `ListRow` can't draw. Needs Safelight 3.2.9. */
+  readonly rowSelected: "var(--sl-row-selected)";
 }
+
+/** Every `tokens` entry as the browser computes it, for a `<canvas>`, which
+ *  can't read a `var()`: colours as strings `fillStyle` takes (`rgb()` or
+ *  `rgba()` for any sRGB colour, a variable naming another, a relative colour or
+ *  a `color-mix()` included), the text sizes in pixels, the shadows with their
+ *  colours computed, and the fonts, heading case and tracking as the theme
+ *  writes them. A variable nothing defines is "". Needs Safelight 3.2.9. */
+export type ResolvedTokens = { readonly [K in keyof UITokens]: string } & {
+  /** The family the interface's text is set in, for a canvas `font`:
+   *  `` `${t.textXs} ${t.fontFamily}` ``. */
+  readonly fontFamily: string;
+};
 
 export interface UIKit {
   Button: (props: ButtonProps) => JSX.Element;
+  /** A small word in the Develop status bar, as core's own Assess and Proof:
+   *  muted, brighter under the pointer and while pressed or expanded, with a hit
+   *  box padded past its text that leaves the bar's spacing as it was. Needs
+   *  Safelight 3.2.9. */
+  StatusButton: (props: StatusButtonProps) => JSX.Element;
+  /** A button in the Library toolbar's look, as its own action buttons, lit
+   *  with a tint of its own while `active`. Needs Safelight 3.2.9. */
+  ToolbarButton: (props: ToolbarButtonProps) => JSX.Element;
   Select: (props: SelectProps) => JSX.Element;
   TextInput: (props: TextInputProps) => JSX.Element;
+  /** A field of keywords: each a chip with an ✕, in the look of Preferences ▸
+   *  Interface ▸ Chip style, over a text field that suggests from the
+   *  keywords you give it. Needs Safelight 3.2.9. */
+  KeywordInput: (props: KeywordInputProps) => JSX.Element;
   NumberInput: (props: NumberInputProps) => JSX.Element;
   TextArea: (props: TextAreaProps) => JSX.Element;
   Toggle: (props: ToggleProps) => JSX.Element;
+  /** The app's native checkbox, with its label in core's small secondary text,
+   *  and a mixed state for a choice that holds for only some of what it
+   *  covers. Needs Safelight 3.2.9. */
+  Checkbox: (props: CheckboxProps) => JSX.Element;
   SegmentedControl: (props: SegmentedControlProps) => JSX.Element;
   Field: (props: FieldProps) => JSX.Element;
   Section: (props: SectionProps) => JSX.Element;
   Card: (props: CardProps) => JSX.Element;
+  /** A small label: a 9px pill, or with a `tone` or `onRemove` a chip, such
+   *  as a keyword, in the look of Preferences ▸ Interface ▸ Chip style. */
   Badge: (props: BadgeProps) => JSX.Element;
   /** Small text at core's sizes and theme colours, which grows with Larger text.
    *  Needs Safelight 3.2.9. */
   Text: (props: TextProps) => JSX.Element;
+  /** A short note inside a panel, such as a warning about the settings above
+   *  it: core's small secondary text, selectable, behind a 2px bar in its
+   *  tone's colour. For a message about the app rather than the panel, use
+   *  `notify`. Needs Safelight 3.2.9. */
+  Callout: (props: CalloutProps) => JSX.Element;
+  /** A list of `ListRow`s, as an ordered list with 2px between rows. Needs
+   *  Safelight 3.2.9. */
+  List: (props: ListProps) => JSX.Element;
+  /** A row in a panel's list, such as a history step, a preset, a keyword
+   *  with its count or a mask layer: one main button holding the label, with
+   *  a visibility switch before it, actions and an ✕ after it, and rename in
+   *  place. Selected rows take the tint the person picks in Preferences ▸
+   *  Interface ▸ Selected row, as core's own lists do. Put it in a `List` or
+   *  a `ListGroup`. Needs Safelight 3.2.9. */
+  ListRow: (props: ListRowProps) => JSX.Element;
+  /** A headed group of rows in a `List`, which folds away under its header
+   *  button, with a count at the header's end. Needs Safelight 3.2.9. */
+  ListGroup: (props: ListGroupProps) => JSX.Element;
   /** Renders nothing until `delayMs` has passed. */
   ProgressBar: (props: ProgressBarProps) => JSX.Element | null;
   /** An ellipsis whose dots step in turn, for status text of a wait with no known end. */
@@ -410,6 +744,15 @@ export interface UIKit {
   Stack: (props: StackProps) => JSX.Element;
   Row: (props: RowProps) => JSX.Element;
   tokens: UITokens;
+  /** The tokens resolved for canvas drawing, re-rendering once a theme, high
+   *  contrast, custom colours or Larger text has rewritten them; the object
+   *  keeps its identity until a value changes, so it can be an effect's
+   *  dependency. Resolved at the document root. A hook. Needs Safelight 3.2.9. */
+  useResolvedTokens: () => ResolvedTokens;
+  /** The tokens resolved once, as in force on `el` (the document root by
+   *  default), for drawing outside React or under an element that sets its own
+   *  variables. Call it again after a theme change. Needs Safelight 3.2.9. */
+  resolveTokens: (el?: Element) => ResolvedTokens;
 }
 
 // ── api.devtools ─────────────────────────────────────────────────────────────

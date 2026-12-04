@@ -11,7 +11,8 @@
 import { panelTitle, useRegistry } from "@/extensions/registry";
 import { allowsModule, toggleDockPanelFloating, useDockStore } from "@/extensions/dock";
 import { applyTheme, useThemeStore } from "@/extensions/themes";
-import { MenuItem, MenuLabel, TopBarMenu } from "./TopBarMenu";
+import { MenuItem, MenuLabel, MenuSeparator } from "./Menu";
+import { TopBarMenu } from "./TopBarMenu";
 
 export function ViewMenu() {
   const panels = useRegistry((s) => s.panels);
@@ -42,7 +43,7 @@ export function ViewMenu() {
               {p.title}
             </MenuItem>
           ))}
-          <div role="separator" className="my-1 border-t border-border-subtle" />
+          <MenuSeparator />
           <MenuLabel>Theme</MenuLabel>
           {themeList.map((t) => (
             <MenuItem

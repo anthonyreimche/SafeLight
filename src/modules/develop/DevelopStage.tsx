@@ -7,6 +7,7 @@ import { useEffect, type ReactNode } from "react";
 import { DevelopCanvas } from "./DevelopCanvas";
 import { MissingAdjustmentsNotice } from "./MissingAdjustmentsNotice";
 import { Slot } from "@/extensions/Slot";
+import { CanvasNoticeCard, CanvasNoticeStack } from "@/ui/components/CanvasNotice";
 import { useCatalogStore } from "@/state/catalog-store";
 import { flushPendingThumbnails, holdsEdit, useDevelopStore } from "@/state/develop-store";
 import { useActivePhoto } from "@/state/use-active-photo";
@@ -73,35 +74,33 @@ export function DevelopStage({ zoom, onZoomChange, empty }: DevelopStageProps) {
     >
       {activePhoto ? (
         <>
-          <div data-canvas-split className="flex h-full w-full min-h-0 min-w-0">
-            <Slot name="develop-canvas-beside" />
-            <div data-canvas-area className="relative flex min-h-0 min-w-0 flex-1 items-center justify-center">
-              <DevelopCanvas
-                key={`${activePhoto.id}:${displaySpace}`}
-                photo={activePhoto}
-                zoom={zoom}
-                onZoomChange={onZoomChange}
-              />
+          <CanvasNoticeStack>
+            <div data-canvas-split className="flex h-full w-full min-h-0 min-w-0">
+              <Slot name="develop-canvas-beside" />
+              <div data-canvas-area className="relative flex min-h-0 min-w-0 flex-1 items-center justify-center">
+                <DevelopCanvas
+                  key={`${activePhoto.id}:${displaySpace}`}
+                  photo={activePhoto}
+                  zoom={zoom}
+                  onZoomChange={onZoomChange}
+                />
+              </div>
             </div>
-          </div>
-          <MissingAdjustmentsNotice />
+            <MissingAdjustmentsNotice />
+          </CanvasNoticeStack>
           {editError !== null && (
             <div className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-center">
-              <div
+              <CanvasNoticeCard
                 role="alert"
-                className="pointer-events-auto flex items-center gap-2 rounded border border-border bg-surface-2 px-3 py-1.5 text-[11px] text-text-primary shadow-lg"
+                actions={[
+                  {
+                    label: "Try again",
+                    run: () => void loadEdit(activePhoto.id, activePhoto.exif.colorTemperature),
+                  },
+                ]}
               >
-                <span>
-                  Can't open this photo's saved edits ({editError}). Changes to it won't be saved until it
-                  opens.
-                </span>
-                <button
-                  className="rounded border border-border px-2 py-0.5 hover:bg-surface-3"
-                  onClick={() => void loadEdit(activePhoto.id, activePhoto.exif.colorTemperature)}
-                >
-                  Try again
-                </button>
-              </div>
+                Can't open this photo's saved edits ({editError}). Changes to it won't be saved until it opens.
+              </CanvasNoticeCard>
             </div>
           )}
         </>

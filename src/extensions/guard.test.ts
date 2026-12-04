@@ -96,7 +96,7 @@ describe("fenceAPI", () => {
     },
     themes: { apply: vi.fn() },
     dock: { togglePanel: vi.fn() },
-    ui: { Button: Panel, confirmDialog: vi.fn(), alertDialog: vi.fn() },
+    ui: { Button: Panel, confirmDialog: vi.fn(), alertDialog: vi.fn(), openDialog: vi.fn() },
   });
   const fenced = (api: ReturnType<typeof fake>, signal: AbortSignal) =>
     fenceAPI(api as unknown as SafelightAPI, signal) as unknown as ReturnType<typeof fake>;
@@ -132,7 +132,9 @@ describe("fenceAPI", () => {
     expect(() => f.dock.togglePanel()).toThrow(refused);
     expect(() => f.ui.confirmDialog()).toThrow(refused);
     expect(() => f.ui.alertDialog()).toThrow(refused);
+    expect(() => f.ui.openDialog()).toThrow(refused);
     expect(api.ui.confirmDialog).not.toHaveBeenCalled();
+    expect(api.ui.openDialog).not.toHaveBeenCalled();
     expect(f.ui.Button).toBe(Panel);
     expect(f.catalog.getEditState()).toBeNull();
     expect(api.settings.onChange).not.toHaveBeenCalled();
@@ -224,7 +226,11 @@ describe("stopping a start that no longer counts", () => {
   it("answers a dialogue its deactivate asks with a promise, unasked", async () => {
     const api = {
       extensionId: "acme.x",
-      ui: { confirmDialog: vi.fn(async () => true), alertDialog: vi.fn(async () => undefined) },
+      ui: {
+        confirmDialog: vi.fn(async () => true),
+        alertDialog: vi.fn(async () => undefined),
+        openDialog: vi.fn(() => () => {}),
+      },
     };
     const answers: unknown[] = [];
     let finish!: () => void;
@@ -238,6 +244,9 @@ describe("stopping a start that no longer counts", () => {
       deactivate: () => {
         void held?.ui.confirmDialog().then((yes) => answers.push(yes));
         void held?.ui.alertDialog().then(() => answers.push("alerted"));
+        const close = held?.ui.openDialog();
+        answers.push(typeof close);
+        close?.();
       },
     };
     const load = createLoadTracker<typeof mod>();
@@ -253,9 +262,10 @@ describe("stopping a start that no longer counts", () => {
     await vi.advanceTimersByTimeAsync(EXTENSION_TIMEOUT_MS);
     finish();
     await vi.advanceTimersByTimeAsync(0);
-    expect(answers).toEqual([false, "alerted"]);
+    expect(answers).toEqual(["function", false, "alerted"]);
     expect(api.ui.confirmDialog).not.toHaveBeenCalled();
     expect(api.ui.alertDialog).not.toHaveBeenCalled();
+    expect(api.ui.openDialog).not.toHaveBeenCalled();
   });
 });
 

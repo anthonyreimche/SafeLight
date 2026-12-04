@@ -130,7 +130,7 @@ function ConfirmCard({ request }: { request: PendingConfirm }) {
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={messageId}
-        className="sl-enter-pop w-[400px] max-w-[90%] rounded-lg border border-border bg-surface-1 shadow-xl"
+        className="sl-enter-pop w-[400px] max-w-[90%] rounded-lg border border-border bg-surface-1 shadow-(--shadow-menu)"
       >
         <div className="space-y-2 p-3">
           <div

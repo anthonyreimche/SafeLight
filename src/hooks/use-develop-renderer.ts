@@ -8,10 +8,11 @@ import type { Dispatch, RefObject, SetStateAction } from "react";
 import type { CatalogPhoto, CropRect, DevelopParams } from "@/catalog/types";
 import { usesSignedOutput } from "@/catalog/types";
 import type { ImageWindow } from "@/ui/viewport-view";
+import { MASK_TINT, MASK_TINT_STRENGTH } from "@/rendering/mask-tint";
 
 // Coverage overlay: a single red tint, faded in/out for all masks.
-const VIZ_COLOR: [number, number, number] = [0.9, 0.25, 0.25];
-const VIZ_STRENGTH = 0.5;
+const VIZ_COLOR: [number, number, number] = [...MASK_TINT];
+const VIZ_STRENGTH = MASK_TINT_STRENGTH;
 import { useMaskCoverageView } from "@/modules/develop/mask-coverage-view";
 import { useStageViewValues } from "@/modules/develop/stage-view-values";
 import { currentDisplaySpace } from "@/rendering/display-space";
@@ -34,7 +35,7 @@ import { usePipelineStore } from "@/extensions/pipelines";
 import { useRegistry } from "@/extensions/registry";
 import { applyPanelBypass, bypassParamBag } from "@/modules/develop/panel-bypass";
 import { frameStageBag } from "@/rendering/stage-bag";
-import { createRenderParams, type ViewParams } from "./render-params";
+import { createRenderParams, withMaskViews, type MaskViewValues, type ViewParams } from "./render-params";
 import { canvasToolView, useCanvasToolStore } from "@/modules/develop/canvas-tool";
 import { watchCacheFills } from "./develop-sources";
 import { createHistogramScheduler } from "./histogram-scheduler";
@@ -70,16 +71,19 @@ function surroundRGB(assessing: boolean): [number, number, number] {
 
 /** The stage bag the worker draws with: the photo's own and the built-in stages'
  *  entries (frameStageBag) under the extensions' view values, with what
- *  bypassed panels own taken out. */
+ *  bypassed panels own taken out. The masks' view values reach the stages'
+ *  derived uniforms as they reach the masks drawn (renderParams). */
 function stageBag(
   params: DevelopParams,
   paramBag: Record<string, unknown>,
   bypassed: Record<string, boolean>,
   viewValues: Readonly<Record<string, unknown>>,
+  maskViews: MaskViewValues,
   photoId: string | null,
 ): Record<string, unknown> {
   const shown = Object.keys(viewValues).length > 0 ? { ...paramBag, ...viewValues } : paramBag;
-  return liveMaskRasterBag(frameStageBag(applyPanelBypass(params, bypassed), bypassParamBag(shown, bypassed), photoId ?? undefined));
+  const drawn = applyPanelBypass(withMaskViews(params, maskViews), bypassed);
+  return liveMaskRasterBag(frameStageBag(drawn, bypassParamBag(shown, bypassed), photoId ?? undefined));
 }
 
 // The edit the view draws: a hover preview (e.g. from the Presets panel) stands in
@@ -370,7 +374,14 @@ export function useDevelopRenderer(
     bridge.setAsShotTemperature(opened.exif.colorTemperature ?? 6500);
     const st = useDevelopStore.getState();
     bridge.setContributedParams(
-      stageBag(st.params, st.paramBag, st.bypassedPanels, useStageViewValues.getState().merged, st.photoId),
+      stageBag(
+        st.params,
+        st.paramBag,
+        st.bypassedPanels,
+        useStageViewValues.getState().merged,
+        useStageViewValues.getState().masks,
+        st.photoId,
+      ),
       st.paramBag,
     );
     bridge.setParams(forRender(st.params, canvasToolView(useCanvasToolStore.getState().held)));
@@ -630,7 +641,8 @@ export function useDevelopRenderer(
     const renders = !last || !drawsSame(last, next);
     if (renders) {
       bridge.setAsShotTemperature(next.asShotTemperature);
-      bridge.setContributedParams(stageBag(params, paramBag, next.bypassed, next.viewValues, st.photoId), paramBag);
+      const maskViews = useStageViewValues.getState().masks;
+      bridge.setContributedParams(stageBag(params, paramBag, next.bypassed, next.viewValues, maskViews, st.photoId), paramBag);
       bridge.setParams(next.drawn);
       histogram.markDirty();
       queueRender();

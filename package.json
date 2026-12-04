@@ -109,6 +109,7 @@
       "electron/registry-cache.cjs",
       "electron/registry-entry.cjs",
       "electron/remote-json-cache.cjs",
+      "electron/save-file.cjs",
       "electron/self-update.cjs",
       "electron/socket-access.cjs",
       "electron/store-search.cjs",

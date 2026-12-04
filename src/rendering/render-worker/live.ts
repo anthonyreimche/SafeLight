@@ -12,7 +12,7 @@ import type { MaskPatch, WorkerRequest } from "../render-protocol";
 import { setActiveBrushTips } from "../webgl/brush-tips";
 import { LIVE_MASK_COPY_PREPASSES } from "../webgl/mask-stage-instances";
 import { WebGLRenderer } from "../webgl/renderer";
-import { armDetailCut, cancelDetailCut, yieldToAskedRender } from "./detail";
+import { armDetailCut, cancelDetailCut, watchIdleWindow, yieldToAskedRender } from "./detail";
 import {
   bindLiveView,
   messageOf,
@@ -282,7 +282,8 @@ export function liveHandlers(ctx: WorkerContext): HandlersFor<LiveCmd> {
       }
       yieldToAskedRender(ctx);
       postLiveFrame(ctx, renderer, canvas, msg);
-      if (renderer.detailWanted) armDetailCut(ctx);
+      if (renderer.detailWanted || renderer.windowWanted) armDetailCut(ctx);
+      watchIdleWindow(ctx);
     },
 
     computeHistogram(msg) {

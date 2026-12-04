@@ -61,7 +61,8 @@ export type SyncFrameRequest =
   | { id: number; op: "build"; job: FrameJob }
   | { id: number; op: "linear"; job: LinearFrameJob }
   | { id: number; op: "srgb8"; data: Float32Array }
-  | { id: number; op: "luma"; data: Float32Array };
+  | { id: number; op: "luma"; data: Float32Array }
+  | { id: number; op: "native"; data: Float32Array };
 
 export type FrameRequest =
   | SyncFrameRequest
@@ -73,6 +74,7 @@ export type FrameReply =
   | { id: number; op: "linear"; result: BuiltFrame }
   | { id: number; op: "srgb8"; bytes: Uint8ClampedArray<ArrayBuffer> }
   | { id: number; op: "luma"; data: Uint16Array<ArrayBuffer> }
+  | { id: number; op: "native"; luma: Uint16Array<ArrayBuffer>; rgb: Uint16Array<ArrayBuffer> }
   | { id: number; op: "profile"; frame: HalfFrame }
   | { id: number; op: "dng"; result: LinearDngResult }
   | { id: number; op: "error"; message: string };
@@ -272,6 +274,25 @@ export function lumaHalves(data: Float32Array): Uint16Array<ArrayBuffer> {
   return out;
 }
 
+/** The luminance (lumaHalves) and the linear RGB of an RGBA float frame as
+ *  binary16 patterns, three per pixel with alpha dropped, in one pass over it. */
+export function nativeHalves(data: Float32Array): { luma: Uint16Array<ArrayBuffer>; rgb: Uint16Array<ArrayBuffer> } {
+  const count = data.length >> 2;
+  const luma = new Uint16Array(count);
+  const rgb = new Uint16Array(count * 3);
+  for (let p = 0, o = 0; p < count; p++, o += 4) {
+    const r = data[o];
+    const g = data[o + 1];
+    const b = data[o + 2];
+    const y = 0.2126 * (r === r ? r : 0) + 0.7152 * (g === g ? g : 0) + 0.0722 * (b === b ? b : 0);
+    luma[p] = halfBits(y > 0 ? y : 0);
+    rgb[p * 3] = halfBits(r);
+    rgb[p * 3 + 1] = halfBits(g);
+    rgb[p * 3 + 2] = halfBits(b);
+  }
+  return { luma, rgb };
+}
+
 /** One message of the frame worker: its reply, and the buffers that go with it. */
 export function handleFrameRequest(req: SyncFrameRequest): { reply: FrameReply; transfer: Transferable[] } {
   try {
@@ -282,6 +303,10 @@ export function handleFrameRequest(req: SyncFrameRequest): { reply: FrameReply; 
     if (req.op === "luma") {
       const data = lumaHalves(req.data);
       return { reply: { id: req.id, op: "luma", data }, transfer: [data.buffer] };
+    }
+    if (req.op === "native") {
+      const { luma, rgb } = nativeHalves(req.data);
+      return { reply: { id: req.id, op: "native", luma, rgb }, transfer: [luma.buffer, rgb.buffer] };
     }
     if (req.op === "linear") {
       const result = buildLinearFrame(req.job);

@@ -18,12 +18,15 @@
 // emits classes it can see in source. Dynamic values go through inline `style`.
 
 import type {
-  ButtonHTMLAttributes,
   CSSProperties,
   InputHTMLAttributes,
+  KeyboardEvent,
   ReactNode,
+  Ref,
   TextareaHTMLAttributes,
 } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
 import { inputCls, labelCls } from "./SettingsFieldList";
 import { Select as CoreSelect, type SelectGroup, type SelectOption } from "@/ui/components/Select";
 import { Switch } from "@/ui/components/Switch";
@@ -31,46 +34,113 @@ import { LoadingDots } from "@/ui/components/LoadingDots";
 import { Skeleton } from "@/ui/components/Skeleton";
 import { useDelayedFlag } from "@/ui/use-delayed-flag";
 import { parseDecimal } from "@/ui/parse-decimal";
-import type { TextProps, TextSize, TextTone } from "./api/components";
+import { createRootStyleStore, resolveCssVars, type ResolveAs } from "@/ui/resolve-css-vars";
+import { STATUS_HIT } from "@/ui/status-button";
+import { pushEscapeHandler } from "@/ui/escape-stack";
+import { AnchoredCard } from "@/ui/components/Popover";
+import { useSettings } from "@/state/settings-store";
+import type { NoticeTone } from "@/state/notification-store";
+import type {
+  BadgeProps,
+  ButtonProps,
+  ButtonSize,
+  ButtonVariant,
+  CalloutProps,
+  CheckboxProps,
+  KeywordInputProps,
+  KeywordSuggestion,
+  ListGroupProps,
+  ListProps,
+  ListRowProps,
+  ResolvedTokens,
+  SectionProps,
+  StatusButtonProps,
+  TextInputProps,
+  TextProps,
+  TextSize,
+  TextSuggestion,
+  TextTone,
+  ToolbarButtonProps,
+  UITokens,
+} from "./api/components";
 
 // ── Buttons ──────────────────────────────────────────────────────────────────
 
-type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
-
 const BTN_BASE =
-  "inline-flex items-center justify-center gap-1.5 rounded font-medium leading-none transition-colors disabled:opacity-45 disabled:cursor-default";
-const BTN_SIZE = { sm: "px-2 py-1 text-[10px]", md: "px-3 py-1.5 text-[11px]" };
-const BTN_VARIANT: Record<ButtonVariant, string> = {
-  primary: "bg-slider-fill text-on-accent hover:opacity-90",
-  secondary: "border border-border bg-surface-2 text-text-primary hover:bg-surface-3",
-  ghost: "bg-transparent text-text-secondary hover:bg-surface-2",
-  danger: "border border-border bg-transparent text-[color:var(--color-label-red)] hover:bg-surface-2",
+  "inline-flex items-center justify-center gap-1.5 rounded font-medium leading-none disabled:opacity-45 disabled:cursor-default";
+const BTN_SIZE: Record<ButtonSize, string> = {
+  sm: "px-2 py-1 text-[10px]",
+  md: "px-3 py-1.5 text-[11px]",
+  icon: "h-5 w-5 shrink-0 p-0 text-[11px]",
 };
-
-export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: ButtonVariant;
-  size?: "sm" | "md";
-  /** Render as the selected/active state (accent fill), overriding the variant. */
-  active?: boolean;
-  /** Stretch to the container width. */
-  full?: boolean;
-}
+// The header variant matches the dock header's own controls, which change colour
+// at once; the rest fade.
+const BTN_VARIANT: Record<ButtonVariant, string> = {
+  primary: "bg-slider-fill text-on-accent transition-colors hover:opacity-90",
+  secondary: "border border-border bg-surface-2 text-text-primary transition-colors hover:bg-surface-3",
+  ghost: "bg-transparent text-text-secondary transition-colors hover:bg-surface-2",
+  danger: "border border-border bg-transparent text-danger transition-colors hover:bg-surface-2",
+  header: "bg-transparent text-text-secondary hover:bg-surface-3 hover:text-text-primary",
+};
+const BTN_ACTIVE = "bg-slider-fill text-on-accent transition-colors";
 
 export function Button({
   variant = "secondary",
   size = "md",
-  active = false,
+  active,
   full = false,
   className = "",
   type = "button",
   children,
   ...rest
 }: ButtonProps) {
-  const look = active ? "bg-slider-fill text-on-accent" : BTN_VARIANT[variant];
+  const look = active ? BTN_ACTIVE : BTN_VARIANT[variant];
   return (
     <button
       type={type}
+      aria-pressed={active}
       className={`${BTN_BASE} ${BTN_SIZE[size]} ${look} ${full ? "w-full" : ""} ${className}`}
+      {...rest}
+    >
+      {children}
+    </button>
+  );
+}
+
+export function StatusButton({
+  pressed,
+  expanded,
+  className = "",
+  type = "button",
+  children,
+  ...rest
+}: StatusButtonProps) {
+  const look =
+    pressed || expanded
+      ? "text-text-primary"
+      : "text-text-muted hover:text-text-primary disabled:hover:text-text-muted";
+  return (
+    <button
+      type={type}
+      aria-pressed={pressed}
+      aria-expanded={expanded}
+      className={`sl-status-button ${STATUS_HIT} text-[10px] disabled:opacity-30 ${look} ${className}`}
+      {...rest}
+    >
+      {children}
+    </button>
+  );
+}
+
+export function ToolbarButton({ active, className = "", type = "button", children, ...rest }: ToolbarButtonProps) {
+  const look = active
+    ? "border border-border bg-surface-4 text-text-primary transition-colors"
+    : BTN_VARIANT.secondary;
+  return (
+    <button
+      type={type}
+      aria-pressed={active}
+      className={`sl-toolbar-button ${BTN_BASE} ${BTN_SIZE.sm} ${look} ${className}`}
       {...rest}
     >
       {children}
@@ -98,21 +168,244 @@ export function Select({ className = "", ...props }: SelectProps) {
   return <CoreSelect {...props} className={`w-full ${className}`} />;
 }
 
-export interface TextInputProps
-  extends Omit<InputHTMLAttributes<HTMLInputElement>, "onChange" | "value"> {
-  value: string;
-  onChange: (value: string) => void;
+// With `suggestions` the field is an ARIA 1.2 list-autocomplete combobox: focus
+// stays in the field and the highlighted row is named by aria-activedescendant,
+// which resolves only through aria-controls, since the list is portalled out.
+
+/** The row the arrows or the pointer moved to; null keeps the default, the top
+ *  row or none as Highlight the top suggestion says. Only a row the arrows
+ *  moved to is taken by Tab. */
+type Moved = { index: number; keyed: boolean } | null;
+
+function assignRef<T>(ref: Ref<T> | undefined, value: T | null): void {
+  if (typeof ref === "function") ref(value);
+  else if (ref) ref.current = value;
 }
 
-export function TextInput({ value, onChange, className = "", ...rest }: TextInputProps) {
+function TextField({
+  value,
+  onChange,
+  suggestions,
+  onAccept,
+  inputRef,
+  className = "",
+  ...rest
+}: TextInputProps & { inputRef?: Ref<HTMLInputElement> }) {
+  const fieldRef = useRef<HTMLInputElement | null>(null);
+  const listId = useId();
+  const topFirst = useSettings((s) => s.highlightTopSuggestion);
+  const [focused, setFocused] = useState(false);
+  const [shut, setShut] = useState(false);
+  const [moved, setMoved] = useState<Moved>(null);
+
+  const combo = suggestions !== undefined;
+  const list = suggestions ?? [];
+  const n = list.length;
+  const open = combo && focused && !shut && !rest.disabled && n > 0;
+  const lit = moved && moved.index < n ? moved.index : topFirst && n > 0 ? 0 : -1;
+
+  useEffect(() => {
+    if (open && lit >= 0) document.getElementById(`${listId}-${lit}`)?.scrollIntoView({ block: "nearest" });
+  }, [open, lit, listId]);
+
+  const accept = (v: string) => {
+    setShut(true);
+    setMoved(null);
+    (onAccept ?? onChange)(v);
+  };
+
+  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (open) {
+      switch (e.key) {
+        case "ArrowDown":
+          e.preventDefault();
+          setMoved({ index: lit < 0 ? 0 : (lit + 1) % n, keyed: true });
+          return;
+        case "ArrowUp":
+          e.preventDefault();
+          setMoved({ index: lit <= 0 ? n - 1 : lit - 1, keyed: true });
+          return;
+        case "Enter":
+          if (lit >= 0) {
+            e.preventDefault();
+            accept(list[lit].value);
+            return;
+          }
+          break;
+        case "Tab":
+          if (moved?.keyed && moved.index === lit) {
+            e.preventDefault();
+            accept(list[lit].value);
+            return;
+          }
+          setShut(true);
+          break;
+        case "Escape":
+          // Stopped so the app's Esc doesn't close a dialogue the field is in
+          // once the list has left the escape stack.
+          e.preventDefault();
+          e.stopPropagation();
+          setShut(true);
+          return;
+      }
+    } else if (combo && e.key === "ArrowDown" && n > 0 && !rest.disabled) {
+      e.preventDefault();
+      setShut(false);
+      return;
+    }
+    rest.onKeyDown?.(e);
+  };
+
   return (
-    <input
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      spellCheck={false}
-      className={`${inputCls} ${className}`}
-      {...rest}
-    />
+    <>
+      <input
+        value={value}
+        onChange={(e) => {
+          setShut(false);
+          setMoved(null);
+          onChange(e.target.value);
+        }}
+        spellCheck={false}
+        className={`${inputCls} ${className}`}
+        {...rest}
+        {...(combo && {
+          role: "combobox",
+          autoComplete: "off",
+          "aria-autocomplete": "list" as const,
+          "aria-expanded": open,
+          "aria-controls": open ? listId : undefined,
+          "aria-activedescendant": open && lit >= 0 ? `${listId}-${lit}` : undefined,
+        })}
+        ref={(el) => {
+          fieldRef.current = el;
+          assignRef(inputRef, el);
+        }}
+        onKeyDown={onKeyDown}
+        onFocus={(e) => {
+          setFocused(true);
+          setShut(false);
+          rest.onFocus?.(e);
+        }}
+        onBlur={(e) => {
+          setFocused(false);
+          rest.onBlur?.(e);
+        }}
+      />
+      {combo && (
+        <AnchoredCard
+          open={open}
+          onClose={() => setShut(true)}
+          ariaLabel={rest["aria-label"] ?? "Suggestions"}
+          anchor={fieldRef}
+          role="listbox"
+          id={listId}
+          keepFocus
+          fitAnchor
+          padding="p-1"
+        >
+          {list.map((s, i) => (
+            <div
+              key={`${i}:${s.value}`}
+              id={`${listId}-${i}`}
+              role="option"
+              aria-selected={i === lit}
+              onMouseDown={(e) => e.preventDefault()}
+              onMouseEnter={() => setMoved({ index: i, keyed: false })}
+              onClick={() => accept(s.value)}
+              className={`flex cursor-pointer items-baseline gap-2 rounded-sm px-2 py-1 text-[11px] text-text-primary${
+                i === lit ? " bg-surface-3" : ""
+              }`}
+            >
+              <span className="min-w-0 truncate">{s.label ?? s.value}</span>
+              {s.context !== undefined && s.context !== null && (
+                <span className="ml-auto min-w-0 truncate text-text-muted">{s.context}</span>
+              )}
+            </div>
+          ))}
+        </AnchoredCard>
+      )}
+    </>
+  );
+}
+
+export function TextInput(props: TextInputProps) {
+  return <TextField {...props} />;
+}
+
+const MAX_KEYWORD_SUGGESTIONS = 8;
+
+function keywordMatches(all: KeywordSuggestion[], typed: string, values: string[]): TextSuggestion[] {
+  const q = typed.trim().toLowerCase();
+  if (!q) return [];
+  const taken = new Set(values.map((v) => v.toLowerCase()));
+  const later = (s: KeywordSuggestion) => {
+    const k = s.value.toLowerCase();
+    return k === q ? 0 : k.startsWith(q) ? 1 : 2;
+  };
+  return all
+    .filter((s) => {
+      const k = s.value.toLowerCase();
+      return k.includes(q) && !taken.has(k);
+    })
+    .sort((a, b) => later(a) - later(b) || (b.count ?? 0) - (a.count ?? 0))
+    .slice(0, MAX_KEYWORD_SUGGESTIONS)
+    .map((s) => ({ value: s.value, context: s.count }));
+}
+
+export function KeywordInput({
+  values,
+  onAdd,
+  onRemove,
+  suggestions = [],
+  placeholder,
+  ariaLabel,
+  tone = "neutral",
+  removeLabel,
+  inputRef,
+}: KeywordInputProps) {
+  const [text, setText] = useState("");
+  const shown = useMemo(() => keywordMatches(suggestions, text, values), [suggestions, text, values]);
+
+  const add = (keywords: string[]) => {
+    setText("");
+    const taken = new Set(values.map((v) => v.toLowerCase()));
+    for (const raw of keywords) {
+      const k = raw.trim();
+      if (!k || taken.has(k.toLowerCase())) continue;
+      taken.add(k.toLowerCase());
+      onAdd(k);
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-1">
+      {values.length > 0 && (
+        <div className="flex flex-wrap gap-1">
+          {values.map((v) => (
+            <Badge key={v} tone={tone} onRemove={() => onRemove(v)} removeLabel={removeLabel?.(v)}>
+              {v}
+            </Badge>
+          ))}
+        </div>
+      )}
+      <TextField
+        value={text}
+        onChange={setText}
+        suggestions={shown}
+        onAccept={(k) => add([k])}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === ",") {
+            e.preventDefault();
+            add(text.split(","));
+          } else if (e.key === "Backspace" && text === "" && values.length > 0) {
+            onRemove(values[values.length - 1]);
+          }
+        }}
+        placeholder={placeholder}
+        aria-label={ariaLabel ?? placeholder}
+        inputRef={inputRef}
+      />
+    </div>
   );
 }
 
@@ -124,21 +417,77 @@ export interface NumberInputProps
   width?: string;
 }
 
+// A number attribute as the field reads it: absent or unparseable ("any") is
+// `fallback`.
+function numberAttr(attr: number | string | undefined, fallback: number): number {
+  const n = typeof attr === "number" ? attr : parseDecimal(attr ?? "");
+  return Number.isFinite(n) ? n : fallback;
+}
+
 export function NumberInput({
   value,
   onChange,
   width = "56px",
   className = "",
   style,
+  min,
+  max,
+  step,
+  onBlur,
+  onKeyDown,
+  readOnly,
   ...rest
 }: NumberInputProps) {
+  // The text while it is being edited, so "-", "" or "1." can sit in the field
+  // without being reported or overwritten; null shows `value`.
+  const [draft, setDraft] = useState<string | null>(null);
+  const lo = numberAttr(min, Number.NEGATIVE_INFINITY);
+  const hi = numberAttr(max, Number.POSITIVE_INFINITY);
+  const clamp = (n: number) => Math.min(hi, Math.max(lo, n));
+  // The owner's onBlur as of the render that lands a clamped value.
+  const onBlurRef = useRef(onBlur);
+  onBlurRef.current = onBlur;
+
+  const stepBy = (direction: 1 | -1) => {
+    const size = numberAttr(step, 1);
+    const decimals = (String(size).split(".")[1] ?? "").length;
+    const next = clamp(Number((value + direction * size).toFixed(decimals)));
+    setDraft(null);
+    if (next !== value) onChange(next);
+  };
+
   return (
     <input
-      type="number"
-      value={value}
+      type="text"
+      inputMode="decimal"
+      value={draft ?? String(value)}
       onChange={(e) => {
+        setDraft(e.target.value);
         const n = parseDecimal(e.target.value);
-        if (Number.isFinite(n)) onChange(n);
+        // Outside min/max it may be on its way to a valid value ("1" of "15"
+        // when min is 10); it lands clamped when the edit ends.
+        if (Number.isFinite(n) && n >= lo && n <= hi) onChange(n);
+      }}
+      readOnly={readOnly}
+      onKeyDown={(e) => {
+        onKeyDown?.(e);
+        if (e.defaultPrevented || readOnly) return;
+        if (e.key === "Enter") {
+          e.currentTarget.blur();
+        } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+          e.preventDefault();
+          stepBy(e.key === "ArrowUp" ? 1 : -1);
+        }
+      }}
+      onBlur={(e) => {
+        if (draft !== null) {
+          setDraft(null);
+          const n = parseDecimal(draft);
+          // Owners often commit from their own state in onBlur, so the clamped
+          // value renders first and that state holds it.
+          if (Number.isFinite(n) && clamp(n) !== value) flushSync(() => onChange(clamp(n)));
+        }
+        onBlurRef.current?.(e);
       }}
       style={{ width, ...style }}
       className={`rounded bg-surface-2 px-2 py-1 text-[11px] text-text-primary outline-none focus:bg-surface-3 ${className}`}
@@ -176,19 +525,58 @@ export interface ToggleProps {
   ariaLabel?: string;
   /** Tooltip over the label and the switch. Needs Safelight 3.2.9. */
   title?: string;
+  /** Dimmed and out of reach of the pointer and keyboard; the tooltip still
+   *  shows. Needs Safelight 3.2.9. */
+  disabled?: boolean;
 }
 
-export function Toggle({ checked, onChange, label, ariaLabel, title }: ToggleProps) {
+export function Toggle({ checked, onChange, label, ariaLabel, title, disabled }: ToggleProps) {
   return (
     <Switch
       checked={checked}
       onChange={onChange}
       ariaLabel={ariaLabel ?? (typeof label === "string" ? label : undefined)}
       title={title}
-      className="gap-2"
+      disabled={disabled}
+      className="gap-2 text-left disabled:opacity-45 disabled:cursor-default"
     >
       {label != null && <span className="text-[11px] text-text-primary">{label}</span>}
     </Switch>
+  );
+}
+
+export function Checkbox({ checked, onChange, label, ariaLabel, title, disabled = false }: CheckboxProps) {
+  const ref = useRef<HTMLInputElement>(null);
+  const mixed = checked === "mixed";
+  const mixedRef = useRef(mixed);
+  mixedRef.current = mixed;
+  // `indeterminate` is a DOM property with no attribute, so React can't set it.
+  useLayoutEffect(() => {
+    if (ref.current) ref.current.indeterminate = mixed;
+  }, [mixed]);
+  return (
+    <label
+      title={title}
+      className={`sl-checkbox flex items-center gap-2 text-[11px] text-text-secondary ${
+        disabled ? "cursor-default opacity-45" : "cursor-pointer"
+      }`}
+    >
+      <input
+        ref={ref}
+        type="checkbox"
+        checked={checked === true}
+        disabled={disabled}
+        aria-label={ariaLabel}
+        onChange={(e) => {
+          const box = e.currentTarget;
+          onChange(box.checked);
+          // A click clears it; an owner that keeps the box mixed won't re-render
+          // it, and one that renders inside onChange has already set it.
+          box.indeterminate = mixedRef.current;
+        }}
+      />
+      {label != null && <span className="min-w-0">{label}</span>}
+    </label>
   );
 }
 
@@ -203,23 +591,35 @@ export interface SegmentedControlProps {
   onChange: (value: string) => void;
   options: SegmentedOption[];
   size?: "sm" | "md";
+  /** Every option dimmed and out of reach of the pointer and keyboard; their
+   *  tooltips still show. Needs Safelight 3.2.9. */
+  disabled?: boolean;
 }
 
-export function SegmentedControl({ value, onChange, options, size = "md" }: SegmentedControlProps) {
+export function SegmentedControl({ value, onChange, options, size = "md", disabled = false }: SegmentedControlProps) {
   const pad = size === "sm" ? "px-2 py-1 text-[10px]" : "px-2.5 py-1.5 text-[11px]";
+  // Dimmed as a whole, so the dividers fade with the options. The dividers are
+  // the 1 px gaps over the border colour, so options too wide for the panel
+  // (Larger text, a narrow card) wrap onto another row and stay readable; only
+  // a single option wider than the whole panel shrinks with an ellipsis.
   return (
-    <div className="sl-segmented flex overflow-hidden rounded border border-border">
-      {options.map((o, i) => (
+    <div
+      className={`sl-segmented flex min-w-0 flex-wrap gap-px overflow-hidden rounded border border-border bg-border ${
+        disabled ? "opacity-45" : ""
+      }`}
+    >
+      {options.map((o) => (
         <button
           key={o.value}
           type="button"
-          title={o.title}
+          title={o.title ?? plainText(o.label) ?? undefined}
           aria-pressed={value === o.value}
+          disabled={disabled}
           onClick={() => onChange(o.value)}
-          className={`flex-1 ${pad} ${i > 0 ? "border-l border-border" : ""} ${
+          className={`min-w-0 flex-auto truncate ${pad} ${
             value === o.value
               ? "bg-slider-fill text-on-accent"
-              : "bg-surface-2 text-text-secondary hover:bg-surface-3"
+              : `bg-surface-2 text-text-secondary ${disabled ? "cursor-default" : "hover:bg-surface-3"}`
           }`}
         >
           {o.label}
@@ -253,23 +653,49 @@ export function Field({ label, hint, children, title }: FieldProps) {
   );
 }
 
-export interface SectionProps {
-  title: ReactNode;
-  /** Optional control rendered at the right of the section header. */
-  right?: ReactNode;
-  children: ReactNode;
-}
-
 /** A labelled group: an uppercase header (with optional right-aligned control)
  *  over its children. The recurring "section title + stack" pattern. */
-export function Section({ title, right, children }: SectionProps) {
+export function Section({
+  title,
+  right,
+  children,
+  titleTip,
+  collapsible = false,
+  defaultOpen = true,
+  open: openProp,
+  onOpenChange,
+}: SectionProps) {
+  const [openState, setOpenState] = useState(defaultOpen);
+  const open = !collapsible || (openProp ?? openState);
+  const toggle = () => {
+    const next = !open;
+    if (openProp === undefined) setOpenState(next);
+    onOpenChange?.(next);
+  };
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-center justify-between">
-        <span className={labelCls}>{title}</span>
+        {collapsible ? (
+          <button
+            type="button"
+            aria-expanded={open}
+            title={titleTip}
+            onClick={toggle}
+            className={`flex min-w-0 flex-1 items-center gap-1.5 text-left ${labelCls} hover:text-text-primary`}
+          >
+            <span className="w-2 text-[9px] text-text-muted" aria-hidden="true">
+              {open ? "▾" : "▸"}
+            </span>
+            <span>{title}</span>
+          </button>
+        ) : (
+          <span className={labelCls} title={titleTip}>
+            {title}
+          </span>
+        )}
         {right}
       </div>
-      {children}
+      {open && children}
     </div>
   );
 }
@@ -287,13 +713,42 @@ export function Card({ children, className = "" }: CardProps) {
   );
 }
 
-export interface BadgeProps {
-  children: ReactNode;
-  /** Explicit background colour; defaults to a neutral surface chip. */
-  color?: string;
+// A chip's size, corner, weight and colours come from index.css's .sl-chip
+// rules, which Preferences ▸ Interface ▸ Chip style switches through
+// html.sl-chip-pill.
+function plainText(node: ReactNode): string | null {
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (!Array.isArray(node)) return null;
+  const parts = node.map(plainText);
+  return parts.every((p) => p !== null) ? parts.join("") : null;
 }
 
-export function Badge({ children, color }: BadgeProps) {
+export function Badge({ children, color, tone, onRemove, removeLabel }: BadgeProps) {
+  if (tone !== undefined || onRemove !== undefined) {
+    const text = plainText(children);
+    const label = removeLabel ?? (text ? `Remove ${text}` : "Remove");
+    return (
+      <span
+        className={`sl-chip inline-flex items-center gap-0.5 whitespace-nowrap px-1.5 py-0.5${
+          tone === "accent" ? " sl-chip-accent" : ""
+        }`}
+        style={color ? { background: color, color: "var(--color-white)" } : undefined}
+      >
+        {children}
+        {onRemove && (
+          <button
+            type="button"
+            onClick={onRemove}
+            aria-label={label}
+            title={label}
+            className="ml-0.5 text-text-muted hover:text-text-primary"
+          >
+            <span aria-hidden="true">×</span>
+          </button>
+        )}
+      </span>
+    );
+  }
   return (
     <span
       className={`inline-block whitespace-nowrap rounded-full px-1.5 py-0.5 text-[9px] font-medium leading-none ${
@@ -343,6 +798,270 @@ export function Text({
     >
       {children}
     </span>
+  );
+}
+
+const CALLOUT_BAR: Record<NoticeTone, string> = {
+  info: "border-slider-fill",
+  success: "border-label-green",
+  warning: "border-warning",
+  error: "border-danger",
+};
+
+export function Callout({ tone = "info", role, children }: CalloutProps) {
+  return (
+    <div
+      role={role}
+      data-tone={tone}
+      className={`sl-callout select-text border-l-2 ${CALLOUT_BAR[tone]} pl-2 text-[11px] leading-normal text-text-secondary`}
+    >
+      {children}
+    </div>
+  );
+}
+
+// ── Lists ────────────────────────────────────────────────────────────────────
+
+// A group's own li and ol are the list's space too; its header is a button.
+const LIST_SPACE = ".sl-list, .sl-list-group, .sl-list-group > ol";
+
+export function List({ children, ariaLabel, onBackgroundClick }: ListProps) {
+  return (
+    <ol
+      aria-label={ariaLabel}
+      className="sl-list flex flex-col gap-0.5"
+      onClick={
+        onBackgroundClick &&
+        ((e) => {
+          const t = e.target;
+          if (t instanceof Element && t.matches(LIST_SPACE) && t.closest(".sl-list") === e.currentTarget) {
+            onBackgroundClick();
+          }
+        })
+      }
+    >
+      {children}
+    </ol>
+  );
+}
+
+// The selected and current looks come from index.css's .sl-row-selected and
+// .sl-row-current, which Preferences ▸ Interface ▸ Selected row switches. The
+// row's controls are siblings of its main button: a button can't hold another.
+const ROW_CONTROL = "sl-list-row-reveal shrink-0 rounded px-1 py-0.5 leading-none";
+
+export function ListRow({
+  label,
+  detail,
+  leading,
+  selected = false,
+  current = false,
+  dimmed = false,
+  visible = true,
+  onToggleVisible,
+  onRename,
+  renaming: renamingProp,
+  onRenamingChange,
+  actions,
+  onRemove,
+  removeLabel,
+  className = "",
+  type = "button",
+  onDoubleClick,
+  onKeyDown,
+  onMouseEnter,
+  onMouseLeave,
+  "aria-current": ariaCurrent,
+  ...rest
+}: ListRowProps) {
+  const [renamingState, setRenamingState] = useState(false);
+  const renaming = onRename !== undefined && (renamingProp ?? renamingState);
+  const mainRef = useRef<HTMLButtonElement>(null);
+  const refocus = useRef(false);
+  const text = plainText(label);
+
+  useLayoutEffect(() => {
+    if (renaming || !refocus.current) return;
+    refocus.current = false;
+    mainRef.current?.focus();
+  }, [renaming]);
+
+  const setRenaming = (next: boolean) => {
+    if (renamingProp === undefined) setRenamingState(next);
+    onRenamingChange?.(next);
+  };
+  const finishRename = (name: string | null, returnFocus: boolean) => {
+    const trimmed = name?.trim();
+    if (trimmed && trimmed !== text) onRename?.(trimmed);
+    refocus.current = returnFocus;
+    setRenaming(false);
+  };
+
+  const state = current
+    ? " sl-row-selected sl-row-current"
+    : selected
+      ? " sl-row-selected"
+      : " text-text-secondary hover:bg-surface-2 hover:text-text-primary";
+  const removeName = removeLabel ?? (text ? `Remove ${text}` : "Remove");
+  const eyeName = `${visible ? "Hide" : "Show"}${text ? ` ${text}` : ""}`;
+
+  return (
+    <li
+      className={`sl-list-row flex min-w-0 items-center gap-0.5 rounded text-[11px]${state}${
+        dimmed ? " opacity-45" : ""
+      }`}
+      onMouseEnter={onMouseEnter}
+      onMouseLeave={onMouseLeave}
+    >
+      {onToggleVisible && (
+        <button
+          type="button"
+          onClick={onToggleVisible}
+          aria-label={eyeName}
+          title={eyeName}
+          className={`shrink-0 rounded py-0.5 pl-1.5 pr-0.5 leading-none hover:text-text-primary ${
+            visible ? "text-text-muted" : "text-text-muted/40"
+          }`}
+        >
+          <span aria-hidden="true">{visible ? "◉" : "○"}</span>
+        </button>
+      )}
+      {renaming ? (
+        <RenameField initial={text ?? ""} onDone={finishRename} />
+      ) : (
+        <button
+          ref={mainRef}
+          type={type}
+          aria-current={ariaCurrent ?? (selected || current ? "true" : undefined)}
+          className={`flex min-w-0 flex-1 items-center gap-2 rounded px-2 py-1 text-left disabled:cursor-default ${className}`}
+          data-own-keys={onRename ? "F2" : undefined}
+          onDoubleClick={(e) => {
+            onDoubleClick?.(e);
+            if (onRename && !e.defaultPrevented) setRenaming(true);
+          }}
+          onKeyDown={(e) => {
+            onKeyDown?.(e);
+            // Only a plain F2, the one data-own-keys keeps from the app: a
+            // modified F2 is the app's shortcut.
+            const plain = !(e.ctrlKey || e.metaKey || e.altKey || e.shiftKey);
+            if (onRename && e.key === "F2" && plain && !e.defaultPrevented) {
+              e.preventDefault();
+              setRenaming(true);
+            }
+          }}
+          {...rest}
+        >
+          {leading}
+          <span className="min-w-0 flex-1 truncate">{label}</span>
+          {detail != null && <span className="shrink-0 tabular-nums text-text-muted">{detail}</span>}
+        </button>
+      )}
+      {actions?.map((a) => (
+        <button
+          key={a.label}
+          type="button"
+          onClick={a.onClick}
+          disabled={a.disabled}
+          aria-label={a.icon != null ? a.label : undefined}
+          aria-pressed={a.pressed}
+          title={a.title ?? a.label}
+          className={`${ROW_CONTROL} disabled:opacity-30 ${
+            a.pressed ? BTN_ACTIVE : "text-text-muted enabled:hover:text-text-primary"
+          }${a.danger ? " enabled:hover:text-danger" : ""}`}
+        >
+          {a.icon ?? a.label}
+        </button>
+      ))}
+      {onRemove && (
+        <button
+          type="button"
+          onClick={onRemove}
+          aria-label={removeName}
+          title={removeName}
+          className={`${ROW_CONTROL} mr-0.5 text-text-muted hover:text-danger`}
+        >
+          <span aria-hidden="true">×</span>
+        </button>
+      )}
+    </li>
+  );
+}
+
+/** Mounted once per rename, so a blur after Enter or Escape can't commit twice. */
+function RenameField({
+  initial,
+  onDone,
+}: {
+  initial: string;
+  onDone: (name: string | null, returnFocus: boolean) => void;
+}) {
+  const [name, setName] = useState(initial);
+  const done = useRef(false);
+  const finish = (keep: boolean, returnFocus: boolean) => {
+    if (done.current) return;
+    done.current = true;
+    onDone(keep ? name : null, returnFocus);
+  };
+  const finishRef = useRef(finish);
+  finishRef.current = finish;
+  useLayoutEffect(() => pushEscapeHandler(() => finishRef.current(false, true)), []);
+  return (
+    <input
+      autoFocus
+      value={name}
+      aria-label="Name"
+      spellCheck={false}
+      onChange={(e) => setName(e.target.value)}
+      onFocus={(e) => e.currentTarget.select()}
+      onBlur={() => finish(true, false)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          finish(true, true);
+        }
+      }}
+      className={`${inputCls} min-w-0 flex-1`}
+    />
+  );
+}
+
+export function ListGroup({
+  title,
+  count,
+  defaultOpen = true,
+  open: openProp,
+  onOpenChange,
+  children,
+}: ListGroupProps) {
+  const [openState, setOpenState] = useState(defaultOpen);
+  const open = openProp ?? openState;
+  const toggle = () => {
+    const next = !open;
+    if (openProp === undefined) setOpenState(next);
+    onOpenChange?.(next);
+  };
+  // The title may be an element, so the rows' list is named by it, not from it.
+  const titleId = useId();
+  return (
+    <li className="sl-list-group flex flex-col gap-0.5">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={toggle}
+        className="flex w-full min-w-0 items-center gap-1 px-1 py-0.5 text-left text-[10px] font-semibold uppercase tracking-wide text-text-muted hover:text-text-secondary"
+      >
+        <span className="w-3 shrink-0" aria-hidden="true">
+          {open ? "▾" : "▸"}
+        </span>
+        <span id={titleId} className="min-w-0 flex-1 truncate">{title}</span>
+        {count !== undefined && <span className="shrink-0 tabular-nums opacity-60">{count}</span>}
+      </button>
+      {open && (
+        <ol aria-labelledby={titleId} className="flex flex-col gap-0.5">
+          {children}
+        </ol>
+      )}
+    </li>
   );
 }
 
@@ -459,22 +1178,60 @@ export const tokens = {
   scrim: "var(--color-scrim)",
   warning: "var(--color-warning)",
   danger: "var(--color-danger)",
+  rowSelected: "var(--sl-row-selected)",
 } as const;
+
+// Every other token is a colour. Tracking stays raw: an `em` computed on the
+// probe would be relative to the probe's font, not the caller's.
+const RESOLVE_AS: Partial<Record<keyof UITokens, ResolveAs>> = {
+  fontMono: "raw",
+  fontCode: "raw",
+  text2xs: "font-size",
+  textXs: "font-size",
+  textSm: "font-size",
+  headingCase: "raw",
+  headingTracking: "raw",
+  shadowMenu: "box-shadow",
+  shadowOverlay: "box-shadow",
+};
+
+export function resolveTokens(el?: Element): ResolvedTokens {
+  const doc = el?.ownerDocument ?? document;
+  const text = el ?? doc.body ?? doc.documentElement;
+  return {
+    ...resolveCssVars(tokens, (key) => RESOLVE_AS[key] ?? "color", el),
+    fontFamily: (doc.defaultView ?? window).getComputedStyle(text).fontFamily,
+  };
+}
+
+const resolvedTokenStore = createRootStyleStore(() => resolveTokens());
+
+export function useResolvedTokens(): ResolvedTokens {
+  return useSyncExternalStore(resolvedTokenStore.subscribe, resolvedTokenStore.getSnapshot);
+}
 
 /** The whole kit, as handed to extensions via api.ui. */
 export const uiKit = {
   Button,
+  StatusButton,
+  ToolbarButton,
   Select,
   TextInput,
+  KeywordInput,
   NumberInput,
   TextArea,
   Toggle,
+  Checkbox,
   SegmentedControl,
   Field,
   Section,
   Card,
   Badge,
   Text,
+  Callout,
+  List,
+  ListRow,
+  ListGroup,
   ProgressBar,
   LoadingDots,
   Skeleton,
@@ -482,4 +1239,6 @@ export const uiKit = {
   Stack,
   Row,
   tokens,
+  useResolvedTokens,
+  resolveTokens,
 };

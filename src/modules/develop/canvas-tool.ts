@@ -8,6 +8,7 @@ import { create } from "zustand";
 import type { DevelopParams } from "@/catalog/types";
 import type { OverlayRect } from "@/extensions/api/develop";
 import { guardCallback } from "@/extensions/guard";
+import { matchAction } from "@/state/keybindings-store";
 import { usePickDragStore } from "./pick-drag";
 
 // The canvas tool: an extension's on-image tool that takes the canvas over
@@ -99,6 +100,15 @@ export function canvasToolAction(action: string): boolean {
 export function canvasToolWants(action: string): boolean {
   const held = useCanvasToolStore.getState().held;
   return held ? guarded(held).wants(action) : false;
+}
+
+/** Whether the held tool would take the key `e` presses, under the action
+ *  Develop's shortcut handler hands it (General's, else Develop's). A handler
+ *  binding the same key elsewhere (Delete removes photos) defers on it. */
+export function canvasToolClaims(e: KeyboardEvent): boolean {
+  if (!useCanvasToolStore.getState().held) return false;
+  const action = matchAction(e, ["General"]) ?? matchAction(e, ["Develop"]);
+  return action !== null && canvasToolWants(action);
 }
 
 /** The params `held`'s tool has the live view draw (CanvasTool.viewParams), or

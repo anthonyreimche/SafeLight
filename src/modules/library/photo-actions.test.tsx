@@ -29,6 +29,7 @@ import { installMemoryStorage, photo, snapshot } from "@/catalog/stored-edit.fix
 import { setCatalogStorage } from "@/catalog/storage";
 import { CURRENT_PROCESS_VERSION, LEGACY_PROCESS_VERSION } from "@/catalog/types";
 import { useCatalogStore } from "@/state/catalog-store";
+import { useUIStore } from "@/state/ui-store";
 import { ConfirmDialogHost } from "@/ui/components/ConfirmDialog";
 import { registerGridMenuItem, unregisterExtension } from "@/extensions/registry";
 import { usePhotoActions } from "./photo-actions";
@@ -100,6 +101,26 @@ describe("photo menu: Update processing", () => {
 
     await waitFor(() => expect(written).toHaveLength(1));
     expect(written[0].photoId).toBe("c");
+  });
+});
+
+describe("photo menu: right-clicking a photo outside the selection", () => {
+  afterEach(() => useUIStore.setState({ activeModule: "library" }));
+
+  it("selects just it in the Library", () => {
+    useCatalogStore.setState({ activePhotoId: "a" });
+    openMenu("c");
+    expect(useCatalogStore.getState()).toMatchObject({ selectedIds: new Set(["c"]), activePhotoId: "c" });
+    expect(menuLabels()).toContain("Update processing");
+  });
+
+  it("only opens the menu in Develop, leaving the open photo and the selection, and the menu acts on it", () => {
+    useUIStore.setState({ activeModule: "develop" });
+    useCatalogStore.setState({ activePhotoId: "a" });
+    openMenu("c");
+    expect(useCatalogStore.getState()).toMatchObject({ selectedIds: new Set(["a", "b"]), activePhotoId: "a" });
+    expect(menuLabels()).toContain("Update processing");
+    expect(menuLabels()).not.toContain("Update processing (2)");
   });
 });
 

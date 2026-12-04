@@ -206,6 +206,57 @@ describe("localLook", () => {
     ]);
   });
 
+  // The 2026-12-03 rig case: Basic went back to before its first step, and the
+  // mask Masking had added after it went too.
+  it("keeps a mask another tool added, taking back only what the extension set in it", () => {
+    const radial = (over: Partial<Mask> = {}) =>
+      ({ id: "r", name: "Radial", opacity: 100, panels: [], adj: { exposure: 0, contrast: 0 }, ...over }) as Mask;
+    const contrast = step("Contrast", { contrast: 20 }, { source: "basic" });
+    const added = step("Mask added", { contrast: 20, masks: [radial()] }, { source: "masking" });
+    const exposure = step(
+      "Mask exposure",
+      { contrast: 20, masks: [radial({ panels: ["core.basic"], adj: { exposure: 1, contrast: 0 } as Mask["adj"] })] },
+      { source: "basic" },
+    );
+    const faded = step(
+      "Mask opacity",
+      { contrast: 20, masks: [radial({ opacity: 60, panels: ["core.basic"], adj: { exposure: 1, contrast: 0 } as Mask["adj"] })] },
+      { source: "masking" },
+    );
+    const history = [original(), contrast, added, exposure, faded];
+    const local = localHistory(history, 4, "basic");
+
+    const start = localLook(history, local, -1, live(faded));
+    expect(start.params.contrast).toBe(0);
+    expect(start.params.masks).toEqual([radial({ opacity: 60 })]);
+
+    const first = localLook(history, local, 0, live(faded));
+    expect(first.params.contrast).toBe(20);
+    expect(first.params.masks).toEqual([radial({ opacity: 60 })]);
+  });
+
+  it("keeps another tool's later change to a mask setting next to one the extension set", () => {
+    const mask = (adj: Partial<Mask["adj"]>, bag: Record<string, unknown> = {}) =>
+      ({ id: "m", name: "M", visible: true, invert: false, opacity: 100, panels: [], adj: { exposure: 0, contrast: 0, ...adj }, bag, components: [] }) as Mask;
+    const added = step("Mask added", { masks: [mask({})] }, { source: "masking" });
+    const exposure = step("Mask exposure", { masks: [mask({ exposure: 1 }, { "fx.k": 2 })] }, { source: "basic" });
+    const contrast = step("Mask contrast", { masks: [mask({ exposure: 1, contrast: 30 }, { "fx.k": 2, "cg.k": 5 })] }, { source: "cg" });
+    const history = [original(), added, exposure, contrast];
+    const local = localHistory(history, 3, "basic");
+
+    const back = localLook(history, local, -1, live(contrast));
+    expect(back.params.masks).toEqual([mask({ contrast: 30 }, { "cg.k": 5 })]);
+  });
+
+  it("removes a mask the extension added itself, and keeps the others", () => {
+    const mask = (id: string) => ({ id, name: id, opacity: 100 }) as Mask;
+    const own = step("Add A", { masks: [mask("a")] }, { source: "masking" });
+    const other = step("Add B", { masks: [mask("a"), mask("b")] }, { source: "other" });
+    const history = [original(), own, other];
+    const local = localHistory(history, 2, "masking");
+    expect(localLook(history, local, -1, live(other)).params.masks).toEqual([mask("b")]);
+  });
+
   it("never moves the process version", () => {
     const legacy = step("Exposure", { exposure: 1, processVersion: 1 }, { source: "basic" });
     const updated = step("Update", { exposure: 1, processVersion: CURRENT_PROCESS_VERSION });

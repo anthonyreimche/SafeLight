@@ -34,6 +34,7 @@ import { popEscapeHandler } from "@/ui/escape-stack";
 import { alertDialog, ConfirmDialogHost } from "@/ui/components/ConfirmDialog";
 import { ContextMenu } from "@/ui/components/ContextMenu";
 import { normalizeParams } from "@/catalog/types";
+import { List, ListRow } from "@/extensions/ui-kit";
 import { CopySettingsDialog } from "./CopySettingsDialog";
 import { RenamePhotoDialog } from "./RenamePhotoDialog";
 import { NO_FILTER } from "./visible-photos";
@@ -369,14 +370,51 @@ describe("culling shortcuts: removing from the catalogue", () => {
   afterEach(() => {
     useSettings.setState(INITIAL_SETTINGS, true);
     useDevelopStore.setState(INITIAL_DEVELOP, true);
+    useUIStore.setState(INITIAL_UI, true);
     useCanvasToolStore.setState({ held: null });
   });
 
   it("leaves Delete to the canvas tool while it would take mask.delete", () => {
+    useUIStore.setState({ activeModule: "develop" });
     setCanvasTool("safelight.masks", { overlay: () => null, wants: (action) => action === "mask.delete" });
     expect(fire(document.body, bound("photo.remove"))).toBe(false);
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(removePhotos).not.toHaveBeenCalled();
+  });
+
+  it("leaves Delete to the canvas tool under whichever Develop action the key resolves to", () => {
+    setBinding("mask.delete", "Shift+Delete");
+    setBinding("brush.smaller", "Delete");
+    useUIStore.setState({ activeModule: "develop" });
+    try {
+      setCanvasTool("acme.heal", { overlay: () => null, wants: (action) => action === "brush.smaller" });
+      expect(fire(document.body, "Delete")).toBe(false);
+      expect(screen.queryByRole("dialog")).toBeNull();
+    } finally {
+      resetBinding("mask.delete");
+      resetBinding("brush.smaller");
+    }
+  });
+
+  // A tool stays held after Develop is left, and Develop's handler hands it
+  // nothing while the Library shows.
+  it("asks to remove in the Library while a canvas tool held in Develop would take Delete", () => {
+    setCanvasTool("safelight.masks", { overlay: () => null, wants: (action) => action === "mask.delete" });
+    expect(fire(document.body, bound("photo.remove"))).toBe(true);
+    screen.getByRole("dialog", { name: "Remove from catalogue" });
+  });
+
+  it("acts on nothing another handler already took", () => {
+    useSettings.setState({ confirmRemovePhotos: false });
+    for (const combo of [bound("photo.remove"), bound("rate.3")]) {
+      const event = new KeyboardEvent("keydown", keyInit(combo));
+      event.preventDefault();
+      act(() => {
+        document.body.dispatchEvent(event);
+      });
+    }
+    expect(removePhotos).not.toHaveBeenCalled();
+    expect(applyRating).not.toHaveBeenCalled();
   });
 
   it("still asks to remove while the canvas tool wouldn't take it", () => {
@@ -597,6 +635,71 @@ describe("culling shortcuts: focus and select-all", () => {
     );
     expect(fire(document.body, "Ctrl+a")).toBe(true);
     expect([...useCatalogStore.getState().selectedIds].sort()).toEqual(["a", "c"]);
+  });
+});
+
+describe("culling shortcuts: keys a focused element owns", () => {
+  const renamePhoto = vi.fn();
+  beforeEach(() => {
+    renamePhoto.mockClear();
+    window.addEventListener("sl-rename-photo", renamePhoto);
+  });
+  afterEach(() => window.removeEventListener("sl-rename-photo", renamePhoto));
+
+  it("leaves a key listed in data-own-keys to the element it's aimed at", () => {
+    render(
+      <button type="button" data-own-keys="Delete F2">
+        Mask 1
+      </button>,
+    );
+    const row = screen.getByRole("button", { name: "Mask 1" });
+    expect(fire(row, bound("photo.rename"))).toBe(false);
+    expect(fire(row, "Delete")).toBe(false);
+    expect(renamePhoto).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("leaves it to an element inside the owner too", () => {
+    render(
+      <div data-own-keys="F2">
+        <button type="button">Mask 1</button>
+      </div>,
+    );
+    expect(fire(screen.getByRole("button", { name: "Mask 1" }), "F2")).toBe(false);
+    expect(renamePhoto).not.toHaveBeenCalled();
+  });
+
+  it("still acts on a key the element doesn't list", () => {
+    render(
+      <button type="button" data-own-keys="F2">
+        Mask 1
+      </button>,
+    );
+    expect(fire(screen.getByRole("button", { name: "Mask 1" }), bound("rate.3"))).toBe(true);
+    expect(applyRating).toHaveBeenCalledWith(["a"], 3);
+  });
+
+  it("hands F2 to a focused kit row that renames in place, not to Rename photo", async () => {
+    const user = userEvent.setup();
+    render(
+      <List>
+        <ListRow label="Mask 1" onRename={vi.fn()} />
+      </List>,
+    );
+    screen.getByRole("button", { name: "Mask 1" }).focus();
+    await user.keyboard("{F2}");
+    screen.getByRole("textbox", { name: "Name" });
+    expect(renamePhoto).not.toHaveBeenCalled();
+  });
+
+  it("still renames the photo from a kit row that doesn't rename", () => {
+    render(
+      <List>
+        <ListRow label="Mask 1" />
+      </List>,
+    );
+    expect(fire(screen.getByRole("button", { name: "Mask 1" }), "F2")).toBe(true);
+    expect(renamePhoto).toHaveBeenCalledOnce();
   });
 });
 

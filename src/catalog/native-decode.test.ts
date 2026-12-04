@@ -31,6 +31,7 @@ const h = vi.hoisted(() => ({
   encodes: [] as { data: Float32Array; priority: { background?: boolean; signal?: AbortSignal } | undefined }[],
   encodeResult: (): Promise<Uint16Array> => Promise.resolve(new Uint16Array(0)),
   fileReads: 0,
+  lumaOnly: 0,
   forbidden: {
     readCachedPreview: vi.fn(),
     writeCachedPreview: vi.fn(),
@@ -62,7 +63,12 @@ vi.mock("@/raw/decode", () => ({
 vi.mock("@/raw/frame-bridge", () => ({
   encodeFrameLuma: async (data: Float32Array, priority: { background?: boolean; signal?: AbortSignal } | undefined) => {
     h.encodes.push({ data, priority });
+    h.lumaOnly++;
     return h.encodeResult();
+  },
+  encodeFrameHalves: async (data: Float32Array, priority: { background?: boolean; signal?: AbortSignal } | undefined) => {
+    h.encodes.push({ data, priority });
+    return { luma: await h.encodeResult(), rgb: Uint16Array.of(7, 8, 9, 10, 11, 12) };
   },
 }));
 
@@ -140,16 +146,29 @@ beforeEach(() => {
   h.decodes = [];
   h.encodes = [];
   h.fileReads = 0;
+  h.lumaOnly = 0;
   h.decodeResult = async () => frame();
   h.encodeResult = async () => Uint16Array.of(1, 2);
   for (const fn of Object.values(h.forbidden)) fn.mockReset();
 });
 
 describe("decodeNativeFrame", () => {
-  it("returns the frame's luminance halves at its size", async () => {
+  it("returns the frame's luminance halves and its RGB halves at its size", async () => {
     const out = await decodeNativeFrame(photo(), live);
 
-    expect(out).toEqual({ data: Uint16Array.of(1, 2), width: 2, height: 1 });
+    expect(out).toEqual({ data: Uint16Array.of(1, 2), rgb: Uint16Array.of(7, 8, 9, 10, 11, 12), width: 2, height: 1 });
+    expect(h.lumaOnly).toBe(0);
+  });
+
+  it("keeps luminance only for a frame above the RGB limit, and RGB for one at it", async () => {
+    h.decodeResult = async () => frame({ width: 48_000_001, height: 1 });
+    const above = await decodeNativeFrame(photo(), live);
+    expect(above).toEqual({ data: Uint16Array.of(1, 2), width: 48_000_001, height: 1 });
+    expect(h.lumaOnly).toBe(1);
+
+    h.decodeResult = async () => frame({ width: 48_000_000, height: 1 });
+    expect(await decodeNativeFrame(photo(), live)).toHaveProperty("rgb");
+    expect(h.lumaOnly).toBe(1);
   });
 
   describe("photos that cannot give a frame", () => {

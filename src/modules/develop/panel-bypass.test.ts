@@ -9,9 +9,15 @@
 
 import { afterEach, describe, expect, it } from "vitest";
 import { DEFAULT_DEVELOP_PARAMS, type DevelopParams } from "@/catalog/types";
-import { useRegistry, type RegisteredPanel, type RegisteredProcessingStage } from "@/extensions/registry";
-import { registerStageParams, unregisterExtensionParams } from "@/extensions/param-registry";
-import { applyPanelBypass, bypassParamBag, panelIsPreviewable } from "./panel-bypass";
+import {
+  useRegistry,
+  type RegisteredPanel,
+  type RegisteredPipeline,
+  type RegisteredProcessingStage,
+} from "@/extensions/registry";
+import { registerComputedParams, registerStageParams, unregisterExtensionParams } from "@/extensions/param-registry";
+import { DEFAULT_PIPELINE, usePipelineStore } from "@/extensions/pipelines";
+import { applyPanelBypass, bypassParamBag, panelIsPreviewable, switchPanelsOff } from "./panel-bypass";
 
 const panel = (id: string, extensionId: string, owns?: RegisteredPanel["owns"]): RegisteredPanel => ({
   id,
@@ -168,5 +174,112 @@ describe("an Essential's panel that doesn't declare owns", () => {
 
   it("is the same object back when nothing held owns params", () => {
     expect(applyPanelBypass(edited, { "core.detail": false }, withPanels())).toBe(edited);
+  });
+});
+
+// A display transform's effect is the photo's choice of it, so a panel whose
+// extension registers one previews off by drawing with the built-in transform.
+describe("a panel whose extension registers a display transform", () => {
+  const builtin = { id: DEFAULT_PIPELINE, name: "Built-in", extensionId: "core" } as RegisteredPipeline;
+  const filmic = { id: "tonemap.filmic", name: "Filmic", extensionId: "tonemap" } as RegisteredPipeline;
+  const other = { id: "other.look", name: "Look", extensionId: "other" } as RegisteredPipeline;
+  const state = {
+    ...withPanels(panel("tonemap.panel", "tonemap"), panel("core.about", "core")),
+    pipelines: { [builtin.id]: builtin, [filmic.id]: filmic, [other.id]: other },
+  };
+  const held = { "tonemap.panel": true };
+
+  afterEach(() => usePipelineStore.setState({ activeId: DEFAULT_PIPELINE }));
+
+  it("can be previewed off, unlike a panel of the extension holding the built-in transform", () => {
+    expect(panelIsPreviewable("tonemap.panel", state)).toBe(true);
+    expect(panelIsPreviewable("core.about", state)).toBe(false);
+  });
+
+  it("draws with the built-in transform while held, when the photo picked one of its extension's", () => {
+    const drawn = applyPanelBypass({ ...edited, displayTransform: filmic.id }, held, state);
+    expect(drawn.displayTransform).toBe(DEFAULT_PIPELINE);
+    expect(drawn.exposure).toBe(1);
+  });
+
+  it("does so too when the photo follows a default that is one of its extension's", () => {
+    usePipelineStore.setState({ activeId: filmic.id });
+    expect(applyPanelBypass(edited, held, state).displayTransform).toBe(DEFAULT_PIPELINE);
+  });
+
+  it("leaves another extension's transform alone", () => {
+    const params = { ...edited, displayTransform: other.id };
+    expect(applyPanelBypass(params, held, state)).toBe(params);
+  });
+
+  it("switches the transform off for good and hands the photo's pick back", () => {
+    usePipelineStore.setState({ activeId: filmic.id });
+    const { edit, taken } = switchPanelsOff({ params: edited, paramBag: {} }, ["tonemap.panel"], 5200, state);
+    expect(edit.params.displayTransform).toBe(DEFAULT_PIPELINE);
+    expect(taken.params).toEqual({ displayTransform: null });
+  });
+
+  it("takes nothing while the photo draws with another transform", () => {
+    const params = { ...edited, displayTransform: other.id };
+    const { edit, taken } = switchPanelsOff({ params, paramBag: {} }, ["tonemap.panel"], 5200, state);
+    expect(edit.params).toBe(params);
+    expect(taken).toEqual({ params: {}, paramBag: {} });
+  });
+});
+
+// Switching a panel off for good is an edit, not a view: the photo's edit with
+// the panel's settings at their defaults, and the values that took out, so a
+// switch can save them and put them back.
+describe("switchPanelsOff", () => {
+  const AS_SHOT = 5200;
+
+  it("puts a panel's settings at their defaults and hands back the ones it changed", () => {
+    const state = withPanels(panel("core.basic", "safelight.basic"));
+    const { edit, taken } = switchPanelsOff({ params: edited, paramBag: {} }, ["core.basic"], AS_SHOT, state);
+    expect(edit.params.exposure).toBe(DEFAULT_DEVELOP_PARAMS.exposure);
+    expect(edit.params.contrast).toBe(DEFAULT_DEVELOP_PARAMS.contrast);
+    expect(edit.params.sharpening).toBe(60);
+    expect(taken.params).toEqual({ exposure: 1, contrast: 30 });
+    expect(edited.exposure).toBe(1);
+  });
+
+  it("puts white balance back to the photo's as shot, as the panel's reset does", () => {
+    const state = withPanels(panel("core.white-balance", "safelight.white-balance"));
+    const warm = { ...edited, temperature: 7000, tint: 10 };
+    const { edit, taken } = switchPanelsOff({ params: warm, paramBag: {} }, ["core.white-balance"], AS_SHOT, state);
+    expect(edit.params.temperature).toBe(AS_SHOT);
+    expect(edit.params.tint).toBe(0);
+    expect(taken.params).toEqual({ temperature: 7000, tint: 10 });
+  });
+
+  it("takes nothing from a panel already at its defaults, and leaves the edit as it was", () => {
+    const state = withPanels(panel("core.basic", "safelight.basic"));
+    const plain = { params: { ...DEFAULT_DEVELOP_PARAMS, sharpening: 60 }, paramBag: { "other.x.y": 1 } };
+    const { edit, taken } = switchPanelsOff(plain, ["core.basic"], AS_SHOT, state);
+    expect(taken).toEqual({ params: {}, paramBag: {} });
+    expect(edit.params).toBe(plain.params);
+    expect(edit.paramBag).toBe(plain.paramBag);
+  });
+
+  it("drops the extension values the panel owns and hands them back", () => {
+    const state = withPanels({ ...panel("gmic.abc", "gmic"), ownsBag: ["gmic.f.abc."] });
+    const paramBag = { "gmic.f.abc.amount": 5, "gmic.f.def.amount": 7 };
+    const { edit, taken } = switchPanelsOff({ params: edited, paramBag }, ["gmic.abc"], AS_SHOT, state);
+    expect(edit.paramBag).toEqual({ "gmic.f.def.amount": 7 });
+    expect(edit.params).toBe(edited);
+    expect(taken).toEqual({ params: {}, paramBag: { "gmic.f.abc.amount": 5 } });
+  });
+
+  it("keeps the values an extension works out for the photo, which are no setting", () => {
+    registerStageParams("my-ext.glow", "Glow", "my-ext", [
+      { key: "amount", glslType: "float", default: 0 },
+      { key: "level", glslType: "float", default: 0 },
+    ]);
+    registerComputedParams("my-ext.glow", "my-ext", ["level"]);
+    const state = withPanels(panel("my-ext.glow-panel", "my-ext"));
+    const paramBag = { "my-ext.glow.amount": 5, "my-ext.glow.level": 0.4 };
+    const { edit, taken } = switchPanelsOff({ params: edited, paramBag }, ["my-ext.glow-panel"], AS_SHOT, state);
+    expect(edit.paramBag).toEqual({ "my-ext.glow.level": 0.4 });
+    expect(taken.paramBag).toEqual({ "my-ext.glow.amount": 5 });
   });
 });

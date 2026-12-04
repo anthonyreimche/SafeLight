@@ -67,6 +67,7 @@ import { THEME_STORAGE_KEY, useThemeStore } from "./themes";
 import { keptVersion, setKept, usePins } from "./pins";
 import { getExtSetting, setExtSetting } from "./ext-settings";
 import { isInstanceLive, startInstance, stopInstances } from "./instance";
+import { startFailureText, useStartFailures } from "./start-failures";
 
 vi.mock("./plugin-module", () => ({ importPluginModule: vi.fn() }));
 
@@ -1880,5 +1881,87 @@ describe("an installed extension that starts", () => {
     expect(writeDescriptors).toHaveBeenCalledWith(
       expect.objectContaining({ id: ID, extVersion: "3.0.0", name: "Widget" }),
     );
+  });
+});
+
+// A bundle built against a newer Safelight reaches for what this one lacks, so
+// it is never imported; its row says why instead.
+describe("an installed extension that needs a newer Safelight", () => {
+  const OTHER = "acme.other";
+  const OTHER_SHEET = "acme.other.css";
+  const needing = (minAppVersion: string, version = "1.0.0"): ExtensionManifest => ({
+    ...manifest(version),
+    minAppVersion,
+  });
+  const imported = (id: string) => importer.mock.calls.some(([url]) => url.includes(`/__plugins__/${id}/`));
+
+  beforeEach(() => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    useStartFailures.setState({}, true);
+  });
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await uninstallPlugin(OTHER);
+    useStartFailures.setState({}, true);
+  });
+
+  it("is not imported or started, its row says so, and the rest still start", async () => {
+    list = [
+      needing("99.0.0"),
+      { id: OTHER, name: "Other", version: "1.0.0", main: "index.js", repository: "acme/other" },
+    ];
+    importer.mockImplementation(async () => ({
+      activate: (api: SafelightAPI) => api.registerStylesheet({ id: OTHER_SHEET, css: ".o{}" }),
+    }));
+
+    await loadExternalPlugins();
+
+    expect(imported(ID)).toBe(false);
+    expect(isPluginRunning(ID)).toBe(false);
+    expect(OTHER_SHEET in useRegistry.getState().stylesheets).toBe(true);
+    const failure = useStartFailures.getState()[ID];
+    expect(failure).toEqual({ reason: "needs app", message: "Needs Safelight 99.0.0 or newer" });
+    expect(startFailureText(failure)).toBe("Needs Safelight 99.0.0 or newer");
+  });
+
+  it.each([
+    ["the running version", __APP_VERSION__],
+    ["an older version", "1.0.0"],
+    ["a pre-release of the running version", `${__APP_VERSION__}-beta.1`],
+  ])("starts when it needs %s", async (_label, minAppVersion) => {
+    list = [needing(minAppVersion)];
+    serve({ "1.0.0": bundle() });
+
+    await loadExternalPlugins();
+
+    expect(live()).toBe(true);
+    expect(useStartFailures.getState()[ID]).toBeUndefined();
+  });
+
+  it("is not started when turned on, and forgets why once turned off", async () => {
+    list = [needing("99.0.0")];
+    useDisabledExtensions.setState({ ids: [ID] });
+    serve({ "1.0.0": bundle() });
+
+    await expect(setExtensionEnabled(ID, true)).rejects.toThrow("Needs Safelight 99.0.0 or newer");
+
+    expect(importer).not.toHaveBeenCalled();
+    expect(useStartFailures.getState()[ID]?.reason).toBe("needs app");
+
+    await setExtensionEnabled(ID, false);
+
+    expect(useStartFailures.getState()[ID]).toBeUndefined();
+  });
+
+  it("as an update is rolled back to the version that runs", async () => {
+    await bootWith(bundle());
+    install.mockResolvedValue(needing("99.0.0", "2.0.0"));
+
+    await expect(updateExtension(REPO, "2.0.0")).rejects.toThrow(
+      "Widget 2.0.0 failed to start (Needs Safelight 99.0.0 or newer); 1.0.0 was restored",
+    );
+
+    expect(live()).toBe(true);
+    expect(useStartFailures.getState()[ID]).toBeUndefined();
   });
 });

@@ -108,7 +108,10 @@ Every shortcut is an action with an id, a label, a category (`"General"`, `"Deve
 
 - **Combo format:** `"Ctrl+Shift+Alt+<Key>"`. Single characters are uppercase, named keys are written as-is (`"Tab"`, `"ArrowLeft"`). `""` means unbound.
 - Actions scoped to a module fire only in that module, so the same combo can be reused in another module.
-- Add your own with [`registerKeybinding`](contributions.md#keyactioncontribution). Read live combos with `api.keybindings`.
+- A wheel action's key is `Wheel` (`"Alt+Wheel"`).
+- An element that handles a key itself can keep it from the app's shortcuts: list the combos in its `data-own-keys` attribute, space-separated (`data-own-keys="F2 Delete"`). While focus is on it or inside it, those keys reach its own handlers and no shortcut fires on them, core's or an extension's, and `api.keybindings.matches` is false for them. `api.ui.ListRow` keeps F2 this way while it renames in place. Needs Safelight 3.2.9.
+- A control that takes bare keys of its own, such as a curve canvas or a dropdown, marks itself `data-keyboard-capture`: while it has focus, keys without Ctrl or Cmd stay with it. It has no text to edit, so Ctrl and Cmd combos, undo and redo included, still reach the app's shortcuts; list one in `data-own-keys` if your control acts on it itself. Only text fields keep their own copy, paste, undo and select-all. Tab and Shift+Tab on any control in the tab order move focus and fire no shortcut. Needs Safelight 3.2.9.
+- Add your own with [`registerKeybinding`](contributions.md#keyactioncontribution), for a held key or a wheel roll too ([Held keys and the wheel](contributions.md#held-keys-and-the-wheel)). Read live combos with `api.keybindings`, and test an event against one with `api.keybindings.matches`.
 
 ## Developer Tools (`api.devtools`)
 

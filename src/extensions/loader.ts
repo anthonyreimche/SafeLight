@@ -52,8 +52,9 @@ import {
   takeDisplaced,
 } from "./instance";
 import { keptVersion, setKept } from "./pins";
-import { runnableVersion } from "./release-picks";
+import { appBlock, runnableVersion } from "./release-picks";
 import { useRunningPlugins } from "./running-plugins";
+import { recordAppBlock } from "./start-failures";
 import { noteCommandPermission } from "./command-permissions";
 import { followSupersededNotes, noteSuperseded, takeSuperseded } from "./supersedes";
 
@@ -489,14 +490,24 @@ export function loadBuiltins(): void {
   }
 }
 
+/** Why `manifest` can't start in this build: it needs a newer Safelight. */
+const appRefusal = (manifest: ExtensionManifest): string | null =>
+  appBlock(manifest.minAppVersion, __APP_VERSION__);
+
 /** Import and activate an installed extension. Every caller goes through here, so
  *  the refusal of a reserved or unofficial official-only id
- *  (official-extensions.ts) comes before the bundle is even imported. */
+ *  (official-extensions.ts), or of one that needs a newer Safelight, comes
+ *  before the bundle is even imported. */
 async function loadPlugin(manifest: ExtensionManifest, ahead?: BundleAhead): Promise<void> {
   const refusal = manifestIdRefusal(manifest);
   if (refusal) throw new Error(refusal);
   const { id } = manifest;
   if (isInstanceLive(id)) return;
+  const tooOld = appRefusal(manifest);
+  if (tooOld) {
+    recordAppBlock(id, tooOld);
+    throw new Error(tooOld);
+  }
   noteCommandPermission(manifest);
   const url = bundleUrl(manifest);
   await startInstance({
@@ -682,6 +693,7 @@ async function loadExternalPluginsOnce(): Promise<void> {
         !isExtensionDisabled(m.id) &&
         !bannedReasonForManifest(m) &&
         !manifestIdRefusal(m) &&
+        !appRefusal(m) &&
         !isInstanceLive(m.id),
     ),
   );

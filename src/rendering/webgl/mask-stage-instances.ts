@@ -63,6 +63,37 @@ export function stageKeys(s: ProcessingStageContribution): string[] {
   return [...s.uniforms.map((u) => u.key), ...passKeys];
 }
 
+/** The keys of the uniforms a stage derives (UniformDeclaration.derived), which
+ *  no bag supplies. */
+export function derivedUniformKeys(s: ProcessingStageContribution): ReadonlySet<string> {
+  const passUniforms = (s.passes ?? []).flatMap((p) => p.uniforms ?? []);
+  return new Set([...s.uniforms, ...passUniforms].filter((u) => u.derived === true).map((u) => u.key));
+}
+
+/** A mask that runs a copy of a stage. */
+export interface MaskCopy {
+  /** The copy's id, "{stageId}@{n}". */
+  id: string;
+  /** The mask's index into the masks: the shader's coverage slot. */
+  slot: number;
+  mask: Mask;
+}
+
+/** The masks that run a copy of maskable stage `s`: each of the first MAX_MASKS
+ *  whose bag holds one of the keys a bag supplies it, numbered in mask order.
+ *  The window derives each copy's values (stage-derived-uniforms.ts) by these
+ *  ids, so they must be the renderer's. */
+export function maskCopiesOf(s: ProcessingStageContribution, masks: readonly Mask[]): MaskCopy[] {
+  const derived = derivedUniformKeys(s);
+  const keys = stageKeys(s).filter((k) => !derived.has(k));
+  const copies: MaskCopy[] = [];
+  masks.slice(0, MAX_MASKS).forEach((m, slot) => {
+    if (!keys.some((k) => m.bag?.[`${s.id}.${k}`] !== undefined)) return;
+    copies.push({ id: `${s.id}@${copies.length}`, slot, mask: m });
+  });
+  return copies;
+}
+
 const appliesNothing = (m: Mask): boolean => m.visible === false || !(m.opacity > 0);
 
 /** The copies the masks call for. Only photos at process version 2 or later get
@@ -73,7 +104,6 @@ export function maskInstances(
   variant: ShaderVariant,
 ): MaskInstances {
   if (!variant.fullInfo) return { stages, ...NONE };
-  const shown = masks.slice(0, MAX_MASKS);
   const out: ProcessingStageContribution[] = [];
   const slots = new Map<string, number>();
   const bag: Record<string, unknown> = {};
@@ -81,13 +111,10 @@ export function maskInstances(
   for (const s of stages) {
     out.push(s);
     if (!isMaskableStage(s)) continue;
-    const keys = stageKeys(s);
+    const derived = derivedUniformKeys(s);
+    const keys = stageKeys(s).filter((k) => !derived.has(k));
     let previous = s.id;
-    let count = 0;
-    shown.forEach((m, slot) => {
-      const held = keys.filter((k) => m.bag?.[`${s.id}.${k}`] !== undefined);
-      if (held.length === 0) return;
-      const id = `${s.id}@${count++}`;
+    for (const { id, slot, mask: m } of maskCopiesOf(s, masks)) {
       const copy: MaskInstanceStage = {
         ...s,
         id,
@@ -97,9 +124,12 @@ export function maskInstances(
       };
       out.push(copy);
       slots.set(id, appliesNothing(m) ? -1 : slot);
-      for (const k of held) bag[`${id}.${k}`] = m.bag?.[`${s.id}.${k}`];
+      for (const k of keys) {
+        const value = m.bag?.[`${s.id}.${k}`];
+        if (value !== undefined) bag[`${id}.${k}`] = value;
+      }
       previous = id;
-    });
+    }
   }
 
   if (slots.size === 0) return { stages, ...NONE };

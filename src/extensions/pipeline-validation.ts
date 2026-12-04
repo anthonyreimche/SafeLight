@@ -40,6 +40,20 @@ export function isUniformValue(value: unknown, type: GlslType): value is Uniform
   );
 }
 
+/** True when `value` can bind to the uniform `u`: as isUniformValue, and for
+ *  an array uniform (`length`) all of its elements' finite numbers, flattened. */
+export function fitsUniform(value: unknown, u: Pick<UniformDeclaration, "glslType" | "length">): value is UniformValue {
+  if (u.length === undefined) return isUniformValue(value, u.glslType);
+  const scalar = u.glslType === "float" || u.glslType === "int" || u.glslType === "bool";
+  const n = scalar ? 1 : COMPONENTS[u.glslType];
+  return (
+    n !== undefined &&
+    Array.isArray(value) &&
+    value.length === n * u.length &&
+    value.every((v) => typeof v === "number" && Number.isFinite(v))
+  );
+}
+
 const PARAM_TYPES: readonly GlslType[] = ["float", "int", "bool"];
 const DERIVED_TYPES: readonly GlslType[] = [
   "float", "int", "bool", "vec2", "vec3", "vec4", "ivec2", "ivec3", "ivec4", "mat3",

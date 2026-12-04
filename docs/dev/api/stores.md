@@ -10,6 +10,7 @@ Live app state, the brush and mask model, and the APIs for the Develop canvas, r
 - [`api.params`](#apiparams)
 - [`api.export`](#apiexport)
 - [`api.catalog`](#apicatalog)
+- [`api.files`](#apifiles-329)
 - [`api.variables` (shared variables)](#apivariables-shared-variables)
 
 ## State stores (`api.stores`)
@@ -119,12 +120,12 @@ Treat it as read-only. Core writes through its own `updateSettings`, which saves
 
 | Group | Keys |
 |---|---|
-| Interface | `uiScale`, `reduceMotion`, `uiFont`, `sliderJumpToCursor`, `dropdownWheelSelect`, `editingHighlights`, `colorOverrides`, `autoSaveCollapsedPanels`, `soloPanels` (3.2.8: expanding a dock panel collapses the others in its column), `pinnedPanels` (3.2.8: ids of the panels pinned to the top of their side column), `floatPanelHeight` (3.2.8: floating panels can be given a height) |
+| Interface | `uiScale`, `reduceMotion`, `uiFont`, `chipStyle` (3.2.9: `"chip"` or `"pill"`, how every chip looks), `selectedRowStyle` (3.2.9: `"accent"` or `"neutral"`, the tint behind every selected list row; draw it with `tokens.rowSelected`), `sliderJumpToCursor`, `dropdownWheelSelect`, `highlightTopSuggestion` (3.2.9: a suggestion list starts with its first row highlighted, so Enter takes it), `editingHighlights`, `colorOverrides`, `autoSaveCollapsedPanels`, `soloPanels` (3.2.8: expanding a dock panel collapses the others in its column), `pinnedPanels` (3.2.8: ids of the panels pinned to the top of their side column), `floatPanelHeight` (3.2.8: floating panels can be given a height) |
 | Canvas | `canvasSurroundOverride`, `canvasSurround`, `assessBorderPct`, `windowDim` |
 | Accessibility | `highContrast`, `strongFocus`, `largerText`, `largerControls`, `lowercaseHeadings`, `reduceTransparency`, `keyboardCanvasEditing`, `colorVisionFilter`, `syncOSAccessibility` |
 | Startup, Library | `restoreLastProject`, `defaultGridSize`, `defaultSortField`, `defaultSortDirection`, `confirmRemovePhotos`, `showSubfolderPhotos`, `thumbnailFileType`, `thumbnailEdited`, `thumbnailCrop` (3.2.8: `"result"` or `"frame"`) |
 | Catalogue | `catalogLocation` (`"in-folder"` or `"external"`), `externalCatalogDir` |
-| Previews, cache | `previewSource`, `thumbMaxEdge`, `persistPreviews`, `rawCacheEnabled`, `rawCachePrefetch`, `rawCacheMaxEdge`, `decoderOrder` (3.2.6: each format's decoder ids in the order they're tried) |
+| Previews, cache | `previewSource`, `thumbMaxEdge`, `persistPreviews`, `rawCacheEnabled`, `rawCachePrefetch`, `rawCacheMaxEdge`, `decoderOrder` (3.2.6: each format's decoder ids in the order they're tried), `fujifilmRawDecode` (3.2.9: `"best"` or `"faster"`, how Fujifilm RAWs are decoded) |
 | Develop | `developMaxEdge`, `developDynamicDetail`, `gpuSourceCacheBytes`, `developPrefetchNeighbors`, `highBitDepth`, `liveHistogram`, `developOpenZoom`, `developMaxZoom` and `developZoomStops` (3.2.8: how far the view zooms, and the status bar's zoom buttons after Fit), `displayProfilePath` (Linux: the monitor's ICC profile, `""` for none) |
 | Export | `exportFormat`, `exportQuality`, `exportLongEdge`, `exportBundle`, `exportColorSpace`, `exportTiffBitDepth`, `exportPngBitDepth`, `exportIncludeMetadata`, `exportIncludeLocation`, `exportIfExists` (`"number"` or `"replace"`), `exportPresets` |
 | Other | `singleKeyShortcuts`, `extensionTopic`, `checkExtensionUpdates`, `autoUpdateExtensions`, `onlyVerifiedExtensions`, `extensionsMaximized`, `preferencesMaximized` (3.2.6), `checkForUpdates`, `updateChannel` |
@@ -155,6 +156,7 @@ Hooks to align to, capture and decorate the live Develop view, plus helpers that
 useDevelopOverlay(): { rect: { x; y; w; h } | null; nonce: number };
 useMaskScope(): MaskParamScope;   // only inside a PanelContribution.mask
 useParamScope(): ParamScope;      // mask's values in a mask panel, else photo's
+switchPanelsOff(edit, panelIds): { edit; taken }; // 3.2.9: an edit with panels off for good, and what that took out
 setCanvasCursor(cursor, opts?: { priority?: number }): () => void;
 adjustments: { list(); get(key); set(key, value) };
 captureFrame(params, opts?: { asShown?; paramBag? }): Promise<ImageBitmap>;
@@ -171,12 +173,15 @@ renderPhotoFrame(photoId, params, paramBag?, opts?: { lossless? }): Promise<Imag
 renderPhotoFloatFrame(photoId, params, opts?: { space?; point?; stage?; paramBag?; maxEdge? }): Promise<FloatFrame | null>; // 3.1.0; maxEdge at "mask": 3.2.8; stage: 3.2.9
 putPhotoData(key, data: Uint8Array | null, photoId?): void;  // null deletes; photoId: 3.2.8, another photo's
 getPhotoData(key, photoId?): Promise<Uint8Array | null>; // photoId: 3.2.7, another photo's
-setPickDrag(tool: PickDragTool | null): void;      // 3.2.0
+setPickDrag(tool: PickDragTool | null): void;      // 3.2.0; uv in each call: 3.2.9
 usePickDragHeld(): boolean;                        // 3.2.0
 probe(point): Promise<[r, g, b] | null>;            // 3.2.0
 sampleView(point, paramBag?): Promise<[r, g, b] | null>; // 3.2.8
 setCanvasTool(tool: CanvasTool | null): void;      // 3.2.0
 useCanvasToolHeld(): boolean;                      // 3.2.0
+setAreaPick(pick: AreaPick | null): void;          // 3.2.9: { onPick(area: FrameUvRect | FrameUv); onCancel?() }
+HandleDot / HandleLine / HandleRing: Component;   // 3.2.9: { at | from, to | at, radius; hot?; selected?; cursor?; title?; onPointerDown?, … }
+createWheelSteps(): { push(e): number; reset() }; // 3.2.9: whole steps from wheel events
 readDevelopedPixels(edge: number): Promise<{ data: Uint8Array; width; height } | null>; // 3.2.0
 sourcePixels(): { data: Uint8ClampedArray; width; height } | null; // 3.2.0
 onSourcePixels(listener): () => void;              // 3.2.0
@@ -200,6 +205,14 @@ invalidateInputProfiles(): void;                   // 3.2.3
 useMaskPanels(): MaskPanelEntry[];                 // 3.2.0: { id, title, owns, component, extensionParams }
 useOlderProcessing(): boolean;                     // 3.2.0
 autoAdjust: { whiteBalance(); whiteBalanceAt(point); tone() }; // 3.2.0, each a Promise<void>
+autoAdjust.forPhoto(photoId, { tone?, whiteBalance?, params?, paramBag? }): Promise<{ exposure?; contrast?; highlights?; shadows?; whites?; blacks?; temperature?; tint? } | null>; // 3.2.9
+whiteBalance: WhiteBalanceModel;                   // 3.2.9: core's blackbody curve and gains, frozen
+controls: { list(); get(key) };                    // 3.2.9: DevelopControlInfo { key, label, group, toolId, kind, min?, max?, step?, decimals?, unit?, choices?, default }
+geometry(params, imageAspect): { region; inverse: number[]; forward: number[] }; // 3.2.9
+maxCropForTransform(inverse, cropAspect, imageAspect): CropRect; // 3.2.9
+labels: { updateProcessing: string };              // 3.2.9
+curves: { makeEvaluator(points); buildLUT(curves, out?, offset?); buildLUTFloat(curves, out?, offset?); isIdentity(curves) }; // 3.2.9
+passes: { atrousCascade(o); atrousDrawCount(sigma, max); bilateralGrid(o); bilateralGridDraws(sigmaSpatial, sigmaRange) }; // 3.2.9: StagePass builders
 useLocalHistory(source: string | null): LocalHistoryView | null; // 3.2.8: { source, name, steps, cursor }
 useHistorySources(): { id; name }[];               // 3.2.8: extensions with steps, latest first
 useChosenHistorySource(): string | null;           // 3.2.8
@@ -216,10 +229,15 @@ chooseHistorySource(source: string | null): void;  // 3.2.8
 - Call `useDevelopOverlay` from a `develop-canvas-overlay` component. `rect` is the image in the overlay's local coordinates; `nonce` changes on zoom, pan, resize and photo switch, so re-align then.
 - `useParamScope` lets one component serve as a panel's `component` and its `mask.component` (`maskId` is null outside a mask). Call `commit(label)` at the end of a gesture.
 - `setCanvasCursor` takes a cursor id, a [`CursorContribution`](contributions.md#cursorcontribution) or raw CSS. The highest `priority` wins (default 10). Call the returned release function when your tool deactivates.
-- `setPickDrag` holds the canvas's pick-drag tool, an on-image drag that starts from a colour (HSL's target tool). While you hold it, a press on the image calls `onPress(point)` at once, with the point in the canvas's pixels. If your tool has `onDown`, it then gets `onDown(rgb, point)` with the colour the view shows there (sRGB, 0 to 1) once that is read, then `onMove(point)` and `onUp()`; a press released before the colour is read starts no drag. Every handler is optional. Holding Ctrl, Cmd or Space pans instead, and Escape lets go of the tool. The last extension to set a tool holds it; `setPickDrag(null)` lets go of yours only, and stopping your extension lets go too. `usePickDragHeld` re-renders when yours is taken or dropped, for a pressed button.
+- `setPickDrag` holds the canvas's pick-drag tool, an on-image drag that starts from a colour (HSL's target tool). While you hold it, a press on the image calls `onPress(point, uv)` at once, with the point in the canvas's pixels. If your tool has `onDown`, it then gets `onDown(rgb, point, uv)` with the colour the view shows there (sRGB, 0 to 1) once that is read, then `onMove(point, uv)` and `onUp()`; a press released before the colour is read starts no drag. `uv` (3.2.9) is the same point 0 to 1 across the frame the canvas holds, the pixels `captureFrame` and `captureFloatFrame` render, so a capture is measured at `uv` without capturing one first to learn its size. That frame is the photo through its crop and geometry, and only the part on screen while Develop is zoomed in so far that the photo fills the view; `uv` is null while the canvas holds no frame, and runs below 0 or past 1 where a drag leaves it. Every handler is optional. Holding Ctrl, Cmd or Space pans instead, and Escape lets go of the tool. The last extension to set a tool holds it; `setPickDrag(null)` lets go of yours only, and stopping your extension lets go too. `usePickDragHeld` re-renders when yours is taken or dropped, for a pressed button.
 - `setCanvasTool` hands the canvas to an on-image tool (crop mode, Guided Upright's lines, the heal brush). While it is held, its `overlay` component draws over the image inside the view and reads the mapping with `useDevelopOverlay` (`region`, `imageAspect`). It stacks above every `develop-canvas-overlay` component, so no other extension's overlay covers the tool or takes its pointer. The overlay re-renders when the view moves or what it subscribes to changes, not on every edit, so select what it draws with `useDevelopStore((s) => …)` rather than reading `getState()` while rendering. Core's own canvas gestures stand aside, zoom and pan too unless `zoomable`, and the live view draws `viewParams(params)` when given; the edit is untouched. Escape calls `onEscape` and lets the tool go. `onAction(action)` gets the Develop shortcuts pressed while it is held and returns whether it took one; core acts on those it didn't. `wants(action)` answers the same question without acting, so a key another handler also binds (Delete, `"mask.delete"`) goes to the tool when it would take it.
 
 A tool that paints uses the official brush, Masking's, rather than its own (Safelight 3.2.8). `api.develop.brush.defaults` is where its size, feather, opacity and flow start (size is a radius as a share of the photo's height). `api.develop.brush.actions` are the eight rebindable brush shortcuts, which core hands only to the held tool: `[` and `]` size, `Shift+[` and `Shift+]` feather, `,` and `.` opacity, `Shift+,` and `Shift+.` flow. Answer `onAction` and `wants` with `api.develop.brush.step(action, settings)`, passing the settings your tool has by those names; it returns the setting and its new value, held to its range, or null for one your tool doesn't have. A tool whose limits differ passes them as a third argument, `step(action, settings, { size: { min: 0.002, max: 0.1 } })`; a step never moves a setting the wrong way. Draw `api.develop.BrushCursor` in the overlay (`at` the pointer, or `"centre"` while a size slider is dragged) and read the pointer with `api.develop.framePoint(el, clientX, clientY)`, which allows for the Interface scale. Don't listen for Ctrl, Cmd or Space yourself: while one is held, core hands the pointer to pan and zoom under a `zoomable` tool and every `develop-canvas-overlay` component. As with `setPickDrag`, the last extension to set a tool holds it, and `useCanvasToolHeld` re-renders when yours is taken or dropped. The canvas tool and the pick-drag tool both take a press on the photo, so only one of them is on at a time: arming a picker lets a held canvas tool go, and holding a canvas tool lets an armed picker go (Safelight 3.2.8). Neither is told Escape; follow `useCanvasToolHeld` or `usePickDragHeld` to switch your tool's button off.
+
+Lay a stroke's dabs with `api.develop.brush.shouldStamp(last, cur, size, aspect)` and `api.develop.brush.lineDabs(from, to, dab, aspect)` rather than your own spacing (Safelight 3.2.9). They keep Masking's maths: a dab once the pointer is a quarter of the radius from the last, measured on screen (x scaled by `imageAspect`, so the spacing is round), with `last` null for a stroke's first dab; and a Shift+click line from the last point in equal steps past it, as a stroke of its own whose first dab carries `strokeStart`. `dab` is everything a BrushDab holds but `x`, `y` and `strokeStart`, plus any fields of your own, such as a paint colour, which every dab of the line carries; a `tip` goes on the first dab only, as the stroke's others inherit it. Both take a last `spacing`, a share of the radius, for a tip with spacing of its own. Draw the painted area with `<api.develop.BrushMaskTint dabs={dabs} />` in your overlay: it tints it in the red core shows a mask's coverage in, at core's strength unless you pass `opacity`, follows each dab's feather, opacity, flow and erase as the bake does, and draws only the dabs a growing stroke adds. In your panel, `<api.develop.BrushControls settings={…} onChange={…} onPreview={…} erase={…} onEraseChange={…} extras={…} />` lays out Size, Feather, Opacity and Flow as whole percentages on the shortcuts' ranges, as Masking does, each naming its shortcuts in its tooltip and reset by a double-click to `brush.defaults`; `onChange` gets the whole settings, `onPreview` true while a slider moves (draw `BrushCursor` at `"centre"` then), and the Erase switch shows only when you pass both `erase` and `onEraseChange`, with `extras` (a Show mask switch) beside it. A painter that stamps registered tips offers them with `<api.develop.BrushTipPicker tips={api.develop.useBrushTips()} value={tipId} onChange={(id, tip) => …} />`: the round brush, then each tip, grouped under its `group`, with the picked one in the selected-row tint; `onChange` hands you the tip so you can load its `brush` settings. For a library or a layout of your own, `api.develop.brushTipThumbnail(tip, edge?)` gives a tip's shape as a white PNG data URL with its alpha, the densest pixel at full; use it as a CSS `mask-image` over `tokens.textPrimary` so it follows the theme.
+- `setAreaPick` (3.2.9) waits for one area of the photo, such as a spot to meter or a patch of film base, without an overlay of your own. The person drags a rectangle on the image, drawn in core's box with the pick cursor, or clicks, and `onPick` gets a `FrameUvRect` (`{ x0, y0, x1, y1 }`, corners in order and held to the frame) or, for a press that moved less than 4 px, a `FrameUv` (`{ x, y }`), both 0 to 1 across the frame as `setPickDrag`'s `uv` is. A held Ctrl, Cmd or Space pans and zooms instead, and the canvas is let go once the pick is made, so arm it again for the next one, from `onPick` if you like. It holds the canvas tool while it waits, so `useCanvasToolHeld` is true and it takes turns with every other on-image tool: Escape, or another canvas tool, picker or area pick taking the canvas, your own included, calls `onCancel`. `setAreaPick(null)` drops yours without calling either, and stopping your extension drops it too.
+- `HandleDot`, `HandleLine` and `HandleRing` (3.2.9) are the handles on-image tools share, drawn inside your overlay's `<svg>` in `useDevelopOverlay` coordinates: a light mark on a dark halo that reads over any photo. A dot sits `at` a point, a line runs `from` and `to`, and a ring of `radius` px goes around `at`. Each is dimmed at rest, full white while `hot` or `selected`, and a line or ring is drawn thicker while hot. Give it `onPointerDown` and it takes a press: a dot or a line within 10 px, a ring only along itself, 6 px either side, so a dot inside a small ring keeps its own press. The grab gets the drag's other pointer events (`onPointerMove`, `onPointerUp`, `onPointerCancel`, `onLostPointerCapture`, `onPointerEnter`, `onPointerLeave`), clicks and any `data-` attributes you pass, so capture the pointer on `e.currentTarget` as usual. It lights itself under the pointer; pass `hot` while it's dragged, so it stays lit when the pointer runs ahead of it. `cursor` is a cursor token, `"crop-move"` by default and `"crop-resize-ew"` for a ring, and a cursor theme's restyling reaches it; `"crop-rotate"` (3.2.9) is the turning cursor for a handle whose drag rotates. `title` is the grab's tooltip. Without `onPointerDown` a handle is only a mark, such as a line traced while the pointer is down. While a pick-drag tool is held, any extension's, every grab gives way so a press there picks.
+- `createWheelSteps` (3.2.9) turns wheel events into whole steps, for a value that moves a step a notch, such as a curve node or an exposure under the pointer. Keep one per control, `push` each wheel event and move by what it returns, positive for a scroll up. A mouse notch is one step, or more for a large one, whatever the display scale makes of its delta; a touchpad's small deltas add up to a step rather than each making one, and a change of direction drops what they held. A horizontal wheel counts too, as Shift makes a vertical one on some systems. `reset` forgets what they held, such as when the pointer leaves.
 - `readDevelopedPixels` reads the open photo's developed frame of the whole image, before the crop and transform, as RGBA8 rows from the top with its long edge at `edge` px (Upright detects lines in it).
 - `sourcePixels` is a small 8-bit sRGB copy of the open photo's source (RGBA8 rows from the top, about 1024 px on its long edge), for searches of the image itself (Heal's source pick). It is `null` before the first frame. `onSourcePixels` calls you with each new one: another photo, or a new decode.
 - `probeMaskColour` reads the colour a mask's colour range compares at a point of the live frame buffer (0 to 1 across `useDevelopOverlay` `rect`): scene-linear, before the display transform.
@@ -228,6 +246,7 @@ A tool that paints uses the official brush, Masking's, rather than its own (Safe
 - `prewarmStages` hints that your stages are about to be needed, when nothing else says so: a view aid the user can turn on with a key at any moment. The live view starts building, in the background, the programs their first frame would build: their passes' programs, and while a stage is dormant the program with it in. That frame then waits for none. A hint for programs already built costs nothing. Opening or hovering your panel gives the same hint by itself. Send it once the user is idle in Develop, not on every frame.
 - `registerBrushTip` adds a brush shape that masks and paint strokes can stamp with, named by a dab's `tip` (see [`BrushDab`](types.md)). `alpha` is the shape's coverage, one byte a pixel, at most 128 px a side (`MAX_BRUSH_TIP_EDGE`). Tip ids are shared by every extension: registering your own id again replaces it, and another extension's id is refused with a warning, as is a malformed tip. Your tips go when your extension stops, and strokes that name them stamp the round disc until they are back. A tip may carry a `group` (a picker heading) and `brush`, the settings it was made for: `spacing`, `scatter`, `count`, `sizeJitter`, `angleJitter`, `flowJitter`, `angle`, `followStroke`. Core clamps them into range and stamps nothing by them; a painter loads them when the tip is picked (3.2.5).
 - `unregisterBrushTip` takes back one tip of your own, as when the person removes it from your library; strokes that name it stamp the round disc from then on (3.2.5).
+- `switchPanelsOff({ params, paramBag }, panelIds)` gives the edit with those panels switched off for good, by the rules the preview-off eye draws with: each panel's settings at their defaults, white balance at the open photo's as shot as the panel's reset leaves it, the built-in display transform for a panel whose extension draws the photo's transform, and its extension values dropped, while values an extension works out for the photo stay. `taken` is what that changed, as it stood: keep it, and merge it back over the edit to switch the panels on again. Nothing is committed; hand `edit` to `useDevelopStore`'s `restoreEdit` for one undo step. A panel already at its defaults gives `edit` unchanged and `taken` empty (3.2.9).
 - `brushTips` and `useBrushTips` list every registered tip, whichever extension registered it, so a brush can offer another extension's tips in its picker (3.2.5).
 - `registerMaskComponentKind` adds a kind of mask component whose coverage your extension computes (a fuzzy select, say). It is held as `{your id}.{name}` (`name`: lower-case letters, digits and dashes); a malformed kind is refused with a warning, and registering a name you hold again replaces it. `create()` makes a new component's `values` (plain JSON, kept up to 16 KB, saved in the mask as `component.extension = { type, values }`); `onPoint(values, { u, v, alt, shift })` turns a click on the photo into new values or `null`; `markers(values)` lists source-UV points to draw; `Controls` is its panel, given `values`, `setValues(patch)` and `commit(label)`; `coverage({ photoId, componentId, values, signal })` resolves a `{ width, height, data }` bitmap of the whole uncropped source, one byte a pixel, row 0 at source v 0 (as a brush dab's y), or null. A callback that throws answers a safe value (`{}`, `null`, `[]`) and is logged under your extension; `Controls` runs inside Masking's own error boundary. Core renders at most 4 extension components per photo (`MAX_EXTENSION_MASK_COMPONENTS`), by `maskRasterChannels`: each takes the channel of its place among extension components across the masks in order, and the fifth and later get -1. Your kinds go when your extension stops; components that name a type nothing holds stay in their masks and cover nothing (3.2.8).
 - `unregisterMaskComponentKind` takes back one of your kinds; `maskComponentKinds` and `useMaskComponentKinds` list every kind with its `type`, `owner` and `generation`. `refreshMaskCoverage(name)` bumps your kind's generation, so `coverage` is asked for again for the values the components already hold; it works on your own kinds only (3.2.8).
@@ -253,6 +272,19 @@ interface InputTransform {
 - `autoAdjust` runs core's Auto White Balance, the white-balance eyedropper at a canvas point, or Auto Tone to convergence, then commits one undo step. Each needs the frame's histogram (`useDevelopStore` `histogram`) and does nothing without one, and only one runs at a time. Pair `whiteBalanceAt` with `setPickDrag`: call it from `onPress` with the point.
 - `adjustments` reaches core values inside structured params (`"vignette.amount"`, `"grain.size"`) that `setParam` can't set alone. `set` is live with no history entry: call `commitEdit` yourself.
 
+**Core's models** (3.2.9)
+
+Read core's own models rather than keeping a copy: copies drift, and a value worked out from one then means something else to the render.
+
+- `autoAdjust.forPhoto(photoId, options)` runs Auto Tone (`tone: true`), Auto White Balance (`whiteBalance: true`) or both on any catalogue photo, open or not, for a batch tool. It takes the steps the Auto buttons take, measures each on a `renderPhotoFrame` frame of the values the step before set, and stops when they settle: up to 8 passes, or 10 for both, each the cost of a `renderPhotoFrame`. Nothing is committed. It resolves to the values reached for what you asked for (Exposure, Contrast, Highlights, Shadows, Whites and Blacks; Temp and Tint), for you to apply and commit, or `null` for a photo the catalogue doesn't hold or one a frame of couldn't be rendered, so nothing that wasn't measured comes back. It starts from `params` and `paramBag`, by default the photo's edit as it stands: Develop's live values for the open photo, its saved edit for any other. White balance is solved against the as-shot temperature the frame is drawn with.
+- `whiteBalance` is the blackbody model the White Balance stage and the Auto buttons translate Kelvin through. `blackbodyLinear(k)` is a blackbody's linear RGB; `gain(k, asShotK)` the green-normalized gains for Temp `k` on a photo shot at `asShotK`, unity where they agree; `gains(k, tint, asShotK, processVersion)` the gains the stage multiplies a pixel by, Tint and the process version's luminance rule included; `tintGain(tint)` and `tintForGreenGain(g)` go between Tint and its green gain; `kelvinForGainRatio(Math.log(gainR / gainB), asShotK?)` finds the Temp for a red-to-blue ratio; `kelvinFromGains(r, g, b)` the as-shot Temp a camera's multipliers imply. `TEMPERATURE_MIN`, `TEMPERATURE_MAX` and `TINT_RANGE` are the sliders' limits. It is frozen.
+- `controls` describes core's develop values as their panels show them, such as a histogram that drags Exposure or a panel that shows Basic's sliders: `key` (dotted into a structured value, `"vignette.amount"`), `label`, `group`, the `toolId` of the official extension whose panel shows it, `kind`, and for a number `min`, `max`, `step`, `decimals` and `unit`, for a choice its `choices`. `default` is what a fresh edit holds; Temp's (`defaultFrom: "asShot"`) is the open photo's as-shot temperature. `get(key)` is undefined for a key core doesn't hold. Each call hands out fresh copies.
+- `geometry(params, imageAspect)` is the photo's geometry: the crop `region` and the matrices between the transformed image and the source, `inverse` (where a point of the frame reads) and `forward`, each 3×3 row-major on image coordinates 0 to 1 from the top-left. It is what the geometry stage (Crop & Straighten's) derives from the params, as Develop draws them, so a stopped Transform's values are left out as they are on the canvas; without a geometry stage it is the whole image, unchanged. Pass every param, such as the store's with your change spread over them. Each call hands out a fresh copy.
+- `maxCropForTransform(inverse, cropAspect, imageAspect)` is the largest crop centred on the transformed image with no empty corner through `geometry`'s `inverse`. A positive `cropAspect` (width to height, in pixels) keeps that ratio; 0 shrinks the whole frame evenly.
+- `labels.updateProcessing` is the history label core writes for Update processing, for an extension that matches or shows that step.
+- `curves` is the tone-curve maths core's Tone Curve and mask curves render with, for a stage that builds its table from `ToneCurves` instead of copying it. `makeEvaluator(points)` is the monotone curve through the points (Fritsch–Carlson: no overshoot, flat past the end points, held to 0..1). `buildLUT(curves, out?, offset?)` composes the master curve with each channel's, `channel(rgb(x))`, into 256 RGBA bytes with alpha 255, written into `out` at `offset` for an atlas of several; `buildLUTFloat` is the same table as floats with alpha 1, which keeps a gentle curve's steps under 1/255 (upload it as an RGBA float texture). `isIdentity(curves)` is true when every channel is the straight line from (0, 0) to (1, 1), so a stage can go dormant. Draw an editor for a curve through nodes of your own with [`components.NodeCurveEditor`](components.md#nodecurveeditor).
+- `passes` builds the passes several stages share from core's one copy of their GLSL, so a stage no longer keeps its own; each returns a `StagePass` for your stage's `passes`, and the same values draw the same pixels in every release. See [Shared passes](contributions.md#shared-passes-apideveloppasses).
+
 **Captures of the live view**
 
 - `captureFrame` renders the open photo with any params, aligned to the view. By default it is a measurement frame: sRGB, without the clipping warning, mask overlay or sharpening preview. `asShown: true` keeps them, for drawing over the canvas.
@@ -275,7 +307,7 @@ interface InputTransform {
 
 **Per-photo data.** `putPhotoData` stores an opaque blob for the photo open in Develop, under a key namespaced to your extension, outside the catalogue file. Use it for large payloads such as a warp field. You own the format and when to load and save. From 3.2.8 `putPhotoData(key, data, photoId)` writes another photo's blob (a photo the catalogue holds), and a `getPhotoData` of it sees the new data at once, before the write lands.
 
-Members marked 3.1.0 are undefined on older builds: check for them, or set `minAppVersion` in the [manifest](../extensions/README.md#manifest). `minAppVersion` gates installs from the open source extension library only, so test dev-folder copies on a matching build.
+Members marked 3.1.0 are undefined on older builds: check for them, or set `minAppVersion` in the [manifest](../extensions/README.md#manifest). Below `minAppVersion` an extension is neither installed nor started, a dev-folder copy included (3.2.9).
 
 ## `api.params`
 
@@ -306,6 +338,7 @@ interface ParamDescriptor {
 - Values live in `useDevelopStore`'s `paramBag`. Read `paramBag[qualifiedKey] ?? descriptor.default`, write with `setDynParam(qualifiedKey, value)`.
 - Pass a new array or object whenever one changes (a painted `BrushDab[]` included). A value edited in place never reaches the renderer.
 - The list is not reactive. It changes only as extensions load and unload.
+- A uniform declared only on a stage's passes is listed like one on the stage (3.2.9). A key the stage and its passes both declare is listed once, as the first declaration describes it, the stage's own before its passes'. Earlier builds list only the stage's own uniforms.
 - `computed` (3.2.9) is true for a uniform declared `computed`: its extension works the value out for each photo, from its lens, metadata or pixels. Copy Settings and presets leave such values out. A tool that copies or blends looks between photos should leave them out too, so each photo keeps its own.
 
 ## `api.export`
@@ -366,6 +399,7 @@ applyParamPatches(patches: { photoId; params?; paramBag? }[], label): Promise<nu
 renamePhoto(photoId, newBaseName): Promise<RenamePhotoResult>;
 useVisiblePhotos(opts?: { without?: string[] }): CatalogPhoto[]; // grid order
 usePhotoActions(): { onContextMenu; overlays };    // Library menu
+selectByClick(id, e, orderedIds): void;            // 3.2.9: the grid's click rule
 useCullingShortcuts(opts?: { sizeSteps?: boolean; rowSteps?: boolean }): void; // rowSteps 3.2.8
 requestThumbnail(photoId): void;                   // queue a grid preview
 readPreview(photoId): Promise<Blob | null>;        // read a grid preview, keep nothing
@@ -388,6 +422,7 @@ useTargetPhotos(): CatalogPhoto[];                 // 3.2.8: targetIds' photos, 
 - `applyParamPatches` (3.2.8) gives each photo its own settings: every `{ photoId, params }` patch, top-level `DevelopParams` keys such as `exposure`, `temperature` and `tint`, is committed over that photo's stored settings as one history step labelled `label` in your extension's name, all in one catalogue write, with the same hooks, previews and reload as `applyBagPatch`. Photos that already hold every value are left out; it resolves to how many changed. Every patch is checked before anything is written, so an unknown setting, `processVersion`, a value of the wrong kind or a photo the catalogue doesn't hold rejects the whole call. From 3.2.9 a patch can carry `paramBag` too: bag keys merged over that photo's bag in the same step and the same write, as `applyBagPatch` merges them. A patch may then leave out `params`. A bag that isn't an object rejects the call.
 - `renamePhoto` takes the name without its extension and keeps the sidecar, virtual copies, ratings and edits. It returns `{ ok: false, reason }` rather than throwing. To shuffle a numbering range, rename through temporary names first.
 - `useVisiblePhotos`'s `without` names grid filters to ignore, for a surface that registers a filter of its own.
+- `selectByClick` (3.2.9) takes a click on a photo as the Library grid does: Shift extends the selection to it over `orderedIds`, the order your surface shows, Ctrl or Cmd adds or removes it, and a plain click selects it alone. `e` is the click, React's or the DOM's; only its modifier keys are read. Call it from a cell's `onClick` rather than calling `select`, `toggleSelect` and `selectRange` yourself, so your surface keeps the grid's rule if it changes.
 - `targetIds` is the rule core's rating, rotate and remove shortcuts use for "these photos": the selection, else the active photo, else none. Use it for a command of your own rather than reading `selectedIds` yourself.
 - A photo's `thumbnailBlob` and `thumbnailUrl` are a cache, not a promise. In a big project core keeps the previews it loaded last (a few thousand) and releases the rest, so a photo far from view has both set to `null` until its cell scrolls back. A surface that draws a photo calls `requestThumbnail`. Code that walks the whole catalogue (a duplicate scan, a contact sheet) should not read the record at all.
 - `readPreview` reads the preview from the project for one photo and hands you the blob. Nothing else changes: the record, the memory core holds and the grid are as they were, so a loop over every photo does not fill memory, and the blob is yours to drop. It resolves to `null` for a photo with no preview, or when no project is open. Photos far from view are slower to read than loaded ones, so read a few at a time.
@@ -457,6 +492,29 @@ These are what Card Ingest is built on: read a card, plan names and folders, the
 - `useMemoryCards` lists the mounted volumes that hold a `DCIM` folder: the drive letters on Windows (not the system drive), `/Volumes` on macOS, and the user's media folders on Linux. They are checked every 3 seconds and when the window comes to the front, only while a component uses the hook or a listener is subscribed. A drive that takes over a second to answer is left alone for a minute. `id` is new for each card put in, even in the same slot, so a swapped card reads as a new one. The list keeps its identity while nothing changes, and is empty in the browser build.
 - Each card's `folder` is its root, and it only reads: it lists and reads files, and has no way to write, make or remove anything, at any depth. `api.project.pathOf` gives null for it.
 - `onMemoryCards` is the same outside React. The listener hears what the first check found (maybe nothing), then each change. Core drops the subscription when your extension stops.
+
+### Library helpers (3.2.9)
+
+```ts
+photoDrag: {
+  type: "application/x-safelight-photos";
+  set(e, ids: readonly string[]): void;  // on dragstart
+  has(e): boolean;                       // on dragover
+  read(e): string[] | null;              // on drop
+};
+isFilterActive(filter: LibraryFilter): boolean;
+ratingOpSymbols: Readonly<Record<RatingOp, string>>;   // { lt: "<", lte: "≤", gt: ">", gte: "≥", eq: "=", neq: "≠" }
+```
+
+These are rules the Library keeps, so a surface or panel of yours follows them rather than a copy that goes stale.
+
+- `photoDrag` is the payload photos carry from the Library grid, the Map's strip or a surface of yours to a folder, a collection, a keyword or a drop target of yours. Each method takes React's drag event or the DOM's.
+  - `set` writes the ids on `dragstart` and allows a copy or a move, so the target picks with `dropEffect`: Folders moves, Collections and keywords copy. Drag the whole selection when the pressed photo is in it, as the grid does.
+  - `has` is for `dragover`: a drag shows only its types until the drop, so it answers from the type alone. Call `preventDefault()` when it is true to take the drop.
+  - `read` gives the ids on `drop`, or `null` when the drag carries no photos or a payload that isn't a list of ids.
+  - The type and the JSON list are what extensions have written by hand, so a target built on `photoDrag` takes drags from extensions that don't use it yet, and theirs take yours.
+- `isFilterActive` is whether the Library filter (`useUIStore`'s `filter`) narrows the grid at all: a rating other than "≥ 0", a flag, a colour label, a keyword or the Edited filter. It is also true while a [grid filter](contributions.md) with `onClear` hides any photo in the catalogue, since `clearFilters` resets that filter too; a grid filter without `onClear` doesn't count. Use it to light a filter button or offer a Clear. It reads the catalogue and the grid filters as they are when you call it, so subscribe to both (`useCatalogStore`'s `photos` and `api.registry.use((s) => s.gridFilters)`) where you call it while rendering.
+- `ratingOpSymbols` gives the sign for each rating comparison, to write a filter as "≥ 3★".
 
 ### Library sources (3.2.4)
 
@@ -570,6 +628,26 @@ File names from metadata, one set of tokens for every extension that names files
 - `renderFolder` renders each folder of a path the same way and leaves out the empty ones, `/` between them. No folder can be `.` or `..`.
 - `expand` fills tokens in free text, such as a caption, with values as they are (`1/250` stays `1/250`) and a `{word}` that isn't a token kept.
 - Core's export filename templates still use their own variables.
+
+## `api.files` (3.2.9)
+
+```ts
+saveText(name: string, text: string, mime?: string): Promise<boolean>;
+saveBytes(name: string, data: Blob | Uint8Array, mime?: string): Promise<boolean>;
+```
+
+Save a file where the person chooses, such as your settings exported to share, a keyword list or a look table. Use it rather than an `<a download>` of your own.
+
+- On the desktop the OS save dialogue opens in Downloads at `name` and the file is written where the person points it. `name` only suggests: core keeps its last segment, swaps the characters no file system takes for `_`, trims dots and spaces from either end, steps around Windows' reserved names and shortens a name past 200 bytes, keeping its extension, so `../Warm:look.cube` is offered as `Warm_look.cube`. The dialogue lists the name's extension as its type.
+- In the browser it is a download under `name`, typed `mime`: `text/plain;charset=utf-8` for text, a Blob's own type or `application/octet-stream` for bytes. On the desktop `mime` isn't used.
+- It resolves false when the person cancels the dialogue and true once the file is written. A download can't report a cancel, so in the browser it is always true.
+- It rejects when the write fails, such as a folder the person can't write to; say so with `api.ui.notify`.
+- `saveText` writes UTF-8 with no byte order mark.
+
+```ts
+const saved = await api.files.saveText("safelight-keywords.txt", exportTree());
+if (saved) api.ui.notify("Keywords saved.");
+```
 
 ## `api.network` (3.2.4)
 

@@ -5,7 +5,7 @@
 
 import { useDevelopStore } from "@/state/develop-store";
 import { usesSignedOutput } from "@/catalog/types";
-import { STATUS_HIT } from "@/ui/status-button";
+import { StatusButton } from "@/extensions/ui-kit";
 
 // Develop's status-bar view toggles, handed to the Develop module.
 
@@ -14,15 +14,14 @@ export function AssessmentToggle() {
   const on = useDevelopStore((s) => s.colorAssessment);
   const toggle = useDevelopStore((s) => s.toggleColorAssessment);
   return (
-    <button
+    <StatusButton
       onClick={toggle}
       title="Colour assessment (ISO 12646): white frame + middle-grey surround"
       aria-label="Toggle colour assessment"
-      aria-pressed={on}
-      className={`${STATUS_HIT} text-[10px] ${on ? "text-text-primary" : "text-text-muted hover:text-text-primary"}`}
+      pressed={on}
     >
       Assess
-    </button>
+    </StatusButton>
   );
 }
 
@@ -34,14 +33,13 @@ export function ProofToggle() {
   const toggle = useDevelopStore((s) => s.toggleProof);
   if (!signed) return null;
   return (
-    <button
+    <StatusButton
       onClick={toggle}
       title="Soft proof (S): preview the export colour space"
       aria-label="Toggle soft proof"
-      aria-pressed={on}
-      className={`${STATUS_HIT} text-[10px] ${on ? "text-text-primary" : "text-text-muted hover:text-text-primary"}`}
+      pressed={on}
     >
       Proof
-    </button>
+    </StatusButton>
   );
 }

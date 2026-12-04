@@ -168,7 +168,8 @@ export interface ExtensionManifest {
   worksWith?: string[];
   /** SPDX license id, e.g. "MIT". */
   license?: string;
-  /** Minimum SafeLight version required, e.g. "1.2.0". Blocks install below it. */
+  /** Minimum SafeLight version required, e.g. "1.2.0". Below it the extension
+   *  is neither installed nor started. */
   minAppVersion?: string;
   /** Capabilities the extension requests (shown to the user in the store). Only
    *  `network` is *enforced* — declared HTTPS origins are added to the app's

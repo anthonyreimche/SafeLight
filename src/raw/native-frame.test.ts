@@ -10,12 +10,15 @@ import {
   NATIVE_FRAME_MAX_PIXELS,
   baseLuma,
   cutDetailGain,
+  cutWindow,
   windowBox,
   windowSize,
   type FrameRect,
+  type NativeFrame,
   type NativeLuma,
 } from "./native-frame";
-import { halfBits, halfToFloatTable } from "./half-float";
+import { encodeHalf, halfBits, halfToFloatTable } from "./half-float";
+import { mipChain } from "@/rendering/webgl/source-cache";
 
 const EPS = 1e-4;
 const TABLE = halfToFloatTable();
@@ -449,5 +452,168 @@ describe("cutDetailGain with the base's luminance held", () => {
     const base = baseLuma(frame, 33, 25);
     if (!base) throw new Error("no base");
     expect(cutDetailGain(frame, { x: 0, y: 0, w: 1, h: 1 }, 64, 48, 32, 24, base)).toBeNull();
+  });
+});
+
+describe("cutWindow", () => {
+  const rgbFrame = (width: number, height: number): NativeFrame => {
+    const luma = new Uint16Array(width * height);
+    const rgb = new Uint16Array(width * height * 3);
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const p = y * width + x;
+        rgb[p * 3] = halfBits(x / 64);
+        rgb[p * 3 + 1] = halfBits(y / 64);
+        rgb[p * 3 + 2] = halfBits(((x * 7 + y * 13) % 17) / 8);
+      }
+    }
+    return { data: luma, rgb, width, height };
+  };
+  const ask = (rect: FrameRect, outMaxPixels = Infinity, request = 1) => ({ request, key: "k", rect, outMaxPixels });
+  const whole: FrameRect = { x: 0, y: 0, w: 1, h: 1 };
+
+  it("aligns the origin down and the far edge up to 48 native pixels and reports the rect covered", () => {
+    const frame = rgbFrame(300, 200);
+    const cut = cutWindow(frame, ask({ x: 100 / 300, y: 60 / 200, w: 50 / 300, h: 30 / 200 }));
+    if (!cut) throw new Error("no cut");
+    expect(cut.width).toBe(96);
+    expect(cut.height).toBe(48);
+    expect(cut.rect.x * 300).toBeCloseTo(96, 6);
+    expect(cut.rect.y * 200).toBeCloseTo(48, 6);
+    expect(cut.rect.w * 300).toBeCloseTo(96, 6);
+    expect(cut.rect.h * 200).toBeCloseTo(48, 6);
+    expect(cut.request).toBe(1);
+  });
+
+  it("clamps the far edge to the frame", () => {
+    const frame = rgbFrame(300, 200);
+    const cut = cutWindow(frame, ask({ x: 250 / 300, y: 150 / 200, w: 50 / 300, h: 50 / 200 }));
+    if (!cut) throw new Error("no cut");
+    expect(cut.rect.x * 300).toBeCloseTo(240, 6);
+    expect(cut.rect.x + cut.rect.w).toBeCloseTo(1, 9);
+    expect(cut.rect.y + cut.rect.h).toBeCloseTo(1, 9);
+    expect(cut.width).toBe(60);
+    expect(cut.height).toBe(56);
+  });
+
+  it("keeps orientation: level 0 rows are the frame's rows top-down, alpha 1", () => {
+    const frame = rgbFrame(100, 100);
+    const cut = cutWindow(frame, ask({ x: 48 / 100, y: 48 / 100, w: 0.52, h: 0.52 }));
+    if (!cut) throw new Error("no cut");
+    const [level0] = cut.levels;
+    expect(level0.length).toBe(cut.width * cut.height * 4);
+    for (const [x, y] of [[0, 0], [5, 0], [0, 7], [20, 30]]) {
+      const src = ((48 + y) * 100 + 48 + x) * 3;
+      const o = (y * cut.width + x) * 4;
+      expect([level0[o], level0[o + 1], level0[o + 2]]).toEqual([frame.rgb![src], frame.rgb![src + 1], frame.rgb![src + 2]]);
+      expect(TABLE[level0[o + 3]]).toBe(1);
+    }
+  });
+
+  it("cuts at native density when the box fits the cap, and scales down by one factor above it", () => {
+    const frame = rgbFrame(192, 144);
+    const native = cutWindow(frame, ask(whole, 192 * 144));
+    expect([native?.width, native?.height]).toEqual([192, 144]);
+    const small = cutWindow(frame, ask(whole, 5000));
+    if (!small) throw new Error("no cut");
+    expect(small.width * small.height).toBeLessThanOrEqual(5000);
+    expect(small.width * small.height).toBeGreaterThan(4000);
+    expect(small.width / small.height).toBeCloseTo(192 / 144, 1);
+    expect(small.rect).toEqual({ x: 0, y: 0, w: 1, h: 1 });
+  });
+
+  it("box-averages a scaled level 0", () => {
+    const frame = rgbFrame(96, 96);
+    const cut = cutWindow(frame, ask(whole, 48 * 48));
+    if (!cut) throw new Error("no cut");
+    expect([cut.width, cut.height]).toEqual([48, 48]);
+    const o = (3 * 48 + 5) * 4;
+    let r = 0;
+    for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) r += TABLE[frame.rgb![((6 + dy) * 96 + 10 + dx) * 3]];
+    expect(TABLE[cut.levels[0][o]]).toBeCloseTo(r / 4, 3);
+  });
+
+  it("makes mips 1 to 3 as the source cache halves its levels", () => {
+    const frame = rgbFrame(150, 100);
+    const cut = cutWindow(frame, ask({ x: 0.1, y: 0.1, w: 0.7, h: 0.6 }));
+    if (!cut) throw new Error("no cut");
+    expect(cut.levels).toHaveLength(4);
+    const chain = [...mipChain(cut.levels[0], cut.width, cut.height)];
+    let w = cut.width;
+    let h = cut.height;
+    for (let level = 1; level <= 3; level++) {
+      w = Math.max(1, w >> 1);
+      h = Math.max(1, h >> 1);
+      expect(cut.levels[level].length).toBe(w * h * 4);
+      expect(chain[level].w).toBe(w);
+      expect(Array.from(cut.levels[level])).toEqual(Array.from(encodeHalf(chain[level].data as Float32Array)));
+    }
+  });
+
+  it("holds the levels in buffers of their own", () => {
+    const frame = rgbFrame(96, 96);
+    const cut = cutWindow(frame, ask(whole));
+    if (!cut) throw new Error("no cut");
+    const buffers = new Set([frame.rgb!.buffer, frame.data.buffer, ...cut.levels.map((l) => l.buffer)]);
+    expect(buffers.size).toBe(2 + cut.levels.length);
+  });
+
+  it("gives null for an empty or non-finite rect, a rect off the frame, and a frame without RGB", () => {
+    const frame = rgbFrame(96, 96);
+    expect(cutWindow(frame, ask({ x: 0, y: 0, w: 0, h: 1 }))).toBeNull();
+    expect(cutWindow(frame, ask({ x: NaN, y: 0, w: 1, h: 1 }))).toBeNull();
+    expect(cutWindow(frame, ask({ x: 0, y: 0, w: Infinity, h: 1 }))).toBeNull();
+    expect(cutWindow(frame, ask({ x: 2, y: 0, w: 1, h: 1 }))).toBeNull();
+    expect(cutWindow({ data: frame.data, width: 96, height: 96 }, ask(whole))).toBeNull();
+    expect(cutWindow({ ...frame, rgb: new Uint16Array(5) }, ask(whole))).toBeNull();
+  });
+});
+
+describe("windowBox alignment", () => {
+  it("grows to a multiple of the alignment and clamps to the frame", () => {
+    expect(windowBox({ x: 0.5, y: 0.5, w: 0.1, h: 0.1 }, 1000, 1000, 48)).toEqual({ x: 480, y: 480, w: 144, h: 144 });
+    expect(windowBox({ x: 0.9, y: 0, w: 0.1, h: 1 }, 1000, 1000, 48)).toEqual({ x: 864, y: 0, w: 136, h: 1000 });
+  });
+});
+
+// A crop the renderer asks for is already on the grid: carried through UV
+// fractions it must come back the same box, cut at the frame's own density.
+describe("an aligned crop through UV and back", () => {
+  const sizes: [number, number][] = [
+    [6000, 4000],
+    [6048, 4024],
+    [8256, 5504],
+    [7728, 5152],
+    [5184, 3456],
+  ];
+
+  it("never grows a block on either edge", () => {
+    let checked = 0;
+    for (const [W, H] of sizes) {
+      for (let x0 = 0; x0 < W; x0 += 48 * 7) {
+        for (const span of [48, 480, 1488, 2976]) {
+          const x1 = Math.min(W, x0 + span);
+          const y0 = Math.floor((x0 * H) / W / 48) * 48;
+          const y1 = Math.min(H, y0 + span);
+          const rect = { x: x0 / W, y: y0 / H, w: (x1 - x0) / W, h: (y1 - y0) / H };
+          expect(windowBox(rect, W, H, 48)).toEqual({ x: x0, y: y0, w: x1 - x0, h: y1 - y0 });
+          checked++;
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(300);
+  });
+
+  it("cuts it whole at the frame's density when it fits the asked pixels", () => {
+    const W = 1000;
+    const H = 700;
+    const luma = new Uint16Array(W * H);
+    const frame: NativeFrame = { data: luma, rgb: new Uint16Array(W * H * 3), width: W, height: H };
+    for (let x0 = 0; x0 < W - 48; x0 += 48) {
+      const x1 = Math.min(W, x0 + 336);
+      const rect = { x: x0 / W, y: 96 / H, w: (x1 - x0) / W, h: 240 / H };
+      const cut = cutWindow(frame, { request: 1, key: "k", rect, outMaxPixels: (x1 - x0) * 240 });
+      expect([cut?.width, cut?.height]).toEqual([x1 - x0, 240]);
+    }
   });
 });

@@ -60,7 +60,7 @@ export function createRenderParams(): RenderParamsFor {
 
 /** `params` with each mask's view values over its bag; the params themselves when
  *  no mask they hold has any. */
-function withMaskViews(params: DevelopParams, maskViews: MaskViewValues): DevelopParams {
+export function withMaskViews(params: DevelopParams, maskViews: MaskViewValues): DevelopParams {
   if (maskViews === NO_MASK_VIEWS || !params.masks.some((m) => maskViews[m.id])) return params;
   const masks = params.masks.map((m) => {
     const values = maskViews[m.id];

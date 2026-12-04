@@ -13,6 +13,7 @@ import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 import type { SafelightAPI } from "./types";
 import {
+  clearableGridFilterNarrows,
   collectPresetStages,
   describePresetBag,
   usePresetImporters,
@@ -82,6 +83,7 @@ import {
   getBinding,
   initKeybindings,
   listBindings,
+  matchesAction,
   registerExtensionAction,
   unregisterExtensionAction,
   useKeybindings,
@@ -130,8 +132,14 @@ import {
   unregisterMaskComponentKind,
   useMaskComponentKinds,
 } from "@/rendering/mask-component-kinds";
-import { BRUSH_ACTIONS, BRUSH_DEFAULTS, stepBrush } from "@/modules/develop/brush";
+import { BRUSH_ACTIONS, BRUSH_DEFAULTS, lineDabs, shouldStamp, stepBrush } from "@/modules/develop/brush";
 import { BrushCursor } from "@/modules/develop/BrushCursor";
+import { BrushControls } from "@/modules/develop/BrushControls";
+import { BrushMaskTint } from "@/modules/develop/BrushMaskTint";
+import { BrushTipPicker } from "@/modules/develop/BrushTipPicker";
+import { brushTipThumbnail } from "@/modules/develop/brush-tip-thumbnail";
+import { HandleDot, HandleLine, HandleRing } from "@/modules/develop/OverlayHandles";
+import { createWheelSteps } from "@/ui/wheel-steps";
 import { frameLocalPoint } from "@/ui/frame-point";
 import { pluginFileUrl } from "./plugin-url";
 import { inputProfileOwner, invalidateInputProfiles, registerInputProfiles } from "@/catalog/input-profiles";
@@ -163,9 +171,12 @@ import { nativePathOf, pickDirectoryHandle, revealNativePath } from "@/project/n
 import { confirmAndDeleteFromDisk, diskTrashAvailable } from "@/modules/library/delete-from-disk";
 import { useProjectStore } from "@/project/project-store";
 import { isEditState } from "@/project/edit-files";
-import { isPlainObject } from "@/project/fs";
+import { folderHolds, isPlainObject } from "@/project/fs";
 import { settleSelectedPhoto } from "@/modules/library/import-photos";
 import { importFiles } from "@/modules/library/import-files";
+import { PHOTO_DRAG } from "@/modules/library/photo-drag";
+import { selectByClick } from "@/modules/library/select-by-click";
+import { isFilterActive, RATING_OP_SYMBOLS } from "@/modules/library/visible-photos";
 import { readMetadata } from "@/modules/library/read-metadata";
 import { isRawName, isSupportedName } from "@/catalog/photo-names";
 import { onMemoryCards, useMemoryCards } from "@/project/memory-cards";
@@ -179,6 +190,7 @@ import { socketsAPI } from "./sockets";
 import { commandsAPI } from "./commands";
 import { programsAPI } from "./programs";
 import { exportPreset, importPresetFile, pickPresetFile, presetPickerAccept } from "@/modules/develop/preset-io";
+import { saveBytes, saveText } from "./api/files";
 import { presetFields, summarizePreset } from "@/modules/develop/preset-summary";
 import { loadSavedEdit } from "@/catalog/edit-params";
 import { normalizeParams, usesOlderProcessing } from "@/catalog/types";
@@ -241,12 +253,18 @@ import { Panel } from "@/ui/components/Panel";
 import { Slider } from "@/ui/components/Slider";
 import { Histogram } from "@/ui/components/Histogram";
 import { CurveEditor } from "@/ui/components/CurveEditor";
+import { NodeCurveEditor } from "@/ui/components/NodeCurveEditor";
 import { Rating } from "@/ui/components/Rating";
 import { Thumbnail } from "@/ui/components/Thumbnail";
 import { ContextMenu } from "@/ui/components/ContextMenu";
 import { ScaleStepper } from "@/ui/components/ScaleStepper";
 import { ResolutionControl } from "@/modules/export/ResolutionControl";
 import { alertDialog, confirmDialog } from "@/ui/components/ConfirmDialog";
+import { Dialog } from "@/ui/components/Dialog";
+import { Popover } from "@/ui/components/Popover";
+import { CanvasNotice } from "@/ui/components/CanvasNotice";
+import { MenuItem, MenuLabel, MenuNameField, MenuSeparator } from "@/ui/components/Menu";
+import { openExtensionDialog, type DialogContentProps } from "./dialog-host";
 import { pushEscapeHandler } from "@/ui/escape-stack";
 import { VirtualGrid } from "@/ui/components/VirtualGrid";
 import { ZoomControls } from "@/ui/ZoomControls";
@@ -258,11 +276,18 @@ import { DevelopStage } from "@/modules/develop/DevelopStage";
 import { AssessmentToggle, ProofToggle } from "@/modules/develop/view-toggles";
 import { setPickDrag, usePickDragStore } from "@/modules/develop/pick-drag";
 import { setCanvasTool, useCanvasToolStore } from "@/modules/develop/canvas-tool";
+import { setAreaPick } from "@/modules/develop/AreaPickOverlay";
 import { onSourcePixels, sourcePixels } from "@/rendering/source-pixels";
 import { probeCanvas } from "@/modules/develop/canvas-probe";
 import { autoAdjust } from "@/hooks/use-auto-adjust";
+import { autoAdjustPhoto } from "@/state/photo-auto-adjust";
+import { maxCropForTransform } from "@/rendering/crop-fit";
+import { DEVELOP_LABELS, WHITE_BALANCE_MODEL, developControls, geometryFor } from "./core-models";
+import { CURVE_MATHS } from "./curve-maths";
+import { STAGE_PASSES } from "./stage-passes";
 import { developStoreFor } from "./api/develop-store-for";
 import { scopeCommittingAs } from "./api/scope-committing-as";
+import { switchPanelsOff } from "@/modules/develop/panel-bypass";
 import {
   chooseHistorySource,
   useChosenHistorySource,
@@ -465,6 +490,7 @@ export function makeScopedAPI(extensionId: string, extensionVersion?: string): S
       Slider,
       Histogram,
       CurveEditor,
+      NodeCurveEditor,
       Rating,
       Thumbnail,
       PhotoListRow: LibraryListRow,
@@ -487,12 +513,21 @@ export function makeScopedAPI(extensionId: string, extensionVersion?: string): S
       ThumbnailBadge,
       ShortcutField,
       LayoutExtensionsEditor,
+      Dialog,
+      Popover,
+      CanvasNotice,
+      MenuItem,
+      MenuLabel,
+      MenuSeparator,
+      MenuNameField,
     },
     ui: {
       ...uiKit,
       ColourField: colourFieldFor(extensionId),
       confirmDialog,
       alertDialog,
+      openDialog: (component: React.ComponentType<DialogContentProps>) =>
+        openExtensionDialog(extensionId, component),
       onEscape: (handler) =>
         pushEscapeHandler(() => {
           try {
@@ -555,12 +590,14 @@ export function makeScopedAPI(extensionId: string, extensionVersion?: string): S
       fields: { Field, ToggleField, OptionRow, useFieldVisible },
     },
     navigation: { goTo: goToModule, current: shownModule, useCurrent: useShownModule, ownModule: detachedModule },
-    keybindings: { getBinding, list: () => listBindings() },
+    keybindings: { getBinding, list: () => listBindings(), matches: matchesAction },
     cursors: { labels: CURSOR_LABELS, resolve: (token) => resolveCursorCss(token) },
     develop: {
       useDevelopOverlay,
       useMaskScope: () => scopeCommittingAs(extensionId, useMaskScope()),
       useParamScope: () => scopeCommittingAs(extensionId, useParamScope()),
+      switchPanelsOff: (edit, panelIds) =>
+        switchPanelsOff(edit, panelIds, useDevelopStore.getState().asShotTemperature),
       useLocalHistory,
       useHistorySources,
       useChosenHistorySource,
@@ -588,6 +625,7 @@ export function makeScopedAPI(extensionId: string, extensionVersion?: string): S
       sourcePixels,
       onSourcePixels: trackSubscription(extensionId, onSourcePixels),
       useCanvasToolHeld: () => useCanvasToolStore((s) => s.held?.owner === extensionId),
+      setAreaPick: (pick) => setAreaPick(extensionId, pick),
       probe: probeCanvas,
       sampleView: (point, paramBag = {}) => sampleCapture(point, paramBag),
       probeMaskColour: (u, v) => getRenderBridge().probe(u, v, "mask"),
@@ -603,8 +641,16 @@ export function makeScopedAPI(extensionId: string, extensionVersion?: string): S
       refreshMaskCoverage: (name) => refreshMaskCoverage(extensionId, name),
       maskRasterChannels,
       maskInputKey: developMaskInputKey,
-      brush: { defaults: BRUSH_DEFAULTS, actions: BRUSH_ACTIONS, step: stepBrush },
+      brush: { defaults: BRUSH_DEFAULTS, actions: BRUSH_ACTIONS, step: stepBrush, shouldStamp, lineDabs },
       BrushCursor,
+      BrushMaskTint,
+      BrushControls,
+      BrushTipPicker,
+      brushTipThumbnail,
+      HandleDot,
+      HandleLine,
+      HandleRing,
+      createWheelSteps,
       framePoint: (el, clientX, clientY) => frameLocalPoint(el.getBoundingClientRect(), clientX, clientY),
       registerInputProfiles: (resolver) => registerInputProfiles(extensionId, resolver),
       invalidateInputProfiles: () => invalidateInputProfiles(extensionId),
@@ -621,6 +667,7 @@ export function makeScopedAPI(extensionId: string, extensionVersion?: string): S
         whiteBalance: () => commitsAs(extensionId, autoAdjust.whiteBalance),
         whiteBalanceAt: (point) => commitsAs(extensionId, () => autoAdjust.whiteBalanceAt(point)),
         tone: () => commitsAs(extensionId, autoAdjust.tone),
+        forPhoto: autoAdjustPhoto,
       },
       getPhotoData: (key, photoId) => getPhotoData(`${extensionId}.${key}`, photoId),
       adjustments: {
@@ -629,6 +676,13 @@ export function makeScopedAPI(extensionId: string, extensionVersion?: string): S
         set: setAdjustment,
       },
       normalizeParams,
+      whiteBalance: WHITE_BALANCE_MODEL,
+      controls: developControls,
+      geometry: geometryFor,
+      maxCropForTransform,
+      labels: DEVELOP_LABELS,
+      curves: CURVE_MATHS,
+      passes: STAGE_PASSES,
     },
     export: {
       getDefaultSettings: () => getDefaultExportSettings(),
@@ -681,6 +735,7 @@ export function makeScopedAPI(extensionId: string, extensionVersion?: string): S
       renamePhoto: (photoId, newBaseName) => renamePhoto(photoId, newBaseName),
       useVisiblePhotos,
       usePhotoActions,
+      selectByClick: (id, e, orderedIds) => selectByClick(useCatalogStore.getState(), id, e, orderedIds),
       useCullingShortcuts,
       requestThumbnail,
       readPreview: async (photoId) =>
@@ -727,6 +782,7 @@ export function makeScopedAPI(extensionId: string, extensionVersion?: string): S
       pickDirectory: pickDirectoryHandle,
       ...keptDirectoriesAPI(extensionId),
       pathOf: nativePathOf,
+      holds: folderHolds,
       reveal: revealNativePath,
       trashPhotos: confirmAndDeleteFromDisk,
       canTrashPhotos: diskTrashAvailable,
@@ -744,6 +800,10 @@ export function makeScopedAPI(extensionId: string, extensionVersion?: string): S
       shutterSeconds,
       useMemoryCards,
       onMemoryCards: trackSubscription(extensionId, onMemoryCards),
+      photoDrag: PHOTO_DRAG,
+      isFilterActive: (filter) =>
+        isFilterActive(filter) || clearableGridFilterNarrows(useCatalogStore.getState().photos),
+      ratingOpSymbols: RATING_OP_SYMBOLS,
     },
     naming: {
       tokens: NAME_TOKENS,
@@ -756,6 +816,7 @@ export function makeScopedAPI(extensionId: string, extensionVersion?: string): S
     secrets: secretsAPI(extensionId),
     sockets: socketsAPI(extensionId),
     programs: programsAPI(extensionId),
+    files: { saveText, saveBytes },
     presets: {
       useImporters: usePresetImporters,
       describeBag: describePresetBag,

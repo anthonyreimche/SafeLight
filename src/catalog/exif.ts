@@ -437,6 +437,11 @@ const RAF_MAGIC = "FUJIFILMCCD-RAW";
 const RAF_JPEG_OFFSET_AT = 84;
 const EXIF_JPEG_SIG = "Exif\0\0";
 
+/** Whether a file is a Fujifilm RAW (RAF), by its opening bytes. */
+export function isFujifilmRaw(buffer: ArrayBuffer): boolean {
+  return matchAscii(new DataView(buffer), 0, RAF_MAGIC);
+}
+
 function locateMetadata(view: DataView): MetadataContainer | null {
   if (view.byteLength < 4) return null;
   const head = view.getUint16(0, false);

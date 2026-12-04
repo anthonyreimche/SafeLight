@@ -75,7 +75,7 @@ describe("decodeRawFloatViaLibRaw, a frame past libraw's heap", () => {
     const r = await decodeRawFloatViaLibRaw(new ArrayBuffer(2 * MIB));
 
     expect(h.settings).toHaveLength(1);
-    expect(h.settings[0]?.halfSize).toBeUndefined();
+    expect(h.settings[0]?.halfSize).toBe(false);
     expect(r).toMatchObject({ width: 4, height: 2 });
     expect((r as RawFloatImage).halfSize).toBeUndefined();
   });
@@ -86,7 +86,7 @@ describe("decodeRawFloatViaLibRaw, a frame past libraw's heap", () => {
     const r = await decodeRawFloatViaLibRaw(new ArrayBuffer(2 * MIB));
 
     expect(h.settings).toHaveLength(1);
-    expect(h.settings[0]?.halfSize).toBeUndefined();
+    expect(h.settings[0]?.halfSize).toBe(false);
     expect((r as RawFloatImage).halfSize).toBeUndefined();
   });
 

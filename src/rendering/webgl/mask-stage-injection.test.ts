@@ -171,12 +171,25 @@ describe("a stage's mask copy", () => {
       const built = one(blurred);
       const own = `${copyPfx(blurred)}stageResult`;
       expect(built.prepass[1].resultUniform).toBe(own);
-      expect(built.injection.sceneLinear).toContain(`vec3 stageResult = texture(${own}, srcUv).rgb;`);
+      expect(built.injection.sceneLinear).toContain(`vec3 stageResult = texture(${own}, (srcUv - ${own}Rect.xy) / ${own}Rect.zw).rgb;`);
     });
 
     it("reads its own result where the glsl names the stage's sampler", () => {
       const named = { ...blurred, glsl: `lin = texelFetch(${uniformPrefix(blurred.id)}stageResult, ivec2(0), 0).rgb;` };
       const text = one(named).injection.sceneLinear;
+      expect(text).toContain(`texelFetch(${copyPfx(named)}stageResult, ivec2(0), 0)`);
+    });
+
+    it("reads its own result as stageResult4", () => {
+      const four = { ...blurred, glsl: "lin = mix(lin, stageResult, stageResult4.a * amount);" };
+      const own = `${copyPfx(four)}stageResult`;
+      expect(one(four).injection.sceneLinear).toContain(`vec4 stageResult4 = texture(${own}, (srcUv - ${own}Rect.xy) / ${own}Rect.zw);`);
+    });
+
+    it("reads its own result where the glsl names stageResultSampler", () => {
+      const named = { ...blurred, glsl: "lin = texelFetch(stageResultSampler, ivec2(0), 0).rgb;" };
+      const text = one(named).injection.sceneLinear;
+      expect(text).toContain(`texelFetch(${uniformPrefix(named.id)}stageResult, ivec2(0), 0)`);
       expect(text).toContain(`texelFetch(${copyPfx(named)}stageResult, ivec2(0), 0)`);
     });
 

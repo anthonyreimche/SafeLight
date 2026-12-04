@@ -16,7 +16,7 @@ import { act, renderHook } from "@testing-library/react";
 import { createPortal } from "react-dom";
 import { makeScopedAPI } from "./host";
 import type { SafelightAPI } from "./types";
-import { registerPresetImporter, registerTheme, unregisterExtension } from "./registry";
+import { registerGridFilter, registerPresetImporter, registerTheme, unregisterExtension } from "./registry";
 import { useExtStoreUI } from "./store-ui";
 import { useExternalPluginsSettled } from "./loader";
 import { useDockStore } from "./dock";
@@ -29,14 +29,23 @@ import { setCatalogStorage, type CatalogStorage } from "@/catalog/storage";
 import { useCatalogStore } from "@/state/catalog-store";
 import * as folderOps from "@/project/folder-ops";
 import * as nativeFs from "@/project/native-fs";
+import * as projectFs from "@/project/fs";
 import * as deleteFromDisk from "@/modules/library/delete-from-disk";
 import { ContextMenu } from "@/ui/components/ContextMenu";
 import { ScaleStepper } from "@/ui/components/ScaleStepper";
 import { ResolutionControl } from "@/modules/export/ResolutionControl";
 import { confirmDialog } from "@/ui/components/ConfirmDialog";
+import { Popover } from "@/ui/components/Popover";
+import { CanvasNotice } from "@/ui/components/CanvasNotice";
+import { NodeCurveEditor } from "@/ui/components/NodeCurveEditor";
+import { buildMaskCurveLUT, buildMaskCurveLUTFloat, makeCurveEvaluator } from "@/rendering/curve";
+import { isDefaultToneCurves } from "@/catalog/types";
+import { atrousCascade, atrousDrawCount, bilateralGrid, bilateralGridDraws } from "@/rendering/webgl/pass-helpers";
+import { MenuItem, MenuLabel, MenuNameField, MenuSeparator } from "@/ui/components/Menu";
 import { popEscapeHandler } from "@/ui/escape-stack";
 import { Field, OptionRow, ToggleField, useFieldVisible } from "@/ui/components/PreferencesDialog";
 import { useSettings } from "@/state/settings-store";
+import { useDevelopStore } from "@/state/develop-store";
 import { broadcast } from "@/state/broadcast";
 import { settleSelectedPhoto } from "@/modules/library/import-photos";
 import { exportPhotos, exportStatus, proPhotoAt8Bit } from "@/modules/export/export-image";
@@ -50,6 +59,7 @@ import {
   presetPickerAccept,
 } from "@/modules/develop/preset-io";
 import { presetFields, summarizePreset } from "@/modules/develop/preset-summary";
+import { saveBytes, saveText } from "./api/files";
 import { ACCESSIBILITY_ACTIVE_KEY, useKeyboardCanvasEditing } from "@/state/accessibility";
 import { useTitleBarOverlay } from "@/ui/window-chrome";
 import { DevFolderControls } from "./devtools/DevFolderControls";
@@ -58,10 +68,19 @@ import { devtoolsRender } from "@/rendering/render-bridge/devtools-render";
 import { useRunningPlugins } from "./running-plugins";
 import { readAppVersion, readWebGLInfo } from "@/diagnostics/environment";
 import { inputProfileOwner, inputProfileRevision } from "@/catalog/input-profiles";
-import { BRUSH_ACTIONS, BRUSH_DEFAULTS, stepBrush } from "@/modules/develop/brush";
+import { BRUSH_ACTIONS, BRUSH_DEFAULTS, lineDabs, shouldStamp, stepBrush } from "@/modules/develop/brush";
 import { BrushCursor } from "@/modules/develop/BrushCursor";
+import { BrushControls } from "@/modules/develop/BrushControls";
+import { BrushMaskTint } from "@/modules/develop/BrushMaskTint";
+import { BrushTipPicker } from "@/modules/develop/BrushTipPicker";
+import { brushTipThumbnail } from "@/modules/develop/brush-tip-thumbnail";
+import { HandleDot, HandleLine, HandleRing } from "@/modules/develop/OverlayHandles";
+import { useCanvasToolStore } from "@/modules/develop/canvas-tool";
 import { captureTimeMs, shutterSeconds } from "@/catalog/exif";
+import { PHOTO_DRAG } from "@/modules/library/photo-drag";
+import { isFilterActive, NO_FILTER, RATING_OP_SYMBOLS } from "@/modules/library/visible-photos";
 import { registerComputedParams, registerStageParams, unregisterExtensionParams } from "./param-registry";
+import { matchesAction, unregisterExtensionActions } from "@/state/keybindings-store";
 
 class SilentChannel {
   postMessage(): void {}
@@ -92,6 +111,22 @@ describe("core components and stores for the panels", () => {
     expect(components.ContextMenu).toBe(ContextMenu);
     expect(components.ScaleStepper).toBe(ScaleStepper);
     expect(components.ResolutionControl).toBe(ResolutionControl);
+  });
+
+  it("hands over the popover", () => {
+    expect(api().components.Popover).toBe(Popover);
+  });
+
+  it("hands over the canvas notice", () => {
+    expect(api().components.CanvasNotice).toBe(CanvasNotice);
+  });
+
+  it("hands over the Layout menu's rows", () => {
+    const { components } = api();
+    expect(components.MenuItem).toBe(MenuItem);
+    expect(components.MenuLabel).toBe(MenuLabel);
+    expect(components.MenuSeparator).toBe(MenuSeparator);
+    expect(components.MenuNameField).toBe(MenuNameField);
   });
 
   it("adds the confirm dialogue to the UI kit", () => {
@@ -189,6 +224,19 @@ describe("api.assetUrl", () => {
   });
 });
 
+// A panel switched off for good is an edit core works out, by the same rules
+// the preview-off eye draws with, so a switch never keeps its own copy of them.
+describe("api.develop.switchPanelsOff", () => {
+  it("switches a panel off in an edit, white balance back to the open photo's as shot", () => {
+    useDevelopStore.setState({ asShotTemperature: 5100 });
+    const params = { ...DEFAULT_DEVELOP_PARAMS, temperature: 7400, exposure: 1 };
+    const { edit, taken } = api().develop.switchPanelsOff({ params, paramBag: {} }, ["core.white-balance"]);
+    expect(edit.params.temperature).toBe(5100);
+    expect(edit.params.exposure).toBe(1);
+    expect(taken.params).toEqual({ temperature: 7400 });
+  });
+});
+
 // Every painting tool takes the one brush: its defaults, its shortcuts, its
 // ring, and the pointer in the overlay's layout px.
 describe("api.develop's official brush", () => {
@@ -200,12 +248,81 @@ describe("api.develop's official brush", () => {
     expect(develop.BrushCursor).toBe(BrushCursor);
   });
 
+  it("lays strokes, tints them and lays out the brush's settings and tips as core does", () => {
+    const develop = api().develop;
+    expect(develop.brush.shouldStamp).toBe(shouldStamp);
+    expect(develop.brush.lineDabs).toBe(lineDabs);
+    expect(develop.BrushMaskTint).toBe(BrushMaskTint);
+    expect(develop.BrushControls).toBe(BrushControls);
+    expect(develop.BrushTipPicker).toBe(BrushTipPicker);
+    expect(develop.brushTipThumbnail).toBe(brushTipThumbnail);
+  });
+
   it("maps a pointer into an overlay's layout px under the Interface scale", () => {
     useSettings.setState({ uiScale: 1.25 });
     const el = document.createElement("div");
     el.getBoundingClientRect = () => ({ left: 100, top: 50 }) as DOMRect;
     expect(api().develop.framePoint(el, 225, 175)).toEqual({ x: 100, y: 100 });
     useSettings.setState({ uiScale: 1 });
+  });
+});
+
+// Every on-image tool draws the same handles and counts the wheel the same way.
+describe("api.develop's overlay helpers", () => {
+  it("are core's handles", () => {
+    const develop = api().develop;
+    expect(develop.HandleDot).toBe(HandleDot);
+    expect(develop.HandleLine).toBe(HandleLine);
+    expect(develop.HandleRing).toBe(HandleRing);
+  });
+
+  it("counts wheel steps, a run of them each", () => {
+    const a = api().develop.createWheelSteps();
+    const b = api().develop.createWheelSteps();
+    expect(a.push({ deltaX: 0, deltaY: -100, deltaMode: 0 })).toBe(1);
+    expect(a.push({ deltaX: 0, deltaY: -20, deltaMode: 0 })).toBe(0);
+    expect(b.push({ deltaX: 0, deltaY: -90, deltaMode: 0 })).toBe(1);
+  });
+});
+
+// Curve editors in extensions share core's gestures, look and maths.
+describe("api's node curves", () => {
+  it("hands over the node-curve editor", () => {
+    expect(api().components.NodeCurveEditor).toBe(NodeCurveEditor);
+  });
+
+  it("hands over core's curve maths, frozen", () => {
+    const { curves } = api().develop;
+    expect(curves.makeEvaluator).toBe(makeCurveEvaluator);
+    expect(curves.buildLUT).toBe(buildMaskCurveLUT);
+    expect(curves.buildLUTFloat).toBe(buildMaskCurveLUTFloat);
+    expect(curves.isIdentity).toBe(isDefaultToneCurves);
+    expect(Object.isFrozen(curves)).toBe(true);
+  });
+});
+
+// Stages build the passes several extensions copied from core's one source.
+describe("api.develop.passes", () => {
+  it("hands over the pass helpers, frozen", () => {
+    const { passes } = api().develop;
+    expect(passes.atrousCascade).toBe(atrousCascade);
+    expect(passes.atrousDrawCount).toBe(atrousDrawCount);
+    expect(passes.bilateralGrid).toBe(bilateralGrid);
+    expect(passes.bilateralGridDraws).toBe(bilateralGridDraws);
+    expect(Object.isFrozen(passes)).toBe(true);
+  });
+});
+
+describe("api.develop.setAreaPick", () => {
+  it("waits on the canvas for the calling extension, and lets only its own pick go", () => {
+    const onCancel = vi.fn();
+    api().develop.setAreaPick({ onPick: () => {}, onCancel });
+    expect(useCanvasToolStore.getState().held?.owner).toBe("ext.panels");
+    makeScopedAPI("ext.other").develop.setAreaPick(null);
+    expect(useCanvasToolStore.getState().held?.owner).toBe("ext.panels");
+    api().develop.setAreaPick(null);
+    expect(useCanvasToolStore.getState().held).toBeNull();
+    expect(onCancel).not.toHaveBeenCalled();
   });
 });
 
@@ -238,6 +355,14 @@ describe("api.ui.notify", () => {
     expect(useNotifications.getState().notices[0].message).toBe("Merged twice.");
     unregisterExtension("ext.notices");
     expect(useNotifications.getState().notices).toEqual([]);
+  });
+});
+
+describe("api.files", () => {
+  it("hands over core's save helpers", () => {
+    const { files } = api();
+    expect(files.saveText).toBe(saveText);
+    expect(files.saveBytes).toBe(saveBytes);
   });
 });
 
@@ -310,6 +435,7 @@ describe("api.project", () => {
     expect(project.pickDirectory).toBe(nativeFs.pickDirectoryHandle);
     expect(project.pathOf).toBe(nativeFs.nativePathOf);
     expect(project.reveal).toBe(nativeFs.revealNativePath);
+    expect(project.holds).toBe(projectFs.folderHolds);
     expect(project.trashPhotos).toBe(deleteFromDisk.confirmAndDeleteFromDisk);
     expect(project.canTrashPhotos).toBe(deleteFromDisk.diskTrashAvailable);
   });
@@ -323,6 +449,73 @@ describe("api.library's EXIF readings", () => {
   it("are core's capture time and shutter speed", () => {
     expect(api().library.captureTimeMs).toBe(captureTimeMs);
     expect(api().library.shutterSeconds).toBe(shutterSeconds);
+  });
+});
+
+describe("api.library's Library helpers", () => {
+  it("are core's photo drag and rating signs", () => {
+    expect(api().library.photoDrag).toBe(PHOTO_DRAG);
+    expect(api().library.ratingOpSymbols).toBe(RATING_OP_SYMBOLS);
+  });
+});
+
+// "Clear filters" resets a grid filter through its onClear, so a filter with
+// one that hides a photo is part of the Library filter it lights up for.
+describe("api.library.isFilterActive", () => {
+  const before = useCatalogStore.getState().photos;
+  const photo = (id: string, keywords: string[]) => ({ id, keywords }) as CatalogPhoto;
+  const tagged = (p: CatalogPhoto) => p.keywords.includes("sky");
+
+  beforeEach(() => useCatalogStore.setState({ photos: [photo("a", ["sky"]), photo("b", [])] }));
+  afterEach(() => {
+    unregisterExtension("ext.filters");
+    useCatalogStore.setState({ photos: before });
+  });
+
+  it("is core's filter test while no grid filter hides a photo", () => {
+    registerGridFilter("ext.filters", { id: "ext.filters.off", test: () => true, onClear: () => {} });
+    expect(api().library.isFilterActive(NO_FILTER)).toBe(false);
+    const rated = { ...NO_FILTER, ratingOp: "gte" as const, rating: 3 };
+    expect(api().library.isFilterActive(rated)).toBe(isFilterActive(rated));
+    expect(api().library.isFilterActive(rated)).toBe(true);
+  });
+
+  it("is true while a grid filter that Clear filters resets hides a photo", () => {
+    registerGridFilter("ext.filters", { id: "ext.filters.tree", test: tagged, onClear: () => {} });
+    expect(api().library.isFilterActive(NO_FILTER)).toBe(true);
+  });
+
+  it("leaves out a grid filter with no onClear, which Clear filters can't reset", () => {
+    registerGridFilter("ext.filters", { id: "ext.filters.scope", test: tagged });
+    expect(api().library.isFilterActive(NO_FILTER)).toBe(false);
+  });
+
+  it("takes a test that throws as showing the photo, as the grid does", () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    registerGridFilter("ext.filters", {
+      id: "ext.filters.broken",
+      test: () => {
+        throw new Error("broken test");
+      },
+      onClear: () => {},
+    });
+    expect(api().library.isFilterActive(NO_FILTER)).toBe(false);
+    error.mockRestore();
+  });
+});
+
+describe("api.catalog.selectByClick", () => {
+  const plain = { shiftKey: false, ctrlKey: false, metaKey: false };
+  afterEach(() => useCatalogStore.setState({ selectedIds: new Set(), activePhotoId: null }));
+
+  it("selects in the catalogue as the Library grid's click does", () => {
+    const order = ["p3", "p1", "p2"];
+    api().catalog.selectByClick("p3", plain, order);
+    expect(useCatalogStore.getState().activePhotoId).toBe("p3");
+    api().catalog.selectByClick("p2", { ...plain, shiftKey: true }, order);
+    expect([...useCatalogStore.getState().selectedIds].sort()).toEqual(["p1", "p2", "p3"]);
+    api().catalog.selectByClick("p1", { ...plain, ctrlKey: true }, order);
+    expect([...useCatalogStore.getState().selectedIds].sort()).toEqual(["p2", "p3"]);
   });
 });
 
@@ -686,5 +879,35 @@ describe("input profiles", () => {
     );
     await expect(makeScopedAPI("ext.other").catalog.setInputProfile(["a"], null)).rejects.toThrow();
     expect(useCatalogStore.getState().photos[0].inputProfile).toBeUndefined();
+  });
+});
+
+describe("api.keybindings", () => {
+  afterEach(() => {
+    unregisterExtensionActions("ext.panels");
+    unregisterExtensionActions("ext.other");
+  });
+
+  it("matches an event to an action with core's matcher", () => {
+    expect(api().keybindings.matches).toBe(matchesAction);
+  });
+
+  it("lists other extensions' actions beside the built-ins, with their kind", () => {
+    makeScopedAPI("ext.other").registerKeybinding({
+      id: "ext.other.peek",
+      label: "Peek",
+      defaultCombo: "\\",
+      kind: "hold",
+      handler: () => {},
+      onRelease: () => {},
+    });
+    expect(api().keybindings.list().find((b) => b.id === "ext.other.peek")).toEqual({
+      id: "ext.other.peek",
+      label: "Peek",
+      category: "General",
+      combo: "\\",
+      kind: "hold",
+      extensionId: "ext.other",
+    });
   });
 });

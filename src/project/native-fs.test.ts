@@ -15,6 +15,7 @@ import {
   isNativeFS,
   nativeDirectoryHandle,
   nativeFs,
+  nativeHandlesFor,
   nativePathOf,
   pickDirectoryHandle,
   pickNativeDirectory,
@@ -180,17 +181,51 @@ describe.each(ROOTS)("native handles ($label paths)", ({ root, base, child }) =>
     expect(file.type).toBe("");
   });
 
-  it("rejects a read of a file that isn't there", async () => {
-    mount(root);
-    const fh = await nativeDirectoryHandle(root).getFileHandle("missing.json");
+  it("refuses to open a file or folder that isn't there, as the browser's handles do", async () => {
+    const fs = mount(root);
+    const dir = nativeDirectoryHandle(root);
+
+    await expect(dir.getFileHandle("missing.json")).rejects.toMatchObject({ name: "NotFoundError" });
+    await expect(dir.getDirectoryHandle("previews")).rejects.toMatchObject({ name: "NotFoundError" });
+    expect(fs.has(`${root}/missing.json`)).toBe(false);
+    expect(fs.has(`${root}/previews`)).toBe(false);
+  });
+
+  it("rejects a read of a file that has gone since it was opened", async () => {
+    const fs = mount(root);
+    fs.put(`${root}/a.json`, "{}");
+    const fh = await nativeDirectoryHandle(root).getFileHandle("a.json");
+    await fs.remove(`${root}/a.json`);
     await expect(fh.getFile()).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("opens a file or folder the folder holds", async () => {
+    const fs = mount(root);
+    fs.put(`${root}/a.json`, "{}").mkdirp(`${root}/${child}`);
+    const dir = nativeDirectoryHandle(root);
+
+    await expect(textOf(await dir.getFileHandle("a.json"))).resolves.toBe("{}");
+    expect((await dir.getDirectoryHandle(child)).name).toBe(child);
+  });
+
+  it("builds handles on a catalogued file from its path, whether or not it is there", async () => {
+    const fs = mount(root);
+    fs.put(`${root}/${child}/here.jpg`, "h");
+
+    const gone = nativeHandlesFor(root, [child, "day1"], "gone.jpg");
+    expect(gone.directoryHandle.name).toBe("day1");
+    expect(gone.fileHandle.name).toBe("gone.jpg");
+    expect(key(nativePathOf(gone.fileHandle)!)).toBe(key(`${root}/${child}/day1/gone.jpg`));
+    await expect(gone.fileHandle.getFile()).rejects.toMatchObject({ code: "ENOENT" });
+
+    const here = nativeHandlesFor(root, [child], "here.jpg");
+    await expect(textOf(here.fileHandle)).resolves.toBe("h");
+    expect(() => nativeHandlesFor(root, [".."], "x.jpg")).toThrow(TypeError);
+    expect(() => nativeHandlesFor(root, [], "../x.jpg")).toThrow(TypeError);
   });
 
   it("creates a subdirectory only when asked to", async () => {
     const fs = mount(root);
-
-    await nativeDirectoryHandle(root).getDirectoryHandle("previews");
-    expect(fs.has(`${root}/previews`)).toBe(false);
 
     await nativeDirectoryHandle(root).getDirectoryHandle("previews", { create: true });
     expect(fs.has(`${root}/previews`)).toBe(true);
@@ -207,7 +242,7 @@ describe.each(ROOTS)("native handles ($label paths)", ({ root, base, child }) =>
 
   it("propagates a read-only failure from a write, at close", async () => {
     mount(root).freeze(root);
-    const w = await (await nativeDirectoryHandle(root).getFileHandle("x.json")).createWritable();
+    const w = await (await nativeDirectoryHandle(root).getFileHandle("x.json", { create: true })).createWritable();
     await w.write("{}");
     await expect(w.close()).rejects.toMatchObject({ code: "EROFS" });
   });
@@ -270,7 +305,7 @@ describe("native writable close", () => {
   const root = "/home/u/photos";
 
   async function writable(name: string) {
-    return (await nativeDirectoryHandle(root).getFileHandle(name)).createWritable();
+    return (await nativeDirectoryHandle(root).getFileHandle(name, { create: true })).createWritable();
   }
 
   it("sends a text write to the bridge before close() is awaited", async () => {

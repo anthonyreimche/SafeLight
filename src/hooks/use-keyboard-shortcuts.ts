@@ -20,10 +20,15 @@ import { shownModule } from "@/state/detach";
 import { targetPhotoIds } from "@/state/target-photos";
 import {
   getBinding,
+  holdUntilKeyUp,
   inNativeDialog,
   isBareKey,
   matchAction,
   matchExtensionAction,
+  movesFocus,
+  ownsKey,
+  releaseAllHeldKeys,
+  releaseHeldKey,
   shortcutsSuspended,
   typesIntoField,
 } from "@/state/keybindings-store";
@@ -57,10 +62,10 @@ export function useKeyboardShortcuts() {
       // target gate so it still closes a dialogue from a focused field; when there
       // is nothing to exit it doesn't consume the key (so a rename input's own
       // Esc-to-cancel still works). A field that marks itself data-own-escape
-      // (the slider's value field) keeps Esc for its own revert, even when
-      // something is open to exit.
+      // (the slider's value field), or lists Escape in data-own-keys, keeps Esc
+      // for its own revert, even when something is open to exit.
       if (e.key === "Escape") {
-        if (e.target instanceof Element && e.target.closest("[data-own-escape]")) return;
+        if (ownsKey(e) || (e.target instanceof Element && e.target.closest("[data-own-escape]"))) return;
         if (popEscapeHandler()) {
           e.preventDefault();
           return;
@@ -78,9 +83,10 @@ export function useKeyboardShortcuts() {
       }
 
       // Shortcuts take priority everywhere except over typing into a text
-      // field: Ctrl/Cmd combos fire even while an input has focus, and a
-      // focused slider never blocks anything.
-      if (typesIntoField(e)) return;
+      // field (Ctrl/Cmd combos fire even while an input has focus, and a
+      // focused slider never blocks anything), over a key the focused element
+      // owns through data-own-keys, and over Tab moving focus between controls.
+      if (typesIntoField(e) || ownsKey(e) || movesFocus(e)) return;
 
       const inDevelop = shownModule() === "develop";
 
@@ -126,10 +132,16 @@ export function useKeyboardShortcuts() {
         matchAction(e, ["General"]) ??
         (inDevelop ? matchAction(e, ["Develop"]) : null);
       if (!action) {
-        // Extension-registered shortcuts fire after built-ins.
+        // Extension-registered shortcuts fire after built-ins. A hold action
+        // runs once per press: a repeat, or a key already down as the window
+        // took focus, starts nothing.
         const ext = matchExtensionAction(e);
         if (ext) {
           e.preventDefault();
+          if (ext.kind === "hold" && e.repeat) return;
+          if (ext.onRelease) {
+            holdUntilKeyUp(e, ext, guardCallback(ext.extensionId, "keyboard shortcut release", ext.onRelease, undefined));
+          }
           guardCallback(ext.extensionId, "keyboard shortcut", ext.handler, undefined)();
         }
         return;
@@ -255,9 +267,26 @@ export function useKeyboardShortcuts() {
       }
     };
 
+    // A held extension shortcut is let go on its key-up whatever holds the
+    // keyboard by then, and on focus or visibility loss, where the key-up
+    // goes to another window and would leave it stuck.
+    const keyUp = (e: KeyboardEvent) => releaseHeldKey(e);
+    const hidden = () => {
+      if (document.visibilityState === "hidden") releaseAllHeldKeys();
+    };
+
     // Capture phase: shortcuts see the event before any component can
     // stopPropagation it away.
     window.addEventListener("keydown", handler, true);
-    return () => window.removeEventListener("keydown", handler, true);
+    window.addEventListener("keyup", keyUp, true);
+    window.addEventListener("blur", releaseAllHeldKeys);
+    document.addEventListener("visibilitychange", hidden);
+    return () => {
+      window.removeEventListener("keydown", handler, true);
+      window.removeEventListener("keyup", keyUp, true);
+      window.removeEventListener("blur", releaseAllHeldKeys);
+      document.removeEventListener("visibilitychange", hidden);
+      releaseAllHeldKeys();
+    };
   }, [setActiveModule]);
 }

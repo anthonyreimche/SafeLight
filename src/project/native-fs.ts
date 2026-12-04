@@ -24,6 +24,7 @@ import type { NativeFsBridge } from "@/extensions/types";
 import photoTypes from "../../electron/photo-types.json";
 import { privilegedFs } from "@/native/privileged";
 import { isSourceFile, readSourceFileSlice } from "./library-sources";
+import { OPEN_TO_READ } from "./fs";
 
 type Bridge = NativeFsBridge;
 
@@ -57,6 +58,19 @@ function entryName(name: string): string {
   if (!name || name === "." || name === ".." || /[/\\]/.test(name))
     throw new TypeError(`Invalid file name: ${JSON.stringify(name)}`);
   return name;
+}
+
+function notFound(name: string): DOMException {
+  return new DOMException(`A requested file or directory could not be found: ${name}`, "NotFoundError");
+}
+
+/** `name` under `dir`, refused with the NotFoundError the browser's handles give
+ *  when nothing of that name is there. A folder of that name passes for a file,
+ *  and the other way round: the bridge's probe doesn't tell them apart. */
+async function present(fs: Bridge, dir: string, name: string): Promise<string> {
+  const child = join(dir, entryName(name));
+  if (!(await fs.exists(child))) throw notFound(name);
+  return child;
 }
 
 // Brand: lets the recent-projects store recognize a native handle and pull its
@@ -145,16 +159,20 @@ function makeDirHandle(fs: Bridge, p: string, root = p): FileSystemDirectoryHand
     [PATH]: p,
     kind: "directory" as const,
     name: basename(p),
-    async getFileHandle(name: string, _opts?: { create?: boolean }) {
-      // Lazy: the file is read/written on demand. Missing-file reads reject (the
-      // bridge throws ENOENT), which the readJSON/readBlob/cache callers catch.
-      return makeFileHandle(fs, join(p, entryName(name)));
+    // With create, the file is written only as its writable closes.
+    async getFileHandle(name: string, opts?: { create?: boolean }) {
+      if (opts?.create) return makeFileHandle(fs, join(p, entryName(name)));
+      return makeFileHandle(fs, await present(fs, p, name));
     },
     async getDirectoryHandle(name: string, opts?: { create?: boolean }) {
+      if (!opts?.create) return makeDirHandle(fs, await present(fs, p, name), root);
       const child = join(p, entryName(name));
-      if (opts?.create) await fs.mkdir(child);
+      await fs.mkdir(child);
       return makeDirHandle(fs, child, root);
     },
+    // A read finds a missing file itself (ENOENT), so asking first would cost a
+    // second trip over the bridge per read.
+    [OPEN_TO_READ]: (name: string) => makeFileHandle(fs, join(p, entryName(name))),
     async removeEntry(name: string, _opts?: { recursive?: boolean }) {
       await fs.remove(join(p, entryName(name)));
     },
@@ -186,6 +204,14 @@ function readOnly(name: string): never {
   throw new TypeError(`A memory card is read-only: can't create ${JSON.stringify(name)}`);
 }
 
+/** `name` under the card folder `dir`: what isn't there can't be made. */
+async function cardPresent(fs: Bridge, dir: string, name: string, opts?: { create?: boolean }): Promise<string> {
+  const child = join(dir, entryName(name));
+  if (await fs.exists(child)) return child;
+  if (opts?.create) readOnly(name);
+  throw notFound(name);
+}
+
 function makeCardFileHandle(fs: Bridge, p: string): FileSystemFileHandle {
   const handle = {
     [CARD_PATH]: p,
@@ -202,12 +228,10 @@ function makeCardDirHandle(fs: Bridge, p: string, root: string): FileSystemDirec
     kind: "directory" as const,
     name: basename(p),
     async getFileHandle(name: string, opts?: { create?: boolean }) {
-      if (opts?.create && !(await fs.exists(join(p, entryName(name))))) readOnly(name);
-      return makeCardFileHandle(fs, join(p, entryName(name)));
+      return makeCardFileHandle(fs, await cardPresent(fs, p, name, opts));
     },
     async getDirectoryHandle(name: string, opts?: { create?: boolean }) {
-      if (opts?.create && !(await fs.exists(join(p, entryName(name))))) readOnly(name);
-      return makeCardDirHandle(fs, join(p, entryName(name)), root);
+      return makeCardDirHandle(fs, await cardPresent(fs, p, name, opts), root);
     },
     async *values() {
       for (const e of await fs.list(p, root, true)) {
@@ -275,6 +299,26 @@ export function nativeDirectoryHandle(path: string): FileSystemDirectoryHandle {
   const fs = nativeFs();
   if (!fs) throw new Error("native fs bridge unavailable");
   return makeDirHandle(fs, path);
+}
+
+/** Handles on the file `name` in the folder `segments` lead to from the native
+ *  folder `root`, and on that folder, built from the path without asking the
+ *  disk: a catalogue's record of a file that has gone still gets them, and a
+ *  read through them rejects when it is tried. Each segment and the name must
+ *  be one plain entry name. */
+export function nativeHandlesFor(
+  root: string,
+  segments: readonly string[],
+  name: string,
+): { directoryHandle: FileSystemDirectoryHandle; fileHandle: FileSystemFileHandle } {
+  const fs = nativeFs();
+  if (!fs) throw new Error("native fs bridge unavailable");
+  let dir = root;
+  for (const segment of segments) dir = join(dir, entryName(segment));
+  return {
+    directoryHandle: makeDirHandle(fs, dir, root),
+    fileHandle: makeFileHandle(fs, join(dir, entryName(name))),
+  };
 }
 
 /** Open the native folder picker; returns the chosen absolute path or null. */

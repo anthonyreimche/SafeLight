@@ -13,13 +13,14 @@ import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { tokens } from "./ui-kit";
+import { Button, tokens } from "./ui-kit";
 import type { UITokens } from "./api/components";
 import { MENU_SURFACE } from "@/ui/floating";
 import { Dialog } from "@/ui/components/Dialog";
 import { ConfirmDialogHost, confirmDialog } from "@/ui/components/ConfirmDialog";
 import { ExtensionNotices } from "@/ui/components/ExtensionNotices";
-import { notify } from "@/ui/notices";
+import { notify } from "@/state/notification-store";
+import { RenamePhotoDialog } from "@/modules/library/RenamePhotoDialog";
 
 const css = readFileSync(path.resolve(__dirname, "../index.css"), "utf-8");
 
@@ -97,12 +98,13 @@ describe("core reads the same variables", () => {
 
 describe("core's own surfaces take the theme's shadows", () => {
   const src = path.resolve(__dirname, "..");
-  const sources = (readdirSync(src, { recursive: true }) as string[])
-    .map((f) => f.replace(/\/g, "/"))
-    .filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f));
+  const sources = readdirSync(src, { recursive: true, withFileTypes: true })
+    .filter((d) => d.isFile() && /\.tsx?$/.test(d.name) && !/\.test\.tsx?$/.test(d.name))
+    .map((d) => path.relative(src, path.join(d.parentPath, d.name)).replace(/\\/g, "/"));
 
   it("no core component sets Tailwind's own xl or lg shadow", () => {
-    const fixed = sources.filter((f) => /shadow-(xl|lg)/.test(readFileSync(path.join(src, f), "utf-8")));
+    expect(sources).toContain("ui/components/ConfirmDialog.tsx");
+    const fixed = sources.filter((f) => /(?<![\w-])shadow-(xl|lg)\b/.test(readFileSync(path.join(src, f), "utf-8")));
     expect(fixed).toEqual([]);
   });
 
@@ -122,10 +124,26 @@ describe("core's warning text is the warning colour", () => {
   it("an extension's warning notice marks itself with it", () => {
     render(<ExtensionNotices />);
     act(() => {
-      notify("Ext", "Low disk", { tone: "warning" });
+      void notify("acme.disk", { message: "Low disk.", tone: "warning" });
     });
     const mark = screen.getByText("⚠");
     expect(mark.classList).toContain("text-warning");
     expect(mark.classList).not.toContain("text-label-yellow");
+  });
+});
+
+describe("core's error text and destructive buttons are the danger colour", () => {
+  it("the kit's danger button", () => {
+    render(<Button variant="danger">Delete</Button>);
+    const button = screen.getByRole("button", { name: "Delete" });
+    expect(button.classList).toContain("text-danger");
+    expect(button.className).not.toMatch(/label-red/);
+  });
+
+  it("a rename's error", () => {
+    render(<RenamePhotoDialog title="Rename photo" value="a:b" onSubmit={() => {}} onCancel={() => {}} />);
+    const error = screen.getByText(/can't contain/);
+    expect(error.classList).toContain("text-danger");
+    expect(error.className).not.toMatch(/label-red/);
   });
 });

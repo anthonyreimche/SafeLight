@@ -16,8 +16,8 @@ import { decodeNativeFrame, type NativeDecode, type NativeDecodeMiss } from "@/c
 import { photoSourceKey } from "@/catalog/load-image";
 import { isRawFile } from "@/raw/raw-preview";
 import { NATIVE_FRAME_MAX_PIXELS } from "@/raw/native-frame";
-import { cutNativeGain, dropNativeLuma, holdNativeLuma } from "@/raw/native-frame-bridge";
-import type { DetailWant, RenderBridge } from "@/rendering/render-bridge";
+import { cutNativeGain, cutNativeWindow, dropNativeLuma, holdNativeLuma } from "@/raw/native-frame-bridge";
+import type { DetailWant, RenderBridge, WindowWant } from "@/rendering/render-bridge";
 import { useDevelopStore, type DevelopState } from "@/state/develop-store";
 import { useSettings } from "@/state/settings-store";
 
@@ -29,7 +29,13 @@ const MAX_ATTEMPTS = 3;
 
 export type NativeFrameBridge = Pick<
   RenderBridge,
-  "setNativeFrame" | "clearNativeFrame" | "render" | "onDetailWanted" | "setDetailGain"
+  | "setNativeFrame"
+  | "clearNativeFrame"
+  | "render"
+  | "onDetailWanted"
+  | "setDetailGain"
+  | "onWindowWanted"
+  | "setWindowSource"
 >;
 
 /** Whether Dynamic detail can reach this photo as its source stands: a RAW whose
@@ -192,13 +198,25 @@ export function useNativeFrame(
       );
     };
 
+    const answerWindow = (bridge: NativeFrameBridge, want: WindowWant) => {
+      const f = fetchRef.current;
+      if (!f || f.key !== want.key || !f.held) {
+        bridge.setWindowSource(want.request, null);
+        return;
+      }
+      cutNativeWindow(want).then(
+        (cut) => bridge.setWindowSource(want.request, cut),
+        () => bridge.setWindowSource(want.request, null),
+      );
+    };
+
     const noteWindowed = (windowed: boolean) => {
       const was = windowedRef.current;
       windowedRef.current = windowed;
       if (windowed && !was) start(false);
     };
 
-    return { trigger, reload, answer, noteWindowed };
+    return { trigger, reload, answer, answerWindow, noteWindowed };
   });
 
   useEffect(() => {
@@ -230,7 +248,11 @@ export function useNativeFrame(
     const bridge = bridgeRef.current;
     if (!dynamic || !bridge) return;
     bridge.onDetailWanted((want) => actions.answer(bridge, want));
-    return () => bridge.onDetailWanted(null);
+    bridge.onWindowWanted((want) => actions.answerWindow(bridge, want));
+    return () => {
+      bridge.onDetailWanted(null);
+      bridge.onWindowWanted(null);
+    };
   }, [dynamic, bridgeRef, actions]);
 
   const restoresSeenRef = useRef(restores);

@@ -7,7 +7,7 @@ import { BUILTIN_DENOISE_ID } from "@/rendering/webgl/builtin-denoise";
 import { isBuiltInStage, writesRawNames } from "@/rendering/webgl/builtin-stage";
 import { OPEN_ANCHORS, STAGE_ANCHORS, isStageAnchor } from "@/rendering/webgl/stage-anchors";
 import { CORE_EXTENSION_ID } from "./core-extension";
-import { isUniformValue } from "./pipeline-validation";
+import { fitsUniform } from "./pipeline-validation";
 import {
   MASKABLE_PHASES,
   PROCESSING_PHASE_ORDER,
@@ -202,6 +202,32 @@ function passKeepError(c: ProcessingStageContribution): string | null {
   return null;
 }
 
+/** The most native pixels one draw of a pass may say it moves information by. */
+export const MAX_PASS_REACH = 4096;
+
+/** Why a pass's `reach` can't be honoured, or null. */
+function passReachError(c: ProcessingStageContribution): string | null {
+  const stageUniforms: unknown = c.uniforms;
+  const inline = Array.isArray(stageUniforms) ? (stageUniforms as UniformDeclaration[]) : [];
+  for (const [index, pass] of eachPass(c)) {
+    const { reach, uniforms } = pass;
+    if (reach === undefined) continue;
+    if (typeof reach === "object" && reach !== null) {
+      const { key } = reach as Record<string, unknown>;
+      const own = Array.isArray(uniforms) ? (uniforms as UniformDeclaration[]) : [];
+      const declared = [...inline, ...own].find((u) => u.key === key);
+      if (typeof key !== "string" || !declared)
+        return `passes[${index}].reach.key must name a uniform the stage declares, got ${formatValue(key)}`;
+      if (declared.glslType !== "int" && declared.glslType !== "float")
+        return `passes[${index}].reach.key "${key}" must name an int or float uniform`;
+      continue;
+    }
+    if (typeof reach !== "number" || !Number.isInteger(reach) || reach < 0 || reach > MAX_PASS_REACH)
+      return `passes[${index}].reach must be a whole number from 0 to ${MAX_PASS_REACH}, or { key }, got ${formatValue(reach)}`;
+  }
+  return null;
+}
+
 /** Notes on the fixed draw counts the renderer clamps to 1…MAX_PASS_DRAWS (a
  *  count that isn't finite becomes 1). They stay registrable: refusing them
  *  would stop an extension written before the bound from loading. */
@@ -321,6 +347,23 @@ function computedUniformError(c: ProcessingStageContribution): string | null {
   return null;
 }
 
+/** A derived uniform (UniformDeclaration.derived) nothing would fill, or that
+ *  can't be one, or a deriveUniforms that isn't a function. */
+function derivedUniformError(c: ProcessingStageContribution): string | null {
+  const fn: unknown = c.deriveUniforms;
+  if (fn !== undefined && typeof fn !== "function") return `deriveUniforms must be a function, got ${formatValue(fn)}`;
+  for (const u of declaredUniforms(c)) {
+    const flag: unknown = u.derived;
+    if (flag === undefined) continue;
+    if (typeof flag !== "boolean") return `uniform "${u.key}": derived must be true or false, got ${formatValue(flag)}`;
+    if (!flag) continue;
+    if (u.glslType === "sampler2D") return `uniform "${u.key}" can't be derived: it is a sampler`;
+    if (u.computed === true) return `uniform "${u.key}" can't be both derived and computed`;
+    if (fn === undefined) return `uniform "${u.key}" is derived, which needs deriveUniforms to work it out`;
+  }
+  return null;
+}
+
 /** More than one paint texture on a stage: its layers already share one. */
 function paintTextureError(c: ProcessingStageContribution): string | null {
   const textures: unknown = c.textures;
@@ -357,9 +400,9 @@ function dormantWhenError(c: ProcessingStageContribution): string | null {
   for (const [key, value] of entries) {
     const u = uniforms.find((d) => d.key === key);
     if (!u) return `dormantWhen names "${key}", which isn't a uniform the stage declares`;
-    if (u.length !== undefined) return `dormantWhen names "${key}", an array uniform`;
-    if (!isUniformValue(value, u.glslType)) {
-      return `dormantWhen "${key}": ${formatValue(value)} doesn't fit ${describeValue(u.glslType)}`;
+    if (!fitsUniform(value, u)) {
+      const what = u.length === undefined ? describeValue(u.glslType) : `${u.length} × ${u.glslType}, flattened`;
+      return `dormantWhen "${key}": ${formatValue(value)} doesn't fit ${what}`;
     }
   }
   return null;
@@ -468,7 +511,8 @@ export function checkStageContract(
     photoTextureError(c, extensionId) ??
     paintTextureError(c) ??
     perPhotoTextureError(c) ??
-    computedUniformError(c);
+    computedUniformError(c) ??
+    derivedUniformError(c);
   if (shape) return fail(shape);
   const reads: unknown = c.reads;
   if (reads !== undefined && (typeof reads !== "string" || !Object.hasOwn(READS, reads)))
@@ -486,7 +530,8 @@ export function checkStageContract(
     passCountError(c) ??
     passChannelsError(c) ??
     passRegionError(c) ??
-    passKeepError(c);
+    passKeepError(c) ??
+    passReachError(c);
   if (contractError) return fail(contractError);
   warnings.push(...fixedCountWarnings(c, stagePrefix));
   warnings.push(...regionBuiltinWarnings(c, stagePrefix), ...constArrayWarnings(c, stagePrefix));
@@ -528,6 +573,10 @@ export function checkStageContract(
   if (keepsDetail !== undefined && typeof keepsDetail !== "boolean")
     return fail(`keepsDetail must be true or false, got ${formatValue(keepsDetail)}`);
 
+  const windowSafe: unknown = c.windowSafe;
+  if (windowSafe !== undefined && typeof windowSafe !== "boolean")
+    return fail(`windowSafe must be true or false, got ${formatValue(windowSafe)}`);
+
   const plainSource: unknown = c.plainSource;
   if (plainSource !== undefined && typeof plainSource !== "boolean")
     return fail(`plainSource must be true or false, got ${formatValue(plainSource)}`);
@@ -548,6 +597,8 @@ export function checkStageContract(
   if (dormant) return fail(dormant);
   const dormancy = c.dormantWhen === undefined ? null : dormancyIgnored(c, extensionId);
   if (dormancy) warnings.push(`${stagePrefix}: ${dormancy}, so dormantWhen is ignored`);
+  if (c.deriveUniforms !== undefined && !declaredUniforms(c).some((u) => u.derived === true))
+    warnings.push(`${stagePrefix}: deriveUniforms has no derived uniform to fill, so it is ignored`);
   // The ordering reads `after` as a list of ids; whatever else is there is skipped.
   const after: unknown = c.after;
   if (after !== undefined && !Array.isArray(after)) {

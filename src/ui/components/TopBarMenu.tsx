@@ -18,6 +18,8 @@ import { pushEscapeHandler } from "@/ui/escape-stack";
 import { focusInitialMenuItem, handleMenuKeyDown } from "@/ui/menu-keys";
 import { MENU_SURFACE } from "@/ui/floating";
 
+export { MenuItem, MenuLabel } from "./Menu";
+
 /** `hovered`: the open menu was reached by hovering its trigger, so the click
  *  that usually follows the pointer there keeps it open rather than toggling
  *  it shut again. */
@@ -67,10 +69,11 @@ export function TopBarMenu({
       if (!ref.current?.contains(e.target as Node) && useOpenMenu.getState().id === id)
         setOpenMenu(null);
     };
-    window.addEventListener("pointerdown", close);
+    // Capture, so a press that something stops on its way up still closes it.
+    window.addEventListener("pointerdown", close, true);
     const popEsc = pushEscapeHandler(dismiss);
     return () => {
-      window.removeEventListener("pointerdown", close);
+      window.removeEventListener("pointerdown", close, true);
       popEsc();
     };
   }, [open, id, dismiss]);
@@ -147,46 +150,5 @@ export function TopBarMenu({
         </div>
       )}
     </div>
-  );
-}
-
-export function MenuLabel({ children }: { children: React.ReactNode }) {
-  return (
-    <div
-      role="presentation"
-      className="px-3 pb-0.5 pt-1.5 text-[9px] uppercase tracking-widest text-text-muted"
-    >
-      {children}
-    </div>
-  );
-}
-
-export function MenuItem({
-  checked,
-  title,
-  onClick,
-  children,
-}: {
-  checked: boolean;
-  title?: string;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      role="menuitemcheckbox"
-      // The tick is the only visual cue for state, so expose it as checked
-      // state rather than letting it leak into the accessible name as a "✓".
-      aria-checked={checked}
-      onClick={onClick}
-      title={title}
-      className="flex w-full items-center gap-2 px-3 py-1 text-left text-[11px] text-text-secondary hover:bg-surface-3 hover:text-text-primary focus-visible:bg-surface-3 focus-visible:text-text-primary"
-    >
-      <span aria-hidden="true" className="w-3 text-slider-fill">
-        {checked ? "✓" : ""}
-      </span>
-      <span className="truncate">{children}</span>
-    </button>
   );
 }

@@ -144,7 +144,9 @@ export const BUILTIN_EXTENSIONS: BuiltinExtension[] = [
           "--color-text-muted": "#636363",
           "--color-accent": "#636363",
           "--color-accent-hover": "#525252",
-          "--color-slider-fill": "#8a8a8a",
+          // White text sits on it in every lit state (active buttons, the picked
+          // segment); #8a8a8a gave 3.45:1, and #767676 clears 4.5:1.
+          "--color-slider-fill": "#767676",
           // The curve editor and histogram draw dark on the light surface; the
           // clip readouts are darker than the defaults to read as small text.
           "--curve-rgb": "#2e2e2e",

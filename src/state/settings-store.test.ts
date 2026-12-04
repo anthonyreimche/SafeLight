@@ -168,6 +168,77 @@ describe("cropped photos' thumbnails", () => {
   });
 });
 
+// Preferences ▸ Interface ▸ Chip style: how api.ui.Badge's chips look.
+describe("chip style", () => {
+  it("is the keyword chip by default", async () => {
+    const { getSettings, DEFAULT_SETTINGS } = await boot();
+    expect(DEFAULT_SETTINGS.chipStyle).toBe("chip");
+    expect(getSettings().chipStyle).toBe("chip");
+  });
+
+  it("keeps a style offered and drops any other", async () => {
+    expect((await boot(JSON.stringify({ chipStyle: "pill" }))).getSettings().chipStyle).toBe("pill");
+    for (const junk of ["round", "", 1, null]) {
+      const { getSettings } = await boot(JSON.stringify({ chipStyle: junk }));
+      expect(getSettings().chipStyle).toBe("chip");
+    }
+  });
+
+  it("puts the compact pill on the root class, live and at boot", async () => {
+    const { updateSettings } = await boot();
+    expect(dom.rootClasses.has("sl-chip-pill")).toBe(false);
+
+    updateSettings({ chipStyle: "pill" });
+    expect(dom.rootClasses.has("sl-chip-pill")).toBe(true);
+
+    updateSettings({ chipStyle: "chip" });
+    expect(dom.rootClasses.has("sl-chip-pill")).toBe(false);
+  });
+});
+
+// Preferences ▸ Interface ▸ Selected row: the tint behind a selected list row.
+describe("selected row style", () => {
+  it("is the accent tint by default", async () => {
+    const { getSettings, DEFAULT_SETTINGS } = await boot();
+    expect(DEFAULT_SETTINGS.selectedRowStyle).toBe("accent");
+    expect(getSettings().selectedRowStyle).toBe("accent");
+  });
+
+  it("keeps a style offered and drops any other", async () => {
+    expect((await boot(JSON.stringify({ selectedRowStyle: "neutral" }))).getSettings().selectedRowStyle).toBe("neutral");
+    for (const junk of ["grey", "", 1, null]) {
+      const { getSettings } = await boot(JSON.stringify({ selectedRowStyle: junk }));
+      expect(getSettings().selectedRowStyle).toBe("accent");
+    }
+  });
+
+  it("puts the neutral tint on the root class, live", async () => {
+    const { updateSettings } = await boot();
+    expect(dom.rootClasses.has("sl-row-selected-neutral")).toBe(false);
+
+    updateSettings({ selectedRowStyle: "neutral" });
+    expect(dom.rootClasses.has("sl-row-selected-neutral")).toBe(true);
+
+    updateSettings({ selectedRowStyle: "accent" });
+    expect(dom.rootClasses.has("sl-row-selected-neutral")).toBe(false);
+  });
+});
+
+// Preferences ▸ Interface ▸ Highlight the top suggestion: whether Enter takes a
+// suggestion list's first entry before an arrow key is pressed.
+describe("highlight the top suggestion", () => {
+  it("is on by default", async () => {
+    const { getSettings, DEFAULT_SETTINGS } = await boot();
+    expect(DEFAULT_SETTINGS.highlightTopSuggestion).toBe(true);
+    expect(getSettings().highlightTopSuggestion).toBe(true);
+  });
+
+  it("keeps a stored choice and drops anything that isn't one", async () => {
+    expect((await boot(JSON.stringify({ highlightTopSuggestion: false }))).getSettings().highlightTopSuggestion).toBe(false);
+    expect((await boot(JSON.stringify({ highlightTopSuggestion: "no" }))).getSettings().highlightTopSuggestion).toBe(true);
+  });
+});
+
 describe("window sizes", () => {
   it("remember none by default", async () => {
     expect((await boot()).getSettings().windowSizes).toEqual({});
@@ -464,6 +535,12 @@ describe("validation", () => {
     expect(persisted()).toMatchObject({ developDynamicDetail: false });
   });
 
+  it("defaults fujifilmRawDecode to best, keeps faster and refuses anything else", async () => {
+    expect((await boot("{}")).getSettings().fujifilmRawDecode).toBe("best");
+    expect((await boot('{"fujifilmRawDecode":"faster"}')).getSettings().fujifilmRawDecode).toBe("faster");
+    expect((await boot('{"fujifilmRawDecode":"fastest"}')).getSettings().fujifilmRawDecode).toBe("best");
+  });
+
   it("keeps a key from a newer build through a load and save", async () => {
     const { updateSettings } = await boot(JSON.stringify({ fromTheFuture: { a: 1 } }));
     updateSettings({ exportBundle: false });
@@ -519,9 +596,13 @@ describe("initSettings", () => {
   }
 
   it("applies the current settings to the document at boot", async () => {
-    await bootWithWindow(JSON.stringify({ uiScale: 1.4, uiFont: "Inter" }));
+    await bootWithWindow(
+      JSON.stringify({ uiScale: 1.4, uiFont: "Inter", chipStyle: "pill", selectedRowStyle: "neutral" }),
+    );
     expect(dom.bodyStyle.zoom).toBe("1.4");
     expect(dom.rootVars.get("--font-mono")).toBe("Inter");
+    expect(dom.rootClasses.has("sl-chip-pill")).toBe(true);
+    expect(dom.rootClasses.has("sl-row-selected-neutral")).toBe(true);
   });
 
   it("adopts a preference changed in another window", async () => {

@@ -31,7 +31,9 @@
 
 import { kelvinFromWhiteBalanceGains, whiteBalanceMultipliers } from "@/rendering/blackbody";
 import type { DecodeFailure, RawFloatImage } from "./decode-result";
+import { isFujifilmRaw } from "@/catalog/exif";
 import { normalizeRotation } from "@/catalog/orient";
+import { getSettings } from "@/state/settings-store";
 import { finishFrame, isAbandoned } from "./frame-bridge";
 import {
   acquireInstance,
@@ -234,6 +236,15 @@ function halfReachesTarget(frame: RawMetadata["frame"], targetEdge: number | und
   return !!frame && !!targetEdge && Math.floor(Math.max(frame.width, frame.height) / 2) >= targetEdge;
 }
 
+// LibRaw's interpolation quality. At 3, an X-Trans sensor takes three passes,
+// about twice as long as the one it takes below 3 (#355); a Bayer sensor takes
+// AHD at 3 and PPG at 2. Preferences ▸ Performance can trade the passes for
+// time on Fujifilm files only, which are read here before libraw takes the
+// buffer. Every other camera decodes at 3.
+function interpolationQuality(buffer: ArrayBuffer): 2 | 3 {
+  return getSettings().fujifilmRawDecode === "faster" && isFujifilmRaw(buffer) ? 2 : 3;
+}
+
 // How running out of memory surfaces: a RangeError on this page (the copy or
 // the float frame), an abort from libraw's worker once its heap can't grow.
 function outOfMemory(e: unknown, message: string): boolean {
@@ -350,13 +361,17 @@ export async function decodeRawFloatViaLibRaw(
       // clipped to white, destroying exactly the data Highlights recovery needs
       // (and made baseline brightness vary per image). LR uses a fixed baseline.
       noAutoBright: true,
-      userQual: 3,
+      userQual: interpolationQuality(buffer),
       // Blend-reconstruct clipped highlights from the unclipped channels (dcraw
       // mode 2) instead of clipping to flat white — closest to LR's recovery of
       // near-blown detail. Modes 3+ (rebuild) can paint magenta; 2 is safe.
       // Any mode but 0 also lowers the white point (see highlightModeScale).
       highlight: 2,
       noAutoScale: false,
+      // Said outright: LibRaw keeps a setting an open leaves out, and the pool
+      // hands an instance from one decode to the next, so a thumbnail's
+      // half-size decode would halve every full-size one after it.
+      halfSize: false,
     };
     await watched.call(raw.open(forLibRaw(buffer, transfer), settings));
     const meta = (await watched.call(raw.metadata(true))) ?? {};

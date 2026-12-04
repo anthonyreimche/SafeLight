@@ -171,6 +171,35 @@ describe("fs:list", () => {
   });
 });
 
+describe("fs:read", () => {
+  type Read = (event: unknown, p: string, range?: { start: number; end: number }) => Promise<unknown>;
+  const read = () => channel<Read>("fs:read");
+
+  it("reads a file whole, or the range asked for", async () => {
+    const file = path.join(tempDir(), "a.bin");
+    fs.writeFileSync(file, "12345");
+    const whole = (await read()({}, file)) as { data: Uint8Array; size: number };
+    expect(Buffer.from(whole.data).toString()).toBe("12345");
+    expect(whole.size).toBe(5);
+    const part = (await read()({}, file, { start: 1, end: 3 })) as { data: Uint8Array };
+    expect(Buffer.from(part.data).toString()).toBe("23");
+  });
+
+  // A throw from a handler logs a full stack in the main process, and a file that
+  // isn't there yet is an everyday answer (a new catalogue, an unsaved photo's data).
+  it.each([undefined, { start: 0, end: 4 }])("answers a missing file with its ENOENT message, not a throw (range %o)", async (range) => {
+    const missing = path.join(tempDir(), "gone.bin");
+    const answer = (await read()({}, missing, range)) as { notFound: string };
+    expect(answer.notFound).toMatch(/^ENOENT: no such file or directory/);
+    expect(answer.notFound).toContain("gone.bin");
+  });
+
+  it("still fails on any other error", async () => {
+    vi.spyOn(fs.promises, "stat").mockRejectedValue(rejection("EACCES", "EACCES: permission denied, stat '/locked'"));
+    await expect(read()({}, "/locked")).rejects.toThrow(/^EACCES:/);
+  });
+});
+
 describe("fs:externalCatalogDir", () => {
   type Resolve = (
     event: unknown,
@@ -411,5 +440,56 @@ describe("fs:pickKeptFolder", () => {
   it("keeps nothing when the dialog is cancelled", async () => {
     const { pick } = table(null);
     await expect(pick({ sender: {} }, "ext.recipes", null)).resolves.toBeNull();
+  });
+});
+
+// api.files.saveText/saveBytes on the desktop: the person picks where the file
+// goes in the OS save dialogue, so the extension only ever names a suggestion.
+describe("fs:saveFile", () => {
+  type Save = (event: unknown, name: unknown, data: unknown) => Promise<boolean>;
+
+  function saveChannel(answer: { canceled: boolean; filePath?: string }) {
+    const showSaveDialog = vi.fn(async (..._args: unknown[]) => answer);
+    const write = vi.fn(async (_file: string, _data: Uint8Array, _options?: { sweep?: boolean }) => undefined);
+    const channels = fsChannels({
+      userData: () => "",
+      fileWriter: { write },
+      shell: {},
+      dialog: { showSaveDialog },
+      BrowserWindow: { fromWebContents: () => null },
+      app: { getPath: (name: string) => (name === "downloads" ? "/home/me/Downloads" : "") },
+    } as never) as { channel: string; privileged: boolean; handler: unknown }[];
+    const entry = channels.find((c) => c.channel === "fs:saveFile")!;
+    return { entry, save: entry.handler as Save, showSaveDialog, write };
+  }
+
+  it("is privileged", () => {
+    expect(saveChannel({ canceled: true }).entry.privileged).toBe(true);
+  });
+
+  it("suggests the cleaned name in Downloads and writes the bytes where the person chose", async () => {
+    const { save, showSaveDialog, write } = saveChannel({ canceled: false, filePath: "/home/me/Looks/Warm.cube" });
+    const bytes = new Uint8Array([1, 2, 3]);
+    await expect(save({ sender: {} }, "../Warm:look.cube", bytes)).resolves.toBe(true);
+    const options = showSaveDialog.mock.calls[0][1] as { defaultPath: string; filters: unknown };
+    expect(options.defaultPath).toBe(path.join("/home/me/Downloads", "Warm_look.cube"));
+    expect(options.filters).toEqual([
+      { name: "CUBE file", extensions: ["cube"] },
+      { name: "All files", extensions: ["*"] },
+    ]);
+    expect(write).toHaveBeenCalledWith("/home/me/Looks/Warm.cube", bytes, { sweep: false });
+  });
+
+  it("writes nothing when the dialogue is cancelled", async () => {
+    const { save, write } = saveChannel({ canceled: true });
+    await expect(save({ sender: {} }, "a.txt", new Uint8Array([1]))).resolves.toBe(false);
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it("refuses data that isn't bytes before asking", async () => {
+    const { save, showSaveDialog } = saveChannel({ canceled: false, filePath: "/x/a.txt" });
+    await expect(save({ sender: {} }, "a.txt", "text")).rejects.toThrow(TypeError);
+    await expect(save({ sender: {} }, "a.txt", { length: 3 })).rejects.toThrow(TypeError);
+    expect(showSaveDialog).not.toHaveBeenCalled();
   });
 });

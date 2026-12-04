@@ -44,7 +44,7 @@ From there, an extension goes through these steps:
 1. **Checks.** Safelight refuses the extension if:
    - its id is `core` or starts with `core.` (reserved for built-ins)
    - it's on the trust registry's ban list (a running extension that gets banned is stopped)
-   - it needs a newer Safelight than the user has, according to `minAppVersion` (refused before any files are written)
+   - it needs a newer Safelight than the user has, according to `minAppVersion` (an install is refused before any files are written; from 3.2.9 one already installed or in the dev folder isn't started, and its row says which version it needs)
 2. **Activation.** Safelight imports your module and calls its `activate(api)` export. The `api` object is scoped to your extension, so everything you register through it is tagged with your extension's id.
 3. **Registration.** Registrations take effect straight away. A new panel shows up in the dock, a new stage makes the renderer rebuild the shader, and a new theme appears in the theme picker.
 4. **Running.** Safelight calls into your code when it needs to: rendering your panel, running your GLSL every frame, or calling your catalogue hooks when photos are imported or edited.

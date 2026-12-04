@@ -1255,6 +1255,19 @@ describe("ExtensionManagerPanel start failures", () => {
     expect(note.textContent).toBe("Didn't start: it took too long to start.");
   });
 
+  it("says which Safelight one left unstarted needs", async () => {
+    useStartFailures.setState(
+      { [installed.id]: { reason: "needs app", message: "Needs Safelight 99.0.0 or newer" } },
+      true,
+    );
+    const user = userEvent.setup();
+    mountStore();
+    await user.click(screen.getByRole("button", { name: "Installed" }));
+
+    const note = await screen.findByText("Needs Safelight 99.0.0 or newer");
+    expect(note.className).toContain("text-danger");
+  });
+
   it("forgets the failure once the extension is unloaded", () => {
     unregisterExtension(installed.id);
     expect(useStartFailures.getState()[installed.id]).toBeUndefined();

@@ -17,6 +17,10 @@ const h = vi.hoisted(() => ({
   opened: [] as Uint8Array[],
   /** libraw hands back the full-size frame even when it was asked for half. */
   ignoresHalfSize: false,
+  /** Settings stay on the instance across open() calls, as LibRaw's do: one an
+   *  open leaves out keeps the value an earlier open set. */
+  sticky: false,
+  held: {} as Record<string, unknown>,
 }));
 
 vi.mock("./decode-pool", () => {
@@ -24,12 +28,13 @@ vi.mock("./decode-pool", () => {
     async open(bytes: Uint8Array, settings?: Record<string, unknown>) {
       h.opened.push(bytes);
       h.settings.push(settings);
+      h.held = h.sticky ? { ...h.held, ...settings } : { ...settings };
     },
     async metadata() {
       return h.metadata;
     },
     async imageData() {
-      const half = h.settings[h.settings.length - 1]?.halfSize === true && !h.ignoresHalfSize;
+      const half = h.held.halfSize === true && !h.ignoresHalfSize;
       const width = half ? 2 : 4;
       return { data: new Uint16Array(width * 2 * 3).fill(12000), width, height: 2 };
     },
@@ -63,6 +68,8 @@ beforeEach(() => {
   h.settings = [];
   h.opened = [];
   h.ignoresHalfSize = false;
+  h.sticky = false;
+  h.held = {};
   frame(6000, 4000);
   vi.stubGlobal("Worker", class {});
   vi.spyOn(console, "log").mockImplementation(() => {});
@@ -99,16 +106,16 @@ describe("decodeRawFloatViaLibRaw with a target edge", () => {
     const r = await decode({ targetEdge: 3072 });
 
     expect(h.settings).toHaveLength(1);
-    expect(lastSettings()?.halfSize).toBeUndefined();
+    expect(lastSettings()?.halfSize).toBe(false);
     expect(r.halfSize).toBeUndefined();
   });
 
   it("decodes a 24 MP frame at full size for the defaults", async () => {
     await decode({ targetEdge: 3072 });
-    expect(lastSettings()?.halfSize).toBeUndefined();
+    expect(lastSettings()?.halfSize).toBe(false);
 
     await decode({ targetEdge: 4096 });
-    expect(lastSettings()?.halfSize).toBeUndefined();
+    expect(lastSettings()?.halfSize).toBe(false);
   });
 
   it("measures a portrait frame by its long side", async () => {
@@ -184,5 +191,23 @@ describe("decodeRawFloatViaLibRaw's frame work", () => {
 
   it("builds none unless asked", async () => {
     expect((await decode({})).entry).toBeUndefined();
+  });
+});
+
+// The pool hands the same instance from one decode to the next, and LibRaw keeps
+// a setting an open leaves out. A thumbnail's half-size decode then halved the
+// full-size decodes after it (the cache pass's, Develop's) and they came back
+// as if full: cache entries at half the photo's size that never served a
+// native view (SafeLight #346).
+describe("decodeRawFloatViaLibRaw on an instance an earlier decode used", () => {
+  it("asks for full size outright, so a half-size decode before it doesn't halve it", async () => {
+    h.sticky = true;
+    frame(6144, 4096);
+    const thumb = await decode({ targetEdge: 2048 });
+    expect(thumb.width).toBe(2);
+    const full = await decode(undefined);
+    expect(lastSettings()?.halfSize).toBe(false);
+    expect(full.width).toBe(4);
+    expect(full.halfSize).toBeUndefined();
   });
 });

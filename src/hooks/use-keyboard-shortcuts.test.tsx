@@ -13,7 +13,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useState } from "react";
 import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { Slider } from "@/ui/components/Slider";
+import { Select } from "@/ui/components/Select";
 import { ContextMenu } from "@/ui/components/ContextMenu";
 import { normalizeParams, type CatalogPhoto } from "@/catalog/types";
 import { photo } from "@/catalog/stored-edit.fixtures";
@@ -330,6 +332,17 @@ describe("Esc exits one layer at a time", () => {
     expect(canvasHeld()).toBe(true);
   });
 
+  it("leaves Esc to an element that lists it in data-own-keys", () => {
+    render(
+      <button type="button" data-own-keys="F2 Escape">
+        Layer
+      </button>,
+    );
+    holdCanvas();
+    expect(fire(screen.getByRole("button", { name: "Layer" }), "Escape")).toBe(false);
+    expect(canvasHeld()).toBe(true);
+  });
+
   it("leaves Esc to an extension's open native dialogue, which closes itself", () => {
     render(
       <dialog open>
@@ -472,6 +485,18 @@ describe("modifier combos in a text field", () => {
     expect(undo).toHaveBeenCalledTimes(1);
   });
 
+  it("leave a combo to an element that owns it through data-own-keys", () => {
+    render(
+      <button type="button" data-own-keys="Ctrl+Z">
+        Layer
+      </button>,
+    );
+    const layer = screen.getByRole("button", { name: "Layer" });
+    expect(fire(layer, "Ctrl+z")).toBe(false);
+    expect(undo).not.toHaveBeenCalled();
+    expect(fire(layer, "Ctrl+y")).toBe(true);
+  });
+
   it("leave Ctrl+Z to the field on a non-Latin layout, where the key is not a Latin letter", () => {
     const russianCtrlZ = (): KeyboardEvent =>
       new KeyboardEvent("keydown", { key: "я", code: "KeyZ", ctrlKey: true, bubbles: true, cancelable: true });
@@ -537,6 +562,149 @@ describe("modifier combos in a text field", () => {
       expect(e.defaultPrevented).toBe(false);
       expect(run).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe("undo and redo on a control that keeps only its bare keys", () => {
+  const undo = vi.fn();
+  const redo = vi.fn();
+
+  beforeEach(() => {
+    undo.mockClear();
+    redo.mockClear();
+    useUIStore.setState({ activeModule: "develop" });
+    useDevelopStore.setState({ undo, redo });
+    render(<Harness />);
+  });
+  afterEach(resetStores);
+
+  const undoesAndRedoes = (control: HTMLElement) => {
+    expect(fire(control, "Ctrl+z")).toBe(true);
+    expect(fire(control, "Ctrl+y")).toBe(true);
+    expect(fire(control, "Ctrl+Shift+Z")).toBe(true);
+    expect(undo).toHaveBeenCalledTimes(1);
+    expect(redo).toHaveBeenCalledTimes(2);
+  };
+
+  it("reach the app from a Select trigger that kept focus after a pick", async () => {
+    const user = userEvent.setup();
+    function Preset() {
+      const [value, setValue] = useState("auto");
+      return (
+        <Select
+          ariaLabel="White balance preset"
+          value={value}
+          onChange={setValue}
+          options={[
+            { value: "auto", label: "Auto" },
+            { value: "daylight", label: "Daylight" },
+          ]}
+        />
+      );
+    }
+    render(<Preset />);
+    await user.click(screen.getByRole("combobox", { name: "White balance preset" }));
+    await user.click(screen.getByRole("option", { name: "Daylight" }));
+    const trigger = screen.getByRole("combobox", { name: "White balance preset" });
+    expect(document.activeElement).toBe(trigger);
+    undoesAndRedoes(trigger);
+  });
+
+  it("reach the app from a focused curve canvas or header button that captures the keyboard", () => {
+    render(
+      <>
+        <div role="application" aria-label="Curve" tabIndex={0} data-keyboard-capture="" />
+        <button type="button" data-keyboard-capture="">
+          Eye
+        </button>
+      </>,
+    );
+    undoesAndRedoes(screen.getByRole("application", { name: "Curve" }));
+    undo.mockClear();
+    redo.mockClear();
+    undoesAndRedoes(screen.getByRole("button", { name: "Eye" }));
+  });
+
+  it("still leave the bare keys to the control", () => {
+    render(<div role="application" aria-label="Curve" tabIndex={0} data-keyboard-capture="" />);
+    setCanvasTool("acme.heal", { overlay: () => null, onAction: () => true });
+    try {
+      expect(fire(screen.getByRole("application", { name: "Curve" }), bound("brush.smaller"))).toBe(false);
+    } finally {
+      useCanvasToolStore.setState({ held: null });
+    }
+  });
+
+  it("stay with a capturing control that lists the chord in data-own-keys", () => {
+    render(<div role="application" aria-label="Curve" tabIndex={0} data-keyboard-capture="" data-own-keys="Ctrl+Z" />);
+    const curve = screen.getByRole("application", { name: "Curve" });
+    expect(fire(curve, "Ctrl+z")).toBe(false);
+    expect(undo).not.toHaveBeenCalled();
+    expect(fire(curve, "Ctrl+y")).toBe(true);
+  });
+
+  it("stay with a text area's own undo", () => {
+    render(<textarea aria-label="Notes" />);
+    expect(fire(screen.getByLabelText("Notes"), "Ctrl+z")).toBe(false);
+    expect(undo).not.toHaveBeenCalled();
+  });
+});
+
+describe("Tab on a focused control", () => {
+  beforeEach(() => {
+    useDockStore.setState({
+      hidden: { left: false, right: false, bottom: false, floating: false },
+    });
+    render(<Harness />);
+  });
+
+  const nothingHidden = () =>
+    expect(useDockStore.getState().hidden).toEqual({ left: false, right: false, bottom: false, floating: false });
+
+  const focusByKeyboard = (el: HTMLElement) => {
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Shift" }));
+    el.focus();
+    return el;
+  };
+
+  it("still hides every panel from a button focused by a click or a slider drag", () => {
+    render(<button type="button">Auto</button>);
+    const auto = screen.getByRole("button", { name: "Auto" });
+    auto.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+    auto.focus();
+    expect(fire(auto, bound("panels.toggle"))).toBe(true);
+    expect(useDockStore.getState().hidden.left).toBe(true);
+  });
+
+  it("only moves focus from a header button, and hides no panels", () => {
+    render(
+      <button type="button" data-keyboard-capture="">
+        Eye
+      </button>,
+    );
+    const eye = focusByKeyboard(screen.getByRole("button", { name: "Eye" }));
+    expect(fire(eye, bound("panels.toggle"))).toBe(false);
+    expect(fire(eye, `Shift+${bound("panels.toggle")}`)).toBe(false);
+    nothingHidden();
+  });
+
+  it("only moves focus from a plain panel button or a header title", () => {
+    render(
+      <>
+        <button type="button">Auto</button>
+        <span role="button" tabIndex={0}>
+          Basic
+        </span>
+      </>,
+    );
+    expect(fire(focusByKeyboard(screen.getByRole("button", { name: "Auto" })), bound("panels.toggle"))).toBe(false);
+    expect(fire(focusByKeyboard(screen.getByRole("button", { name: "Basic" })), bound("panels.toggle"))).toBe(false);
+    nothingHidden();
+  });
+
+  it("still hides every panel with nothing focused", () => {
+    expect(fire(document.body, bound("panels.toggle"))).toBe(true);
+    expect(useDockStore.getState().hidden.left).toBe(true);
   });
 });
 
@@ -671,6 +839,81 @@ describe("a held canvas tool's shortcut actions", () => {
     expect(fire(window, "Backspace")).toBe(false);
     setCanvasTool("acme.crop", { overlay: () => null, onAction: () => false });
     expect(fire(window, bound("mask.delete"))).toBe(false);
+  });
+});
+
+// Masking's and Heal's tools take mask.delete only with a part selected, and
+// taking it drops the selection, so after the tool acts it no longer wants it.
+// Both listeners sit on the window's capture phase; which runs first follows
+// mount order, so each order is pinned.
+describe("Delete with a canvas tool's part selected, next to a culling surface", () => {
+  const removePhotos = vi.fn(async (_ids: string[]): Promise<void> => {});
+
+  function holdToolWithSelection() {
+    let selected = true;
+    const onAction = vi.fn((action: string): boolean => {
+      if (action !== "mask.delete" || !selected) return false;
+      selected = false;
+      return true;
+    });
+    setCanvasTool("acme.masks", {
+      overlay: () => null,
+      onAction,
+      wants: (action) => action === "mask.delete" && selected,
+    });
+    return onAction;
+  }
+
+  beforeEach(() => {
+    useUIStore.setState({ activeModule: "develop" });
+    useSettings.setState({ confirmRemovePhotos: false });
+    useCatalogStore.setState({
+      photos: [photo("a")],
+      selectedIds: new Set(["a"]),
+      activePhotoId: "a",
+      removePhotos,
+    });
+  });
+  afterEach(() => {
+    removePhotos.mockClear();
+    useCanvasToolStore.setState({ held: null });
+    resetStores();
+  });
+
+  it.each([
+    ["Develop's handler first", true],
+    ["the culling handler first", false],
+  ])("removes the part and never the photo: %s", (_order, developFirst) => {
+    if (developFirst) render(<Harness />);
+    renderHook(() => useCullingShortcuts());
+    if (!developFirst) render(<Harness />);
+
+    for (const key of ["Delete", "Backspace"]) {
+      const onAction = holdToolWithSelection();
+      expect(fire(window, key)).toBe(true);
+      expect(onAction.mock.calls).toEqual([["mask.delete"]]);
+    }
+    expect(removePhotos).not.toHaveBeenCalled();
+  });
+
+  // The key held down: its repeats reach the handlers after the tool dropped
+  // its selection, so the tool no longer takes them.
+  it.each([
+    ["Develop's handler first", true],
+    ["the culling handler first", false],
+  ])("never removes the photo on a held key's repeats: %s", (_order, developFirst) => {
+    if (developFirst) render(<Harness />);
+    renderHook(() => useCullingShortcuts());
+    if (!developFirst) render(<Harness />);
+
+    const onAction = holdToolWithSelection();
+    for (const repeat of [false, true, true]) {
+      act(() => {
+        window.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", repeat, cancelable: true }));
+      });
+    }
+    expect(onAction.mock.calls[0]).toEqual(["mask.delete"]);
+    expect(removePhotos).not.toHaveBeenCalled();
   });
 });
 

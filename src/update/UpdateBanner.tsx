@@ -110,7 +110,7 @@ function BannerInstall({
     <div
       role="status"
       aria-live="polite"
-      className="sl-enter-rise flex items-center justify-center gap-3 border-t border-border bg-surface-2 px-4 py-2 text-[11px] text-text-secondary shadow-lg"
+      className="sl-enter-rise flex items-center justify-center gap-3 border-t border-border bg-surface-2 px-4 py-2 text-[11px] text-text-secondary shadow-(--shadow-overlay)"
     >
       <span className="text-text-primary font-medium">
         Safelight v{update.version} is available.

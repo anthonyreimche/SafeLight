@@ -10,6 +10,7 @@ import { useRegistry } from "@/extensions/registry";
 import { bagForRender, derivedEntries } from "@/extensions/transform-derive";
 import { useExtSettings } from "@/extensions/ext-settings";
 import type { MaskPatch } from "../render-protocol";
+import { derivedUniformEntries } from "../stage-derived-uniforms";
 import { windowDerived } from "../window-derive";
 import type { WorkerLink } from "./transport";
 
@@ -145,10 +146,22 @@ export class ParamSync {
   refreshDerived() {
     const params = this.lastPostedParams;
     if (!params || this.link.disposed) return;
+    this.refreshLiveBag(params.masks);
     const derived = derivedFor(params);
     if (sameEntries(derived, this.lastPostedDerived)) return;
     this.link.post({ cmd: "setDerived", derived });
     this.lastPostedDerived = derived;
+  }
+
+  // The live bag's stage derived uniforms (stage-derived-uniforms.ts) belong
+  // to the stages as registered, so a stage that came or changed since the
+  // bag was made derives them again, for the masks the live params draw.
+  private refreshLiveBag(masks: readonly Mask[]) {
+    if (!this.liveBag || !this.lastPostedBag) return;
+    const derived = derivedUniformEntries(Object.values(useRegistry.getState().processingStages), masks, this.liveBag);
+    if (Object.keys(derived).length === 0) return;
+    this.liveBag = { ...this.liveBag, ...derived };
+    this.postBag(bagForRender(resolvePipelineFor(this.liveDisplayTransform), this.liveBag));
   }
 
   /** See RenderBridge.setContributedParams. */
@@ -184,12 +197,16 @@ export class ParamSync {
   }
 
   // A capture's bag patch, with the derived uniforms of the capture's
-  // transform for the live bag and the patch together.
+  // transform and of the stages (stage-derived-uniforms.ts), for the live bag
+  // and the patch together and the capture's masks.
   capturePatch(
     pipeline: ResolvedPipeline,
     patch: Record<string, unknown> | undefined,
+    masks: readonly Mask[],
   ): Record<string, unknown> | undefined {
-    const derived = derivedEntries(pipeline, { ...this.liveBag, ...patch });
+    const bag = { ...this.liveBag, ...patch };
+    const stages = Object.values(useRegistry.getState().processingStages);
+    const derived = { ...derivedUniformEntries(stages, masks, bag), ...derivedEntries(pipeline, bag) };
     return Object.keys(derived).length === 0 ? patch : { ...patch, ...derived };
   }
 

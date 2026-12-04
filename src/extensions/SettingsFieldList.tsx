@@ -172,6 +172,7 @@ function FieldRow({
           max={max}
           step={field.step ?? 1}
           value={value}
+          aria-label={field.label}
           onChange={(e) => set(Number(e.target.value))}
           className="sl-slider mt-2 w-full"
           style={{

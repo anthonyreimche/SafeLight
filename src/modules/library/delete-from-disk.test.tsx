@@ -26,7 +26,7 @@ import userEvent from "@testing-library/user-event";
 import { photo } from "@/catalog/stored-edit.fixtures";
 import { useCatalogStore } from "@/state/catalog-store";
 import { useProjectStore } from "@/project/project-store";
-import { nativeDirectoryHandle } from "@/project/native-fs";
+import { nativeHandlesFor } from "@/project/native-fs";
 import { popEscapeHandler } from "@/ui/escape-stack";
 import { ConfirmDialogHost } from "@/ui/components/ConfirmDialog";
 import {
@@ -49,9 +49,7 @@ let confirmSpy: MockInstance<Window["confirm"]>;
 let alertSpy: MockInstance<Window["alert"]>;
 
 async function seedPhoto(id: string): Promise<void> {
-  const fileHandle = await nativeDirectoryHandle("D:/pics").getFileHandle(
-    `${id}.NEF`,
-  );
+  const { fileHandle } = nativeHandlesFor("D:/pics", [], `${id}.NEF`);
   useCatalogStore.setState({
     photos: [{ ...photo(id), fileSize: 25_000_000, fileHandle }],
     removePhotos,
@@ -87,7 +85,9 @@ describe("confirmAndDeleteFromDisk", () => {
     });
 
     const dialog = await screen.findByRole("dialog", { name: "Delete from disk" });
-    expect(dialog.textContent).toContain(`Move 1 photo to the ${trashLabel()}`);
+    expect(dialog.textContent).toContain(
+      `Move 1 photo to the ${trashLabel()}? It'll also be removed from the catalogue; the file can be restored from the ${trashLabel()}.`,
+    );
     const confirmButton = within(dialog).getByRole("button", {
       name: `Move to ${trashLabel()}`,
     });
@@ -116,6 +116,21 @@ describe("confirmAndDeleteFromDisk", () => {
     expect(trash).not.toHaveBeenCalled();
     expect(removePhotos).not.toHaveBeenCalled();
     expect(confirmSpy).not.toHaveBeenCalled();
+  });
+
+  it("words the confirmation for several photos in the plural", async () => {
+    const user = userEvent.setup();
+    render(<ConfirmDialogHost />);
+    let flow!: Promise<unknown>;
+    act(() => {
+      flow = confirmAndDeleteFromDisk(["a", "b"]);
+    });
+    const dialog = await screen.findByRole("dialog", { name: "Delete from disk" });
+    expect(dialog.textContent).toContain(
+      `Move 2 photos to the ${trashLabel()}? They'll also be removed from the catalogue; the files can be restored from the ${trashLabel()}.`,
+    );
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await flow;
   });
 
   it("opens one confirmation at a time and asks again once it's answered", async () => {

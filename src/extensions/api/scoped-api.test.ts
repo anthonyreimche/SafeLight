@@ -23,6 +23,7 @@ import type { useOpenProcessVersion, usePipelineRows, usePipelineScreen } from "
 import type { VariableRegistry } from "../variables";
 import type { initDevFolder, teardownDevFolder } from "../devtools/dev-folder";
 import type { DevFolderControls } from "../devtools/DevFolderControls";
+import type { saveBytes, saveText } from "./files";
 import type { Panel } from "@/ui/components/Panel";
 import type { Slider } from "@/ui/components/Slider";
 import type { Histogram } from "@/ui/components/Histogram";
@@ -30,6 +31,15 @@ import type { CurveEditor } from "@/ui/components/CurveEditor";
 import type { Thumbnail } from "@/ui/components/Thumbnail";
 import type { ContextMenu } from "@/ui/components/ContextMenu";
 import type { ScaleStepper } from "@/ui/components/ScaleStepper";
+import type { ComponentType } from "react";
+import type { Dialog } from "@/ui/components/Dialog";
+import type { Popover } from "@/ui/components/Popover";
+import type { CanvasNotice } from "@/ui/components/CanvasNotice";
+import type { NodeCurveEditor } from "@/ui/components/NodeCurveEditor";
+import type { CURVE_MATHS } from "../curve-maths";
+import type { STAGE_PASSES } from "../stage-passes";
+import type { MenuItem, MenuLabel, MenuNameField, MenuSeparator } from "@/ui/components/Menu";
+import type { DialogContentProps } from "@/extensions/dialog-host";
 import type { Field, OptionRow, ToggleField, useFieldVisible } from "@/ui/components/PreferencesDialog";
 import type { SurroundControl } from "@/ui/SurroundControl";
 import type { DisplayTransformControl } from "@/ui/DisplayTransformControl";
@@ -44,6 +54,7 @@ import type { DevelopStage } from "@/modules/develop/DevelopStage";
 import type { ProcessingUpdateControl } from "@/modules/develop/ProcessingUpdateControl";
 import type { AssessmentToggle, ProofToggle } from "@/modules/develop/view-toggles";
 import type { CanvasTool as RealCanvasTool } from "@/modules/develop/canvas-tool";
+import type { AreaPick as RealAreaPick } from "@/modules/develop/area-pick";
 import type { MaskPanelEntry as RealMaskPanelEntry } from "@/modules/develop/mask-panels";
 import type { PresetField as RealPresetField, summarizePreset } from "@/modules/develop/preset-summary";
 import type { exportPreset, importPresetFile, pickPresetFile, presetPickerAccept } from "@/modules/develop/preset-io";
@@ -56,6 +67,9 @@ import type {
   proPhotoAt8Bit,
 } from "@/modules/export/export-image";
 import type { autoAdjust } from "@/hooks/use-auto-adjust";
+import type { autoAdjustPhoto } from "@/state/photo-auto-adjust";
+import type { maxCropForTransform } from "@/rendering/crop-fit";
+import type { DEVELOP_LABELS, WHITE_BALANCE_MODEL, developControls, geometryFor } from "../core-models";
 import type { useDevelopStore } from "@/state/develop-store";
 import type { useCatalogStore } from "@/state/catalog-store";
 import type { useUIStore } from "@/state/ui-store";
@@ -77,6 +91,7 @@ import type {
   renameFolder,
 } from "@/project/folder-ops";
 import type { nativePathOf, pickDirectoryHandle, revealNativePath } from "@/project/native-fs";
+import type { folderHolds } from "@/project/fs";
 import type {
   CapturePoint as RealCapturePoint,
   FloatCaptureOptions as RealFloatCaptureOptions,
@@ -119,7 +134,16 @@ describe("SafelightAPI public shapes", () => {
     same<API["components"]["ProcessingUpdateControl"], typeof ProcessingUpdateControl>();
     same<API["components"]["ProofToggle"], typeof ProofToggle>();
     same<API["components"]["AssessmentToggle"], typeof AssessmentToggle>();
-    same<Omit<API["ui"], "confirmDialog" | "alertDialog" | "onEscape" | "notify" | "ColourField">, typeof uiKit>();
+    same<Omit<API["ui"], "confirmDialog" | "alertDialog" | "openDialog" | "onEscape" | "notify" | "ColourField">, typeof uiKit>();
+    same<API["components"]["Dialog"], typeof Dialog>();
+    same<API["components"]["Popover"], typeof Popover>();
+    same<API["components"]["CanvasNotice"], typeof CanvasNotice>();
+    same<API["components"]["NodeCurveEditor"], typeof NodeCurveEditor>();
+    same<API["components"]["MenuItem"], typeof MenuItem>();
+    same<API["components"]["MenuLabel"], typeof MenuLabel>();
+    same<API["components"]["MenuSeparator"], typeof MenuSeparator>();
+    same<API["components"]["MenuNameField"], typeof MenuNameField>();
+    same<API["ui"]["openDialog"], (component: ComponentType<DialogContentProps>) => () => void>();
     same<API["preferences"]["fields"]["Field"], typeof Field>();
     same<API["preferences"]["fields"]["ToggleField"], typeof ToggleField>();
     same<API["preferences"]["fields"]["OptionRow"], typeof OptionRow>();
@@ -150,9 +174,18 @@ describe("SafelightAPI public shapes", () => {
     same<Awaited<ReturnOf<Dev["captureFloatFrame"]>>, RealFloatFrame | null>();
     same<Dev["capturePoints"], readonly RealCapturePoint[]>();
     same<FirstParam<Dev["setCanvasTool"]>, RealCanvasTool | null>();
+    same<FirstParam<Dev["setAreaPick"]>, RealAreaPick | null>();
     same<Awaited<ReturnOf<Dev["readDevelopedPixels"]>>, RealDevelopedPixels | null>();
     same<ReturnOf<Dev["useMaskPanels"]>, RealMaskPanelEntry[]>();
-    same<Dev["autoAdjust"], typeof autoAdjust>();
+    same<Omit<Dev["autoAdjust"], "forPhoto">, typeof autoAdjust>();
+    same<Dev["autoAdjust"]["forPhoto"], typeof autoAdjustPhoto>();
+    same<Dev["whiteBalance"], typeof WHITE_BALANCE_MODEL>();
+    same<Dev["controls"], typeof developControls>();
+    same<Dev["geometry"], typeof geometryFor>();
+    same<Dev["maxCropForTransform"], typeof maxCropForTransform>();
+    same<Dev["labels"], typeof DEVELOP_LABELS>();
+    same<Dev["curves"], typeof CURVE_MATHS>();
+    same<Dev["passes"], typeof STAGE_PASSES>();
 
     same<ReturnOf<API["export"]["getDefaultSettings"]>, RealExportSettings>();
     same<API["export"]["renderPhotos"], (
@@ -180,6 +213,7 @@ describe("SafelightAPI public shapes", () => {
     same<API["project"]["pickDirectory"], typeof pickDirectoryHandle>();
     same<API["project"]["pathOf"], typeof nativePathOf>();
     same<API["project"]["reveal"], typeof revealNativePath>();
+    same<API["project"]["holds"], typeof folderHolds>();
     expect(true).toBe(true);
   });
 
@@ -192,6 +226,8 @@ describe("SafelightAPI public shapes", () => {
     same<API["presets"]["importFile"], typeof importPresetFile>();
     same<API["presets"]["pickFile"], typeof pickPresetFile>();
     same<API["presets"]["pickerAccept"], typeof presetPickerAccept>();
+    same<API["files"]["saveText"], typeof saveText>();
+    same<API["files"]["saveBytes"], typeof saveBytes>();
 
     same<API["accessibility"]["activate"], typeof activateAccessibility>();
     same<API["accessibility"]["deactivate"], typeof deactivateAccessibility>();

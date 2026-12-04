@@ -121,6 +121,10 @@ export interface NativeFsBridge {
   /** Pick one file with the OS dialogue; null when cancelled. Absent on older
    *  Electron builds — feature-detect. */
   pickFile?(filters?: { name: string; extensions: string[] }[]): Promise<string | null>;
+  /** Write `data` where the person points the OS save dialogue, which opens in
+   *  Downloads at `name` cleaned to one file name (electron/save-file.cjs);
+   *  false when cancelled. Absent on older Electron builds — feature-detect. */
+  saveFile?(name: string, data: Uint8Array): Promise<boolean>;
   /** Reveal a path in the OS file manager — open a directory, or select a file
    *  inside its parent folder. Resolves true on success. */
   reveal(path: string): Promise<boolean>;

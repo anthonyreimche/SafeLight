@@ -4636,6 +4636,47 @@ describe("useDevelopRenderer's live stage bag", () => {
     handed.mockRestore();
   });
 
+  // A stage's derived uniforms are worked out per mask copy from the values
+  // the copy draws, a mask's view values included, under the copy ids the
+  // renderer numbers from the masks as drawn.
+  it("derives a mask copy's uniforms from that mask's view values", async () => {
+    const glow: RegisteredProcessingStage = {
+      id: "acme.glow",
+      name: "Glow",
+      phase: "scene-linear",
+      glsl: "lin += size;",
+      uniforms: [
+        { key: "size", glslType: "float", default: 0 },
+        { key: "draws", glslType: "float", default: 0, derived: true },
+      ],
+      mask: { maskable: true },
+      deriveUniforms: (values) => ({ draws: Number(values.size) / 10 }),
+      extensionId: "acme",
+    };
+    useRegistry.setState({ processingStages: { [glow.id]: glow } });
+    const maskOf = (id: string, bag: Record<string, unknown>): Mask => ({
+      id,
+      name: id,
+      visible: true,
+      invert: false,
+      opacity: 100,
+      adj: defaultMaskAdjustments(),
+      panels: [],
+      components: [],
+      bag,
+    });
+    useDevelopStore.setState(loaded("p1", { ...edit(0.5), masks: [maskOf("m1", {}), maskOf("m2", { "acme.glow.size": 20 })] }));
+    const handed = vi.spyOn(RenderBridge.prototype, "setContributedParams");
+    await open(photo());
+    expect(handed.mock.calls.at(-1)![0]["acme.glow@0.draws"]).toBe(2);
+    act(() => setStageViewValues("acme", { "acme.glow.size": 50 }, "m1"));
+    const shown = handed.mock.calls.at(-1)![0];
+    expect(shown["acme.glow@0.draws"]).toBe(5);
+    expect(shown["acme.glow@1.draws"]).toBe(2);
+    handed.mockRestore();
+    useRegistry.setState({ processingStages: {} });
+  });
+
   it("notes an empty live bag once Develop is unmounted", async () => {
     const { unmount } = await open(photo());
     vi.mocked(noteLiveStageBag).mockClear();

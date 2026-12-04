@@ -194,11 +194,11 @@ describe("dismissing", () => {
   it("cancels on a click outside the card but not inside it", async () => {
     // The backdrop is the dialogue's own root element; only a click that lands on
     // it (rather than bubbling from the card) dismisses.
-    const { user, container, onCancel } = setup({ exposure: 1.2 });
+    const { user, onCancel } = setup({ exposure: 1.2 });
     await user.click(box(/^Exposure/));
     expect(onCancel).not.toHaveBeenCalled();
 
-    await user.click(container.firstElementChild as HTMLElement);
+    await user.click(screen.getByRole("dialog").parentElement as HTMLElement);
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
 

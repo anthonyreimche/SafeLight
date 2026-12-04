@@ -8,7 +8,7 @@
 // that stay while they warn or a run is under way.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AUTO_DISMISS_MS, dropNotifications, notify, useNotifications } from "./notification-store";
+import { AUTO_DISMISS_MS, dropNotifications, notify, runNoticeAction, useNotifications } from "./notification-store";
 import { setExtensionName } from "@/extensions/param-registry";
 
 const notices = () => useNotifications.getState().notices;
@@ -79,5 +79,73 @@ describe("notify", () => {
     notify("acme.other", { message: "Theirs", tone: "error" });
     dropNotifications("acme.stack");
     expect(notices().map((n) => n.message)).toEqual(["Theirs"]);
+  });
+});
+
+describe("a notice's action", () => {
+  it("is kept with its label", () => {
+    notify("acme.stack", { message: "No importer for .cube.", action: { label: "Browse importers", run: () => {} } });
+    expect(notices()[0].action?.label).toBe("Browse importers");
+  });
+
+  it("keeps an info or success notice up until it is used or dismissed", () => {
+    notify("acme.stack", { message: "Merged 3 photos.", tone: "success", action: { label: "Show", run: () => {} } });
+    vi.advanceTimersByTime(AUTO_DISMISS_MS * 10);
+    expect(notices()).toHaveLength(1);
+  });
+
+  it("runs once and takes the notice down", () => {
+    const run = vi.fn();
+    notify("acme.stack", { message: "No importer.", tone: "warning", action: { label: "Browse", run } });
+    runNoticeAction(notices()[0].id);
+    runNoticeAction(notices()[0]?.id ?? -1);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(notices()).toEqual([]);
+  });
+
+  it("is added, replaced and removed by update", () => {
+    const first = vi.fn();
+    const second = vi.fn();
+    const n = notify("acme.stack", "Merging…");
+    n.update({ action: { label: "Undo", run: first } });
+    n.update({ action: { label: "Open", run: second } });
+    expect(notices()[0].action?.label).toBe("Open");
+    n.update({ action: null });
+    expect(notices()[0].action).toBeNull();
+    vi.advanceTimersByTime(AUTO_DISMISS_MS);
+    expect(notices()).toHaveLength(0);
+  });
+
+  it("leaves the action as it was when an update doesn't name it", () => {
+    const n = notify("acme.stack", { message: "Merged.", action: { label: "Open", run: () => {} } });
+    n.update({ message: "Merged 3 photos." });
+    expect(notices()[0].action?.label).toBe("Open");
+  });
+
+  it("is ignored without a label", () => {
+    notify("acme.stack", { message: "Merged.", action: { label: "  ", run: () => {} } });
+    expect(notices()[0].action).toBeNull();
+    vi.advanceTimersByTime(AUTO_DISMISS_MS);
+    expect(notices()).toHaveLength(0);
+  });
+
+  it("is ignored with a label that isn't text, as a plain-JS extension might pass", () => {
+    const action = { label: 3, run: () => {} } as unknown as { label: string; run(): void };
+    expect(() => notify("acme.stack", { message: "Merged.", action })).not.toThrow();
+    expect(notices()[0].action).toBeNull();
+  });
+
+  it("reports an action that throws or rejects, under the extension's id", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    notify("acme.stack", { message: "A", tone: "error", action: { label: "Retry", run: () => { throw new Error("boom"); } } });
+    notify("acme.stack", { message: "B", tone: "error", action: { label: "Retry", run: () => Promise.reject(new Error("late")) } });
+    runNoticeAction(notices()[0].id);
+    runNoticeAction(notices()[0].id);
+    await vi.runAllTimersAsync();
+    expect(notices()).toEqual([]);
+    expect(error).toHaveBeenCalledTimes(2);
+    expect(String(error.mock.calls[0][0])).toContain("acme.stack");
+    expect(String(error.mock.calls[1][0])).toContain("acme.stack");
+    error.mockRestore();
   });
 });

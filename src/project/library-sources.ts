@@ -166,6 +166,8 @@ interface RootState {
   ref: LibrarySourceRef;
   cache: FileSystemDirectoryHandle | null;
   offline: boolean;
+  /** Told once when an offline source answers again. */
+  back: Set<() => void>;
   tree: Node | null;
   fetching: Map<string, Promise<Blob>>;
   /** Aborts once the open that made the root is left before it ended. */
@@ -253,6 +255,23 @@ export function sourceOffline(root: unknown): boolean {
   return stateOf(root)?.offline ?? false;
 }
 
+/** Call `listener` once, when this offline source root's source answers again
+ *  (an original arrives from it). Returns a function that stops listening. */
+export function onSourceBack(root: unknown, listener: () => void): () => void {
+  const state = stateOf(root);
+  if (!state) return () => {};
+  state.back.add(listener);
+  return () => void state.back.delete(listener);
+}
+
+function answered(state: RootState): void {
+  if (!state.offline) return;
+  state.offline = false;
+  const listeners = [...state.back];
+  state.back.clear();
+  for (const listener of listeners) listener();
+}
+
 /** Give a source root the working folder its catalogue lives in: where the
  *  listing and the originals are kept. */
 export function bindSourceCache(root: FileSystemDirectoryHandle, sl: FileSystemDirectoryHandle): void {
@@ -268,6 +287,7 @@ export function sourceRoot(id: string): FileSystemDirectoryHandle | null {
     ref: { id, name: held.name, library: held.library ?? "", extensionId: held.extensionId },
     cache: null,
     offline: false,
+    back: new Set(),
     tree: null,
     fetching: new Map(),
     stop: new AbortController(),
@@ -510,7 +530,7 @@ async function listSource(state: RootState): Promise<Node> {
     listing = cleanListing(
       await bounded((signal) => src.list({ signal }), LIST_TIMEOUT_MS, "Listing the photos", state.stop.signal),
     );
-    state.offline = false;
+    answered(state);
     if (state.cache) {
       const kept: KeptListing = { version: 1, library: state.ref.library, listing };
       await writeJSON(state.cache, LISTING_FILE, kept).catch((e: unknown) =>
@@ -581,6 +601,7 @@ async function fetchOriginal(state: RootState, item: LibrarySourceItem): Promise
   const src = contribution(state);
   const blob = await bounded((signal) => src.readOriginal(item, { signal }), ORIGINAL_TIMEOUT_MS, `Reading ${item.name}`);
   if (!(blob instanceof Blob)) throw new TypeError(`the source gave no file for ${item.name}`);
+  answered(state);
   if (item.size && blob.size !== item.size)
     throw new Error(`the original of ${item.name} arrived incomplete (${blob.size} of ${item.size} bytes)`);
   const sl = state.cache;

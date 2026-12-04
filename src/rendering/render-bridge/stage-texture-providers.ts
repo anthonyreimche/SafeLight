@@ -367,13 +367,20 @@ export function setStageTextureProvider(plainKey: string, extensionId: string, p
  *  changed. One the live view names is asked for again at once. A name that
  *  isn't a variant name lets go of nothing. */
 export function dropStageTextureVariants(plainKey: string, variant?: string): void {
-  if (variant === undefined) forgetKey(plainKey);
-  else {
-    const key = variantTextureKey(plainKey, variant);
-    if (!key) return;
-    forgetVariant(key);
-  }
+  const only = variant === undefined ? null : variantTextureKey(plainKey, variant);
+  if (variant !== undefined && !only) return;
+  const shown = liveKeys.filter((key) => (only ? key === only : key.startsWith(`${plainKey}#`)) && holds(key));
+  if (only) forgetVariant(only);
+  else forgetKey(plainKey);
   if (liveKeys.some((key) => key.startsWith(`${plainKey}#`))) noteLiveStageBag(liveBag, liveOwnBag);
+  // The view drew with what was dropped: one its provider can't make again, or
+  // says there is none of now, is drawn without rather than left on screen.
+  for (const key of shown) {
+    const redrawn = inflight.get(key)?.outcome ?? Promise.resolve();
+    void redrawn.then(() => {
+      if (liveKeys.includes(key) && !holds(key)) redrawStages();
+    });
+  }
 }
 
 // Room in an extension's budget: its unpinned variants, least recently bound first.

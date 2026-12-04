@@ -5,7 +5,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 import { halfBits } from "./half-float";
-import { baseLuma, cutDetailGain, type NativeLuma } from "./native-frame";
+import { baseLuma, cutDetailGain, cutWindow, type NativeFrame, type NativeLuma } from "./native-frame";
 import { NativeFrameHolder, type NativeCutWant } from "./native-frame-job";
 
 function frame(width = 8, height = 6): NativeLuma {
@@ -109,5 +109,51 @@ describe("NativeFrameHolder's base luminance", () => {
     holder.handle({ op: "hold", key: "a", frame: frame() });
     holder.handle({ op: "cut", id: 2, want: want() });
     expect(baseOf).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("NativeFrameHolder's windows", () => {
+  const rgbFrame = (): NativeFrame => {
+    const base = frame(96, 96);
+    const rgb = new Uint16Array(96 * 96 * 3);
+    for (let i = 0; i < rgb.length; i++) rgb[i] = halfBits((i % 29) / 10);
+    return { ...base, rgb };
+  };
+  const ask = (key = "a", request = 4) => ({ request, key, rect: { x: 0, y: 0, w: 1, h: 1 }, outMaxPixels: Infinity });
+
+  it("cuts the window cutWindow gives from the frame held for the key, handing the levels' buffers back", () => {
+    const holder = new NativeFrameHolder();
+    const held = rgbFrame();
+    holder.handle({ op: "hold", key: "a", frame: held });
+    const answer = holder.handle({ op: "window", id: 9, want: ask() });
+    const expected = cutWindow(held, ask());
+    if (!answer?.reply.window || !expected) throw new Error("no window");
+    expect(answer.reply.id).toBe(9);
+    expect(answer.reply.window).toEqual(expected);
+    expect(answer.transfer).toEqual(answer.reply.window.levels.map((l) => l.buffer));
+    expect(answer.transfer).not.toContain(held.rgb?.buffer);
+    expect(answer.transfer).not.toContain(held.data.buffer);
+  });
+
+  it("answers null for another key, no frame, a frame without RGB, or a cut that throws", () => {
+    const holder = new NativeFrameHolder();
+    expect(holder.handle({ op: "window", id: 1, want: ask() })).toEqual({ reply: { id: 1, window: null }, transfer: [] });
+    holder.handle({ op: "hold", key: "a", frame: rgbFrame() });
+    expect(holder.handle({ op: "window", id: 2, want: ask("b") })?.reply.window).toBeNull();
+    holder.handle({ op: "hold", key: "a", frame: frame(96, 96) });
+    expect(holder.handle({ op: "window", id: 3, want: ask() })?.reply.window).toBeNull();
+    const failing = new NativeFrameHolder(cutDetailGain, baseLuma, () => {
+      throw new Error("out of memory");
+    });
+    failing.handle({ op: "hold", key: "a", frame: rgbFrame() });
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    expect(failing.handle({ op: "window", id: 4, want: ask() })?.reply).toEqual({ id: 4, window: null });
+  });
+
+  it("lets go of the RGB with the frame", () => {
+    const holder = new NativeFrameHolder();
+    holder.handle({ op: "hold", key: "a", frame: rgbFrame() });
+    holder.handle({ op: "drop", key: "a" });
+    expect(holder.handle({ op: "window", id: 1, want: ask() })?.reply.window).toBeNull();
   });
 });

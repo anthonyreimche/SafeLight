@@ -117,6 +117,22 @@ describe("TopBarMenu", () => {
     expect(trigger().getAttribute("aria-expanded")).toBe("false");
   });
 
+  it("closes on a press outside that something stops on its way up", async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <Menu />
+        <button type="button" onPointerDown={(e) => e.stopPropagation()}>
+          Turn on
+        </button>
+      </>,
+    );
+
+    await user.click(trigger());
+    await user.click(screen.getByRole("button", { name: "Turn on" }));
+    expect(trigger().getAttribute("aria-expanded")).toBe("false");
+  });
+
   it("closes on Escape and returns focus to the trigger", async () => {
     const user = userEvent.setup();
     render(<Menu />);

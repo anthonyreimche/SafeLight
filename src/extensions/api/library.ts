@@ -17,7 +17,8 @@ export type RenamePhotoResult =
 export interface PhotoActions {
   /** Right-click handler for a photo cell. Right-clicking a photo that's part
    *  of the current selection targets the whole selection; right-clicking an
-   *  unselected one selects just it first. */
+   *  unselected one targets just it, and selects it first outside Develop
+   *  (in Develop, from Safelight 3.2.9, the open photo stays). */
   onContextMenu: (id: string, e: MouseEvent) => void;
   /** The menu and its dialogues. Render them inside the surface. */
   overlays: ReactNode;

@@ -41,6 +41,9 @@ interface SliderProps {
   // On the row, not the range input: the input keeps its own drag-hint title,
   // which hides this one over the track.
   title?: string;
+  // Dimmed, with the track and value field disabled. The row keeps its title,
+  // and the track drops its drag hint so that title shows over the track too.
+  disabled?: boolean;
 }
 
 // Fine-control factor while Shift is held during a drag.
@@ -67,6 +70,14 @@ const VALUE_KEYS = new Set([
 
 const GLIDE = `${MOTION_FAST_MS}ms ${EASE_OUT}`;
 
+// In em of the label's and value's own font, which Larger text raises, so both
+// widen with it: 80 and 48 px at the normal 11 px, 36 and 32 px compact at 10 px.
+// ColourField lines its label up with the same column.
+export const SLIDER_LABEL_WIDTH = "w-[calc(80em/11)]";
+const SLIDER_VALUE_WIDTH = "w-[calc(48em/11)]";
+const COMPACT_LABEL_WIDTH = "w-[calc(36em/10)]";
+const COMPACT_VALUE_WIDTH = "w-[calc(32em/10)]";
+
 // A gesture belongs to the photo open in Develop when it began. Develop commits
 // a photo's uncommitted change as it moves to the next one, so a gesture still
 // going after that writes and commits nothing, or the next photo would get it.
@@ -90,6 +101,7 @@ const SliderView = memo(function SliderView({
   compact = false,
   trackBackground,
   title,
+  disabled = false,
   onChange,
   onCommit,
   onModifierPreview,
@@ -152,7 +164,7 @@ const SliderView = memo(function SliderView({
   const commitRef = useRef(onCommit);
   commitRef.current = onCommit;
   wheelRef.current = (e: WheelEvent) => {
-    if (!e.shiftKey) return;
+    if (!e.shiftKey || disabled) return;
     // Shift turns the wheel horizontal on some systems.
     const delta = e.deltaY || e.deltaX;
     if (delta === 0) return;
@@ -186,7 +198,8 @@ const SliderView = memo(function SliderView({
   const shown = dragValue ?? value;
   // The bar only represents the track range; a typed override past it pins full.
   const pct = Math.max(0, Math.min(100, ((shown - min) / (max - min)) * 100));
-  const display = shown > 0 ? `+${shown}` : String(shown);
+  // Only a range with a negative side has a direction for "+" to show.
+  const display = shown > 0 && min < 0 ? `+${shown}` : String(shown);
   // A value outside the normal range (only reachable by typing) reads red.
   const outOfRange = shown < min || shown > max;
 
@@ -206,11 +219,12 @@ const SliderView = memo(function SliderView({
   });
 
   const clamp = (v: number) => Math.min(max, Math.max(min, v));
-  const snap = (v: number) => {
-    const snapped = Math.round((clamp(v) - min) / step) * step + min;
+  const toStep = (v: number) => {
+    const snapped = Math.round((v - min) / step) * step + min;
     const decimals = (String(step).split(".")[1] ?? "").length;
     return Number(snapped.toFixed(decimals));
   };
+  const snap = (v: number) => toStep(clamp(v));
 
   // Coalesce store updates to one per animation frame: a fast drag shouldn't
   // re-render every develop panel on every pointer event.
@@ -248,12 +262,14 @@ const SliderView = memo(function SliderView({
     setEditing(raw);
     const n = parseDecimal(raw);
     // Typed values may exceed the track range (e.g. Exposure past +5); the drag
-    // and arrow keys still clamp to it.
-    if (Number.isFinite(n)) onChange(n);
+    // and arrow keys still clamp to it. They land on the step either way, so the
+    // edit holds what the box shows once it leaves the field.
+    if (Number.isFinite(n)) onChange(toStep(n));
   };
 
   const onPointerDown = (e: React.PointerEvent<HTMLInputElement>) => {
-    if (e.button !== 0) return;
+    // Chromium dispatches pointer events to disabled form controls.
+    if (e.button !== 0 || disabled) return;
     e.preventDefault(); // take over from native position-to-value mapping
     e.currentTarget.focus();
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -326,7 +342,7 @@ const SliderView = memo(function SliderView({
   };
 
   return (
-    <div className="flex items-center gap-2 py-0.5" title={title}>
+    <div className={`flex items-center gap-2 py-0.5 ${disabled ? "opacity-45" : ""}`} title={title}>
       {iconSvg && (
         <span
           className="h-3 w-3 shrink-0 text-text-muted [&_svg]:h-full [&_svg]:w-full"
@@ -336,7 +352,7 @@ const SliderView = memo(function SliderView({
       {label !== "" && (
         <label
           htmlFor={sliderId}
-          className={`sl-slider-label ${compact ? "w-9" : "w-20"} shrink-0 ${compact ? "text-[10px]" : "text-[11px]"} text-text-secondary`}
+          className={`sl-slider-label ${compact ? COMPACT_LABEL_WIDTH : SLIDER_LABEL_WIDTH} shrink-0 ${compact ? "text-[10px]" : "text-[11px]"} text-text-secondary`}
         >
           {label}
         </label>
@@ -385,6 +401,7 @@ const SliderView = memo(function SliderView({
           max={max}
           step={step}
           value={value}
+          disabled={disabled}
           aria-label={label || ariaLabel || undefined}
           onChange={(e) => onChange(Number(e.target.value))} // keyboard arrows
           onPointerDown={onPointerDown}
@@ -395,8 +412,12 @@ const SliderView = memo(function SliderView({
             if (VALUE_KEYS.has(e.key)) onCommit?.();
           }}
           onDoubleClick={(e) => (e.shiftKey && hasAuto ? onAuto() : reset())}
-          title={`${jumpToCursor ? "Click to set · drag" : "Drag"} to adjust · hold Shift for fine control · Shift+scroll to step · double-click to reset${hasAuto ? " · Shift+double-click for auto" : ""}`}
-          className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+          title={
+            disabled
+              ? undefined
+              : `${jumpToCursor ? "Click to set · drag" : "Drag"} to adjust · hold Shift for fine control · Shift+scroll to step · double-click to reset${hasAuto ? " · Shift+double-click for auto" : ""}`
+          }
+          className={`absolute inset-0 h-full w-full opacity-0 ${disabled ? "cursor-default" : "cursor-pointer"}`}
         />
       </div>
       {!hideValue && (
@@ -404,6 +425,7 @@ const SliderView = memo(function SliderView({
           ref={fieldRef}
           type="text"
           inputMode="decimal"
+          disabled={disabled}
           data-own-escape=""
           aria-label={`${label || ariaLabel || ""} value`.trim()}
           value={editing ?? display}
@@ -443,7 +465,7 @@ const SliderView = memo(function SliderView({
             typedFromRef.current = null;
             onCommit?.();
           }}
-          className={`sl-slider-value ${compact ? "w-8" : "w-12"} shrink-0 rounded bg-transparent px-1 text-right ${compact ? "text-[10px]" : "text-[11px]"} tabular-nums outline-none focus:bg-surface-2 ${
+          className={`sl-slider-value ${compact ? COMPACT_VALUE_WIDTH : SLIDER_VALUE_WIDTH} shrink-0 rounded bg-transparent px-1 text-right ${compact ? "text-[10px]" : "text-[11px]"} tabular-nums outline-none focus:bg-surface-2 ${
             outOfRange
               ? "text-label-red"
               : "text-text-secondary focus:text-text-primary"

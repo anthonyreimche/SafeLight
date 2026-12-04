@@ -102,7 +102,7 @@ const { FakeRenderer } = vi.hoisted(() => {
      *  the view's overlays (clipping warning, mask tint, sharpening preview) were on. */
     drawn: { params: DevelopParams | undefined; derived?: Record<string, unknown>; bag: Record<string, unknown> | null; overlays: boolean }[] = [];
     /** Each render and readback, in order. */
-    calls: ("render" | "computeHistogram" | "readDownscaledPixels" | "probe" | "readRegion" | "readFloatFrame" | "readSourceSample" | "requestDetail" | "setDetailGain")[] = [];
+    calls: ("render" | "computeHistogram" | "readDownscaledPixels" | "probe" | "readRegion" | "readFloatFrame" | "readSourceSample" | "requestDetail" | "setDetailGain" | "requestWindow" | "setWindowSource" | "yieldWindow" | "releaseIdleWindow")[] = [];
     /** What each readFloatFrame drew: its point, long-edge cap and space, and
      *  the params, bag, pipeline and screen it drew with. */
     floatReads: {
@@ -435,6 +435,40 @@ const { FakeRenderer } = vi.hoisted(() => {
       return FakeRenderer.takesGain && gain !== null;
     }
 
+    /** What requestWindow answers: a crop to cut, or null. */
+    static asksWindow: { request: number; key: string; rect: { x: number; y: number; w: number; h: number }; outMaxPixels: number } | null = null;
+    /** What setWindowSource makes of a cut it is handed. */
+    static takesWindow: "taken" | "refused" | "stale" = "taken";
+    /** Whether the last live frame wanted a window it didn't draw. */
+    windowWanted = false;
+    /** Whether requestWindow starts the held window. */
+    windowRunning = false;
+    /** Each setWindowSource call, as [request, whether it carried levels]. */
+    windowsSeen: [number, boolean][] = [];
+
+    requestWindow() {
+      this.calls.push("requestWindow");
+      return FakeRenderer.asksWindow;
+    }
+
+    setWindowSource(request: number, cut: { levels: Uint16Array[] } | null) {
+      this.windowsSeen.push([request, cut !== null]);
+      this.calls.push("setWindowSource");
+      return cut === null && FakeRenderer.takesWindow === "taken" ? "refused" : FakeRenderer.takesWindow;
+    }
+
+    yieldWindow() {
+      this.calls.push("yieldWindow");
+    }
+
+    /** Whether it holds a window the view no longer shows. */
+    windowIdle = false;
+
+    releaseIdleWindow() {
+      this.calls.push("releaseIdleWindow");
+      this.windowIdle = false;
+    }
+
     render(options?: { viewOverlays?: boolean }) {
       this.calls.push("render");
       this.waking.push("render");
@@ -553,6 +587,8 @@ beforeEach(async () => {
   FakeRenderer.residentSize = { width: 0, height: 0 };
   FakeRenderer.takesNativeFrame = true;
   FakeRenderer.asksDetail = true;
+  FakeRenderer.asksWindow = null;
+  FakeRenderer.takesWindow = "taken";
   FakeRenderer.takesGain = true;
   FakeOffscreenCanvas.made = [];
   handedOut = [];
@@ -3501,5 +3537,125 @@ describe("render-worker dynamic detail", () => {
     send({ cmd: "render", seq: 5 });
     vi.advanceTimersByTime(100);
     expect(unasked()).toHaveLength(1);
+  });
+
+  // The native window view: asked for ahead of a gain once the view settles,
+  // run and drawn by frames no render asked for, and given up by any render
+  // the bridge asks for.
+  describe("native window", () => {
+    const CROP = { request: 7, key: "p:0", rect: { x: 0.25, y: 0.25, w: 0.5, h: 0.5 }, outMaxPixels: 12_000_000 };
+    const WINDOW = (request: number): Extract<WorkerRequest, { cmd: "setWindowSource" }> => ({
+      cmd: "setWindowSource",
+      request,
+      levels: [new Uint16Array(4 * 4 * 4), new Uint16Array(2 * 2 * 4), new Uint16Array(4), new Uint16Array(4)],
+      width: 4,
+      height: 4,
+      rect: CROP.rect,
+    });
+    const windowWants = () => posted.filter((m) => m.type === "windowWanted");
+
+    it("asks for the window after the settle, and for no gain while it does", () => {
+      FakeRenderer.asksWindow = CROP;
+      send(NATIVE);
+      vi.advanceTimersByTime(500);
+      posted = [];
+      develop().detailAsks = 0;
+      develop().windowWanted = true;
+      send({ cmd: "render", seq: 1 });
+      vi.advanceTimersByTime(120);
+      expect(windowWants()).toEqual([{ type: "windowWanted", ...CROP }]);
+      expect(develop().detailAsks).toBe(0);
+    });
+
+    it("arms the settle after a frame that wanted only a window", () => {
+      send(NATIVE);
+      vi.advanceTimersByTime(500);
+      develop().calls = [];
+      develop().windowWanted = true;
+      send({ cmd: "render", seq: 1 });
+      vi.advanceTimersByTime(120);
+      expect(develop().calls).toContain("requestWindow");
+    });
+
+    it("draws unasked frames for a held window the settle starts, and asks for no gain", () => {
+      send(NATIVE);
+      vi.advanceTimersByTime(500);
+      posted = [];
+      develop().detailAsks = 0;
+      develop().windowRunning = true;
+      develop().windowWanted = true;
+      send({ cmd: "render", seq: 1 });
+      vi.advanceTimersByTime(120);
+      expect(unasked()).toHaveLength(1);
+      expect(develop().detailAsks).toBe(0);
+    });
+
+    it("hands the renderer the cut, and draws a frame no render asked for once it is taken", () => {
+      send(WINDOW(7));
+      expect(develop().windowsSeen).toEqual([[7, true]]);
+      expect(unasked()).toHaveLength(1);
+      expect(develop().calls.slice(-2)).toEqual(["setWindowSource", "render"]);
+    });
+
+    it("follows a window frame that left prepasses with another, until they are done", () => {
+      develop().prepassPending = true;
+      send(WINDOW(7));
+      vi.advanceTimersToNextTimer();
+      expect(unasked()).toHaveLength(2);
+      develop().prepassPending = false;
+      vi.advanceTimersToNextTimer();
+      expect(unasked()).toHaveLength(3);
+      vi.advanceTimersByTime(100);
+      expect(unasked()).toHaveLength(3);
+    });
+
+    it("asks for a gain instead when no window comes", () => {
+      send({ ...WINDOW(7), levels: null });
+      expect(develop().windowsSeen).toEqual([[7, false]]);
+      expect(unasked()).toEqual([]);
+      expect(wants()).toHaveLength(1);
+    });
+
+    // A newer window is on its way; a gain cut now would only hold it up.
+    it("asks for nothing on an answer a newer request overtook", () => {
+      FakeRenderer.takesWindow = "stale";
+      send({ ...WINDOW(6), levels: null });
+      send(WINDOW(6));
+      expect(unasked()).toEqual([]);
+      expect(wants()).toEqual([]);
+    });
+
+    it("gives the window up for a render the bridge asks for", () => {
+      develop().calls = [];
+      send({ cmd: "render", seq: 3 });
+      expect(develop().calls.slice(0, 2)).toEqual(["yieldWindow", "render"]);
+    });
+
+    it("lets go of a window the view stopped showing 10 s after the frame that stopped", () => {
+      const releases = () => develop().calls.filter((c) => c === "releaseIdleWindow");
+      develop().windowIdle = true;
+      send({ cmd: "render", seq: 1 });
+      vi.advanceTimersByTime(9_999);
+      expect(releases()).toEqual([]);
+      vi.advanceTimersByTime(1);
+      expect(releases()).toHaveLength(1);
+    });
+
+    it("keeps it when the view shows a window again in time", () => {
+      const releases = () => develop().calls.filter((c) => c === "releaseIdleWindow");
+      develop().windowIdle = true;
+      send({ cmd: "render", seq: 1 });
+      vi.advanceTimersByTime(5_000);
+      develop().windowIdle = false;
+      send({ cmd: "render", seq: 2 });
+      vi.advanceTimersByTime(20_000);
+      expect(releases()).toEqual([]);
+    });
+
+    it("draws no unasked window frame between photos", () => {
+      send({ cmd: "clearSource" });
+      send(WINDOW(1));
+      expect(unasked()).toEqual([]);
+    });
   });
 });

@@ -72,6 +72,8 @@ export interface WorkerState {
   detailTimer: ReturnType<typeof setTimeout> | null;
   // A frame the worker draws unasked after one that put off prepasses (detail.ts).
   detailFollowUp: ReturnType<typeof setTimeout> | null;
+  // The wait before a native window the view no longer shows is let go of (detail.ts).
+  windowRelease: ReturnType<typeof setTimeout> | null;
   // The wait before the program with every stage in is built ahead, what it was
   // last built for, and whether a build is in progress (full-program.ts).
   fullProgramTimer: ReturnType<typeof setTimeout> | null;
@@ -104,6 +106,7 @@ export function initialState(): WorkerState {
     cacheBudgetBytes: 0,
     detailTimer: null,
     detailFollowUp: null,
+    windowRelease: null,
     fullProgramTimer: null,
     fullProgramFor: null,
     fullProgramBuilding: false,

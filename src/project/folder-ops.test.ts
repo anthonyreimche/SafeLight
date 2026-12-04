@@ -295,6 +295,39 @@ describe.each(BUILDS)("folder ops ($label)", ({ rootPath, native }) => {
     expect(moved.directoryHandle!.name).toBe("Iceland");
   });
 
+  it("renames a folder whose catalogue still lists a photo gone from disk", async () => {
+    const env = start();
+    await addPhoto(env, "trip/a.jpg");
+    await addPhoto(env, "trip/gone.jpg");
+    await env.fs.remove(at(env, "trip/gone.jpg"));
+
+    await renameFolder("trip", "Iceland");
+
+    expect(find("id:trip/a.jpg")).toMatchObject({ relPath: "Iceland/a.jpg" });
+    expect(await (await find("id:trip/a.jpg").fileHandle!.getFile()).text()).toBe("pixels:trip/a.jpg");
+    expect(find("id:trip/gone.jpg")).toMatchObject({ relPath: "Iceland/gone.jpg", fileHandle: null });
+  });
+
+  it("finds a renamed folder's photos side by side, not one at a time", async () => {
+    const env = start();
+    for (let i = 0; i < 12; i++) await addPhoto(env, `trip/${i}.jpg`);
+    const exists = env.fs.exists.bind(env.fs);
+    let inFlight = 0;
+    let most = 0;
+    vi.spyOn(env.fs, "exists").mockImplementation(async (path: string) => {
+      most = Math.max(most, ++inFlight);
+      await new Promise((resolve) => setTimeout(resolve, 1));
+      inFlight--;
+      return exists(path);
+    });
+
+    await renameFolder("trip", "Iceland");
+
+    expect(find("id:trip/11.jpg")).toMatchObject({ relPath: "Iceland/11.jpg" });
+    expect(find("id:trip/11.jpg").fileHandle).not.toBeNull();
+    expect(most).toBeGreaterThan(1);
+  });
+
   it("is a no-op for the root, a blank name, or the name it already has", async () => {
     const env = start();
     await addPhoto(env, "trip/a.jpg");

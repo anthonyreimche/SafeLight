@@ -16,6 +16,9 @@ interface ErrorBoundaryProps {
   /** For a spot too small for the notice, such as a thumbnail badge: a "!" with
    *  the notice as its tooltip, without the Report this link. */
   compact?: boolean;
+  /** Wraps the notice, for a spot that needs its own chrome around it, such as
+   *  a dialogue's card. */
+  frame?: (notice: ReactNode) => ReactNode;
   children: ReactNode;
 }
 
@@ -77,7 +80,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, { error: unknow
       );
     }
     if (this.state.error) {
-      return (
+      const notice = (
         <div className={this.props.className}>
           {this.props.what} crashed: {messageOf(this.state.error)}{" "}
           {/* Takes the pointer itself: the Develop canvas's overlay slot is click-through. */}
@@ -91,6 +94,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, { error: unknow
           </button>
         </div>
       );
+      return this.props.frame ? this.props.frame(notice) : notice;
     }
     return this.props.children;
   }

@@ -19,7 +19,7 @@ import {
 import { officialExtension } from "@/extensions/official-extensions";
 import { useDevelopStore } from "@/state/develop-store";
 import { openExtensionsOn } from "@/ui/components/extensions-dialog-store";
-import { DismissButton } from "@/ui/components/DismissButton";
+import { CanvasNotice, type CanvasNoticeAction } from "@/ui/components/CanvasNotice";
 
 const useDismissed = create<{ ids: string[] }>(() => ({ ids: [] }));
 
@@ -27,8 +27,6 @@ const dismiss = (id: string) => useDismissed.setState((s) => ({ ids: [...s.ids, 
 
 /** Show dismissed notices again (tests). */
 export const resetDismissedAdjustments = () => useDismissed.setState({ ids: [] });
-
-const buttonCls = "rounded border border-border px-2 py-0.5 text-[11px] text-text-primary hover:bg-surface-3";
 
 export function MissingAdjustmentsNotice() {
   const params = useDevelopStore((s) => s.params);
@@ -41,36 +39,18 @@ export function MissingAdjustmentsNotice() {
   const missing = missingAdjustments(params, (id) => running.includes(id), asShotTemperature).filter(
     (e) => !dismissed.includes(e.id),
   );
-  if (missing.length === 0) return null;
-  return (
-    <div className="pointer-events-none absolute inset-x-0 top-3 z-10 flex flex-col items-center gap-1">
-      {missing.map((e) => {
-        const off = disabled.includes(e.id);
-        const repo = officialExtension(e.id)?.repo;
-        return (
-          <div
-            key={e.id}
-            role="status"
-            className="pointer-events-auto flex items-center gap-2 rounded border border-border bg-surface-2 px-3 py-1.5 text-[11px] text-text-primary shadow-lg"
-          >
-            <span>
-              This photo uses adjustments from {e.name}, which {off ? "is turned off" : "isn't installed"}.
-            </span>
-            {off ? (
-              <button className={buttonCls} onClick={() => void setExtensionEnabled(e.id, true)}>
-                Turn on
-              </button>
-            ) : (
-              repo && (
-                <button className={buttonCls} onClick={() => openExtensionsOn(repo)}>
-                  View in Extensions
-                </button>
-              )
-            )}
-            <DismissButton onClick={() => dismiss(e.id)} />
-          </div>
-        );
-      })}
-    </div>
-  );
+  return missing.map((e) => {
+    const off = disabled.includes(e.id);
+    const repo = officialExtension(e.id)?.repo;
+    const action: CanvasNoticeAction | undefined = off
+      ? { label: "Turn on", run: () => void setExtensionEnabled(e.id, true) }
+      : repo
+        ? { label: "View in Extensions", run: () => openExtensionsOn(repo) }
+        : undefined;
+    return (
+      <CanvasNotice key={e.id} actions={action ? [action] : undefined} onDismiss={() => dismiss(e.id)}>
+        This photo uses adjustments from {e.name}, which {off ? "is turned off" : "isn't installed"}.
+      </CanvasNotice>
+    );
+  });
 }

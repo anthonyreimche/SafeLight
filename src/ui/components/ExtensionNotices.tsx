@@ -4,11 +4,12 @@
 // be preserved in derived versions.
 
 // api.ui.notify's bars, in the bottom stack (BottomBanners) with the look of
-// core's own (StorageBanner). The message is selectable, so an error can be
-// copied into a report; only the × dismisses.
+// core's own (StorageBanner), whose bordered button an action takes. The
+// message is selectable, so an error can be copied into a report; only the ×
+// and the action dismiss.
 
 import { ProgressBar } from "@/extensions/ui-kit";
-import { dismissNotice, useNotifications, type Notice } from "@/state/notification-store";
+import { dismissNotice, runNoticeAction, useNotifications, type Notice } from "@/state/notification-store";
 import { DismissButton } from "./DismissButton";
 
 const WARNS = new Set<Notice["tone"]>(["warning", "error"]);
@@ -19,12 +20,12 @@ function NoticeBar({ notice }: { notice: Notice }) {
     <div
       role={urgent ? "alert" : "status"}
       aria-live={urgent ? "assertive" : "polite"}
-      className={`sl-enter-rise flex items-center justify-center gap-3 border-t bg-surface-2 px-4 py-2 text-[11px] text-text-secondary shadow-lg ${
+      className={`sl-enter-rise flex items-center justify-center gap-3 border-t bg-surface-2 px-4 py-2 text-[11px] text-text-secondary shadow-(--shadow-overlay) ${
         urgent ? "border-danger/40" : "border-border"
       }`}
     >
       {WARNS.has(notice.tone) && (
-        <span className={urgent ? "text-danger" : "text-label-yellow"} aria-hidden="true">
+        <span className={urgent ? "text-danger" : "text-warning"} aria-hidden="true">
           ⚠
         </span>
       )}
@@ -34,6 +35,15 @@ function NoticeBar({ notice }: { notice: Notice }) {
         <span className="w-32 shrink-0">
           <ProgressBar value={notice.progress} label={notice.message} />
         </span>
+      )}
+      {notice.action && (
+        <button
+          type="button"
+          onClick={() => runNoticeAction(notice.id)}
+          className="shrink-0 rounded border border-border px-2.5 py-1 text-[11px] text-text-primary hover:bg-surface-3"
+        >
+          {notice.action.label}
+        </button>
       )}
       <DismissButton onClick={() => dismissNotice(notice.id)} />
     </div>

@@ -111,6 +111,21 @@ describe("resolveCursorCss", () => {
     expect(fallback).toBe("crosshair");
   });
 
+  it("has a turning cursor for a drag that rotates, named Rotate and centred on its arc", () => {
+    expect(CURSOR_LABELS["crop-rotate"]).toBe("Rotate");
+    const { url, hotspot, fallback } = parseImageCursor(resolveCursorCss("crop-rotate"));
+    expect(url.startsWith("data:image/svg+xml,")).toBe(true);
+    expect(hotspot).toBe("12 12");
+    expect(fallback).toBe("grab");
+  });
+
+  it("gives the turning cursor back when the extension that restyled it stops", () => {
+    registerCursor("acme.cursors", { id: "crop-rotate", css: "alias" });
+    expect(resolveCursorCss("crop-rotate")).toBe("alias");
+    clearExtensionCursors("acme.cursors");
+    expect(parseImageCursor(resolveCursorCss("crop-rotate")).fallback).toBe("grab");
+  });
+
   it("names every token the user can interact with", () => {
     for (const id of Object.keys(CURSOR_LABELS)) {
       expect(BUILTIN_CURSORS[id]).toBeDefined();

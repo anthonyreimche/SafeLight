@@ -43,7 +43,7 @@ export function mat3Invert(m: Mat3): Mat3 {
 }
 
 // Apply a (possibly projective) 3x3 to a 2D point, dividing through by w.
-export function mat3Apply(m: Mat3, x: number, y: number): Vec2 {
+export function mat3Apply(m: Readonly<Mat3>, x: number, y: number): Vec2 {
   const px = m[0] * x + m[1] * y + m[2];
   const py = m[3] * x + m[4] * y + m[5];
   const pw = m[6] * x + m[7] * y + m[8];

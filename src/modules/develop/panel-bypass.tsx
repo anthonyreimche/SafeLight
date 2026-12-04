@@ -9,7 +9,9 @@ import {
   type DevelopParams,
 } from "@/catalog/types";
 import { useRegistry } from "@/extensions/registry";
-import { getAllDescriptors } from "@/extensions/param-registry";
+import { getAllDescriptors, isComputedParam } from "@/extensions/param-registry";
+import { DEFAULT_PIPELINE, effectivePipelineAmong } from "@/extensions/pipelines";
+import { same } from "@/catalog/edit-equality";
 
 // Per-panel preview-off ("bypass"): the develop renderer neutralizes a held
 // panel's contribution so the user can see the image without it. View-only and
@@ -32,6 +34,8 @@ import { getAllDescriptors } from "@/extensions/param-registry";
 //    each uniform's declared default (renderer.ts: `?? b.default`) — the
 //    stage's neutral state. Its stages' texture values (coverage, paint,
 //    atlas), which have no uniform, are dropped with them. No worker change.
+//    When the photo draws with a display transform the extension registers,
+//    it draws with the built-in one instead.
 //
 // Crop & Straighten and Transform ARE included (people want to see the framed
 // vs unframed image). Bypassing Crop shows the full frame; bypassing Transform
@@ -73,6 +77,17 @@ const panelOwnedParams = (
 ): readonly (keyof DevelopParams)[] | undefined =>
   state.panels[panelId]?.owns ?? PANEL_BYPASS_PARAM_KEYS[panelId];
 
+/** Whether `panelId` owns neither DevelopParams nor bag keys and the photo
+ *  draws with a display transform its extension registers. Off, the photo
+ *  draws with the built-in transform, named outright: with no pick of its own
+ *  a photo follows the Preferences default, which may be that very transform. */
+const drawsOwnTransform = (panelId: string, params: DevelopParams, state: RegistryState): boolean => {
+  const panel = state.panels[panelId];
+  if (!panel || panel.ownsBag || panelOwnedParams(panelId, state)?.length) return false;
+  const drawn = effectivePipelineAmong(state.pipelines, params.displayTransform);
+  return drawn !== DEFAULT_PIPELINE && state.pipelines[drawn]?.extensionId === panel.extensionId;
+};
+
 // Return a copy of `params` with every bypassed panel's owned keys reset to
 // factory defaults. Returns the same object when no bypassed panel owns any
 // (cheap no-op for the common case).
@@ -81,14 +96,15 @@ export function applyPanelBypass(
   bypassed: Record<string, boolean>,
   state: RegistryState = useRegistry.getState(),
 ): DevelopParams {
-  const keys = Object.keys(bypassed)
-    .filter((id) => bypassed[id])
-    .flatMap((id) => panelOwnedParams(id, state) ?? []);
-  if (keys.length === 0) return params;
+  const held = Object.keys(bypassed).filter((id) => bypassed[id]);
+  const keys = held.flatMap((id) => panelOwnedParams(id, state) ?? []);
+  const transformOff = held.some((id) => drawsOwnTransform(id, params, state));
+  if (keys.length === 0 && !transformOff) return params;
   const next = { ...params };
   for (const k of keys) {
     assignDevelopParam(next, k, structuredClone(DEFAULT_DEVELOP_PARAMS[k]));
   }
+  if (transformOff) next.displayTransform = DEFAULT_PIPELINE;
   return next;
 }
 
@@ -139,10 +155,76 @@ export function bypassParamBag(
   return changed ? next : bag;
 }
 
+/** An edit as the develop store holds it. */
+export interface PanelEdit {
+  params: DevelopParams;
+  paramBag: Record<string, unknown>;
+}
+
+/** What switching panels off made of an edit. */
+export interface PanelsSwitchedOff {
+  /** The edit with the panels' settings at their defaults and their extension
+   *  values dropped. The very `params` or `paramBag` given when nothing in it
+   *  changed. */
+  edit: PanelEdit;
+  /** The settings and extension values switching them off changed, as they
+   *  stood: merge them back over the edit to switch the panels on again. Empty
+   *  when the panels were already at their defaults. */
+  taken: { params: Partial<DevelopParams>; paramBag: Record<string, unknown> };
+}
+
+function takeParam<K extends keyof DevelopParams>(
+  from: DevelopParams,
+  into: Partial<DevelopParams>,
+  key: K,
+): void {
+  into[key] = from[key];
+}
+
+// The edit with `panelIds` switched off for good, by the rules the preview-off
+// eye draws with, except that temperature goes back to the photo's as shot as
+// the panel's reset does, and an extension's computed values stay: they are the
+// photo's, not settings.
+export function switchPanelsOff(
+  edit: PanelEdit,
+  panelIds: readonly string[],
+  asShotTemperature: number,
+  state: RegistryState = useRegistry.getState(),
+): PanelsSwitchedOff {
+  const taken: PanelsSwitchedOff["taken"] = { params: {}, paramBag: {} };
+  let params = edit.params;
+  for (const key of new Set(panelIds.flatMap((id) => panelOwnedParams(id, state) ?? []))) {
+    if (key === "processVersion") continue;
+    const neutral = key === "temperature" ? asShotTemperature : DEFAULT_DEVELOP_PARAMS[key];
+    if (same(edit.params[key], neutral)) continue;
+    if (params === edit.params) params = { ...edit.params };
+    takeParam(edit.params, taken.params, key);
+    assignDevelopParam(params, key, structuredClone(neutral));
+  }
+  if (panelIds.some((id) => drawsOwnTransform(id, edit.params, state))) {
+    if (params === edit.params) params = { ...edit.params };
+    taken.params.displayTransform = edit.params.displayTransform;
+    params.displayTransform = DEFAULT_PIPELINE;
+  }
+
+  const off = Object.fromEntries(panelIds.map((id) => [id, true]));
+  const kept = bypassParamBag(edit.paramBag, off, state);
+  let paramBag = edit.paramBag;
+  if (kept !== edit.paramBag) {
+    paramBag = {};
+    for (const [key, value] of Object.entries(edit.paramBag)) {
+      if (key in kept || isComputedParam(key)) paramBag[key] = value;
+      else taken.paramBag[key] = value;
+    }
+    if (Object.keys(taken.paramBag).length === 0) paramBag = edit.paramBag;
+  }
+  return { edit: { params, paramBag }, taken };
+}
+
 // Whether a panel has something the renderer can preview off: owned params or
 // bag keys, or an owning extension that registers at least one GPU processing
-// stage. Panels with no previewable effect (Histogram, Edit, Presets) return
-// false so the eye is hidden there.
+// stage or display transform. Panels with no previewable effect (Histogram,
+// Edit, Presets) return false so the eye is hidden there.
 export function panelIsPreviewable(
   panelId: string,
   state: RegistryState,
@@ -152,7 +234,8 @@ export function panelIsPreviewable(
   if (ownsBag) return ownsBag.length > 0;
   const ext = state.panels[panelId]?.extensionId;
   if (!ext) return false;
-  return Object.values(state.processingStages).some(
-    (st) => st.extensionId === ext,
+  return (
+    Object.values(state.processingStages).some((st) => st.extensionId === ext) ||
+    Object.values(state.pipelines).some((p) => p.extensionId === ext && p.id !== DEFAULT_PIPELINE)
   );
 }

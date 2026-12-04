@@ -28,6 +28,7 @@ import { isBeingReplaced, startInstance, stopInstances } from "../instance";
 import { restoreDisplacedPlugins } from "../loader";
 import { privilegedDevtools, privilegedFs } from "@/native/privileged";
 import { noteCommandPermission } from "../command-permissions";
+import { appBlock } from "../release-picks";
 import {
   getExtSetting,
   onExtSettingChange,
@@ -102,8 +103,9 @@ async function syncFolder(folder: string | null): Promise<void> {
 }
 
 /** Read + activate one extension folder. Throws on any failure (no manifest,
- *  bad JSON, a reserved or unofficial official-only id, missing bundle, no
- *  activate export, or not starting within the time guardExtension allows). */
+ *  bad JSON, a reserved or unofficial official-only id, a minAppVersion above
+ *  this build, missing bundle, no activate export, or not starting within the
+ *  time guardExtension allows). */
 async function loadOne(dir: string, manifestPath: string): Promise<DevExtItem> {
   const fs = privilegedFs();
   if (!fs) throw new Error("Loading extensions from a folder requires the desktop app.");
@@ -123,6 +125,8 @@ async function loadOne(dir: string, manifestPath: string): Promise<DevExtItem> {
     console.warn(`[dev-folder] refused ${refusal}`);
     throw new Error(refusal);
   }
+  const tooOld = appBlock(manifest.minAppVersion, __APP_VERSION__);
+  if (tooOld) throw new Error(tooOld);
 
   const { id } = manifest;
   noteCommandPermission(manifest);

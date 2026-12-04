@@ -21,6 +21,7 @@ import {
 import {
   RESULT_ARRAY_UNIFORM,
   VIEW_STAGES_UNIFORM,
+  resultRectUniform,
   type BuiltStageInjection,
   type ContributedBinding,
 } from "./stage-injection";
@@ -609,6 +610,11 @@ function uniformLocations(
     "uDetailOn",
     "uDetailRect",
     "uDetailAmount",
+    "uWinTex",
+    "uWinOn",
+    "uWinRect",
+    "uWinLodShift",
+    "uPassRect",
     "uApplyRetouch",
     "uPatchPass",
     "uSplitAt",
@@ -627,6 +633,8 @@ function uniformLocations(
   // stage reading the shared array, and the array itself.
   for (const ps of built.prepass) {
     u[ps.resultUniform] = gl.getUniformLocation(program, ps.resultUniform);
+    const rect = resultRectUniform(ps.resultUniform);
+    u[rect] = gl.getUniformLocation(program, rect);
     if (ps.layerUniform) u[ps.layerUniform] = gl.getUniformLocation(program, ps.layerUniform);
   }
   u[RESULT_ARRAY_UNIFORM] = gl.getUniformLocation(program, RESULT_ARRAY_UNIFORM);

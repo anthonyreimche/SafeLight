@@ -23,6 +23,7 @@ import {
   type ProgramBuilds,
   type SubmittedProgram,
 } from "./program-cache";
+import type { FrameRect } from "@/raw/native-frame";
 import type { ProcessVersion } from "./shaders";
 import { isDormant, paramIsActive } from "./stage-coverage";
 import {
@@ -86,6 +87,13 @@ function passesPrint(stage: PrepassStage): string {
 
 type PassProgram = { owner: string; program: WebGLProgram; locs: Record<string, WebGLUniformLocation | null> };
 
+/** The pass programs a runner builds, which a second runner may draw with
+ *  (PrepassOptions.programs). */
+export type PassPrograms = Map<string, PassProgram>;
+
+/** The rect a pass over the whole photo covers. */
+export const WHOLE_RECT: Readonly<FrameRect> = { x: 0, y: 0, w: 1, h: 1 };
+
 /** A pass program asked for ahead of the frame that needs it (submitPasses),
  *  with the passesPrint of the stage it was asked for. */
 type AheadPass = {
@@ -122,7 +130,7 @@ type Checkpoint = Target & { sig: string; srcSig: string };
  *  input drawn at pass size. */
 type StageInput = { tex: WebGLTexture; isSource: boolean };
 
-type UnitResult = { kind: "unit"; resultUniform: string; tex: WebGLTexture; unit: number };
+type UnitResult = { kind: "unit"; resultUniform: string; tex: WebGLTexture; unit: number; rect: Readonly<FrameRect> };
 type LayerResult = { kind: "layer"; layerUniform: string; layer: number };
 
 /** A prepass stage's result this frame: a texture on its unit, or its layer of
@@ -170,6 +178,9 @@ export interface PrepassFrame {
   stageTextureSig?: (qualifiedKey: string) => string;
   /** That texture, uploaded; bound to the unit active when called. */
   stageTexture?: (qualifiedKey: string) => WebGLTexture;
+  /** The source UV rect srcTex and the passes cover (uPassRect): WHOLE_RECT
+   *  when absent, a crop of the photo on a native window run. */
+  rect?: Readonly<FrameRect>;
 }
 
 export interface PrepassHost {
@@ -232,6 +243,9 @@ export interface PrepassOptions {
   /** Whether kept passes (StagePass.keep) leave checkpoints. Only a renderer
    *  that draws the same photo again gains from them: the live view's. */
   checkpoints?: boolean;
+  /** Another runner's pass programs, drawn with and added to here, so a pass
+   *  is built once for both. That runner keeps them: this one never deletes one. */
+  programs?: PassPrograms;
 }
 
 export class PrepassRunner {
@@ -269,7 +283,8 @@ export class PrepassRunner {
   private resultRefused = new Map<string, { w: number; h: number }>();
   // Cached pass programs, keyed by stageId|passIdx|source hash|process version,
   // with the stage that owns them.
-  private passPrograms = new Map<string, PassProgram>();
+  private readonly passPrograms: PassPrograms;
+  private readonly ownsPrograms: boolean;
   // Pass programs asked for ahead (submitPasses), under the same keys: those
   // submitted to the driver and not finished yet, at most MAX_PASSES_AHEAD, and
   // those waiting their turn. A dormant stage's are kept while it is out of the set.
@@ -326,6 +341,8 @@ export class PrepassRunner {
     this.float = float;
     this.host = host;
     this.keepsCheckpoints = opts.checkpoints ?? false;
+    this.passPrograms = opts.programs ?? new Map();
+    this.ownsPrograms = opts.programs === undefined;
     this.working = workingFormat(gl, float);
     this.layers = new StageResultLayers(gl, float, () =>
       host.note(
@@ -378,6 +395,34 @@ export class PrepassRunner {
     return { ...this.draws };
   }
 
+  /** The pass programs this runner draws with, for another to share. */
+  get programs(): PassPrograms {
+    return this.passPrograms;
+  }
+
+  /** Whether run(frame) would draw nothing: every stage at work keeps a
+   *  result drawn under this frame's signature at its size. */
+  holdsResults(frame: PrepassFrame): boolean {
+    const atWork = this.stagesAtWork(frame);
+    return frame.stages.every((s, i) => {
+      if (!atWork[i]) return true;
+      const layered = s.layerUniform !== undefined;
+      return this.keepsResult(s.stageId, this.prepassKey(s, frame).sig, frame, layered);
+    });
+  }
+
+  /** Which of `frame`'s stages run their passes this frame: active, drawing,
+   *  not failed, and for the built-in denoiser, runnable. */
+  stagesAtWork(frame: Pick<PrepassFrame, "stages" | "bag" | "copySlots" | "viewStages">): boolean[] {
+    return frame.stages.map(
+      (s) =>
+        !this.failed.has(s.stageId) &&
+        this.active(s, frame) &&
+        stageDraws(s, frame.bag) > 0 &&
+        (s.stageId !== BUILTIN_DENOISE_ID || this.denoiserRunnable()),
+    );
+  }
+
   /** Whether a mask copy's prepass was put off this frame with no result to show. */
   unshownCopy(stageId: string): boolean {
     return this.unshown.has(stageId);
@@ -408,7 +453,7 @@ export class PrepassRunner {
     };
     this.prints = next;
     for (const [key, pass] of this.passPrograms) {
-      if (kept(pass.owner)) continue;
+      if (kept(pass.owner) || !this.ownsPrograms) continue;
       this.gl.deleteProgram(pass.program);
       this.passPrograms.delete(key);
     }
@@ -454,8 +499,10 @@ export class PrepassRunner {
     for (const stageId of [...this.checkpoints.keys()]) this.dropCheckpoints(stageId);
     this.dropInput();
     this.layers.dispose();
-    for (const e of this.passPrograms.values()) gl.deleteProgram(e.program);
-    this.passPrograms.clear();
+    if (this.ownsPrograms) {
+      for (const e of this.passPrograms.values()) gl.deleteProgram(e.program);
+      this.passPrograms.clear();
+    }
     this.dropAheadPasses();
   }
 
@@ -669,7 +716,7 @@ export class PrepassRunner {
     const locs: Record<string, WebGLUniformLocation | null> = {};
     for (const n of [
       "uPrevPass", "uTexel", "uPassIndex", "uPassCount", "uWholeDraw",
-      "uPrevRaw", "uSrcLinear", "uIsFallbackPreview", "uApplyBaseCurve", "uSourceSize", SOURCE_IMAGE_UNIFORM,
+      "uPrevRaw", "uSrcLinear", "uIsFallbackPreview", "uApplyBaseCurve", "uSourceSize", "uPassRect", SOURCE_IMAGE_UNIFORM,
       INPUT_IMAGE_UNIFORM, INPUT_IS_SOURCE_UNIFORM,
     ]) {
       locs[n] = gl.getUniformLocation(program, n);
@@ -696,7 +743,7 @@ export class PrepassRunner {
   // while that rule doesn't hold. A view-only stage is idle in a frame that
   // doesn't draw it. A display transform's pre-pass runs whenever its
   // transform draws.
-  private active(stage: PrepassStage, frame: PrepassFrame): boolean {
+  private active(stage: PrepassStage, frame: Pick<PrepassFrame, "bag" | "copySlots" | "viewStages">): boolean {
     if (frame.copySlots.get(stage.stageId) === -1) return false;
     if (stage.viewOnly && !frame.viewStages) return false;
     const { bag } = frame;
@@ -731,15 +778,10 @@ export class PrepassRunner {
       this.resultRefused.clear();
     }
     const { srcTex, w, h } = frame;
+    const rect = frame.rect ?? WHOLE_RECT;
     // The ping-pong pair is two full-size targets, so it's made only once some
     // stage runs, not for every photo opened with a prepass extension installed.
-    const runs = frame.stages.map(
-      (s) =>
-        !this.failed.has(s.stageId) &&
-        this.active(s, frame) &&
-        stageDraws(s, frame.bag) > 0 &&
-        (s.stageId !== BUILTIN_DENOISE_ID || this.denoiserRunnable()),
-    );
+    const runs = this.stagesAtWork(frame);
     const haveTargets = runs.some(Boolean) && this.ensurePingPong(w, h);
     if (!haveTargets) {
       frame.stages.forEach((s, i) => {
@@ -815,7 +857,7 @@ export class PrepassRunner {
       const cached = this.resultTargets.get(stage.stageId);
       const current = held.has(i) || this.sigs.get(stage.stageId)?.sig === sig;
       if (cached && cached.w === w && cached.h === h && current) {
-        this.results.push({ kind: "unit", resultUniform: stage.resultUniform, tex: cached.tex, unit });
+        this.results.push({ kind: "unit", resultUniform: stage.resultUniform, tex: cached.tex, unit, rect });
         if (stage.stageId === BUILTIN_DENOISE_ID) this.denoiseReady = true;
         if (stage.transformPrepass) this.transformReady = this.drewFromSplit(stage);
         continue;
@@ -830,17 +872,17 @@ export class PrepassRunner {
         const target = this.ensureStageResult(stage.stageId, w, h);
         if (!target) {
           this.refusedTarget(stage.stageId, "result target");
-          this.results.push({ kind: "unit", resultUniform: stage.resultUniform, tex: srcTex, unit });
+          this.results.push({ kind: "unit", resultUniform: stage.resultUniform, tex: srcTex, unit, rect });
           continue;
         }
         const drawnSig = this.drawStagePasses(stage, split, srcSig, frame, target.fbo) ? sig : this.drawWithoutInput(stage, frame, target.fbo);
         this.sigs.set(stage.stageId, { sig: drawnSig, srcSig: frame.srcSig, w, h });
-        this.results.push({ kind: "unit", resultUniform: stage.resultUniform, tex: target.tex, unit });
+        this.results.push({ kind: "unit", resultUniform: stage.resultUniform, tex: target.tex, unit, rect });
         if (stage.stageId === BUILTIN_DENOISE_ID) this.denoiseReady = true;
         if (stage.transformPrepass) this.transformReady = this.drewFromSplit(stage);
       } catch (err) {
         this.fail(stage, err);
-        this.results.push({ kind: "unit", resultUniform: stage.resultUniform, tex: srcTex, unit });
+        this.results.push({ kind: "unit", resultUniform: stage.resultUniform, tex: srcTex, unit, rect });
       }
     }
 
@@ -852,9 +894,9 @@ export class PrepassRunner {
     const winner = this.results.find((r): r is UnitResult => r.kind === "unit");
     const fallback =
       spareUnit >= 0
-        ? { tex: srcTex, unit: spareUnit }
+        ? { tex: srcTex, unit: spareUnit, rect }
         : winner
-          ? { tex: winner.tex, unit: winner.unit }
+          ? { tex: winner.tex, unit: winner.unit, rect: winner.rect }
           : null;
     if (fallback) {
       for (let i = 0; i < frame.stages.length; i++) {
@@ -1243,6 +1285,8 @@ export class PrepassRunner {
     gl.uniform1i(prog.locs.uSrcLinear!, frame.linear ? 1 : 0);
     // Null where the pass doesn't name it (not declared, see stage-injection.ts); a no-op then.
     gl.uniform2f(prog.locs.uSourceSize, frame.sourceWidth, frame.sourceHeight);
+    const rect = frame.rect ?? WHOLE_RECT;
+    gl.uniform4f(prog.locs.uPassRect, rect.x, rect.y, rect.w, rect.h);
     gl.uniform1i(prog.locs.uIsFallbackPreview!, frame.isFallbackPreview ? 1 : 0);
     gl.uniform1i(prog.locs.uApplyBaseCurve!, frame.baseCurve);
     for (const b of bindings) {

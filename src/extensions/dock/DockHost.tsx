@@ -13,6 +13,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
   type RefObject,
@@ -20,6 +21,7 @@ import {
 import { useShallow } from "zustand/react/shallow";
 import { ContextMenu } from "@/ui/components/ContextMenu";
 import { ErrorBoundary } from "@/ui/components/ErrorBoundary";
+import { Button } from "../ui-kit";
 import {
   useRegistry,
   usePanelHeaderAccessories,
@@ -120,6 +122,18 @@ function PinIcon() {
   );
 }
 
+// A middle press starts Chromium's autoscroll, which swallows the press after
+// it, so a hold on a header control right after does nothing. Headers and the
+// rail around the panels have nothing to scroll that way; a panel's body keeps it.
+const MIDDLE_BUTTON = 1;
+const noAutoscroll = (e: ReactMouseEvent) => {
+  if (e.button === MIDDLE_BUTTON) e.preventDefault();
+};
+const noRailAutoscroll = (e: ReactMouseEvent) => {
+  if (e.target instanceof Element && e.target.closest("[data-dock-panel]")) return;
+  noAutoscroll(e);
+};
+
 function PanelHeader({ id }: { id: string }) {
   const containerRef = useContext(ContainerCtx);
   const title = usePanelTitle(id);
@@ -151,6 +165,7 @@ function PanelHeader({ id }: { id: string }) {
   return (
     <div
       onPointerDown={(e) => startHeaderDrag(id, e, containerRef?.current ?? null)}
+      onMouseDown={noAutoscroll}
       onPointerEnter={() => prewarmPanel(id)}
       onContextMenu={
         menuItems.length
@@ -210,15 +225,15 @@ function PanelHeader({ id }: { id: string }) {
         {title}
       </span>
       {pinned && (
-        <button
-          type="button"
+        <Button
+          variant="header"
+          size="icon"
           title="Pinned to the top of the column while it scrolls · Click to unpin"
           aria-label={`Unpin ${title}`}
           onClick={() => togglePinned(id)}
-          className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-text-secondary hover:bg-surface-3 hover:text-text-primary"
         >
           <PinIcon />
-        </button>
+        </Button>
       )}
       <button
         type="button"
@@ -397,6 +412,7 @@ const Rail = memo(function Rail({ rail }: { rail: RailState }) {
     <PlacementCtx.Provider value={PLACEMENTS[rail.side]}>
       <div
         data-rail={rail.id}
+        onMouseDown={noRailAutoscroll}
         className={`relative h-full shrink-0 bg-surface-1 ${
           rail.side === "left" ? "border-r" : "border-l"
         } border-border`}
@@ -444,6 +460,7 @@ const BottomRail = memo(function BottomRail({ rail }: { rail: RailState }) {
     <PlacementCtx.Provider value={PLACEMENTS.bottom}>
       <div
         data-rail={rail.id}
+        onMouseDown={noRailAutoscroll}
         className="relative w-full shrink-0 border-t border-border bg-surface-1"
         style={allCollapsed ? undefined : { height: rail.height ?? DEFAULT_BOTTOM }}
       >
@@ -582,7 +599,7 @@ function DragOverlay() {
         />
       )}
       <div
-        className="pointer-events-none fixed z-50 rounded border border-accent bg-surface-2 px-3 py-1 text-[11px] uppercase tracking-wider text-text-primary opacity-90 shadow-xl"
+        className="pointer-events-none fixed z-50 rounded border border-accent bg-surface-2 px-3 py-1 text-[11px] uppercase tracking-wider text-text-primary opacity-90 shadow-(--shadow-menu)"
         style={{ left: drag.x / z + 10, top: drag.y / z + 10 }}
       >
         {title}

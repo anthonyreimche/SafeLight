@@ -29,7 +29,7 @@ import {
   type ExportFormat,
   type ExportSettings,
 } from "@/modules/export/export-image";
-import { nativeDirectoryHandle, nativeFs, nativePathOf } from "@/project/native-fs";
+import { nativeDirectoryHandle, nativeFs, nativeHandlesFor, nativePathOf } from "@/project/native-fs";
 import { ProjectStorage, type OpenedProject, type ProjectStorageDeps } from "@/project/project-storage";
 import { storageDeps } from "@/project/storage-deps";
 import type { StorageOpenOptions } from "@/project/storage-options";
@@ -229,10 +229,7 @@ async function withHandles(root: string, photo: CatalogPhoto): Promise<CatalogPh
   const parts = photo.relPath.split(/[/\\]/).filter(Boolean);
   const name = parts.pop();
   if (!name) return photo;
-  // Native handles are lazy: nothing is read until the file is.
-  let directory = nativeDirectoryHandle(root);
-  for (const part of parts) directory = await directory.getDirectoryHandle(part);
-  return { ...photo, directoryHandle: directory, fileHandle: await directory.getFileHandle(name) };
+  return { ...photo, ...nativeHandlesFor(root, parts, name) };
 }
 
 const NO_BYPASS: Record<string, boolean> = {};

@@ -193,6 +193,16 @@ describe("CurveEditor end points with keyboard canvas editing", () => {
   });
   afterEach(() => vi.clearAllMocks());
 
+  // sr-only text is absolutely placed: with no positioned box of the editor's own
+  // around it, it lands in whichever scroll box is positioned far above, and
+  // gives that box overflow to scroll.
+  it("keeps its screen-reader text inside a positioned box of its own", () => {
+    const { container } = render(<Harness rgb={IDENTITY} onChange={() => {}} />);
+    const hidden = container.querySelectorAll(".sr-only");
+    expect(hidden.length).toBe(2);
+    for (const el of hidden) expect(container.contains(el.parentElement!.closest(".relative"))).toBe(true);
+  });
+
   it("nudges the selected black point right with the arrow key", async () => {
     const { user, canvas, lastPoints } = setup(IDENTITY);
     canvas.focus();

@@ -140,7 +140,10 @@ export async function confirmAndDeleteFromDisk(
   confirmOpen = true;
   const ok = await confirmDialog({
     title: "Delete from disk",
-    message: `Move ${n} photo${n === 1 ? "" : "s"} to the ${bin}? They'll also be removed from the catalogue; the file${n === 1 ? "" : "s"} can be restored from the ${bin}.`,
+    message:
+      n === 1
+        ? `Move 1 photo to the ${bin}? It'll also be removed from the catalogue; the file can be restored from the ${bin}.`
+        : `Move ${n} photos to the ${bin}? They'll also be removed from the catalogue; the files can be restored from the ${bin}.`,
     confirmLabel: `Move to ${bin}`,
     variant: "danger",
   }).finally(() => {

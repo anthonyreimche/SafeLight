@@ -8,12 +8,15 @@
 
 import type { ComponentType } from "react";
 import type {
+  CropRect,
   DevelopParams,
   HSLAdjustments,
   MaskAdjustments,
   ToneCurves,
 } from "@/catalog/types";
+import type { ControlUnit } from "@/catalog/develop-controls";
 import type { CanvasPoint } from "@/modules/develop/pick-drag";
+import type { PhotoAutoAdjustOptions, PhotoAutoAdjustResult } from "@/state/photo-auto-adjust";
 import type { StageSpace } from "./contributions";
 
 /** Where a panel's extension params live: the photo's bag, or one mask's.
@@ -165,6 +168,90 @@ export interface AutoAdjust {
   whiteBalance: () => Promise<void>;
   whiteBalanceAt: (point: CanvasPoint) => Promise<void>;
   tone: () => Promise<void>;
+  /** Auto Tone (`tone`), Auto White Balance (`whiteBalance`) or both for any
+   *  catalogue photo, open or not, without committing anything: core's own
+   *  steps, each measured on a renderPhotoFrame frame of the values the last
+   *  step set, until they settle. Resolves to the values reached for the
+   *  adjustments asked for (Exposure, Contrast, Highlights, Shadows, Whites
+   *  and Blacks; Temp and Tint), for you to apply, or null for a photo the
+   *  catalogue doesn't hold or one a frame of couldn't be rendered. It starts
+   *  from `params` and `paramBag`, by default the photo's edit as it stands
+   *  (Develop's live values for the open photo, its saved edit for any
+   *  other), and solves white balance against the as-shot temperature the
+   *  frame is drawn with. Each pass costs a renderPhotoFrame, up to 8, or 10
+   *  for both. Needs Safelight 3.2.9. */
+  forPhoto: (photoId: string, options: PhotoAutoAdjustOptions) => Promise<PhotoAutoAdjustResult | null>;
+}
+
+/** Core's white-balance model (api.develop.whiteBalance): the blackbody curve
+ *  the White Balance stage and the Auto buttons translate Kelvin through, so a
+ *  stored Temp means the same thing to you as to the render. Gains are
+ *  linear-light and green-normalized. Needs Safelight 3.2.9. */
+export interface WhiteBalanceModel {
+  /** The lowest Temp, in Kelvin, the slider and the solves reach. */
+  readonly TEMPERATURE_MIN: number;
+  /** The highest Temp, in Kelvin. */
+  readonly TEMPERATURE_MAX: number;
+  /** Tint runs from -TINT_RANGE (green) to +TINT_RANGE (magenta). */
+  readonly TINT_RANGE: number;
+  readonly blackbodyLinear: typeof import("@/rendering/blackbody").blackbodyLinear;
+  /** The red, green and blue gains for Temp `kelvin` on a photo shot at
+   *  `asShotKelvin`, without Tint: unity where the two agree. */
+  readonly gain: typeof import("@/rendering/blackbody").whiteBalanceGain;
+  /** The gains the stage multiplies a pixel by for Temp, Tint and the
+   *  photo's process version (from 2, a neutral keeps its luminance). */
+  readonly gains: typeof import("@/rendering/blackbody").whiteBalanceGains;
+  /** The green gain Tint `tint` gives. */
+  readonly tintGain: typeof import("@/rendering/blackbody").tintGain;
+  /** The Tint that gives green gain `gain`. */
+  readonly tintForGreenGain: typeof import("@/rendering/blackbody").tintForGreenGain;
+  /** The Temp whose gains give `Math.log(gainR / gainB)`, measured against
+   *  `asShotKelvin` (6500 K by default). */
+  readonly kelvinForGainRatio: typeof import("@/rendering/blackbody").kelvinForGainRatio;
+  /** The as-shot Temp a camera's red, green and blue multipliers imply, to
+   *  the slider's 10 K, or undefined for a channel that isn't positive. */
+  readonly kelvinFromGains: typeof import("@/rendering/blackbody").kelvinFromWhiteBalanceGains;
+}
+
+/** One of core's develop values as its panel shows it (api.develop.controls).
+ *  Needs Safelight 3.2.9. */
+export interface DevelopControlInfo {
+  /** The stored key, dotted into a structured value: "exposure",
+   *  "vignette.amount", "hsl.saturation.blue". */
+  key: string;
+  /** As the panel labels it. */
+  label: string;
+  /** The panel section: "Basic", "Vignette", "Shadows". */
+  group: string;
+  /** The official extension whose panel shows it, such as "safelight.basic";
+   *  "core" for one Safelight holds itself. */
+  toolId: string;
+  /** A number with a range, an on/off switch, one of `choices`, or an id. */
+  kind: "number" | "switch" | "choice" | "id";
+  min?: number;
+  max?: number;
+  /** The slider's step. */
+  step?: number;
+  /** The places the panel prints. */
+  decimals?: number;
+  unit?: ControlUnit;
+  choices?: readonly { value: string; label: string }[];
+  /** "asShot" for Temp, whose default is the photo's as-shot temperature. */
+  defaultFrom?: "asShot";
+  /** What a fresh edit holds; Temp's is the open photo's as-shot. */
+  default: number | boolean | string | undefined;
+}
+
+/** The photo's geometry (api.develop.geometry): the crop, and the matrices
+ *  between the transformed image and the source, each 3×3 row-major on image
+ *  coordinates (0 to 1, from the top-left). Needs Safelight 3.2.9. */
+export interface PhotoGeometry {
+  /** The region of the transformed image the frame shows. */
+  region: CropRect;
+  /** The transformed image to the source: where a point of the frame reads. */
+  inverse: number[];
+  /** The source to the transformed image. */
+  forward: number[];
 }
 
 /** How a non-RAW photo's 8-bit codes become linear Rec.709

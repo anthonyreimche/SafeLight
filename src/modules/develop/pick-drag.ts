@@ -19,14 +19,28 @@ export interface CanvasPoint {
   y: number;
 }
 
+/** A point 0 to 1 across the frame the canvas holds, from its top-left
+ *  corner: the pixels captureFrame and captureFloatFrame render, so it indexes
+ *  them as it is. That frame is the photo through its crop and geometry (crop
+ *  mode's wider view while that is held), and only the part on screen while
+ *  Develop is zoomed in so far that the photo fills the view. Needs Safelight
+ *  3.2.9. */
+export interface FrameUv {
+  x: number;
+  y: number;
+}
+
 export interface PickDragTool {
-  /** A press on the image, as it happens. */
-  onPress?(point: CanvasPoint): void;
+  /** A press on the image, as it happens. `uv` is the point across the frame:
+   *  null while the canvas holds no frame, and undefined before Safelight
+   *  3.2.9. */
+  onPress?(point: CanvasPoint, uv?: FrameUv | null): void;
   /** A press on the image with the colour the view shows there, sRGB 0-1,
    *  once the probe answers; never for a press released before that. */
-  onDown?(rgb: readonly [number, number, number], point: CanvasPoint): void;
-  /** The drag, after an onDown. */
-  onMove?(point: CanvasPoint): void;
+  onDown?(rgb: readonly [number, number, number], point: CanvasPoint, uv?: FrameUv | null): void;
+  /** The drag, after an onDown: `uv` runs below 0 or past 1 where it leaves
+   *  the frame. */
+  onMove?(point: CanvasPoint, uv?: FrameUv | null): void;
   /** The drag ended, after an onDown. */
   onUp?(): void;
 }

@@ -13,6 +13,7 @@ import { pushEscapeHandler } from "@/ui/escape-stack";
 import { uiZoom } from "@/ui/frame-point";
 import { SettingsFieldList } from "@/extensions/SettingsFieldList";
 import { useRegistry } from "@/extensions/registry";
+import { getExtensionName } from "@/extensions/param-registry";
 import { ModalWindow } from "@/ui/components/ModalWindow";
 import { getSettings, resetSettings, updateSettings, useSettings } from "@/state/settings-store";
 import { NO_PREF_SEARCH, PrefSearchContext, type PrefSearch } from "@/ui/preferences/fields";
@@ -111,7 +112,7 @@ export function PreferencesDialog() {
       Object.entries(extSettings)
         .map(([id, c]) => ({
           id,
-          label: c.title ?? id,
+          label: c.title ?? getExtensionName(id),
           group: "Extensions" as const,
           order: c.order ?? 100,
           // A custom component may not use the field primitives, so its
@@ -269,6 +270,7 @@ export function PreferencesDialog() {
                         <button
                           key={s.id}
                           onClick={() => setSectionId(s.id)}
+                          title={s.label}
                           className={`block w-full truncate px-3 py-1.5 text-left text-[11px] tracking-wider ${
                             active?.id === s.id
                               ? "bg-surface-3 text-text-primary"

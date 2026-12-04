@@ -1117,6 +1117,38 @@ describe("RenderBridge image hand-off", () => {
     bridge.dispose();
   });
 
+  it("hands each window want to the handler set, and drops them with none", () => {
+    const bridge = new RenderBridge();
+    const worker = FakeWorker.instances[0];
+    const want = { request: 3, key: "p:0", rect: { x: 0.1, y: 0.2, w: 0.3, h: 0.4 }, outMaxPixels: 12_000_000 };
+    expect(() => worker.reply({ type: "windowWanted", ...want })).not.toThrow();
+    const handler = vi.fn();
+    bridge.onWindowWanted(handler);
+    worker.reply({ type: "windowWanted", ...want });
+    expect(handler.mock.calls).toEqual([[want]]);
+    bridge.onWindowWanted(null);
+    worker.reply({ type: "windowWanted", ...want });
+    expect(handler).toHaveBeenCalledTimes(1);
+    bridge.dispose();
+  });
+
+  it("hands a cut window to the worker under its request, moving every level, and none as null", () => {
+    const bridge = new RenderBridge();
+    const worker = FakeWorker.instances[0];
+    const levels = [new Uint16Array(16), new Uint16Array(4), new Uint16Array(4), new Uint16Array(4)];
+    const cut = { request: 7, levels, width: 2, height: 2, rect: { x: 0.1, y: 0.2, w: 0.3, h: 0.4 } };
+
+    bridge.setWindowSource(7, cut);
+    bridge.setWindowSource(8, null);
+
+    const sent = worker.posted.filter((m) => m.cmd === "setWindowSource");
+    const at = worker.posted.findIndex((m) => m.cmd === "setWindowSource");
+    expect(sent[0]).toEqual({ cmd: "setWindowSource", request: 7, levels, width: 2, height: 2, rect: cut.rect });
+    expect(worker.transfers[at]).toEqual(levels.map((l) => l.buffer));
+    expect(sent[1]).toMatchObject({ cmd: "setWindowSource", request: 8, levels: null });
+    bridge.dispose();
+  });
+
   it("tells the worker to let go of the native frame", () => {
     const bridge = new RenderBridge();
     const worker = FakeWorker.instances[0];
