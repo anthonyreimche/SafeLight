@@ -1,0 +1,5 @@
+#!/bin/sh
+# Runs what the PR build runs before anything is pushed: the type check and
+# the unit tests. A push that would fail CI stops here instead.
+# Skip once with: git push --no-verify
+exec npm run check

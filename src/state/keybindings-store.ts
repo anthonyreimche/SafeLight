@@ -467,7 +467,7 @@ export function movesFocus(e: KeyboardEvent): boolean {
 let lastInputWasKey = false;
 let keyboardFocused: EventTarget | null = null;
 
-if (typeof document !== "undefined") {
+if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
   const pointer = () => {
     lastInputWasKey = false;
   };

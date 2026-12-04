@@ -12,6 +12,7 @@
   "scripts": {
     "dev": "vite",
     "test": "vitest run",
+    "check": "tsc --noEmit && vitest run",
     "test:webgl": "vitest run --config vitest.webgl.config.ts",
     "build": "tsc && vite build",
     "build:app": "vite build",
