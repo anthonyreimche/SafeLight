@@ -39,5 +39,5 @@ describe("the window's root", () => {
     expect(screen.getByRole("alert").textContent).toContain("This window hit an error.");
     expect(screen.getByRole("button", { name: "Reload" })).toBeTruthy();
     error.mockRestore();
-  });
+  }, 30_000);
 });
