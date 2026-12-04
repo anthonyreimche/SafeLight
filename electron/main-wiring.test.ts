@@ -181,6 +181,18 @@ describe("privileged channel wiring in main.cjs", () => {
   });
 });
 
+// api.files saves through the save dialogue: only core may ask for it, so an
+// extension's own page can't write a file of its choosing.
+describe("save file channel", () => {
+  it("is guarded and handed out only on the privileged bridge", () => {
+    expect(privilegedChannels()).toContain("fs:saveFile");
+    const privilegedSurface = PRELOAD.slice(0, PRELOAD.indexOf("contextBridge.exposeInMainWorld"));
+    expect(registrations(privilegedSurface, "ipcRenderer\\s*\\.\\s*invoke").map(channelOf)).toContain(
+      "fs:saveFile",
+    );
+  });
+});
+
 // The main process reads the recorded dev folder at the next launch, for the
 // network origins its manifests declare: only core may choose it.
 describe("dev folder channel", () => {

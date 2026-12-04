@@ -397,7 +397,7 @@ describe("loadPhotoImage with a cached develop preview", () => {
   /** An entry as a build before 3.1.0 wrote it: the preview alone. */
   const oldEntry = (): CachedPreview => ({ data: new Uint16Array(4 * 2 * 4), width: 4, height: 2, full: null, sample: null });
   /** An entry written since: the preview, the frame's size and its sample. */
-  const entry = (): CachedPreview => ({ ...oldEntry(), full: { width: 6, height: 4 }, sample: STORED });
+  const entry = (): CachedPreview => ({ ...oldEntry(), full: { width: 6000, height: 4000 }, sample: STORED });
 
   beforeEach(() => {
     h.cached = oldEntry();
@@ -423,7 +423,7 @@ describe("loadPhotoImage with a cached develop preview", () => {
     const cached = entry();
     h.cached = cached;
     const image = await loadPhotoImage(rawPhoto(), { sample: true });
-    expect(image).toEqual({ ...float16(cached), fullWidth: 6, fullHeight: 4, sample: STORED });
+    expect(image).toEqual({ ...float16(cached), fullWidth: 6000, fullHeight: 4000, sample: STORED });
     expect(h.cacheReadSample).toEqual([true]);
     await settle();
     expect(h.completions).toEqual([]);
@@ -434,7 +434,7 @@ describe("loadPhotoImage with a cached develop preview", () => {
     h.cached = cached;
     const image = await loadPhotoImage(rawPhoto());
     expect(h.cacheReadSample).toEqual([false]);
-    expect(image).toEqual({ ...float16(cached), fullWidth: 6, fullHeight: 4 });
+    expect(image).toEqual({ ...float16(cached), fullWidth: 6000, fullHeight: 4000 });
     expect(image).not.toHaveProperty("sample");
   });
 
@@ -448,6 +448,29 @@ describe("loadPhotoImage with a cached develop preview", () => {
     await settle();
     expect(h.completions).toEqual([rawPhoto().id]);
     expect(h.decodes).toHaveLength(0);
+  });
+
+  // LibRaw kept a half-size setting from the decode before on a pooled
+  // instance, so full-size decodes came back halved and wrote their entries as
+  // if full (SafeLight #346): such an entry's frame is half the photo's own. It
+  // serves as an old entry does, with neither size nor sample, and is rewritten
+  // behind the open.
+  it("serves an entry a halved decode wrote as an old one, and has it rewritten", async () => {
+    const cached = { ...entry(), full: { width: 3000, height: 2000 } };
+    h.cached = cached;
+    const image = await loadPhotoImage(rawPhoto({ width: 6000, height: 4000 }), { sample: true });
+    expect(image).toEqual(float16(cached));
+    await settle();
+    expect(h.completions).toEqual([rawPhoto().id]);
+  });
+
+  it("trusts an entry whose frame is the photo's own, turned or not", async () => {
+    const cached = { ...entry(), full: { width: 4000, height: 6000 } };
+    h.cached = cached;
+    const image = await loadPhotoImage(rawPhoto({ width: 6000, height: 4000 }), { sample: true });
+    expect(image).toEqual({ ...float16(cached), fullWidth: 4000, fullHeight: 6000, sample: STORED });
+    await settle();
+    expect(h.completions).toEqual([]);
   });
 
   // A neighbour prefetch's request would push the open photo's out of the
@@ -493,7 +516,7 @@ describe("loadPhotoImage with a cached develop preview", () => {
     h.cached = cached;
     const image = await loadPhotoImage(rawPhoto(), { minEdge: Infinity, sample: true });
     expect(h.decodes).toHaveLength(1);
-    expect(image).toEqual({ ...float16(cached), fullWidth: 6, fullHeight: 4, sample: STORED });
+    expect(image).toEqual({ ...float16(cached), fullWidth: 6000, fullHeight: 4000, sample: STORED });
   });
 
   // In Electron getFile() reads the whole RAW over IPC; the cache key needs
@@ -531,8 +554,8 @@ describe("refreshStaleSource", () => {
   const oldEntry = (): CachedPreview => ({ data: new Uint16Array(4 * 2 * 4), width: 4, height: 2, full: null, sample: null });
 
   it("answers a rewritten entry's decoded size and sample, and asks for no completion", async () => {
-    h.cached = { ...oldEntry(), full: { width: 6, height: 4 }, sample: STORED };
-    expect(await refreshStaleSource(rawPhoto())).toEqual({ fullWidth: 6, fullHeight: 4, sample: STORED });
+    h.cached = { ...oldEntry(), full: { width: 6000, height: 4000 }, sample: STORED };
+    expect(await refreshStaleSource(rawPhoto())).toEqual({ fullWidth: 6000, fullHeight: 4000, sample: STORED });
     expect(h.cacheReadSample).toEqual([true]);
     await settle();
     expect(h.completions).toEqual([]);
@@ -721,7 +744,7 @@ describe("loadPhotoImage cache writes after a full decode", () => {
     h.cached = { data: new Uint16Array(4 * 2 * 4), width: 4, height: 2, full: { width: 4, height: 2 }, sample: null };
     h.decodeResult = () => Promise.resolve(floatDecode());
 
-    const image = await loadPhotoImage(rawPhoto(), { minEdge: Infinity });
+    const image = await loadPhotoImage(rawPhoto({ width: 4, height: 2 }), { minEdge: Infinity });
 
     expect(image).toMatchObject({ kind: "float", width: 4, height: 2 });
     expect(h.cacheWrites).toEqual([]);
@@ -734,7 +757,7 @@ describe("loadPhotoImage cache writes after a full decode", () => {
         floatDecode({ data: new Float32Array(4000 * 1 * 4), width: 4000, height: 1 }),
       );
 
-    const image = await loadPhotoImage(rawPhoto(), { minEdge: Infinity });
+    const image = await loadPhotoImage(rawPhoto({ width: 4000, height: 1 }), { minEdge: Infinity });
 
     expect(image).toMatchObject({ kind: "float", width: 4000, height: 1 });
     expect(h.cacheWrites).toEqual([]);

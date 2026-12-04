@@ -11,17 +11,18 @@
 import type { CatalogPhoto } from "./types";
 import { isRawFile } from "@/raw/raw-preview";
 import { decodeRawToFloat, type RawDecodeRequest } from "@/raw/decode";
-import { encodeFrameLuma } from "@/raw/frame-bridge";
-import { NATIVE_FRAME_MAX_PIXELS } from "@/raw/native-frame";
+import { encodeFrameHalves, encodeFrameLuma } from "@/raw/frame-bridge";
+import { NATIVE_FRAME_MAX_PIXELS, NATIVE_RGB_MAX_PIXELS, type NativeFrame } from "@/raw/native-frame";
 import { isSourceFile, sourceOriginalHeld } from "@/project/library-sources";
 import { manualRotation, normalizeRotation } from "./orient";
 import { verifyPermission } from "./permissions";
 
-/** A photo's RAW decoded at full size: half-float linear luminance, one per pixel, rows top-down, oriented as Develop's source. */
-export interface NativeDecode {
+/** A photo's RAW decoded at full size: half-float linear luminance, one per
+ *  pixel, and, up to NATIVE_RGB_MAX_PIXELS, linear RGB as halves, three per
+ *  pixel; rows top-down, oriented as Develop's source. */
+export interface NativeDecode extends NativeFrame {
   data: Uint16Array<ArrayBuffer>;
-  width: number;
-  height: number;
+  rgb?: Uint16Array<ArrayBuffer>;
 }
 
 /** Why no frame came back: "retry" when the decoder passed the request over or failed in passing, "never" when this photo cannot give one. */
@@ -70,8 +71,13 @@ export async function decodeNativeFrame(
     if (!f.oriented || unturned !== 0 || f.halfSize || f.suspicious) return NEVER;
     if (f.width * f.height > NATIVE_FRAME_MAX_PIXELS) return NEVER;
 
-    const data = await encodeFrameLuma(f.data, { background, signal });
-    return signal.aborted ? RETRY : { data, width: f.width, height: f.height };
+    const { width, height } = f;
+    if (width * height > NATIVE_RGB_MAX_PIXELS) {
+      const data = await encodeFrameLuma(f.data, { background, signal });
+      return signal.aborted ? RETRY : { data, width, height };
+    }
+    const { luma, rgb } = await encodeFrameHalves(f.data, { background, signal });
+    return signal.aborted ? RETRY : { data: luma, rgb, width, height };
   } catch {
     return RETRY;
   }

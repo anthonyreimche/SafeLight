@@ -122,11 +122,15 @@ export const DENOISE_STAGE: ProcessingStageContribution = {
   // stage uniforms), so they pass through unrewritten.
   glsl: `if (uDenoiseReady && (uLuminanceNR > 0.001 || uColorNR > 0.001)) { lin = stageResult; }`,
   uniforms: [],
+  // Its passes read only pass texels, so on a native window they act on the
+  // photo's own pixels as an export does. An a-trous draw reaches two taps of
+  // its dilation, at most 2 x 16 pixels.
+  windowSafe: true,
   passes: [
     { glsl: FORWARD_PASS, iterations: 1, uniforms: [
       { key: "vstScale", glslType: "float", default: VST_SCALE_DEFAULT },
     ] },
-    { glsl: ATROUS_PASS, iterations: ATROUS_ITERATIONS, uniforms: [
+    { glsl: ATROUS_PASS, iterations: ATROUS_ITERATIONS, reach: 2 * 2 ** (ATROUS_ITERATIONS - 1), uniforms: [
       { key: "vstScale",      glslType: "float", default: VST_SCALE_DEFAULT },
       { key: "lumAmount",     glslType: "float", default: 0 },
       { key: "lumDetail",     glslType: "float", default: 50 },

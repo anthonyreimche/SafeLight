@@ -154,8 +154,8 @@ export function TopBar() {
   useEffect(() => {
     if (!needsReconnect) return;
     const onGesture = () => void reconnectFiles();
-    window.addEventListener("pointerdown", onGesture, { once: true });
-    return () => window.removeEventListener("pointerdown", onGesture);
+    window.addEventListener("pointerdown", onGesture, { once: true, capture: true });
+    return () => window.removeEventListener("pointerdown", onGesture, true);
   }, [needsReconnect, reconnectFiles]);
 
   const reconnectButton =

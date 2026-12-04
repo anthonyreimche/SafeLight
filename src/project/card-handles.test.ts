@@ -70,6 +70,20 @@ describe("nativeCardHandle", () => {
     expect(fs.bytesRead("/card/DCIM/100NIKON/DSC_1.NEF")).toBe(2);
   });
 
+  it("refuses to open a file or folder the card doesn't hold", async () => {
+    const card = nativeCardHandle("/card");
+    await expect(card.getDirectoryHandle("MISC")).rejects.toMatchObject({ name: "NotFoundError" });
+    await expect(card.getFileHandle("gone.jpg")).rejects.toMatchObject({ name: "NotFoundError" });
+  });
+
+  it("asks the card once whether a name is there, create or not", async () => {
+    const card = nativeCardHandle("/card");
+    const exists = vi.spyOn(fs, "exists");
+    await card.getDirectoryHandle("DCIM", { create: true });
+    await card.getDirectoryHandle("DCIM");
+    expect(exists).toHaveBeenCalledTimes(2);
+  });
+
   it("refuses names that climb out of the card", async () => {
     const card = nativeCardHandle("/card");
     await expect(card.getDirectoryHandle("..")).rejects.toThrow();

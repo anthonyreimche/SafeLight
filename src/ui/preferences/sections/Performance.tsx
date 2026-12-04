@@ -14,9 +14,10 @@ import {
   useSettings,
   type AppSettings,
   type DevelopMaxZoom,
+  type FujifilmRawDecode,
 } from "@/state/settings-store";
 import { btnCls, Field, MultiOptionRow, OptionRow, ToggleField } from "@/ui/preferences/fields";
-import { settings, type PrefSection } from "@/ui/preferences/section-model";
+import type { PrefSection } from "@/ui/preferences/section-model";
 
 type DevelopMaxEdge = AppSettings["developMaxEdge"];
 type RenderResolution = DevelopMaxEdge | "dynamic";
@@ -148,6 +149,19 @@ export function PerformanceSection() {
         checked={s.developPrefetchNeighbors}
         onChange={(v) => updateSettings({ developPrefetchNeighbors: v })}
       />
+      <Field
+        label="Fujifilm RAW decoding"
+        hint="How Fujifilm RAW files are decoded. Best gives X-Trans photos their finest detail. Faster opens and exports them in about half the time, with a small loss of fine detail that is rarely visible. Applies to photos decoded from now on; a photo already in the develop cache keeps its decode."
+      >
+        <OptionRow<FujifilmRawDecode>
+          value={s.fujifilmRawDecode}
+          options={[
+            { value: "best", label: "Best" },
+            { value: "faster", label: "Faster" },
+          ]}
+          onChange={(v) => updateSettings({ fujifilmRawDecode: v })}
+        />
+      </Field>
       <ToggleField
         label="High bit-depth previews"
         hint="Smoother gradients on graphics cards that support it, for photos that still use the older processing and have heal or clone spots. Turn off to use less graphics memory on those photos. Applies after you restart Safelight."
@@ -168,17 +182,6 @@ export const performanceSection: PrefSection = {
   id: "Performance",
   label: "Performance",
   group: "General",
-  items: settings(
-    "Integrated graphics",
-    "Develop render resolution",
-    "Open photos at",
-    "Maximum zoom",
-    "Zoom buttons",
-    "GPU source cache",
-    "Prefetch neighbours",
-    "High bit-depth previews",
-    "Live histogram",
-  ),
-  keywords: ["integrated graphics", "slow", "gpu memory", "laptop", "dynamic", "zoom"],
+  keywords: ["integrated graphics", "slow", "gpu memory", "laptop", "dynamic", "zoom", "fujifilm", "x-trans", "raf", "decode", "export"],
   render: () => <PerformanceSection />,
 };

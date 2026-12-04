@@ -20,6 +20,7 @@ import {
   NO_FILTER,
   orderFieldsRead,
   placeAmongShown,
+  RATING_OP_SYMBOLS,
   readsEditTimes,
   visiblePhotos,
   type LibraryFilter,
@@ -84,6 +85,13 @@ describe("isFilterActive", () => {
     expect(NO_FILTER.edited).toBe("any");
     expect(isFilterActive(filter({ edited: "edited" }))).toBe(true);
     expect(isFilterActive(filter({ edited: "unedited" }))).toBe(true);
+  });
+});
+
+describe("RATING_OP_SYMBOLS", () => {
+  it("names each rating comparison by its sign", () => {
+    expect(RATING_OP_SYMBOLS).toEqual({ lt: "<", lte: "≤", gt: ">", gte: "≥", eq: "=", neq: "≠" });
+    expect(Object.isFrozen(RATING_OP_SYMBOLS)).toBe(true);
   });
 });
 

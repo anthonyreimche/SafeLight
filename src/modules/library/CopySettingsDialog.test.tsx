@@ -88,6 +88,13 @@ describe("what the clipboard carries", () => {
     expect(copy.className).toContain("bg-slider-fill");
   });
 
+  it("caps its height against the backdrop so the UI-scale zoom can't push it off screen (#330)", () => {
+    setup({ exposure: 1.2 });
+    const box = screen.getByRole("dialog").className;
+    expect(box).toContain("max-h-[80%]");
+    expect(box).not.toMatch(/\d+v[hw]\]/);
+  });
+
   it("copies on Enter, from a ticked box as well as from the dialogue", async () => {
     const { user, onCopy } = setup({ exposure: 1.2, contrast: 30 });
     await user.keyboard("{Enter}");
@@ -187,11 +194,11 @@ describe("dismissing", () => {
   it("cancels on a click outside the card but not inside it", async () => {
     // The backdrop is the dialogue's own root element; only a click that lands on
     // it (rather than bubbling from the card) dismisses.
-    const { user, container, onCancel } = setup({ exposure: 1.2 });
+    const { user, onCancel } = setup({ exposure: 1.2 });
     await user.click(box(/^Exposure/));
     expect(onCancel).not.toHaveBeenCalled();
 
-    await user.click(container.firstElementChild as HTMLElement);
+    await user.click(screen.getByRole("dialog").parentElement as HTMLElement);
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
 

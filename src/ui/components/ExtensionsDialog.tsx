@@ -41,6 +41,7 @@ export function ExtensionsDialog() {
   return (
     <ModalWindow
       title="Extensions"
+      sizeKey="extensions"
       onClose={closeExtensions}
       maximized={maximized}
       onToggleMaximize={toggleMaximized}

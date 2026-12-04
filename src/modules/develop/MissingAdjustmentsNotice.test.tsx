@@ -13,6 +13,7 @@ import { useDisabledExtensions, useExternalPluginsSettled, useRunningPlugins } f
 import { useExtStoreUI } from "@/extensions/store-ui";
 import { useDevelopStore } from "@/state/develop-store";
 import { ExtensionsDialog, closeExtensions } from "@/ui/components/ExtensionsDialog";
+import { CanvasNotice, CanvasNoticeStack } from "@/ui/components/CanvasNotice";
 import { MissingAdjustmentsNotice, resetDismissedAdjustments } from "./MissingAdjustmentsNotice";
 
 const VIGNETTE = { ...DEFAULT_DEVELOP_PARAMS.vignette, amount: -20 };
@@ -47,6 +48,24 @@ describe("MissingAdjustmentsNotice", () => {
     expect(screen.getByRole("status").textContent).toContain(
       "This photo uses adjustments from Effects, which isn't installed.",
     );
+  });
+
+  it("is a canvas notice, in the canvas's stack", () => {
+    useDevelopStore.setState({
+      params: { ...DEFAULT_DEVELOP_PARAMS, sharpening: 0, vignette: VIGNETTE },
+      asShotTemperature: DEFAULT_DEVELOP_PARAMS.temperature,
+    });
+    useExternalPluginsSettled.setState({ settled: true });
+    render(
+      <CanvasNoticeStack>
+        <MissingAdjustmentsNotice />
+        <CanvasNotice>probe</CanvasNotice>
+      </CanvasNoticeStack>,
+    );
+    const [missing, probe] = screen.getAllByRole("status");
+    expect(missing.textContent).toContain("Effects");
+    expect(missing.parentElement).toBe(document.querySelector("[data-canvas-notices]"));
+    expect(missing.className).toBe(probe.className);
   });
 
   it("says nothing while extensions are still loading", () => {

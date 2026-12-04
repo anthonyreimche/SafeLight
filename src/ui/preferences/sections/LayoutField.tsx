@@ -233,7 +233,7 @@ function LayoutRow({
   return (
     <div
       className={`group flex items-center border-t border-border-subtle first:border-t-0 ${
-        active ? "bg-surface-3" : "hover:bg-surface-2"
+        active ? "sl-row-selected" : "hover:bg-surface-2"
       }`}
     >
       <button

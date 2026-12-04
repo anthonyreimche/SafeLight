@@ -16,7 +16,7 @@ import type {
   UniformValue,
 } from "@/extensions/types";
 import { MAX_PASS_DRAWS, declaredUniforms, dormancyIgnored } from "@/extensions/stage-validation";
-import { BASELINE_TONE_GLSL } from "../baseline-tone";
+import { BASELINE_TONE_GLSL, SL_UNTONE_GLSL } from "../baseline-tone";
 import {
   STAGE_SPACE_GLSL,
   fromSpaceExpr,
@@ -371,6 +371,15 @@ function sourceRead(space: StageSpace | undefined, texel: string): string {
   return isIdentitySpace(space, "scene") ? `toLin(${texel})` : toSpaceExpr(space, "scene", `toLin(${texel})`);
 }
 
+/** A pass's readDecoded: the source as toLin linearizes it, short of the
+ *  baseline tone, in the stage's space. */
+function readDecodedGlsl(space: StageSpace | undefined): string {
+  const decoded = `slDecodeLin(texture(${SOURCE_IMAGE_UNIFORM}, uv).rgb)`;
+  const read = isIdentitySpace(space, "scene") ? decoded : toSpaceExpr(space, "scene", decoded);
+  return `vec3 slDecodeLin(vec3 src) { return uSrcLinear ? src : (uIsFallbackPreview ? src : srgbToLinear(src)); }
+vec3 readDecoded(vec2 uv) { return ${read}; }`;
+}
+
 /** The sampler a pass's readSource reads: the decoded source, which the
  *  runner binds at the scratch unit. */
 export const SOURCE_IMAGE_UNIFORM = "uSourceImage";
@@ -425,6 +434,10 @@ export interface PrepassPass {
   fetchesInput?: true;
   /** The state after the pass is checkpointed (StagePass.keep). */
   keep?: true;
+  /** StagePass.reach: native pixels one draw moves information by, or the bag
+   *  entry holding the pass's whole reach this frame, with its uniform's
+   *  default for a bag that leaves it out; absent for 0. */
+  reach?: number | { qualifiedKey: string; fallback?: number };
 }
 
 /** Where a split stops the develop program. "decode": among the decode and
@@ -469,7 +482,14 @@ export interface PrepassStage {
   /** Set when a pass fetches the input: the program that draws the source at
    *  pass size as the first draw reads it, for a source of another size. */
   inputSource?: string;
+  /** ProcessingStageContribution.windowSafe: its passes may run on a crop. */
+  windowSafe?: true;
 }
+
+/** The vec4 uniform a version 2 or later program reads `resultUniform`'s
+ *  result through: the source UV rect the result covers, (0, 0, 1, 1) for a
+ *  result over the whole photo. */
+export const resultRectUniform = (resultUniform: string): string => `${resultUniform}Rect`;
 
 /** The uniform holding a mask copy's coverage slot (its mask's index, or -1
  *  while the mask applies nothing), which render() binds per frame. */
@@ -511,6 +531,11 @@ const layersResults = (
   variant: ShaderVariant,
   samplerBudget: number,
 ): boolean => variant.fullInfo && stageSamplers(ordered) > samplerBudget;
+
+/** The part of the photo a pass's target covers, in source UV; (0, 0, 1, 1)
+ *  but on a native window run. */
+const PASS_RECT_DECL = "uniform vec4 uPassRect; // the source UV rect the pass covers: x, y, width, height";
+const SOURCE_UV_GLSL = "vec2 sourceUv(vec2 uv) { return uPassRect.xy + uv * uPassRect.zw; }";
 
 /** Build a complete fragment program for one StagePass, namespacing its uniforms
  *  + helpers under the owning stage's prefix so they share the stage's param keys,
@@ -568,10 +593,16 @@ function buildPassPrograms(
   const named = body + helpers + (region ?? "");
   const readsSource = /\breadSource\b/.test(named);
   const fetchesInput = /\bfetchInput\b/.test(named);
+  const readsDecoded = /\breadDecoded\b/.test(named);
   const sourceSampler = `\nuniform sampler2D ${SOURCE_IMAGE_UNIFORM}; // the decoded source, whatever the stage reads\n`;
   const readSource =
     (readsSource ? sourceSampler + `vec3 readSource(vec2 uv) { return ${sourceRead(space, `texture(${SOURCE_IMAGE_UNIFORM}, uv).rgb`)}; }` : "") +
-    (fetchesInput ? (readsSource ? "\n" : sourceSampler) + fetchInputGlsl(space) : "");
+    (fetchesInput ? (readsSource ? "\n" : sourceSampler) + fetchInputGlsl(space) : "") +
+    (readsDecoded ? (readsSource || fetchesInput ? "\n" : sourceSampler) + readDecodedGlsl(space) : "") +
+    (/\bslUntone\b/.test(named) ? SL_UNTONE_GLSL : "");
+  const sourceUv = /\bsourceUv\b/.test(named);
+  const passRect =
+    (sourceUv || /\buPassRect\b/.test(named) ? `\n${PASS_RECT_DECL}` : "") + (sourceUv ? `\n${SOURCE_UV_GLSL}` : "");
   // Every draw after the first starts from its own texel fetched exactly: a
   // filtered read at vUv can mix in a trace of the neighbours (SwiftShader
   // does), which a long chain compounds. The stage's input may be the source
@@ -588,7 +619,7 @@ function buildPassPrograms(
     : "";
   const declarations = `${uniformDecls}
 ${passSharedGlsl(space)}
-${/\buSourceSize\b/.test(named) ? "uniform vec2 uSourceSize; // the decoded source's size before the upload cap" : ""}${readSource}${readPrev4}
+${/\buSourceSize\b/.test(named) ? "uniform vec2 uSourceSize; // the decoded source's size before the upload cap" : ""}${passRect}${readSource}${readPrev4}
 ${helpers}`;
   const fragmentSource = `#version 300 es
 precision highp float;
@@ -691,6 +722,7 @@ export function stageSignature(s: ProcessingStageContribution): string {
       ...(s.readsCurrentFrom === undefined ? [] : [{ readsCurrentFrom: s.readsCurrentFrom }]),
       ...(s.dormantWhen === undefined ? [] : [{ dormantWhen: s.dormantWhen }]),
       ...(s.viewOnly === true ? [{ viewOnly: true }] : []),
+      ...(s.windowSafe === true ? [{ windowSafe: true }] : []),
     ]),
   );
 }
@@ -711,7 +743,7 @@ export function dormantRule(s: ProcessingStageContribution): DormantRule | null 
   const declared = declaredUniforms(s);
   const rule: { binding: ContributedBinding; value: UniformValue }[] = [];
   for (const [key, value] of Object.entries(s.dormantWhen)) {
-    const u = declared.find((d) => d.key === key && d.length === undefined);
+    const u = declared.find((d) => d.key === key);
     if (!u) break;
     const binding = bindingOf(s, u, "");
     rule.push({
@@ -996,20 +1028,23 @@ const V1_SCENE_LUMA = "float slSceneLuma = max(luma(lin), 0.0);\n";
  *  collide, and record bindings so render() can drive them from the bag.
  *  Returns the stage's block. */
 function emitExtensionStage(
-  s: ProcessingStageContribution,
+  given: ProcessingStageContribution,
   declared: Declared,
   split: StageSplit | undefined,
   layered: boolean,
   variant: ShaderVariant,
   domain: StageDomain | null,
 ): string {
-  if (isMaskInstance(s) && domain) return emitMaskCopy(s, declared, split, layered, variant, domain);
+  if (isMaskInstance(given) && domain) {
+    return emitMaskCopy(withResultSampler(given, given.instanceOf), declared, split, layered, variant, domain);
+  }
+  const s = withResultSampler(given, given.id);
   const uPfx = uniformPrefix(s.id);
   const hPfx = helperPrefix(s.id);
   declareUniforms(s, uPfx, declared);
   declareTextures(s, uPfx, declared);
   const helperNames = declareHelpers(s, uPfx, hPfx, declared);
-  const prelude = declarePrepass(s, uPfx, split, declared, layered);
+  const prelude = declarePrepass(s, uPfx, split, declared, layered, variant);
   const textureKeys = (s.textures ?? []).map((t) => t.key);
   const rewrite = (src: string): string =>
     replaceIdentifiers(rewriteGlsl(src, s.uniforms, uPfx, hPfx, helperNames), textureKeys, uPfx);
@@ -1024,12 +1059,42 @@ function emitExtensionStage(
     .join("");
   // A view-only block runs in every live frame, the aid off included: one that
   // reads its result through its own sampler pays no fetch per pixel for it.
-  const fetched = s.viewOnly === true && !/\bstageResult\b/.test(withoutComments(s.glsl)) ? "" : prelude;
+  const fetched = s.viewOnly === true && !/\bstageResult4?\b/.test(withoutComments(s.glsl)) ? "" : prelude;
   return `{\n${sceneLuma}${fetched}${inline}${produced}\n}`;
 }
 
 /** GLSL with its comments blanked out, for telling what the code names. */
 export const withoutComments = (glsl: string): string => glsl.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, " ");
+
+/** The name a stage's glsl, helpers and producers give its own result
+ *  sampler (ProcessingStageContribution.passes), whatever its hashed name. */
+const RESULT_SAMPLER_NAME = "stageResultSampler";
+const RESULT_SAMPLER_TOKEN = /\bstageResultSampler\b/g;
+
+/** `s` with RESULT_SAMPLER_NAME written as the result sampler of `ownerId`:
+ *  the stage itself or, for a mask copy, its stage, whose sampler the copy
+ *  then swaps for its own as it does a hashed name. */
+function withResultSampler<S extends ProcessingStageContribution>(s: S, ownerId: string): S {
+  const texts = [s.glsl, s.helpers ?? "", ...(s.produces ?? []).map((v) => v.producer ?? "")];
+  if (!texts.some((t) => t.includes(RESULT_SAMPLER_NAME))) return s;
+  const named = (src: string): string => src.replace(RESULT_SAMPLER_TOKEN, `${uniformPrefix(ownerId)}stageResult`);
+  return {
+    ...s,
+    glsl: named(s.glsl),
+    ...(s.helpers === undefined ? {} : { helpers: named(s.helpers) }),
+    ...(s.produces === undefined
+      ? {}
+      : { produces: s.produces.map((v) => (v.producer === undefined ? v : { ...v, producer: named(v.producer) })) }),
+  };
+}
+
+/** Whether a stage's inline names its whole result texel, `vec4 stageResult4`. */
+const readsResult4 = (s: ProcessingStageContribution): boolean =>
+  /\bstageResult4\b/.test(withoutComments([s.glsl, ...(s.produces ?? []).map((v) => v.producer ?? "")].join("\n")));
+
+/** Whether a stage's develop-program glsl calls slUntone. */
+const namesUntone = (s: ProcessingStageContribution): boolean =>
+  /\bslUntone\b/.test(withoutComments([s.glsl, s.helpers ?? "", ...(s.produces ?? []).map((v) => v.producer ?? "")].join("\n")));
 
 /** A stage's copy for one mask (mask-stage-instances.ts): the stage's block
  *  under the copy's own uniforms, run where the mask covers and blended in by
@@ -1067,7 +1132,7 @@ function emitMaskCopy(
   const helperNames = sharesHelpers
     ? extractHelperNames(copy.helpers ?? "")
     : declareHelpers(copy, uPfx, hPfx, declared, stagePfx);
-  const prelude = declarePrepass(copy, uPfx, split, declared, layered, s.instanceOf);
+  const prelude = declarePrepass(copy, uPfx, split, declared, layered, variant, s.instanceOf);
   const textureKeys = (copy.textures ?? []).map((t) => t.key);
   const inline = replaceIdentifiers(
     rewriteGlsl(copy.glsl, copy.uniforms, uPfx, hPfx, helperNames),
@@ -1170,12 +1235,24 @@ function passCount(
   };
 }
 
+/** A pass's reach: its per-draw count, or the bag entry its uniform `key`
+ *  binds from, which holds its whole reach. */
+function passReach(s: ProcessingStageContribution, p: StagePass): Pick<PrepassPass, "reach"> {
+  const { reach } = p;
+  if (typeof reach === "number") return reach > 0 ? { reach } : {};
+  if (reach === undefined) return {};
+  const qualifiedKey = derivedKeysOf(s)?.has(reach.key) ? derivedKey(s.id, reach.key) : `${s.id}.${reach.key}`;
+  const declared = [...s.uniforms, ...(p.uniforms ?? [])].find((u) => u.key === reach.key)?.default;
+  const fallback = typeof declared === "number" && Number.isFinite(declared) ? declared : undefined;
+  return { reach: fallback === undefined ? { qualifiedKey } : { qualifiedKey, fallback } };
+}
+
 /** Prepass-bearing stages: expose the prepass result to the inline glsl as
  *  `vec3 stageResult` and compile a program per pass. Pass uniforms join the
  *  same namespace so one param key can drive both the pass and the inline glsl.
  *  In a layered program the stage reads its layer of the shared result array,
- *  unless its own glsl names its result sampler (to texelFetch it, say), which
- *  then stays. A mask copy names its stage as `passesOf`: its passes compile to
+ *  unless its own glsl, helpers or producers name its result sampler (to
+ *  texelFetch it, say), which then stays. A mask copy names its stage as `passesOf`: its passes compile to
  *  the stage's programs, and only its result and keys are its own. Returns the
  *  line that declares `stageResult` ("" for a stage without passes). */
 function declarePrepass(
@@ -1184,12 +1261,15 @@ function declarePrepass(
   split: StageSplit | undefined,
   declared: Declared,
   layered: boolean,
+  variant: ShaderVariant,
   passesOf?: string,
 ): string {
   const stagePasses = s.passes ?? [];
   if (stagePasses.length === 0) return "";
   const resultUniform = `${uPfx}stageResult`;
-  const named = s.glsl.includes(resultUniform) || (s.helpers ?? "").includes(resultUniform);
+  const named = [s.glsl, s.helpers ?? "", ...(s.produces ?? []).map((v) => v.producer ?? "")].some((t) =>
+    t.includes(resultUniform),
+  );
   const layerUniform = layered && !named ? `${uPfx}stageResultLayer` : undefined;
   if (layerUniform) {
     declared.uniforms.push(`uniform int ${layerUniform};`);
@@ -1197,6 +1277,13 @@ function declarePrepass(
   } else {
     declared.uniforms.push(`uniform sampler2D ${resultUniform};`);
   }
+  // Version 2 and later read a result through the rect it covers, which a
+  // native window run (window-view.ts) makes a crop of the photo. Version 1's
+  // text is frozen, and a layered program never runs on a window.
+  const rect = variant.fullInfo && !layerUniform ? resultRectUniform(resultUniform) : undefined;
+  if (rect) declared.uniforms.push(`uniform vec4 ${rect};`);
+  const at = rect ? `(srcUv - ${rect}.xy) / ${rect}.zw` : "srcUv";
+  const passThrough = variant.fullInfo ? "slSrc(srcUv)" : "texture(uImage, srcUv)";
   const passes: PrepassPass[] = stagePasses.map((p) => {
     const built = buildPassPrograms(s.id, p, s.space, passesOf, s.textures, derivedKeysOf(s));
     // A copy's pass bindings name its stage's uniforms, which the develop
@@ -1214,6 +1301,7 @@ function declarePrepass(
       ...passCount(s, p),
       ...(built.fetchesInput ? { fetchesInput: true as const } : {}),
       ...(p.keep === true ? { keep: true as const } : {}),
+      ...passReach(s, p),
     };
   });
   const dormant = dormantRule(s);
@@ -1233,10 +1321,18 @@ function declarePrepass(
     ...(isTransformPrepass(s) ? { transformPrepass: true as const } : {}),
     ...(s.viewOnly === true ? { viewOnly: true as const } : {}),
     ...(input ? { inputSource: input.fragmentSource } : {}),
+    ...(s.windowSafe === true ? { windowSafe: true as const } : {}),
   });
-  if (!layerUniform) return `vec3 stageResult = texture(${resultUniform}, srcUv).rgb;\n`;
+  if (readsResult4(s)) {
+    const texel = layerUniform
+      ? `${layerUniform} < 0 ? ${passThrough} : ` +
+        `texture(${RESULT_ARRAY_UNIFORM}, vec3(srcUv, float(${layerUniform})))`
+      : `texture(${resultUniform}, ${at})`;
+    return `vec4 stageResult4 = ${texel};\nvec3 stageResult = stageResult4.rgb;\n`;
+  }
+  if (!layerUniform) return `vec3 stageResult = texture(${resultUniform}, ${at}).rgb;\n`;
   return (
-    `vec3 stageResult = ${layerUniform} < 0 ? texture(uImage, srcUv).rgb : ` +
+    `vec3 stageResult = ${layerUniform} < 0 ? ${passThrough}.rgb : ` +
     `texture(${RESULT_ARRAY_UNIFORM}, vec3(srcUv, float(${layerUniform}))).rgb;\n`
   );
 }
@@ -1254,20 +1350,64 @@ function inAnchorOrder(ordered: ProcessingStageContribution[]): ProcessingStageC
   return ordered.map((s) => (anchorRank(s) >= 0 ? anchored[next++] : s));
 }
 
+/** Whether a "stage-input" capture can stop ahead of `s`: not ahead of a
+ *  geometry stage, which moves texels rather than colour, nor of a view-only
+ *  stage, which no measured frame runs. */
+export function hasInput(s: ProcessingStageContribution): boolean {
+  if (s.viewOnly === true) return false;
+  const anchor = anchorOf(s) ?? openAnchorOf(s);
+  if (anchor) return STAGE_ANCHORS[anchor].group !== "srcUv";
+  return phaseInfo(s.phase).domain !== null;
+}
+
+/** The exit a "stage-input" capture stops at, ahead of `s`: the colour `s`
+ *  receives, in the perceptual Rec.709 every float frame is drawn in. A split
+ *  draw (`guarded`) runs past it, as it runs past main()'s measurement exits. */
+function inputExit(s: ProcessingStageContribution, domain: StageDomain, variant: ShaderVariant, guarded: boolean): string {
+  const clipped = domain === "display" && !writesRawNames(s) && needsClippedInput(s, domain, variant);
+  const value = domain === "scene" ? "slEncodePerceptual(lin)" : clipped ? "clamp(c, 0.0, 1.0)" : "c";
+  return `${guarded ? "if (uSplitAt < 0) " : ""}{ fragColor = vec4(${value}, 1.0); return; }`;
+}
+
+/** `stages` with `absent` put back where it was registered among them, so
+ *  the sort, which keeps ties in the order it is handed, places it as it
+ *  would run; at the end without an order to go by. */
+function withAbsent(
+  stages: readonly ProcessingStageContribution[],
+  absent: ProcessingStageContribution,
+  order: readonly ProcessingStageContribution[] | undefined,
+): ProcessingStageContribution[] {
+  const rank = new Map((order ?? []).map((s, i) => [s.id, i]));
+  const at = rank.get(absent.id);
+  if (at === undefined) return [...stages, absent];
+  const next = stages.findIndex((s) => (rank.get(s.id) ?? -1) > at);
+  return next < 0 ? [...stages, absent] : [...stages.slice(0, next), absent, ...stages.slice(next)];
+}
+
 /** The injection, bindings and prepass programs for the stages passed in. It
  *  never consults the registry: the caller decides which stages are active.
  *  `variant` must be the one the program is assembled with: version 2 clips
  *  display values ahead of extension stages that declared no space, and its built-in denoiser
  *  reads the image as the decode stages ahead of it left it. `samplerBudget` is
  *  how many samplers the shader's limit leaves the stages; a version 2 set that
- *  would pass it reads its results from one array (layersResults). */
+ *  would pass it reads its results from one array (layersResults). `inputOf`:
+ *  a "stage-input" capture's stage, ahead of which the program stops. Left out
+ *  of `stages` (dormant), it is placed where it would run and only its exit is
+ *  written: among stages of its phase and priority at its place in
+ *  `registeredOrder`, the set before the dormant stages were taken out. */
 export function buildStageInjection(
   stages: readonly ProcessingStageContribution[],
   variant: ShaderVariant = V1_VARIANT,
   samplerBudget = Infinity,
+  inputOf?: ProcessingStageContribution,
+  registeredOrder?: readonly ProcessingStageContribution[],
 ): BuiltStageInjection {
   const registered = new Map(stages.map((s) => [s.id, s]));
-  const ordered = inAnchorOrder(sortStages(withoutSupersededDenoiser(withoutOrphanConsumers(stages))));
+  const kept = withoutSupersededDenoiser(withoutOrphanConsumers(stages));
+  const input = inputOf && hasInput(inputOf) ? inputOf : undefined;
+  const absent = input && !kept.some((s) => s.id === input.id) ? input : undefined;
+  const placed = inAnchorOrder(sortStages(absent ? withAbsent(kept, absent, registeredOrder) : kept));
+  const ordered = absent ? placed.filter((s) => s !== absent) : placed;
   warnConsumersAhead(ordered);
   const layered = layersResults(ordered, variant, samplerBudget);
   const writer = new GroupWriter();
@@ -1284,7 +1424,25 @@ export function buildStageInjection(
 
   const anchored: Partial<Record<StageAnchor, string[]>> = {};
 
-  for (const stage of ordered) {
+  const writeInputExit = (stage: ProcessingStageContribution): void => {
+    const guarded = exits.count > 0;
+    const at = anchorOf(stage) ?? openAnchorOf(stage);
+    if (at) {
+      const { domain } = STAGE_ANCHORS[at];
+      if (domain === "scene") writer.markSpaceHelpers();
+      (anchored[at] ??= []).push(inputExit(stage, domain, variant, guarded));
+      return;
+    }
+    const { group, domain } = phaseInfo(stage.phase);
+    if (group === "srcUv" || !domain) return;
+    if (domain === "scene") writer.markSpaceHelpers();
+    writer.convert(group, domain, undefined);
+    writer.push(group, inputExit(stage, domain, variant, guarded));
+  };
+
+  for (const stage of placed) {
+    if (stage.id === input?.id) writeInputExit(stage);
+    if (stage === absent) continue;
     const anchor = anchorOf(stage);
     if (anchor) {
       (anchored[anchor] ??= []).push(emitAnchoredStage(stage, declared));
@@ -1340,7 +1498,12 @@ export function buildStageInjection(
   return {
     injection: {
       uniforms: declared.uniforms.join("\n"),
-      helpers: [...later.helpers, ...isvDeclarations(ordered), ...declared.helpers].join("\n\n"),
+      helpers: [
+        ...later.helpers,
+        ...(ordered.some(namesUntone) ? [SL_UNTONE_GLSL] : []),
+        ...isvDeclarations(ordered),
+        ...declared.helpers,
+      ].join("\n\n"),
       ...written,
       splitCount: exits.count,
       ...(anchors.length > 0 ? { anchors: Object.fromEntries(anchors) } : {}),

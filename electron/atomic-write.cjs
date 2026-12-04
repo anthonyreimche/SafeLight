@@ -55,10 +55,10 @@ function createAtomicWriter({ fsp, randomId, retry }) {
     }
   }
 
-  async function land(p, bytes) {
+  async function land(p, bytes, sweep) {
     const dir = path.dirname(p);
     await fsp.mkdir(dir, { recursive: true });
-    await sweepOrphans(dir);
+    if (sweep) await sweepOrphans(dir);
     const tmp = `${p}.tmp-${randomId()}`;
     const tmpKey = keyOf(tmp);
     inFlight.add(tmpKey);
@@ -84,7 +84,7 @@ function createAtomicWriter({ fsp, randomId, retry }) {
     let current = job;
     while (current) {
       try {
-        await land(current.path, current.bytes);
+        await land(current.path, current.bytes, current.sweep);
         for (const waiter of current.waiters) waiter.resolve();
       } catch (err) {
         for (const waiter of current.waiters) waiter.reject(err);
@@ -100,8 +100,10 @@ function createAtomicWriter({ fsp, randomId, retry }) {
   }
 
   /** Put `bytes` at `p`. With a write to `p` already in flight, this replaces
-   *  any write still waiting behind it and resolves once the newest lands. */
-  function write(p, bytes) {
+   *  any write still waiting behind it and resolves once the newest lands.
+   *  `sweep: false` leaves the folder's old temp-named files alone, for a folder
+   *  the person chose, where such a name may be a file of theirs. */
+  function write(p, bytes, { sweep = true } = {}) {
     return new Promise((resolve, reject) => {
       const key = keyOf(p);
       const waiter = { resolve, reject };
@@ -109,13 +111,14 @@ function createAtomicWriter({ fsp, randomId, retry }) {
       if (!slot) {
         const fresh = { next: null };
         slots.set(key, fresh);
-        pump(key, fresh, { path: p, bytes, waiters: [waiter] });
+        pump(key, fresh, { path: p, bytes, sweep, waiters: [waiter] });
       } else if (slot.next) {
         slot.next.path = p;
         slot.next.bytes = bytes;
+        slot.next.sweep = sweep;
         slot.next.waiters.push(waiter);
       } else {
-        slot.next = { path: p, bytes, waiters: [waiter] };
+        slot.next = { path: p, bytes, sweep, waiters: [waiter] };
       }
     });
   }

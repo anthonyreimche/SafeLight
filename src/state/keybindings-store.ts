@@ -15,6 +15,11 @@ import { create } from "zustand";
 
 export type ActionCategory = "General" | "Develop" | "Library";
 
+/** How an action's keys are taken: "press" runs it on each keydown, key repeat
+ *  included; "hold" once per press, with the release to follow; "wheel" is a
+ *  roll of the wheel, which only the code listening for it reads. */
+export type KeyActionKind = "press" | "hold" | "wheel";
+
 export interface KeyAction {
   id: string;
   label: string;
@@ -66,6 +71,7 @@ export const KEY_ACTIONS: KeyAction[] = [
   { id: "develop.surroundLighter", label: "Surround lighter", category: "Develop", def: "Ctrl+Shift+]", altDef: "Ctrl+Shift+}" },
   { id: "brush.smaller", label: "Shrink brush", category: "Develop", def: "[" },
   { id: "brush.larger", label: "Grow brush", category: "Develop", def: "]" },
+  { id: "brush.wheelSize", label: "Resize brush with scroll wheel", category: "Develop", def: "Shift+Wheel", kind: "wheel" },
   { id: "brush.featherDown", label: "Less brush feather", category: "Develop", def: "Shift+[", altDef: "Shift+{" },
   { id: "brush.featherUp", label: "More brush feather", category: "Develop", def: "Shift+]", altDef: "Shift+}" },
   { id: "brush.opacityDown", label: "Less brush opacity", category: "Develop", def: "," },
@@ -159,19 +165,34 @@ export interface BindingInfo {
   category: ActionCategory;
   /** Current combo (override applied); "" when the action has no binding. */
   combo: string;
+  kind: KeyActionKind;
+  /** The extension that registered the action; unset for Safelight's own. */
+  extensionId?: string;
 }
 
-/** Every built-in key action with its CURRENT combo, so tools can check against
- *  live bindings instead of a hard-coded list (e.g. flag a remap that collides
- *  with a real shortcut). Non-reactive — read it when you need it. */
+/** Every key action with its CURRENT combo, the built-ins then the extensions'
+ *  in the order they registered, so tools can check against live bindings
+ *  instead of a hard-coded list (e.g. flag a remap that collides with a real
+ *  shortcut). Non-reactive — read it when you need it. */
 export function listBindings(): BindingInfo[] {
   const { overrides } = useKeybindings.getState();
-  return KEY_ACTIONS.map((a) => ({
-    id: a.id,
-    label: a.label,
-    category: a.category,
-    combo: overrides[a.id] ?? a.def,
-  }));
+  return [
+    ...KEY_ACTIONS.map((a): BindingInfo => ({
+      id: a.id,
+      label: a.label,
+      category: a.category,
+      combo: overrides[a.id] ?? a.def,
+      kind: a.kind ?? "press",
+    })),
+    ...Array.from(useExtensionActions.getState().actions.values(), (e): BindingInfo => ({
+      id: e.id,
+      label: e.label,
+      category: e.category,
+      combo: overrides[e.id] ?? e.def,
+      kind: e.kind,
+      extensionId: e.extensionId,
+    })),
+  ];
 }
 
 export function setBinding(actionId: string, combo: string): void {
@@ -199,7 +220,9 @@ interface ExtensionActionEntry {
   label: string;
   category: ActionCategory;
   def: string;
+  kind: KeyActionKind;
   handler: () => void;
+  onRelease?: () => void;
 }
 
 /** Reactive store so Preferences ▸ Shortcuts re-renders when extensions load. */
@@ -209,7 +232,15 @@ export const useExtensionActions = create<{ actions: Map<string, ExtensionAction
 
 export function registerExtensionAction(
   extensionId: string,
-  c: { id: string; label: string; category?: ActionCategory; defaultCombo: string; handler: () => void },
+  c: {
+    id: string;
+    label: string;
+    category?: ActionCategory;
+    defaultCombo: string;
+    kind?: KeyActionKind;
+    handler: () => void;
+    onRelease?: () => void;
+  },
 ): void {
   const holder = Object.hasOwn(DEFAULTS, c.id) ? "Safelight" : useExtensionActions.getState().actions.get(c.id)?.extensionId;
   if (holder !== undefined && holder !== extensionId) {
@@ -225,7 +256,9 @@ export function registerExtensionAction(
       label: c.label,
       category: c.category ?? "General",
       def: c.defaultCombo,
+      kind: c.kind === "hold" || c.kind === "wheel" ? c.kind : "press",
       handler: c.handler,
+      ...(typeof c.onRelease === "function" ? { onRelease: c.onRelease } : {}),
     });
     return { actions: next };
   });
@@ -245,7 +278,11 @@ function warnIfComboHeld(extensionId: string, id: string, combo: string): void {
   );
 }
 
+/** Drop every action `extensionId` registered, as its extension is swept. A
+ *  key of one still held is forgotten without its release: the extension is
+ *  going, and its own teardown undoes what the press did. */
 export function unregisterExtensionActions(extensionId: string): void {
+  for (const [code, h] of heldKeys) if (h.extensionId === extensionId) heldKeys.delete(code);
   useExtensionActions.setState((s) => {
     const next = new Map(s.actions);
     for (const [id, e] of next) {
@@ -265,6 +302,7 @@ export function unregisterExtensionAction(extensionId: string, id: string): void
     console.warn(`[extensions] ${extensionId}: "${id}" is registered by ${holder}; unregisterKeybinding ignored`);
     return;
   }
+  releaseHeldKeys((h) => h.actionId === id);
   useExtensionActions.setState((s) => {
     const next = new Map(s.actions);
     next.delete(id);
@@ -272,16 +310,88 @@ export function unregisterExtensionAction(extensionId: string, id: string): void
   });
 }
 
-/** Match the first extension action whose (possibly rebound) combo matches. */
+/** Match the first extension action whose (possibly rebound) combo matches.
+ *  A wheel action is never a key's. */
 export function matchExtensionAction(e: KeyboardEvent): ExtensionActionEntry | null {
   const { overrides } = useKeybindings.getState();
   for (const combo of comboCandidates(e)) {
     for (const ea of useExtensionActions.getState().actions.values()) {
-      if ((overrides[ea.id] ?? ea.def) === combo) return ea;
+      if (ea.kind !== "wheel" && (overrides[ea.id] ?? ea.def) === combo) return ea;
     }
   }
   return null;
 }
+
+// ─── Held keys ───────────────────────────────────────────────────────────────
+
+interface HeldKey {
+  extensionId: string;
+  actionId: string;
+  /** Pressed with Cmd: macOS sends no key-up for a key let go while Cmd is
+   *  down, so Cmd's own key-up ends it. */
+  meta: boolean;
+  release: () => void;
+}
+
+// By physical key: the release is that key coming up, whatever the modifiers
+// and the character it types by then.
+const heldKeys = new Map<string, HeldKey>();
+
+const heldKeyOf = (e: KeyboardEvent): string => e.code || e.key;
+
+/** Call `release` when the key `e` pressed comes up, or on releaseAllHeldKeys.
+ *  A key repeat of the press already held keeps its first release; a fresh
+ *  press of a key still held (its key-up was lost) releases the old one first. */
+export function holdUntilKeyUp(e: KeyboardEvent, action: { extensionId: string; id: string }, release: () => void): void {
+  const code = heldKeyOf(e);
+  const held = heldKeys.get(code);
+  if (held && e.repeat && held.actionId === action.id && held.extensionId === action.extensionId) return;
+  if (held) releaseHeldKeys((h) => h === held);
+  heldKeys.set(code, { extensionId: action.extensionId, actionId: action.id, meta: e.metaKey, release });
+}
+
+/** Release what the key `e` brought up was holding; Cmd coming up releases
+ *  every key pressed with it. */
+export function releaseHeldKey(e: KeyboardEvent): void {
+  if (e.key === "Meta") {
+    releaseHeldKeys((h) => h.meta);
+    return;
+  }
+  const held = heldKeys.get(heldKeyOf(e));
+  if (held) releaseHeldKeys((h) => h === held);
+}
+
+/** Release every held key, for the window losing focus or being hidden, where
+ *  the key-up never arrives. */
+export function releaseAllHeldKeys(): void {
+  releaseHeldKeys(() => true);
+}
+
+function releaseHeldKeys(which: (h: HeldKey) => boolean): void {
+  for (const [code, h] of heldKeys) {
+    if (!which(h)) continue;
+    heldKeys.delete(code);
+    h.release();
+  }
+}
+
+/** Whether `e` is action `actionId`'s live shortcut: a keydown or keyup by
+ *  the dispatcher's rules (layouts, AltGr, a key typed into a field left to
+ *  it, or one the element it's aimed at owns), a wheel event for a wheel
+ *  action. False while the app's shortcuts stand down or the event comes from
+ *  an open native <dialog>. */
+export function matchesAction(e: KeyboardEvent | WheelEvent, actionId: string): boolean {
+  if (shortcutsSuspended() || inNativeDialog(e.target)) return false;
+  const live = liveCombos(useKeybindings.getState().overrides)
+    .filter((c) => c.id === actionId && c.combo !== "")
+    .map((c) => c.combo);
+  if (live.length === 0) return false;
+  if (isWheelEvent(e)) return live.includes(comboFromWheelEvent(e));
+  if (typesIntoField(e) || ownsKey(e) || movesFocus(e)) return false;
+  return comboCandidates(e).some((c) => live.includes(c));
+}
+
+const isWheelEvent = (e: KeyboardEvent | WheelEvent): e is WheelEvent => "deltaY" in e;
 
 /** Follow rebinds made in other windows. Call once at boot. */
 export function initKeybindings(): void {
@@ -308,9 +418,11 @@ export function suspendShortcuts(): () => void {
 
 export const shortcutsSuspended = (): boolean => holds.size > 0;
 
-/** Drop every hold, for test teardown when a spec leaves one behind. */
+/** Drop every hold and held key, for test teardown when a spec leaves one
+ *  behind. */
 export function resetShortcutHoldsForTests(): void {
   holds.clear();
+  heldKeys.clear();
 }
 
 /** True when the key comes from inside an open native <dialog>. Core's own
@@ -322,6 +434,49 @@ export function inNativeDialog(t: EventTarget | null): boolean {
   return t instanceof Element && t.closest("dialog[open]") !== null;
 }
 
+/** True when the element the key is aimed at, or one around it, keeps the key
+ *  for itself: its data-own-keys attribute lists combos in the shortcut
+ *  grammar, space-separated ("F2", "Delete Ctrl+D"). The app's shortcuts leave
+ *  those keys to it, as data-own-escape does Esc, so a list row's F2 renames
+ *  the row rather than the photo. */
+export function ownsKey(e: KeyboardEvent): boolean {
+  if (!(e.target instanceof Element)) return false;
+  const owner = e.target.closest<HTMLElement>("[data-own-keys]");
+  if (!owner) return false;
+  const owned = (owner.dataset.ownKeys ?? "").split(/\s+/);
+  return comboCandidates(e).some((c) => owned.includes(c));
+}
+
+/** True when the key is Tab or Shift+Tab on a control in the tab order that
+ *  the keyboard brought focus to. It moves focus on, so no shortcut bound to
+ *  it fires (a keyboard user could never leave a panel's first button while
+ *  Tab also hid every panel). Focus left by a click or a slider drag came from
+ *  the pointer, so Tab there still hides the panels. `:focus-visible` can't
+ *  tell these apart: Chromium sets it on any focused element once a key is
+ *  pressed, the Tab itself included. */
+export function movesFocus(e: KeyboardEvent): boolean {
+  return (
+    e.key === "Tab" &&
+    !(e.ctrlKey || e.metaKey || e.altKey) &&
+    e.target instanceof HTMLElement &&
+    e.target.tabIndex >= 0 &&
+    e.target === keyboardFocused
+  );
+}
+
+let lastInputWasKey = false;
+let keyboardFocused: EventTarget | null = null;
+
+if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+  const pointer = () => {
+    lastInputWasKey = false;
+  };
+  document.addEventListener("keydown", () => (lastInputWasKey = true), true);
+  document.addEventListener("pointerdown", pointer, true);
+  document.addEventListener("mousedown", pointer, true);
+  document.addEventListener("focusin", (e) => (keyboardFocused = lastInputWasKey ? e.target : null), true);
+}
+
 /** True when the event target actually accepts typed text — shortcuts must
  *  stay out of its way. Sliders, checkboxes and buttons are NOT editable:
  *  after dragging a slider it keeps focus, and Ctrl+Z should still undo. */
@@ -329,26 +484,31 @@ export function isEditableTarget(t: EventTarget | null): boolean {
   if (!(t instanceof HTMLElement)) return false;
   // Custom canvas editors (tone curve, mask handles, …) opt in via
   // data-keyboard-capture so global bare-key shortcuts defer to them while
-  // focused — their own onKeyDown owns arrows/Enter/Delete/etc. Modifier combos
-  // (Ctrl+Z, …) still pass through, since callers only consult this for bare keys.
+  // focused — their own onKeyDown owns arrows/Enter/Delete/etc. Their Ctrl/Cmd
+  // combos (Ctrl+Z, …) still reach the app: see typesIntoField.
   if (t.dataset.keyboardCapture != null) return true;
   // An open menu owns its bare keys too: letters jump to its items, and the
   // culling shortcuts' ↑/↓ would otherwise also step the photo behind it.
   if (t.closest('[role="menu"]')) return true;
-  if (t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement)
-    return true;
-  if (t instanceof HTMLInputElement) {
-    return ![
-      "range",
-      "checkbox",
-      "radio",
-      "button",
-      "color",
-      "file",
-      "submit",
-      "reset",
-    ].includes(t.type);
-  }
+  if (t instanceof HTMLSelectElement) return true;
+  return acceptsText(t);
+}
+
+const NON_TEXT_INPUTS: ReadonlySet<string> = new Set([
+  "range",
+  "checkbox",
+  "radio",
+  "button",
+  "color",
+  "file",
+  "submit",
+  "reset",
+]);
+
+/** True when `t` takes typed text, so it has a copy, paste and undo of its own. */
+function acceptsText(t: HTMLElement): boolean {
+  if (t instanceof HTMLTextAreaElement) return true;
+  if (t instanceof HTMLInputElement) return !NON_TEXT_INPUTS.has(t.type);
   return t.isContentEditable;
 }
 
@@ -359,10 +519,13 @@ export function isEditableTarget(t: EventTarget | null): boolean {
  *  that gives a Latin letter or digit is a shortcut on both; one that types
  *  anything else (German "{", Polish "ą") is Windows AltGr. The field also
  *  keeps its own copy, paste, cut, undo, redo and select-all, with or without
- *  Shift. */
+ *  Shift. A control that only takes bare keys (a dropdown, a curve canvas, an
+ *  open menu) types no text, so its Ctrl/Cmd combos are the app's unless it
+ *  lists one in data-own-keys. */
 export function typesIntoField(e: KeyboardEvent): boolean {
   if (!isEditableTarget(e.target)) return false;
   if (!(e.ctrlKey || e.metaKey)) return true;
+  if (!(e.target instanceof HTMLElement && acceptsText(e.target))) return false;
   if (TEXT_EDIT_KEYS.has(e.key.toLowerCase())) return true;
   // On a non-Latin layout the typed key is no Latin letter (Ctrl+Z is "я"), so
   // the combo is matched by its physical key.

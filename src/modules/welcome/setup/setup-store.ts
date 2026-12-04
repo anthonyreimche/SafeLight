@@ -11,6 +11,7 @@
 import { create } from "zustand";
 import { ensureCoreModules } from "@/extensions/essentials-migration";
 import { installFromGitHub } from "@/extensions/loader";
+import { getExtSetting, setExtSetting } from "@/extensions/ext-settings";
 import { checkReview, setAckedExtensionRisk } from "@/extensions/install-gate";
 import { rememberSource, repoFor } from "@/extensions/sources";
 import { THEME_STORAGE_KEY } from "@/extensions/themes";
@@ -41,6 +42,12 @@ import {
 } from "./install-queue";
 import { parseKits, type KitExtension, type StarterKit } from "./kits";
 import {
+  XMP_TOOLS,
+  XMP_TOOLS_INSTALL,
+  xmpToolsOffered,
+  type PhotoData,
+} from "./photo-data";
+import {
   pendingInstalls,
   toggleExtension,
   toggleKit,
@@ -69,6 +76,10 @@ interface SetupState {
   selectionChanged: boolean;
   /** The kit whose extension list is open, by id. */
   expandedKit: string | null;
+  /** Where ratings, keywords and edits are kept. With XMP Tools installed it
+   *  follows that extension's write setting until the person picks. */
+  photoData: PhotoData;
+  photoDataChosen: boolean;
   /** One row per extension being installed; null until Install is clicked. */
   installs: InstallRow[] | null;
   /** From the Install click (or a Retry) until every row has settled. */
@@ -84,6 +95,8 @@ const INITIAL: SetupState = {
   selected: [],
   selectionChanged: false,
   expandedKit: null,
+  photoData: "catalog",
+  photoDataChosen: false,
   installs: null,
   installing: false,
 };
@@ -138,6 +151,10 @@ async function loadInstalled(): Promise<void> {
     .map((m) => repoFor(m)?.toLowerCase() ?? null)
     .filter((repo): repo is string => repo !== null);
   useSetupStore.setState({ installed });
+  if (installed.includes(XMP_TOOLS.repo) && !useSetupStore.getState().photoDataChosen)
+    useSetupStore.setState({
+      photoData: getExtSetting(XMP_TOOLS.id, XMP_TOOLS.writeSetting, false) ? "xmp" : "catalog",
+    });
   pickDefaultKits();
 }
 
@@ -153,6 +170,8 @@ export function openSetup(mode: SetupMode, step: SetupStep = "look"): void {
     selected: [],
     selectionChanged: false,
     expandedKit: null,
+    photoData: "catalog",
+    photoDataChosen: false,
     installs: null,
     installing: false,
   });
@@ -196,17 +215,35 @@ export function toggleSetupExtension(repo: string): void {
   });
 }
 
-/** What Install would fetch, from the kits as the trust list allows them now. */
+/** An installed XMP Tools writes sidecars at once; otherwise the pick waits
+ *  for Install, which turns writing on as XMP Tools lands. */
+export function choosePhotoData(photoData: PhotoData): void {
+  useSetupStore.setState({ photoData, photoDataChosen: true });
+  if (useSetupStore.getState().installed.includes(XMP_TOOLS.repo))
+    setExtSetting(XMP_TOOLS.id, XMP_TOOLS.writeSetting, photoData === "xmp");
+}
+
+/** What Install would fetch, from the kits as the trust list allows them now,
+ *  then XMP Tools when XMP sidecars are picked and no kit brought it. */
 export function setupPending(
-  state: Pick<SetupState, "kits" | "selected" | "installed">,
+  state: Pick<SetupState, "kits" | "selected" | "installed"> &
+    Partial<Pick<SetupState, "photoData">>,
   trust: TrustList = useTrust.getState().list,
 ): KitExtension[] {
-  if (state.kits.status !== "ready") return [];
-  return pendingInstalls(
-    visibleKits(state.kits.kits, trust),
-    new Set(state.selected),
-    new Set(state.installed),
-  );
+  const fromKits =
+    state.kits.status === "ready"
+      ? pendingInstalls(
+          visibleKits(state.kits.kits, trust),
+          new Set(state.selected),
+          new Set(state.installed),
+        )
+      : [];
+  const addXmp =
+    state.photoData === "xmp" &&
+    xmpToolsOffered(trust) &&
+    !state.installed.includes(XMP_TOOLS.repo) &&
+    !fromKits.some((e) => e.repo === XMP_TOOLS.repo);
+  return addXmp ? [...fromKits, XMP_TOOLS_INSTALL] : fromKits;
 }
 
 const installDeps = (): InstallDeps => ({
@@ -218,10 +255,17 @@ const installDeps = (): InstallDeps => ({
   timeoutMs: SETUP_INSTALL_TIMEOUT_MS,
 });
 
-const replaceRow = (next: InstallRow): void =>
+const replaceRow = (next: InstallRow): void => {
   useSetupStore.setState((s) => ({
     installs: (s.installs ?? []).map((r) => (r.repo === next.repo ? next : r)),
   }));
+  if (
+    next.repo === XMP_TOOLS.repo &&
+    next.status === "installed" &&
+    useSetupStore.getState().photoData === "xmp"
+  )
+    setExtSetting(XMP_TOOLS.id, XMP_TOOLS.writeSetting, true);
+};
 
 /** The click is the person's acknowledgement of the third-party notice shown
  *  beside the button, as the store's one-time prompt is. */

@@ -6,12 +6,59 @@
 // Small File System Access helpers for working inside the project's
 // .safelight/ directory.
 
+/** Where a desktop folder handle keeps its way to open `name` for a read that
+ *  follows at once, without first asking the disk whether it is there. */
+export const OPEN_TO_READ = Symbol("safelight.openToRead");
+
+type OpensToRead = { [OPEN_TO_READ]?: (name: string) => FileSystemFileHandle };
+
+/** `dir`'s file `name`, for a read that follows at once. A desktop handle
+ *  doesn't ask the disk first, as the read rejects a missing file anyway; the
+ *  browser's handles reject it as they open it. */
+async function fileToRead(dir: FileSystemDirectoryHandle, name: string): Promise<FileSystemFileHandle> {
+  const open = (dir as unknown as OpensToRead)[OPEN_TO_READ];
+  return open ? open(name) : dir.getFileHandle(name);
+}
+
+/** Whether folder `dir` has a file or folder called `name` now. Without
+ *  `caseInsensitive` the name is looked up as the disk looks it up, so on
+ *  Windows and macOS another case matches and on Linux it doesn't; with it,
+ *  the folder's listing is read and a name differing only in case, or in how
+ *  its accents are encoded, counts on every system. Rejects a name that isn't
+ *  one plain entry name. Needs Safelight 3.2.9. */
+export async function folderHolds(
+  dir: FileSystemDirectoryHandle,
+  name: string,
+  options?: { caseInsensitive?: boolean },
+): Promise<boolean> {
+  if (options?.caseInsensitive) {
+    if (!name || name === "." || name === ".." || /[/\\]/.test(name))
+      throw new TypeError(`Invalid file name: ${JSON.stringify(name)}`);
+    const wanted = foldedName(name);
+    for await (const key of listNames(dir)) if (foldedName(key) === wanted) return true;
+    return false;
+  }
+  try {
+    await dir.getFileHandle(name);
+    return true;
+  } catch (error) {
+    if (isNotFound(error)) return false;
+    // A folder of that name.
+    if (error instanceof DOMException && error.name === "TypeMismatchError") return true;
+    throw error;
+  }
+}
+
+function foldedName(name: string): string {
+  return name.normalize("NFC").toLowerCase();
+}
+
 export async function readJSON<T>(
   dir: FileSystemDirectoryHandle,
   name: string,
 ): Promise<T | null> {
   try {
-    const fh = await dir.getFileHandle(name);
+    const fh = await fileToRead(dir, name);
     const file = await fh.getFile();
     return JSON.parse(await file.text()) as T;
   } catch {
@@ -37,7 +84,7 @@ export async function readJSONFile(
 ): Promise<JSONFileRead> {
   let bytes: Uint8Array<ArrayBuffer>;
   try {
-    const file = await (await dir.getFileHandle(name)).getFile();
+    const file = await (await fileToRead(dir, name)).getFile();
     bytes = new Uint8Array(await file.arrayBuffer());
   } catch (error) {
     return isNotFound(error) ? { kind: "missing" } : { kind: "unreadable", error };
@@ -94,7 +141,7 @@ export async function readBlob(
   name: string,
 ): Promise<Blob | null> {
   try {
-    const fh = await dir.getFileHandle(name);
+    const fh = await fileToRead(dir, name);
     return await fh.getFile();
   } catch {
     return null;
@@ -108,7 +155,7 @@ export async function readBlobIfThere(
   name: string,
 ): Promise<Blob | null> {
   try {
-    return await (await dir.getFileHandle(name)).getFile();
+    return await (await fileToRead(dir, name)).getFile();
   } catch (error) {
     if (isNotFound(error)) return null;
     throw error;

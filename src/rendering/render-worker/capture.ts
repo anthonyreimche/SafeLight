@@ -108,9 +108,10 @@ export function captureHandlers(ctx: WorkerContext): HandlersFor<CaptureCmd> {
       let frame: FloatFrame | null = null;
       const live = state.renderer;
       if (live && !state.awaitingSource) {
+        const { point, space, stage } = msg;
         try {
-          const read = drawCapture(ctx, live, msg, false, () => live.readFloatFrame(msg.point, msg.maxEdge, msg.space));
-          if (read) frame = { ...read, space: msg.space, point: msg.point };
+          const read = drawCapture(ctx, live, msg, false, () => live.readFloatFrame(point, msg.maxEdge, space, stage));
+          if (read) frame = { ...read, space, point, ...(stage === undefined ? {} : { stage }) };
         } catch (err) {
           console.error("[render-worker] float capture failed:", err);
         }

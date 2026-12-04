@@ -10,7 +10,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useRegistry } from "@/extensions/registry";
-import { useUserLayouts } from "@/extensions/dock";
+import { useLayoutStore, useUserLayouts } from "@/extensions/dock";
 import { ConfirmDialogHost } from "@/ui/components/ConfirmDialog";
 import { LayoutField } from "./LayoutField";
 
@@ -49,5 +49,19 @@ describe("deleting a saved layout", () => {
     const ask = await screen.findByRole("dialog", { name: "Delete Culling" });
     await user.click(within(ask).getByRole("button", { name: "Delete" }));
     expect(useUserLayouts.getState().layouts["user.a"]).toBeUndefined();
+  });
+});
+
+// The layout in use is the list's selected row, so it takes the tint
+// Preferences ▸ Interface ▸ Selected row picks, as every list does.
+describe("the layout in use", () => {
+  it("is tinted as a selected row, and no other is", () => {
+    useLayoutStore.setState({ activeId: "user.a" });
+    mount();
+    const row = (name: string) =>
+      screen.getByRole("button", { name: new RegExp(`^✓?\\s*${name}$`) }).parentElement as HTMLElement;
+    expect(row("Culling").classList.contains("sl-row-selected")).toBe(true);
+    expect(row("Custom").classList.contains("sl-row-selected")).toBe(false);
+    expect(row("Culling").classList.contains("bg-surface-3")).toBe(false);
   });
 });

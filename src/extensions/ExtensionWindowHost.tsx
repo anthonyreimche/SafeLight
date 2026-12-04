@@ -37,6 +37,7 @@ export function ExtensionWindowHost() {
     <ModalWindow
       key={win.id}
       title={title}
+      sizeKey={`extension-window:${win.id}`}
       onClose={() => hideWindow(win.id)}
       {...(maximizable ? { maximized, onToggleMaximize: () => toggleWindowMaximized(win.id) } : {})}
     >

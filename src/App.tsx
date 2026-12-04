@@ -20,6 +20,7 @@ import { AppShell } from "@/ui/components/AppShell";
 import { PreferencesDialog } from "@/ui/components/PreferencesDialog";
 import { ExtensionsDialog } from "@/ui/components/ExtensionsDialog";
 import { ExtensionWindowHost } from "@/extensions/ExtensionWindowHost";
+import { ExtensionDialogHost } from "@/extensions/dialog-host";
 import { ReportIssueDialog } from "@/ui/components/ReportIssueDialog";
 import { ConfirmDialogHost } from "@/ui/components/ConfirmDialog";
 import { ModuleView } from "@/ui/components/ModuleView";
@@ -105,6 +106,7 @@ export function App() {
         <PreferencesDialog />
         <ExtensionsDialog />
         <ExtensionWindowHost />
+        <ExtensionDialogHost />
         <ReportIssueDialog />
         <ConfirmDialogHost />
         <BottomBanners />
@@ -133,6 +135,7 @@ export function App() {
         <PreferencesDialog />
         <ExtensionsDialog />
         <ExtensionWindowHost />
+        <ExtensionDialogHost />
         <ReportIssueDialog />
         <ConfirmDialogHost />
         <BottomBanners />
@@ -157,6 +160,7 @@ export function App() {
         <PreferencesDialog />
         <ExtensionsDialog />
         <ExtensionWindowHost />
+        <ExtensionDialogHost />
         <ReportIssueDialog />
         <ConfirmDialogHost />
         <BottomBanners />
@@ -172,6 +176,7 @@ export function App() {
       <PreferencesDialog />
       <ExtensionsDialog />
       <ExtensionWindowHost />
+      <ExtensionDialogHost />
       <ReportIssueDialog />
       <ConfirmDialogHost />
       <BottomBanners />

@@ -15,9 +15,19 @@ import { useCatalogStore } from "@/state/catalog-store";
 import { catalogStorage, setCatalogStorage } from "@/catalog/storage";
 import { installMemoryStorage, photo } from "@/catalog/stored-edit.fixtures";
 import { registerSlot, unregisterExtension } from "@/extensions/registry";
+import { CanvasNotice } from "@/ui/components/CanvasNotice";
 import { DevelopStage } from "./DevelopStage";
 
-vi.mock("./DevelopCanvas", () => ({ DevelopCanvas: () => <div data-testid="canvas" /> }));
+vi.mock("./DevelopCanvas", async () => {
+  const { Slot } = await import("@/extensions/Slot");
+  return {
+    DevelopCanvas: () => (
+      <div data-testid="canvas">
+        <Slot name="develop-canvas-overlay" />
+      </div>
+    ),
+  };
+});
 vi.mock("@/state/edited-thumbnail", () => ({ regenerateEditedThumbnail: vi.fn() }));
 
 const INITIAL = useDevelopStore.getState();
@@ -29,6 +39,14 @@ afterEach(() => {
 });
 
 const surround = () => document.querySelector<HTMLElement>("[data-canvas-surround]");
+
+function noticeCardClass() {
+  const probe = document.createElement("div");
+  const { unmount } = render(<CanvasNotice>probe</CanvasNotice>, { container: probe });
+  const cls = probe.querySelector("[role=status]")?.className;
+  unmount();
+  return cls;
+}
 
 describe("DevelopStage", () => {
   it("shows the module's empty state in the surround when no photo is open", () => {
@@ -104,11 +122,31 @@ describe("DevelopStage", () => {
         "it won't be saved until it opens.",
     );
     expect(screen.getByRole("alert").textContent).not.toMatch(/EBUSY|Shoot/);
+    expect(screen.getByRole("alert").className).toBe(noticeCardClass());
 
     failing = false;
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await vi.waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
     expect(useDevelopStore.getState().history).toHaveLength(1);
+  });
+
+  it("stacks a canvas notice from an overlay at the top of the surround, out of the canvas", () => {
+    installMemoryStorage();
+    useCatalogStore.setState({ photos: [photo("A")], activePhotoId: "A" });
+    registerSlot("acme.notice", {
+      id: "acme.notice.rendition",
+      slot: "develop-canvas-overlay",
+      component: () => <CanvasNotice>Rendered from a JPEG.</CanvasNotice>,
+    });
+    try {
+      render(<DevelopStage zoom={null} onZoomChange={() => {}} />);
+      const stack = surround()?.querySelector<HTMLElement>("[data-canvas-notices]");
+      expect(stack?.parentElement).toBe(surround());
+      expect(screen.getByRole("status").parentElement).toBe(stack);
+      expect(screen.getByTestId("canvas").textContent).toBe("");
+    } finally {
+      unregisterExtension("acme.notice");
+    }
   });
 
   describe("returning to the open photo", () => {

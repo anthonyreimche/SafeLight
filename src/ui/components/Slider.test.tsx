@@ -58,6 +58,25 @@ describe("Slider styling hooks", () => {
   });
 });
 
+describe("Slider title", () => {
+  it("puts the tooltip on the row, keeping the track's own drag hint", () => {
+    const { container } = render(
+      <Slider label="Amount" title="How strongly the effect applies" {...at25} onChange={noop} />,
+    );
+    const row = container.firstElementChild as HTMLElement;
+    expect(row.getAttribute("title")).toBe("How strongly the effect applies");
+    expect(row.contains(container.querySelector("label.sl-slider-label"))).toBe(true);
+    expect(row.contains(container.querySelector("input.sl-slider-value"))).toBe(true);
+    const track = container.querySelector<HTMLInputElement>('input[type="range"]')!;
+    expect(track.title).toMatch(/to adjust/);
+  });
+
+  it("adds no title to the row without one", () => {
+    const { container } = render(<Slider label="Amount" {...at25} onChange={noop} />);
+    expect((container.firstElementChild as HTMLElement).hasAttribute("title")).toBe(false);
+  });
+});
+
 /** A slider over real state, recording its changes and commits. */
 function Harness({
   initial,
@@ -116,7 +135,7 @@ describe("the typed value", () => {
 
   it("reads a decimal comma as the decimal separator", () => {
     const onChange = vi.fn();
-    render(<Harness initial={25} onChange={onChange} onCommit={noop} />);
+    render(<Harness initial={25} step={0.1} onChange={onChange} onCommit={noop} />);
     act(() => field().focus());
     fireEvent.change(field(), { target: { value: "1,5" } });
     fireEvent.blur(field());
@@ -134,6 +153,62 @@ describe("the typed value", () => {
     expect(onChange).toHaveBeenLastCalledWith(25);
     expect(onCommit).not.toHaveBeenCalled();
     expect(field().value).toBe("+25");
+  });
+
+  it.each([
+    { step: 1, typed: "37.6", stored: 38, shown: "+38" },
+    { step: 0.05, typed: "0.37", stored: 0.35, shown: "+0.35" },
+    { step: 10, typed: "-23", stored: -20, shown: "-20" },
+  ])("stores $typed snapped to a $step step, as the box shows it", ({ step, typed, stored, shown }) => {
+    const onChange = vi.fn();
+    render(<Harness initial={0} step={step} onChange={onChange} onCommit={noop} />);
+    act(() => field().focus());
+    fireEvent.change(field(), { target: { value: typed } });
+    fireEvent.blur(field());
+    expect(onChange).toHaveBeenLastCalledWith(stored);
+    expect(field().value).toBe(shown);
+  });
+
+  it("keeps a value typed past the track, snapped to the step", () => {
+    const onChange = vi.fn();
+    render(<Harness initial={0} min={-100} max={100} onChange={onChange} onCommit={noop} />);
+    act(() => field().focus());
+    fireEvent.change(field(), { target: { value: "150.7" } });
+    fireEvent.blur(field());
+    expect(onChange).toHaveBeenLastCalledWith(151);
+    expect(field().value).toBe("+151");
+  });
+});
+
+describe("the shown value", () => {
+  const shownFor = (props: { value: number; min?: number; max?: number }) => {
+    render(<Slider label="Amount" {...props} onChange={noop} />);
+    return (screen.getByRole("textbox", { name: "Amount value" }) as HTMLInputElement).value;
+  };
+
+  it("signs a positive value when the range goes below zero", () => {
+    expect(shownFor({ value: 25, min: -100, max: 100 })).toBe("+25");
+  });
+
+  it.each([
+    { what: "an amount", value: 10, min: 0, max: 100, shown: "10" },
+    { what: "a Kelvin value", value: 5500, min: 2000, max: 50000, shown: "5500" },
+    { what: "a multiplier", value: 1, min: 0.25, max: 4, shown: "1" },
+  ])("leaves the sign off $what whose range starts at or above zero", ({ shown, ...props }) => {
+    expect(shownFor(props)).toBe(shown);
+  });
+});
+
+describe("Slider under Larger text", () => {
+  // Larger text raises the font of the text-[10px]/[11px] classes; widths in em
+  // of that font grow with it, and stay 80/48 px (36/32 compact) at normal size.
+  it.each([
+    { compact: false, label: "w-[calc(80em/11)]", value: "w-[calc(48em/11)]" },
+    { compact: true, label: "w-[calc(36em/10)]", value: "w-[calc(32em/10)]" },
+  ])("sizes the label column and value box from the font (compact $compact)", ({ compact, label, value }) => {
+    const { container } = render(<Slider label="Smoothing diameter" {...at25} compact={compact} onChange={noop} />);
+    expect(container.querySelector(".sl-slider-label")?.classList).toContain(label);
+    expect(container.querySelector(".sl-slider-value")?.classList).toContain(value);
   });
 });
 

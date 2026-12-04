@@ -21,9 +21,16 @@ export interface ParamDescriptor {
   default: number | number[] | boolean;
   range?: { min: number; max: number; step?: number };
   label?: string;
+  /** The extension works this value out for each photo (UniformDeclaration.computed):
+   *  never an edit, so Copy Settings, presets and blends leave it out. */
+  computed: boolean;
 }
 
 const descriptors = new Map<string, ParamDescriptor>();
+
+// The bag keys of uniforms declared `computed` (UniformDeclaration.computed),
+// inline and in passes, with the stage and extension that own them.
+const computed = new Map<string, { stageId: string; extensionId: string }>();
 
 // Display names for extensions, captured by the loader just before each
 // extension activates (built-ins from BUILTIN_EXTENSIONS, externals from their
@@ -56,18 +63,20 @@ export function registerStageParams(
       default: u.default,
       range: u.range,
       label: u.label,
+      computed: computed.has(qk),
     });
   }
 }
 
-// The bag keys of uniforms declared `computed` (UniformDeclaration.computed),
-// inline and in passes, with the stage and extension that own them.
-const computed = new Map<string, { stageId: string; extensionId: string }>();
-
 /** Mark stage `stageId`'s uniforms `keys` as values its extension computes for
  *  each photo. */
 export function registerComputedParams(stageId: string, extensionId: string, keys: Iterable<string>): void {
-  for (const key of keys) computed.set(`${stageId}.${key}`, { stageId, extensionId });
+  for (const key of keys) {
+    const qk = `${stageId}.${key}`;
+    computed.set(qk, { stageId, extensionId });
+    const descriptor = descriptors.get(qk);
+    if (descriptor) descriptors.set(qk, { ...descriptor, computed: true });
+  }
 }
 
 /** Whether bag key `qualifiedKey` holds a value its extension computes for each

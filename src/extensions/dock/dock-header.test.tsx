@@ -8,7 +8,7 @@
 // button is a full-size target set apart from the fold area.
 
 import { describe, it, expect, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { DockHost, useDockStore } from "../dock";
 import { registerPanel, useRegistry } from "../registry";
@@ -92,5 +92,21 @@ describe("dock panel header", () => {
     expect(close.className).toMatch(/\bh-5\b/);
     expect(close.className).toMatch(/\bw-5\b/);
     expect(close.className).toMatch(/\bml-1\b/);
+  });
+
+  // fireEvent returns false when the press's default action was prevented.
+  const middlePress = (el: Element) => fireEvent.mouseDown(el, { button: 1 });
+
+  it("starts no autoscroll on a middle press on a header or its rail, which would swallow the next press", () => {
+    mount();
+    expect(middlePress(title("A"))).toBe(false);
+    expect(middlePress(screen.getByRole("button", { name: "Close A panel" }))).toBe(false);
+    expect(middlePress(document.querySelector('[data-rail]') as Element)).toBe(false);
+    expect(fireEvent.mouseDown(title("A"), { button: 0 })).toBe(true);
+  });
+
+  it("leaves a middle press in a panel's body to it", () => {
+    mount();
+    expect(middlePress(screen.getAllByText("body")[0])).toBe(true);
   });
 });

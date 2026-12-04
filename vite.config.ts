@@ -60,6 +60,12 @@ export default defineConfig({
     // CI runner is a few times slower, which put a different one past the 5 s
     // default on each push. A hang still fails, just later.
     testTimeout: process.env.CI ? 30_000 : 5_000,
+    // The dom project's vmThreads workers keep what each file leaves behind, and
+    // are only restarted past their share of the machine's memory: a full run
+    // grew one to ~3.7 GB, more than a worker's heap holds on CI's macOS runner,
+    // which then died mid-run. Restart them well before that. Only the vm pools
+    // read this, and only from the root config, not a project's.
+    vmMemoryLimit: "1GB",
     projects: [
       {
         extends: true,

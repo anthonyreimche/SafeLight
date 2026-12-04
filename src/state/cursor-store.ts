@@ -76,6 +76,17 @@ const SAMPLE_RING_SVG =
   '<g stroke="#111" stroke-width="1.4"><circle cx="12" cy="12" r="6"/><path d="M12 1V4"/><path d="M12 20V23"/><path d="M1 12H4"/><path d="M20 12H23"/></g>' +
   '</g></svg>';
 
+// The turning cursor, over a handle whose drag rotates: a quarter arc with an
+// arrowhead at each end, in the reticle's halo and core. Crop registers the
+// same art under this id, so its override and this default look alike.
+const ROTATE_ART = '<path d="M9 18A9 9 0 0 1 18 9"/><path d="M6 15L9 18L12 15"/><path d="M15 6L18 9L15 12"/>';
+const ROTATE_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">' +
+  '<g fill="none" stroke-linecap="round" stroke-linejoin="round">' +
+  `<g stroke="#fff" stroke-width="3">${ROTATE_ART}</g>` +
+  `<g stroke="#111" stroke-width="1.4">${ROTATE_ART}</g>` +
+  '</g></svg>';
+
 /** Built-in semantic cursor tokens. Overlays and the canvas reference these by
  *  name; extensions may reuse them or register their own. */
 export const BUILTIN_CURSORS: Record<string, CursorSpec> = {
@@ -94,6 +105,7 @@ export const BUILTIN_CURSORS: Record<string, CursorSpec> = {
   "crop-resize-nesw": { css: "nesw-resize" },
   "crop-resize-ns": { css: "ns-resize" },
   "crop-resize-ew": { css: "ew-resize" },
+  "crop-rotate": { image: ROTATE_SVG, hotspotX: 12, hotspotY: 12, fallback: "grab" },
   // Sampling reticle, hotspot at the centre of the crosshair, crosshair fallback.
   pick: { image: SAMPLE_RING_SVG, hotspotX: 12, hotspotY: 12, fallback: "crosshair" },
 };
@@ -114,6 +126,7 @@ export const CURSOR_LABELS: Record<string, string> = {
   "crop-resize-nesw": "Resize (↗↙)",
   "crop-resize-ns": "Resize (↕)",
   "crop-resize-ew": "Resize (↔)",
+  "crop-rotate": "Rotate",
 };
 
 interface CursorState {

@@ -5,12 +5,11 @@
 
 import { useRegistry } from "@/extensions/registry";
 import { applyPipeline, DEFAULT_PIPELINE, usePipelineStore } from "@/extensions/pipelines";
-import { displayProfileSupported } from "@/rendering/display-profile-store";
 import { Select } from "@/ui/components/Select";
 import { Field } from "@/ui/preferences/fields";
-import { settings, type PrefSection } from "@/ui/preferences/section-model";
+import type { PrefSection } from "@/ui/preferences/section-model";
 import { DisplayProfileField } from "./DisplayProfileField";
-import { GraphicsBackendField, GRAPHICS_BACKEND, graphicsBackendListed } from "./GraphicsBackendField";
+import { GraphicsBackendField } from "./GraphicsBackendField";
 
 export function RenderingSection() {
   const pipelines = useRegistry((s) => s.pipelines);
@@ -51,11 +50,6 @@ export const renderingSection: PrefSection = {
   id: "Rendering",
   label: "Rendering",
   group: "General",
-  items: settings(
-    "Default display transform",
-    ...(displayProfileSupported() ? ["Display profile"] : []),
-    ...(graphicsBackendListed() ? [GRAPHICS_BACKEND] : []),
-  ),
   keywords: [
     "tone map",
     "pipeline",

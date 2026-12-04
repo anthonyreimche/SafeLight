@@ -10,7 +10,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const recents = vi.hoisted(() => ({
-  list: [] as { id: string; name: string; path: string | null; handle: null; openedAt: number; cover: Blob | null }[],
+  list: [] as {
+    id: string;
+    name: string;
+    path: string | null;
+    handle: null;
+    openedAt: number;
+    cover: Blob | null;
+    source?: { extensionId: string; id: string; library: string };
+  }[],
   hold: null as Promise<void> | null,
   remove: vi.fn(async (_id: string): Promise<void> => {}),
 }));
@@ -50,6 +58,29 @@ describe("WelcomeView", () => {
   it("offers Report an issue, since the welcome screen has no top bar", () => {
     render(<WelcomeView />);
     expect(screen.getByRole("button", { name: "Report an issue" })).toBeTruthy();
+  });
+
+  it("says under each card where the project lives", async () => {
+    recents.list = [
+      { id: "/p/rome", name: "Rome", path: "/p/rome", handle: null, openedAt: Date.now(), cover: null },
+      {
+        id: "source:ext.a\nimmich\nlib-1",
+        name: "Immich",
+        path: null,
+        handle: null,
+        openedAt: Date.now(),
+        cover: null,
+        source: { extensionId: "ext.a", id: "immich", library: "lib-1" },
+      },
+      { id: "Paris", name: "Paris", path: null, handle: null, openedAt: Date.now(), cover: null },
+    ];
+    render(<WelcomeView />);
+    const subtitle = async (name: string) =>
+      (await screen.findByText(name)).nextElementSibling?.textContent;
+
+    expect(await subtitle("Rome")).toBe("/p/rome");
+    expect(await subtitle("Immich")).toBe("Web folder");
+    expect(await subtitle("Paris")).toBe("Browser folder");
   });
 
   describe("a recent project's remove button", () => {

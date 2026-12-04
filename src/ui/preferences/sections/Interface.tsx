@@ -7,7 +7,13 @@ import { useRegistry } from "@/extensions/registry";
 import { applyTheme, useThemeStore } from "@/extensions/themes";
 import { detachedModule } from "@/state/detach";
 import { openSetup } from "@/modules/welcome/setup/setup-store";
-import { updateSettings, useSettings, UI_FONT_PRESETS } from "@/state/settings-store";
+import {
+  updateSettings,
+  useSettings,
+  UI_FONT_PRESETS,
+  type ChipStyle,
+  type SelectedRowStyle,
+} from "@/state/settings-store";
 import { CanvasSurroundSwatches } from "@/ui/components/CanvasSurroundSwatches";
 import { ScaleStepper } from "@/ui/components/ScaleStepper";
 import { Select } from "@/ui/components/Select";
@@ -22,7 +28,7 @@ import {
   useFieldVisible,
 } from "@/ui/preferences/fields";
 import { closePreferences } from "@/ui/preferences/preferences-store";
-import { settings, type PrefSection } from "@/ui/preferences/section-model";
+import type { PrefSection } from "@/ui/preferences/section-model";
 import { LayoutField } from "./LayoutField";
 
 export function InterfaceSection() {
@@ -33,6 +39,7 @@ export function InterfaceSection() {
   const windowDim = useSettings((s) => s.windowDim);
   const sliderJumpToCursor = useSettings((s) => s.sliderJumpToCursor);
   const dropdownWheelSelect = useSettings((s) => s.dropdownWheelSelect);
+  const highlightTopSuggestion = useSettings((s) => s.highlightTopSuggestion);
   const restoreLastProject = useSettings((s) => s.restoreLastProject);
   const autoSaveCollapsedPanels = useSettings((s) => s.autoSaveCollapsedPanels);
   const soloPanels = useSettings((s) => s.soloPanels);
@@ -118,6 +125,12 @@ export function InterfaceSection() {
         onChange={(v) => updateSettings({ dropdownWheelSelect: v })}
       />
       <ToggleField
+        label="Highlight the top suggestion"
+        hint="In a field that suggests as you type, such as a keyword field, the first suggestion is ready and Enter takes it. Off: Enter keeps what you typed, and ↓ moves into the suggestions. Either way, a comma in a keyword field keeps what you typed."
+        checked={highlightTopSuggestion}
+        onChange={(v) => updateSettings({ highlightTopSuggestion: v })}
+      />
+      <ToggleField
         label="Restore last project on launch"
         hint="Reopen the most-recently-used project at startup instead of the welcome grid. Falls back to the grid if the folder can't be reopened."
         checked={restoreLastProject}
@@ -141,6 +154,8 @@ export function InterfaceSection() {
         </Field>
       )}
       <FontField />
+      <ChipStyleField />
+      <SelectedRowField />
     </div>
   );
 }
@@ -201,26 +216,52 @@ function FontField() {
   );
 }
 
+const CHIP_STYLE_OPTIONS: { value: ChipStyle; label: string }[] = [
+  { value: "chip", label: "Keyword chip" },
+  { value: "pill", label: "Compact pill" },
+];
+
+function ChipStyleField() {
+  const chipStyle = useSettings((s) => s.chipStyle);
+  return (
+    <Field
+      label="Chip style"
+      hint="How keywords, filters and other tags look in extensions' panels. Keyword chip is larger, with the accent behind a choice that's on, such as a keyword you filter by; Compact pill is smaller, rounder and grey."
+    >
+      <OptionRow
+        value={chipStyle}
+        options={CHIP_STYLE_OPTIONS}
+        onChange={(v) => updateSettings({ chipStyle: v })}
+      />
+    </Field>
+  );
+}
+
+const SELECTED_ROW_OPTIONS: { value: SelectedRowStyle; label: string }[] = [
+  { value: "accent", label: "Accent tint" },
+  { value: "neutral", label: "Neutral" },
+];
+
+function SelectedRowField() {
+  const selectedRowStyle = useSettings((s) => s.selectedRowStyle);
+  return (
+    <Field
+      label="Selected row"
+      hint="What marks the selected row in a list, such as a mask, a keyword or the layout in use. Accent tint puts a faint wash of the accent behind it; Neutral uses a lighter grey."
+    >
+      <OptionRow
+        value={selectedRowStyle}
+        options={SELECTED_ROW_OPTIONS}
+        onChange={(v) => updateSettings({ selectedRowStyle: v })}
+      />
+    </Field>
+  );
+}
+
 export const interfaceSection: PrefSection = {
   id: "Interface",
   label: "Interface",
   group: "General",
-  items: settings(
-    "Theme",
-    "Panel layout",
-    "Save collapsed panels to the layout",
-    "Expand one panel at a time",
-    "Resize floating panels' height",
-    "Interface scale",
-    "Canvas surround",
-    "Colour assessment border",
-    "Background dimming",
-    "Sliders jump to cursor",
-    "Scroll to change dropdowns",
-    "Restore last project on launch",
-    "Welcome setup",
-    "Interface font",
-  ),
-  keywords: ["surround", "background", "grey", "gray", "neutral", "assessment", "proof", "mat", "border", "dim", "darken", "window", "preferences", "modal", "slider", "jump", "cursor", "click", "drag", "dropdown", "scroll", "wheel", "solo", "accordion", "collapse", "expand", "panel"],
+  keywords: ["surround", "background", "grey", "gray", "neutral", "assessment", "proof", "mat", "border", "dim", "darken", "window", "preferences", "modal", "slider", "jump", "cursor", "click", "drag", "dropdown", "scroll", "wheel", "suggestion", "autocomplete", "complete", "enter", "solo", "accordion", "collapse", "expand", "panel", "chip", "pill", "tag", "keyword", "selected", "selection", "row", "list", "highlight"],
   render: () => <InterfaceSection />,
 };

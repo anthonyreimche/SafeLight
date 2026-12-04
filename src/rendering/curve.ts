@@ -9,7 +9,7 @@ import type { CurvePoint, ToneCurves } from "@/catalog/types";
 // overshoot-free tone curves through the control points — the standard choice
 // for photo tone curves.
 export function makeCurveEvaluator(
-  points: CurvePoint[],
+  points: readonly CurvePoint[],
 ): (x: number) => number {
   const sorted = [...points].sort((a, b) => a.x - b.x);
   const n = sorted.length;
@@ -101,6 +101,25 @@ export function buildMaskCurveLUT(curves: ToneCurves, out?: Uint8Array, offset =
     buf[o + 1] = Math.round(greenEval(base) * 255);
     buf[o + 2] = Math.round(blueEval(base) * 255);
     buf[o + 3] = 255;
+  }
+  return buf;
+}
+
+// The same table unrounded, 256 RGBA floats with alpha 1, so a gentle curve
+// keeps its steps under 1/255.
+export function buildMaskCurveLUTFloat(curves: ToneCurves, out?: Float32Array, offset = 0): Float32Array {
+  const rgbEval = makeCurveEvaluator(curves.rgb);
+  const redEval = makeCurveEvaluator(curves.red);
+  const greenEval = makeCurveEvaluator(curves.green);
+  const blueEval = makeCurveEvaluator(curves.blue);
+  const buf = out ?? new Float32Array(256 * 4);
+  for (let i = 0; i < 256; i++) {
+    const base = rgbEval(i / 255);
+    const o = offset + i * 4;
+    buf[o] = redEval(base);
+    buf[o + 1] = greenEval(base);
+    buf[o + 2] = blueEval(base);
+    buf[o + 3] = 1;
   }
   return buf;
 }

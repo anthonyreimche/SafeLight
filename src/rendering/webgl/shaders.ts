@@ -91,8 +91,10 @@ export const LINEAR_TO_SRGB_GLSL = `vec3 linearToSrgb(vec3 c) {
  *  "scene" at the `lin` the display transform receives. "mask-source" is a
  *  mask measurement: the mask components' `lin` over the whole source, drawn
  *  in source texels as a split draw is, without the crop or the geometry
- *  stages, so row r of its target is source row r. */
-export type ProgramExit = "decode" | "mask" | "mask-source" | "scene";
+ *  stages, so row r of its target is source row r. "stage-input:{stageKey}"
+ *  stops ahead of that stage, at the exit its injection writes
+ *  (buildStageInjection's `inputOf`). */
+export type ProgramExit = "decode" | "mask" | "mask-source" | "scene" | `stage-input:${string}`;
 
 // Single-pass develop shader, assembled per process version. Most stages are
 // per-pixel point operations; clarity is a midtone-contrast approximation.
@@ -247,7 +249,15 @@ ${pick(
 uniform sampler2D uDetail;
 uniform bool uDetailOn;
 uniform vec4 uDetailRect;    // the map's x, y, width and height in source UV
-uniform float uDetailAmount; // 1 - Luminance NR / 100`,
+uniform float uDetailAmount; // 1 - Luminance NR / 100
+// Native window view (window-view.ts): a crop of the photo's own pixels and its
+// three halvings, on uDetail's unit, for a settled zoomed live frame, which
+// reads the source through slSrc and slSrcLod. Off for every other draw.
+uniform sampler2D uWinTex;
+uniform bool uWinOn;
+uniform vec4 uWinRect;      // the crop's x, y, width and height in source UV
+uniform float uWinLodShift; // the source levels one crop level stands for
+uniform vec4 uPassRect;     // the source UV rect a split draw's target covers`,
 )}
 uniform bool uHaveDeveloped;     // true on the compositing pass (match in edited space)
 uniform bool uApplyRetouch;      // false while rendering the developed pass
@@ -255,7 +265,31 @@ uniform bool uApplyRetouch;      // false while rendering the developed pass
 // edits) into an offscreen copy. Pass 2 then develops from that copy, so every
 // blur/sharpen tap sees the spot already removed instead of the original
 // blemish (which otherwise drives the unsharp masks negative and inverts it).
-uniform bool uPatchPass;
+uniform bool uPatchPass;${v2(`
+
+// Whether window UV w lies that many texels of the crop's level 0 inside it.
+bool slWinHolds(vec2 w, float texels) {
+  vec2 m = texels / vec2(textureSize(uWinTex, 0));
+  return all(greaterThanEqual(w, m)) && all(lessThanEqual(w, 1.0 - m));
+}
+// The source at uv: the crop where it holds the read, else uImage. Both are
+// sampled ahead of the choice, so neither read's level comes from a branch.
+vec4 slSrc(vec2 uv) {
+  if (!uWinOn) return texture(uImage, uv);
+  vec2 w = (uv - uWinRect.xy) / uWinRect.zw;
+  vec4 win = texture(uWinTex, w);
+  vec4 held = texture(uImage, uv);
+  return slWinHolds(w, 1.0) ? win : held;
+}
+// The source at uv and level lod, levels counted as an export at the crop's
+// density counts them: the crop's below its last level where it holds the
+// read, else uImage that many levels coarser.
+vec4 slSrcLod(vec2 uv, float lod) {
+  if (!uWinOn) return textureLod(uImage, uv, lod);
+  vec2 w = (uv - uWinRect.xy) / uWinRect.zw;
+  if (lod < 3.0 && slWinHolds(w, exp2(ceil(lod)))) return textureLod(uWinTex, w, lod);
+  return textureLod(uImage, uv, max(0.0, lod - uWinLodShift));
+}`)}
 
 const float HSL_CENTERS[8] = float[8](
   0.0, 30.0, 60.0, 120.0, 180.0, 240.0, 280.0, 320.0
@@ -356,7 +390,7 @@ vec3 reconstructClipped(vec3 c, vec2 uv) {
   bool bClip = c.b >= clipT;
   int nClipped = int(rClip) + int(gClip) + int(bClip);
   if (nClipped == 0 || nClipped == 3) return c;
-  vec3 localColor = textureLod(uImage, uv, 1.0).rgb;
+  vec3 localColor = ${pick("textureLod(uImage, uv, 1.0)", "slSrcLod(uv, 1.0)")}.rgb;
   if (nClipped == 1) {
     float L = luma(c);
     float localL = luma(localColor);
@@ -569,7 +603,7 @@ float srcLuma(vec3 s) {
   return uLinear ? sqrt(l) : l;
 }
 float lumaLod(vec2 uv, float lod) {
-  return srcLuma(textureLod(uImage, uv, lod).rgb);
+  return srcLuma(${pick("textureLod(uImage, uv, lod)", "slSrcLod(uv, lod)")}.rgb);
 }
 
 vec3 applyVibSat(vec3 c, float vib, float sat) {
@@ -689,11 +723,11 @@ vec3 applyMaskDisplay(vec3 c, vec4 a0, vec4 a1, vec4 a2, vec4 a3, float m, vec2 
   // Dehaze: dark-channel-prior contrast/saturation restore (global lines ~1341).
   float deh = a3.y / 100.0;
   if (abs(deh) > 0.001) {
-    vec3 localBlur = textureLod(uImage, uv, 4.0).rgb;
+    vec3 localBlur = ${pick("textureLod(uImage, uv, 4.0)", "slSrcLod(uv, 4.0)")}.rgb;
     if (!uLinear) localBlur = srgbToLinear(localBlur);
     localBlur = linearToSrgbU(localBlur);
     float dc = min(min(localBlur.r, localBlur.g), localBlur.b);
-    vec3 globalBlur = textureLod(uImage, vec2(0.5, 0.5), 9.0).rgb;
+    vec3 globalBlur = ${pick("textureLod(uImage, vec2(0.5, 0.5), 9.0)", "slSrcLod(vec2(0.5, 0.5), 9.0)")}.rgb;
     if (!uLinear) globalBlur = srgbToLinear(globalBlur);
     globalBlur = linearToSrgbU(globalBlur);
     float A = clamp(max(max(globalBlur.r, globalBlur.g), globalBlur.b), 0.5, 0.98);
@@ -793,7 +827,7 @@ void main() {
   vec2 srcUv = cropTransformUV(viewUv);${split(`
   // A split draw renders one stage's input in source texels (the patch
   // pass's convention), so the stage's passes line up with uImage.
-  if (uSplitAt >= 0) srcUv = vec2(vUv.x, 1.0 - vUv.y);`)}${maskSource ? `
+  if (uSplitAt >= 0) srcUv = ${pick("vec2(vUv.x, 1.0 - vUv.y)", "uPassRect.xy + vec2(vUv.x, 1.0 - vUv.y) * uPassRect.zw")};`)}${maskSource ? `
   srcUv = vec2(vUv.x, 1.0 - vUv.y);` : ""}
   // Captured before contributed geometry stages warp srcUv, so radial
   // corrections (e.g. an extension's vignette) measure from the sensor centre.
@@ -812,7 +846,7 @@ void main() {
     fragColor = vec4(uOutsideColor, 1.0);
     return;
   }
-  vec3 src = texture(uImage, srcUv).rgb;
+  vec3 src = ${pick("texture(uImage, srcUv)", "slSrc(srcUv)")}.rgb;
   //__ANCHOR_RETOUCH__
   // Spot removal (heal / clone): patch the source before any tone edits.
   if (uApplyRetouch && (uSpotCount > 0 || uRetouchCount > 0)) src = applyRetouch(srcUv, src);
@@ -848,7 +882,7 @@ void main() {
   // An extension denoise stage (in the noise-reduction phase) replaces — not
   // stacks on — the built-in NR, so skip this block when one is active.
   if (!uSkipCoreNR && (colorNR > 0.001 || lumNR > 0.001)) {
-    vec3 b = textureLod(uImage, srcUv, 2.0).rgb;
+    vec3 b = ${pick("textureLod(uImage, srcUv, 2.0)", "slSrcLod(srcUv, 2.0)")}.rgb;
     vec3 blurLin = uLinear ? b : srgbToLinear(b);
     float lb = luma(blurLin);
     if (colorNR > 0.001) {
@@ -858,7 +892,7 @@ void main() {
       // saturation, so the slider reduces chroma noise instead of desaturating.
       float colorLod = mix(4.0, 2.0, uColorNRDetail / 100.0);   // detail = less blur
       float colorSmMult = mix(0.4, 1.0, uColorNRSmooth / 100.0);
-      vec3 bc = textureLod(uImage, srcUv, colorLod).rgb;
+      vec3 bc = ${pick("textureLod(uImage, srcUv, colorLod)", "slSrcLod(srcUv, colorLod)")}.rgb;
       vec3 blurC = uLinear ? bc : srgbToLinear(bc);
       float ls = max(luma(lin), 1e-4);
       float lbc = max(luma(blurC), 1e-4);
@@ -878,10 +912,10 @@ void main() {
         - highlightBias * smoothstep(0.65, 1.0, ls);
       float effectiveNR = lumNR * clamp(zoneMult, 0.0, 2.0);
 
-      vec3 b1raw = textureLod(uImage, srcUv, 1.0).rgb;
+      vec3 b1raw = ${pick("textureLod(uImage, srcUv, 1.0)", "slSrcLod(srcUv, 1.0)")}.rgb;
       float l1 = luma(uLinear ? b1raw : srgbToLinear(b1raw));
       float l2 = lb;
-      vec3 b3raw = textureLod(uImage, srcUv, 3.0).rgb;
+      vec3 b3raw = ${pick("textureLod(uImage, srcUv, 3.0)", "slSrcLod(srcUv, 3.0)")}.rgb;
       float l3 = luma(uLinear ? b3raw : srgbToLinear(b3raw));
 
       float d1 = ls - l1;

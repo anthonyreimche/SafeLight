@@ -149,6 +149,10 @@ Safelight's colour handling has four parts. Extensions can take over some of the
 
 In practice, a colour management extension today is mostly a display transform with both skip flags set, plus stages that work in Rec.2020 through `space` where needed. [Advanced Rendering](https://github.com/anthonyreimche/Advanced-Rendering) ships ten display transforms and is a good place to see how they're written.
 
+## Zoomed in: the native window
+
+Develop holds a photo at a capped size, and every stage's passes run on that. Zoomed in past it on a RAW, once the view settles, Develop cuts the part of the full-size photo the view shows, plus what the stages reach, and runs the stages on that crop, so the frame matches an export of the window. A stage takes part when it says it is correct on a crop (`windowSafe`) and how far its passes reach; any stage at work that doesn't keeps the view on the held size. [Native window](api/contributions.md#native-window-windowsafe) in the reference has the rules.
+
 ## Process versions
 
 Every edit records the rendering version it was made with, in `params.processVersion`. Updating Safelight never changes the look of an existing edit, because old edits keep rendering with their own version.

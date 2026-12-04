@@ -266,6 +266,16 @@ describe("createAtomicWriter", () => {
       expect(fs.existsSync(other)).toBe(true);
     });
 
+    it("leaves a folder unswept when the write asks it to, as one the person chose", async () => {
+      const theirs = await orphan("scan.tmp-0123456789abcdef", 60 * MINUTE);
+      const writer = createAtomicWriter({ fsp, randomId, retry: fastRetry });
+
+      await writer.write(path.join(dir, "Warm.cube"), bytes("x"), { sweep: false });
+
+      expect(fs.existsSync(theirs)).toBe(true);
+      expect(fs.readFileSync(path.join(dir, "Warm.cube"), "utf8")).toBe("x");
+    });
+
     it("sweeps a directory once per writer, not on every write", async () => {
       const writer = createAtomicWriter({ fsp, randomId, retry: fastRetry });
       await writer.write(path.join(dir, "catalog.json"), bytes("1"));

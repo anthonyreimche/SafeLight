@@ -94,7 +94,6 @@ export function CopySettingsDialog({
       labelledBy={titleId}
       onClose={onCancel}
       onSubmit={submit}
-      className="flex max-h-[80vh] w-[360px] flex-col rounded-lg border border-border bg-surface-1 shadow-xl"
     >
       <div className="border-b border-border p-3">
         <div id={titleId} className="text-[10px] uppercase tracking-widest text-text-muted">

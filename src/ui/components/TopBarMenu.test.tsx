@@ -96,6 +96,13 @@ describe("TopBarMenu", () => {
     expect(queryItem("Histogram")).toBeNull();
   });
 
+  it("caps its height in window terms, undoing the UI-scale zoom's inflation of vh", async () => {
+    const user = userEvent.setup();
+    render(<Menu />);
+    await user.click(trigger());
+    expect(screen.getByRole("menu").className).toContain("max-h-[calc(70vh/var(--sl-ui-scale,1))]");
+  });
+
   it("stays open while items are used, and closes on a press outside", async () => {
     const user = userEvent.setup();
     const onPick = vi.fn();
@@ -107,6 +114,22 @@ describe("TopBarMenu", () => {
     expect(trigger().getAttribute("aria-expanded")).toBe("true");
 
     await user.click(document.body);
+    expect(trigger().getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("closes on a press outside that something stops on its way up", async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <Menu />
+        <button type="button" onPointerDown={(e) => e.stopPropagation()}>
+          Turn on
+        </button>
+      </>,
+    );
+
+    await user.click(trigger());
+    await user.click(screen.getByRole("button", { name: "Turn on" }));
     expect(trigger().getAttribute("aria-expanded")).toBe("false");
   });
 

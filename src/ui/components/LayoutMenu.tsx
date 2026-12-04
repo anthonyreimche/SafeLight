@@ -19,7 +19,8 @@ import {
   useUserLayouts,
 } from "@/extensions/dock";
 import { openPreferences } from "@/ui/preferences/preferences-store";
-import { MenuItem, TopBarMenu } from "./TopBarMenu";
+import { MenuItem, MenuSeparator } from "./Menu";
+import { TopBarMenu } from "./TopBarMenu";
 
 export function LayoutMenu() {
   const layouts = useRegistry((s) => s.layouts);
@@ -61,7 +62,7 @@ export function LayoutMenu() {
               </MenuItem>
             ))}
             {layoutList.length > 0 && (
-              <div role="separator" className="my-1 border-t border-border-subtle" />
+              <MenuSeparator />
             )}
             {layoutList.map((l) => (
               <MenuItem
@@ -75,15 +76,14 @@ export function LayoutMenu() {
             ))}
             {sections.map(({ id, component: Section }) => (
               <ErrorBoundary key={boundaryKey(id, Section)} what={`Layout menu "${id}"`} className="px-3 text-[11px] text-danger">
-                <div role="separator" className="my-1 border-t border-border-subtle" />
+                <MenuSeparator />
                 <Section close={close} />
               </ErrorBoundary>
             ))}
             {showSaved && (
               <>
-                <div role="separator" className="my-1 border-t border-border-subtle" />
+                <MenuSeparator />
                 <MenuItem
-                  checked={false}
                   title="Add, rename or delete layouts in Preferences"
                   onClick={() => {
                     close();

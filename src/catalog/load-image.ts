@@ -292,6 +292,18 @@ async function learnFromEntry(photo: CatalogPhoto, cached: CachedPreview, signat
   }
 }
 
+/** An entry as far as it can be trusted. Before 3.2.9 a pooled LibRaw instance
+ *  kept a half-size setting from the decode before, so full-size decodes came
+ *  back halved and their entries hold a frame well short of the photo's own:
+ *  such an entry keeps its preview but stands as one from before 3.1.0, with
+ *  neither the decoded size nor a native sample, and is completed as one is. */
+function trustedEntry(cached: CachedPreview | null, photo: CatalogPhoto): CachedPreview | null {
+  if (!cached?.full) return cached;
+  const photoEdge = Math.max(photo.width ?? 0, photo.height ?? 0);
+  const frameEdge = Math.max(cached.full.width, cached.full.height);
+  return photoEdge > 0 && 4 * frameEdge < 3 * photoEdge ? { ...cached, full: null, sample: null } : cached;
+}
+
 /** The cached entry as the renderer takes it: the decoded size and the sample
  *  only when the entry kept them (3.1.0 and later) and the load asked.
  *  `signature`: what made the entry (rawSignature). */
@@ -378,7 +390,7 @@ export async function loadPhotoImage(
     if (!hasCameraMatch(photo, signature)) await learnFromEntry(photo, entry, signature);
     return float16Of(entry, photo, signature);
   };
-  let cached = isRaw ? await readCachedPreview(cacheKey, { sample: opts?.sample }) : null;
+  let cached = isRaw ? trustedEntry(await readCachedPreview(cacheKey, { sample: opts?.sample }), photo) : null;
   const hit = servable(cached);
   if (hit) return serve(hit);
 
@@ -407,7 +419,7 @@ export async function loadPhotoImage(
           signature = rawSignature(photo);
           verdicts = verdictsOn(markerKey, rawDecoders(photo));
           unsupportedLookup = verdicts.then((v) => v.unsupported);
-          cached = await readCachedPreview(cacheKey, { sample: opts?.sample });
+          cached = trustedEntry(await readCachedPreview(cacheKey, { sample: opts?.sample }), photo);
           const settledHit = servable(cached);
           if (settledHit) return serve(settledHit);
           if (signal?.aborted) return null;
@@ -587,7 +599,7 @@ export async function refreshStaleSource(
 ): Promise<{ fullWidth: number; fullHeight: number; sample: StoredSample } | null> {
   const cacheKey = photoCacheKey(photo);
   const generation = rawCacheGeneration();
-  const cached = await readCachedPreview(cacheKey, { sample: true });
+  const cached = trustedEntry(await readCachedPreview(cacheKey, { sample: true }), photo);
   if (!cached) return null;
   if (cached.full && cached.sample) {
     return { fullWidth: cached.full.width, fullHeight: cached.full.height, sample: cached.sample };

@@ -20,7 +20,9 @@ import { buildProgram, builtinStages, glHarness, releaseProgram } from "./webgl.
  *  Raise it deliberately when the program grows. */
 // 2026-11-11: 661 -> 665 for the detail gain's uDetail, uDetailOn, uDetailRect
 // and uDetailAmount (Dynamic detail), versions 2 and later.
-const RECORDED_ROWS = 665;
+// 2026-12-02: 665 -> 669 for the native window's uWinTex, uWinOn, uWinRect and
+// uWinLodShift, versions 2 and later.
+const RECORDED_ROWS = 669;
 const COMMON_DRIVER_VECTORS = 1024;
 
 /** The vec4 rows one element of a uniform of `type` takes: a matrix one per

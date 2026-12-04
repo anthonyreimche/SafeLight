@@ -143,6 +143,32 @@ export function parseExifDate(s: string | undefined): number | undefined {
   return Number.isNaN(t) ? undefined : t;
 }
 
+const CAPTURE_TIME = /^(\d{4})[:-](\d{2})[:-](\d{2})[ T](\d{2}):(\d{2}):(\d{2})/;
+
+/** When a photo was taken, in milliseconds on one fixed clock: the camera's
+ *  reading taken as UTC, with its sub-seconds, so a time-lapse keeps its order
+ *  across a daylight-saving change and only differences mean anything. Null
+ *  without a usable time. */
+export function captureTimeMs(exif: Pick<ExifData, "dateTimeOriginal" | "subSecTimeOriginal">): number | null {
+  const match = exif.dateTimeOriginal ? CAPTURE_TIME.exec(exif.dateTimeOriginal.trim()) : null;
+  if (!match) return null;
+  const [year, month, day, hour, minute, second] = match.slice(1).map(Number);
+  if (year < 1800 || month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 59) return null;
+  const digits = (exif.subSecTimeOriginal ?? "").replace(/\D/g, "").slice(0, 3).padEnd(3, "0");
+  return Date.UTC(year, month - 1, day, hour, minute, second) + Number(digits);
+}
+
+const SHUTTER = /^(\d+(?:\.\d+)?)(?:\/(\d+(?:\.\d+)?))?s?$/;
+
+/** A photo's shutter speed in seconds, from the text parseExif writes ("1/250",
+ *  "2.5s") or a bare number; null without a usable speed. */
+export function shutterSeconds(exif: Pick<ExifData, "shutterSpeed">): number | null {
+  const match = exif.shutterSpeed ? SHUTTER.exec(exif.shutterSpeed.trim()) : null;
+  if (!match) return null;
+  const seconds = match[2] === undefined ? Number(match[1]) : Number(match[1]) / Number(match[2]);
+  return Number.isFinite(seconds) && seconds > 0 ? seconds : null;
+}
+
 // ---------------------------------------------------------------------------
 // Raw-entry harvest for export
 //
@@ -410,6 +436,11 @@ interface MetadataContainer {
 const RAF_MAGIC = "FUJIFILMCCD-RAW";
 const RAF_JPEG_OFFSET_AT = 84;
 const EXIF_JPEG_SIG = "Exif\0\0";
+
+/** Whether a file is a Fujifilm RAW (RAF), by its opening bytes. */
+export function isFujifilmRaw(buffer: ArrayBuffer): boolean {
+  return matchAscii(new DataView(buffer), 0, RAF_MAGIC);
+}
 
 function locateMetadata(view: DataView): MetadataContainer | null {
   if (view.byteLength < 4) return null;

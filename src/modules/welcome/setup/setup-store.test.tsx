@@ -9,11 +9,15 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ensureCoreModules } from "@/extensions/essentials-migration";
+import { deleteExtensionSettings, getExtSetting, setExtSetting } from "@/extensions/ext-settings";
+import { installFromGitHub } from "@/extensions/loader";
 import { rememberSource } from "@/extensions/sources";
 import { useTrust } from "@/extensions/trust";
 import { SETUP_RECORD_KEY } from "./first-run";
 import { waitingRow } from "./install-queue";
+import { XMP_TOOLS } from "./photo-data";
 import {
+  choosePhotoData,
   closeSetup,
   initFirstRun,
   openSetup,
@@ -36,6 +40,11 @@ import {
   TWO,
   type FakeBridge,
 } from "./setup.test-support";
+
+vi.mock("@/extensions/loader", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/extensions/loader")>()),
+  installFromGitHub: vi.fn(async (spec: string) => (await import("./setup.test-support")).manifestFor(spec)),
+}));
 
 vi.mock("@/extensions/essentials-migration", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/extensions/essentials-migration")>()),
@@ -407,5 +416,90 @@ describe("setupPending", () => {
     expect(
       setupPending({ kits: { status: "loading" }, selected: [ONE], installed: [] }),
     ).toEqual([]);
+  });
+});
+
+// Photo data: Safelight's own catalogue alone, or XMP sidecars too through
+// XMP Tools, installed with the rest and switched to writing once it is in.
+describe("photo data", () => {
+  const writing = () => getExtSetting(XMP_TOOLS.id, XMP_TOOLS.writeSetting, false);
+  const pendingRepos = () => setupPending(useSetupStore.getState()).map((e) => e.repo);
+
+  beforeEach(() => {
+    deleteExtensionSettings(XMP_TOOLS.id);
+    bridge.trustList.mockResolvedValue(trustList({ verified: [ONE, TWO, THREE, "anthonyreimche/XMP-Tools"] }));
+    vi.mocked(installFromGitHub).mockImplementation(async (spec) =>
+      spec === XMP_TOOLS.repo ? manifestFor(spec, { id: XMP_TOOLS.id }) : manifestFor(spec),
+    );
+  });
+
+  it("keeps to the catalogue unless XMP sidecars are chosen", async () => {
+    openSetup("first-run");
+    await kitsReady();
+    expect(useSetupStore.getState().photoData).toBe("catalog");
+    expect(pendingRepos()).not.toContain(XMP_TOOLS.repo);
+  });
+
+  it("adds XMP Tools to the installs while XMP sidecars are chosen", async () => {
+    openSetup("first-run");
+    await kitsReady();
+    choosePhotoData("xmp");
+    expect(pendingRepos()).toContain(XMP_TOOLS.repo);
+    choosePhotoData("catalog");
+    expect(pendingRepos()).not.toContain(XMP_TOOLS.repo);
+  });
+
+  it("offers XMP Tools even when the kits are unavailable", async () => {
+    bridge.kits.mockResolvedValue(null);
+    openSetup("first-run");
+    await vi.waitFor(() => expect(useSetupStore.getState().kits.status).toBe("unavailable"));
+    choosePhotoData("xmp");
+    expect(pendingRepos()).toEqual([XMP_TOOLS.repo]);
+  });
+
+  it("leaves XMP Tools out when the trust list doesn't allow it", async () => {
+    bridge.trustList.mockResolvedValue(trustList());
+    openSetup("first-run");
+    await kitsReady();
+    choosePhotoData("xmp");
+    expect(pendingRepos()).not.toContain(XMP_TOOLS.repo);
+  });
+
+  it("turns sidecar writing on once XMP Tools installs", async () => {
+    openSetup("rerun", "finish");
+    await kitsReady();
+    choosePhotoData("xmp");
+    await startSetupInstalls();
+    expect(vi.mocked(installFromGitHub)).toHaveBeenCalledWith(XMP_TOOLS.repo);
+    expect(writing()).toBe(true);
+  });
+
+  it("leaves sidecar writing off when XMP Tools fails to install", async () => {
+    vi.mocked(installFromGitHub).mockRejectedValue(new Error("offline"));
+    openSetup("rerun", "finish");
+    await kitsReady();
+    choosePhotoData("xmp");
+    await startSetupInstalls();
+    expect(writing()).toBe(false);
+  });
+
+  it("switches an installed XMP Tools' writing without installing it again", async () => {
+    rememberSource(XMP_TOOLS.id, XMP_TOOLS.repo);
+    bridge.list.mockResolvedValue([manifestFor(XMP_TOOLS.repo, { id: XMP_TOOLS.id })]);
+    openSetup("rerun", "workspace");
+    await vi.waitFor(() => expect(useSetupStore.getState().installed).toContain(XMP_TOOLS.repo));
+    choosePhotoData("xmp");
+    expect(writing()).toBe(true);
+    expect(pendingRepos()).not.toContain(XMP_TOOLS.repo);
+    choosePhotoData("catalog");
+    expect(writing()).toBe(false);
+  });
+
+  it("starts from what an installed XMP Tools is doing", async () => {
+    setExtSetting(XMP_TOOLS.id, XMP_TOOLS.writeSetting, true);
+    rememberSource(XMP_TOOLS.id, XMP_TOOLS.repo);
+    bridge.list.mockResolvedValue([manifestFor(XMP_TOOLS.repo, { id: XMP_TOOLS.id })]);
+    openSetup("rerun", "workspace");
+    await vi.waitFor(() => expect(useSetupStore.getState().photoData).toBe("xmp"));
   });
 });

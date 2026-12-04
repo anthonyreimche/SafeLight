@@ -162,6 +162,62 @@ describe("applyParamPatches", () => {
     await expect(applyParamPatches([{ photoId: "a", params: [] as never }], "Match", "m")).rejects.toThrow(/params/);
   });
 
+  it("merges a patch's bag keys over the photo's bag in the same write (3.2.9)", async () => {
+    const memory = installMemoryStorage(
+      edit("a", [snapshot("Original", { contrast: 20 }, { "x.s.on": true, "x.s.amount": 0.2 })]),
+      edit("b", [snapshot("Original", {})]),
+    );
+    const changed = await applyParamPatches(
+      [
+        { photoId: "a", params: { exposure: 0.5 }, paramBag: { "x.s.amount": 0.6 } },
+        { photoId: "b", paramBag: { "y.t.mix": [0.1, 0.2] } },
+      ],
+      "Blend keyframes",
+      "keyframes",
+    );
+    expect(changed).toBe(2);
+    expect(memory.batches).toHaveLength(1);
+    const [a, b] = ["a", "b"].map((id) => memory.written.find((e) => e.photoId === id)!);
+    expect(a.stack[a.currentIndex].params).toMatchObject({ exposure: 0.5, contrast: 20 });
+    expect(a.stack[a.currentIndex].paramBag).toEqual({ "x.s.on": true, "x.s.amount": 0.6 });
+    expect(b.stack[b.currentIndex].paramBag).toEqual({ "y.t.mix": [0.1, 0.2] });
+  });
+
+  it("leaves out a photo whose bag already holds every patched key", async () => {
+    const memory = installMemoryStorage(edit("a", [snapshot("Original", {}, { "x.s.amount": 0.6 })]));
+    const changed = await applyParamPatches([{ photoId: "a", paramBag: { "x.s.amount": 0.6 } }], "Blend", "k");
+    expect(changed).toBe(0);
+    expect(memory.written).toHaveLength(0);
+  });
+
+  it("merges two bag patches for the same photo in order", async () => {
+    const memory = installMemoryStorage();
+    await applyParamPatches(
+      [
+        { photoId: "a", paramBag: { "x.s.amount": 1, "x.s.on": true } },
+        { photoId: "a", paramBag: { "x.s.amount": 2 } },
+      ],
+      "Blend",
+      "k",
+    );
+    expect(memory.written[0].stack[1].paramBag).toEqual({ "x.s.amount": 2, "x.s.on": true });
+  });
+
+  it("refuses a bag that isn't an object of bag keys and writes nothing", async () => {
+    const memory = installMemoryStorage();
+    await expect(
+      applyParamPatches(
+        [
+          { photoId: "a", params: { exposure: 1 } },
+          { photoId: "b", paramBag: [] as never },
+        ],
+        "Blend",
+        "k",
+      ),
+    ).rejects.toThrow(/paramBag.*photo b/);
+    expect(memory.written).toHaveLength(0);
+  });
+
   it("merges two patches for the same photo in order", async () => {
     const memory = installMemoryStorage();
     await applyParamPatches(

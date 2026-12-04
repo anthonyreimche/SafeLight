@@ -10,7 +10,7 @@
 // Run with `npm test`.
 
 import { describe, it, expect } from "vitest";
-import { parseExif, parseExifDate, parseXmp, readExifEntries } from "./exif";
+import { captureTimeMs, parseExif, shutterSeconds, parseExifDate, parseXmp, readExifEntries } from "./exif";
 import type { ExifData } from "./types";
 import {
   APP0,
@@ -783,6 +783,74 @@ describe("parseExifDate", () => {
 
   it("does not range-check the components — out-of-range values roll over", () => {
     expect(parseExifDate("2026:13:26 14:30:05")).toBe(new Date(2027, 0, 26, 14, 30, 5).getTime());
+  });
+});
+
+// ---------------------------------------------------------------------------
+// captureTimeMs (api.library.captureTimeMs, 3.2.9)
+// ---------------------------------------------------------------------------
+
+describe("captureTimeMs", () => {
+  it("is the camera's clock reading taken as UTC, with its sub-seconds", () => {
+    expect(captureTimeMs({ dateTimeOriginal: "2026:07:26 14:30:05", subSecTimeOriginal: "25" })).toBe(
+      Date.UTC(2026, 6, 26, 14, 30, 5) + 250,
+    );
+  });
+
+  it("reads only the first three sub-second digits, and none as whole seconds", () => {
+    const whole = Date.UTC(2026, 0, 2, 3, 4, 5);
+    expect(captureTimeMs({ dateTimeOriginal: "2026:01:02 03:04:05", subSecTimeOriginal: "54163" })).toBe(whole + 541);
+    expect(captureTimeMs({ dateTimeOriginal: "2026:01:02T03:04:05" })).toBe(whole);
+  });
+
+  it("orders frames across a daylight-saving change by the camera's own clock", () => {
+    const before = captureTimeMs({ dateTimeOriginal: "2026:11:01 01:59:59" })!;
+    const after = captureTimeMs({ dateTimeOriginal: "2026:11:01 02:00:01" })!;
+    expect(after - before).toBe(2000);
+  });
+
+  it("is null without a usable time", () => {
+    expect(captureTimeMs({})).toBeNull();
+    expect(captureTimeMs({ dateTimeOriginal: "" })).toBeNull();
+    expect(captureTimeMs({ dateTimeOriginal: "0000:00:00 00:00:00" })).toBeNull();
+    expect(captureTimeMs({ dateTimeOriginal: "2026:13:26 14:30:05" })).toBeNull();
+    expect(captureTimeMs({ dateTimeOriginal: "2026:06:01 24:00:00" })).toBeNull();
+    expect(captureTimeMs({ dateTimeOriginal: "2026:07:26" })).toBeNull();
+  });
+
+  it("takes dashes in the date, as a time copied from XMP has them", () => {
+    expect(captureTimeMs({ dateTimeOriginal: "2026-07-26 14:30:05" })).toBe(Date.UTC(2026, 6, 26, 14, 30, 5));
+  });
+});
+
+// ---------------------------------------------------------------------------
+// shutterSeconds (api.library.shutterSeconds, 3.2.9)
+// ---------------------------------------------------------------------------
+
+describe("shutterSeconds", () => {
+  it("reads the shutter speeds parseExif writes", () => {
+    expect(shutterSeconds({ shutterSpeed: "1/250" })).toBe(1 / 250);
+    expect(shutterSeconds({ shutterSpeed: "2.5s" })).toBe(2.5);
+    expect(shutterSeconds({ shutterSpeed: "30s" })).toBe(30);
+  });
+
+  it("reads a bare number and a fraction of decimals, as other software writes them", () => {
+    expect(shutterSeconds({ shutterSpeed: "0.5" })).toBe(0.5);
+    expect(shutterSeconds({ shutterSpeed: " 1/2.5 " })).toBe(0.4);
+  });
+
+  it("is null without a usable speed", () => {
+    expect(shutterSeconds({})).toBeNull();
+    expect(shutterSeconds({ shutterSpeed: "" })).toBeNull();
+    expect(shutterSeconds({ shutterSpeed: "bulb" })).toBeNull();
+    expect(shutterSeconds({ shutterSpeed: "1/0" })).toBeNull();
+    expect(shutterSeconds({ shutterSpeed: "0s" })).toBeNull();
+  });
+});
+
+describe("captureTimeMs on XMP dates", () => {
+  it("takes dashes in the date, as a time copied from XMP has them", () => {
+    expect(captureTimeMs({ dateTimeOriginal: "2026-07-26 14:30:05" })).toBe(Date.UTC(2026, 6, 26, 14, 30, 5));
   });
 });
 

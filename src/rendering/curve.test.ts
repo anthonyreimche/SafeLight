@@ -10,6 +10,7 @@ import { describe, it, expect } from "vitest";
 import {
   buildCurveLUT,
   buildMaskCurveLUT,
+  buildMaskCurveLUTFloat,
   makeCurveEvaluator,
 } from "./curve";
 import { defaultToneCurves } from "@/catalog/types";
@@ -205,5 +206,52 @@ describe("buildMaskCurveLUT", () => {
     expect(atlas.subarray(0, 256 * 4).every((b) => b === 0)).toBe(true);
     expect(atlas[256 * 4]).toBe(255);
     expect(atlas[256 * 4 + 255 * 4]).toBe(0);
+  });
+});
+
+describe("buildMaskCurveLUTFloat", () => {
+  const lifted = curves({
+    rgb: [
+      { x: 0, y: 0.1 },
+      { x: 1, y: 0.9 },
+    ],
+    blue: [
+      { x: 0, y: 0 },
+      { x: 0.5, y: 0.25 },
+      { x: 1, y: 1 },
+    ],
+  });
+
+  it("holds the 8-bit table's values before they are rounded", () => {
+    const bytes = buildMaskCurveLUT(lifted);
+    const floats = buildMaskCurveLUTFloat(lifted);
+    for (let i = 0; i < 256 * 4; i++) expect(Math.abs(floats[i] * 255 - bytes[i])).toBeLessThanOrEqual(0.5 + 1e-4);
+  });
+
+  it("keeps a gentle curve's steps under 1/255 and an opaque alpha", () => {
+    const floats = buildMaskCurveLUTFloat(lifted);
+    expect(floats[0]).toBeCloseTo(0.1, 6);
+    expect(floats[255 * 4]).toBeCloseTo(0.9, 6);
+    expect(floats[3]).toBe(1);
+    expect(floats[255 * 4 + 3]).toBe(1);
+  });
+
+  it("writes into a caller-supplied atlas at the given offset", () => {
+    const atlas = new Float32Array(256 * 4 * 2);
+    const returned = buildMaskCurveLUTFloat(lifted, atlas, 256 * 4);
+    expect(returned).toBe(atlas);
+    expect(atlas.subarray(0, 256 * 4).every((v) => v === 0)).toBe(true);
+    expect(atlas[256 * 4]).toBeCloseTo(0.1, 6);
+  });
+});
+
+describe("makeCurveEvaluator", () => {
+  it("takes a frozen list without sorting it in place", () => {
+    const points: readonly CurvePoint[] = Object.freeze([
+      { x: 1, y: 1 },
+      { x: 0, y: 0 },
+    ]);
+    expect(makeCurveEvaluator(points)(0.5)).toBeCloseTo(0.5, 6);
+    expect(points[0].x).toBe(1);
   });
 });

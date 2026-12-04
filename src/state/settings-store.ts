@@ -54,10 +54,30 @@ export type PreviewSource = "auto" | "embedded" | "rendered";
 export const THUMBNAIL_CROPS = ["result", "frame"] as const;
 export type ThumbnailCrop = (typeof THUMBNAIL_CROPS)[number];
 
+/** How Fujifilm RAWs are decoded: LibRaw's three-pass X-Trans interpolation,
+ *  or its one pass, which takes about half the time (#355). */
+export const FUJIFILM_RAW_DECODES = ["best", "faster"] as const;
+export type FujifilmRawDecode = (typeof FUJIFILM_RAW_DECODES)[number];
+
+/** How api.ui.Badge's chips look: the keyword chip, or the compact pill. */
+export const CHIP_STYLES = ["chip", "pill"] as const;
+export type ChipStyle = (typeof CHIP_STYLES)[number];
+
+/** The tint behind a selected list row: the accent at 20%, or surface 3. */
+export const SELECTED_ROW_STYLES = ["accent", "neutral"] as const;
+export type SelectedRowStyle = (typeof SELECTED_ROW_STYLES)[number];
+
 /** Per-theme custom UI colour overrides: theme id → (CSS custom property → hex).
  *  Layered over the active theme (and over high contrast) by the accessibility
  *  extension; absent keys fall back to the theme's own value. */
 export type ColorOverrides = Record<string, Record<string, string>>;
+
+/** A pop-up window's size in layout px, per side: a side never resized is
+ *  absent and keeps the window's usual size. */
+export interface WindowSize {
+  width?: number;
+  height?: number;
+}
 
 /** Colour-vision simulation filter applied over the whole window so you can
  *  check how the UI and your photo read to colour-blind viewers. "none" = off. */
@@ -101,6 +121,16 @@ export interface AppSettings {
   reduceMotion: boolean;
   /** UI font: CSS font-family string. "" = the built-in stack (Afacad). */
   uiFont: string;
+  /** The look of every chip, a Badge with a tone or a remove button: "chip"
+   *  (the default) is 10px on a 4px corner with the accent tint behind an
+   *  accent chip; "pill" is the 9px grey pill a plain Badge is. Applied as
+   *  html.sl-chip-pill. */
+  chipStyle: ChipStyle;
+  /** The tint behind a selected list row, api.ui.ListRow's and core's own:
+   *  "accent" (the default) is the accent at 20%; "neutral" is surface 3.
+   *  Applied as html.sl-row-selected-neutral, which index.css turns into
+   *  --sl-row-selected. */
+  selectedRowStyle: SelectedRowStyle;
   /** Use a fixed neutral-grey shade behind the image in Develop (see
    *  canvasSurround), independent of the theme. On by default — a middle-grey
    *  surround keeps brightness/contrast/saturation perception accurate while
@@ -127,6 +157,11 @@ export interface AppSettings {
    *  Off (the default) leaves the wheel to scroll the panel, and only
    *  Shift+wheel changes the dropdown. */
   dropdownWheelSelect: boolean;
+  /** In a field that suggests values as you type, such as api.ui.KeywordInput,
+   *  the first suggestion starts highlighted, so Enter takes it. Off, nothing is
+   *  highlighted until an arrow key moves into the list, and Enter keeps what
+   *  was typed. On by default. */
+  highlightTopSuggestion: boolean;
   /** Collapsing or expanding a dock panel while a saved layout is picked writes
    *  the change into that layout. Off = the edit turns the layout into Custom,
    *  like any other dock edit, until it is saved with ↻. */
@@ -225,6 +260,9 @@ export interface AppSettings {
   /** Each format's decoders in the order they're tried, by format id (see
    *  image-decoders.ts). A format left out tries core's own decoder first. */
   decoderOrder: Record<string, string[]>;
+  /** How Fujifilm RAWs are decoded (see FUJIFILM_RAW_DECODES). A photo
+   *  already in the develop cache keeps the decode it was cached from. */
+  fujifilmRawDecode: FujifilmRawDecode;
   /** Where a project's .safelight working dir (catalog/previews/cache) lives:
    *  - "in-folder": beside the photos, in <project>/.safelight. A read-only
    *    source (e.g. a memory card) that can't host one falls back to the separate
@@ -324,6 +362,9 @@ export interface AppSettings {
   /** The Preferences window opens maximized, filling the app below the top
    *  bar, instead of as the centred pop-up. Set by its titlebar button. */
   preferencesMaximized: boolean;
+  /** The size each pop-up window (Preferences, Extensions, …) was last resized
+   *  to, by its ModalWindow sizeKey, so it reopens at it. */
+  windowSizes: Record<string, WindowSize>;
 
   // ── Updates ────────────────────────────────────────────────────────────
   /** Check GitHub for a newer release on startup and show a banner. */
@@ -378,12 +419,15 @@ export const DEFAULT_SETTINGS: AppSettings = {
   uiScale: 1,
   reduceMotion: false,
   uiFont: "",
+  chipStyle: "chip",
+  selectedRowStyle: "accent",
   canvasSurroundOverride: true,
   canvasSurround: DEFAULT_CANVAS_SURROUND,
   assessBorderPct: 4.5,
   windowDim: 0.6,
   sliderJumpToCursor: false,
   dropdownWheelSelect: false,
+  highlightTopSuggestion: true,
   autoSaveCollapsedPanels: true,
   soloPanels: false,
   pinnedPanels: [],
@@ -412,6 +456,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   thumbMaxEdge: 640,
   persistPreviews: true,
   decoderOrder: {},
+  fujifilmRawDecode: "best",
   catalogLocation: "in-folder",
   externalCatalogDir: "",
   rawCacheEnabled: true,
@@ -445,6 +490,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   onlyVerifiedExtensions: false,
   extensionsMaximized: false,
   preferencesMaximized: false,
+  windowSizes: {},
   checkForUpdates: true,
   updateChannel: "stable",
 };
@@ -456,6 +502,21 @@ export const SETTINGS_STORAGE_KEY = KEY;
 
 const isPlainObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
+
+const isSide = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v > 0;
+
+/** The sizes with a positive width or height, keeping only those sides. */
+function validWindowSizes(value: Record<string, unknown>): Record<string, WindowSize> {
+  const out: Record<string, WindowSize> = {};
+  for (const [key, size] of Object.entries(value)) {
+    if (!isPlainObject(size)) continue;
+    const kept: WindowSize = {};
+    if (isSide(size.width)) kept.width = size.width;
+    if (isSide(size.height)) kept.height = size.height;
+    if (kept.width !== undefined || kept.height !== undefined) out[key] = kept;
+  }
+  return out;
+}
 
 /** The value if it fits setting `key`, else undefined (no setting is undefined).
  *  The scale is clamped rather than refused, except when it isn't a positive
@@ -478,8 +539,12 @@ function validSetting(key: keyof AppSettings, value: unknown): unknown {
       ? value.filter((id): id is string => typeof id === "string")
       : undefined;
   }
+  if (key === "windowSizes") return isPlainObject(value) ? validWindowSizes(value) : undefined;
   if (key === "developMaxZoom") return DEVELOP_MAX_ZOOMS.find((z) => z === value);
   if (key === "thumbnailCrop") return THUMBNAIL_CROPS.find((c) => c === value);
+  if (key === "fujifilmRawDecode") return FUJIFILM_RAW_DECODES.find((d) => d === value);
+  if (key === "chipStyle") return CHIP_STYLES.find((c) => c === value);
+  if (key === "selectedRowStyle") return SELECTED_ROW_STYLES.find((c) => c === value);
   if (key === "developZoomStops") {
     return Array.isArray(value)
       ? DEVELOP_ZOOM_STOPS.filter((stop) => value.includes(stop))
@@ -541,6 +606,14 @@ function applySideEffects(s: AppSettings): void {
   // CSS zoom scales the whole px-based UI cleanly in Chromium.
   (document.body.style as CSSStyleDeclaration & { zoom: string }).zoom =
     s.uiScale === 1 ? "" : String(s.uiScale);
+  // The zoom multiplies vh/vw too, so a 70vh cap outgrows the window at high
+  // scales; such caps divide by this to stay in window terms (#330):
+  // max-h-[calc(70vh/var(--sl-ui-scale,1))].
+  if (s.uiScale === 1) {
+    document.documentElement.style.removeProperty("--sl-ui-scale");
+  } else {
+    document.documentElement.style.setProperty("--sl-ui-scale", String(s.uiScale));
+  }
   // Reduce-motion holds even when the accessibility extension is disabled. Both
   // this and the extension's applyAccessibility write the class absolutely, so
   // both MUST resolve it to the same value — manual OR the OS signal — or the two
@@ -559,6 +632,8 @@ function applySideEffects(s: AppSettings): void {
   } else {
     document.documentElement.style.removeProperty("--font-mono");
   }
+  document.documentElement.classList.toggle("sl-chip-pill", s.chipStyle === "pill");
+  document.documentElement.classList.toggle("sl-row-selected-neutral", s.selectedRowStyle === "neutral");
   // Canvas surround override: set a fixed shade on :root, or remove it so the
   // surround falls back to the theme's --color-surface-0 (see ViewportImage).
   if (s.canvasSurroundOverride) {

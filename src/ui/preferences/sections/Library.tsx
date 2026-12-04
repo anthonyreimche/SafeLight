@@ -10,7 +10,7 @@ import { useUIStore } from "@/state/ui-store";
 import type { SortDirection, SortField } from "@/catalog/types";
 import { Select } from "@/ui/components/Select";
 import { Field, OptionRow, SliderField, ToggleField } from "@/ui/preferences/fields";
-import { settings, type PrefSection } from "@/ui/preferences/section-model";
+import type { PrefSection } from "@/ui/preferences/section-model";
 
 const SORT_FIELDS: { value: SortField; label: string }[] = [
   { value: "dateImported", label: "Date imported" },
@@ -117,13 +117,6 @@ export const librarySection: PrefSection = {
   id: "Library",
   label: "Library",
   group: "General",
-  items: settings(
-    "Default grid size",
-    "Default sort",
-    "Show photos in subfolders",
-    "Cropped photos",
-    "Confirm before removing photos",
-  ),
   keywords: [],
   render: () => <LibrarySection />,
 };

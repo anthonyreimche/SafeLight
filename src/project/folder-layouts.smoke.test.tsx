@@ -54,8 +54,15 @@ function bridgeOver(userData: string): NativeFsBridge {
     (name: string) =>
     (...args: unknown[]) =>
       handlers.get(`fs:${name}`)!({}, ...args);
+  // fs:read answers a missing file with { notFound }; the preload turns that back
+  // into a rejection, as here.
+  const read = async (...args: unknown[]) => {
+    const answer = await call("read")(...args);
+    if (answer && typeof (answer as { notFound?: unknown }).notFound === "string")
+      throw new Error(`Error invoking remote method 'fs:read': Error: ${(answer as { notFound: string }).notFound}`);
+    return answer;
+  };
   const methods = [
-    "read",
     "write",
     "list",
     "mkdir",
@@ -70,6 +77,7 @@ function bridgeOver(userData: string): NativeFsBridge {
   ];
   return {
     ...Object.fromEntries(methods.map((name) => [name, call(name)])),
+    read,
     pickDirectory: async () => null,
     reveal: async () => false,
   } as unknown as NativeFsBridge;

@@ -784,6 +784,22 @@ describe("registerProcessingStage: Safelight's own stage ids", () => {
     expect(collectPresetStages({ "acme.look.sourceHist": "AQID" })[0].changed).toBe(true);
   });
 
+  // A pass's uniforms were once undescribed, so a stage listed them as dataKeys
+  // to ride presets; a key that is also a param is judged by its default.
+  it("lists a dataKey that is also a param once, and counts it as a change only off its default", () => {
+    registerProcessingStage("acme", {
+      ...plain("acme.look"),
+      uniforms: [{ key: "on", glslType: "float", default: 0 }],
+      passes: [{ glsl: "", uniforms: [{ key: "scale1", glslType: "float", default: 0 }] }],
+      dataKeys: ["scale1", "table"],
+    });
+    const [stage] = collectPresetStages({});
+    expect(stage.paramKeys).toEqual(["acme.look.on", "acme.look.scale1", "acme.look.table"]);
+    expect(collectPresetStages({ "acme.look.on": 0, "acme.look.scale1": 0 })[0].changed).toBe(false);
+    expect(collectPresetStages({ "acme.look.scale1": 12 })[0].changed).toBe(true);
+    expect(collectPresetStages({ "acme.look.table": [1, 2] })[0].changed).toBe(true);
+  });
+
   it("lists a stage that has only dataKeys, and one with none still needs a param", () => {
     registerProcessingStage("acme", { ...plain("acme.data"), dataKeys: ["table"] });
     registerProcessingStage("acme", plain("acme.bare"));
@@ -866,6 +882,88 @@ describe("registerProcessingStage: derived values", () => {
     if (!core) throw new Error("no core built-in extension");
     core.activate(makeScopedAPI(core.id));
     expect([...getAllDescriptors().values()].filter((d) => d.extensionId === CORE_EXTENSION_ID)).toEqual([]);
+  });
+});
+
+// A pass uniform binds the bag's "{stageId}.{key}" as an inline one does, so it
+// is a param of the stage like any other: api.params, presets and History
+// describe it.
+describe("registerProcessingStage: pass uniforms", () => {
+  const SIZE = { key: "size", glslType: "float", default: 30, range: { min: 0, max: 100 }, label: "Size" } as const;
+  const glow = (fields: Partial<ProcessingStageContribution>): ProcessingStageContribution => ({
+    id: "acme.glow",
+    name: "Glow",
+    phase: "scene-linear",
+    glsl: "",
+    uniforms: [{ key: "amount", glslType: "float", default: 0, label: "Amount" }],
+    ...fields,
+  });
+  const describedKeys = () =>
+    [...getAllDescriptors().values()].filter((d) => d.stageId === "acme.glow").map((d) => d.localKey);
+
+  beforeEach(() => {
+    useRegistry.setState({ processingStages: {} });
+  });
+
+  afterEach(() => {
+    unregisterExtension("acme");
+  });
+
+  it("describes a uniform declared only on a pass, as one declared on the stage", () => {
+    registerProcessingStage("acme", glow({ passes: [{ glsl: "", uniforms: [SIZE] }] }));
+    expect(getParamDescriptor("acme.glow.size")).toMatchObject({
+      localKey: "size",
+      stageId: "acme.glow",
+      stageName: "Glow",
+      extensionId: "acme",
+      glslType: "float",
+      default: 30,
+      range: { min: 0, max: 100 },
+      label: "Size",
+      computed: false,
+    });
+  });
+
+  it("describes a key the stage and its passes share once, from the stage's own declaration", () => {
+    registerProcessingStage(
+      "acme",
+      glow({
+        passes: [
+          { glsl: "", uniforms: [{ key: "amount", glslType: "float", default: 0 }, SIZE] },
+          { glsl: "", uniforms: [{ ...SIZE, label: "Radius" }] },
+        ],
+      }),
+    );
+    expect(describedKeys()).toEqual(["amount", "size"]);
+    expect(getParamDescriptor("acme.glow.amount")?.label).toBe("Amount");
+    expect(getParamDescriptor("acme.glow.size")?.label).toBe("Size");
+  });
+
+  it("leaves a pass's derived uniforms out and marks its computed ones", () => {
+    registerProcessingStage(
+      "acme",
+      glow({
+        passes: [
+          {
+            glsl: "",
+            iterations: { key: "draws", max: 8 },
+            uniforms: [
+              { key: "draws", glslType: "float", default: 0, derived: true },
+              { key: "auto", glslType: "float", default: 0, computed: true },
+            ],
+          },
+        ],
+        deriveUniforms: () => ({ draws: 1 }),
+      }),
+    );
+    expect(describedKeys()).toEqual(["amount", "auto"]);
+    expect(getParamDescriptor("acme.glow.auto")?.computed).toBe(true);
+  });
+
+  it("drops a pass's descriptors when the stage registers again without it", () => {
+    registerProcessingStage("acme", glow({ passes: [{ glsl: "", uniforms: [SIZE] }] }));
+    registerProcessingStage("acme", glow({}));
+    expect(getParamDescriptor("acme.glow.size")).toBeUndefined();
   });
 });
 

@@ -15,6 +15,7 @@ import {
   isSourceFile,
   isSourceRoot,
   listLibrarySources,
+  onSourceBack,
   readSourceFileSlice,
   registerLibrarySource,
   sourceItemOf,
@@ -260,6 +261,56 @@ describe("a source that can't be reached", () => {
     const scan = await scanProject(later, () => true);
     expect(scan.files.map((f) => f.path)).toEqual(["Trip/IMG_0001.CR3"]);
     expect(sourceOffline(later)).toBe(true);
+  });
+
+  it("is back once an original arrives from it, and says so once", async () => {
+    const src = source({
+      list: vi.fn(async () => {
+        throw new TypeError("Failed to fetch");
+      }),
+    });
+    registerLibrarySource("ext.a", src);
+    const { fs } = cacheDir();
+    fs.put(
+      "/sl/source-listing.json",
+      JSON.stringify({ version: 1, library: src.library, listing: { folders: [{ name: "Trip", items: [item("a1", "IMG_0001.CR3")] }] } }),
+    );
+    const root = sourceRoot("test.server")!;
+    bindSourceCache(root, fsaDirectoryHandle(fs, "/sl"));
+    await entries(root);
+    expect(sourceOffline(root)).toBe(true);
+    const back = vi.fn();
+    onSourceBack(root, back);
+
+    await (await (await root.getDirectoryHandle("Trip")).getFileHandle("IMG_0001.CR3")).getFile();
+    expect(sourceOffline(root)).toBe(false);
+    expect(back).toHaveBeenCalledOnce();
+  });
+
+  it("isn't back while its originals still fail", async () => {
+    const src = source({
+      list: vi.fn(async () => {
+        throw new TypeError("Failed to fetch");
+      }),
+      readOriginal: vi.fn(async () => {
+        throw new TypeError("Failed to fetch");
+      }),
+    });
+    registerLibrarySource("ext.a", src);
+    const { fs } = cacheDir();
+    fs.put(
+      "/sl/source-listing.json",
+      JSON.stringify({ version: 1, library: src.library, listing: { items: [item("a1", "IMG_0001.CR3")] } }),
+    );
+    const root = sourceRoot("test.server")!;
+    bindSourceCache(root, fsaDirectoryHandle(fs, "/sl"));
+    await entries(root);
+    const back = vi.fn();
+    onSourceBack(root, back);
+
+    await expect((await root.getFileHandle("IMG_0001.CR3")).getFile()).rejects.toThrow("Failed to fetch");
+    expect(sourceOffline(root)).toBe(true);
+    expect(back).not.toHaveBeenCalled();
   });
 
   it("fails the open when there is no listing to show", async () => {

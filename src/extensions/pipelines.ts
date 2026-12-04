@@ -42,7 +42,14 @@ export type { ResolvedPipeline };
  *  while registered, else the Preferences default while registered, else the
  *  built-in. */
 export function effectivePipelineId(displayTransform: string | null): string {
-  const reg = useRegistry.getState().pipelines;
+  return effectivePipelineAmong(useRegistry.getState().pipelines, displayTransform);
+}
+
+/** `effectivePipelineId` among the transforms `reg` holds. */
+export function effectivePipelineAmong(
+  reg: Readonly<Record<string, RegisteredPipeline>>,
+  displayTransform: string | null,
+): string {
   if (displayTransform && reg[displayTransform]) return displayTransform;
   const fallback = usePipelineStore.getState().activeId;
   return reg[fallback] ? fallback : DEFAULT_PIPELINE;

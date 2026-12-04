@@ -163,7 +163,13 @@ export interface ParamDescriptor {
   /** Human-facing name of the owning extension (its manifest name). */
   extensionName: string;
   glslType: GlslType;
+  /** UniformDeclaration.length: the uniform is an array of this many, its value a flat number array. */
+  length?: number;
   default: number | number[] | boolean;
   range?: { min: number; max: number; step?: number };
   label?: string;
+  /** The extension works this value out for each photo (UniformDeclaration.computed),
+   *  so it is never an edit: Copy Settings and presets leave it out, and a tool
+   *  that blends or copies looks should too. Needs Safelight 3.2.9. */
+  computed: boolean;
 }

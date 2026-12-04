@@ -14,7 +14,7 @@ import { useCatalogStore } from "@/state/catalog-store";
 import { useUIStore } from "@/state/ui-store";
 import { catalogStorage } from "@/catalog/storage";
 import { nativeFs, nativePathOf, revealNativePath } from "./native-fs";
-import { writeJSON } from "./fs";
+import { mapLimit, writeJSON } from "./fs";
 import type { CatalogPhoto } from "@/catalog/types";
 import { SIDECAR_SUFFIX, type PhotoSidecar } from "./sidecar";
 import { isSourceRoot } from "./library-sources";
@@ -233,32 +233,34 @@ async function relocateSubtree(
   oldPrefix: string,
   newPrefix: string,
 ): Promise<void> {
-  const photos = useCatalogStore.getState().photos;
-  const dirCache = new Map<string, FileSystemDirectoryHandle>();
-  const dirFor = async (rel: string) => {
+  const under = useCatalogStore
+    .getState()
+    .photos.filter((p) => p.folder === oldPrefix || p.folder.startsWith(`${oldPrefix}/`));
+  // A photo whose file (or folder) has gone from disk still follows the folder,
+  // with no handle until a scan finds it again.
+  const dirCache = new Map<string, Promise<FileSystemDirectoryHandle | null>>();
+  const dirFor = (rel: string) => {
     let d = dirCache.get(rel);
     if (!d) {
-      d = await resolveDir(rootHandle, rel);
+      d = resolveDir(rootHandle, rel).catch(() => null);
       dirCache.set(rel, d);
     }
     return d;
   };
 
-  const moved = new Map<string, Relocation>();
-  for (const p of photos) {
-    const under = p.folder === oldPrefix || p.folder.startsWith(`${oldPrefix}/`);
-    if (!under) continue;
+  // Each open asks the disk whether the file is there, one trip over the
+  // desktop bridge apiece, so a big folder's photos are asked about together.
+  const relocations = await mapLimit(under, 16, async (p): Promise<Relocation> => {
     const newFolder = newPrefix + p.folder.slice(oldPrefix.length);
     const dir = await dirFor(newFolder);
-    const fileHandle = await dir.getFileHandle(p.filename);
-    moved.set(p.id, {
+    return {
       folder: newFolder,
       relPath: joinRel(newFolder, p.filename),
       directoryHandle: dir,
-      fileHandle,
-    });
-  }
-  await relocate(moved);
+      fileHandle: dir ? await dir.getFileHandle(p.filename).catch(() => null) : null,
+    };
+  });
+  await relocate(new Map(under.map((p, i) => [p.id, relocations[i]])));
 }
 
 /** The handle of a file an op just put at `name` in `folder`, or null when the

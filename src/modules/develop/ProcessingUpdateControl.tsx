@@ -11,7 +11,7 @@
 
 import { usesOlderProcessing } from "@/catalog/types";
 import { useDevelopStore } from "@/state/develop-store";
-import { STATUS_HIT } from "@/ui/status-button";
+import { StatusButton } from "@/extensions/ui-kit";
 
 const TOOLTIP =
   "This photo uses the older processing, which clips bright, very saturated colours early. " +
@@ -23,12 +23,8 @@ export function ProcessingUpdateControl() {
   const updateProcessing = useDevelopStore((s) => s.updateProcessing);
   if (!photoId || !older) return null;
   return (
-    <button
-      onClick={() => void updateProcessing()}
-      title={TOOLTIP}
-      className={`${STATUS_HIT} text-[10px] text-text-muted hover:text-text-primary`}
-    >
+    <StatusButton onClick={() => void updateProcessing()} title={TOOLTIP}>
       Update processing
-    </button>
+    </StatusButton>
   );
 }

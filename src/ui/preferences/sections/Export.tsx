@@ -8,7 +8,7 @@ import { COLOR_SPACES } from "@/rendering/color-space";
 import { ResolutionControl } from "@/modules/export/ResolutionControl";
 import { Select } from "@/ui/components/Select";
 import { Field, OptionRow, SliderField, ToggleField } from "@/ui/preferences/fields";
-import { settings, type PrefSection } from "@/ui/preferences/section-model";
+import type { PrefSection } from "@/ui/preferences/section-model";
 
 export function ExportSection() {
   const s = useSettings();
@@ -135,16 +135,6 @@ export const exportSection: PrefSection = {
   id: "Export",
   label: "Export",
   group: "General",
-  items: settings(
-    "Default format",
-    "TIFF bit depth",
-    "PNG bit depth",
-    "Default quality",
-    "Default resolution",
-    "Colour space",
-    "Bundle multiple photos as ZIP",
-    "If a file exists",
-  ),
   keywords: ["tiff", "png", "overwrite"],
   render: () => <ExportSection />,
 };

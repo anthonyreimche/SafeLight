@@ -327,8 +327,49 @@ describe("bindings", () => {
       label: "Go to Library",
       category: "General",
       combo: "L",
+      kind: "press",
     });
     expect(list.find((b) => b.id === "photo.deleteDisk")?.combo).toBe("");
+    expect(list.find((b) => b.id === "viewport.wheelZoom")?.kind).toBe("wheel");
+  });
+
+  it("lists extension actions after the built-ins, with the extension that registered each", () => {
+    registerExtensionAction("ext.a", {
+      id: "ext.a.peek",
+      label: "Peek",
+      category: "Develop",
+      defaultCombo: "\\",
+      kind: "hold",
+      handler: () => {},
+      onRelease: () => {},
+    });
+    registerExtensionAction("ext.b", { id: "ext.b.run", label: "Run", defaultCombo: "Ctrl+Alt+R", handler: () => {} });
+    setBinding("ext.b.run", "Ctrl+Alt+Q");
+    const list = listBindings();
+    expect(list).toHaveLength(KEY_ACTIONS.length + 2);
+    expect(list.slice(KEY_ACTIONS.length)).toEqual([
+      { id: "ext.a.peek", label: "Peek", category: "Develop", combo: "\\", kind: "hold", extensionId: "ext.a" },
+      { id: "ext.b.run", label: "Run", category: "General", combo: "Ctrl+Alt+Q", kind: "press", extensionId: "ext.b" },
+    ]);
+  });
+});
+
+describe("extension action kinds", () => {
+  it("takes an unknown kind as a press", () => {
+    registerExtensionAction("ext.a", {
+      id: "ext.a.run",
+      label: "Run",
+      defaultCombo: "R",
+      kind: "tap" as "press",
+      handler: () => {},
+    });
+    expect(useExtensionActions.getState().actions.get("ext.a.run")?.kind).toBe("press");
+  });
+
+  it("never matches a wheel action to a keypress", () => {
+    registerExtensionAction("ext.a", { id: "ext.a.scrub", label: "Scrub", defaultCombo: "Wheel", kind: "wheel", handler: () => {} });
+    setBinding("ext.a.scrub", "W");
+    expect(matchExtensionAction(key("w", { code: "KeyW" }))).toBeNull();
   });
 });
 

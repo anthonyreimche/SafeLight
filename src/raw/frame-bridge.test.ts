@@ -16,6 +16,7 @@ import {
   buildLinearFrame,
   handleFrameRequest,
   lumaHalves,
+  nativeHalves,
   toSrgb8,
   type FrameJob,
   type FrameRequest,
@@ -333,6 +334,31 @@ describe("convertInputFrame", () => {
     await expect(convertInputFrame(profileJob(), { signal: gone.signal })).rejects.toMatchObject({
       name: "AbortError",
     });
+  });
+});
+
+describe("encodeFrameHalves", () => {
+  const values = () => Float32Array.from([-1, 0.001, 0.18, 1, 2, 70000, 0.25, 1]);
+
+  it("takes the luminance and RGB in the worker as nativeHalves does inline, handing the samples over", async () => {
+    const { encodeFrameHalves } = await load();
+    const data = values();
+
+    const halves = await encodeFrameHalves(data, {});
+
+    expect(FakeWorker.all).toHaveLength(1);
+    expect(halves).toEqual(nativeHalves(values()));
+    expect(halves.rgb).toHaveLength(6);
+    expect(data.buffer.byteLength).toBe(0);
+  });
+
+  it("takes it inline where there is no Worker, leaving the samples", async () => {
+    vi.stubGlobal("Worker", undefined);
+    const { encodeFrameHalves } = await load();
+    const data = values();
+
+    expect(await encodeFrameHalves(data, {})).toEqual(nativeHalves(values()));
+    expect(data.buffer.byteLength).toBeGreaterThan(0);
   });
 });
 

@@ -14,9 +14,9 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vite
 import { act, renderHook } from "@testing-library/react";
 import type { CatalogPhoto } from "@/catalog/types";
 import type { NativeDecode, NativeDecodeMiss } from "@/catalog/native-decode";
-import { NATIVE_FRAME_MAX_PIXELS, type DetailGain } from "@/raw/native-frame";
-import { cutNativeGain, dropNativeLuma, holdNativeLuma } from "@/raw/native-frame-bridge";
-import type { DetailWant } from "@/rendering/render-bridge";
+import { NATIVE_FRAME_MAX_PIXELS, type DetailGain, type WindowCut } from "@/raw/native-frame";
+import { cutNativeGain, cutNativeWindow, dropNativeLuma, holdNativeLuma } from "@/raw/native-frame-bridge";
+import type { DetailWant, WindowWant } from "@/rendering/render-bridge";
 import { useDevelopStore } from "@/state/develop-store";
 import { useSettings } from "@/state/settings-store";
 import { nativeDetailCapable, useNativeFrame, type NativeFrameBridge } from "./use-native-frame";
@@ -44,6 +44,7 @@ vi.mock("@/raw/native-frame-bridge", () => ({
   holdNativeLuma: vi.fn(),
   dropNativeLuma: vi.fn(),
   cutNativeGain: vi.fn(),
+  cutNativeWindow: vi.fn(),
 }));
 
 function decode(i: number): Pending {
@@ -96,6 +97,8 @@ let bridge: {
   render: Mock<NativeFrameBridge["render"]>;
   onDetailWanted: Mock<NativeFrameBridge["onDetailWanted"]>;
   setDetailGain: Mock<NativeFrameBridge["setDetailGain"]>;
+  onWindowWanted: Mock<NativeFrameBridge["onWindowWanted"]>;
+  setWindowSource: Mock<NativeFrameBridge["setWindowSource"]>;
 };
 
 /** The renderer asking for a gain, through the handler the hook registered. */
@@ -115,6 +118,29 @@ function want(over: Partial<DetailWant> = {}): DetailWant {
   handler(w);
   return w;
 }
+
+/** The renderer asking for a native window, through the handler the hook registered. */
+function windowWant(over: Partial<WindowWant> = {}): WindowWant {
+  const w: WindowWant = {
+    request: 21,
+    key: "p:0",
+    rect: { x: 0.25, y: 0.25, w: 0.1, h: 0.1 },
+    outMaxPixels: 12_000_000,
+    ...over,
+  };
+  const handler = bridge.onWindowWanted.mock.lastCall?.[0];
+  if (!handler) throw new Error("no window handler registered");
+  handler(w);
+  return w;
+}
+
+const WINDOW = (request = 21): WindowCut => ({
+  request,
+  levels: [new Uint16Array(16), new Uint16Array(4), new Uint16Array(4), new Uint16Array(4)],
+  width: 2,
+  height: 2,
+  rect: { x: 0, y: 0, w: 1, h: 1 },
+});
 
 const GAIN = (): DetailGain => ({ data: new Uint16Array(4), width: 2, height: 2, rect: { x: 0, y: 0, w: 1, h: 1 } });
 
@@ -147,7 +173,10 @@ beforeEach(() => {
     render: vi.fn(),
     onDetailWanted: vi.fn(),
     setDetailGain: vi.fn(),
+    onWindowWanted: vi.fn(),
+    setWindowSource: vi.fn(),
   };
+  vi.mocked(cutNativeWindow).mockReset();
   vi.mocked(holdNativeLuma).mockReset();
   vi.mocked(dropNativeLuma).mockReset();
   vi.mocked(cutNativeGain).mockReset();
@@ -517,5 +546,82 @@ describe("a renderer restored after a GPU reset", () => {
     advance(5000);
     expect(decodes).toHaveLength(1);
     expect(bridge.setNativeFrame).toHaveBeenCalledTimes(2);
+  });
+});
+
+// Every window request is answered too, null included.
+describe("the renderer's window requests", () => {
+  async function held() {
+    const view = mount();
+    advance(800);
+    await decode(0).answer({ ...FRAME(), rgb: new Uint16Array(18) });
+    return view;
+  }
+
+  it("holds the RGB with the luminance", async () => {
+    await held();
+    expect(vi.mocked(holdNativeLuma).mock.calls[0][1].rgb).toHaveLength(18);
+  });
+
+  it("cuts a window for the open key and relays it under the request", async () => {
+    await held();
+    const cut = WINDOW(12);
+    vi.mocked(cutNativeWindow).mockResolvedValue(cut);
+    let w: WindowWant | null = null;
+    await act(async () => {
+      w = windowWant({ request: 12 });
+    });
+    expect(cutNativeWindow).toHaveBeenCalledWith(w);
+    expect(bridge.setWindowSource).toHaveBeenCalledWith(12, cut);
+  });
+
+  it("relays a cut that finds nothing as null", async () => {
+    await held();
+    vi.mocked(cutNativeWindow).mockResolvedValue(null);
+    await act(async () => void windowWant({ request: 3 }));
+    expect(bridge.setWindowSource).toHaveBeenCalledWith(3, null);
+  });
+
+  it("answers null at once, cutting nothing, for another key", async () => {
+    await held();
+    windowWant({ request: 4, key: "q:0" });
+    expect(bridge.setWindowSource).toHaveBeenCalledWith(4, null);
+    expect(cutNativeWindow).not.toHaveBeenCalled();
+  });
+
+  it("answers null at once, cutting nothing, with no frame held", () => {
+    mount();
+    windowWant({ request: 5 });
+    expect(bridge.setWindowSource).toHaveBeenCalledWith(5, null);
+    expect(cutNativeWindow).not.toHaveBeenCalled();
+  });
+
+  it("answers null when the cut fails", async () => {
+    await held();
+    vi.mocked(cutNativeWindow).mockRejectedValue(new Error("worker gone"));
+    await act(async () => void windowWant({ request: 6 }));
+    expect(bridge.setWindowSource).toHaveBeenCalledWith(6, null);
+  });
+
+  it("answers on the bridge the request came from", async () => {
+    await held();
+    let settle: (c: WindowCut | null) => void = () => {};
+    vi.mocked(cutNativeWindow).mockReturnValue(new Promise((r) => (settle = r)));
+    windowWant({ request: 8 });
+    bridgeRef.current = null;
+    const cut = WINDOW(8);
+    await act(async () => settle(cut));
+    expect(bridge.setWindowSource).toHaveBeenCalledWith(8, cut);
+  });
+
+  it("lets go of the handler on unmount and when Dynamic is turned off", () => {
+    const view = mount();
+    expect(bridge.onWindowWanted).toHaveBeenLastCalledWith(expect.any(Function));
+    act(() => useSettings.setState({ developDynamicDetail: false }));
+    expect(bridge.onWindowWanted).toHaveBeenLastCalledWith(null);
+    act(() => useSettings.setState({ developDynamicDetail: true }));
+    bridgeRef.current = null;
+    view.unmount();
+    expect(bridge.onWindowWanted).toHaveBeenLastCalledWith(null);
   });
 });

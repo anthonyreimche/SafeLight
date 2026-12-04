@@ -7,7 +7,7 @@ import { DEFAULT_SETTINGS, updateSettings, useSettings } from "@/state/settings-
 import { openExtensions } from "@/ui/components/extensions-dialog-store";
 import { btnCls, Field, inputCls, ToggleField } from "@/ui/preferences/fields";
 import { closePreferences } from "@/ui/preferences/preferences-store";
-import { settings, type PrefSection } from "@/ui/preferences/section-model";
+import type { PrefSection } from "@/ui/preferences/section-model";
 
 export function ExtensionsSection() {
   const topic = useSettings((s) => s.extensionTopic);
@@ -70,12 +70,6 @@ export const extensionsSection: PrefSection = {
   id: "Extensions",
   label: "Extensions",
   group: "General",
-  items: settings(
-    "Official extension topic",
-    "Check extensions for updates",
-    "Auto-update extensions",
-    "Only verified extensions",
-  ),
   keywords: ["Manage", "plugins"],
   render: () => <ExtensionsSection />,
 };

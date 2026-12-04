@@ -522,6 +522,49 @@ describe("a pass's keep", () => {
   });
 });
 
+// A pass's reach sizes the native window the zoomed view cuts; a wrong one
+// would cut too little and show the crop's edge.
+describe("a pass's reach", () => {
+  it.each([0, 4, 4096, undefined])("accepts %s", (reach) => {
+    expect(checkStageContract(withFields({ passes: [{ glsl: "", reach }] })).error).toBeNull();
+  });
+
+  it.each([-1, 1.5, 4097, Infinity, "8", null])("refuses %o", (reach) => {
+    const stage = withFields({ passes: [{ glsl: "" }, { glsl: "", reach }] });
+    expect(checkStageContract(stage).error).toMatch(/passes\[1\]\.reach must be a whole number from 0 to 4096/);
+  });
+
+  const total = { key: "total", glslType: "float", default: 0 };
+
+  it("accepts a key naming a number uniform of the stage's or the pass's", () => {
+    expect(checkStageContract(withFields({ uniforms: [total], passes: [{ glsl: "", reach: { key: "total" } }] })).error).toBeNull();
+    expect(
+      checkStageContract(withFields({ passes: [{ glsl: "", uniforms: [{ ...total, glslType: "int" }], reach: { key: "total" } }] })).error,
+    ).toBeNull();
+  });
+
+  it("refuses a key the stage doesn't declare", () => {
+    const stage = withFields({ uniforms: [total], passes: [{ glsl: "", reach: { key: "other" } }] });
+    expect(checkStageContract(stage).error).toMatch(/passes\[0\]\.reach\.key must name a uniform the stage declares/);
+  });
+
+  it("refuses a key naming a uniform that isn't a number", () => {
+    const stage = withFields({ uniforms: [{ ...total, glslType: "vec2", default: [0, 0] }], passes: [{ glsl: "", reach: { key: "total" } }] });
+    expect(checkStageContract(stage).error).toMatch(/passes\[0\]\.reach\.key "total" must name an int or float uniform/);
+  });
+});
+
+describe("windowSafe", () => {
+  it("takes true or false", () => {
+    expect(checkStageContract(withFields({ phase: "decode", windowSafe: true })).error).toBeNull();
+    expect(checkStageContract(withFields({ phase: "decode", windowSafe: false })).error).toBeNull();
+  });
+
+  it("refuses anything else", () => {
+    expect(checkStageContract(withFields({ phase: "decode", windowSafe: 1 })).error).toMatch(/windowSafe must be true or false/);
+  });
+});
+
 // A region pass's helpers compile into the vertex program as well, where the
 // fragment-only built-ins don't exist; the stage registers, the build fails.
 describe("fragment-only built-ins in a region pass", () => {
@@ -766,10 +809,19 @@ describe("dormantWhen", () => {
     expect(check.error).toMatch(/^stage "acme\.stage": dormantWhen/);
   });
 
-  it("refuses a rule naming an array uniform", () => {
-    const bands = { key: "bands", glslType: "float", default: [0, 0], length: 2 };
-    const check = checkStageContract(withFields({ uniforms: [bands], dormantWhen: { bands: [0, 0] } }));
-    expect(check.error).toMatch(/^stage "acme\.stage": dormantWhen/);
+  it("accepts a rule naming an array uniform with all of its numbers", () => {
+    const bands = { key: "bands", glslType: "vec2", default: [0, 0, 0, 0], length: 2 };
+    expect(checkStageContract(withFields({ uniforms: [bands], dormantWhen: { bands: [0, 0, 0, 0] } }))).toEqual(clean);
+  });
+
+  it.each([
+    ["too few numbers", [0, 0]],
+    ["a scalar", 0],
+    ["a number that isn't finite", [0, 0, 0, Number.NaN]],
+  ])("refuses a rule for an array uniform with %s", (_, value) => {
+    const bands = { key: "bands", glslType: "vec2", default: [0, 0, 0, 0], length: 2 };
+    const check = checkStageContract(withFields({ uniforms: [bands], dormantWhen: { bands: value } }));
+    expect(check.error).toMatch(/^stage "acme\.stage": dormantWhen "bands"/);
   });
 
   it.each([
@@ -835,5 +887,50 @@ describe("plainSource", () => {
     expect(checkStageContract(withFields({ phase: "decode", plainSource: true })).error).toMatch(
       /plainSource needs dormantWhen/,
     );
+  });
+});
+
+// A derived uniform is worked out by the stage's deriveUniforms from its other
+// values on every frame, so a declaration nothing would fill, or one that is
+// also stored, refuses the stage.
+describe("derived uniforms", () => {
+  const amount = { key: "amount", glslType: "float", default: 0 };
+  const draws = { key: "draws", glslType: "float", default: 0, derived: true };
+  const deriveUniforms = (values: Readonly<Record<string, unknown>>) => ({ draws: values.amount === 0 ? 0 : 4 });
+  const clean = { error: null, readsIgnored: null, warnings: [] };
+
+  it("accepts a derived uniform inline or in a pass, filled by deriveUniforms", () => {
+    expect(checkStageContract(withFields({ uniforms: [amount, draws], deriveUniforms }))).toEqual(clean);
+    const passes = [{ glsl: "c = c;", iterations: { key: "draws", max: 8 }, uniforms: [draws] }];
+    expect(checkStageContract(withFields({ uniforms: [amount], passes, deriveUniforms }))).toEqual(clean);
+  });
+
+  it("accepts a draw count and a dormantWhen rule that name a derived uniform", () => {
+    const passes = [{ glsl: "c = c;", iterations: { key: "draws", max: 8 } }];
+    const stage = withFields({ uniforms: [amount, draws], passes, deriveUniforms, dormantWhen: { draws: 0 } });
+    expect(checkStageContract(stage)).toEqual(clean);
+  });
+
+  it("refuses a derived uniform without deriveUniforms", () => {
+    expect(checkStageContract(withFields({ uniforms: [amount, draws] })).error).toMatch(
+      /^stage "acme\.stage": uniform "draws" is derived, which needs deriveUniforms/,
+    );
+  });
+
+  it.each([
+    ["deriveUniforms that isn't a function", { uniforms: [amount, draws], deriveUniforms: { draws: 1 } }, /deriveUniforms must be a function/],
+    ["derived that isn't true or false", { uniforms: [amount, { ...draws, derived: "yes" }], deriveUniforms }, /uniform "draws": derived must be true or false/],
+    ["a derived sampler", { uniforms: [amount, { key: "draws", glslType: "sampler2D", default: 0, derived: true }], deriveUniforms }, /uniform "draws" can't be derived/],
+    ["a derived uniform that is also computed", { uniforms: [amount, { ...draws, computed: true }], deriveUniforms }, /uniform "draws" can't be both derived and computed/],
+  ])("refuses %s", (_, fields, message) => {
+    expect(checkStageContract(withFields(fields)).error).toMatch(message);
+  });
+
+  it("ignores deriveUniforms with no derived uniform to fill, with a warning", () => {
+    const check = checkStageContract(withFields({ uniforms: [amount], deriveUniforms }));
+    expect(check.error).toBeNull();
+    expect(check.warnings).toEqual([
+      'stage "acme.stage": deriveUniforms has no derived uniform to fill, so it is ignored',
+    ]);
   });
 });

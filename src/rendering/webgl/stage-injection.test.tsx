@@ -18,7 +18,9 @@ import {
   type StageSpace,
   type UniformDeclaration,
 } from "@/extensions/types";
+import { defaultMaskAdjustments, type Mask } from "@/catalog/types";
 import { BUILTIN_DENOISE_ID, DENOISE_STAGE } from "./builtin-denoise";
+import { maskInstances } from "./mask-stage-instances";
 import { uniformPrefix } from "./shader-compiler";
 import { simpleHash } from "./hash";
 import { V1_VARIANT, V2_VARIANT, V3_VARIANT, type ShaderVariant } from "./shaders";
@@ -1149,7 +1151,7 @@ describe("version 2 stage results", () => {
       expect(injection.uniforms).toContain(`uniform int ${layer};`);
       expect(injection.uniforms).not.toContain(`uniform sampler2D ${uniformPrefix(s.id)}stageResult;`);
       expect(injection.sceneLinear).toContain(
-        `vec3 stageResult = ${layer} < 0 ? texture(uImage, srcUv).rgb : ` +
+        `vec3 stageResult = ${layer} < 0 ? slSrc(srcUv).rgb : ` +
           `texture(uStageResults, vec3(srcUv, float(${layer}))).rgb;`,
       );
     }
@@ -1171,8 +1173,9 @@ describe("version 2 stage results", () => {
     for (const s of [STAGE, OTHER]) {
       expect(injection.uniforms).toContain(`uniform sampler2D ${sampled(s)};`);
       expect(injection.uniforms).not.toContain(layered(s));
+      expect(injection.uniforms).toContain(`uniform vec4 ${sampled(s)}Rect;`);
       expect(injection.sceneLinear).toContain(
-        `vec3 stageResult = texture(${sampled(s)}, srcUv).rgb;`,
+        `vec3 stageResult = texture(${sampled(s)}, (srcUv - ${sampled(s)}Rect.xy) / ${sampled(s)}Rect.zw).rgb;`,
       );
     }
     expect(prepass.map((p) => p.layerUniform)).toEqual([undefined, undefined]);
@@ -1198,8 +1201,153 @@ describe("version 2 stage results", () => {
     expect(injection.uniforms).not.toContain("sampler2DArray");
     for (const s of [STAGE, OTHER]) {
       expect(injection.uniforms).toContain(`uniform sampler2D ${uniformPrefix(s.id)}stageResult;`);
+      expect(injection.uniforms).not.toContain(`${sampled(s)}Rect`);
+      expect(injection.sceneLinear).toContain(`vec3 stageResult = texture(${sampled(s)}, srcUv).rgb;`);
     }
     expect(prepass.map((p) => p.layerUniform)).toEqual([undefined, undefined]);
+  });
+});
+
+// A prepass stage's inline reads its whole result texel as `vec4 stageResult4`,
+// declared beside `stageResult` only where it is named, so every other stage
+// keeps its text and its one read. `stageResultSampler` names the stage's own
+// result sampler, which keeps the stage off the shared array as naming the
+// sampler by its hashed name does.
+describe("stage result access", () => {
+  const OTHER: ProcessingStageContribution = { ...STAGE, id: "acme.other", name: "Other" };
+  const sampler = `${uniformPrefix(STAGE.id)}stageResult`;
+  const layer = `${uniformPrefix(STAGE.id)}stageResultLayer`;
+  const four = { ...STAGE, glsl: "lin = mix(lin, stageResult, stageResult4.a);" };
+  const at = `(srcUv - ${sampler}Rect.xy) / ${sampler}Rect.zw`;
+
+  it("reads the result once, as a vec4, for a stage that names stageResult4", () => {
+    const { injection } = buildStageInjection([four], V2_VARIANT);
+    expect(injection.sceneLinear).toContain(
+      `vec4 stageResult4 = texture(${sampler}, ${at});\nvec3 stageResult = stageResult4.rgb;\n`,
+    );
+    expect(injection.sceneLinear).not.toContain(`vec3 stageResult = texture(${sampler}, ${at}).rgb;`);
+  });
+
+  it("reads it from the stage's layer in a layered program", () => {
+    const { injection, prepass } = buildStageInjection([four, OTHER], V2_VARIANT, 1);
+    expect(prepass[0].layerUniform).toBe(layer);
+    expect(injection.sceneLinear).toContain(
+      `vec4 stageResult4 = ${layer} < 0 ? slSrc(srcUv) : ` +
+        `texture(uStageResults, vec3(srcUv, float(${layer})));\nvec3 stageResult = stageResult4.rgb;\n`,
+    );
+  });
+
+  it("leaves a stage that names it only in a comment as it was", () => {
+    const commented = { ...STAGE, glsl: "// not stageResult4\nlin = mix(lin, stageResult, amount);" };
+    const { injection } = buildStageInjection([commented], V2_VARIANT);
+    expect(injection.sceneLinear).toContain(`vec3 stageResult = texture(${sampler}, ${at}).rgb;`);
+    expect(injection.sceneLinear).not.toContain("vec4 stageResult4");
+  });
+
+  it("reads it for a producer that names it", () => {
+    const producing = {
+      ...STAGE,
+      glsl: "lin *= 1.0;",
+      produces: [{ name: "acmeAlpha", glslType: "float" as const, producer: "stageResult4.a" }],
+    };
+    expect(buildStageInjection([producing], V2_VARIANT).injection.sceneLinear).toContain("vec4 stageResult4 = ");
+  });
+
+  it("reads it in a view-only stage that names only stageResult4", () => {
+    const view = { ...four, glsl: "c = stageResult4.rgb;", viewOnly: true as const };
+    expect(buildStageInjection([view], V2_VARIANT).injection.sceneLinear).toContain("vec4 stageResult4 = ");
+  });
+
+  it("names the stage's own result sampler as stageResultSampler, off the shared array", () => {
+    const named = { ...STAGE, glsl: "lin += texelFetch(stageResultSampler, ivec2(0), 0).rgb * amount;" };
+    const { injection, prepass } = buildStageInjection([named, OTHER], V2_VARIANT, 1);
+    expect(injection.sceneLinear).toContain(`lin += texelFetch(${sampler}, ivec2(0), 0).rgb * ${uniformPrefix(STAGE.id)}amount;`);
+    expect(injection.uniforms).toContain(`uniform sampler2D ${sampler};`);
+    expect(prepass[0].layerUniform).toBeUndefined();
+  });
+
+  it("names it in the stage's helpers too", () => {
+    const helped = {
+      ...STAGE,
+      glsl: "lin = lookAt(srcUv);",
+      helpers: "vec3 lookAt(vec2 uv) { return textureLod(stageResultSampler, uv, 0.0).rgb; }",
+    };
+    const { injection, prepass } = buildStageInjection([helped, OTHER], V2_VARIANT, 1);
+    expect(injection.helpers).toContain(`textureLod(${sampler}, uv, 0.0)`);
+    expect(prepass[0].layerUniform).toBeUndefined();
+  });
+
+  it("names it in a producer too, which keeps the sampler declared", () => {
+    const producing = {
+      ...STAGE,
+      glsl: "lin *= 1.0;",
+      produces: [
+        { name: "acmeEdge", glslType: "float" as const, producer: "texelFetch(stageResultSampler, ivec2(0), 0).r" },
+      ],
+    };
+    const { injection, prepass } = buildStageInjection([producing, OTHER], V2_VARIANT, 1);
+    expect(injection.sceneLinear).toContain(`texelFetch(${sampler}, ivec2(0), 0).r`);
+    expect(injection.uniforms).toContain(`uniform sampler2D ${sampler};`);
+    expect(prepass[0].layerUniform).toBeUndefined();
+  });
+});
+
+// slUntone undoes baselineTone, the tone a RAW's decode carries until the
+// decode stages have run. It is declared only where a stage names it, so the
+// frozen version 1 text holds for every other set.
+describe("slUntone", () => {
+  const untoning = flagged({ glsl: "lin = slUntone(lin);" });
+
+  it("is declared once for the develop program where a stage names it", () => {
+    const { injection } = buildStageInjection([untoning, flagged({ id: "acme.second", glsl: "lin = slUntone(lin);" })]);
+    expect(injection.helpers.split("vec3 slUntone(vec3 y) {")).toHaveLength(2);
+  });
+
+  it("is declared for a stage helper that names it", () => {
+    const helped = flagged({ glsl: "lin = decoded(lin);", helpers: "vec3 decoded(vec3 v) { return slUntone(v); }" });
+    expect(buildStageInjection([helped]).injection.helpers).toContain("vec3 slUntone(vec3 y) {");
+  });
+
+  it("is left out where no stage names it", () => {
+    expect(buildStageInjection([STAGE], V1_VARIANT).injection.helpers).not.toContain("slUntone");
+  });
+
+  it("is declared in a pass that names it, and in no other", () => {
+    const { prepass } = buildStageInjection([
+      flagged({ passes: [{ glsl: "c = readPrev(vUv);" }, { glsl: "c = slUntone(c);" }] }),
+    ]);
+    const [plain, untoned] = prepass[0].passes.map((p) => p.fragmentSource);
+    expect(plain).not.toContain("slUntone");
+    expect(untoned).toContain("vec3 slUntone(vec3 y) {");
+  });
+});
+
+// readDecoded hands a pass the decoded source before the baseline tone, on any
+// draw and whatever the stage reads, in the stage's space.
+describe("readDecoded in a pass", () => {
+  it("is declared only where a pass names it, with the source sampler", () => {
+    const { prepass } = buildStageInjection([
+      flagged({ reads: "current", passes: [{ glsl: "c = readPrev(vUv);" }, { glsl: "c = readDecoded(vUv);" }] }),
+    ]);
+    const [plain, reader] = prepass[0].passes.map((p) => p.fragmentSource);
+    expect(plain).not.toContain("uSourceImage");
+    expect(plain).not.toContain("readDecoded");
+    expect(reader).toContain("uniform sampler2D uSourceImage;");
+    expect(reader).toContain("vec3 readDecoded(vec2 uv) {");
+  });
+
+  it("shares the source sampler with readSource", () => {
+    const { prepass } = buildStageInjection([flagged({ passes: [{ glsl: "c = readDecoded(vUv) + readSource(vUv);" }] })]);
+    expect(prepass[0].passes[0].fragmentSource.split("uniform sampler2D uSourceImage;")).toHaveLength(2);
+  });
+
+  it("converts the decode into the stage's space", () => {
+    const { prepass } = buildStageInjection([
+      flagged({ space: { encoding: "perceptual" }, passes: [{ glsl: "c = readDecoded(vUv);" }] }),
+    ]);
+    expect(prepass[0].passes[0].fragmentSource).toContain(
+      "return slEncodePerceptual(slDecodeLin(texture(uSourceImage, uv).rgb));",
+    );
   });
 });
 
@@ -1568,5 +1716,174 @@ describe("rebuilders", () => {
     expect(buildStageInjection([stage("ext.look", "display-adjust")], V2_VARIANT).rebuilders).toEqual([]);
     expect(buildStageInjection([DENOISE_STAGE], V2_VARIANT).rebuilders).toEqual([]);
     expect(buildStageInjection([], V2_VARIANT).rebuilders).toEqual([]);
+  });
+});
+
+// A "stage-input" capture (float-frame.ts) stops the program right ahead of
+// one stage, in the perceptual Rec.709 every float frame is drawn in.
+describe("a stage-input exit", () => {
+  const SCENE_EXIT = "{ fragColor = vec4(slEncodePerceptual(lin), 1.0); return; }";
+  const DISPLAY_EXIT = "{ fragColor = vec4(c, 1.0); return; }";
+  const before = flagged({ id: "acme.before", priority: 10, glsl: "lin *= 3.0;" });
+  const target = flagged({ id: "acme.target", priority: 20, glsl: "lin *= 2.0;" });
+  const after = flagged({ id: "acme.after", priority: 30, glsl: "lin *= 5.0;" });
+  const statements = (glsl: string): string[] =>
+    glsl
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => /^(lin |c |if |\{ fragColor)/.test(line));
+
+  it("stops ahead of a scene-linear stage, after the stages before it", () => {
+    const { injection } = buildStageInjection([before, target, after], V2_VARIANT, Infinity, target);
+    expect(statements(injection.sceneLinear)).toEqual(["lin *= 3.0;", SCENE_EXIT, "lin *= 2.0;", "lin *= 5.0;"]);
+    expect(injection.needsSpaceHelpers).toBe(true);
+  });
+
+  it("adds nothing when no stage is named", () => {
+    const plain = buildStageInjection([before, target, after], V2_VARIANT);
+    expect(plain.injection.sceneLinear).not.toContain("fragColor");
+    expect(plain.injection.needsSpaceHelpers).toBe(false);
+  });
+
+  it("takes the input in working values, ahead of the stage's own space", () => {
+    const wide = flagged({ ...target, space: { encoding: "linear", primaries: "rec2020" } });
+    const { injection } = buildStageInjection([wide], V2_VARIANT, Infinity, wide);
+    expect(statements(injection.sceneLinear)).toEqual([
+      SCENE_EXIT,
+      "lin = (SL_REC709_TO_REC2020 * lin);",
+      "lin *= 2.0;",
+      "lin = (SL_REC2020_TO_REC709 * lin);",
+    ]);
+  });
+
+  it("stops ahead of a decode stage in the noise-reduction group", () => {
+    const decode = flagged({ id: "acme.decode", phase: "decode", glsl: "lin *= 0.5;" });
+    const { injection } = buildStageInjection([decode, after], V2_VARIANT, Infinity, decode);
+    expect(statements(injection.noiseReduction)).toEqual([SCENE_EXIT, "lin *= 0.5;"]);
+    expect(injection.sceneLinear).not.toContain("fragColor");
+  });
+
+  it("stops ahead of a display stage at c, clipped for a legacy display stage on version 2", () => {
+    const legacy = flagged({ id: "acme.look", phase: "display-adjust", glsl: "c *= 0.5;" });
+    const clipped = buildStageInjection([legacy], V2_VARIANT, Infinity, legacy).injection.effects;
+    expect(statements(clipped)[0]).toBe("{ fragColor = vec4(clamp(c, 0.0, 1.0), 1.0); return; }");
+    const spaced = flagged({ ...legacy, space: { encoding: "perceptual" } });
+    expect(statements(buildStageInjection([spaced], V2_VARIANT, Infinity, spaced).injection.effects)).toEqual([
+      DISPLAY_EXIT,
+      "c *= 0.5;",
+    ]);
+  });
+
+  it("goes ahead of the stage's mask copies", () => {
+    const maskable = flagged({ ...target, uniforms: [AMOUNT], glsl: "lin *= amount;", mask: { maskable: true } });
+    const masks: Mask[] = [
+      {
+        id: "m0",
+        name: "m0",
+        visible: true,
+        invert: false,
+        opacity: 100,
+        adj: defaultMaskAdjustments(),
+        panels: [],
+        components: [],
+        bag: { "acme.target.amount": 2 },
+      },
+    ];
+    const { stages } = maskInstances([maskable], masks, V2_VARIANT);
+    const text = buildStageInjection(stages, V2_VARIANT, Infinity, maskable).injection.sceneLinear;
+    const exit = text.indexOf(SCENE_EXIT);
+    expect(exit).toBeGreaterThanOrEqual(0);
+    expect(exit).toBeLessThan(text.indexOf("int slInstSlot"));
+    expect(text.split(SCENE_EXIT)).toHaveLength(2);
+  });
+
+  // A dormant stage is left out of the program, and so out of the set the
+  // renderer builds from; its input is the colour it would receive.
+  it("sits where a stage left out of the set would run, without its block", () => {
+    const dormant = flagged({ ...target, uniforms: [AMOUNT], glsl: "lin *= 2.0 + amount;" });
+    const built = buildStageInjection([before, after], V2_VARIANT, Infinity, dormant);
+    expect(statements(built.injection.sceneLinear)).toEqual(["lin *= 3.0;", SCENE_EXIT, "lin *= 5.0;"]);
+    expect(built.injection.uniforms).not.toContain("amount");
+    expect(built.bindings).toEqual([]);
+    expect(built.steps.flatMap((s) => (s.kind === "stage" ? [s.stageId] : []))).toEqual(["acme.before", "acme.after"]);
+    expect(built.sig).toBe(buildStageInjection([before, after], V2_VARIANT).sig);
+  });
+
+  it("keeps a stage left out of the set at its registered place among stages of its priority", () => {
+    const first = flagged({ id: "acme.first", glsl: "lin *= 7.0;" });
+    const second = flagged({ id: "acme.second", glsl: "lin *= 11.0;" });
+    const built = buildStageInjection([second], V2_VARIANT, Infinity, first, [first, second]);
+    expect(statements(built.injection.sceneLinear)).toEqual([SCENE_EXIT, "lin *= 11.0;"]);
+    const later = buildStageInjection([first], V2_VARIANT, Infinity, second, [first, second]);
+    expect(statements(later.injection.sceneLinear)).toEqual(["lin *= 7.0;", SCENE_EXIT]);
+  });
+
+  it("sits ahead of a stage left out of the set when it is the last of its group", () => {
+    const look = flagged({ id: "acme.look", phase: "display-adjust", glsl: "c *= 0.5;" });
+    const built = buildStageInjection([before, look], V2_VARIANT, Infinity, after);
+    expect(statements(built.injection.sceneLinear)).toEqual(["lin *= 3.0;", SCENE_EXIT]);
+    expect(built.injection.effects).not.toContain("fragColor");
+  });
+
+  it("is passed over by a split draw", () => {
+    const reader = flagged({ id: "acme.reader", priority: 40, reads: "current", passes: [{ glsl: "c = readPrev(vUv);" }] });
+    const { injection } = buildStageInjection([target, reader], V2_VARIANT, Infinity, target);
+    expect(injection.sceneLinear).toContain(`if (uSplitAt < 0) ${SCENE_EXIT}`);
+  });
+
+  it("stops ahead of a stage at the open tone anchor", () => {
+    const exposure = flagged({ id: "acme.exposure", anchor: "tone", glsl: "lin *= 4.0;" });
+    const { injection } = buildStageInjection([exposure], V2_VARIANT, Infinity, exposure);
+    expect(statements(injection.anchors?.tone ?? "")).toEqual([SCENE_EXIT, "lin *= 4.0;"]);
+  });
+
+  it("isn't written for a geometry stage, which moves texels rather than colour", () => {
+    const warp = flagged({ id: "acme.warp", phase: "geometry", glsl: "srcUv.x += 0.0;" });
+    const named = buildStageInjection([warp, target], V2_VARIANT, Infinity, warp);
+    expect(named.injection).toEqual(buildStageInjection([warp, target], V2_VARIANT).injection);
+  });
+});
+
+// A window-safe stage's passes may run on a crop of the photo (window-view.ts):
+// what it declares reaches the renderer, and a pass that names the photo's
+// position gets uPassRect, declared only where named.
+describe("native window contract", () => {
+  const passOf = (glsl: string): string =>
+    buildStageInjection([{ ...STAGE, passes: [{ glsl }] }], V2_VARIANT).prepass[0].passes[0].fragmentSource;
+
+  it("carries windowSafe and each pass's reach to the prepass stage", () => {
+    const safe = { ...STAGE, windowSafe: true, passes: [{ glsl: "", reach: 4 }, { glsl: "", reach: 0 }, { glsl: "" }] };
+    const [stage] = buildStageInjection([safe], V2_VARIANT).prepass;
+    expect(stage.windowSafe).toBe(true);
+    expect(stage.passes.map((p) => p.reach)).toEqual([4, undefined, undefined]);
+    expect(buildStageInjection([STAGE], V2_VARIANT).prepass[0].windowSafe).toBeUndefined();
+  });
+
+  it("declares sourceUv and uPassRect for a pass that names sourceUv", () => {
+    const source = passOf("c *= sourceUv(vUv).x;");
+    expect(source).toContain("uniform vec4 uPassRect;");
+    expect(source).toContain("vec2 sourceUv(vec2 uv) { return uPassRect.xy + uv * uPassRect.zw; }");
+  });
+
+  it("declares uPassRect alone for a pass that names only it", () => {
+    const source = passOf("c *= uPassRect.z;");
+    expect(source).toContain("uniform vec4 uPassRect;");
+    expect(source).not.toContain("vec2 sourceUv(");
+  });
+
+  it("declares neither for a pass that names neither", () => {
+    expect(passOf("c *= 2.0;")).not.toContain("uPassRect");
+  });
+});
+
+describe("a keyed pass reach", () => {
+  it("names the bag entry of the uniform it keys", () => {
+    const keyed = { ...STAGE, passes: [{ glsl: "", reach: { key: "amount" } }] };
+    expect(buildStageInjection([keyed], V2_VARIANT).prepass[0].passes[0].reach).toEqual({ qualifiedKey: "acme.look.amount", fallback: 0 });
+  });
+
+  it("falls back to nothing for a uniform whose default isn't a finite number", () => {
+    const keyed = { ...STAGE, uniforms: [{ ...AMOUNT, default: Number.NaN }], passes: [{ glsl: "", reach: { key: "amount" } }] };
+    expect(buildStageInjection([keyed], V2_VARIANT).prepass[0].passes[0].reach).toEqual({ qualifiedKey: "acme.look.amount" });
   });
 });

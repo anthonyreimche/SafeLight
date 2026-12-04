@@ -10,7 +10,7 @@ import { useState } from "react";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { updateSettings } from "@/state/settings-store";
+import { getSettings, updateSettings } from "@/state/settings-store";
 import { ModalWindow } from "./ModalWindow.tsx";
 
 const dialog = () => screen.getByRole("dialog");
@@ -304,6 +304,21 @@ describe("ModalWindow dragging near the viewport edge", () => {
   });
 });
 
+describe("ModalWindow size under the UI-scale zoom", () => {
+  // The body zoom multiplies vh/vw but not a percentage of the backdrop, so a
+  // vh cap lets the centred window outgrow a short window (#330).
+  it("caps its size against the backdrop, not the viewport", () => {
+    render(
+      <ModalWindow title="Preferences" onClose={vi.fn()}>
+        <p>Body</p>
+      </ModalWindow>,
+    );
+    expect(dialog().className).toContain("max-h-[90%]");
+    expect(dialog().className).toContain("max-w-[94%]");
+    expect(dialog().className).not.toMatch(/\d+v[hw]\]/);
+  });
+});
+
 describe("ModalWindow maximize", () => {
   it("has no maximize control unless the caller can toggle it", () => {
     render(
@@ -415,5 +430,223 @@ describe("ModalWindow maximize", () => {
     );
     await user.dblClick(screen.getByLabelText("Search"));
     expect(onToggle).not.toHaveBeenCalled();
+  });
+});
+
+// Every window resizes from its edges and corners. The box stays centred plus
+// its drag offset, so the offset moves by half the growth to keep the opposite
+// edge still. jsdom has no layout: the box's start rect is stubbed in a
+// 1024×768 viewport.
+describe("ModalWindow resizing", () => {
+  afterEach(() => {
+    updateSettings({ uiScale: 1 });
+    vi.restoreAllMocks();
+  });
+
+  const placeBox = (left: number, top: number, width: number, height: number) =>
+    vi.spyOn(dialog(), "getBoundingClientRect").mockReturnValue({
+      x: left,
+      y: top,
+      left,
+      top,
+      width,
+      height,
+      right: left + width,
+      bottom: top + height,
+      toJSON: () => ({}),
+    });
+
+  const handle = (edge: string): HTMLElement => {
+    const el = dialog().querySelector<HTMLElement>(`[data-resize="${edge}"]`);
+    if (!el) throw new Error(`no ${edge} resize handle`);
+    return el;
+  };
+
+  const dragHandle = async (edge: string, from: { x: number; y: number }, dx: number, dy: number) => {
+    const user = userEvent.setup();
+    const target = handle(edge);
+    await user.pointer([
+      { keys: "[MouseLeft>]", target, coords: { clientX: from.x, clientY: from.y } },
+      { target, coords: { clientX: from.x + dx, clientY: from.y + dy } },
+      { keys: "[/MouseLeft]", target, coords: { clientX: from.x + dx, clientY: from.y + dy } },
+    ]);
+  };
+
+  const renderWindow = () =>
+    render(
+      <ModalWindow title="Preferences" onClose={vi.fn()}>
+        <p>Body</p>
+      </ModalWindow>,
+    );
+
+  it("widens from the right edge and keeps the left edge still", async () => {
+    renderWindow();
+    placeBox(200, 150, 400, 300);
+    await dragHandle("e", { x: 600, y: 300 }, 100, 40);
+    expect(dialog().style.width).toBe("500px");
+    expect(dialog().style.height).toBe("");
+    expect(dialog().style.transform).toBe("translate(50px, 0px)");
+  });
+
+  it("grows from the top-left corner and keeps the bottom-right corner still", async () => {
+    renderWindow();
+    placeBox(200, 150, 400, 300);
+    await dragHandle("nw", { x: 200, y: 150 }, -60, -40);
+    expect(dialog().style.width).toBe("460px");
+    expect(dialog().style.height).toBe("340px");
+    expect(dialog().style.transform).toBe("translate(-30px, -20px)");
+  });
+
+  it("stops at its minimum size", async () => {
+    renderWindow();
+    placeBox(200, 150, 400, 300);
+    await dragHandle("se", { x: 600, y: 450 }, -1000, -1000);
+    expect(dialog().style.width).toBe("360px");
+    expect(dialog().style.height).toBe("240px");
+  });
+
+  it("stops at the viewport edge", async () => {
+    renderWindow();
+    placeBox(200, 150, 400, 300);
+    await dragHandle("s", { x: 400, y: 450 }, 0, 1000);
+    // Bottom at 768.
+    expect(dialog().style.height).toBe("618px");
+  });
+
+  it("sizes in layout px under the UI-scale zoom", async () => {
+    updateSettings({ uiScale: 1.25 });
+    renderWindow();
+    placeBox(200, 150, 400, 300);
+    await dragHandle("e", { x: 600, y: 300 }, 100, 0);
+    expect(dialog().style.width).toBe("400px");
+    expect(dialog().style.transform).toBe("translate(40px, 0px)");
+  });
+
+  // A resized side keeps the #330 rule: it never outgrows the backdrop.
+  it("caps a resized side at the backdrop", async () => {
+    renderWindow();
+    placeBox(200, 150, 400, 300);
+    await dragHandle("se", { x: 600, y: 450 }, 50, 50);
+    expect(dialog().style.maxWidth).toBe("100%");
+    expect(dialog().style.maxHeight).toBe("100%");
+  });
+
+  it("keeps a resized window's size when it is moved", async () => {
+    renderWindow();
+    placeBox(200, 150, 400, 300);
+    await dragHandle("e", { x: 600, y: 300 }, 100, 0);
+    const user = userEvent.setup();
+    const bar = titlebar("Preferences");
+    await user.pointer([
+      { keys: "[MouseLeft>]", target: bar, coords: { clientX: 300, clientY: 160 } },
+      { target: bar, coords: { clientX: 310, clientY: 170 } },
+      { keys: "[/MouseLeft]", target: bar, coords: { clientX: 310, clientY: 170 } },
+    ]);
+    expect(dialog().style.width).toBe("500px");
+    expect(dialog().style.transform).toBe("translate(60px, 10px)");
+  });
+
+  it("has no resize handles while maximized", () => {
+    render(
+      <ModalWindow title="Preferences" onClose={vi.fn()} maximized onToggleMaximize={vi.fn()}>
+        <p>Body</p>
+      </ModalWindow>,
+    );
+    expect(dialog().querySelector("[data-resize]")).toBeNull();
+  });
+});
+
+// A window with a sizeKey reopens at the size it was resized to; a double-click
+// on an edge forgets it.
+describe("ModalWindow remembered size", () => {
+  afterEach(() => {
+    updateSettings({ windowSizes: {} });
+    vi.restoreAllMocks();
+  });
+
+  const stubRect = () =>
+    vi.spyOn(dialog(), "getBoundingClientRect").mockReturnValue({
+      x: 200,
+      y: 150,
+      left: 200,
+      top: 150,
+      width: 400,
+      height: 300,
+      right: 600,
+      bottom: 450,
+      toJSON: () => ({}),
+    });
+
+  const resizeCorner = async () => {
+    const user = userEvent.setup();
+    const target = dialog().querySelector<HTMLElement>('[data-resize="se"]');
+    if (!target) throw new Error("no se resize handle");
+    await user.pointer([
+      { keys: "[MouseLeft>]", target, coords: { clientX: 600, clientY: 450 } },
+      { target, coords: { clientX: 700, clientY: 500 } },
+      { keys: "[/MouseLeft]", target, coords: { clientX: 700, clientY: 500 } },
+    ]);
+  };
+
+  it("stores the size under its key when the resize ends", async () => {
+    render(
+      <ModalWindow title="Preferences" sizeKey="preferences" onClose={vi.fn()}>
+        <p>Body</p>
+      </ModalWindow>,
+    );
+    stubRect();
+    await resizeCorner();
+    expect(getSettings().windowSizes).toEqual({ preferences: { width: 500, height: 350 } });
+  });
+
+  it("opens at the size it was left at", () => {
+    updateSettings({ windowSizes: { preferences: { width: 820 } } });
+    render(
+      <ModalWindow title="Preferences" sizeKey="preferences" onClose={vi.fn()}>
+        <p>Body</p>
+      </ModalWindow>,
+    );
+    expect(dialog().style.width).toBe("820px");
+    expect(dialog().style.height).toBe("");
+  });
+
+  it("keeps other windows' sizes", async () => {
+    updateSettings({ windowSizes: { extensions: { width: 1000, height: 700 } } });
+    render(
+      <ModalWindow title="Preferences" sizeKey="preferences" onClose={vi.fn()}>
+        <p>Body</p>
+      </ModalWindow>,
+    );
+    stubRect();
+    await resizeCorner();
+    expect(getSettings().windowSizes.extensions).toEqual({ width: 1000, height: 700 });
+  });
+
+  it("remembers nothing without a key", async () => {
+    render(
+      <ModalWindow title="Preferences" onClose={vi.fn()}>
+        <p>Body</p>
+      </ModalWindow>,
+    );
+    stubRect();
+    await resizeCorner();
+    expect(dialog().style.width).toBe("500px");
+    expect(getSettings().windowSizes).toEqual({});
+  });
+
+  it("goes back to its usual size on a double-click on an edge", async () => {
+    const user = userEvent.setup();
+    updateSettings({ windowSizes: { preferences: { width: 820, height: 500 }, extensions: { width: 1000 } } });
+    render(
+      <ModalWindow title="Preferences" sizeKey="preferences" onClose={vi.fn()}>
+        <p>Body</p>
+      </ModalWindow>,
+    );
+    const edge = dialog().querySelector<HTMLElement>('[data-resize="e"]');
+    if (!edge) throw new Error("no e resize handle");
+    await user.dblClick(edge);
+    expect(dialog().style.width).toBe("");
+    expect(dialog().style.height).toBe("");
+    expect(getSettings().windowSizes).toEqual({ extensions: { width: 1000 } });
   });
 });

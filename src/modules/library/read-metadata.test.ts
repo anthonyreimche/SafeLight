@@ -13,7 +13,7 @@ vi.mock("@/native/privileged", () => ({
   privilegedFs: () => h.bridge,
 }));
 
-import { nativeDirectoryHandle } from "@/project/native-fs";
+import { nativeDirectoryHandle, nativeHandlesFor } from "@/project/native-fs";
 import { METADATA_FIRST_BYTES, METADATA_HEAD_BYTES, readMetadata } from "./read-metadata";
 
 const MIB = 2 ** 20;
@@ -90,7 +90,7 @@ describe("readMetadata", () => {
   });
 
   it("is null when the file can't be read", async () => {
-    const file = await nativeDirectoryHandle("/card").getFileHandle("gone.jpg");
+    const file = nativeHandlesFor("/card", [], "gone.jpg").fileHandle;
     expect(await readMetadata(file)).toBeNull();
   });
 });

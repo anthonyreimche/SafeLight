@@ -19,7 +19,7 @@ import {
 } from "./float-frame";
 import type { SourceSample, StoredSample } from "./source-sample";
 import type { RegionPixels, RegionRequest } from "./region-capture";
-import type { DetailGain } from "@/raw/native-frame";
+import type { DetailGain, WindowCut } from "@/raw/native-frame";
 import { setSourcePixels } from "./source-pixels";
 import {
   RenderTransport, type AvailabilityCallback, type RendererAvailability, type WorkerAnswer,
@@ -115,6 +115,10 @@ export interface FrameResult {
  *  RenderBridge.setDetailGain under its `request`. */
 export type DetailWant = Omit<Extract<WorkerResponse, { type: "detailWanted" }>, "type">;
 
+/** A native window the develop renderer wants cut (windowWanted): answer it with
+ *  RenderBridge.setWindowSource under its `request`. */
+export type WindowWant = Omit<Extract<WorkerResponse, { type: "windowWanted" }>, "type">;
+
 type FrameCallback = (frame: FrameResult) => void;
 type HistogramCallback = (histogram: HistogramData) => void;
 type HistogramErrorCallback = () => void;
@@ -134,9 +138,14 @@ function transferOf(image: SourceImage): Transferable[] {
 }
 
 /** Where a float frame is read and the space it is converted into: pre-output
- *  in linear Rec.709 unless asked otherwise. */
-function floatRead(opts: Pick<FloatCaptureOptions, "point" | "space">): Pick<FloatFrame, "point" | "space"> {
-  return { point: opts.point ?? "pre-output", space: opts.space ?? DEFAULT_CAPTURE_SPACE };
+ *  in linear Rec.709 unless asked otherwise, and at "stage-input" the stage
+ *  whose input it is. */
+function floatRead(
+  opts: Pick<FloatCaptureOptions, "point" | "space" | "stage">,
+): Pick<FloatFrame, "point" | "space" | "stage"> {
+  const point = opts.point ?? "pre-output";
+  const stage = point === "stage-input" && opts.stage !== undefined ? { stage: opts.stage } : {};
+  return { point, space: opts.space ?? DEFAULT_CAPTURE_SPACE, ...stage };
 }
 
 export class RenderBridge {
@@ -156,6 +165,7 @@ export class RenderBridge {
   private onSourceError: SourceErrorCallback | null = null;
   private onSourcePixels: SourcePixelsCallback | null = null;
   private onDetailWant: ((want: DetailWant) => void) | null = null;
+  private onWindowWant: ((want: WindowWant) => void) | null = null;
   private sourcesBound = 0;
   // The source number clearSource was called at: its pixels may still be on their way.
   private pixelsClearedGen: number | null = null;
@@ -265,6 +275,11 @@ export class RenderBridge {
       case "detailWanted": {
         const { request, key, rect, outW, outH, baseW, baseH } = msg;
         this.onDetailWant?.({ request, key, rect, outW, outH, baseW, baseH });
+        break;
+      }
+      case "windowWanted": {
+        const { request, key, rect, outMaxPixels } = msg;
+        this.onWindowWant?.({ request, key, rect, outMaxPixels });
         break;
       }
       case "frameSkipped":
@@ -525,6 +540,24 @@ export class RenderBridge {
     this.post({ cmd: "setDetailGain", request, data, width, height, rect }, [data.buffer]);
   }
 
+  /** Called with each native window the develop renderer wants cut, until
+   *  replaced; with none set, the wants are dropped. Each is answered with
+   *  setWindowSource under its request number. */
+  onWindowWanted(handler: ((want: WindowWant) => void) | null): void {
+    this.onWindowWant = handler;
+  }
+
+  /** The answer to window want `request`: the window cut for it, or null for
+   *  none. Every level's pixels move to the worker. */
+  setWindowSource(request: number, cut: WindowCut | null): void {
+    if (!cut) {
+      this.post({ cmd: "setWindowSource", request, levels: null, width: 0, height: 0, rect: { x: 0, y: 0, w: 0, h: 0 } });
+      return;
+    }
+    const { levels, width, height, rect } = cut;
+    this.post({ cmd: "setWindowSource", request, levels, width, height, rect }, levels.map((level) => level.buffer));
+  }
+
   setViewport(
     roi: { x: number; y: number; w: number; h: number } | null,
     outW?: number,
@@ -668,7 +701,7 @@ export class RenderBridge {
       this.requests.expect(this.requests.captures, reqId, resolve, blankBitmap);
       flushStageSync();
       const pipeline = resolvePipelineFor(params.displayTransform);
-      const bagPatch = this.paramSync.capturePatch(pipeline, opts.paramBag);
+      const bagPatch = this.paramSync.capturePatch(pipeline, opts.paramBag, params.masks);
       this.post({
         cmd: "capture",
         reqId,
@@ -701,7 +734,7 @@ export class RenderBridge {
       this.requests.expect(this.requests.floatCaptures, reqId, resolve, () => null, { long: true });
       flushStageSync();
       const pipeline = resolvePipelineFor(params.displayTransform);
-      const bagPatch = this.paramSync.capturePatch(pipeline, opts.paramBag);
+      const bagPatch = this.paramSync.capturePatch(pipeline, opts.paramBag, params.masks);
       this.post({
         cmd: "captureFloat",
         reqId,
@@ -835,7 +868,7 @@ export class RenderBridge {
 
   renderThumbnail(opts: ThumbEncodeOptions & {
     image: SourceImage;
-    float?: Pick<FloatFrame, "point" | "space">;
+    float?: Pick<FloatFrame, "point" | "space" | "stage">;
   }) {
     const { image } = opts;
     flushStageSync();
@@ -873,7 +906,7 @@ export class RenderBridge {
    *  fails, the worker has no float render targets or doesn't answer, or the
    *  bridge is disposed. */
   renderThumbnailFloat(
-    opts: ThumbRequest & { float: Pick<FloatCaptureOptions, "point" | "space"> },
+    opts: ThumbRequest & { float: Pick<FloatCaptureOptions, "point" | "space" | "stage"> },
   ): Promise<FloatFrame | null> {
     if (this.transport.disposed) return Promise.resolve(null);
     return this.withStageVariants(opts.contributedParams, () => new Promise<FloatFrame | null>((resolve) => {

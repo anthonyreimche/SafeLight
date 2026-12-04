@@ -162,4 +162,19 @@ describe("ResolutionControl", () => {
     expect(pressed("2048 px")).toBe("true");
     expect(input()).toBeTruthy();
   });
+
+  it("puts a title on the container, over every chip and the custom field", () => {
+    const { container } = render(
+      <ResolutionControl
+        variant="panel"
+        value={null}
+        onChange={() => {}}
+        title="The longest side of the exported photo"
+      />,
+    );
+    const root = container.firstElementChild as HTMLElement;
+    expect(root.getAttribute("title")).toBe("The longest side of the exported photo");
+    expect(root.contains(input())).toBe(true);
+    expect(root.contains(screen.getByRole("button", { name: "Original" }))).toBe(true);
+  });
 });

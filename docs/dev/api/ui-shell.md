@@ -83,7 +83,7 @@ Notes:
 - `onReset` should be one undoable action.
 - `replaces` is for a panel that moved, e.g. into another extension. Saved layouts naming an old id show this panel there once nothing else uses that id. Older builds ignore it, so no `minAppVersion` is needed.
 - A `headerAccessory` handles its own clicks. Clicks on a button in the header don't start a drag.
-- `owns` names the develop params your panel's effect is made of. While its preview-off eye is held, Develop draws the photo with them at their defaults, and the stored edit stays as it is. List every key the eye should hide, including another tool's that means nothing without yours: Transform lists the crop, since the crop is drawn in the transformed frame. A panel with `owns` gets the eye even without a stage of its own, and holding it leaves your extension's stage params alone; a panel without `owns` or `ownsBag` previews off by dropping all of them. Keys that aren't develop params are left out at registration, with a warning. Older builds ignore it.
+- `owns` names the develop params your panel's effect is made of. While its preview-off eye is held, Develop draws the photo with them at their defaults, and the stored edit stays as it is. List every key the eye should hide, including another tool's that means nothing without yours: Transform lists the crop, since the crop is drawn in the transformed frame. A panel with `owns` gets the eye even without a stage of its own, and holding it leaves your extension's stage params alone; a panel without `owns` or `ownsBag` previews off by dropping all of them. Such a panel also gets the eye when your extension registers a display transform but no stage, and while the photo draws with one of your transforms, holding it draws the photo with the built-in transform (3.2.9). Keys that aren't develop params are left out at registration, with a warning. Older builds ignore it.
 - `ownsBag` (3.2.6) names the param-bag keys your panel's effect lives in, for an extension whose stages serve several panels: one panel per installed filter, say. Give an exact key (`"my-ext.f.abc"`) or a prefix ending in `.` (`"my-ext.f.abc."`) for every key under it. While the eye is held, Develop draws without those keys, from the photo's bag and from your `api.develop.setViewValues` alike, and leaves your other stage params as they are. A panel with both `owns` and `ownsBag` previews both off, and one with `ownsBag` gets the eye. An empty `ownsBag` says the panel has no effect of its own (a browser of filters or a list beside your stages): it gets no eye. Entries that aren't strings are left out at registration, with a warning. Older builds ignore it and drop all of your stage params.
 
 `api.unregisterPanel(id)` (3.2.6) removes a panel you registered, such as a filter's panel when the filter is uninstalled. The panel goes the way a disabled extension's does: saved layouts keep its id, so registering it again puts it back where it was, and meanwhile the dock shows the panel's spot as disabled or not installed, if it was open. Close it first with `api.dock.togglePanel(id)` if it shouldn't show there. A held preview-off eye on it lets go. Another extension's id is refused with a warning.
@@ -174,7 +174,7 @@ interface SlotContribution {
 | `library-toolbar` | The Library toolbar |
 | `library-subbar` | A full-width bar below it, shown only when used |
 | `develop-toolbar` | The Develop status bar, left of the zoom controls |
-| `develop-canvas-overlay` | A click-through layer over the Develop canvas, under a held canvas tool's overlay (see [`api.develop`](stores.md#apidevelop)) |
+| `develop-canvas-overlay` | A click-through layer over the Develop canvas, under a held canvas tool's overlay (see [`api.develop`](stores.md#apidevelop)). A note about the open photo goes in [`CanvasNotice`](components.md#canvasnotice), which stacks with core's own (Safelight 3.2.9) |
 | `develop-canvas-beside` | Beside the Develop canvas while a photo is open; the canvas shrinks to the room left. A row with your component on the left; give its root `data-canvas-beside="above"` to stack it above the canvas instead. Size it with a flex basis, such as `flex: "0 0 50%"`. Needs Safelight 3.2.8 |
 | `develop-detail` | The Detail panel's Noise Reduction area. **Replaces** the built-in sliders |
 | `develop-photo-metadata` | The Develop status bar, after the open photo's flag, rating, colour label and keyword count. One status-bar-sized control, such as a keyword editor. Needs Safelight 3.2.8 |
@@ -290,4 +290,62 @@ interface LayoutMenuContribution {
 }
 ```
 
-The section draws below the layouts. With `replacesSavedLayouts`, the menu leaves out its own list of saved layouts and its **Manage layouts…** item, for a section that lists and manages them itself; **Custom** and the registered layouts stay, and the saved list comes back when the extension stops. Style its items with the menu's own classes, which core's Tailwind build has: see Advanced Layouts' `LayoutMenu.tsx`. Remove a section with `unregisterLayoutMenu(id)`.
+The section draws below the layouts. With `replacesSavedLayouts`, the menu leaves out its own list of saved layouts and its **Manage layouts…** item, for a section that lists and manages them itself; **Custom** and the registered layouts stay, and the saved list comes back when the extension stops. Build its rows from the menu's own parts below. Remove a section with `unregisterLayoutMenu(id)`.
+
+#### Menu rows
+
+```typescript
+api.components.MenuItem(props: {
+  checked?: boolean;    // a tick, announced as checked or not; leave out for an action
+  title?: string;
+  hint?: ReactNode;     // muted, at the row's end, such as the item's shortcut
+  onClick(): void;
+  children: ReactNode;
+}): JSX.Element;
+api.components.MenuLabel(props: { id?: string; children: ReactNode }): JSX.Element;
+api.components.MenuSeparator(): JSX.Element;
+api.components.MenuNameField(props: {
+  placeholder: string;  // also its accessible name
+  defaultValue?: string;
+  onSubmit(name: string): void;
+  onCancel(): void;
+}): JSX.Element;
+```
+
+The rows of core's own View and Layout menus, so a section looks and behaves as the rest of the menu and follows a change to it. Needs Safelight 3.2.9.
+
+- `MenuItem` is a row with a tick column and its label cut with an ellipsis. With `checked` it is a checkbox item; without, an action such as "Manage layouts…", with the tick column left empty so the labels line up. The menu's arrow keys, Home and End and type-to-jump reach it, and opening the menu focuses the checked item.
+- `MenuLabel` is the small heading over a group. Give it an `id` and wrap the group's items in `<div role="group" aria-labelledby={id}>`.
+- `MenuSeparator` divides your section's groups. The menu draws one above your section already.
+- `MenuNameField` stands in for an item while the person names what it creates, as "Save workspace as…" does: show it in the item's place on a click. It takes focus, and Enter calls `onSubmit` with the name trimmed, never an empty one. Escape, or focus leaving it, calls `onCancel`. Its keys stay in the field, so a letter never jumps to an item, the arrows move the caret, and Escape cancels the name and leaves the menu open. When the menu stays open after Escape or a save, focus goes to the item that takes the field's place, so the menu's keys carry on.
+- All four take the menu's type sizes, which grow with **Larger text**.
+
+```tsx
+const { MenuItem, MenuLabel, MenuNameField, MenuSeparator } = api.components;
+
+function Section({ close }: { close: () => void }) {
+  const [naming, setNaming] = React.useState(false);
+  return (
+    <>
+      <MenuLabel id="acme.workspaces">Workspaces</MenuLabel>
+      <div role="group" aria-labelledby="acme.workspaces">
+        {workspaces.map((w) => (
+          <MenuItem key={w.id} checked={w.id === active} hint={api.keybindings.getBinding(w.shortcut) || undefined}
+            onClick={() => { apply(w.id); close(); }}>
+            {w.name}
+          </MenuItem>
+        ))}
+      </div>
+      {naming ? (
+        <MenuNameField placeholder="Workspace name"
+          onSubmit={(name) => { saveAs(name); close(); }}
+          onCancel={() => setNaming(false)} />
+      ) : (
+        <MenuItem onClick={() => setNaming(true)}>Save workspace as…</MenuItem>
+      )}
+      <MenuSeparator />
+      <MenuItem onClick={() => { openManager(); close(); }}>Manage workspaces…</MenuItem>
+    </>
+  );
+}
+```

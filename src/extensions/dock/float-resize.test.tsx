@@ -83,6 +83,12 @@ describe("a floating window's height, by default", () => {
     expect(float()).toEqual({ x: 40, y: 40, width: 700 });
   });
 
+  it("caps its natural height in window terms, undoing the UI-scale zoom's inflation of vh", () => {
+    const { win } = mount({ x: 40, y: 40, width: 300 });
+    const scroller = win().querySelector(".overflow-y-auto");
+    expect(scroller?.className).toContain("max-h-[calc(70vh/var(--sl-ui-scale,1))]");
+  });
+
   it("stays its natural height, keeping a height set while the setting was on", () => {
     const { win } = mount({ x: 40, y: 40, width: 300, height: 500 });
     expect(win().style.height).toBe("");

@@ -224,8 +224,14 @@ describe("filterRegistry", () => {
   });
 
   it("matches category labels when it has a vocabulary", () => {
-    expect(names(filterRegistry(items, "colour", vocabulary))).toEqual(["acme/grade"]);
-    expect(filterRegistry(items, "colour", null)).toEqual([]);
+    const looks = { categories: [{ slug: "look", label: "Looks", description: "" }], types: [] };
+    const tagged = [...items, { fullName: "acme/stock", description: null, topics: [], categories: ["look"] }];
+    expect(names(filterRegistry(tagged, "looks", looks))).toEqual(["acme/stock"]);
+    expect(filterRegistry(tagged, "looks", null)).toEqual([]);
+  });
+
+  it("finds an entry from a misspelled, plain-language query", () => {
+    expect(names(filterRegistry(items, "liqify the face", null))).toEqual(["acme/warp"]);
   });
 });
 

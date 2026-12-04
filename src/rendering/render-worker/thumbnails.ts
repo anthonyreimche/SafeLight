@@ -32,7 +32,7 @@ interface ThumbRenderRequest {
   lossless?: boolean;
   contributedParams?: Record<string, unknown>;
   pipeline: ResolvedPipeline;
-  float?: Pick<FloatFrame, "point" | "space">;
+  float?: Pick<FloatFrame, "point" | "space" | "stage">;
   preview?: boolean;
 }
 
@@ -124,7 +124,7 @@ function finishThumbRender(ctx: WorkerContext, tr: WebGLRenderer, msg: ThumbRend
   // renders with the wrong photo's uniforms.
   try {
     read = withPipeline(tr, msg.pipeline, state.latestPipeline, () => {
-      if (float) return tr.readFloatFrame(float.point, Infinity, float.space);
+      if (float) return tr.readFloatFrame(float.point, Infinity, float.space, float.stage);
       tr.render();
       return null;
     });
@@ -132,7 +132,8 @@ function finishThumbRender(ctx: WorkerContext, tr: WebGLRenderer, msg: ThumbRend
     if (bag !== undefined) ctx.setBag(tr, state.latestParamBag);
   }
   if (float) {
-    const frame: FloatFrame | null = read && { ...read, space: float.space, point: float.point };
+    const stage = float.stage === undefined ? {} : { stage: float.stage };
+    const frame: FloatFrame | null = read && { ...read, space: float.space, point: float.point, ...stage };
     ctx.respond({ type: "thumbnailFloat", requestId: msg.requestId, frame }, frame ? [frame.data.buffer] : undefined);
     return;
   }

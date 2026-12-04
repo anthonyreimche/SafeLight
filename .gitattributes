@@ -1,2 +1,5 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# Git hooks run under sh, which a CR at the end of a line breaks.
+.githooks/* text eol=lf

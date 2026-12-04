@@ -15,7 +15,9 @@ vi.mock("@/state/edited-thumbnail", () => ({ refreshStoredThumbnails: refresh })
 
 import { useCatalogStore } from "@/state/catalog-store";
 import { getSettings, updateSettings } from "@/state/settings-store";
-import { LibrarySection, librarySection } from "./Library";
+import { PrefSearchContext } from "@/ui/preferences/fields";
+import { preparePrefQuery } from "@/ui/preferences/search";
+import { LibrarySection } from "./Library";
 
 const initial = useCatalogStore.getState();
 const photo = (id: string, previewEdit?: string) =>
@@ -53,6 +55,12 @@ describe("Cropped photos", () => {
   });
 
   it("is found by the Preferences search", () => {
-    expect(librarySection.items).toContainEqual(expect.objectContaining({ label: "Cropped photos" }));
+    render(
+      <PrefSearchContext.Provider value={{ query: preparePrefQuery("cropped"), context: null, onHit: null }}>
+        <LibrarySection />
+      </PrefSearchContext.Provider>,
+    );
+    screen.getByText("Cropped photos");
+    expect(screen.queryByText("Default sort")).toBeNull();
   });
 });

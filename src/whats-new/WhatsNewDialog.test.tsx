@@ -48,3 +48,11 @@ test("Esc closes it through the shared modal stack", () => {
   expect(popEscapeHandler()).toBe(true);
   expect(useWhatsNew.getState().releases).toBeNull();
 });
+
+test("caps its size against the backdrop so the UI-scale zoom can't push it off screen (#330)", () => {
+  useWhatsNew.setState({ releases: [{ version: "3.2.7", date: null, groups: [{ title: "Fixed", items: ["x"] }] }] });
+  render(<WhatsNewDialog />);
+  const box = screen.getByRole("dialog").className;
+  expect(box).toContain("max-h-[90%]");
+  expect(box).not.toMatch(/\d+v[hw]\]/);
+});

@@ -70,11 +70,7 @@ export function RenamePhotoDialog({
   };
 
   return (
-    <Dialog
-      labelledBy={titleId}
-      onClose={onCancel}
-      className="w-[360px] rounded-lg border border-border bg-surface-1 shadow-xl"
-    >
+    <Dialog labelledBy={titleId} onClose={onCancel}>
       <div className="space-y-2 p-3">
         <div id={titleId} className="text-[10px] uppercase tracking-widest text-text-muted">
           {title}
@@ -103,7 +99,7 @@ export function RenamePhotoDialog({
             </span>
           )}
         </div>
-        {error && <div className="text-[10px] text-label-red">{error}</div>}
+        {error && <div className="text-[10px] text-danger">{error}</div>}
       </div>
       <div className="flex justify-end gap-2 border-t border-border p-3">
         <button

@@ -127,10 +127,11 @@ export function FinishStep({ headingId }: StepProps) {
   const kits = useSetupStore((s) => s.kits);
   const selected = useSetupStore((s) => s.selected);
   const installed = useSetupStore((s) => s.installed);
+  const photoData = useSetupStore((s) => s.photoData);
   const installs = useSetupStore((s) => s.installs);
   const installing = useSetupStore((s) => s.installing);
   const trust = useTrust((s) => s.list);
-  const pending = setupPending({ kits, selected, installed }, trust);
+  const pending = setupPending({ kits, selected, installed, photoData }, trust);
 
   const leave = {
     label: mode === "first-run" ? "Open Folder…" : "Done",

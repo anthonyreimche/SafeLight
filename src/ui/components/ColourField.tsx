@@ -16,6 +16,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } fr
 import { setPickDrag, usePickDragStore, type CanvasPoint, type PickDragTool } from "@/modules/develop/pick-drag";
 import { pushEscapeHandler } from "@/ui/escape-stack";
 import { PickerIcon } from "./PickerIcon";
+import { SLIDER_LABEL_WIDTH } from "./Slider";
 import { cssRgb, fromHex, hslToRgb, rgbToHsl, toHex, type Hsl, type Rgb } from "@/ui/colour-field-math";
 
 /** The channels a field has: always hue, saturation and lightness when given. */
@@ -228,7 +229,7 @@ export function ColourField({ host, ...props }: ColourFieldProps & { host: Colou
   return (
     <div className="sl-colour-field flex flex-col gap-1.5">
       <div className="flex items-center gap-2">
-        <span className="sl-slider-label w-20 shrink-0 text-[11px] text-text-secondary">{label}</span>
+        <span className={`sl-slider-label ${SLIDER_LABEL_WIDTH} shrink-0 text-[11px] text-text-secondary`}>{label}</span>
         <button
           type="button"
           aria-label={label}

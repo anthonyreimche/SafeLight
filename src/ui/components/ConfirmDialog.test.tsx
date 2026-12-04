@@ -47,6 +47,18 @@ describe("confirmDialog", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it("caps its width against the backdrop so the UI-scale zoom can't push it off screen (#330)", async () => {
+    const user = userEvent.setup();
+    render(<ConfirmDialogHost />);
+    act(() => {
+      void confirmDialog({ title: "Reset edits", message: "Sure?" });
+    });
+    const box = screen.getByRole("dialog").className;
+    expect(box).toContain("max-w-[90%]");
+    expect(box).not.toMatch(/\d+v[hw]\]/);
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+  });
+
   it("resolves false when the backdrop is clicked", async () => {
     const user = userEvent.setup();
     render(<ConfirmDialogHost />);

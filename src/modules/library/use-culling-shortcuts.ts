@@ -22,12 +22,14 @@ import { useEffect } from "react";
 import type { ColorLabel, FlagStatus } from "@/catalog/types";
 import { useCatalogStore } from "@/state/catalog-store";
 import { targetPhotoIds } from "@/state/target-photos";
-import { canvasToolWants } from "@/modules/develop/canvas-tool";
+import { canvasToolClaims } from "@/modules/develop/canvas-tool";
+import { shownModule } from "@/state/detach";
 import { useUIStore } from "@/state/ui-store";
 import {
   inNativeDialog,
   isEditableTarget,
   matchAction,
+  ownsKey,
   shortcutsSuspended,
   typesIntoField,
 } from "@/state/keybindings-store";
@@ -82,10 +84,11 @@ export function cullingShortcutsMounted(): boolean {
   return surfaces > 0;
 }
 
-/** True while Develop's canvas tool would take mask.delete (Masking's, with a
- *  component selected): Delete/Backspace then belongs to it, not to removing
- *  photos from the catalogue. */
-const maskOwnsDelete = (): boolean => canvasToolWants("mask.delete");
+/** Delete/Backspace is the held canvas tool's while it would take it. Develop's
+ *  handler hands a tool keys only while Develop shows; a tool left held as the
+ *  Library opens takes none, so the key removes photos there. */
+const canvasToolTakes = (e: KeyboardEvent): boolean =>
+  shownModule() === "develop" && canvasToolClaims(e);
 
 let removeConfirmOpen = false;
 
@@ -115,15 +118,19 @@ export async function removeFromCatalog(ids: string[]): Promise<void> {
 }
 
 function handleCullingKey(e: KeyboardEvent): void {
+  // Develop's handler shares the window's capture phase and may run first: a
+  // key it took (a canvas tool's Delete, which drops the tool's selection) is
+  // never acted on twice.
+  if (e.defaultPrevented) return;
   if (shortcutsSuspended() || inNativeDialog(e.target)) return;
   // A native confirm froze the window's key handlers; the in-app card doesn't,
   // so every culling key (not only Delete) waits until it's answered.
   if (isDialogOpen()) return;
 
-  // Shortcuts take priority except over typing into a text field: Ctrl/Cmd
+  // Shortcuts take priority except over typing into a text field (Ctrl/Cmd
   // combos still fire there, and a focused slider or checkbox never blocks
-  // anything.
-  if (typesIntoField(e)) return;
+  // anything) and over a key the focused element owns, as a list row's F2.
+  if (typesIntoField(e) || ownsKey(e)) return;
 
   // Ctrl/Cmd+A selects every photo currently shown (active folder + filters),
   // not the whole catalogue. Skip when a text field is focused so its native
@@ -186,15 +193,17 @@ function handleCullingKey(e: KeyboardEvent): void {
     return;
   }
 
+  // A held key's repeats remove nothing: the press that took a tool's part
+  // leaves the tool wanting none, and its repeats would remove the photo.
   if (action === "photo.remove") {
-    if (targetIds.length === 0 || maskOwnsDelete()) return;
+    if (targetIds.length === 0 || e.repeat || canvasToolTakes(e)) return;
     e.preventDefault();
     void removeFromCatalog(targetIds);
     return;
   }
 
   if (action === "photo.deleteDisk") {
-    if (targetIds.length === 0 || maskOwnsDelete()) return;
+    if (targetIds.length === 0 || e.repeat || canvasToolTakes(e)) return;
     e.preventDefault();
     void confirmAndDeleteFromDisk(targetIds);
     return;

@@ -18,6 +18,7 @@ import {
   handleFrameRequest,
   linearOfCode,
   lumaHalves,
+  nativeHalves,
   toSrgb8,
   type FrameJob,
   type LinearFrameJob,
@@ -252,6 +253,28 @@ describe("handleFrameRequest luma", () => {
     const { reply } = handleFrameRequest({ id: 6, op: "luma", data: null as never });
 
     expect(reply).toEqual({ id: 6, op: "error", message: expect.any(String) });
+  });
+});
+
+describe("nativeHalves", () => {
+  const values = () => Float32Array.from([-1, 0.001, 0.18, 1, 2, 70000, 0.25, 1, 0.5, 0.25, 0.125, 0.3]);
+
+  it("gives the luminance lumaHalves gives and the RGB as halves, alpha dropped", () => {
+    const { luma, rgb } = nativeHalves(values());
+    expect(luma).toEqual(lumaHalves(values()));
+    expect(rgb).toHaveLength(9);
+    const table = halfToFloatTable();
+    expect(table[rgb[0]]).toBe(-1);
+    expect(table[rgb[3]]).toBe(2);
+    expect(table[rgb[5]]).toBe(0.25);
+    expect(table[rgb[8]]).toBe(0.125);
+  });
+
+  it("is answered by handleFrameRequest, both buffers moved", () => {
+    const { reply, transfer } = handleFrameRequest({ id: 7, op: "native", data: values() });
+    if (reply.op !== "native") throw new Error("no halves");
+    expect(reply.id).toBe(7);
+    expect(transfer).toEqual([reply.luma.buffer, reply.rgb.buffer]);
   });
 });
 

@@ -220,6 +220,34 @@ describe("DevelopCanvas's viewport", () => {
     expect(toolRenders - before).toBe(0);
   });
 
+  // #345: the brush's size changes mid-stroke from the mouse, without zooming.
+  it("hands a Shift+wheel roll over the photo to the held brush instead of zooming", () => {
+    const taken: string[] = [];
+    const zoomed = vi.fn();
+    const { container } = render(<DevelopCanvas photo={PHOTO} zoom={null} onZoomChange={zoomed} />);
+    act(() =>
+      setCanvasTool("acme.brush", {
+        overlay: () => null,
+        zoomable: true,
+        wants: (action) => action.startsWith("brush."),
+        onAction: (action) => {
+          taken.push(action);
+          return true;
+        },
+      }),
+    );
+    const canvas = container.querySelector("canvas");
+    if (!canvas) throw new Error("no canvas");
+    const roll = new WheelEvent("wheel", { deltaY: -100, shiftKey: true, bubbles: true, cancelable: true });
+    zoomed.mockClear();
+    act(() => {
+      canvas.dispatchEvent(roll);
+    });
+    expect(taken).toEqual(["brush.larger"]);
+    expect(roll.defaultPrevented).toBe(true);
+    expect(zoomed).not.toHaveBeenCalled();
+  });
+
   it("isn't drawn again on an Exposure drag while a pick-drag tool is held", () => {
     render(<DevelopCanvas photo={PHOTO} zoom={null} onZoomChange={() => {}} />);
     act(() => setPickDrag("acme.pick", { onPress: () => {} }));
@@ -387,10 +415,30 @@ describe("DevelopCanvas's pick-drag tool", () => {
 
     await press();
     expect(probe).toHaveBeenCalledTimes(1);
-    expect(onDown).toHaveBeenCalledWith(GREEN, expect.anything());
+    expect(onDown).toHaveBeenCalledWith(GREEN, expect.anything(), expect.anything());
 
     for (let i = 1; i < CALLBACK_FAILURE_LIMIT; i++) await press();
     expect(useCallbackFailures.getState()["ext.x"]).toMatchObject({ kind: "pick-drag press" });
+  });
+
+  // The frame's 1000 × 750 buffer sits 25 px down the 1000 × 800 view.
+  it("hands each call the point as 0 to 1 across the frame the canvas holds too", async () => {
+    probe.mockResolvedValue(GREEN);
+    const onPress = vi.fn();
+    const onDown = vi.fn();
+    const onMove = vi.fn();
+    render(<DevelopCanvas photo={PHOTO} zoom={null} onZoomChange={() => {}} />);
+    act(() => setPickDrag("ext.x", { onPress, onDown, onMove }));
+
+    await act(async () => {
+      fireEvent.pointerDown(frame(), { pointerId: 1, button: 0, clientX: 250, clientY: 400 });
+    });
+    await act(async () => {
+      fireEvent.pointerMove(frame(), { pointerId: 1, clientX: 750, clientY: 625 });
+    });
+    expect(onPress).toHaveBeenCalledWith({ x: 250, y: 375 }, { x: 0.25, y: 0.5 });
+    expect(onDown).toHaveBeenCalledWith(GREEN, { x: 250, y: 375 }, { x: 0.25, y: 0.5 });
+    expect(onMove).toHaveBeenCalledWith({ x: 750, y: 600 }, { x: 0.75, y: 0.8 });
   });
 
   it("hands on nothing when the probe fails", async () => {

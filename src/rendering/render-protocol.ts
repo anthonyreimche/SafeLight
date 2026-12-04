@@ -15,7 +15,7 @@ import type { Float16Source, SourceSample, StoredSample } from "./source-sample"
 import type { HistogramData } from "./histogram";
 import type { MonitorTransform } from "./display-profile";
 import type { ColorSpaceId, DisplaySpace } from "./color-space";
-import type { FrameRect } from "@/raw/native-frame";
+import type { FrameRect, WindowCutRequest } from "@/raw/native-frame";
 import type { RegionPixels, RegionRequest } from "./region-capture";
 import type { DetailRequest } from "./webgl/detail-gain";
 
@@ -132,8 +132,8 @@ export type WorkerRequest =
       bagPatch?: Record<string, unknown>;
     }
   // A capture as floats, for measuring (see render-bridge.captureFloat): read
-  // at most `maxEdge` px on its long edge, at `point` and in `space`, which the
-  // renderer converts it into on the GPU.
+  // at most `maxEdge` px on its long edge, at `point` (ahead of `stage` at
+  // "stage-input") and in `space`, which the renderer converts it into on the GPU.
   | {
       cmd: "captureFloat";
       reqId: number;
@@ -141,6 +141,7 @@ export type WorkerRequest =
       derived: Record<string, unknown>;
       pipeline: ResolvedPipeline;
       point: CapturePoint;
+      stage?: string;
       space: StageSpace;
       maxEdge: number;
       bagPatch?: Record<string, unknown>;
@@ -164,6 +165,9 @@ export type WorkerRequest =
   // DetailGain), or null data for none. The develop renderer takes only the newest
   // request's, for the source it was asked against, and then draws a frame unasked.
   | { cmd: "setDetailGain"; request: number; data: Uint16Array<ArrayBuffer> | null; width: number; height: number; rect: FrameRect }
+  // The answer to windowWanted `request`: the native window cut for it (native-frame.ts
+  // WindowCut: RGBA halves, level 0 then three halvings), or null levels for none.
+  | { cmd: "setWindowSource"; request: number; levels: Uint16Array<ArrayBuffer>[] | null; width: number; height: number; rect: FrameRect }
   // The linear colour around (u, v) of the live frame, x right and y down in
   // [0, 1] across its buffer, drawn from what the worker holds when it arrives.
   // See WebGLRenderer.probe.
@@ -184,7 +188,7 @@ export type WorkerRequest =
       pipeline: ResolvedPipeline;
       // Read the frame as floats at this point, converted into this space, and
       // answer thumbnailFloat instead of encoding a blob (renderPhotoFloatFrame).
-      float?: Pick<FloatFrame, "point" | "space">;
+      float?: Pick<FloatFrame, "point" | "space" | "stage">;
     } & ThumbEncodeOptions)
   | { cmd: "setShowClipping"; mode: number }
   | { cmd: "setOutsideColor"; rgb: [number, number, number] }
@@ -225,7 +229,7 @@ export type WorkerRequest =
       // See renderThumbnail.pipeline.
       pipeline: ResolvedPipeline;
       // See renderThumbnail.float.
-      float?: Pick<FloatFrame, "point" | "space">;
+      float?: Pick<FloatFrame, "point" | "space" | "stage">;
     } & ThumbEncodeOptions);
 
 export type WorkerResponse =
@@ -291,6 +295,9 @@ export type WorkerResponse =
   // The live view has been still with a zoomed window the held detail gain doesn't
   // serve: the cut it wants of the native frame, answered with setDetailGain.
   | ({ type: "detailWanted" } & DetailRequest)
+  // The live view has been still with a zoomed window of native pixels it doesn't
+  // hold: the cut it wants of the native frame, answered with setWindowSource.
+  | ({ type: "windowWanted" } & WindowCutRequest)
   // Drawing render `seq`, or measuring the histogram it asked for, threw.
   | { type: "renderError"; seq: number; message: string }
   // The develop renderer couldn't take source `sourceGen` (see sourceGen below). It holds

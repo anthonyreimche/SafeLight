@@ -38,6 +38,16 @@ export const NO_FILTER: LibraryFilter = {
   edited: "any",
 };
 
+/** The sign each rating comparison is shown by, as in "≥ 3★". */
+export const RATING_OP_SYMBOLS: Readonly<Record<RatingOp, string>> = Object.freeze({
+  lt: "<",
+  lte: "≤",
+  gt: ">",
+  gte: "≥",
+  eq: "=",
+  neq: "≠",
+});
+
 // The rating filter is inert at "≥ 0" (matches everything); any other operator
 // or a positive threshold means it's actively filtering.
 function ratingFilterActive(f: LibraryFilter): boolean {

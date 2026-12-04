@@ -10,6 +10,7 @@ import type { NativeFsBridge } from "@/extensions/types";
 const h = vi.hoisted(() => ({
   photos: [] as CatalogPhoto[],
   removePhotos: vi.fn(),
+  refreshTree: vi.fn(async (): Promise<void> => {}),
   trash: vi.fn(async (_p: string): Promise<void> => {}),
   exists: vi.fn(async (_p: string): Promise<boolean> => false),
   deleteCachedPreview: vi.fn(async (_k: string): Promise<void> => {}),
@@ -19,6 +20,7 @@ const h = vi.hoisted(() => ({
 
 vi.mock("@/project/project-store", () => ({
   projectPassSignal: () => h.project?.signal,
+  useProjectStore: { getState: () => ({ refreshTree: h.refreshTree }) },
 }));
 
 vi.mock("@/project/native-fs", () => ({
@@ -64,6 +66,7 @@ function fakePhoto(
 beforeEach(() => {
   h.photos = [];
   h.removePhotos.mockReset();
+  h.refreshTree.mockClear();
   h.trash.mockClear().mockResolvedValue(undefined);
   h.exists.mockClear().mockResolvedValue(false);
   h.deleteCachedPreview.mockClear();
@@ -175,6 +178,7 @@ describe("deletePhotosFromDisk", () => {
       })),
     );
     expect(removedWhileOpen.every(Boolean)).toBe(true);
+    expect(h.refreshTree).not.toHaveBeenCalled();
   });
 
   it("counts and removes a trashed photo whose cleanup throws, and goes on", async () => {

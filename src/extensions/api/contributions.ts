@@ -84,7 +84,9 @@ export interface PanelContribution {
    *  user would expect the eye to hide, including another tool's that is
    *  meaningless without yours (Transform lists the crop, which is authored in
    *  the transformed frame). The extension's stage params stay as they are;
-   *  a panel without `owns` or `ownsBag` previews off by dropping them all.
+   *  a panel without `owns` or `ownsBag` previews off by dropping them all,
+   *  and draws with the built-in display transform while the photo uses one
+   *  its extension registers (Needs Safelight 3.2.9).
    *  Keys that aren't develop params are dropped at registration, with a
    *  warning. Older builds ignore it. */
   owns?: readonly (keyof import("@/catalog/types").DevelopParams)[];
@@ -593,6 +595,14 @@ export interface UniformDeclaration {
    *  an edit: setting it adds no history step and leaves the photo unedited, and
    *  Copy Settings, Paste and presets leave it out. */
   computed?: boolean;
+  /** The stage's `deriveUniforms` works this value out from the stage's other
+   *  values on every frame, such as a draw count from a radius. It is never
+   *  stored: the photo's bag and a mask's bag don't supply it, and a value
+   *  stored under its key is ignored, so it isn't one of the photo's params
+   *  either. A pass's draw count (`{ key, max }`) and `dormantWhen` may name
+   *  it. Not on a sampler, and not with `computed`. Needs Safelight 3.2.9;
+   *  older builds read it from the bag like any other uniform. */
+  derived?: boolean;
 }
 
 /** A matrix a geometry stage derives, row-major: `normalized` acts on image
@@ -628,7 +638,9 @@ export interface InterStageVariable {
 export interface PassDrawCount {
   /** An int or float uniform the stage declares, inline or in this pass. Its
    *  bag value `{stageId}.{key}`, or its default while the bag holds no finite
-   *  number, is rounded and clamped to [0, max]. */
+   *  number, is rounded and clamped to [0, max]. A `derived` uniform gives a
+   *  count worked out from the stage's other values, which nothing stores
+   *  (since 3.2.9). */
   key: string;
   /** The most draws a frame may take: an integer from 1 to 1024. */
   max: number;
@@ -704,8 +716,11 @@ export interface StageTextureData {
  *  "decode" runs on the linear colour after the baseline tone (applied to RAW
  *  sources unless the display transform skips it), at the same injection
  *  point as "noise-reduction": before core NR. Stage prepasses read the source
- *  through the same linearization and baseline (`toLin`), so no extension hook
- *  sees the decode before the baseline.
+ *  through the same linearization and baseline (`toLin`). To work on the
+ *  decode itself, a pass reads it with `readDecoded` (see StagePass), and
+ *  inline glsl takes `lin` back to it with `slUntone(lin)` where
+ *  `uApplyBaseCurve` is true, then returns with `baselineTone` (see
+ *  ProcessingStageContribution.glsl). Needs Safelight 3.2.9.
  *
  *  "scene-linear" and "tone-map" run on `lin` after the core linear edits.
  *  Under a display transform that sets `skipToneShoulder` they also receive
@@ -765,7 +780,8 @@ export const MASKABLE_PHASES: readonly ProcessingPhase[] = [
  *  `space`, the source reads as linear Rec.709 and the current image as the
  *  values the stage's inline `glsl` receives. Sample neighbours with
  *  `readPrev(uv)`. The final pass's output is exposed to the owning stage's
- *  inline `glsl` as `vec3 stageResult` (sampled at the current pixel).
+ *  inline `glsl` as `vec3 stageResult` (sampled at the current pixel), and
+ *  in full as `vec4 stageResult4` (see ProcessingStageContribution.passes).
  *  Engine-provided uniforms/helpers in every pass:
  *    uniform vec2 uTexel;      // 1.0 / passResolution
  *    uniform int  uPassIndex;  // current iteration, 0 .. uPassCount-1
@@ -780,6 +796,12 @@ export const MASKABLE_PHASES: readonly ProcessingPhase[] = [
  *                              // (a RAW); false for camera-rendered bitmaps, photos read
  *                              // through an input profile (registerInputProfiles) and
  *                              // the camera preview shown before the RAW decodes
+ *    uniform bool uIsFallbackPreview; // true while a stored camera preview stands in for
+ *                              // the photo, and for a display-referred bitmap; the
+ *                              // first read then leaves the source as it is
+ *    uniform bool uApplyBaseCurve; // true while the first read lays baselineTone over
+ *                              // the source: a RAW, under a display transform that keeps
+ *                              // the baseline
  *    vec3 readPrev(vec2 uv);   // previous pass at uv; first pass: the stage's input
  *    vec3 readSource(vec2 uv); // the decoded source at uv, as a `reads: "source"` stage's
  *                              // first read gets it, on any draw and whatever the stage
@@ -788,6 +810,19 @@ export const MASKABLE_PHASES: readonly ProcessingPhase[] = [
  *                              // space, on any draw; texels outside the frame clamp to its
  *                              // edge. A source at another size than the passes is resampled
  *                              // once and stored at the pass format (since 3.2.3)
+ *    vec3 readDecoded(vec2 uv); // the decoded source at uv short of the baseline tone:
+ *                              // readSource with baselineTone left off, in the stage's
+ *                              // space, on any draw and whatever the stage reads. It
+ *                              // is readSource where uApplyBaseCurve is false. Needs
+ *                              // Safelight 3.2.9
+ *    vec3 baselineTone(vec3);  // the baseline tone the first read lays over a RAW
+ *    vec3 slUntone(vec3);      // baselineTone undone, its headroom above 1 and its line
+ *                              // below 0 included. Needs Safelight 3.2.9
+ *    uniform vec4 uPassRect;   // the part of the photo the pass covers, in source UV:
+ *                              // x, y, width, height; (0, 0, 1, 1) but in a zoomed view's
+ *                              // native window (windowSafe). Needs Safelight 3.2.9
+ *    vec2 sourceUv(vec2 uv);   // the photo's own UV of pass UV `uv`:
+ *                              // uPassRect.xy + uv * uPassRect.zw. Needs Safelight 3.2.9
  *    float luma(vec3); vec3 srgbToLinear(vec3);
  *    vec3 linearToSrgb(vec3);  // display encode: clips to 0..1
  *    vec3 linearToSrgbU(vec3); // same curve, clamps below 0 only; keeps values above 1.0
@@ -814,6 +849,10 @@ export interface StagePass {
    *  makes the stage run on every photo until a bag value turns it off (since
    *  3.1.0; earlier builds only used the bag test). */
   iterations?: number | PassDrawCount;
+  /** Bound from the bag's "{stageId}.{key}", as the stage's own are, and
+   *  described by api.params like them (Needs Safelight 3.2.9). A key the
+   *  stage or an earlier pass also declares is described by that first
+   *  declaration. */
   uniforms?: UniformDeclaration[];
   /** 3 (default): `glsl` mutates `vec3 c` and the draw stores alpha 1. 4: it
    *  mutates `vec4 c`, which starts as the previous draw's texel fetched
@@ -850,6 +889,17 @@ export interface StagePass {
    *  holds a full-size target while the photo is open; a pass that nothing
    *  draws after keeps nothing. Exports and thumbnails keep none (since 3.2.3). */
   keep?: boolean;
+  /** For a `windowSafe` stage: how far, in native source pixels, this pass can
+   *  move information on every side. A number is the reach of one draw, a
+   *  whole number from 0 to 4096, which counts once for each draw the pass
+   *  takes. `{ key }` names a uniform the stage declares (usually a `derived`
+   *  one) whose value this frame is the pass's whole reach, all its draws
+   *  together: for a pass whose draws reach very differently. A value that
+   *  isn't a finite number of 0 or more keeps the view on the held size for
+   *  that frame. The stage's reach is the sum over its passes, and the zoomed
+   *  view cuts that many more native pixels around what it shows. Default 0.
+   *  Needs Safelight 3.2.9; older builds ignore it. */
+  reach?: number | { key: string };
 }
 
 /** The values a processing stage receives and hands back (see
@@ -1014,7 +1064,22 @@ export interface ProcessingStageContribution {
    *  `vec3 c` (read/write; see ProcessingPhase). Here, in `helpers` and in the
    *  passes, `SL_PROCESS_VERSION` is defined as the photo's process version (1,
    *  2 or 3), so `#if SL_PROCESS_VERSION >= 2` keeps a change off older photos.
-   *  Needs Safelight 3.2.0; earlier builds don't define it. */
+   *  Needs Safelight 3.2.0; earlier builds don't define it.
+   *
+   *  Core's values the glsl, `helpers` and producers may read:
+   *    uniform bool uApplyBaseCurve;    // true while the frame lays baselineTone over a
+   *                                     // RAW's decode, ahead of the "decode" and
+   *                                     // "noise-reduction" phases: under a display
+   *                                     // transform that keeps the baseline
+   *    uniform bool uIsFallbackPreview; // true while a stored camera preview stands in
+   *                                     // for the RAW: 8-bit values with no headroom
+   *    vec3 baselineTone(vec3);         // that baseline, the same on every process version
+   *    vec3 slUntone(vec3);             // baselineTone undone, its headroom above 1 and
+   *                                     // its line below 0 included. Needs
+   *                                     // Safelight 3.2.9
+   *  A "decode" stage that works on the decode itself takes
+   *  `uApplyBaseCurve ? slUntone(lin) : lin` and hands its change back through
+   *  baselineTone the same way. */
   glsl: string;
   /** Helper functions available to this stage's glsl (namespaced by compiler). */
   helpers?: string;
@@ -1022,7 +1087,19 @@ export interface ProcessingStageContribution {
   uniforms: UniformDeclaration[];
 
   /** Optional pre-passes (see StagePass). Their final result is bound for this
-   *  stage's inline `glsl` as `vec3 stageResult`. */
+   *  stage's inline `glsl` as `vec3 stageResult`, the texel's rgb at the
+   *  current pixel. The inline and its producers may also read:
+   *    vec4 stageResult4;  // the whole texel, for a four-channel pass's alpha
+   *                        // (StagePass.channels); read once with stageResult
+   *    stageResultSampler  // the stage's own result as a sampler2D, for reads
+   *                        // at other points (textureLod, texelFetch,
+   *                        // textureSize); `helpers` may name it too
+   *  Both hold in every program core builds for the stage, a mask's copy of it
+   *  included, which reads its own result. A stage that names
+   *  stageResultSampler keeps a sampler of its own rather than a layer of the
+   *  array core shares among many stages' results, as naming the sampler's
+   *  hashed name always did. Don't declare a uniform, helper or local of either
+   *  name. Needs Safelight 3.2.9. */
   passes?: StagePass[];
 
   /** Values this stage hands to the stages after it in the same draw. The core
@@ -1059,8 +1136,12 @@ export interface ProcessingStageContribution {
    *  don't run in any view. The first photo that needs it brings it in, and it stays in
    *  until Safelight restarts, so a slider moved back to its rest value
    *  compiles nothing. A mask copy is judged by the mask's values. Each key
-   *  must name a uniform the stage or one of its passes declares, not an array
-   *  uniform, and each value must fit its type, or the stage is refused.
+   *  must name a uniform the stage or one of its passes declares, and each
+   *  value must fit its type, or the stage is refused. An array uniform takes
+   *  all of its numbers, flattened, and is compared element by element (since
+   *  3.2.9; older builds refuse the stage). A `derived` uniform is judged by
+   *  the value derived for the frame, so a rule that a few fixed values can't
+   *  state can be a derived flag: `{ active: 0 }`.
    *
    *  The stage must render exactly as without it while dormant. The rule is
    *  ignored, with a warning, where leaving the stage out changes the frame
@@ -1101,6 +1182,17 @@ export interface ProcessingStageContribution {
    *  older builds ignore it. */
   keepsDetail?: boolean;
 
+  /** The stage's passes and inline glsl are correct when run on a crop of the
+   *  photo: they take photo positions from `sourceUv()` and read `uSourceSize`
+   *  only as a density, never as the photo's size (that is
+   *  `uSourceSize / uPassRect.zw`), and the inline reads its result only as
+   *  `stageResult` or `stageResult4`. Zoomed in past the photo's held size on a
+   *  RAW, Develop then runs the stage on a window of the photo's own pixels
+   *  once the view settles, as an export renders it; give each pass its
+   *  `reach`. A stage at work without it keeps the view on the held size.
+   *  Needs Safelight 3.2.9; older builds ignore it. */
+  windowSafe?: boolean;
+
   /** The stage needs the decode as the sensor recorded it, as a film negative
    *  inversion does to read the film's densities. While the stage is at work
    *  on a photo (its `dormantWhen` doesn't hold), the photo renders without
@@ -1127,7 +1219,9 @@ export interface ProcessingStageContribution {
    *  the stage's params, and the stage's row in Save Preset and the
    *  extension-side Copy Settings lists counts one present in the bag as a
    *  change. Paste and the whole-bag paths already keep unknown keys. Needs
-   *  Safelight 3.2.8. */
+   *  Safelight 3.2.8. A key that is also one of the stage's uniforms, inline
+   *  or in a pass, is that param: listed once, and a change only off its
+   *  default (Needs Safelight 3.2.9). */
   dataKeys?: string[];
 
   /** Opt into full-information values. Omitted, a stage before the display
@@ -1180,6 +1274,22 @@ export interface ProcessingStageContribution {
     params: import("@/catalog/types").DevelopParams,
     ctx: StageDeriveContext,
   ): Record<string, StageValue | StageTextureData | StageAtlasItem[]>;
+
+  /** Works out the stage's `derived` uniforms (UniformDeclaration.derived)
+   *  from its other values, for any extension's stage. `values` holds every
+   *  other uniform the stage and its passes declare, by key, as the uniform
+   *  binds it: the bag's value when it fits the uniform's type (an array
+   *  uniform's numbers flattened), else its default. Return a value of its
+   *  type for each derived uniform, by key; one missing or that doesn't fit
+   *  takes the uniform's default, with a warning.
+   *
+   *  It runs in the window wherever a frame's bag is made: the live view,
+   *  captures and probes, thumbnails, exports and headless renders, and once
+   *  for each mask copy with the mask's values. Keep it a quick, pure function
+   *  of `values`: it runs again only when they change. A throw gives every
+   *  derived uniform its default for that frame, and after a few the
+   *  extension's row says it is off. Needs Safelight 3.2.9. */
+  deriveUniforms?(values: Readonly<Record<string, UniformValue>>): Record<string, UniformValue>;
 }
 
 // ---------------------------------------------------------------------------
@@ -1259,8 +1369,35 @@ export interface KeyActionContribution {
   category?: "General" | "Develop" | "Library";
   /** Default key combo in SafeLight combo format, e.g. "Ctrl+Shift+I". */
   defaultCombo: string;
+  /** How the keys are taken. `"press"`, the default, calls `handler` on every
+   *  keydown, key repeat included. `"hold"` calls it once a press, for
+   *  something shown while the key is down, such as the original photo:
+   *  `onRelease` ends it. `"wheel"` is a roll of the mouse wheel, with
+   *  modifiers ("Alt+Wheel"), which Preferences ▸ Shortcuts records as a roll;
+   *  core never calls its `handler`, so read your own wheel events with
+   *  `api.keybindings.matches`. Needs Safelight 3.2.9. */
+  kind?: "press" | "hold" | "wheel";
   /** Called when the combo fires (or the user's rebind of it fires). */
   handler(): void;
+  /** Called once when the key that called `handler` comes up, also after a
+   *  run of key repeats, or when the key-up can't come: the window loses
+   *  focus or is hidden, or you unregister the action. Every press is
+   *  matched by one call, so a held state can't stick. Needs Safelight
+   *  3.2.9. */
+  onRelease?(): void;
+}
+
+/** An action in `api.keybindings.list()`. Earlier versions list only the
+ *  built-ins, without `kind`. Needs Safelight 3.2.9. */
+export interface KeybindingInfo {
+  id: string;
+  label: string;
+  category: "General" | "Develop" | "Library";
+  /** The live combo, the person's rebind applied; "" when unbound. */
+  combo: string;
+  kind: "press" | "hold" | "wheel";
+  /** The extension that registered the action; unset for Safelight's own. */
+  extensionId?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -1287,7 +1424,10 @@ export interface GridFilterContribution {
    *  so `reads` can't name them, and the grid is filtered again each time an
    *  edit is stored only while this is set. Needs Safelight 3.2.6. */
   readsEdits?: boolean;
-  /** Invoked by the Library "Clear filters" action so search clears too. */
+  /** Invoked by the Library "Clear filters" action so search clears too.
+   *  While `test` hides any photo, api.library.isFilterActive is true, so
+   *  "Clear filters" is offered for this filter alone (Needs Safelight
+   *  3.2.9). */
   onClear?(): void;
 }
 

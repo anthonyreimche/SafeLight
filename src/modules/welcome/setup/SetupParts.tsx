@@ -21,6 +21,25 @@ export const primaryBtn =
 export const secondaryBtn =
   "rounded bg-surface-3 px-3 py-1.5 text-xs text-text-primary hover:bg-surface-4";
 
+/** A pickable card: a label wrapping a visually hidden radio. */
+export const cardCls = (picked: boolean) =>
+  `relative flex cursor-pointer flex-col gap-2 rounded-lg border bg-surface-1 p-2 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-text-primary ${
+    picked ? "border-text-primary" : "border-border hover:border-text-secondary"
+  }`;
+
+/** A second cue for the picked card, so colour isn't the only one. The radio's
+ *  checked state already reaches assistive tech, so this stays hidden from it. */
+export function PickedMark() {
+  return (
+    <span
+      aria-hidden="true"
+      className="absolute right-1.5 top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-text-primary text-[10px] leading-none text-surface-0"
+    >
+      ✓
+    </span>
+  );
+}
+
 export interface StepProps {
   /** Id of the step's heading, which labels the setup dialogue. */
   headingId: string;

@@ -168,11 +168,10 @@ async function inFolderCatalogExists(
   fs: ReturnType<typeof nativeFs>,
   rootPath: string | null,
 ): Promise<boolean> {
-  // Native build: probe by absolute path. A native handle always carries a path
-  // (native-fs sets it on every handle), so a present bridge with a null path is
-  // a contract violation, not a browser handle — return false rather than falling
-  // through to the FSA probe below, which is *lazy* on native handles
-  // (getFileHandle never reads) and would false-positive on a missing catalogue.
+  // Native build: probe by absolute path, in one trip over the bridge. A native
+  // handle always carries a path (native-fs sets it on every handle), so a
+  // present bridge with a null path is a contract violation, not a browser
+  // handle — return false rather than falling through to the FSA probe below.
   if (fs) {
     if (!rootPath) return false;
     try {

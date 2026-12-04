@@ -34,7 +34,8 @@ import { useDevelopClipboard } from "@/state/develop-clipboard";
 export interface PhotoActions {
   /** Right-click handler for a photo cell. Right-clicking a photo that's part
    *  of the current selection targets the whole selection; right-clicking an
-   *  unselected one selects just it first (mirrors the drag behaviour). */
+   *  unselected one targets just it, and outside Develop selects it first
+   *  (mirrors the drag behaviour). */
   onContextMenu: (id: string, e: React.MouseEvent) => void;
   /** The menu and its dialogues. Render them inside the surface. */
   overlays: ReactNode;
@@ -102,7 +103,8 @@ export function usePhotoActions(): PhotoActions {
       if (sel.has(id)) {
         ids = [...sel];
       } else {
-        select(id);
+        // In Develop, selecting a photo opens it: a right-click only opens the menu.
+        if (useUIStore.getState().activeModule !== "develop") select(id);
         ids = [id];
       }
       setMenu({ x: e.clientX, y: e.clientY, ids, target: id });

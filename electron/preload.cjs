@@ -28,12 +28,18 @@ const privileged = {
       ),
   },
   fs: {
-    read: (p, range) =>
-      ipcRenderer.invoke(
+    // The main process answers a missing file with { notFound } instead of
+    // throwing (ipc/fs.cjs); this rejects with the message a throw would carry.
+    read: async (p, range) => {
+      const answer = await ipcRenderer.invoke(
         "fs:read",
         String(p),
         range ? { start: Number(range.start), end: Number(range.end) } : undefined,
-      ),
+      );
+      if (answer && typeof answer.notFound === "string")
+        throw new Error(`Error invoking remote method 'fs:read': Error: ${answer.notFound}`);
+      return answer;
+    },
     write: (p, data) => ipcRenderer.invoke("fs:write", String(p), data),
     list: (p, root, withSizes) =>
       ipcRenderer.invoke("fs:list", String(p), root ? String(root) : undefined, withSizes === true),
@@ -69,6 +75,7 @@ const privileged = {
     forgetKeptFolder: (id, token) => ipcRenderer.invoke("fs:forgetKeptFolder", String(id), String(token)),
     pickFile: (filters) =>
       ipcRenderer.invoke("fs:pickFile", Array.isArray(filters) ? filters : []),
+    saveFile: (name, data) => ipcRenderer.invoke("fs:saveFile", String(name), data),
     reveal: (p) => ipcRenderer.invoke("fs:reveal", String(p)),
     listCards: () => ipcRenderer.invoke("fs:listCards"),
     // The writer lock a project's catalogue is held under, so the app and the

@@ -8,13 +8,15 @@ import { effectivePipelineId, resolvePipelineFor } from "@/extensions/pipelines"
 import { useRegistry } from "@/extensions/registry";
 import { variantTextureKey } from "./webgl/stage-texture-variant";
 import { bagForRender } from "@/extensions/transform-derive";
+import { derivedUniformEntries } from "./stage-derived-uniforms";
 import { denoiseBag } from "./webgl/builtin-denoise";
 import { simpleHash } from "./webgl/hash";
 import { maskComponentKind, maskComponentKinds, maskRasterChannels, type RegisteredMaskComponentKind } from "./mask-component-kinds";
 
 /** The stage bag a frame of `params` draws with: `paramBag`, the photo's own stage
  *  entries, under the entries Safelight's built-in stages take from `params` (the
- *  Detail panel's noise reduction). Every render of an edit draws with it: the live
+ *  Detail panel's noise reduction) and the stages' derived uniforms, the masks'
+ *  copies' included (stage-derived-uniforms.ts). Every render of an edit draws with it: the live
  *  Develop view (with its bypassed panels taken out first), the edited grid
  *  thumbnail, `api.develop.renderPhotoFrame`, export and the Library histogram. The
  *  render bridge adds the display transform's derived uniforms to a bag it is
@@ -24,7 +26,9 @@ export function frameStageBag(
   paramBag: Record<string, unknown>,
   photoId?: string,
 ): Record<string, unknown> {
-  return { ...photoVariants(params, photoId), ...maskRasterNames(params, photoId), ...paramBag, ...denoiseBag(params) };
+  const bag = { ...photoVariants(params, photoId), ...maskRasterNames(params, photoId), ...paramBag, ...denoiseBag(params) };
+  const derived = derivedUniformEntries(Object.values(useRegistry.getState().processingStages), params.masks, bag);
+  return Object.keys(derived).length === 0 ? bag : { ...bag, ...derived };
 }
 
 /** Masking's raster of the extension mask components (#287), one channel each. */

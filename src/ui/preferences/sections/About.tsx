@@ -7,7 +7,7 @@ import { openReportIssue } from "@/ui/components/report-issue-store";
 import { openWhatsNew } from "@/whats-new/whats-new-store";
 import { Field } from "@/ui/preferences/fields";
 import { closePreferences } from "@/ui/preferences/preferences-store";
-import { settings, type PrefSection } from "@/ui/preferences/section-model";
+import type { PrefSection } from "@/ui/preferences/section-model";
 
 export function AboutSection() {
   const native = window.safelightNative;
@@ -127,7 +127,6 @@ export const aboutSection: PrefSection = {
   id: "About",
   label: "About",
   group: "General",
-  items: settings("Version", "Project"),
-  keywords: ["Electron", "Chromium", "Platform", "license", "licence"],
+  keywords: ["version", "Electron", "Chromium", "Platform", "license", "licence"],
   render: () => <AboutSection />,
 };

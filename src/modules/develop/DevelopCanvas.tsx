@@ -31,14 +31,15 @@ import {
   useGraphics,
 } from "@/state/graphics-store";
 import { overflowNotice } from "./stage-overflow";
-import { usePickDragStore, type CanvasPoint, type PickDragTool } from "./pick-drag";
+import { usePickDragStore, type CanvasPoint, type FrameUv, type PickDragTool } from "./pick-drag";
 import { useCanvasToolStore } from "./canvas-tool";
+import { brushWheel } from "./brush-wheel";
 import { lendCanvasProbe } from "./canvas-probe";
 
 interface GuardedPickDrag {
-  onPress(point: CanvasPoint): void;
-  onDown(rgb: readonly [number, number, number], point: CanvasPoint): void;
-  onMove(point: CanvasPoint): void;
+  onPress(point: CanvasPoint, uv: FrameUv | null): void;
+  onDown(rgb: readonly [number, number, number], point: CanvasPoint, uv: FrameUv | null): void;
+  onMove(point: CanvasPoint, uv: FrameUv | null): void;
   onUp(): void;
 }
 
@@ -50,14 +51,25 @@ function guardedPickDrag(owner: string, tool: PickDragTool): GuardedPickDrag {
   let g = guardedPickDrags.get(tool);
   if (!g) {
     g = {
-      onPress: guardCallback(owner, "pick-drag press", (point: CanvasPoint) => tool.onPress?.(point), undefined),
+      onPress: guardCallback(
+        owner,
+        "pick-drag press",
+        (point: CanvasPoint, uv: FrameUv | null) => tool.onPress?.(point, uv),
+        undefined,
+      ),
       onDown: guardCallback(
         owner,
         "pick-drag down",
-        (rgb: readonly [number, number, number], point: CanvasPoint) => tool.onDown?.(rgb, point),
+        (rgb: readonly [number, number, number], point: CanvasPoint, uv: FrameUv | null) =>
+          tool.onDown?.(rgb, point, uv),
         undefined,
       ),
-      onMove: guardCallback(owner, "pick-drag move", (point: CanvasPoint) => tool.onMove?.(point), undefined),
+      onMove: guardCallback(
+        owner,
+        "pick-drag move",
+        (point: CanvasPoint, uv: FrameUv | null) => tool.onMove?.(point, uv),
+        undefined,
+      ),
       onUp: guardCallback(owner, "pick-drag up", () => tool.onUp?.(), undefined),
     };
     guardedPickDrags.set(tool, g);
@@ -156,6 +168,14 @@ export function DevelopCanvas({
     };
   }, [pictureCanvas]);
 
+  // Shift+wheel over the photo resizes a held brush, ahead of the wheel zoom.
+  const frameRef = useCallback((el: HTMLDivElement | null) => {
+    if (!el) return;
+    const onWheel = brushWheel();
+    el.addEventListener("wheel", onWheel, { capture: true, passive: false });
+    return () => el.removeEventListener("wheel", onWheel, { capture: true });
+  }, []);
+
   const openZoom = useSettings((s) => s.developOpenZoom);
   const maxZoom = useSettings((s) => s.developMaxZoom);
   // Dynamic mode measures the zoom in the photo's own pixels (the decoded frame's size
@@ -204,18 +224,22 @@ export function DevelopCanvas({
       width > 0 && height > 0
         ? getRenderBridge().probe(bx / width, by / height, "output")
         : Promise.resolve(null);
+    // The buffer is the frame captures render, so its share is the frame's UV.
+    const uvOf = (bx: number, by: number): FrameUv | null =>
+      width > 0 && height > 0 ? { x: bx / width, y: by / height } : null;
     return {
       onDown: async (bx: number, by: number) => {
         const press = ++pickPress.current;
-        tool.onPress({ x: bx, y: by });
+        const uv = uvOf(bx, by);
+        tool.onPress({ x: bx, y: by }, uv);
         if (!pickDrag.onDown) return;
         const rgb = await probeOutput(bx, by).catch(() => null);
         if (!rgb || !pickDrag.onDown || press !== pickPress.current) return;
         pickDragging.current = true;
-        tool.onDown(rgb, { x: bx, y: by });
+        tool.onDown(rgb, { x: bx, y: by }, uv);
       },
       onMove: (bx: number, by: number) => {
-        if (pickDragging.current) tool.onMove({ x: bx, y: by });
+        if (pickDragging.current) tool.onMove({ x: bx, y: by }, uvOf(bx, by));
       },
       onUp: () => {
         pickPress.current++;
@@ -310,7 +334,7 @@ export function DevelopCanvas({
           <img
             src={photo.thumbnailUrl}
             alt={photo.filename}
-            className="max-h-[80vh] max-w-full object-contain opacity-80"
+            className="max-h-[calc(80vh/var(--sl-ui-scale,1))] max-w-full object-contain opacity-80"
           />
         )}
         <p className="text-xs">Can't show edits on this computer. Showing the unedited preview.</p>
@@ -320,7 +344,7 @@ export function DevelopCanvas({
   }
 
   return (
-    <div className="relative h-full w-full">
+    <div ref={frameRef} className="relative h-full w-full">
     {stalled && (
       <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
         <div className="max-w-md rounded bg-surface-2 px-3 py-2 text-center text-xs text-text-muted">

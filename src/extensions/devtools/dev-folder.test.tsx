@@ -206,6 +206,27 @@ describe("a dev folder extension's id", () => {
     expect(fakeFs.read).toHaveBeenCalledWith(`${FOLDER}\\index.js`);
   });
 
+  it("that needs a newer Safelight is refused before its bundle is read", async () => {
+    fakeFs.exists.mockImplementation(async (p) => p === `${FOLDER}\\safelight.json`);
+    fakeFs.read.mockImplementation(async () => file({ ...manifestOf("acme.tools"), minAppVersion: "99.0.0" }));
+
+    await scan();
+
+    expect(useDevFolder.getState().items).toMatchObject([
+      { status: "error", error: "Needs Safelight 99.0.0 or newer" },
+    ]);
+    expect(fakeFs.read).toHaveBeenCalledTimes(1); // the manifest, never index.js
+  });
+
+  it("that needs the running Safelight reaches its bundle", async () => {
+    fakeFs.exists.mockImplementation(async (p) => p === `${FOLDER}\\safelight.json`);
+    fakeFs.read.mockImplementation(async () => file({ ...manifestOf("acme.tools"), minAppVersion: __APP_VERSION__ }));
+
+    await scan();
+
+    expect(fakeFs.read).toHaveBeenCalledWith(`${FOLDER}\\index.js`);
+  });
+
   // The main process reads the same manifest for the extension's network
   // origins and refuses it unless it is whole (extension-origins.cjs
   // validManifest): one it refuses never loads here either.

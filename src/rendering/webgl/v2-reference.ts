@@ -67,6 +67,13 @@
 //   Masking release, whose line 3 declares the uMaskRasters sampler and reads a
 //   type 5 component from its channel, nothing while no raster is held.
 //   Existing edits draw the same pixels.
+// - 2026-12-02: native window view (its spec in docs/superpowers/specs, for
+//   process version 2 and later): the `*/uniforms`, `*/noiseReduction` and
+//   `*/meta` hashes, and the splits config's `sceneLinear` and `effects`. A
+//   stage reads its result through a rect uniform, (0, 0, 1, 1) but on a
+//   native window; a layered pass-through reads slSrc; the built-in denoiser
+//   says it is window-safe and how far its passes reach. Frames without a
+//   window draw the same pixels.
 //
 // From 2026-10-30 the assembled programs (the `*/shader/*` hashes) are frozen
 // with every version's in program-reference.ts, which took them over while
@@ -75,44 +82,44 @@
 export const V2_REFERENCE: Readonly<Record<string, string>> = {
   "builtin/effects": "6039aff0794c47e3a45fcdee57dfcafe301ce1c9f06fd36d4f844422615789d5",
   "builtin/helpers": "2e27100338cb1f9b68e8c5636ceaefd0e330815afae309cf94195ce31d679bbc",
-  "builtin/meta": "4beb18af30ca689b1f342c0f2dd595b9792a9adaf96b7b2cb1a57130f339dde9",
-  "builtin/noiseReduction": "eef65e49a5de2300be39305d91aa23064dbd08364090027345a4ccf7113261a3",
+  "builtin/meta": "f246e91373c8f935fba4e636c9ba7063bcf1f3e199e834b48b7d4fd9f6004b0e",
+  "builtin/noiseReduction": "2230ff0c626f3a5a1f76069b2280647574ee0e5302c720208f5604bfb1692032",
   "builtin/sceneLinear": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
   "builtin/srcUv": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-  "builtin/uniforms": "a623b703086d88af946d1377832fa96d0528b9ff088dacd49b0b1f694fb44bae",
+  "builtin/uniforms": "462cb7bf1f394962dc9605f9e7c8994c377a8a67efbc92826269083cd00b98d8",
   "layered/effects": "6039aff0794c47e3a45fcdee57dfcafe301ce1c9f06fd36d4f844422615789d5",
   "layered/helpers": "2e27100338cb1f9b68e8c5636ceaefd0e330815afae309cf94195ce31d679bbc",
-  "layered/meta": "80bcfb88a4b203d7020f8ba98c55a89ad922b3dbc26f2c6e8e66f0429cb3d42a",
-  "layered/noiseReduction": "609911b73568fd5e28d594956b1e799d374018ddc337b4b82ca8f2a1deb1fffe",
+  "layered/meta": "af968289e5b51b8882c67be62e38877e751f256481a05903928a3993dbf5e008",
+  "layered/noiseReduction": "edc5f7aed2ab8ac316e5f85c4ccb58782391e51aaf3444e00b2f6e3f4065b98e",
   "layered/sceneLinear": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
   "layered/srcUv": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
   "layered/uniforms": "c3f45fcf0673460def00e9f0e4638452cb34722104a7f87c69757bb73e7844c2",
   "legacyExtensions/effects": "c04e12b8aace174150d0d78fa27f7bab7d042777c191c05027c419b873de3753",
   "legacyExtensions/helpers": "82a99b2459f981b24b53eb03e0c04b96a425ccdf6fa483ff8bdefc394b899904",
   "legacyExtensions/meta": "bc4b827ebf7bc20f7469c7b08099ae4bc9b814a684f05933c56104644a5c60fb",
-  "legacyExtensions/noiseReduction": "ed6a9fc5191520336c0b703811bcae7117d3f5093ab55db6940162d6c99ff784",
+  "legacyExtensions/noiseReduction": "b76c78c9dc94342d729f85d9ce20fca92127d70b822a8ca5c1a7cedc4101a19c",
   "legacyExtensions/sceneLinear": "8dbffc7a5b765c59116c415438cbfb600a99d0d49255ed2d928af732383310b6",
   "legacyExtensions/srcUv": "5e65c39113bf763c3c3ad5eecc1cbe34b202d939b2876d2800c25d85c2750bf5",
-  "legacyExtensions/uniforms": "7857d02d387c56c7053abb5017b9bc185ce708773ddcf221ec66c5070ff523e0",
+  "legacyExtensions/uniforms": "b865e86a362f048d28431ff2b3db0e4566f00bb7bb5ca3bc1639df933f0e11a6",
   "sceneLuma/effects": "d81c06c341905e950a23c9ec6f85be2e9c971a2795ff4ee36c898b73f5941778",
   "sceneLuma/helpers": "2e27100338cb1f9b68e8c5636ceaefd0e330815afae309cf94195ce31d679bbc",
-  "sceneLuma/meta": "396c28b7be30b77879c89e2a985c0fdfe7dd14ce10fd929b9cea23e7da8f6820",
-  "sceneLuma/noiseReduction": "eef65e49a5de2300be39305d91aa23064dbd08364090027345a4ccf7113261a3",
+  "sceneLuma/meta": "dc0044109f819a031d57c3c37862374ec629150885f088ca0d958dd1c1652704",
+  "sceneLuma/noiseReduction": "2230ff0c626f3a5a1f76069b2280647574ee0e5302c720208f5604bfb1692032",
   "sceneLuma/sceneLinear": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
   "sceneLuma/srcUv": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-  "sceneLuma/uniforms": "0ac57e02e73283dca38ac09bfd971f8ffad287ab0eef49d12a19b8babad535d5",
+  "sceneLuma/uniforms": "0d41ab8ebd9b0b81ae87432a914a5eefc3f243e1bf2b685ce6ee7777eaa32ba4",
   "spaced/effects": "1fc9966285706d38b2b3d6dd03d49b51feb6cac495a670c3615351fb9cc303b1",
   "spaced/helpers": "2e27100338cb1f9b68e8c5636ceaefd0e330815afae309cf94195ce31d679bbc",
-  "spaced/meta": "09375f70b088d20965a6498781991a8312d5041e98f3a8133cd223135d194678",
-  "spaced/noiseReduction": "eef65e49a5de2300be39305d91aa23064dbd08364090027345a4ccf7113261a3",
+  "spaced/meta": "bdf3da9e03ce01cbc29843115af3a33a9f4e283ae0abb556bec8af350ef90ff9",
+  "spaced/noiseReduction": "2230ff0c626f3a5a1f76069b2280647574ee0e5302c720208f5604bfb1692032",
   "spaced/sceneLinear": "60b28a243584743c6c534cbb4c8765070d878edae953c00987daf8e374ddc1b9",
   "spaced/srcUv": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-  "spaced/uniforms": "6d82f0877ab156a939eb7370ddd42cf53256f629e2e13db73c06664fa730c48c",
-  "splits/effects": "58db012f651270c0649bc0999f84139b6ef5503f4140991bf9dbb776b97253be",
+  "spaced/uniforms": "a1a7221fbf1efeaf93b2d75f303176be55debc49682eb8886bef4ce93f811651",
+  "splits/effects": "106ae69f1069e29df31603655b8a3d4d9168497c1a4d2a1d34436840da532b6d",
   "splits/helpers": "2e27100338cb1f9b68e8c5636ceaefd0e330815afae309cf94195ce31d679bbc",
-  "splits/meta": "13db9d12c90402b20d74371bd34c05dd6726406c7e78e144df9a8f0dec19a8c2",
-  "splits/noiseReduction": "eb150c7463d7ed266799e45b9bd42b9337ace137b4aa311fb1ba90661e364838",
-  "splits/sceneLinear": "9f469ec2d54f78f2fac6fa6a543f84bf799dfd190301c453dac30c4989c0a502",
+  "splits/meta": "cddfcad4e580ebd1f88b462878d25754177d5f86d1c3ac1ac968a0f043a79bbb",
+  "splits/noiseReduction": "c573c4a855bc09beff016c84ebd678b769d83d03c67370a39689633a0c409fe4",
+  "splits/sceneLinear": "e02b86c1fb51df5e4d56072f1504eace86c434f3be6950bdb2a69fcdb807b4fe",
   "splits/srcUv": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-  "splits/uniforms": "1b5a91bfab775bd2d9382151070cd7aa25459f23168550e9d296b1aa5d58d0c9",
+  "splits/uniforms": "cd2eb57fcffd16b75f9f0e9678456ce1caf36b7095c87b2fcfebc32ebdee2dfc",
 };

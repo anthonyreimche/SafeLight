@@ -59,6 +59,7 @@ import {
   updateNote,
   useExtStoreUI,
   type StoreOwned,
+  type StoreSearchSort,
   type StoreSort,
 } from "./store-ui";
 import { categoryInfo, inCategory, OTHER } from "./store-categories";
@@ -125,9 +126,13 @@ const SORTS: { id: StoreSort; label: string }[] = [
   { id: "updated", label: "Recent" },
   { id: "name", label: "Name" },
 ];
+const SEARCH_SORTS: { id: StoreSearchSort; label: string }[] = [
+  { id: "best", label: "Best match" },
+  ...SORTS,
+];
 
 /** Fixed so the search row never reflows when the sort shows, hides or changes. */
-const SORT_WIDTH = "w-[5.5rem] shrink-0";
+const SORT_WIDTH = "w-[6.5rem] shrink-0";
 
 /** How many photos in the open catalogue set one of `extensionId`'s stage params,
  *  on the whole photo or inside a mask. A running extension's params count when
@@ -193,6 +198,7 @@ export function ExtensionManagerPanel() {
   const kits = useExtStoreUI((s) => s.kits);
   const kitId = useExtStoreUI((s) => s.kit);
   const sort = useExtStoreUI((s) => s.sort);
+  const searchSort = useExtStoreUI((s) => s.searchSort);
   const owned = useExtStoreUI((s) => s.owned);
   const updates = useExtStoreUI((s) => s.updates);
   const openDetail = useExtStoreUI((s) => s.openDetail);
@@ -711,9 +717,18 @@ export function ExtensionManagerPanel() {
   const searched = !!query.trim();
   const shelfView = !searched && !openInfo && ownedView !== "installed";
   const q = query.trim().toLowerCase();
+  // The main process's ranking of the search, by repo: installed extensions
+  // it matched count as matches here too, and "Best match" keeps its order.
+  const rank = new Map((searched ? (results ?? []) : []).map((r, i) => [r.fullName.toLowerCase(), i]));
+  const rankOf = (r: ExtensionSearchResult) => rank.get(r.fullName.toLowerCase()) ?? rank.size;
   const ownedMatching = ownedEntries
     .map((e) => e.result)
-    .filter((r) => !q || [r.name, r.fullName, r.description].some((t) => t?.toLowerCase().includes(q)));
+    .filter(
+      (r) =>
+        !q ||
+        rank.has(r.fullName.toLowerCase()) ||
+        [r.name, r.fullName, r.description].some((t) => t?.toLowerCase().includes(q)),
+    );
   // Discontinued extensions are found by a search only, and listed last.
   const notInstalled = results?.filter((r) => !isInstalled(r) && !isDiscontinued(r)) ?? null;
   const newMatching = searched ? (results?.filter((r) => !isInstalled(r)) ?? null) : notInstalled;
@@ -737,12 +752,20 @@ export function ExtensionManagerPanel() {
   // Installed filter narrows the browse, where ranked shelves would be
   // redundant. Waiting updates come first.
   const shownName = (r: ExtensionSearchResult) => r.name ?? r.fullName.split("/")[1] ?? r.fullName;
+  const shownSort: StoreSearchSort = searched ? searchSort : sort;
+  const sortOptions = (searched ? SEARCH_SORTS : SORTS).map((s) => ({ value: s.id, label: s.label }));
+  const chooseSort = (v: string) => {
+    const store = useExtStoreUI.getState();
+    if (searched) store.setSearchSort(v as StoreSearchSort);
+    else store.setSort(v as StoreSort);
+  };
   const browsable = (() => {
     if (!filtered) return null;
     const sorted = [...filtered];
-    if (sort === "name")
+    if (shownSort === "best") sorted.sort((a, b) => rankOf(a) - rankOf(b));
+    else if (shownSort === "name")
       sorted.sort((a, b) => shownName(a).localeCompare(shownName(b)));
-    else if (sort === "updated")
+    else if (shownSort === "updated")
       sorted.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
     else sorted.sort((a, b) => b.stars - a.stars);
     return discontinuedLast([...sorted.filter(hasUpdate), ...sorted.filter((r) => !hasUpdate(r))]);
@@ -1035,11 +1058,9 @@ export function ExtensionManagerPanel() {
                     <div className={SORT_WIDTH} aria-hidden="true" />
                   ) : (
                     <Select
-                      value={sort}
-                      onChange={(v) =>
-                        useExtStoreUI.getState().setSort(v as StoreSort)
-                      }
-                      options={SORTS.map((s) => ({ value: s.id, label: s.label }))}
+                      value={shownSort}
+                      onChange={chooseSort}
+                      options={sortOptions}
                       title="Sort"
                       className={SORT_WIDTH}
                     />
@@ -1065,9 +1086,9 @@ export function ExtensionManagerPanel() {
                     )}
                   </div>
                   <Select
-                    value={sort}
-                    onChange={(v) => useExtStoreUI.getState().setSort(v as StoreSort)}
-                    options={SORTS.map((s) => ({ value: s.id, label: s.label }))}
+                    value={shownSort}
+                    onChange={chooseSort}
+                    options={sortOptions}
                     title="Sort"
                   />
                 </div>

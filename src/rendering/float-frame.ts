@@ -22,14 +22,30 @@ import type { StageSpace } from "@/extensions/types";
  *  colour the mask components compare (after white balance and the tone
  *  tools, before any mask applies), over the whole uncropped source, without
  *  the crop or the geometry stages, row 0 at source v 0: the orientation of a
- *  brush dab's y. Needs Safelight 3.2.8. */
-export type CapturePoint = "pre-output" | "output" | "scene" | "decode" | "mask";
+ *  brush dab's y. Needs Safelight 3.2.8. "stage-input": the colour the stage
+ *  `stage` names receives, right ahead of its own block and its mask copies,
+ *  in the view's frame as at "scene": `lin` for a stage from decode through
+ *  tone-map, `c` for a display stage. A dormant stage's input is taken where
+ *  it would run. Needs Safelight 3.2.9. */
+export type CapturePoint = "pre-output" | "output" | "scene" | "decode" | "mask" | "stage-input";
+
+/** Every point this build captures at (api.develop.capturePoints). */
+export const CAPTURE_POINTS: readonly CapturePoint[] = Object.freeze([
+  "pre-output",
+  "output",
+  "scene",
+  "decode",
+  "mask",
+  "stage-input",
+]);
 
 export interface FloatCaptureOptions {
   /** Default DEFAULT_CAPTURE_SPACE. */
   space?: StageSpace;
   /** Default "pre-output". */
   point?: CapturePoint;
+  /** For "stage-input": the id of the stage whose input is read. */
+  stage?: string;
   /** Merged over the photo's extension-stage params for this capture only. */
   paramBag?: Record<string, unknown>;
   /** For renderPhotoFloatFrame at "mask": the frame's long edge, up to
@@ -52,6 +68,8 @@ export interface FloatFrame {
   height: number;
   space: StageSpace;
   point: CapturePoint;
+  /** For a "stage-input" frame: the stage whose input it is. */
+  stage?: string;
   /** For a "mask" frame: what the colour the mask components compare is made
    *  from (maskInputKey's key for the frame's params and source). Needs
    *  Safelight 3.2.8. */

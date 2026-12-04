@@ -343,6 +343,36 @@ describe("stage texture variants made on demand", () => {
     await expect(api.prepareStageTextureVariant("acme.calib", "other", "v1")).rejects.toThrow(/no provider/);
   });
 
+  // Sky Replacement's Remove: the view kept drawing the sky taken out of the
+  // library until some other change redrew it.
+  it.each([
+    ["can't make it again", () => Promise.reject(new Error("that sky isn't in your library"))],
+    ["says there is none of it now", () => Promise.resolve(null)],
+  ])("draws the live view again without a dropped variant its provider %s", async (_, answer) => {
+    const bridge = fakeBridge();
+    wireBridge(bridge);
+    const frames: (() => void)[] = [];
+    vi.stubGlobal("requestAnimationFrame", (run: () => void) => frames.push(run));
+    vi.stubGlobal("cancelAnimationFrame", () => {});
+    const provide = vi.fn<() => Promise<StageTextureData | null>>(async () => tex());
+    const api = makeScopedAPI("acme");
+    api.setStageTextureProvider("acme.calib", "table", provide);
+    noteLiveStageBag(bagFor("v1"));
+    await tick();
+    for (const run of frames.splice(0)) run();
+    expect(held()).toEqual([`${KEY}#v1`]);
+    bridge.render.mockClear();
+
+    provide.mockImplementation(answer);
+    api.dropStageTextureVariants("acme.calib", "table", "v1");
+    await tick();
+    for (const run of frames.splice(0)) run();
+    expect(provide).toHaveBeenCalledTimes(2);
+    expect(held()).toEqual([]);
+    expect(bridge.render).toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
   it("hands the worker nothing, and doesn't redraw the live view, for a variant only a frame in the window needed", async () => {
     const bridge = fakeBridge();
     wireBridge(bridge);

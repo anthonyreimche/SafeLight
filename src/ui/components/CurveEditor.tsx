@@ -33,7 +33,7 @@ const PALETTE_DEFAULTS = {
   point: "#f0f0f0",
 };
 
-type Palette = typeof PALETTE_DEFAULTS;
+export type Palette = typeof PALETTE_DEFAULTS;
 
 const PALETTE_VARS: Record<keyof Palette, string> = {
   rgb: "--curve-rgb",
@@ -44,7 +44,7 @@ const PALETTE_VARS: Record<keyof Palette, string> = {
   point: "--curve-point",
 };
 
-function readPalette(): Palette {
+export function readPalette(): Palette {
   const style = getComputedStyle(document.documentElement);
   const out = { ...PALETTE_DEFAULTS };
   for (const key of Object.keys(PALETTE_VARS) as (keyof Palette)[]) {
@@ -445,16 +445,20 @@ export function CurveEditor({
       </div>
       )}
 
-      {kbd && (
-        <p id={helpId} className="sr-only">
-          Tone curve graph editor. Arrow keys move the selected point; hold Shift
-          for larger steps. Page Up and Page Down select the next or previous
-          point; Home and End select the first or last. Enter adds a point; Delete
-          removes the selected one.
-        </p>
-      )}
-      <div aria-live="polite" className="sr-only">
-        {announce}
+      {/* Holds the absolutely placed sr-only text within the editor, so it
+          can't give a scroll box far above overflow to scroll. */}
+      <div className="relative">
+        {kbd && (
+          <p id={helpId} className="sr-only">
+            Tone curve graph editor. Arrow keys move the selected point; hold Shift
+            for larger steps. Page Up and Page Down select the next or previous
+            point; Home and End select the first or last. Enter adds a point; Delete
+            removes the selected one.
+          </p>
+        )}
+        <div aria-live="polite" className="sr-only">
+          {announce}
+        </div>
       </div>
     </>
   );

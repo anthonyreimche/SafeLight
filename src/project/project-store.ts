@@ -40,7 +40,7 @@ import {
 import { fsErrorText } from "./fs-errors";
 import { shouldWarmDecodePool } from "./warm-decode";
 import { ReadOnlyProjectError } from "./working-dir";
-import { SourceUnavailableError, sourceOffline, sourceRefOf, stopSourceRoot } from "./library-sources";
+import { SourceUnavailableError, onSourceBack, sourceOffline, sourceRefOf, stopSourceRoot } from "./library-sources";
 import { getSettings } from "@/state/settings-store";
 import {
   addRecentProject,
@@ -670,14 +670,22 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
             `catalogued there are kept.`,
         );
       }
-      if (sourceOffline(handle))
-        notices.push(
-          `“${handle.name}” can't be reached right now, so its photos are shown as they were ` +
-            `last time. Photos opened before still open; the rest show their preview until it ` +
-            `can be reached again.`,
-        );
+      const offline = sourceOffline(handle)
+        ? `“${handle.name}” can't be reached right now, so its photos are shown as they were ` +
+          `last time. Photos opened before still open; the rest show their preview until it ` +
+          `can be reached again.`
+        : null;
+      if (offline) notices.push(offline);
       notices.push(...describeSkippedFormats(opened.skipped));
       if (notices.length > 0) set({ storageNotice: notices.join(" ") });
+      if (offline) {
+        const shown = notices.join(" ");
+        onSourceBack(handle, () => {
+          if (gen !== openGen || get().storageNotice !== shown) return;
+          const rest = notices.filter((n) => n !== offline);
+          set({ storageNotice: rest.length > 0 ? rest.join(" ") : null });
+        });
+      }
       // Phase 2 — the scan finished: attach handles, add new, drop removed. If we
       // painted skeletons, reconcile (keeps already-loaded previews); otherwise
       // (first import / no cache) finalize and kick off loading normally.
@@ -762,7 +770,16 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
 
   async openRecent(entry) {
     const handle = recentHandle(entry);
-    if (!handle) return;
+    if (!handle) {
+      // Its extension isn't running, signed out, or shows another library now.
+      if (entry.source)
+        set({
+          openError: `“${entry.name}” isn't connected. Connect it again in its extension, then open it here.`,
+          openErrorReadOnly: false,
+          openErrorRecentId: entry.id,
+        });
+      return;
+    }
     // Native handles have no permission API (verifyPermission treats them as
     // readable); browser handles re-prompt here, which is allowed because this
     // runs inside the card's click gesture.
@@ -846,6 +863,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       opening: false,
       importDone: 0,
       importTotal: 0,
+      storageNotice: null,
       saveError: null,
     });
     useCatalogStore.getState().replaceCatalog([]);

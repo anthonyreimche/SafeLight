@@ -146,14 +146,17 @@ const FENCED_WRITERS = new Set([
   "togglePanel",
   "confirmDialog",
   "alertDialog",
+  "openDialog",
 ]);
 
 /** What a call refused while a stale copy stops hands back: a dialogue still
  *  answers with a promise, so a deactivate that chains on it runs on (a
- *  confirmation reads as declined). */
+ *  confirmation reads as declined), and an opened one with a close that does
+ *  nothing. */
 function refusedAnswer(key: string): unknown {
   if (key === "confirmDialog") return Promise.resolve(false);
   if (key === "alertDialog") return Promise.resolve();
+  if (key === "openDialog") return () => {};
   return undefined;
 }
 

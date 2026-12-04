@@ -111,8 +111,23 @@ describe("the gamut warning", () => {
     });
   });
 
-  // A hovered mask's tint shows only outside the clipping overlay, so the
-  // frames also tell whether bit 2 alone sent an older program into it.
+  // The mask being painted or picked stays visible with the clipping warnings
+  // on (#340, #345: no tint at all while they were): they stand down while
+  // it shows, and come back once it goes.
+  for (const processVersion of [1, 2, 3]) {
+    it(`shows the shown mask's tint in place of the clipping warnings on a version ${processVersion} frame`, () => {
+      onScene(processVersion, (r) => {
+        const warned = capture(r, ALL_WARNINGS);
+        r.setMaskViz(0, [1, 0, 1], 1);
+        const tinted = capture(r, ALL_WARNINGS);
+        for (const patch of NAMES) expectColour(pixel(tinted, patch), [1, 0, 1], patch);
+        expect(worstDifference(tinted, capture(r, 0))).toBe(0);
+        r.setMaskViz(-1, [1, 0, 1], 0);
+        expect(worstDifference(capture(r, ALL_WARNINGS), warned)).toBe(0);
+      }, [WHOLE_FRAME]);
+    });
+  }
+
   for (const processVersion of [1, 2]) {
     it(`leaves a version ${processVersion} frame as it was`, () => {
       onScene(processVersion, (r) => {

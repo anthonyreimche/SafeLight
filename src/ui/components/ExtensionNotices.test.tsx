@@ -6,7 +6,7 @@
 // Extension notices are bars in the bottom stack like core's own, each naming
 // the extension that speaks, so one can't pass for the app.
 
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { ExtensionNotices } from "./ExtensionNotices";
 import { notify, useNotifications } from "@/state/notification-store";
@@ -48,5 +48,30 @@ describe("ExtensionNotices", () => {
     act(() => void notify("acme.stack", { message: "Merge failed.", tone: "error" }));
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+describe("ExtensionNotices actions", () => {
+  it("offers a notice's action as a button before the dismiss", () => {
+    render(<ExtensionNotices />);
+    act(() => void notify("acme.stack", { message: "No importer.", tone: "warning", action: { label: "Browse importers", run: () => {} } }));
+    const buttons = screen.getAllByRole("button");
+    expect(buttons.map((b) => b.getAttribute("aria-label") ?? b.textContent)).toEqual(["Browse importers", "Dismiss"]);
+    expect(buttons[0].getAttribute("type")).toBe("button");
+  });
+
+  it("runs the action and takes the notice down", () => {
+    const run = vi.fn();
+    render(<ExtensionNotices />);
+    act(() => void notify("acme.stack", { message: "No importer.", tone: "warning", action: { label: "Browse importers", run } }));
+    fireEvent.click(screen.getByRole("button", { name: "Browse importers" }));
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("shows no action button without an action", () => {
+    render(<ExtensionNotices />);
+    act(() => void notify("acme.stack", { message: "Merged.", tone: "warning" }));
+    expect(screen.getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Dismiss"]);
   });
 });

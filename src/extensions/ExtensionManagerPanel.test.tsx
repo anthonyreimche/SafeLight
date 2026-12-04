@@ -745,6 +745,68 @@ describe("ExtensionManagerPanel search includes installed", () => {
   });
 });
 
+// The main process ranks a search (store-search.cjs): Browse keeps its order
+// by default, and installed extensions it matched show even when their own
+// name and description don't contain the words typed.
+describe("ExtensionManagerPanel search ranking", () => {
+  const r = (fullName: string, over: Partial<ExtensionSearchResult> = {}): ExtensionSearchResult => ({
+    fullName,
+    description: null,
+    stars: 1,
+    createdAt: "2026-01-01T00:00:00Z",
+    updatedAt: "2026-01-01T00:00:00Z",
+    source: "registry",
+    ...over,
+  });
+  const catalog = [
+    r("acme/popular", { stars: 90 }),
+    r("acme/skin-brush", { stars: 2 }),
+    r("acme/grade", { stars: 5 }),
+  ];
+  const ranked = [catalog[1], catalog[2], catalog[0]];
+
+  beforeEach(() => {
+    useExtStoreUI.setState({
+      browse: "home",
+      railExpanded: false,
+      vocabulary: FALLBACK_VOCABULARY,
+      view: "list",
+      selected: null,
+      kit: null,
+      kits: null,
+      sort: "popular",
+      searchSort: "best",
+    });
+    localStorage.setItem("sl_ext_sources", JSON.stringify({ "acme.grade": "acme/grade" }));
+    vi.stubGlobal("safelightNative", {
+      plugins: {
+        list: async () => [{ id: "acme.grade", name: "Grade", version: "1.0.0", main: "index.js" }],
+        search: async (q: string) => (q ? ranked : catalog),
+        vocabulary: async () => FALLBACK_VOCABULARY,
+      },
+    });
+  });
+
+  const shownOrder = () =>
+    screen.getAllByText(/^(popular|skin-brush|Grade)$/).map((e) => e.textContent);
+
+  it("lists a search's results best match first, installed ones included", async () => {
+    const user = userEvent.setup();
+    mountStore();
+    await screen.findAllByText("popular");
+    await user.type(screen.getByLabelText("Search official extensions"), "fix skin tone");
+    await waitFor(() => expect(shownOrder()).toEqual(["skin-brush", "Grade", "popular"]));
+    expect(screen.getByTitle("Sort").textContent).toContain("Best match");
+  });
+
+  it("keeps the browse sort apart from the search sort", async () => {
+    useExtStoreUI.setState({ owned: "installed" });
+    mountStore();
+    await screen.findByText("Grade");
+    expect(screen.getByTitle("Sort").textContent).toContain("Popular");
+  });
+});
+
 // The detail page's chips, Works with and More shelves draw on the whole
 // catalogue, not on whatever the Browse search last matched.
 describe("ExtensionManagerPanel detail page store sections", () => {
@@ -1191,6 +1253,19 @@ describe("ExtensionManagerPanel start failures", () => {
 
     const note = await screen.findByText(/Didn't start/);
     expect(note.textContent).toBe("Didn't start: it took too long to start.");
+  });
+
+  it("says which Safelight one left unstarted needs", async () => {
+    useStartFailures.setState(
+      { [installed.id]: { reason: "needs app", message: "Needs Safelight 99.0.0 or newer" } },
+      true,
+    );
+    const user = userEvent.setup();
+    mountStore();
+    await user.click(screen.getByRole("button", { name: "Installed" }));
+
+    const note = await screen.findByText("Needs Safelight 99.0.0 or newer");
+    expect(note.className).toContain("text-danger");
   });
 
   it("forgets the failure once the extension is unloaded", () => {

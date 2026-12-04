@@ -12,8 +12,9 @@
 // extension dialogue never had:
 //   • a per-field reset (↺), shown only when the value differs from the field's
 //     declared default, and a left accent bar marking the same "differs" state;
-//   • optional search: when `query` is set, non-matching fields are hidden and
-//     the matched substring is highlighted in labels/hints.
+//   • search: inside the Preferences search, fields that don't match are
+//     hidden (fields.tsx's usePrefFilter), and `query`, the typed text, is
+//     highlighted in labels and hints.
 
 import type { ReactNode } from "react";
 import {
@@ -25,28 +26,17 @@ import {
 import type { SettingsField } from "./types";
 import { Select } from "@/ui/components/Select";
 import { Switch } from "@/ui/components/Switch";
+import { usePrefFilter, usePrefHit } from "@/ui/preferences/fields";
 import { inputCls, labelCls } from "@/ui/field-styles";
 
 export { inputCls, labelCls };
 
-/** Terms a field is searchable by (label + hint + any option labels). */
-function fieldTerms(f: SettingsField): string {
-  const parts = [f.label, f.hint ?? ""];
-  if (f.type === "select") parts.push(...f.options.map((o) => o.label));
-  return parts.join(" ").toLowerCase();
-}
-
-export function fieldMatches(f: SettingsField, query: string): boolean {
-  return !query || fieldTerms(f).includes(query);
-}
-
-/** Does any of this extension's fields match the query? (for nav filtering) */
-export function anyFieldMatches(
-  fields: SettingsField[],
-  query: string,
-): boolean {
-  return !query || fields.some((f) => fieldMatches(f, query));
-}
+/** The texts a field is searchable by (label, hint and any option labels). */
+const fieldTexts = (f: SettingsField): string[] => [
+  f.label,
+  f.hint ?? "",
+  ...(f.type === "select" ? f.options.map((o) => o.label) : []),
+];
 
 export function SettingsFieldList({
   extensionId,
@@ -58,20 +48,15 @@ export function SettingsFieldList({
   query?: string;
 }) {
   useExtSettings((s) => s[extensionId]); // re-render on value changes
+  const filter = usePrefFilter();
   const q = query.trim().toLowerCase();
+  const visible = fields.filter((f) => !filter || filter(...fieldTexts(f)));
+  usePrefHit(!!filter && visible.length > 0);
 
   if (fields.length === 0) {
     return <GenericFields extensionId={extensionId} query={q} />;
   }
-
-  const visible = fields.filter((f) => fieldMatches(f, q));
-  if (visible.length === 0) {
-    return (
-      <p className="text-[11px] leading-relaxed text-text-muted">
-        No settings match “{query}”.
-      </p>
-    );
-  }
+  if (visible.length === 0) return null;
 
   return (
     <div className="flex flex-col gap-4">
@@ -187,6 +172,7 @@ function FieldRow({
           max={max}
           step={field.step ?? 1}
           value={value}
+          aria-label={field.label}
           onChange={(e) => set(Number(e.target.value))}
           className="sl-slider mt-2 w-full"
           style={{
@@ -260,14 +246,16 @@ function GenericFields({
   extensionId: string;
   query: string;
 }) {
+  const filter = usePrefFilter();
   const values = getAllExtSettings(extensionId);
   const keys = Object.keys(values)
-    .filter((k) => !query || k.toLowerCase().includes(query))
+    .filter((k) => !filter || filter(k))
     .sort();
+  usePrefHit(!!filter && keys.length > 0);
   if (keys.length === 0) {
-    return (
+    return filter ? null : (
       <p className="text-[11px] leading-relaxed text-text-muted">
-        {query ? `No settings match “${query}”.` : "This extension has no settings."}
+        This extension has no settings.
       </p>
     );
   }

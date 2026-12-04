@@ -267,3 +267,17 @@ export async function encodeFrameLuma(data: Float32Array, priority?: FramePriori
   if (reply.op !== "luma") throw new Error("the frame worker answered another request");
   return reply.data;
 }
+
+/** The luminance (as encodeFrameLuma) and the linear RGB, three halves per
+ *  pixel, of the RGBA frame `data` (frame-job.ts nativeHalves); `data` is
+ *  handed to the worker. */
+export async function encodeFrameHalves(
+  data: Float32Array,
+  priority?: FramePriority,
+): Promise<{ luma: Uint16Array<ArrayBuffer>; rgb: Uint16Array<ArrayBuffer> }> {
+  const reply = await submit((id) => ({ id, op: "native", data }), [data.buffer], priority);
+  const error = failure(reply);
+  if (error) throw error;
+  if (reply.op !== "native") throw new Error("the frame worker answered another request");
+  return { luma: reply.luma, rgb: reply.rgb };
+}

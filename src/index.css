@@ -43,6 +43,7 @@
   /* Text on a danger fill: white on this red is 3.8:1, under AA for small text. */
   --color-on-danger: #111111;
   --color-label-yellow: #f39c12;
+  --color-warning: var(--color-label-yellow);
   --color-label-green: #27ae60;
   --color-label-blue: #3498db;
   --color-label-purple: #9b59b6;
@@ -50,6 +51,8 @@
      every theme, so this is too. */
   --color-on-media: #f4f4f4;
   --color-on-media-muted: #d0d0d0;
+  /* The dim behind a dialogue. */
+  --color-scrim: rgb(0 0 0 / 0.5);
   --font-mono: "Afacad", system-ui, -apple-system, "Segoe UI", Roboto,
     sans-serif;
   --font-code: "JetBrains Mono", "SF Mono", "Cascadia Code", "Fira Code",
@@ -248,20 +251,110 @@ html[data-sl-cvd="tritanopia"] #root {
   filter: url(#sl-cvd-tritanopia);
 }
 
+/* Core's small type sizes and heading style as variables, for extension
+   markup the size and .uppercase classes don't reach (api.ui.tokens). The two
+   accessibility blocks below remap them. Outside @theme and the --text-*
+   names: those are Tailwind's, and core's text-xs/text-sm read them. */
+:root {
+  --sl-text-2xs: 9px;
+  --sl-text-xs: 10px;
+  --sl-text-sm: 11px;
+  --sl-heading-case: uppercase;
+  --sl-heading-tracking: 0.1em;
+}
+
+/* Shadows a theme may set: menus, popovers and dialogue cards, then notices and
+   toolbars floating over the workspace (Tailwind's shadow-xl and shadow-lg).
+   Outside @theme: Tailwind copies a theme shadow's value into its utility, so
+   a theme's override wouldn't reach core's shadow-(--shadow-menu). */
+:root {
+  --shadow-menu: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
+  --shadow-overlay: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+}
+
+/* api.ui.Badge's chips (a Badge with a tone or a remove button) in the look
+   Preferences ▸ Interface ▸ Chip style picks: the keyword chip, or with
+   html.sl-chip-pill the compact pill a plain Badge is. The variables are set on
+   the chip itself, so a theme colour or text size a subtree sets reaches it.
+   Unlayered, so these win over the chip's own utilities. */
+.sl-chip {
+  --sl-chip-text: var(--sl-text-xs);
+  --sl-chip-leading: 1.5;
+  --sl-chip-weight: 400;
+  --sl-chip-radius: 0.25rem;
+  --sl-chip-bg: var(--color-surface-3);
+  --sl-chip-fg: var(--color-text-secondary);
+  font-size: var(--sl-chip-text);
+  line-height: var(--sl-chip-leading);
+  font-weight: var(--sl-chip-weight);
+  border-radius: var(--sl-chip-radius);
+  background-color: var(--sl-chip-bg);
+  color: var(--sl-chip-fg);
+}
+.sl-chip-accent {
+  --sl-chip-bg: color-mix(in oklab, var(--color-accent) 20%, transparent);
+  --sl-chip-fg: var(--color-text-primary);
+}
+html.sl-chip-pill .sl-chip {
+  --sl-chip-text: var(--sl-text-2xs);
+  --sl-chip-leading: 1;
+  --sl-chip-weight: 500;
+  --sl-chip-radius: 9999px;
+  --sl-chip-bg: var(--color-surface-3);
+  --sl-chip-fg: var(--color-text-secondary);
+}
+
+/* A selected list row (api.ui.ListRow's, and core's own lists) in the tint
+   Preferences ▸ Interface ▸ Selected row picks: the accent at 20%, or with
+   html.sl-row-selected-neutral surface 3. --sl-row-selected (tokens.rowSelected)
+   is set on the root for an extension's own markup, and again on the row so an
+   accent a subtree sets reaches it. A current row (the step or snapshot in
+   force) adds a 2px accent bar at its start. Unlayered, so these win over the
+   row's own hover utilities. */
+:root,
+.sl-row-selected {
+  --sl-row-selected: color-mix(in oklab, var(--color-accent) 20%, transparent);
+}
+html.sl-row-selected-neutral,
+html.sl-row-selected-neutral .sl-row-selected {
+  --sl-row-selected: var(--color-surface-3);
+}
+.sl-row-selected {
+  background-color: var(--sl-row-selected);
+  color: var(--color-text-primary);
+}
+.sl-row-current {
+  box-shadow: inset 2px 0 0 var(--color-accent);
+}
+/* A row's actions and ✕ show while it's under the pointer or holds focus, and
+   a pressed one stays; with no hover (touch) they always show. */
+@media (hover: hover) {
+  .sl-list-row:not(:hover):not(:focus-within) .sl-list-row-reveal:not([aria-pressed="true"]) {
+    opacity: 0;
+  }
+}
+
 /* Preferences ▸ Accessibility ▸ Larger text. The UI's labels are small fixed-px
    (down to 9–10px) and many are uppercase with wide tracking — the hardest case
    to read at size (the report's Issue 4). This bumps the smallest sizes and
    drops the all-caps + letter-spacing so enlarged labels read as words. Targets
    Tailwind's generated size/transform classes directly. Opt-in: it can reflow
    tight rows. */
+html.sl-larger-text {
+  --sl-text-2xs: 11px;
+  --sl-text-xs: 12px;
+  --sl-text-sm: 13px;
+  --sl-heading-case: none;
+  --sl-heading-tracking: normal;
+}
 html.sl-larger-text .text-\[9px\] {
-  font-size: 11px !important;
+  font-size: var(--sl-text-2xs) !important;
 }
 html.sl-larger-text .text-\[10px\] {
-  font-size: 12px !important;
+  font-size: var(--sl-text-xs) !important;
 }
 html.sl-larger-text .text-\[11px\] {
-  font-size: 13px !important;
+  font-size: var(--sl-text-sm) !important;
   line-height: 1.45 !important;
 }
 html.sl-larger-text .uppercase {
@@ -278,6 +371,9 @@ html.sl-larger-text .tracking-wider {
    mixed-case and only displayed uppercase via .uppercase, so `capitalize` yields
    proper Title Case. Placed after the larger-text rule so it wins when both are
    enabled. */
+html.sl-title-headings {
+  --sl-heading-case: capitalize;
+}
 html.sl-title-headings .uppercase {
   text-transform: capitalize !important;
 }

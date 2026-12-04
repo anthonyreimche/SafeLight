@@ -616,11 +616,19 @@ export class ProjectStorage implements CatalogStorage {
       promotedFromExternal = null,
     } = readOnly ? await existingWorkingDir(root) : await resolveWorkingDir(root);
     const lock = readOnly ? null : await takeWriterLock(sl, options.lock);
+    // A read-only open makes nothing, and its catalogue may have no previews/ or
+    // raw/: each is built from its path, there or not, and reads under a missing
+    // one find nothing. A read-only catalogue is always a desktop folder.
+    const slPath = readOnly ? nativePathOf(sl) : null;
+    const workingSub = (name: string) =>
+      slPath !== null
+        ? nativeDirectoryHandle(`${slPath.replace(/[/\\]+$/, "")}/${name}`)
+        : sl.getDirectoryHandle(name, { create: !readOnly });
     let previews: FileSystemDirectoryHandle;
     let rawCacheDir: FileSystemDirectoryHandle;
     try {
-      previews = await sl.getDirectoryHandle("previews", { create: !readOnly });
-      rawCacheDir = await sl.getDirectoryHandle("raw", { create: !readOnly });
+      previews = await workingSub("previews");
+      rawCacheDir = await workingSub("raw");
     } catch (error) {
       if (lock) await releaseWriterLock(lock);
       throw error;

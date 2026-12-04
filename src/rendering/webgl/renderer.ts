@@ -43,7 +43,15 @@ import {
   type UploadedSource,
 } from "./source-cache";
 import { PatchedSource } from "./patched-source";
-import { PrepassRunner, drawCost, readOnePixel, settleQueuedDraws, type PrepassFrame, type StageDraws } from "./prepass-runner";
+import {
+  PrepassRunner,
+  WHOLE_RECT,
+  drawCost,
+  readOnePixel,
+  settleQueuedDraws,
+  type PrepassFrame,
+  type StageDraws,
+} from "./prepass-runner";
 import {
   ATTR_POS,
   ATTR_UV,
@@ -71,6 +79,8 @@ import {
   VIEW_STAGES_UNIFORM,
   buildStageInjection,
   dormantRule,
+  resultRectUniform,
+  hasInput,
   stageKey,
   stageSignature,
   type BuiltStageInjection,
@@ -128,7 +138,7 @@ import {
   type StoredSample,
 } from "@/rendering/source-sample";
 import { regionPatch, regionRgba8, type RegionPixels, type RegionRequest } from "../region-capture";
-import { NATIVE_FRAME_MAX_PIXELS, type DetailGain } from "@/raw/native-frame";
+import { NATIVE_FRAME_MAX_PIXELS, type DetailGain, type FrameRect, type WindowCut } from "@/raw/native-frame";
 import {
   DetailAsks,
   cutSize,
@@ -141,6 +151,19 @@ import {
   type DetailView,
   type HeldGain,
 } from "./detail-gain";
+import {
+  WINDOW_LEVELS,
+  windowLodShift,
+  windowOutMax,
+  windowReach,
+  windowRunnable,
+  windowServes,
+  windowSignature,
+  windowView,
+  type HeldWindow,
+  type WindowRequest,
+  type WindowView,
+} from "./window-view";
 
 /** A live RAW decode, or a camera preview decoded as one (isFallbackPreview). */
 interface LinearImage {
@@ -207,9 +230,11 @@ interface ProbeDraw {
 // overlays nor the screen's space; "pre-output" draws `c` as the output stage
 // receives it, which output sharpening and float captures read. `region` is
 // readRegion's patch, in setViewport's terms, drawn as the screen shows it.
+// `stage` names the stage a "stage-input" measurement stops ahead of.
 interface Redirect extends DrawTarget {
   probe?: ProbeDraw;
   measure?: CapturePoint;
+  stage?: string;
   region?: { x: number; y: number; w: number; h: number };
 }
 
@@ -222,7 +247,15 @@ interface UploadedGain extends HeldGain {
   tex: WebGLTexture;
 }
 
-// The unit uDevelopedSrc held in version 1, which version 2 and later give the detail gain.
+// A native window source on the GPU (setWindowSource): RGBA16F, its levels as cut.
+interface UploadedWindow extends HeldWindow {
+  tex: WebGLTexture;
+  /** Names its pixels in the window runner's signatures. */
+  generation: number;
+}
+
+// The unit uDevelopedSrc held in version 1, which version 2 and later give the
+// detail gain, and the native window while the gain is off.
 const DETAIL_UNIT = 4;
 
 // The bindings of a transform that declares none: one list, so the split
@@ -516,6 +549,25 @@ export class WebGLRenderer {
   // requests for gains, answered by setDetailGain.
   private wantsDetail = false;
   private readonly detailAsks = new DetailAsks();
+  // The native window view (window-view.ts): the window source last cut, the
+  // runner that runs the prepasses on it with the main runner's pass programs,
+  // the requests for windows, and the window the frame being drawn uses (null
+  // for any frame but a live windowed one whose window prepasses are done).
+  private windowSource: UploadedWindow | null = null;
+  private windowGenerations = 0;
+  private readonly windowRunner: PrepassRunner;
+  private readonly windowAsks = new DetailAsks();
+  private frameWindow: UploadedWindow | null = null;
+  // The window a split draw is drawn over, while the window runner runs.
+  private splitWindow: UploadedWindow | null = null;
+  // Whether frames may run window prepasses (the view settled), whether the
+  // last live frame wanted a window it didn't draw, and whether it left window
+  // prepasses for the next frame.
+  private windowRuns = false;
+  private wantsWindow = false;
+  private windowPending = false;
+  // Whether the last live frame showed a view a window could serve.
+  private windowViewed = false;
   // The size a windowed frame would have had without its gain, while the canvas
   // is sized for one: a probe's patch is measured in it.
   private windowBase: { w: number; h: number } | null = null;
@@ -684,6 +736,12 @@ export class WebGLRenderer {
       builds,
       draws: opts?.onStageBuild ? this.stageDraws(opts.onStageBuild) : undefined,
     }, { checkpoints: opts?.keepPassCheckpoints ?? false });
+    this.windowRunner = new PrepassRunner(gl, caps.colorBufferFloat, {
+      drawSplit: (index, srcTex, applyRetouch, target) => this.drawSplit(index, srcTex, applyRetouch, target),
+      note: (path, note) => this.noteReducedPrecision(path, note),
+      builds,
+      draws: opts?.onStageBuild ? this.stageDraws(opts.onStageBuild) : undefined,
+    }, { programs: this.prepass.programs });
 
     this.setupQuad();
 
@@ -753,7 +811,7 @@ export class WebGLRenderer {
   /** Whether the last frame put off a mask copy's prepass (maskCopyPrepassesPerFrame):
    *  another frame of the same params finishes it. */
   get prepassPending(): boolean {
-    return this.prepass.copiesPutOff;
+    return this.prepass.copiesPutOff || this.windowPending;
   }
 
   /** The stages the program in use holds, in the order it writes them, each mask
@@ -1298,6 +1356,7 @@ export class WebGLRenderer {
     this.frameDetail = null;
     this.wantsDetail = false;
     this.detailAsks.reset();
+    this.dropWindow();
   }
 
   /** What the live view's window wants of the native frame: null without a
@@ -1382,6 +1441,274 @@ export class WebGLRenderer {
     gl.bindTexture(gl.TEXTURE_2D, gain.tex);
     gl.uniform1i(u.uDetail, DETAIL_UNIT);
     gl.uniform4f(u.uDetailRect, gain.rect.x, gain.rect.y, gain.rect.w, gain.rect.h);
+  }
+
+  // ── Native window view ─────────────────────────────────────────────────
+
+  /** Whether the last live frame showed a view a native window serves without
+   *  drawing it: a requestWindow now would ask for one, or start the held one. */
+  get windowWanted(): boolean {
+    return this.wantsWindow;
+  }
+
+  /** Whether the frames from now on run the held window's prepasses and draw
+   *  it: the view settled on a window it serves. */
+  get windowRunning(): boolean {
+    return this.windowRuns;
+  }
+
+  /** Whether a window source is held that the last live frame's view had no
+   *  use for (zoomed back to fit, say): releaseIdleWindow lets go of it. */
+  get windowIdle(): boolean {
+    return this.windowSource !== null && !this.windowViewed;
+  }
+
+  /** Lets go of an idle window's texture and the targets its prepasses ran in. */
+  releaseIdleWindow(): void {
+    if (this.windowIdle) this.dropWindow();
+  }
+
+  /** Cumulative split and pass draws of native window runs. */
+  get windowDrawCounts(): { readonly split: number; readonly pass: number } {
+    return this.windowRunner.drawCounts;
+  }
+
+  /** The window the live view wants cut from the native frame, under a new
+   *  request number, when the held one doesn't serve it: null when it wants
+   *  none, when the same crop is already asked for, or when one like it came
+   *  to nothing. A held window that serves the view is started instead: the
+   *  frames from now on run its prepasses (prepassPending) and then draw it. */
+  requestWindow(): WindowRequest | null {
+    this.windowRuns = false;
+    const held = this.nativeFrame;
+    const view = this.windowViewNow();
+    if (!held || !view) return null;
+    this.wantsWindow = false;
+    if (this.windowSource && windowServes(this.windowSource, view, this.sourceEpoch, this.baseSize)) {
+      this.windowRuns = true;
+      return null;
+    }
+    const request = this.windowAsks.ask(windowSignature(this.sourceEpoch, view.crop), this.sourceEpoch);
+    if (request === null) return null;
+    return { request, key: held.key, rect: view.crop, outMaxPixels: windowOutMax(view.pixels, this.caps.maxTextureSize) };
+  }
+
+  /** The answer to window request `request`, taken only for the newest
+   *  request while the source it was asked against is still drawn. "taken":
+   *  the cut was uploaded, and the frames from now on run its prepasses and
+   *  then draw it. "refused": null, or a cut that can't be uploaded, a window
+   *  that came to nothing and isn't asked for again. "stale": an answer to
+   *  another request or source, left unheard. */
+  setWindowSource(
+    request: number,
+    cut: Pick<WindowCut, "levels" | "width" | "height" | "rect"> | null,
+  ): "taken" | "refused" | "stale" {
+    if (!this.nativeFrame) return "stale";
+    const signature = this.windowAsks.answer(request, this.sourceEpoch);
+    if (signature === null) return "stale";
+    if (!cut || !this.uploadWindow(cut)) {
+      this.windowAsks.refuse(signature);
+      return "refused";
+    }
+    this.windowRuns = true;
+    return "taken";
+  }
+
+  /** A render the view asked for: it draws the held window only when it has
+   *  every prepass result for it, and the frames after it run none until the
+   *  view settles again (requestWindow, setWindowSource). */
+  yieldWindow(): void {
+    this.windowRuns = false;
+  }
+
+  private get baseSize(): { width: number; height: number } {
+    return { width: this.imageWidth, height: this.imageHeight };
+  }
+
+  private dropWindow(): void {
+    if (this.windowSource) this.gl.deleteTexture(this.windowSource.tex);
+    this.windowSource = null;
+    this.frameWindow = null;
+    this.wantsWindow = false;
+    this.windowPending = false;
+    this.windowRuns = false;
+    this.windowAsks.reset();
+    // Its targets are the size of a crop that is gone.
+    this.windowRunner.stageSetChanged([]);
+  }
+
+  /** What the live view's window wants of a native window, and the prepass
+   *  stages at work on it: null without a native frame for the bound source,
+   *  on version 1, while a retouch patches the source, for a source that isn't
+   *  a linear decode, on a layered program, while a stage at work isn't
+   *  window-safe or doesn't know its reach, and when the window is drawn no
+   *  denser than the source's own texels. */
+  private windowViewNow(): WindowView | null {
+    const stages = this.windowStagesNow();
+    if (!stages) return null;
+    const held = this.nativeFrame;
+    const roi = this.roi;
+    const out = this.roiOut;
+    if (!held || !roi || !out) return null;
+    const bag = this.frameBag();
+    return windowView({
+      roi,
+      out,
+      geometry: imageGeometry(bag, geometryKeys(this.currentStages()), this.imageAspect),
+      warped: this.geometryWarped,
+      base: this.baseSize,
+      native: held,
+      reach: stages.reach,
+      maxEdge: this.caps.maxTextureSize,
+    });
+  }
+
+  private windowStagesNow(): { stages: PrepassStage[]; reach: number } | null {
+    const held = this.nativeFrame;
+    const p = this.params;
+    if (!held || !this.roi || !this.roiOut || !p || held.key !== this.sources.bound || !this.hasImage) return null;
+    if (!this.linear || this.isFallbackPreview || this.displayReferred) return null;
+    if (shaderVariantFor(p.processVersion, this.newestVersion).version < 2) return null;
+    const bag = this.frameBag();
+    if (this.patchOf(bag).active) return null;
+    const stages = this.prepassStages;
+    const frame = { stages, bag, copySlots: this.maskCopies().slots, viewStages: this.drawsViewStages };
+    const atWork = this.prepass.stagesAtWork(frame);
+    if (!windowRunnable(stages, atWork)) return null;
+    // A stage that failed on a window stays failed there, and the window would draw without it.
+    const onWindow = this.windowRunner.stagesAtWork(frame);
+    if (atWork.some((on, i) => on && !onWindow[i])) return null;
+    const reach = windowReach(stages, atWork, bag);
+    if (reach === null) return null;
+    return { stages: stages.filter((_, i) => atWork[i]), reach };
+  }
+
+  /** The window a live frame may draw with: the held one while it serves the
+   *  view; and whether the view wants one. */
+  private liveWindow(): UploadedWindow | null {
+    this.wantsWindow = false;
+    const view = this.windowViewNow();
+    this.windowViewed = view !== null;
+    if (!view) return null;
+    const held = this.windowSource;
+    if (held && windowServes(held, view, this.sourceEpoch, this.baseSize)) return held;
+    this.wantsWindow = this.windowAsks.wants(windowSignature(this.sourceEpoch, view.crop));
+    return null;
+  }
+
+  // What the window runner draws `win`'s prepasses from and at: the stages at
+  // work, over its crop. Null when the view no longer runs on a window.
+  private windowPrepassFrame(win: UploadedWindow, params: DevelopParams, viewStages: boolean): PrepassFrame | null {
+    const now = this.windowStagesNow();
+    if (!now) return null;
+    const { rect } = win;
+    return {
+      ...this.prepassFrame(win.tex, { w: win.width, h: win.height }, `w${win.generation}`, false, params, viewStages),
+      stages: now.stages,
+      w: win.width,
+      h: win.height,
+      rect,
+      copyBudget: Infinity,
+      sourceWidth: this.sourceFullWidth * rect.w,
+      sourceHeight: this.sourceFullHeight * rect.h,
+    };
+  }
+
+  // Runs the window's prepasses for this frame, one stage that draws at a
+  // time. True when every result is the window's.
+  private runWindow(win: UploadedWindow, frame: PrepassFrame): boolean {
+    const { stages } = frame;
+    this.splitWindow = win;
+    try {
+      for (let n = 1; n <= stages.length; n++) {
+        const before = this.windowRunner.drawCounts;
+        this.windowRunner.run({ ...frame, stages: stages.slice(0, n) });
+        if (this.windowRunner.failedPasses.length > 0 || this.windowRunner.overflowedStages.length > 0) return false;
+        const after = this.windowRunner.drawCounts;
+        const drew = after.pass + after.split > before.pass + before.split;
+        if (drew && n < stages.length) {
+          this.windowPending = true;
+          return false;
+        }
+      }
+      if (stages.length === 0) this.windowRunner.run(frame);
+      return true;
+    } finally {
+      this.splitWindow = null;
+    }
+  }
+
+  // Into a texture of its own, RGBA16F with its levels as cut, sampled
+  // trilinearly across them; with any unpack alignment the other uploads rely
+  // on put back. False when the cut isn't whole or the GPU refuses it.
+  private uploadWindow(cut: Pick<WindowCut, "levels" | "width" | "height" | "rect">): boolean {
+    const gl = this.gl;
+    const { levels, width, height } = cut;
+    const max = this.caps.maxTextureSize;
+    if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0) return false;
+    if (width > max || height > max || levels.length !== WINDOW_LEVELS) return false;
+    const sizeAt = (i: number) => ({ w: Math.max(1, width >> i), h: Math.max(1, height >> i) });
+    if (!levels.every((data, i) => data.length === sizeAt(i).w * sizeAt(i).h * 4)) return false;
+    const bound: WebGLTexture | null = gl.getParameter(gl.TEXTURE_BINDING_2D);
+    const alignment: number = gl.getParameter(gl.UNPACK_ALIGNMENT);
+    if (this.windowSource) gl.deleteTexture(this.windowSource.tex);
+    this.windowSource = null;
+    this.frameWindow = null;
+    const tex = created(gl.createTexture());
+    drainErrors(gl);
+    try {
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_BASE_LEVEL, 0);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, WINDOW_LEVELS - 1);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+      levels.forEach((data, i) => {
+        const { w, h } = sizeAt(i);
+        gl.texImage2D(gl.TEXTURE_2D, i, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, data);
+      });
+    } catch (err) {
+      gl.deleteTexture(tex);
+      throw err;
+    } finally {
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, alignment);
+      gl.bindTexture(gl.TEXTURE_2D, bound);
+    }
+    if (gl.getError() !== gl.NO_ERROR) {
+      drainErrors(gl);
+      gl.deleteTexture(tex);
+      return false;
+    }
+    const rect: FrameRect = { ...cut.rect };
+    this.windowSource = { tex, epoch: this.sourceEpoch, rect, width, height, generation: ++this.windowGenerations };
+    return true;
+  }
+
+  // A draw away from the live frame (the histogram, Upright's downscale)
+  // measures as without the window: off, with the held source's results bound
+  // where a window frame left its own.
+  private withoutWindow(): void {
+    const gl = this.gl;
+    gl.uniform1i(this.uniforms.uWinOn, 0);
+    if (!this.frameWindow) return;
+    this.bindPrepassResults();
+    gl.activeTexture(gl.TEXTURE0);
+  }
+
+  // The window on the unit the detail gain has, or none. Every develop draw
+  // says which, so no draw can inherit another's.
+  private bindWindow(win: UploadedWindow | null): void {
+    const gl = this.gl;
+    const u = this.uniforms;
+    gl.uniform1i(u.uWinOn, win ? 1 : 0);
+    if (!win) return;
+    gl.activeTexture(gl.TEXTURE0 + DETAIL_UNIT);
+    gl.bindTexture(gl.TEXTURE_2D, win.tex);
+    gl.uniform1i(u.uWinTex, DETAIL_UNIT);
+    gl.uniform4f(u.uWinRect, win.rect.x, win.rect.y, win.rect.w, win.rect.h);
+    gl.uniform1f(u.uWinLodShift, windowLodShift(win, this.baseSize));
   }
 
   // ── GPU-resident source cache ──────────────────────────────────────────
@@ -1477,7 +1804,7 @@ export class WebGLRenderer {
   // Size the output canvas to the cropped region (capped at maxEdge). Driven by
   // both setImage and setParams, since the crop lives in the develop params.
   // `detail`: the gain a live windowed frame draws with, whose pixels it may hold.
-  private resize(detail: UploadedGain | null = null) {
+  private resize(detail: Pick<HeldGain, "rect" | "width" | "height"> | null = null) {
     if (!this.imageWidth || !this.imageHeight) return;
     const crop = this.drawnCrop;
     const cw = this.imageWidth * crop.width;
@@ -1946,8 +2273,9 @@ export class WebGLRenderer {
     const cost = drawCost(target.w, target.h);
     const drawn = this.drawnPrograms.get(program);
     const detail = this.frameDetail;
+    const win = this.frameWindow;
     if (!report || drawn?.has(cost) || this.gl.isContextLost()) {
-      this.drawDevelop(srcTex, applyRetouch, target, detail);
+      this.drawDevelop(srcTex, applyRetouch, target, detail, win);
       return;
     }
     const stages = this.keysOf(this.programStageIds);
@@ -1955,20 +2283,20 @@ export class WebGLRenderer {
     // are not waited on again in a new one.
     if (stages.length > 0 && stages.every((key) => this.drawnStages.has(`${key}|${cost}`))) {
       this.drawnPrograms.set(program, (drawn ?? new Set<string>()).add(cost));
-      this.drawDevelop(srcTex, applyRetouch, target, detail);
+      this.drawDevelop(srcTex, applyRetouch, target, detail, win);
       return;
     }
     if (stages.length > 0) {
       settleQueuedDraws(this.gl);
       if (this.gl.isContextLost()) {
-        this.drawDevelop(srcTex, applyRetouch, target, detail);
+        this.drawDevelop(srcTex, applyRetouch, target, detail, win);
         return;
       }
       report({ phase: "drawStart", stages, cost });
     }
     let confirmed = false;
     try {
-      this.drawDevelop(srcTex, applyRetouch, target, detail);
+      this.drawDevelop(srcTex, applyRetouch, target, detail, win);
       // The canvas reads as 8-bit; a redirect's target says what it reads as. A
       // target it can't read confirms nothing, and is waited on again next time.
       confirmed = stages.length === 0 || readOnePixel(this.gl, target.fbo === null ? this.gl.UNSIGNED_BYTE : undefined);
@@ -2069,6 +2397,7 @@ export class WebGLRenderer {
     variant: ShaderVariant,
     exit: ProgramExit | undefined,
     failure: unknown,
+    inputOf: ProcessingStageContribution | undefined,
   ): boolean {
     const stages = this.stagesFor(variant);
     const own = stages.filter(isBuiltInStage);
@@ -2080,7 +2409,7 @@ export class WebGLRenderer {
       (subset) => {
         const set = [...own, ...subset];
         try {
-          const built = buildStageInjection(set, variant, this.samplerBudget);
+          const built = buildStageInjection(set, variant, this.samplerBudget, inputOf, stages);
           this.programs.entryFor(p, built, variant, new Set(set.map((s) => s.id)), exit);
           return null;
         } catch (err) {
@@ -2142,14 +2471,16 @@ export class WebGLRenderer {
    *  more mask copies than this GPU's shader limits hold, it is built without them,
    *  and `dropped` names them. When it can't be built at all, the extension stages
    *  it fails for are quarantined and it is built without them; it throws only when
-   *  no stage is to blame. */
+   *  no stage is to blame. `inputOf`: the stage a "stage-input" exit stops
+   *  ahead of. */
   private developEntry(
     p: ResolvedPipeline,
     variant: ShaderVariant,
     exit: ProgramExit | undefined,
+    inputOf?: ProcessingStageContribution,
   ): { entry: PipelineProgram; stages: ProgramStages; dropped: string[] } {
     for (;;) {
-      let stages = this.stageInjection(variant);
+      let stages = this.stageInjection(variant, true, undefined, inputOf);
       let failure: unknown;
       try {
         const entry = this.programs.entryFor(p, stages.built, variant, stages.ids, exit);
@@ -2159,7 +2490,7 @@ export class WebGLRenderer {
       }
       const copies = this.maskCopies(variant);
       if (copies.sig !== "") {
-        stages = this.stageInjection(variant, false);
+        stages = this.stageInjection(variant, false, undefined, inputOf);
         try {
           const entry = this.programs.entryFor(p, stages.built, variant, stages.ids, exit);
           return { entry, stages, dropped: [...copies.slots.keys()] };
@@ -2167,13 +2498,49 @@ export class WebGLRenderer {
           failure = err;
         }
       }
-      // Each pass quarantines at least one more stage, so this ends.
-      if (!this.quarantineFailing(p, variant, exit, failure)) throw failure;
+      // Each pass lets stages sleep or quarantines at least one more, so this ends.
+      if (this.sleepUnneeded(variant)) continue;
+      if (!this.quarantineFailing(p, variant, exit, failure, inputOf)) throw failure;
     }
   }
 
+  /** With skipDormantStages, a program that can't be built while it holds
+   *  stages this frame doesn't need (woken by an earlier photo, or every stage
+   *  at once): those sleep again, and the frame's own wake without waking the
+   *  rest with them. More stages than the GPU's uniforms hold can then still
+   *  draw a photo that needs only some of them, before any is quarantined.
+   *  True when one did. */
+  private sleepUnneeded(variant: ShaderVariant): boolean {
+    if (!this.skipDormant || !variant.fullInfo) return false;
+    const copies = this.maskCopies(variant);
+    const bag = this.frameBag(copies);
+    const needed = new Set<string>();
+    const sleepers: string[] = [];
+    for (const s of copies.stages) {
+      const rule = dormantRule(s);
+      if (rule && (isDormant(rule, bag) || (s.viewOnly === true && !this.drawsViewStages))) {
+        if (this.allAwake || this.awake.has(s.id)) sleepers.push(s.id);
+        continue;
+      }
+      needed.add(s.id);
+      if (isMaskInstance(s)) needed.add(s.instanceOf);
+    }
+    const sleeping = sleepers.filter((id) => !needed.has(id));
+    if (sleeping.length === 0) return false;
+    this.allAwake = false;
+    for (const id of sleeping) this.awake.delete(id);
+    for (const id of needed) this.awake.add(id);
+    return true;
+  }
+
   // `hinted`: stages taken as awake without waking them (prewarmStages).
-  private stageInjection(variant: ShaderVariant, withCopies = true, hinted?: ReadonlySet<string>): ProgramStages {
+  // `inputOf`: the stage a "stage-input" exit stops ahead of.
+  private stageInjection(
+    variant: ShaderVariant,
+    withCopies = true,
+    hinted?: ReadonlySet<string>,
+    inputOf?: ProcessingStageContribution,
+  ): ProgramStages {
     const source = this.stageList();
     let memo = this.injectionMemo;
     if (memo?.source !== source) {
@@ -2190,11 +2557,12 @@ export class WebGLRenderer {
     const copies = this.maskCopies(variant);
     const given = withCopies ? copies.stages : this.stagesFor(variant);
     const { stages, dormant } = this.withoutDormant(given, variant, this.frameBag(copies), hinted);
-    const key = `${variantKey(variant)}|${withCopies ? copies.sig : ""}|${dormant.join(",")}`;
+    const input = inputOf ? `|${stageKey(inputOf)}` : "";
+    const key = `${variantKey(variant)}|${withCopies ? copies.sig : ""}|${dormant.join(",")}${input}`;
     let built = builds.get(key);
     if (!built) {
       built = {
-        built: buildStageInjection(stages, variant, this.samplerBudget),
+        built: buildStageInjection(stages, variant, this.samplerBudget, inputOf, given),
         ids: new Set(stages.map((s) => (isMaskInstance(s) ? s.instanceOf : s.id))),
         dormant,
       };
@@ -2279,26 +2647,39 @@ export class WebGLRenderer {
     return bag;
   }
 
+  /** The stage a "stage-input" measurement of `variant` stops ahead of: one of
+   *  the stages its programs are built from (stagesFor), dormant or not, that
+   *  has an input (hasInput). */
+  private inputStage(id: string | undefined, variant: ShaderVariant): ProcessingStageContribution | undefined {
+    if (id === undefined) return undefined;
+    const stage = this.stagesFor(variant).find((s) => s.id === id);
+    return stage && hasInput(stage) ? stage : undefined;
+  }
+
   private syncPipeline() {
     const variant = this.params
       ? shaderVariantFor(this.params.processVersion, this.newestVersion)
       : this.variant;
     const p = this.drawingPipeline(variant);
-    const stages = this.stageInjection(variant);
-    let built = stages.built;
     // A mask probe's frame stops where the mask components read `lin`, a scene
     // measurement where the display transform takes it, a decode measurement
-    // where the decode and noise-reduction stages leave it, and a mask
-    // measurement where the mask components read it, over the whole source.
+    // where the decode and noise-reduction stages leave it, a mask
+    // measurement where the mask components read it, over the whole source,
+    // and a stage-input measurement right ahead of its stage.
     const measure = this.redirect?.measure;
+    const inputOf = measure === "stage-input" ? this.inputStage(this.redirect?.stage, variant) : undefined;
     const exit: ProgramExit | undefined =
       this.redirect?.probe?.point === "mask"
         ? "mask"
-        : measure === "scene" || measure === "decode"
-          ? measure
-          : measure === "mask"
-            ? "mask-source"
-            : undefined;
+        : inputOf
+          ? `stage-input:${stageKey(inputOf)}`
+          : measure === "scene" || measure === "decode"
+            ? measure
+            : measure === "mask"
+              ? "mask-source"
+              : undefined;
+    const stages = this.stageInjection(variant, true, undefined, inputOf);
+    let built = stages.built;
     const unchanged =
       p.sig === this.pipelineSig &&
       built.sig === this.stageSig &&
@@ -2320,7 +2701,7 @@ export class WebGLRenderer {
     // so switching back to that set finds its own bindings, not the failed set's.
     const stageIds = this.currentStageIds();
     // Dropped mask copies are named by the overflow notice.
-    const chosen = this.developEntry(p, variant, exit);
+    const chosen = this.developEntry(p, variant, exit, inputOf);
     const e = chosen.entry;
     built = chosen.stages.built;
     this.droppedCopies = chosen.dropped;
@@ -2338,6 +2719,7 @@ export class WebGLRenderer {
       // programs and prepass targets with it.
       this.programs.releaseWithout(stageIds);
       this.prepass.stageSetChanged(built.prepass);
+      this.windowRunner.stageSetChanged(built.prepass);
     }
     this.contributedBindings = built.bindings;
     this.maskSlotBindings = built.maskSlots;
@@ -2384,10 +2766,22 @@ export class WebGLRenderer {
     this.syncPipeline();
     // Only a frame for the eye on the canvas draws the detail gain, an as-shown
     // capture included: a measurement or a probe reads the source's own texels.
-    this.frameDetail = overlays && !this.redirect ? this.liveDetail() : null;
+    // A native window serving the view takes the gain's place; until its
+    // prepasses are done the frame is drawn from the held source alone.
+    // Before the view settles, only a window whose results are all held is
+    // drawn; a frame without one is the held source's, gain and size included.
+    const live = overlays && !this.redirect;
+    const held = live ? this.liveWindow() : null;
+    const windowPrepass = held && this.params ? this.windowPrepassFrame(held, this.params, overlays && this.drawsViewStages) : null;
+    const windowed =
+      held && windowPrepass && (this.windowRuns || this.windowRunner.holdsResults(windowPrepass)) ? held : null;
+    if (held && !windowed) this.wantsWindow = true;
+    this.frameWindow = null;
+    this.windowPending = false;
+    this.frameDetail = live && !windowed ? this.liveDetail() : null;
     // A redirect draws into a target of its own size: sizing the canvas for it
     // would only reallocate the live frame's (and drop its detail gain's size).
-    if (!this.redirect) this.resize(this.frameDetail);
+    if (!this.redirect) this.resize(this.frameDetail ?? windowed);
     const gl = this.gl;
     const p = this.params;
     const u = this.uniforms;
@@ -2424,7 +2818,11 @@ export class WebGLRenderer {
     gl.uniform1f(u.uBaselineGain, this.applyBaseCurve && !plain ? this.baselineGain : 1);
     gl.uniform1f(u.uBaselineShadows, this.baselineShadows / 100);
     gl.uniform1i(u.uApplyToneShoulder, toneShoulderOn(this.variant, this.pipelineSkipShoulder) ? 1 : 0);
-    gl.uniform1i(u.uShowClipping, overlays ? this.showClipping & clippingBits(this.variant) : 0);
+    // A mask's coverage shown (a mask being painted or picked) stands the
+    // clipping warning down: the program draws one or the other, and the
+    // warning hid the mask altogether.
+    const maskShown = this.vizMask >= 0 && this.vizStrength > 0;
+    gl.uniform1i(u.uShowClipping, overlays && !maskShown ? this.showClipping & clippingBits(this.variant) : 0);
     gl.uniform3f(u.uOutsideColor, this.outsideColor[0], this.outsideColor[1], this.outsideColor[2]);
     gl.uniform1i(u.uVizMask, overlays ? this.vizMask : -1);
     gl.uniform3f(u.uVizColor, this.vizColor[0], this.vizColor[1], this.vizColor[2]);
@@ -2533,6 +2931,7 @@ export class WebGLRenderer {
     gl.bindTexture(gl.TEXTURE_2D, this.imageTexture);
     gl.uniform1i(u.uDevelopedSrc, 4);
     gl.uniform1i(u.uDetail, DETAIL_UNIT);
+    gl.uniform1i(u.uWinTex, DETAIL_UNIT);
 
     // The stages that patch the source (Heal's): whether any patches this frame,
     // and what the patched copy depends on, which keys the prepass cache (e.g.
@@ -2574,6 +2973,8 @@ export class WebGLRenderer {
       const imageSize = { w: this.imageWidth, h: this.imageHeight };
       this.prepass.run(this.prepassFrame(this.imageTexture, imageSize, `e${this.sourceEpoch}`, hasRetouch, p, viewStages));
       if (this.quarantineFailedPasses()) return this.render(options);
+      if (windowed && windowPrepass && this.runWindow(windowed, windowPrepass)) this.frameWindow = windowed;
+      else if (windowed) this.wantsWindow = true;
       this.drawOutput(this.imageTexture, hasRetouch);
     }
   }
@@ -2592,13 +2993,15 @@ export class WebGLRenderer {
     applyRetouch: boolean,
     target: DrawTarget,
     detail: UploadedGain | null = null,
+    win: UploadedWindow | null = null,
   ): void {
     const gl = this.gl;
     const u = this.uniforms;
     gl.useProgram(this.developProgram());
-    this.bindPrepassResults();
+    this.bindPrepassResults(win !== null);
     this.bindMaskSlots();
     this.bindDetail(detail);
+    this.bindWindow(win);
     gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo);
     gl.viewport(0, 0, target.w, target.h);
     gl.activeTexture(gl.TEXTURE0);
@@ -2649,7 +3052,10 @@ export class WebGLRenderer {
    *  "decode" the linear `lin` the decode and noise-reduction stages leave, and
    *  at "mask" the scene-linear `lin` the mask components compare, over the
    *  whole uncropped source at the prepasses' size, without the geometry
-   *  stages, its rows the source's (row 0 at source v 0). A
+   *  stages, its rows the source's (row 0 at source v 0). At "stage-input" it
+   *  is the colour the stage `stage` receives, drawn as "scene" is: null for
+   *  a stage that isn't in the set or that no measured frame runs
+   *  (inputStage). A
    *  measurement, like an export frame: without the view's overlays, the
    *  screen's space, the monitor profile or the proof. Null with no source,
    *  without float render targets, or when a target can't be allocated or
@@ -2658,9 +3064,11 @@ export class WebGLRenderer {
     point: CapturePoint,
     captureEdge = Infinity,
     space: StageSpace = DEFAULT_CAPTURE_SPACE,
+    stage?: string,
   ): { data: Float32Array; width: number; height: number } | null {
     if (!this.hasImage || !this.params || !this.caps.colorBufferFloat) return null;
     this.syncPipeline();
+    if (point === "stage-input" && !this.inputStage(stage, this.variant)) return null;
     this.resize();
     const gl = this.gl;
     // A mask measurement is the whole source, at the prepasses' size, whose
@@ -2676,7 +3084,7 @@ export class WebGLRenderer {
       // left for the next reader.
       ranOutOfMemory(gl);
       if (w === full.w && h === full.h && isIdentitySpace(space, "display")) {
-        raw = this.drawFloat(w, h, { measure: point }, gl.RGBA32F);
+        raw = this.drawFloat(w, h, { measure: point, stage }, gl.RGBA32F);
         if (ranOutOfMemory(gl)) raw = null;
       } else {
         // Converted and averaged down on the GPU from the full view's frame:
@@ -2684,7 +3092,7 @@ export class WebGLRenderer {
         // frame, and the detail tools still act at the view's scale, as a
         // smaller view of it shows them.
         raw = this.readback.downsampled(full, { w, h }, space, (fbo) =>
-          this.drawRedirected({ fbo, ...full, measure: point }),
+          this.drawRedirected({ fbo, ...full, measure: point, stage }),
         );
       }
     } finally {
@@ -2832,6 +3240,7 @@ export class WebGLRenderer {
     gl.useProgram(this.developProgram());
     gl.uniform1i(this.uniforms.uRawHistogram, 0);
     gl.uniform1i(this.uniforms.uDetailOn, 0);
+    this.withoutWindow();
     gl.uniform4f(this.uniforms.uViewport, vp ? vp.x : 0, vp ? vp.y : 0, vp ? vp.w : 1, vp ? vp.h : 1);
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
   }
@@ -2843,7 +3252,7 @@ export class WebGLRenderer {
   private drawFloat(
     w: number,
     h: number,
-    draw: Pick<Redirect, "probe" | "measure" | "region"> = {},
+    draw: Pick<Redirect, "probe" | "measure" | "region" | "stage"> = {},
     format: number = this.gl.RGBA16F,
   ): Float32Array | null {
     return this.readback.floatPixels(w, h, format, (fbo) => this.drawRedirected({ ...draw, fbo, w, h }));
@@ -2881,6 +3290,7 @@ export class WebGLRenderer {
     // window's detail gain doesn't cover.
     gl.uniform4f(this.uniforms.uViewport, 0, 0, 1, 1);
     gl.uniform1i(this.uniforms.uDetailOn, 0);
+    this.withoutWindow();
 
     const result = this.readback.histogram(extended, this.uniforms.uRawHistogram);
 
@@ -2907,6 +3317,7 @@ export class WebGLRenderer {
     }
     gl.uniform4f(u.uViewport, 0, 0, 1, 1);
     gl.uniform1i(u.uDetailOn, 0);
+    this.withoutWindow();
 
     // Re-bind the source image on unit 0 so the shader samples it correctly
     gl.activeTexture(gl.TEXTURE0);
@@ -3017,10 +3428,21 @@ export class WebGLRenderer {
     return prepassUnits(this.caps.combinedTextureUnits, units.filter((u) => u >= STAGE_TEX_UNIT_BASE).length);
   }
 
-  // Bind each prepass result onto the (already active) main program.
-  private bindPrepassResults() {
+  // Bind each prepass result onto the (already active) main program, with the
+  // rect it covers. `windowed`: a stage the window runner ran reads the
+  // window's result, on the unit the main runner gave the stage.
+  private bindPrepassResults(windowed = false) {
     const gl = this.gl;
     this.bindResultArray();
+    const ran = windowed ? this.windowRunner : null;
+    const own = new Map<string, { tex: WebGLTexture; rect: Readonly<FrameRect> }>();
+    for (const r of ran?.frameResults ?? []) if (r.kind === "unit") own.set(r.resultUniform, r);
+    // A result left without a binding still reads through a whole rect, never
+    // the zeros a uniform starts at.
+    for (const s of this.prepassStages) {
+      const rectLoc = s.layerUniform === undefined ? this.uniforms[resultRectUniform(s.resultUniform)] : null;
+      if (rectLoc != null) gl.uniform4f(rectLoc, WHOLE_RECT.x, WHOLE_RECT.y, WHOLE_RECT.w, WHOLE_RECT.h);
+    }
     for (const r of this.prepass.frameResults) {
       if (r.kind === "layer") {
         const loc = this.uniforms[r.layerUniform];
@@ -3029,17 +3451,21 @@ export class WebGLRenderer {
       }
       const loc = this.uniforms[r.resultUniform];
       if (loc == null) continue;
+      const result = own.get(r.resultUniform) ?? r;
       gl.activeTexture(gl.TEXTURE0 + r.unit);
-      gl.bindTexture(gl.TEXTURE_2D, r.tex);
+      gl.bindTexture(gl.TEXTURE_2D, result.tex);
       gl.uniform1i(loc, r.unit);
+      const rectLoc = this.uniforms[resultRectUniform(r.resultUniform)];
+      const { rect } = result;
+      if (rectLoc != null) gl.uniform4f(rectLoc, rect.x, rect.y, rect.w, rect.h);
     }
     // Tell the main shader whether the built-in denoise result is real this frame
     // (set during the prepass run) so its inline only swaps `lin` when it's valid.
     const okLoc = this.uniforms.uDenoiseReady;
-    if (okLoc != null) gl.uniform1i(okLoc, this.prepass.denoised ? 1 : 0);
+    if (okLoc != null) gl.uniform1i(okLoc, (ran ?? this.prepass).denoised ? 1 : 0);
     // And whether slTransformPass holds the display transform's pre-pass result.
     const passLoc = this.uniforms[TRANSFORM_PASS_VALID_UNIFORM];
-    if (passLoc != null) gl.uniform1i(passLoc, this.prepass.transformPassValid ? 1 : 0);
+    if (passLoc != null) gl.uniform1i(passLoc, (ran ?? this.prepass).transformPassValid ? 1 : 0);
   }
 
   // Each mask copy's coverage slot: its mask's index, or -1 while the mask
@@ -3082,7 +3508,12 @@ export class WebGLRenderer {
     // A pass input never holds a view aid: its result is kept and reused by
     // frames that leave the aid out.
     gl.uniform1i(this.uniforms[VIEW_STAGES_UNIFORM], 0);
-    this.drawDevelop(srcTex, applyRetouch, target);
+    // On a window run the split covers the window's crop, which it reads
+    // through uWinTex; uImage stays the held source, whose UV is the photo's.
+    const win = this.splitWindow;
+    const rect = win?.rect ?? WHOLE_RECT;
+    gl.uniform4f(this.uniforms.uPassRect, rect.x, rect.y, rect.w, rect.h);
+    this.drawDevelop(win ? this.imageTexture : srcTex, applyRetouch, target, null, win);
     gl.uniform1i(this.uniforms[VIEW_STAGES_UNIFORM], this.viewStagesOn ? 1 : 0);
     gl.uniform1i(this.uniforms.uSplitAt, -1);
   }
@@ -3127,6 +3558,7 @@ export class WebGLRenderer {
     if (this.vao) gl.deleteVertexArray(this.vao);
     if (this.quadBuf) gl.deleteBuffer(this.quadBuf);
     // Prepass framework: ping-pong targets, per-stage results, pass programs.
+    this.windowRunner.dispose();
     this.prepass.dispose();
     // Extension stage textures (LUT atlases) + the shared dummy.
     for (const e of this.uploadedStageTex.values()) gl.deleteTexture(e.tex);

@@ -95,4 +95,16 @@ describe("ShortcutField", () => {
     expect(field().textContent).toBe("None");
     expect(shortcutsSuspended()).toBe(false);
   });
+
+  it("records a roll of the wheel for an extension's wheel action, and no keys", () => {
+    const WHEEL = "acme.scrub.wheel";
+    registerExtensionAction("acme.scrub", { id: WHEEL, label: "Scrub", defaultCombo: "Shift+Wheel", kind: "wheel", handler: () => {} });
+    render(<ShortcutField actionId={WHEEL} />);
+    fireEvent.click(screen.getByRole("button", { name: "Shortcut for Scrub" }));
+    expect(screen.getByRole("button", { name: "Shortcut for Scrub" }).textContent).toBe("Roll wheel…");
+    fireEvent.keyDown(window, { key: "k", code: "KeyK" });
+    expect(getBinding(WHEEL)).toBe("Shift+Wheel");
+    fireEvent.wheel(window, { deltaY: -100, altKey: true });
+    expect(getBinding(WHEEL)).toBe("Alt+Wheel");
+  });
 });

@@ -17,18 +17,20 @@ const path = require("node:path");
 const { createFsBridge, notRoot } = require("../fs-bridge.cjs");
 const { createKeptFolders } = require("../kept-folders.cjs");
 const { createCardScanner } = require("../memory-cards.cjs");
+const { saveFileName, saveFilters } = require("../save-file.cjs");
 
 /**
  * @param {{
  *   userData: () => string,
- *   fileWriter: { write(file: string, data: Uint8Array): Promise<void> },
+ *   fileWriter: { write(file: string, data: Uint8Array, options?: { sweep?: boolean }): Promise<void> },
  *   shell: Pick<Electron.Shell, "trashItem" | "openPath" | "showItemInFolder">,
- *   dialog: Pick<Electron.Dialog, "showOpenDialog">,
+ *   dialog: Pick<Electron.Dialog, "showOpenDialog" | "showSaveDialog">,
  *   BrowserWindow: { fromWebContents(contents: Electron.WebContents): Electron.BrowserWindow | null },
+ *   app: Pick<Electron.App, "getPath">,
  *   onUninstalled?: (forget: (id: string) => Promise<void>) => void,
  * }} deps
  */
-function fsChannels({ userData, fileWriter, shell, dialog, BrowserWindow, onUninstalled }) {
+function fsChannels({ userData, fileWriter, shell, dialog, BrowserWindow, app, onUninstalled }) {
   const kept = createKeptFolders({
     userData,
     fileWriter,
@@ -51,7 +53,22 @@ function fsChannels({ userData, fileWriter, shell, dialog, BrowserWindow, onUnin
     handler: (_e, ...args) => bridge[method](...args),
   });
   return [
-    forward("fs:read", "read"),
+    // A file that isn't there is answered, not thrown: callers ask for files that
+    // may not exist yet (a new catalogue, a photo's data before its first save),
+    // and a throw logs a full stack in the main process for each. The preload
+    // turns the answer back into the rejection the renderer has always had.
+    {
+      channel: "fs:read",
+      privileged: true,
+      handler: async (_e, p, range) => {
+        try {
+          return await bridge.read(p, range);
+        } catch (err) {
+          if (err && err.code === "ENOENT") return { notFound: String(err.message) };
+          throw err;
+        }
+      },
+    },
     forward("fs:write", "write"),
     forward("fs:list", "list"),
     forward("fs:mkdir", "mkdir"),
@@ -126,6 +143,24 @@ function fsChannels({ userData, fileWriter, shell, dialog, BrowserWindow, onUnin
           filters: wellFormed,
         });
         return canceled || !filePaths[0] ? null : filePaths[0];
+      },
+    },
+    // api.files.saveText/saveBytes: the person picks the path in the save
+    // dialogue, so the renderer only suggests a name, cleaned to one segment.
+    {
+      channel: "fs:saveFile",
+      privileged: true,
+      handler: async (e, name, data) => {
+        if (!(data instanceof Uint8Array)) throw new TypeError("fs:saveFile takes bytes");
+        const suggested = saveFileName(name);
+        const win = BrowserWindow.fromWebContents(e.sender);
+        const { canceled, filePath } = await dialog.showSaveDialog(win, {
+          defaultPath: path.join(app.getPath("downloads"), suggested),
+          filters: saveFilters(suggested),
+        });
+        if (canceled || !filePath) return false;
+        await fileWriter.write(filePath, data, { sweep: false });
+        return true;
       },
     },
     // Reveal a path in the OS file manager: open a directory window, or select a

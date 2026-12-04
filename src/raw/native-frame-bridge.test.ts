@@ -9,7 +9,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { halfBits } from "./half-float";
-import type { NativeLuma } from "./native-frame";
+import type { NativeFrame, NativeLuma } from "./native-frame";
 import { NativeFrameHolder, type NativeFrameRequest } from "./native-frame-job";
 
 class FakeWorker {
@@ -151,5 +151,63 @@ describe("the native frame worker's client", () => {
     holdNativeLuma("a", frame());
     expect(FakeWorker.all).toHaveLength(2);
     expect(await cutNativeGain(want())).not.toBeNull();
+  });
+});
+
+describe("the native frame worker's client, windows", () => {
+  const rgbFrame = (): NativeFrame => {
+    const rgb = new Uint16Array(96 * 96 * 3).fill(halfBits(0.5));
+    return { ...frame(96, 96), rgb };
+  };
+  const ask = (key = "a", request = 1) => ({ request, key, rect: { x: 0, y: 0, w: 1, h: 1 }, outMaxPixels: Infinity });
+
+  it("hands the luminance and RGB buffers over without a copy, and cuts a window from them", async () => {
+    const { cutNativeWindow, holdNativeLuma } = await load();
+    const held = rgbFrame();
+    holdNativeLuma("a", held);
+    expect(held.data.buffer.byteLength).toBe(0);
+    expect(held.rgb?.buffer.byteLength).toBe(0);
+    const cut = await cutNativeWindow(ask("a", 5));
+    expect(cut).toMatchObject({ request: 5, width: 96, height: 96 });
+    expect(cut?.levels).toHaveLength(4);
+    expect(await cutNativeWindow(ask("b"))).toBeNull();
+  });
+
+  it("runs one cut at a time across gains and windows, and a newer window replaces the one waiting", async () => {
+    const { cutNativeGain, cutNativeWindow, holdNativeLuma } = await load();
+    holdNativeLuma("a", rgbFrame());
+    FakeWorker.hold = true;
+    const running = cutNativeWindow(ask("a", 1));
+    const overtaken = cutNativeWindow(ask("a", 2));
+    const newest = cutNativeWindow(ask("a", 3));
+    const gain = cutNativeGain(want());
+    const worker = FakeWorker.all[0];
+    expect(worker.ops.filter((op) => op === "window")).toHaveLength(1);
+    expect(await overtaken).toBeNull();
+    worker.answerNext();
+    expect((await running)?.request).toBe(1);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(worker.ops.filter((op) => op === "cut")).toHaveLength(1);
+    worker.answerNext();
+    expect(await gain).not.toBeNull();
+    await new Promise((r) => setTimeout(r, 0));
+    worker.answerNext();
+    expect((await newest)?.request).toBe(3);
+  });
+
+  it("answers null without a worker, and when the worker fails", async () => {
+    vi.stubGlobal("Worker", undefined);
+    let mod = await load();
+    expect(await mod.cutNativeWindow(ask())).toBeNull();
+    vi.stubGlobal("Worker", FakeWorker);
+    mod = await load();
+    mod.holdNativeLuma("a", rgbFrame());
+    FakeWorker.hold = true;
+    const running = mod.cutNativeWindow(ask());
+    const waiting = mod.cutNativeWindow(ask());
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    FakeWorker.all[0].onerror?.({ message: "crashed" });
+    expect(await running).toBeNull();
+    expect(await waiting).toBeNull();
   });
 });

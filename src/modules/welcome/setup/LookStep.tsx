@@ -24,6 +24,8 @@ import {
 import { ScaleStepper } from "@/ui/components/ScaleStepper";
 import { setSetupStep } from "./setup-store";
 import {
+  cardCls,
+  PickedMark,
   primaryBtn,
   SettingSwitch,
   StepFooter,
@@ -41,23 +43,6 @@ const ACCESSIBILITY: { label: string; setting: BooleanSetting }[] = [
   { label: "Reduce transparency", setting: "reduceTransparency" },
 ];
 
-const cardCls = (picked: boolean) =>
-  `relative flex cursor-pointer flex-col gap-2 rounded-lg border bg-surface-1 p-2 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-text-primary ${
-    picked ? "border-text-primary" : "border-border hover:border-text-secondary"
-  }`;
-
-/** A second cue for the picked card, so colour isn't the only one. The radio's
- *  checked state already reaches assistive tech, so this stays hidden from it. */
-function PickedMark() {
-  return (
-    <span
-      aria-hidden="true"
-      className="absolute right-1.5 top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-text-primary text-[10px] leading-none text-surface-0"
-    >
-      ✓
-    </span>
-  );
-}
 
 function ThemeSwatch({ vars }: { vars: ThemeContribution["vars"] }) {
   const v = (name: string) => vars[name] ?? `var(${name})`;

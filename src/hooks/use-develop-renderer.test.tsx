@@ -21,7 +21,7 @@ import { editFingerprint } from "@/catalog/edit-fingerprint";
 import type { HistogramData } from "@/rendering/histogram";
 import { denoiseBag } from "@/rendering/webgl/builtin-denoise";
 import { RenderBridge, disposeRenderBridge, getRenderBridge, noteLiveStageBag } from "@/rendering/render-bridge";
-import { setStageViewValues } from "@/modules/develop/stage-view-values";
+import { dropStageViewValues, setStageViewValues } from "@/modules/develop/stage-view-values";
 import type { WorkerRequest, WorkerResponse } from "@/rendering/render-protocol";
 import { useDevelopStore } from "@/state/develop-store";
 import { useMaskCoverageView } from "@/modules/develop/mask-coverage-view";
@@ -3917,6 +3917,19 @@ describe("DevelopCanvas saying why it shows no edits", () => {
     expect(says("Can't show edits on this computer. Showing the unedited preview.")).toBe(true);
     expect(says("Reason: this window has no 2D canvas to draw on.")).toBe(true);
   });
+
+  it("caps the unedited preview in window terms, undoing the UI-scale zoom's inflation of vh", () => {
+    Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
+      configurable: true,
+      value: () => null,
+    });
+    render(
+      <DevelopCanvas photo={photo({ thumbnailUrl: "blob:thumb" })} zoom={null} onZoomChange={() => {}} />,
+    );
+    expect(document.querySelector('img[alt="next.jpg"]')?.className).toContain(
+      "max-h-[calc(80vh/var(--sl-ui-scale,1))]",
+    );
+  });
 });
 
 // A stage the worker had no texture unit for this frame changes nothing, so
@@ -4562,7 +4575,7 @@ describe("useDevelopRenderer painting outside the photo", () => {
 // and that nothing is open once Develop closes.
 describe("useDevelopRenderer's live stage bag", () => {
   afterEach(() => {
-    act(() => setStageViewValues("acme", null));
+    act(() => dropStageViewValues("acme"));
     vi.mocked(noteLiveStageBag).mockClear();
   });
 
@@ -4575,6 +4588,93 @@ describe("useDevelopRenderer's live stage bag", () => {
     expect(shown["acme.calib.table"]).toBe("old");
     expect(own?.["acme.calib.table"]).toBe("new");
     handed.mockRestore();
+  });
+
+  /** The bag mask `id` holds in the worker: the last whole params' mask, with
+   *  the mask patches posted since. */
+  const maskBag = (worker: FakeWorker, id: string): Record<string, unknown> | undefined => {
+    let bag: Record<string, unknown> | undefined;
+    for (const m of worker.posted) {
+      if (m.cmd === "setParams") bag = m.params.masks.find((k) => k.id === id)?.bag;
+      if (m.cmd !== "patchParams") continue;
+      for (const patch of m.masks ?? []) {
+        if ("mask" in patch) {
+          if (patch.mask.id === id) bag = patch.mask.bag;
+        } else if (patch.id === id && "bag" in patch.set) bag = patch.set.bag;
+      }
+    }
+    return bag;
+  };
+
+  // A mask's panel shows its own copy of a stage: the values go into that
+  // mask's bag as drawn, not the photo's bag and not the stored edit.
+  it("draws a mask's view values in that mask's bag only", async () => {
+    const masked: DevelopParams = {
+      ...edit(0.5),
+      masks: ["m1", "m2"].map((id) => ({
+        id,
+        name: id,
+        visible: true,
+        invert: false,
+        opacity: 100,
+        adj: defaultMaskAdjustments(),
+        panels: [],
+        components: [],
+        bag: { "acme.calib.amount": 1 },
+      })),
+    };
+    useDevelopStore.setState(loaded("p1", masked));
+    const handed = vi.spyOn(RenderBridge.prototype, "setContributedParams");
+    const { worker } = await open(photo());
+    act(() => setStageViewValues("acme", { "acme.calib.view": -1 }, "m1"));
+    expect(maskBag(worker, "m1")).toEqual({ "acme.calib.amount": 1, "acme.calib.view": -1 });
+    expect(maskBag(worker, "m2")).toEqual({ "acme.calib.amount": 1 });
+    expect(handed.mock.calls.at(-1)![0]["acme.calib.view"]).toBeUndefined();
+    expect(useDevelopStore.getState().params.masks[0].bag).toEqual({ "acme.calib.amount": 1 });
+    act(() => setStageViewValues("acme", null, "m1"));
+    expect(maskBag(worker, "m1")).toEqual({ "acme.calib.amount": 1 });
+    handed.mockRestore();
+  });
+
+  // A stage's derived uniforms are worked out per mask copy from the values
+  // the copy draws, a mask's view values included, under the copy ids the
+  // renderer numbers from the masks as drawn.
+  it("derives a mask copy's uniforms from that mask's view values", async () => {
+    const glow: RegisteredProcessingStage = {
+      id: "acme.glow",
+      name: "Glow",
+      phase: "scene-linear",
+      glsl: "lin += size;",
+      uniforms: [
+        { key: "size", glslType: "float", default: 0 },
+        { key: "draws", glslType: "float", default: 0, derived: true },
+      ],
+      mask: { maskable: true },
+      deriveUniforms: (values) => ({ draws: Number(values.size) / 10 }),
+      extensionId: "acme",
+    };
+    useRegistry.setState({ processingStages: { [glow.id]: glow } });
+    const maskOf = (id: string, bag: Record<string, unknown>): Mask => ({
+      id,
+      name: id,
+      visible: true,
+      invert: false,
+      opacity: 100,
+      adj: defaultMaskAdjustments(),
+      panels: [],
+      components: [],
+      bag,
+    });
+    useDevelopStore.setState(loaded("p1", { ...edit(0.5), masks: [maskOf("m1", {}), maskOf("m2", { "acme.glow.size": 20 })] }));
+    const handed = vi.spyOn(RenderBridge.prototype, "setContributedParams");
+    await open(photo());
+    expect(handed.mock.calls.at(-1)![0]["acme.glow@0.draws"]).toBe(2);
+    act(() => setStageViewValues("acme", { "acme.glow.size": 50 }, "m1"));
+    const shown = handed.mock.calls.at(-1)![0];
+    expect(shown["acme.glow@0.draws"]).toBe(5);
+    expect(shown["acme.glow@1.draws"]).toBe(2);
+    handed.mockRestore();
+    useRegistry.setState({ processingStages: {} });
   });
 
   it("notes an empty live bag once Develop is unmounted", async () => {

@@ -348,6 +348,12 @@ export type ExportFormatPref = "image/jpeg" | "image/png" | "image/webp" | "imag
 export type PreviewSource = "auto" | "embedded" | "rendered";
 /** Per-theme custom UI colour overrides: theme id → (CSS custom property → hex). */
 export type ColorOverrides = Record<string, Record<string, string>>;
+
+/** A pop-up window's size in layout px; a side never resized is absent. */
+export interface WindowSize {
+  width?: number;
+  height?: number;
+}
 /** Colour-vision simulation over the whole window. "none" = off. */
 export type ColorVisionFilter =
   | "none"
@@ -381,6 +387,15 @@ export interface AppSettings {
   reduceMotion: boolean;
   /** UI font as a CSS font-family; "" = the built-in stack. */
   uiFont: string;
+  /** How every chip (api.ui.Badge with a `tone` or `onRemove`) looks: "chip",
+   *  the default keyword chip, or "pill", the compact grey pill. Preferences ▸
+   *  Interface ▸ Chip style. Needs Safelight 3.2.9. */
+  chipStyle: "chip" | "pill";
+  /** The tint behind every selected list row (api.ui.ListRow and core's own):
+   *  "accent", the accent at 20% and the default, or "neutral", surface 3.
+   *  Preferences ▸ Interface ▸ Selected row. Read it through
+   *  `tokens.rowSelected` rather than here. Needs Safelight 3.2.9. */
+  selectedRowStyle: "accent" | "neutral";
   /** Use the fixed `canvasSurround` shade behind the image in Develop, not the
    *  theme's surface. */
   canvasSurroundOverride: boolean;
@@ -395,6 +410,11 @@ export interface AppSettings {
   /** The plain wheel over a closed dropdown picks the previous or next option;
    *  off, only Shift+wheel does. */
   dropdownWheelSelect: boolean;
+  /** A field's suggestion list starts with its first entry highlighted, so
+   *  Enter takes it; off, Enter keeps what was typed until an arrow key picks
+   *  one. Preferences ▸ Interface ▸ Highlight the top suggestion; `TextInput`'s
+   *  `suggestions` and `KeywordInput` follow it. Needs Safelight 3.2.9. */
+  highlightTopSuggestion: boolean;
   /** Collapsing a dock panel writes into the picked saved layout. */
   autoSaveCollapsedPanels: boolean;
   /** Expanding a dock panel collapses the others in its column. */
@@ -449,6 +469,10 @@ export interface AppSettings {
    *  formats. A format left out tries Safelight's own decoder first. Since
    *  3.2.6. */
   decoderOrder: Record<string, string[]>;
+  /** How Fujifilm RAWs are decoded: "best", LibRaw's three-pass X-Trans
+   *  interpolation, or "faster", one pass in about half the time.
+   *  Preferences ▸ Performance. Since 3.2.9. */
+  fujifilmRawDecode: "best" | "faster";
   /** Where a project's .safelight working folder lives: beside the photos, or
    *  under externalCatalogDir. */
   catalogLocation: "in-folder" | "external";
@@ -503,6 +527,8 @@ export interface AppSettings {
   onlyVerifiedExtensions: boolean;
   extensionsMaximized: boolean;
   preferencesMaximized: boolean;
+  /** The size each pop-up window was last resized to, by window. */
+  windowSizes: Record<string, WindowSize>;
 
   // Updates
   checkForUpdates: boolean;

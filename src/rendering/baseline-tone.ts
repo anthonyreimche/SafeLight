@@ -50,6 +50,46 @@ vec3 baselineTone(vec3 x) {
 }
 `;
 
+// baselineTone undone, for a stage that works on the decode itself: the root
+// of N(x) − y·Q(x) on [0, 1], where baselineTone = N / Q, by six Newton steps
+// from y², which reach 1e-7 everywhere; its continuations above white and below
+// black undone exactly. slUntone is its componentwise GLSL twin, which
+// extensions name (ProcessingStageContribution.glsl), so its name and its
+// result hold for as long as baselineTone does.
+const UNTONE_STEPS = 6;
+
+export function baselineUntone(y: number): number {
+  if (y >= 1) return y;
+  if (y <= 0) return (y * G) / C;
+  let x = y * y;
+  const a = A - y * D;
+  const b = B - y * E;
+  const k = C - y * F;
+  for (let i = 0; i < UNTONE_STEPS; i++) {
+    const p = ((a * x + b) * x + k) * x - y * G;
+    const dp = (3 * a * x + 2 * b) * x + k;
+    x = Math.min(Math.max(x - p / dp, 0), 1);
+  }
+  return x;
+}
+
+/** The GLSL twin of baselineUntone, as slUntone. */
+export const SL_UNTONE_GLSL = `
+vec3 slUntone(vec3 y) {
+  vec3 t = clamp(y, 0.0, 1.0);
+  vec3 a = ${glsl(A)} - t * ${glsl(D)};
+  vec3 b = ${glsl(B)} - t * ${glsl(E)};
+  vec3 k = ${glsl(C)} - t * ${glsl(F)};
+  vec3 x = t * t;
+  for (int i = 0; i < ${UNTONE_STEPS}; i++) {
+    vec3 p = ((a * x + b) * x + k) * x - t * ${glsl(G)};
+    vec3 dp = (3.0 * a * x + 2.0 * b) * x + k;
+    x = clamp(x - p / dp, 0.0, 1.0);
+  }
+  return mix(x + min(y, 0.0) * ${glsl(G)} / ${glsl(C)}, y, step(1.0, y));
+}
+`;
+
 // The camera baseline: process version 2 and later refit the look to camera
 // JPEGs measured again on the sample library (2026-10-25, 235 RAWs; Fujifilm,
 // whose RawExposureBias the probe couldn't read, and Sigma's Foveon left out).

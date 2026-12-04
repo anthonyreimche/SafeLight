@@ -4,7 +4,7 @@
 // be preserved in derived versions.
 
 import { describe, expect, it } from "vitest";
-import { baselineExposureFor, baselineRefit, baselineTone } from "./baseline-tone";
+import { baselineExposureFor, baselineRefit, baselineTone, baselineUntone } from "./baseline-tone";
 
 const toSrgb = (c: number): number =>
   c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055;
@@ -87,6 +87,34 @@ describe("baselineTone", () => {
     const below = (baselineTone(0) - baselineTone(-h)) / h;
     const above = (baselineTone(h) - baselineTone(0)) / h;
     expect(below).toBeCloseTo(above, 5);
+  });
+});
+
+// slUntone's twin: what a stage reads to undo the baseline a RAW's decode
+// carries, so it works on the decode itself (Flat Field, RAW Denoise, Retinex,
+// Highlight Inspection).
+describe("baselineUntone", () => {
+  const xs = [-0.5, -0.03, 0, 1e-4, 0.002, 0.02, 0.09, 0.18, 0.5, 0.85, 0.999, 1, 1.5, 4];
+
+  it("takes baselineTone's result back to its input", () => {
+    for (const x of xs) expect(baselineUntone(baselineTone(x))).toBeCloseTo(x, 6);
+  });
+
+  it("is what baselineTone undoes", () => {
+    for (let i = 0; i <= 200; i++) {
+      const y = i / 200;
+      expect(baselineTone(baselineUntone(y))).toBeCloseTo(y, 6);
+    }
+  });
+
+  it("keeps black, white and the headroom above white exact", () => {
+    expect(baselineUntone(0)).toBe(0);
+    expect(baselineUntone(1)).toBe(1);
+    expect(baselineUntone(1.5)).toBe(1.5);
+  });
+
+  it("carries values below black along baselineTone's line", () => {
+    expect(baselineUntone(baselineTone(-0.25))).toBeCloseTo(-0.25, 9);
   });
 });
 

@@ -38,6 +38,7 @@ import { photoGeometry } from "@/rendering/photo-geometry";
 import { ZipWriter } from "./zip";
 import { failsEveryWrite, fsErrorText, mayFailEveryWrite } from "@/project/fs-errors";
 import { nativeFs, nativePathOf, readFileSlice } from "@/project/native-fs";
+import { downloadBlob } from "@/extensions/api/files";
 import { listNames } from "@/project/fs";
 import { holdSourceOriginals } from "@/project/library-sources";
 import { useCatalogStore } from "@/state/catalog-store";
@@ -592,8 +593,8 @@ function pathKey(path: string): string {
   return nameKey(path.replace(/[/\\]+/g, "/").replace(/\/$/, ""));
 }
 
-// Whether `dir` holds an entry named `name` now. A desktop handle's
-// getFileHandle finds every name, so the bridge is asked there.
+// Whether `dir` holds an entry named `name` now. On the desktop the bridge is
+// asked by path, without making a handle.
 async function folderHolds(dir: FileSystemDirectoryHandle, name: string): Promise<boolean> {
   const fs = nativeFs();
   const path = nativePathOf(dir);
@@ -642,19 +643,6 @@ async function folderTarget(
     if (replace && !(await isCatalogOriginal(dir, name))) return { name, existed: true };
     name = uniqueName(rawName, used);
   }
-}
-
-// Trigger a browser download for a rendered blob.
-export function downloadBlob(blob: Blob, filename: string): void {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  // Revoke later so the browser has time to begin the download.
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
 interface RenderOneResult {
@@ -1067,6 +1055,7 @@ async function makeBatchRenderer(
   settings: ExportSettings,
   first: CatalogPhoto | undefined,
   ahead: DecodeAhead,
+  bagPatch?: Record<string, unknown>,
 ): Promise<{ renderer: WebGLRenderer; canvas: HTMLCanvasElement } | { unavailable: string }> {
   const canvas = document.createElement("canvas");
   let renderer: WebGLRenderer | null = null;
@@ -1077,9 +1066,12 @@ async function makeBatchRenderer(
       stages,
       pipeline: resolveDefaultPipeline(),
       derive: windowDerived,
+      // Only the stages the batch's photos use, as the live view: every
+      // installed stage at once can pass what the GPU's uniforms hold, and
+      // the stages last in line went missing from every photo (#296).
+      skipDormantStages: true,
       // Listed for the Extensions window and an issue report, as the live
-      // view's are: the export builds every stage, the live view only those
-      // its photos use.
+      // view's are.
       onStageQuarantined: recordStageFailure,
       onStageBuild: noteStageBuild,
       confirmedDraws: confirmedDrawsOf(stages),
@@ -1087,9 +1079,13 @@ async function makeBatchRenderer(
     const saved = first
       ? await loadSavedEdit(first.id, first.exif.colorTemperature).catch(() => null)
       : null;
-    if (saved) {
+    if (saved && first) {
       const { displayTransform, processVersion } = saved.params;
       renderer.setActivePipeline(resolvePipelineFor(displayTransform));
+      // The first photo's own values pick the stages its program is built with.
+      const bag = bagPatch ? { ...saved.paramBag, ...bagPatch } : saved.paramBag;
+      renderer.setContributedParams(windowFrameBag(saved.params, bag, first.id));
+      setPhotoParams(renderer, saved.params);
       const built = renderer.prepareProgramAsync(processVersion);
       ahead.begin(0);
       await built;
@@ -1178,7 +1174,7 @@ export async function renderPhotosToBlobs(
   options?: RenderPhotosOptions,
 ): Promise<RenderedPhoto[]> {
   const ahead = new DecodeAhead(photos, settings, options?.signal);
-  const made = await makeBatchRenderer(settings, photos[0], ahead);
+  const made = await makeBatchRenderer(settings, photos[0], ahead, options?.paramBag);
   if ("unavailable" in made) {
     ahead.release();
     return photos.map((photo) => ({ photo, blob: null, width: 0, height: 0 }));

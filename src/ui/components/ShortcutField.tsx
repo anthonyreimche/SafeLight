@@ -55,7 +55,7 @@ export function ShortcutField({ actionId }: ShortcutFieldProps) {
 
   const def = builtin?.def ?? extension?.def ?? "";
   const label = builtin?.label ?? extension?.label ?? actionId;
-  const wheel = builtin?.kind === "wheel";
+  const wheel = (builtin?.kind ?? extension?.kind) === "wheel";
   const combo = overrides[actionId] ?? def;
   const overridden = actionId in overrides;
   const clashes = capturing ? [] : findConflictsWith(actionId, overrides);

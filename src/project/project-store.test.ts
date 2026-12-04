@@ -435,6 +435,82 @@ describe("a recent project whose drive is gone", () => {
   });
 });
 
+describe("a recent library source nobody serves now", () => {
+  const entry = {
+    id: "source:ext.a\ntest.server\nlib-1",
+    name: "Server",
+    path: null,
+    handle: null,
+    openedAt: 0,
+    cover: null,
+    source: { extensionId: "ext.a", id: "test.server", library: "lib-1" },
+  };
+
+  it("says why it doesn't open, and offers to remove it", async () => {
+    h.recentHandle = null;
+
+    await useProjectStore.getState().openRecent(entry);
+
+    expect(h.open).not.toHaveBeenCalled();
+    expect(useProjectStore.getState()).toMatchObject({
+      openError: "“Server” isn't connected. Connect it again in its extension, then open it here.",
+      openErrorRecentId: entry.id,
+    });
+  });
+});
+
+// The notice that a source can't be reached is about the project shown: it goes
+// when the source answers again, and with the project.
+describe("a library source that can't be reached", () => {
+  async function openOffline() {
+    const sources = await import("./library-sources");
+    const { MemoryFs, fsaDirectoryHandle } = await import("./memory-fs.test-support");
+    const item = { key: "a1", name: "IMG_0001.JPG", size: 4 };
+    sources.registerLibrarySource("ext.a", {
+      id: "test.server",
+      name: "Server",
+      list: async () => {
+        throw new TypeError("Failed to fetch");
+      },
+      readPreview: async () => new Blob(["prev"]),
+      readOriginal: async () => new Blob(["orig"]),
+    });
+    const fs = new MemoryFs("/sl").put(
+      "/sl/source-listing.json",
+      JSON.stringify({ version: 1, library: "", listing: { items: [item] } }),
+    );
+    const root = sources.sourceRoot("test.server")!;
+    h.open.mockImplementationOnce(async (handle: FileSystemDirectoryHandle) => {
+      sources.bindSourceCache(handle, fsaDirectoryHandle(fs, "/sl"));
+      for await (const _ of handle.values());
+      return opened(projectStorage());
+    });
+    await useProjectStore.getState().openProject(root);
+    expect(useProjectStore.getState().storageNotice).toContain("“Server” can't be reached right now");
+    return { root, dropSources: () => sources.dropLibrarySources("ext.a") };
+  }
+
+  it("drops the notice once the source answers again", async () => {
+    const { root, dropSources } = await openOffline();
+    try {
+      await (await root.getFileHandle("IMG_0001.JPG")).getFile();
+      expect(useProjectStore.getState().storageNotice).toBeNull();
+    } finally {
+      dropSources();
+    }
+  });
+
+  it("drops the notice with the project", async () => {
+    const { dropSources } = await openOffline();
+    try {
+      useProjectStore.getState().closeProject();
+      expect(useProjectStore.getState().storageNotice).toBeNull();
+    } finally {
+      dropSources();
+    }
+  });
+});
+
 describe("an open that fails before its catalogue is read", () => {
   it("ends opening, so the opening veil goes", async () => {
     h.replaceError = new Error("store gone");

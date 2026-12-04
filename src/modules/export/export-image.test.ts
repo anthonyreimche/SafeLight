@@ -72,6 +72,8 @@ const h = vi.hoisted(() => {
     readonly opts: {
       onStageQuarantined?: (stage: { stageId: string; signature: string; log: string }) => void;
       confirmedDraws?: readonly string[];
+      skipDormantStages?: boolean;
+      wakeTogether?: boolean;
     };
 
     constructor(_canvas: unknown, opts: FakeRenderer["opts"] = {}) {
@@ -86,7 +88,10 @@ const h = vi.hoisted(() => {
 
     /** How long, in ms, the driver takes over a prepareProgramAsync build; 0 is done at once. */
     static driverBuildMs = 0;
+    /** The bag the renderer held when the driver was asked for the program. */
+    bagAtSubmit: Record<string, unknown> | null = null;
     async prepareProgramAsync(version: number): Promise<void> {
+      this.bagAtSubmit = this.contributed.at(-1) ?? null;
       events.push(`submit:${version}`);
       if (FakeRenderer.driverBuildMs) await new Promise((resolve) => setTimeout(resolve, FakeRenderer.driverBuildMs));
       events.push(`built:${version}`);
@@ -467,6 +472,20 @@ describe("a batch's develop program", () => {
     expect(renderer.disposed).toBe(true);
   });
 
+  // Every installed stage at once can pass what the GPU's uniforms hold, and
+  // the stages last in line were left out of every photo (#296: a border
+  // missing from the export on a 1024-vector GPU).
+  it("is built with only the stages each photo uses, the first photo's ahead of its decode", async () => {
+    h.edits.set("a", CURRENT);
+    h.bags.set("a", { "own.stage.x": 2 });
+    await renderPhotosToBlobs([photo("a")], SETTINGS);
+
+    const [renderer] = h.FakeRenderer.instances;
+    expect(renderer.opts.skipDormantStages).toBe(true);
+    expect(renderer.opts.wakeTogether).toBeFalsy();
+    expect(renderer.bagAtSubmit).toMatchObject({ "own.stage.x": 2 });
+  });
+
   it("doesn't wait on the stage draws that finished on this machine before", async () => {
     const film: ProcessingStageContribution = { id: "ext.film", name: "Film", phase: "effects", glsl: "c = c;", uniforms: [] };
     h.stages[film.id] = film;
@@ -677,6 +696,8 @@ describe("a rendered batch", () => {
     const [out] = await renderPhotosToBlobs([photo("a")], SETTINGS, undefined, { paramBag: { "own.stage.mode": 1 } });
     expect(out.blob).not.toBeNull();
     expect(h.FakeRenderer.instances[0].contributed).toEqual([
+      // Ahead of the program build, then the photo's frame.
+      { "own.stage.x": 1, "own.stage.mode": 1, ...denoiseBag(CURRENT) },
       { "own.stage.x": 1, "own.stage.mode": 1, ...denoiseBag(CURRENT) },
     ]);
   });
@@ -756,6 +777,8 @@ describe("a rendered batch", () => {
   it("renders a photo's own params without a patch", async () => {
     await renderPhotosToBlobs([photo("a")], SETTINGS);
     expect(h.FakeRenderer.instances[0].contributed).toEqual([
+      // Ahead of the program build, then the photo's frame.
+      { "own.stage.x": 1, "own.stage.mode": 0, ...denoiseBag(CURRENT) },
       { "own.stage.x": 1, "own.stage.mode": 0, ...denoiseBag(CURRENT) },
     ]);
   });
@@ -764,6 +787,8 @@ describe("a rendered batch", () => {
     h.edits.set("a", { ...CURRENT, displayTransform: "t.x" });
     await renderPhotosToBlobs([photo("a")], SETTINGS, undefined, { paramBag: { "own.stage.mode": 1 } });
     expect(h.FakeRenderer.instances[0].contributed).toEqual([
+      // Ahead of the program build, then the photo's frame.
+      { "own.stage.x": 1, "own.stage.mode": 1, ...denoiseBag(CURRENT), "derived:pipeline:t.x": true },
       { "own.stage.x": 1, "own.stage.mode": 1, ...denoiseBag(CURRENT), "derived:pipeline:t.x": true },
     ]);
   });
@@ -801,7 +826,8 @@ describe("a rendered batch", () => {
   it("draws no denoiser entries for a photo without noise reduction", async () => {
     h.edits.set("a", { ...CURRENT, luminanceNR: 0, colorNR: 0 });
     await renderPhotosToBlobs([photo("a")], SETTINGS);
-    expect(h.FakeRenderer.instances[0].contributed).toEqual([{ "own.stage.x": 1, "own.stage.mode": 0 }]);
+    // Ahead of the program build, then the photo's frame.
+    expect(h.FakeRenderer.instances[0].contributed).toEqual([{ "own.stage.x": 1, "own.stage.mode": 0 }, { "own.stage.x": 1, "own.stage.mode": 0 }]);
   });
 
   it("runs no processors for a render a processor started", async () => {
@@ -945,6 +971,8 @@ describe("a rendered batch", () => {
     );
     expect(out.blob).not.toBeNull();
     expect(h.FakeRenderer.instances[0].contributed).toEqual([
+      // Ahead of the program build, then the photo's frame.
+      { "own.stage.x": 1, "own.stage.mode": 0, ...denoiseBag(CURRENT) },
       { "own.stage.x": 1, "own.stage.mode": 0, ...denoiseBag(CURRENT) },
     ]);
   });

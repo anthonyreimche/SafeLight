@@ -99,7 +99,9 @@ interface ProcessingStageContribution {
   viewOnly?: boolean;         // 3.2.4: a view aid, see below
   transform?: string;         // 3.2.7: runs only with this display transform, see below
   keepsDetail?: boolean;      // 3.2.4: keeps Dynamic's detail on, see below
+  windowSafe?: boolean;       // 3.2.9: runs on a native window when zoomed in, see below
   plainSource?: boolean;      // 3.2.6: the decode without the camera look, see below
+  deriveUniforms?(values: Record<string, UniformValue>): Record<string, UniformValue>; // 3.2.9, see below
 }
 
 interface UniformDeclaration {
@@ -110,6 +112,7 @@ interface UniformDeclaration {
   range?: { min: number; max: number; step?: number };
   label?: string;
   computed?: boolean;         // 3.2.7: worked out for each photo, never an edit, see below
+  derived?: boolean;          // 3.2.9: worked out every frame from the stage's other values, never stored
 }
 ```
 
@@ -120,10 +123,17 @@ Notes:
 - **Negative channels.** `lin` can hold negative values (colours outside sRGB). Guard before `log`, `pow` or `sqrt`.
 - **`geometry`** stages change `srcUv`, the source position, so everything downstream samples the warped spot.
 - **`decode`** stages see the image after the RAW baseline, before noise reduction. Use `decode`, not `noise-reduction`, for anything that isn't a denoiser.
+- **The RAW baseline.** On a RAW, `lin` reaches the `decode` and `noise-reduction` phases with `baselineTone` laid over the decode wherever the bool `uApplyBaseCurve` is true; a display transform that sets `skipBaseCurve` turns it off. For maths that needs the decode itself (flat fields, sensor noise models), take `lin` back with `vec3 slUntone(vec3)` and hand your change back through `baselineTone`, so your stage keeps working if Safelight retunes the baseline in a later process version. `bool uIsFallbackPreview` is true while a stored camera preview stands in for the RAW: 8-bit values with no headroom. A pass reads the decode with [`readDecoded`](#passes). `slUntone` needs Safelight 3.2.9.
+
+  ```glsl
+  vec3 x = uApplyBaseCurve ? slUntone(lin) : lin;      // the decode
+  vec3 y = x * gain;                                   // your maths, on the decode
+  lin += uApplyBaseCurve ? baselineTone(y) - baselineTone(x) : y - x;
+  ```
 - **`noise-reduction`** stages replace Safelight's denoiser and its Noise Reduction sliders. Supply your own controls.
 - **`scene-linear` and `tone-map`** get the core shoulder's headroom only when the photo's display transform sets `skipToneShoulder`.
 - **`presetScope: "per-image"`** is for settings tied to one photo's content, such as warp, heal or red-eye. They are left out of presets.
-- **`dataKeys`** (3.2.8) names bag keys of your stage that aren't uniforms but belong to the edit (a table your variants are made from), relative to the stage or qualified `{stageId}.{key}` as a uniform's is. A preset carries them with the stage's params, and the stage's row in Save Preset and in an extension's Copy Settings list counts one in the bag as a change. Paste and the whole-bag paths already keep unknown keys. Older builds ignore the field, so set `minAppVersion`.
+- **`dataKeys`** (3.2.8) names bag keys of your stage that aren't uniforms but belong to the edit (a table your variants are made from), relative to the stage or qualified `{stageId}.{key}` as a uniform's is. A preset carries them with the stage's params, and the stage's row in Save Preset and in an extension's Copy Settings list counts one in the bag as a change. A key that is also one of the stage's uniforms, inline or in a pass, is that param: it is listed once and counts as a change only off its default (3.2.9). Paste and the whole-bag paths already keep unknown keys. Older builds ignore the field, so set `minAppVersion`.
 - **`after`** runs your stage after the named stages in the same phase, whatever the priorities. Unknown ids and ids in other phases are ignored, so you can name an optional partner.
 - **Ids.** Ids under `core.` and `builtin.denoise` are reserved. An id can't end in `@` and a number (mask copies use that). `unregisterProcessingStage(id)` removes one stage.
 - **Version.** `after`, `space` and `reads` are ignored by older builds. Set `minAppVersion` when you rely on them.
@@ -140,9 +150,41 @@ A computed value still lives in the photo's bag, so every render of the photo dr
 
 Keep the user's own choices (a mode, a manual slider, a picked profile) in uniforms or bag keys that aren't computed, and work the computed ones out from them. Since undo, redo, a paste or a preset can change those choices without changing the photo, work the values out again whenever your own keys change, not only when the photo does. Older builds ignore the field and count the values as edits, as they did before.
 
+### Values worked out every frame: `derived`
+
+Some uniforms follow from your stage's other values alone: a pass's draw count from a radius, a table from a curve's nodes, an `active` flag from several sliders. Declare those `derived: true`, inline or in a pass, and give the stage `deriveUniforms`, which works them out:
+
+```typescript
+uniforms: [
+  { key: "size", glslType: "float", default: 20 },
+  { key: "draws", glslType: "float", default: 0, derived: true },
+],
+passes: [{ glsl: PASS, iterations: { key: "draws", max: 10 } }],
+deriveUniforms: (values) => ({ draws: drawCount(values.size) }),
+```
+
+A derived value is never stored, so nothing can leave it out of step with the edit: undo, a paste, a preset or a mask panel changes only your own values, and the derived ones follow on the next frame.
+
+- `values` holds every other uniform the stage and its passes declare, by key, as the uniform binds it: the bag's value when it fits the uniform's type, else its `default`. An array uniform's value is its numbers, flattened.
+- Return a value of its type for each derived uniform. One missing or that doesn't fit takes the uniform's `default`, with one warning.
+- It runs in the window wherever a frame's bag is made: Develop, captures and probes, thumbnails, exports and headless renders. Each mask copy of a maskable stage gets its own call with the mask's values, as its other uniforms bind them.
+- Keep it quick and pure. Safelight calls it again only when `values` change, and it gets no settings: anything it reads besides `values` won't redraw the photo when it changes.
+- A throw gives every derived uniform its `default` for that frame. After a few the extension's row says it is off, until the extension reloads.
+- The photo's bag and a mask's bag don't supply a derived uniform, and a value stored under its key is ignored, so a value an older release of your extension stored does nothing. It isn't one of the photo's params either: Save Preset and Copy Settings don't list it, and a mask whose bag holds only it runs no copy.
+- A pass's `iterations: { key, max }` and `dormantWhen` may name it. A rule that a few fixed values can't state becomes a derived flag: derive `active` and declare `dormantWhen: { active: 0 }`.
+- Not on a `sampler2D`, and not together with `computed`; a derived uniform without `deriveUniforms` refuses the stage.
+- Needs Safelight 3.2.9. Older builds ignore both fields and read the uniform from the bag like any other, so set `minAppVersion` to `"3.2.9"`.
+
 ### Passes
 
 `passes` are full-screen draws that run before the main program, for maths that needs neighbouring pixels (blurs, wavelets, denoisers). They ping-pong in source-pixel space. The last pass's result reaches your inline `glsl` as `vec3 stageResult`.
+
+Your inline `glsl` and its producers can read the result two other ways (Needs Safelight 3.2.9):
+
+- `vec4 stageResult4` is the whole texel at the current pixel, alpha included, for a `channels: 4` pass. It is the same read as `stageResult`, which still holds its rgb.
+- `stageResultSampler` is the result's `sampler2D`, for reads at other points: `textureLod(stageResultSampler, uv, 0.0)` for a neighbour, or `texelFetch` and `textureSize` for a table a pass wrote. Your `helpers` can name it too.
+
+Both hold in every program Safelight builds for the stage, and a mask's copy of the stage reads its own result through them. Use them instead of working out the sampler's hashed name (`u_<prefix>_stageResult`), which isn't part of the API. A stage that names `stageResultSampler` keeps a texture unit of its own, rather than a layer of the array Safelight shares between many stages' results, so prefer `stageResult4` where the current pixel is all you read. Don't name a uniform, helper or local `stageResult4` or `stageResultSampler`.
 
 ```typescript
 interface StagePass {
@@ -153,6 +195,7 @@ interface StagePass {
   channels?: 3 | 4;  // 4: glsl mutates vec4 c, alpha included
   region?: string;   // body of ivec4 passRegion(): the texels each draw writes
   keep?: boolean;    // keep the state after this pass for later frames
+  reach?: number | { key: string }; // 3.2.9: native pixels it moves information by, see windowSafe
 }
 ```
 
@@ -165,9 +208,11 @@ interface StagePass {
   - A source uploaded at another size than the passes draw (a cached preview, say) is resampled once, as the first draw samples it, and stored at the pass format, so `fetchInput` agrees with the first draw's own read to half-float precision. That costs one draw each time the passes rerun.
   - Without float render targets, or once the GPU refuses that target (with one warning), the stage reads the source, as `reads: "current"` does then, and `fetchInput` reads the source texel each pass texel falls in. That is exact only for a source at the pass size.
 
-- Each pass gets `uTexel` (1 / pass size), `uPassIndex`, `uPassCount`, `readPrev(uv)` (the previous pass, or the stage's input on the first), `uSrcLinear` (true for RAW float decodes) and `uSourceSize` (the decoded source's pixel size, 3.1.0).
+- `vec3 readDecoded(vec2 uv)` samples the decoded source short of the RAW baseline: what `readSource` returns, without `baselineTone`, in the stage's `space`, on any draw and whatever the stage reads. Where `uApplyBaseCurve` is false (a bitmap, or a display transform that sets `skipBaseCurve`) it is `readSource`. `vec3 slUntone(vec3)` undoes the baseline on a value you already hold, such as the first draw's `c`. Like `readSource`, it calls `texture()`. Needs Safelight 3.2.9.
+- Each pass gets `uTexel` (1 / pass size), `uPassIndex`, `uPassCount`, `readPrev(uv)` (the previous pass, or the stage's input on the first), `uSrcLinear` (true for RAW float decodes), `uSourceSize` (the decoded source's pixel size, 3.1.0; on a native window the native pixels the pass covers), `uPassRect` and `sourceUv(uv)` (3.2.9, see `windowSafe`), `uApplyBaseCurve` (true while the first read lays `baselineTone` over the source), `uIsFallbackPreview` (true while a stored camera preview stands in for the photo, and for a display-referred bitmap) and `baselineTone(vec3)`.
+- A pass's `uniforms` are the stage's params like its own: each binds the bag's `"{stageId}.{key}"`, and `api.params`, presets, History and Keyframes describe it by its declaration (3.2.9; earlier builds describe only the stage's own uniforms, which is why some stages list pass keys in `dataKeys`). Declare a key on the stage and on a pass, or on several passes, and the first declaration describes it, the stage's own first.
 - Passes run at a capped resolution. Scale a radius given in source pixels by `max(1.0 / uTexel.x, 1.0 / uTexel.y) / max(uSourceSize.x, uSourceSize.y)`.
-- `iterations: { key, max }` reads the draw count from the bag each frame (3.0.1). 0 skips the pass. A stage whose passes all draw 0 times runs no passes that frame, so gate your inline `glsl` on the same condition.
+- `iterations: { key, max }` reads the draw count from the bag each frame (3.0.1). A [`derived`](#values-worked-out-every-frame-derived) uniform gives a count worked out from your other values instead, which nothing stores (3.2.9). 0 skips the pass. A stage whose passes all draw 0 times runs no passes that frame, so gate your inline `glsl` on the same condition.
 - `keep: true` keeps the state after a pass, so a later frame in Develop can start from it. Safelight resumes from the last kept pass whose inputs are unchanged: the source, the size, the process version, the image upstream for `reads: "current"`, the code, uniform values and draw counts of that pass and every pass before it, and whether any later pass draws at all. Declare a uniform only on the passes that use it, and put the work that depends on few params first. A noise estimate then runs once per photo, and dragging a later pass's slider redraws only the passes after the last kept one before it. Needs Safelight 3.2.3; earlier versions ignore `keep` and draw every pass.
   - A resumed frame gives exactly the result a full run gives, as long as each pass's `region` follows the rule above: its draws keep their numbers, so the same ones are drawn whole.
   - Each kept pass holds a full-size target (about 90 MB at 4096 px) while the photo is open, and each mask copy keeps its own: three kept passes in five masks hold fifteen.
@@ -193,6 +238,28 @@ interface StagePass {
   - A local array indexed inside a loop also lives in that scratch memory. Keep the values in scalars or vectors, or unroll the loop from TypeScript.
   - A gradient op, `texture()` or anything else that takes screen-space derivatives, reached from a loop makes ANGLE flatten every `if` around that loop: each draw runs every branch. Read with `texelFetch`, or `textureLod` when you need filtering. `fetchPrev4`, `readPrev4` and `fetchInput` use no gradient op (from 3.2.3); `readPrev` and `readSource` call `texture()`, so in a loop use `fetchInput` or a four-channel pass's `fetchPrev4` instead.
 - **Masks.** Each mask that uses a maskable stage gets its own copy of the stage, and the copy runs its passes separately. Five masks with your stage can mean six pass chains, and six sets of `keep` checkpoints. The stage and its copies whose passes are given exactly the same (the same source and size, and the same value for every uniform the passes declare and every draw count) draw one result between them, and the others read it: they draw nothing and take no texture unit or target (from 3.2.4). When the stage's values move away from its copies', for a slider drag or because the stage is switched off, the copies keep the result it last drew for them. In Develop, a copy whose passes up to a kept pass are given what the stage's are resumes from the stage's checkpoint and keeps none of its own, so a mask that changes only what later passes read costs only those passes. So keep the per-mask values (an amount, a position) to the passes after a kept one, and since a copy reads only the values its mask holds (defaults for the rest), write the photo's values for the early passes' uniforms into the mask as well. Resuming needs the stage itself to run on the photo; while it doesn't, each copy with values of its own draws all its passes.
+
+#### Shared passes: `api.develop.passes`
+
+Some passes several stages need, a wide blur or an edge-aware smoothing, are built from core's one copy of their GLSL. Each helper returns a `StagePass` to put in your stage's `passes`, with your `iterations`, `uniforms` and `keep`. The same values draw the same pixels in every release, so a stage that moves onto a helper from a copy of the same pass draws every photo as before. Needs Safelight 3.2.9.
+
+```ts
+const { atrousCascade, atrousDrawCount, bilateralGrid, bilateralGridDraws } = api.develop.passes;
+
+// A glow: the light above a threshold, blurred to sigma = size * 0.0005 of the long edge.
+const glow = atrousCascade({
+  sigma: "size * 0.0005",
+  light: "float Y = luma(p); return p * (max(Y - threshold, 0.0) / max(Y, 1e-5));",
+  iterations: { key: "draws", max: 10 },   // set draws to atrousDrawCount(size * 0.0005, 10)
+  uniforms: [size, threshold],
+});
+```
+
+- `atrousCascade({ sigma, light?, helpers?, iterations, … })` blurs to a Gaussian of `sigma`, a fraction of the frame's long edge, given as a number or a GLSL float expression over the pass's uniforms. Each draw is a 5×5 B3-spline read at twice the last one's spacing, and the spacings are scaled so the draws' variances add up to sigma², whatever the draw count. `light` is the body of `vec3 slAtrousLight(vec3 p)`, what the first draw takes from each pixel it reads; by default the pixel itself. The draws read with `readPrev`, so the stage's `reads` decides what the first one blurs.
+- `atrousDrawCount(sigma, max)` is the fewest draws whose finest step stays within a texel at an 8192-pixel long edge, from 1 to `max`, a whole number from 1 to 1024. Fewer draws leave gaps in the first one's taps; more cost a full-image draw each and change nothing you can see. Work it out for the sigma in use, as a [`derived`](#values-worked-out-every-frame-derived) uniform or in your panel.
+- `bilateralGrid({ value, sigmaSpatial, sigmaRange, slice, helpers?, iterations, … })` smooths a value from 0 to 100 without crossing edges, through a bilateral grid in one `channels: 4` pass with a `region`. `value` is the body of `float slGridValue(ivec2 texel)`, such as L* of `fetchInput(texel)`. `sigmaSpatial` is in pixels of the decoded source and scaled to the pass, so preview and export match; the grid widens it where it wouldn't fit the target. `sigmaRange` is in units of `value`, and above 0. The first draw plans the grid, the draws after it splat and blur it in the target, and the last calls your `slice`, the body of `vec4 slGridSlice(float d, float value, vec4 sigmas)`, for the texel the inline reads as `stageResult4`. `d` is the slope of the blurred grid along the value axis at the pixel, trilinear, and `sigmas.z * 0.04 * (100.0 / (sigmas.x * sigmas.x)) * d` is how far the smoothed value lies from the pixel's own: scale it to take detail out or put it back. `sigmas` holds the spatial sigma in pass pixels, its inverse, the range sigma and its inverse, rounded to whole grid cells. The target holds half floats, and `slGridHalf(v)` and `slGridQuantize(v)` round as it does, for a result you split across two channels to keep its precision.
+- `bilateralGridDraws(sigmaSpatial, sigmaRange)` is the draws the grid needs for any frame of 64 pixels and up, at most 1024. Give at least that many; extra draws run idle first. With too few, or where the grid can't fit, the last draw writes `vec4(0.0, 0.0, 0.0, 1.0)`.
+- Your `helpers` come before the helper's own (in a grid, after `slGridHalf` and `slGridQuantize`), and its names start `slAtrous` or `slGrid`, so don't give your helpers, uniforms or locals names that start that way. Don't name a uniform `p`, `d`, `value`, `sigmas` or `texel`, the parameters your `light`, `value` and `slice` read.
 
 ### Textures
 
@@ -323,6 +390,9 @@ api.registerProcessingStage({
 
 A stage that declares `dormantWhen` is left out of the live view's develop program while it has nothing to do, so an installed but untouched tool costs no shader time. The rule maps uniform keys to values: the stage is dormant while every listed uniform's value (the photo's, or its `default`) equals the given one. List the switches that make the stage an exact no-op, for example `{ amount: 0 }`.
 
+- An array uniform takes all of its numbers, flattened, and is compared element by element: `{ gains: [1, 1, 1, 1, 1, 1, 1, 1] }` for a curve at rest (3.2.9; older builds refuse the stage, so set `minAppVersion`).
+- A [`derived`](#values-worked-out-every-frame-derived) uniform is judged by the value derived for the frame, so a condition no fixed values can state becomes a derived flag (3.2.9).
+
 - Once a stage is needed, it stays in the program for the rest of the session, so moving between photos doesn't rebuild it again and again.
 - Opening or hovering your panel starts building the program with your stages in it, in the background, so the first slider move rarely waits for a compile.
 - It applies to the live view on version 2 photos. Thumbnails, exports and version 1 photos run every stage, as before.
@@ -340,6 +410,20 @@ A stage whose result keeps the photo's own detail in place, such as a chromatic-
 
 A stage is at work on a photo once the photo holds a value of its own that isn't zero or false and its passes draw. A stage with `dormantWhen` is at work while that rule doesn't hold. A stage that is only installed costs no photo its detail.
 
+### Native window: `windowSafe`
+
+With **Dynamic** chosen as the render resolution, a RAW zoomed in past the size Develop holds it at shows the photo's own pixels once the view settles: Develop cuts that part of the full-size photo and runs the stages on it, so the frame is the one an export of that window draws. Drags and pans show the held size at once, and the native frame replaces it a moment after they stop.
+
+A stage with passes takes part only if it sets `windowSafe: true`, which says its passes and inline are correct on a crop of the photo:
+
+- Photo positions come from `sourceUv(vUv)`, which maps pass UV to the photo's own UV through `uPassRect` (the part of the photo the pass covers: x, y, width, height; (0, 0, 1, 1) on the whole photo). Both are declared only in a pass that names them.
+- `uSourceSize` is read only as a density: on a window it is the native pixels the pass covers, so `texture size / uSourceSize` is still the pass's density. The photo's own size is `uSourceSize / uPassRect.zw`.
+- The inline reads its result as `stageResult` or `stageResult4`, never through its sampler by name.
+
+Each pass also says its `reach`: how far, in native pixels, it moves information on every side, which Develop adds around the view when it cuts the window. A number is one draw's reach and counts once for every draw the pass takes (an à trous pass at dilation 16 reaching two taps out says 32). A pass whose draws reach very differently names one of the stage's uniforms instead, `reach: { key }`, usually a `derived` one, whose value this frame is the pass's whole reach; registration refuses a key the stage doesn't declare or that isn't an `int` or `float`. While that value isn't a finite number of 0 or more, the view stays on the held size.
+
+A stage at work without `windowSafe` keeps the whole view on the held size, as does a retouch, process version 1, and a stage set too large for a sampler per stage. Exports, thumbnails, the histogram, probes and captures never use the window. Older builds ignore both fields; set `minAppVersion` to 3.2.9 for a stage that reads `sourceUv` or `uPassRect`.
+
 ### The decode as recorded: `plainSource`
 
 A RAW photo reaches the stages with Safelight's camera look already in it: the baseline tone (applied before the decode phase), the camera baseline after it (the refit, the camera exposure and the camera match's Shadows lift), and channel reconstruction of clipped highlights. A stage whose maths needs the sensor's own values, such as a film negative inversion reading the film's densities, sets `plainSource: true`. While it is at work on a photo, that photo renders without all three, in Develop, thumbnails, exports, captures and every stage's passes; at rest, nothing changes.
@@ -354,7 +438,7 @@ The stage must declare `dormantWhen`, which says when it is at rest; registratio
 - Nothing of it reaches a frame that leaves it out: the conversion into its `space`, and on version 2 the clip a display stage without a `space` is handed, happen inside its switch, so the frame is exactly the one drawn without the stage.
 - Its passes still follow the bag, so they don't run while your view values are off. They never run, and hold no target or texture unit, in a frame that leaves the stage out, and a renderer that doesn't draw view aids never builds the program with it for its values. Turned off in the live view, it gives its result target back; turned on again, its passes run anew.
 - A stage that reads the current image never sees a view aid in its input, so no measurement inherits one through a kept result.
-- The live view runs its block in every frame, the aid off included. Read your result inside your own switch through your result sampler (`u_<prefix>_stageResult`, `textureLod`) rather than through `stageResult`, which the block fetches for every pixel whenever it names it.
+- The live view runs its block in every frame, the aid off included. Read your result inside your own switch through your result sampler (`textureLod(stageResultSampler, srcUv, 0.0)`, from 3.2.9) rather than through `stageResult` or `stageResult4`, which the block fetches for every pixel whenever it names them.
 - To have it appear the moment it is turned on, leave `dormantWhen` off: the stage then stays in the live view's program behind its uniforms, and turning it on builds no program. Call [`api.develop.prewarmStages`](stores.md#apidevelop) once the user is idle in Develop so its passes are built ahead too. `dormantWhen` instead leaves it out of the shader until it is first turned on, which rebuilds the program then.
 - It is refused on `geometry` and `noise-reduction` stages (an extension's noise reduction replaces the built-in denoiser in exports too), on stages that `produces` values, and together with `mask`, `anchor` or `reads: "current"`.
 - Needs Safelight 3.2.4. Older builds ignore the field and draw the stage everywhere: set `minAppVersion`.
@@ -384,11 +468,45 @@ interface KeyActionContribution {
   id: string; label: string;
   category?: "General" | "Develop" | "Library";
   defaultCombo: string;       // e.g. "Ctrl+Shift+I"; "" for unbound
+  kind?: "press" | "hold" | "wheel"; // 3.2.9; "press" when left out
   handler(): void;
+  onRelease?(): void;         // 3.2.9
 }
 ```
 
-The action shows in **Preferences ▸ Shortcuts** and users can rebind it. `api.unregisterKeybinding(id)` removes one of your own, such as the shortcut of an item the person deleted (Safelight 3.2.6); their rebind is kept, so registering it again brings it back. `<api.components.ShortcutField actionId={id} />` lets the person bind one of yours from your own UI, with the recorder Preferences ▸ Shortcuts uses (Safelight 3.2.6). `api.keybindings.getBinding(id)` returns the current combo (`""` when unbound). `api.keybindings.list()` returns every built-in action with its live combo, so you can avoid clashes. Combo format: [Subsystems → Keybindings](subsystems.md#keybindings).
+The action shows in **Preferences ▸ Shortcuts** and users can rebind it. `api.unregisterKeybinding(id)` removes one of your own, such as the shortcut of an item the person deleted (Safelight 3.2.6); their rebind is kept, so registering it again brings it back. `<api.components.ShortcutField actionId={id} />` lets the person bind one of yours from your own UI, with the recorder Preferences ▸ Shortcuts uses (Safelight 3.2.6). `api.keybindings.getBinding(id)` returns the current combo (`""` when unbound). `api.keybindings.list()` returns every built-in action with its live combo, so you can avoid clashes; from Safelight 3.2.9 it lists every extension's actions after them too, each with the `extensionId` that registered it and its `kind`. Combo format: [Subsystems → Keybindings](subsystems.md#keybindings).
+
+### Held keys and the wheel
+
+Safelight 3.2.9. `kind` says how the keys are taken:
+
+- **`"press"`**, the default, calls `handler` on every keydown, key repeat included, as a step does.
+- **`"hold"`** calls `handler` once a press, for something that lasts while the key is down, such as showing the original photo. Key repeat calls nothing.
+- **`"wheel"`** is a roll of the mouse wheel, with any modifiers (`"Alt+Wheel"`). **Preferences ▸ Shortcuts** and `ShortcutField` record a roll for it rather than keys. Core never calls its `handler`: read your own wheel events with `api.keybindings.matches`.
+
+`onRelease` is called once when the key that called `handler` comes up, after any key repeats, for either kind. It also comes when the key-up can't: the window loses focus or is hidden, or you unregister the action while it is held. Every press is matched by one release, so a held state never sticks. The key-up counts whatever holds the keyboard by then, such as a dialogue that opened mid-hold, and the key coming up after its modifiers still counts.
+
+```typescript
+api.registerKeybinding({
+  id: "acme.compare.peek",
+  label: "Show original while held",
+  category: "Develop",
+  defaultCombo: "\\",
+  kind: "hold",
+  handler: () => showOriginal(),
+  onRelease: () => showEdit(),
+});
+```
+
+`api.keybindings.matches(e, actionId)` says whether an event your own listener heard is an action's live shortcut, read the way core reads its own: the person's rebind, a built-in's second combo, the key's place on a layout that types something else there (AZERTY's `&` on the 1 key), Windows AltGr, a key typing into a text field left to the field, and a key the focused element keeps through [`data-own-keys`](subsystems.md#keybindings) left to it. A keyup matches as a keydown with the modifiers still down would, so a modifier let go first no longer counts (`onRelease` hears the key either way), and a `WheelEvent` matches a `"wheel"` action. It is false for an unbound action, while a dialogue holds the keyboard or a shortcut is being recorded, and inside an open native `<dialog>`. Use it rather than building a combo from the event yourself.
+
+```typescript
+window.addEventListener("wheel", (e) => {
+  if (!api.keybindings.matches(e, "acme.scrub.wheel")) return;
+  e.preventDefault();
+  scrub(e.deltaY);
+}, { capture: true, passive: false });
+```
 
 ## `SettingsContribution`
 
@@ -501,6 +619,8 @@ interface GridFilterContribution {
 
 Combined with the Library's own filters (AND). Re-register with the same id when your query changes.
 
+Give `onClear` when the Library's "Clear filters" should reset your filter, as for a search box or a keyword tree. While a filter with `onClear` hides any photo, `api.library.isFilterActive` is true, so Library Filters lights its "Clear filters" button for your filter alone (3.2.9). A filter without `onClear`, such as a session's scope, is left alone by "Clear filters" and doesn't light it.
+
 Set `reads` to the photo fields `test` reads, by their top-level name: `["keywords"]`, or `["exif"]` for anything inside `photo.exif`. The grid then filters and sorts again only when one of those fields changes on some photo, or when you register the filter again. Without it, every rating, flag, keyword and background metadata read runs the filter and the sort over the whole catalogue, which a large one feels on each key press. While your filter is off and `test` passes every photo, register it with `reads: []`. Data `test` reads from outside the photo (a collection's members, a keyword tree) is yours to follow: register again when it changes. Edit times are the exception: set `readsEdits: true` when `test` calls `api.catalog.editedAt`, and the grid filters again each time an edit is stored.
 
 ## `LibrarySortContribution`
@@ -569,7 +689,7 @@ interface CursorContribution {
 
 A named cursor for the Develop canvas. Give `css` or `image`, and select it with [`api.develop.setCanvasCursor`](stores.md#apidevelop). Registering a built-in token id (`"pick"`, `"pan"`, ...) overrides it app-wide, which is how cursor themes work.
 
-`api.cursors.labels` gives the built-in tokens' display names. `api.cursors.resolve(token)` returns the CSS cursor the app uses for a token right now, theme included. Both are read at render, not reactive.
+The built-in `"crop-rotate"` (3.2.9) is the turning cursor, named Rotate, for a handle whose drag rotates, as Crop's does outside the box. `api.cursors.labels` gives the built-in tokens' display names. `api.cursors.resolve(token)` returns the CSS cursor the app uses for a token right now, theme included. Both are read at render, not reactive.
 
 ## `StylesheetContribution`
 

@@ -34,6 +34,7 @@ import type {
   ThemeContribution,
   ThumbnailBadgeContribution,
   TopBarButtonContribution,
+  UniformDeclaration,
   WindowContribution,
   LayoutMenuContribution,
 } from "./types";
@@ -50,14 +51,15 @@ import { isBuiltinExtension } from "./core-extension";
 import { officialExtension } from "./official-extensions";
 import { checkStageContract, declaredUniforms } from "./stage-validation";
 import { rawNameClash } from "@/rendering/webgl/raw-names";
-import { writesRawNames } from "@/rendering/webgl/builtin-stage";
+import { isBuiltInStage, writesRawNames } from "@/rendering/webgl/builtin-stage";
 import { pipelineContractError } from "./pipeline-validation";
 import { noteRendersPixels } from "./extension-kinds";
 import { unregisterExtensionActions } from "@/state/keybindings-store";
 import { clearExtensionCursors } from "@/state/cursor-store";
 import { setPickDrag } from "@/modules/develop/pick-drag";
 import { setCanvasTool } from "@/modules/develop/canvas-tool";
-import { setStageViewValues } from "@/modules/develop/stage-view-values";
+import { dropAreaPick } from "@/modules/develop/area-pick";
+import { dropStageViewValues } from "@/modules/develop/stage-view-values";
 import { dropBrushTips } from "@/rendering/brush-tip-registry";
 import { unregisterMaskComponentKindsOf } from "@/rendering/mask-component-kinds";
 import { dropInputProfiles } from "@/catalog/input-profiles";
@@ -380,6 +382,19 @@ function producerClash(
 const derivesValues = (c: ProcessingStageContribution, extensionId: string): boolean =>
   typeof c.derive === "function" && writesRawNames({ id: c.id, extensionId });
 
+// A pass uniform binds the bag's "{stageId}.{key}" as an inline one does, so
+// both are params; a key declared more than once is described by its first
+// declaration, the stage's own before its passes'.
+function storedUniforms(stage: ProcessingStageContribution): UniformDeclaration[] {
+  const declared = declaredUniforms(stage);
+  const derived = new Set(declared.filter((u) => u.derived === true).map((u) => u.key));
+  const byKey = new Map<string, UniformDeclaration>();
+  for (const u of declared) {
+    if (!derived.has(u.key) && !byKey.has(u.key)) byKey.set(u.key, u);
+  }
+  return [...byKey.values()];
+}
+
 const KINDS: { [K in IdKind]: KindSpec<K> } = {
   panels: {
     call: "registerPanel",
@@ -476,8 +491,11 @@ const KINDS: { [K in IdKind]: KindSpec<K> } = {
       // its params instead of leaking the old ones.
       unregisterStageParams(stage.id);
       // A stage that derives its values takes them from the photo's DevelopParams,
-      // so they never ride the param bag.
-      if (!derivesValues(stage, extensionId)) registerStageParams(stage.id, stage.name, extensionId, stage.uniforms);
+      // so they never ride the param bag; nor do derived uniforms. Safelight's
+      // own stages do too, the denoiser's passes through denoiseBag.
+      if (!isBuiltInStage(stage) && !derivesValues(stage, extensionId)) {
+        registerStageParams(stage.id, stage.name, extensionId, storedUniforms(stage));
+      }
       registerComputedParams(
         stage.id,
         extensionId,
@@ -987,6 +1005,18 @@ export function useGridFilters(): RegisteredGridFilter[] {
   return useRegistry(useShallow((s) => Object.values(s.gridFilters)));
 }
 
+/** Whether a grid filter that "Clear filters" resets (one with onClear) hides
+ *  any of `photos`. One without onClear, such as a session's scope, isn't the
+ *  Library filter's to clear. A test that throws shows the photo, as in the
+ *  grid. */
+export function clearableGridFilterNarrows(photos: readonly CatalogPhoto[]): boolean {
+  return Object.values(useRegistry.getState().gridFilters).some((g) => {
+    if (!g.onClear) return false;
+    const test = guardCallback(g.extensionId, "grid filter", g.test, true, g);
+    return photos.some((p) => !test(p));
+  });
+}
+
 /** Fire every registered grid filter's onClear (the "Clear filters" action);
  *  one that throws doesn't stop the rest. */
 export function runGridFilterClears(): void {
@@ -1190,9 +1220,12 @@ export function collectPresetStages(
     // A built-in's adjustments are DevelopParams preset fields already.
     if (isBuiltinExtension(stage.extensionId)) continue;
     const descs = descsByStage.get(stage.id) ?? [];
+    const described = new Set(descs.map((d) => d.qualifiedKey));
+    // A dataKey that is also a param is the param: it has a default to judge it by.
     const dataKeys = (Array.isArray(stage.dataKeys) ? stage.dataKeys : [])
       .filter((k): k is string => typeof k === "string" && k !== "")
-      .map((k) => (k.startsWith(`${stage.id}.`) ? k : `${stage.id}.${k}`));
+      .map((k) => (k.startsWith(`${stage.id}.`) ? k : `${stage.id}.${k}`))
+      .filter((k) => !described.has(k));
     if (descs.length === 0 && dataKeys.length === 0) continue; // no savable params
     out.push({
       stageId: stage.id,
@@ -1245,8 +1278,9 @@ const OTHER_SWEEPS: readonly ((extensionId: string) => void)[] = [
   (id) => unregisterExtensionActions(id),
   (id) => clearExtensionCursors(id),
   (id) => setPickDrag(id, null),
+  (id) => dropAreaPick(id),
   (id) => setCanvasTool(id, null),
-  (id) => setStageViewValues(id, null),
+  (id) => dropStageViewValues(id),
   (id) => dropBrushTips(id),
   (id) => unregisterMaskComponentKindsOf(id),
   (id) => dropInputProfiles(id),

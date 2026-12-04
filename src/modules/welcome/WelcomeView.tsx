@@ -141,7 +141,7 @@ function RecentCard({
             {c.name}
           </span>
           <span className="truncate text-[11px] text-text-muted">
-            {c.path ?? "Browser folder"}
+            {c.path ?? (c.source ? "Web folder" : "Browser folder")}
           </span>
           <span className="text-[10px] text-text-muted">
             {timeAgo(c.openedAt)}

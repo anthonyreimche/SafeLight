@@ -7,9 +7,9 @@
 // left out of a version 2 program while its values say it changes nothing, and
 // joins it, for the rest of the session, the first time a photo needs it.
 
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { CURRENT_PROCESS_VERSION, LEGACY_PROCESS_VERSION, defaultMaskAdjustments, type Mask } from "@/catalog/types";
-import type { ProcessingStageContribution } from "@/extensions/types";
+import type { ProcessingStageContribution, UniformDeclaration } from "@/extensions/types";
 import { BUILTIN_DENOISE_ID, denoiseBag } from "./builtin-denoise";
 import type { StageBuildEvent, WebGLRenderer, WebGLRendererOpts } from "./renderer";
 import {
@@ -262,6 +262,90 @@ describe("a renderer that wakes its stages together", () => {
       r.setStages([...THREE]);
       frame(r, {});
       expect(r.dormantStages).toEqual([A, B, C]);
+    });
+  });
+});
+
+// A GPU holds only so many fragment uniform vectors (1024 on many). Stages an
+// earlier photo woke, or every stage at once, can take a program past that
+// while the photo being drawn needs far fewer: it is built from what that
+// photo needs before any stage is left out.
+describe("stages awake past what the GPU holds", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  const FLAT = floatImage(8, 8, () => [0.1, 0.1, 0.1]);
+
+  // Each alone fits beside the core's own uniforms; both together don't.
+  const heavy = (name: string): ProcessingStageContribution => {
+    const { gl } = glHarness();
+    const max = gl.getParameter(gl.MAX_FRAGMENT_UNIFORM_VECTORS) as number;
+    const count = Math.floor((max - 665) * 0.65);
+    const keys = Array.from({ length: count }, (_, i) => `k${i}`);
+    return {
+      id: `heavy-${name}.test`,
+      name,
+      phase: "scene-linear",
+      // One statement per key: a single sum of them all is "too complex" to compile.
+      glsl: ["vec4 sum = vec4(0.0);", ...keys.map((k) => `sum += ${k};`), "lin = lin * gain + sum.xyz * 0.0001;"].join(
+        "\n",
+      ),
+      uniforms: [
+        { key: "gain", glslType: "float", default: 1 },
+        ...keys.map((key): UniformDeclaration => ({ key, glslType: "vec4", default: [0, 0, 0, 0] })),
+      ],
+      dormantWhen: { gain: 1 },
+    };
+  };
+  const FIRST = heavy("first");
+  const SECOND = heavy("second");
+
+  const red = (r: WebGLRenderer, byId: Record<string, number>): number => {
+    r.setImage(FLAT);
+    r.setParams(v2());
+    r.setContributedParams(gains(byId));
+    return pixelAt(capture(r), 4, 4)[0];
+  };
+
+  it("draws a photo's stage after an earlier photo woke another", () => {
+    const failed = vi.spyOn(console, "error").mockImplementation(() => {});
+    withRenderer({ stages: [FIRST, SECOND], ...LIVE }, (r) => {
+      expect(red(r, { [FIRST.id]: 2 })).toBeCloseTo(0.2, 3);
+      expect(red(r, { [SECOND.id]: 3 })).toBeCloseTo(0.3, 3);
+      expect(r.dormantStages).toEqual([FIRST.id]);
+    });
+    expect(failed).not.toHaveBeenCalled();
+  });
+
+  // #355: an export of an unedited photo spent half a minute building programs
+  // that failed, finding which stages to leave out of it.
+  it("builds an unedited photo without a failing build", () => {
+    const failed = vi.spyOn(console, "error").mockImplementation(() => {});
+    const outcomes: string[] = [];
+    const onStageBuild = (e: StageBuildEvent) => {
+      if (e.phase === "end") outcomes.push(e.outcome);
+    };
+    withRenderer({ stages: [FIRST, SECOND], ...LIVE, onStageBuild }, (r) => {
+      expect(red(r, {})).toBeCloseTo(0.1, 3);
+      expect(r.stagesDrawnWithout).toEqual([]);
+    });
+    expect(outcomes).not.toContain("failed");
+    expect(failed).not.toHaveBeenCalled();
+  });
+
+  it("draws a photo's stage on a renderer that woke every stage for it", () => {
+    const failed = vi.spyOn(console, "error").mockImplementation(() => {});
+    withRenderer({ stages: [FIRST, SECOND], ...TOGETHER }, (r) => {
+      expect(red(r, { [SECOND.id]: 3 })).toBeCloseTo(0.3, 3);
+      expect(r.dormantStages).toEqual([FIRST.id]);
+    });
+    expect(failed).not.toHaveBeenCalled();
+  });
+
+  it("still leaves out a stage when the photo itself needs more than the GPU holds", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    withRenderer({ stages: [FIRST, SECOND], ...LIVE }, (r) => {
+      expect(red(r, { [FIRST.id]: 2, [SECOND.id]: 3 })).toBeCloseTo(0.2, 3);
+      expect(r.stagesDrawnWithout).toContain(SECOND.id);
     });
   });
 });

@@ -6,13 +6,13 @@
 // Shared chrome for the app's window-style pop-ups (Preferences, Extensions,
 // and any future "window" dialogue): a dimmed backdrop that closes on outside
 // click, a centred surface, and a titlebar you can drag the whole window by.
-// Centralized so every such window behaves identically — drag, sizing, close,
-// and (for callers that opt in) maximize/restore.
+// Centralized so every such window behaves identically — drag, edge and corner
+// resizing, close, and (for callers that opt in) maximize/restore.
 // (The small single-purpose confirm dialogues — preset rename/delete, lens picker
 // — are a separate lightweight pattern and intentionally don't use this.)
 
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { getSettings, useSettings } from "@/state/settings-store";
+import { getSettings, updateSettings, useSettings, type WindowSize } from "@/state/settings-store";
 import { trapTab } from "@/ui/focus-trap";
 
 interface ModalWindowProps {
@@ -31,11 +31,15 @@ interface ModalWindowProps {
   /** Shows a Maximize/Restore button beside the close × and makes a titlebar
    *  double-click toggle, like a desktop window. */
   onToggleMaximize?: () => void;
+  /** Remembers the size the window is resized to under this key in
+   *  settings.windowSizes, so it reopens at it. Without one it opens at its
+   *  usual size each time. */
+  sizeKey?: string;
   children: ReactNode;
 }
 
 const DEFAULT_BOX =
-  "flex h-[640px] max-h-[90vh] w-[960px] max-w-[94vw] flex-col overflow-hidden rounded-lg border border-border bg-surface-1 shadow-2xl";
+  "flex h-[640px] max-h-[90%] w-[960px] max-w-[94%] flex-col overflow-hidden rounded-lg border border-border bg-surface-1 shadow-2xl";
 
 const MAXIMIZED_BOX = "absolute inset-x-0 bottom-0 flex flex-col overflow-hidden bg-surface-1";
 
@@ -46,6 +50,30 @@ const TITLEBAR_PX = 38;
 // A maximized window starts below it, so the top bar stays the OS title bar with
 // the native window controls beside it, apart from the window's own Restore and ×.
 const TOP_BAR_PX = 38;
+
+// The smallest a window can be resized to, in layout px.
+const MIN_WIDTH = 360;
+const MIN_HEIGHT = 240;
+
+// How far the resize handles reach outside the box, in layout px. The box clips
+// with this much margin instead of hiding its overflow, so the handles stay off
+// its scrollbars and titlebar.
+const HANDLE_REACH_PX = 6;
+
+type Edge = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
+
+// Strips along each side and squares at the corners; corners come last so they
+// sit on top.
+const HANDLES: { edge: Edge; className: string }[] = [
+  { edge: "n", className: "inset-x-2 -top-1.5 h-2 cursor-ns-resize" },
+  { edge: "s", className: "inset-x-2 -bottom-1.5 h-2 cursor-ns-resize" },
+  { edge: "w", className: "inset-y-2 -left-1.5 w-2 cursor-ew-resize" },
+  { edge: "e", className: "inset-y-2 -right-1.5 w-2 cursor-ew-resize" },
+  { edge: "nw", className: "-left-1.5 -top-1.5 h-3.5 w-3.5 cursor-nwse-resize" },
+  { edge: "se", className: "-bottom-1.5 -right-1.5 h-3.5 w-3.5 cursor-nwse-resize" },
+  { edge: "ne", className: "-right-1.5 -top-1.5 h-3.5 w-3.5 cursor-nesw-resize" },
+  { edge: "sw", className: "-bottom-1.5 -left-1.5 h-3.5 w-3.5 cursor-nesw-resize" },
+];
 
 const isControl = (target: EventTarget) =>
   !!(target as HTMLElement).closest("input,button,a,select,textarea");
@@ -80,6 +108,7 @@ export function ModalWindow({
   boxClassName,
   maximized = false,
   onToggleMaximize,
+  sizeKey,
   children,
 }: ModalWindowProps) {
   // Drag-to-move by the titlebar. `pos` is an offset from the centred resting
@@ -129,6 +158,75 @@ export function ModalWindow({
     moveRef.current = null;
   };
 
+  // Resizing by an edge or corner. Each side of `size` is unset until it is
+  // first resized, so the caller's box classes (a content-fitted height, say)
+  // size it until then. The box is centred plus `pos`, so `pos` moves by half
+  // the growth to keep the opposite edge still. Like the drag, the edges stop at
+  // the viewport, worked in visual px and stored in layout px. A set side swaps
+  // the caller's cap for the whole backdrop, so the drawn size is the stored one
+  // until the app window shrinks under it. With a sizeKey the size starts from
+  // the one remembered and is remembered again when a resize ends; a
+  // double-click on an edge forgets it.
+  const [size, setSize] = useState<WindowSize>(() =>
+    sizeKey === undefined ? {} : (getSettings().windowSizes[sizeKey] ?? {}),
+  );
+  const resizeRef = useRef<{
+    edge: Edge;
+    sx: number;
+    sy: number;
+    bx: number;
+    by: number;
+    rect: DOMRect;
+    size: WindowSize;
+  } | null>(null);
+  const remember = (next: WindowSize | undefined) => {
+    if (sizeKey === undefined) return;
+    const { [sizeKey]: _old, ...others } = getSettings().windowSizes;
+    updateSettings({ windowSizes: next ? { ...others, [sizeKey]: next } : others });
+  };
+  const onResizeDown = (edge: Edge) => (e: React.PointerEvent) => {
+    if (!boxRef.current) return;
+    e.preventDefault();
+    const rect = boxRef.current.getBoundingClientRect();
+    resizeRef.current = { edge, sx: e.clientX, sy: e.clientY, bx: pos.x, by: pos.y, rect, size };
+    (e.currentTarget as Element).setPointerCapture(e.pointerId);
+  };
+  const onResizeMove = (e: React.PointerEvent) => {
+    const r = resizeRef.current;
+    if (!r) return;
+    const z = getSettings().uiScale || 1;
+    const dx = e.clientX - r.sx;
+    const dy = e.clientY - r.sy;
+    let { left, right, top, bottom } = r.rect;
+    if (r.edge.includes("e")) right = Math.max(left + MIN_WIDTH * z, Math.min(window.innerWidth, right + dx));
+    if (r.edge.includes("w")) left = Math.min(right - MIN_WIDTH * z, Math.max(0, left + dx));
+    if (r.edge.includes("s")) bottom = Math.max(top + MIN_HEIGHT * z, Math.min(window.innerHeight, bottom + dy));
+    if (r.edge.includes("n")) top = Math.min(bottom - MIN_HEIGHT * z, Math.max(0, top + dy));
+    r.size = {
+      width: /[ew]/.test(r.edge) ? (right - left) / z : r.size.width,
+      height: /[ns]/.test(r.edge) ? (bottom - top) / z : r.size.height,
+    };
+    setSize(r.size);
+    setPos({
+      x: r.bx + (left + right - r.rect.left - r.rect.right) / 2 / z,
+      y: r.by + (top + bottom - r.rect.top - r.rect.bottom) / 2 / z,
+    });
+  };
+  const endResize = () => {
+    const r = resizeRef.current;
+    if (!r) return false;
+    resizeRef.current = null;
+    if (r.size.width !== undefined || r.size.height !== undefined) remember(r.size);
+    return true;
+  };
+  const onResizeUp = (e: React.PointerEvent) => {
+    if (endResize()) (e.currentTarget as Element).releasePointerCapture(e.pointerId);
+  };
+  const onResizeReset = () => {
+    setSize({});
+    remember(undefined);
+  };
+
   // Backdrop dim is user-tunable (Interface › Background dimming). 0 leaves the
   // app fully visible behind the window; the backdrop still catches the
   // outside-click-to-close because it's painted (transparent black), not absent.
@@ -165,13 +263,33 @@ export function ModalWindow({
         tabIndex={-1}
         onKeyDown={onBoxKeyDown}
         data-maximized={maximized || undefined}
-        className={`sl-enter-pop ${maximized ? MAXIMIZED_BOX : (boxClassName ?? DEFAULT_BOX)} outline-none`}
+        className={`sl-enter-pop ${maximized ? MAXIMIZED_BOX : `relative ${boxClassName ?? DEFAULT_BOX}`} outline-none`}
         style={
           maximized
             ? { top: TOP_BAR_PX }
-            : { transform: pos.x || pos.y ? `translate(${pos.x}px, ${pos.y}px)` : undefined }
+            : {
+                transform: pos.x || pos.y ? `translate(${pos.x}px, ${pos.y}px)` : undefined,
+                overflow: "clip",
+                overflowClipMargin: HANDLE_REACH_PX,
+                ...(size.width === undefined ? {} : { width: size.width, maxWidth: "100%" }),
+                ...(size.height === undefined ? {} : { height: size.height, maxHeight: "100%" }),
+              }
         }
       >
+        {!maximized &&
+          HANDLES.map(({ edge, className }) => (
+            <div
+              key={edge}
+              data-resize={edge}
+              aria-hidden="true"
+              className={`absolute z-10 touch-none ${className}`}
+              onPointerDown={onResizeDown(edge)}
+              onPointerMove={onResizeMove}
+              onPointerUp={onResizeUp}
+              onPointerCancel={endResize}
+              onDoubleClick={onResizeReset}
+            />
+          ))}
         <div
           className={`flex h-[38px] shrink-0 touch-none select-none items-center gap-3 border-b border-border bg-surface-2 px-3 ${
             maximized ? "" : "cursor-move"
