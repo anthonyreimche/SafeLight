@@ -113,6 +113,14 @@ interface UniformDeclaration {
   label?: string;
   computed?: boolean;         // 3.2.7: worked out for each photo, never an edit, see below
   derived?: boolean;          // 3.2.9: worked out every frame from the stage's other values, never stored
+  display?: ParamDisplay;     // 3.2.10: how your slider shows the value, see below
+}
+
+interface ParamDisplay {      // shown = stored × scale + offset
+  scale?: number;             // default 1, never 0
+  offset?: number;            // default 0
+  unit?: string;              // "%" and "°" join the number, any other unit follows a space
+  decimals?: number;          // the most shown; default: the range's step as shown, else 2
 }
 ```
 
@@ -121,6 +129,7 @@ Notes:
 - **Uniform values** live in the photo's param bag under `"{stageId}.{key}"`. Write the bag from your panel; the renderer binds the value every frame. With no bag value, `default` is used.
 - **Be a no-op at your defaults.** Every registered stage runs on every photo, unless it declares `dormantWhen`.
 - **Negative channels.** `lin` can hold negative values (colours outside sRGB). Guard before `log`, `pow` or `sqrt`.
+- **Many stages at once.** When a photo's stages need more samplers or uniforms than the GPU takes in one program, Safelight 3.2.10 draws the photo with a few programs one after another, each holding some of the stages, rather than leaving stages out. Your stage sees what this page says it sees: `lin` or `c`, `srcUv`, your uniforms, textures and results, and the `isv_` values you consume. Don't rely on other names `main()` happens to hold at your stage, such as `lin` in a display stage: in a later program they hold that program's own values.
 - **`geometry`** stages change `srcUv`, the source position, so everything downstream samples the warped spot.
 - **`decode`** stages see the image after the RAW baseline, before noise reduction. Use `decode`, not `noise-reduction`, for anything that isn't a denoiser.
 - **The RAW baseline.** On a RAW, `lin` reaches the `decode` and `noise-reduction` phases with `baselineTone` laid over the decode wherever the bool `uApplyBaseCurve` is true; a display transform that sets `skipBaseCurve` turns it off. For maths that needs the decode itself (flat fields, sensor noise models), take `lin` back with `vec3 slUntone(vec3)` and hand your change back through `baselineTone`, so your stage keeps working if Safelight retunes the baseline in a later process version. `bool uIsFallbackPreview` is true while a stored camera preview stands in for the RAW: 8-bit values with no headroom. A pass reads the decode with [`readDecoded`](#passes). `slUntone` needs Safelight 3.2.9.
@@ -138,6 +147,19 @@ Notes:
 - **Ids.** Ids under `core.` and `builtin.denoise` are reserved. An id can't end in `@` and a number (mask copies use that). `unregisterProcessingStage(id)` removes one stage.
 - **Version.** `after`, `space` and `reads` are ignored by older builds. Set `minAppVersion` when you rely on them.
 
+### How a value reads: `display`
+
+When your slider shows a value in other units than the stage stores, say how with `display`, so tools that list your values show what your slider shows. History, shortcut readouts and `slu` read it through [`api.params.format`](stores.md#apiparams). A Detail stored as 0.25 that the slider shows as 125:
+
+```typescript
+{ key: "detail", glslType: "float", default: 0.25, range: { min: -1, max: 4 }, label: "Detail",
+  display: { scale: 100, offset: 100, decimals: 0 } }
+```
+
+- `range` and `default` stay in stored units.
+- A field that can't be used (a `scale` of 0, a `decimals` that isn't a whole number from 0 to 10) is dropped with a warning in the console, and the value shows without it.
+- Needs Safelight 3.2.10. Older builds ignore it and show the stored value.
+
 ### Values you work out: `computed`
 
 Some uniforms aren't settings the user makes but values your extension works out for each photo, such as a lens profile's coefficients found from the photo's metadata. Declare those `computed: true`, inline or in a pass.
@@ -149,6 +171,24 @@ A computed value still lives in the photo's bag, so every render of the photo dr
 - A history step that holds no value for it, such as one stored before your extension worked it out, draws with the live one.
 
 Keep the user's own choices (a mode, a manual slider, a picked profile) in uniforms or bag keys that aren't computed, and work the computed ones out from them. Since undo, redo, a paste or a preset can change those choices without changing the photo, work the values out again whenever your own keys change, not only when the photo does. Older builds ignore the field and count the values as edits, as they did before.
+
+### Values worked out at export: `computeUniforms`
+
+A photo holds only the computed values stored the last time it was open in Develop. One never opened has none, and one pasted onto since holds those of its old settings. Give the stage `computeUniforms` and an export works them out afresh, from the photo, its stored bag and the decode it draws from:
+
+```typescript
+computeUniforms: async ({ photo, paramBag, sourceSize, readSourceSample }) => {
+  const profile = await resolveProfile(photo, paramBag[STATE_KEY]);
+  return profile ? { k1: profile.k1, k2: profile.k2 } : null;
+},
+```
+
+- It runs for every photo an export, a batch export or `api.export.renderPhotos` draws, except the one open in Develop, which draws the values Develop holds, stored or not yet. Nothing it returns is stored.
+- `paramBag` is the photo's stored bag at its history cursor, your own keys among it. `sourceSize` is the decoded photo's size, as `sourceSize.fullWidth` and `fullHeight` give it for the open photo. `readSourceSample()` reads the native centre of the decode, as `api.develop.readSourceSample` does for the open photo, or gives null where the render has none: a non-RAW photo, or a camera preview drawn in the RAW's place.
+- Return the values by uniform key, inline or in a pass, as you write them for the open photo. Keys that aren't the stage's computed uniforms, and values that don't fit their type, are dropped with a warning. Return null, or throw, and the photo draws what it has stored.
+- Every stage of the render is handed the same input object for a photo, and the sample is read once however many stages ask, so stages that share a result can keep it in a `WeakMap` keyed by the input.
+- It runs after the photo is decoded and before it is drawn, in the window, so keep it to what the photo needs: a lookup, a measurement of the sample.
+- Needs Safelight 3.2.10; older builds ignore it and draw the stored values.
 
 ### Values worked out every frame: `derived`
 
@@ -395,7 +435,7 @@ A stage that declares `dormantWhen` is left out of the live view's develop progr
 
 - Once a stage is needed, it stays in the program for the rest of the session, so moving between photos doesn't rebuild it again and again.
 - Opening or hovering your panel starts building the program with your stages in it, in the background, so the first slider move rarely waits for a compile.
-- It applies to the live view on version 2 photos. Thumbnails, exports and version 1 photos run every stage, as before.
+- It applies to version 2 photos. Version 1 photos run every stage, as before, unless that set is past what the graphics card holds in one program: their dormant stages are then left out too, rather than refusing stages the photo uses (3.2.10).
 - Each distinct set of stages is a program of its own, built the first time it is needed. Chromium keeps every program it builds, so a set seen before builds in milliseconds, in any window and after a restart. A few seconds after the stages change and Develop goes quiet, Safelight builds the program with every stage in, in the background, for exports and thumbnails.
 - Prepasses follow the same rule.
 - Declare it only where the stage is an exact no-op. Leaving a dormant stage out may differ from running it by float rounding, and nothing more.
@@ -475,6 +515,14 @@ interface KeyActionContribution {
 ```
 
 The action shows in **Preferences ▸ Shortcuts** and users can rebind it. `api.unregisterKeybinding(id)` removes one of your own, such as the shortcut of an item the person deleted (Safelight 3.2.6); their rebind is kept, so registering it again brings it back. `<api.components.ShortcutField actionId={id} />` lets the person bind one of yours from your own UI, with the recorder Preferences ▸ Shortcuts uses (Safelight 3.2.6). `api.keybindings.getBinding(id)` returns the current combo (`""` when unbound). `api.keybindings.list()` returns every built-in action with its live combo, so you can avoid clashes; from Safelight 3.2.9 it lists every extension's actions after them too, each with the `extensionId` that registered it and its `kind`. Combo format: [Subsystems → Keybindings](subsystems.md#keybindings).
+
+When keys are already taken (Safelight 3.2.10; earlier, the first extension to register had them):
+
+- Keys the person bound come first.
+- A default that is one of Safelight's own shortcuts, in any module, gets no keys. Safelight keeps them until the person binds yours to them.
+- Two extensions' defaults on the same keys go to an official or verified extension (installed from a repository on the verified list) before any other.
+- Between two of the same standing, the one whose extension id sorts first has them, whichever loaded first.
+- Once the extensions have loaded, one notice in the top bar names the extensions that clash and which one has the keys, and **Preferences ▸ Shortcuts** marks both rows so the person can choose other keys.
 
 ### Held keys and the wheel
 

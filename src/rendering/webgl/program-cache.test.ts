@@ -156,6 +156,31 @@ const BLURRED: ProcessingStageContribution = {
 
 // A sampler2D is lowp unless declared otherwise, and drivers that lower lowp to
 // fp16 clip HDR values read through it.
+// Polling COMPLETION_STATUS_KHR in a loop until a build is done made woken
+// effects show several times later than a plain status read on ANGLE's
+// Direct3D backend, and moved the first source upload close enough behind
+// the first build to be refused (GL error 0x501).
+describe("createProgram's wait for the driver", () => {
+  it("reads the status at once, without polling, even with KHR_parallel_shader_compile", () => {
+    const { gl, statusReads } = fakeGl(() => {}, 3);
+    const polled: number[] = [];
+    const getProgramParameter = gl.getProgramParameter.bind(gl);
+    gl.getProgramParameter = ((program: WebGLProgram, pname: number) => {
+      if (pname === COMPLETION_STATUS_KHR) polled.push(pname);
+      return getProgramParameter(program, pname);
+    }) as typeof gl.getProgramParameter;
+    createProgram(gl, VERTEX_SHADER, FRAGMENT_SHADER);
+    expect(polled).toEqual([]);
+    expect(statusReads).toEqual(["COMPILE_STATUS", "COMPILE_STATUS", "LINK_STATUS"]);
+  });
+
+  it("reads the status at once without KHR_parallel_shader_compile", () => {
+    const { gl, statusReads } = fakeGl();
+    createProgram(gl, VERTEX_SHADER, FRAGMENT_SHADER);
+    expect(statusReads).toEqual(["COMPILE_STATUS", "COMPILE_STATUS", "LINK_STATUS"]);
+  });
+});
+
 describe("createProgram's fragment precision", () => {
   it("declares highp sampler2D for the develop program, right after #version", () => {
     const src = compiledFragment(VERTEX_SHADER, FRAGMENT_SHADER);

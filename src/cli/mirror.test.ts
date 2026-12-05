@@ -90,6 +90,13 @@ describe("seedParamRegistry", () => {
 
   // `slu` pastes and copies as the app does, so it knows which values the
   // extension computes for each photo.
+  it("keeps a uniform's display mapping, so slu shows the value as its slider does", () => {
+    seedParamRegistry([
+      { ...descriptors, uniforms: [{ key: "demo.stage.size", glslType: "float", default: 0.5, display: { scale: 100, unit: "%" } }] },
+    ]);
+    expect(getParamDescriptor("demo.stage.size")?.display).toEqual({ scale: 100, unit: "%" });
+  });
+
   it("marks the values the extension computes for each photo", () => {
     seedParamRegistry([{ ...descriptors, computed: ["demo.stage.k1"] }]);
     expect(isComputedParam("demo.stage.k1")).toBe(true);

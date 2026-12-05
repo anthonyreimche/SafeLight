@@ -118,6 +118,7 @@ describe("a refused prepass result target", () => {
         start(r);
         r.render();
         expect(r.overflowedStages).toContain(ID);
+        expect(r.overflowedForSize).toContain(ID);
         expect(fault.calls).toBe(RESULT_TARGET);
         expect(fault.refusals).toBe(1);
         const refusedFrame = fault.apart(() => capture(r));

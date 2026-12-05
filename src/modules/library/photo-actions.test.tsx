@@ -9,12 +9,30 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+const locate = vi.hoisted(() => ({ run: vi.fn(async () => {}), can: true }));
+vi.mock("@/project/locate-missing", () => ({
+  locateMissingPhoto: locate.run,
+  canLocate: () => locate.can,
+}));
+
 // Edits announce themselves to sibling windows; not under test here.
 vi.mock("@/state/broadcast", () => ({
   broadcast: () => {},
   onBroadcast: () => () => {},
   WINDOW_ID: "test-window",
 }));
+
+// The desktop's file access, which Show in folder and Delete from disk need.
+const desktop = vi.hoisted(() => ({ on: false }));
+vi.mock("@/project/native-fs", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/project/native-fs")>();
+  const bridge = { trash: async () => [] } as unknown as ReturnType<typeof real.nativeFs>;
+  return {
+    ...real,
+    nativeFs: () => (desktop.on ? bridge : real.nativeFs()),
+    isNativeFS: () => desktop.on || real.isNativeFS(),
+  };
+});
 
 const exportReport = vi.hoisted(() => vi.fn());
 vi.mock("@/project/folder-ops", async (importOriginal) => {
@@ -283,5 +301,92 @@ describe("photo menu: Export data", () => {
     const text = await exportFromMenu();
 
     expect(text).toMatch(/Couldn't write/);
+  });
+});
+
+describe("photo menu: Locate…", () => {
+  beforeEach(() => {
+    locate.run.mockClear();
+    locate.can = true;
+    useCatalogStore.setState({
+      photos: [photo("a"), { ...photo("m"), missing: true }],
+      selectedIds: new Set(["a", "m"]),
+    });
+  });
+
+  it("leads the menu of a photo whose original is missing, and locates the clicked photo", async () => {
+    openMenu("m");
+    expect(menuLabels()[0]).toBe("Locate…");
+    await userEvent.setup().click(screen.getByRole("menuitem", { name: "Locate…" }));
+    expect(locate.run).toHaveBeenCalledWith("m");
+  });
+
+  it("isn't offered for a photo whose original is there", () => {
+    openMenu("a");
+    expect(menuLabels()).not.toContain("Locate…");
+  });
+
+  it("isn't offered for a library source's photo", () => {
+    locate.can = false;
+    openMenu("m");
+    expect(menuLabels()).not.toContain("Locate…");
+  });
+});
+
+describe("photo menu: a photo whose original is missing", () => {
+  const ORIGINAL_GONE = "The original isn't available.";
+  const item = (name: string | RegExp) => screen.getByRole("menuitem", { name }) as HTMLButtonElement;
+
+  beforeEach(() => {
+    desktop.on = true;
+    locate.can = true;
+    useCatalogStore.setState({
+      photos: [photo("a"), { ...photo("m"), missing: true }, { ...photo("n"), missing: true }],
+      selectedIds: new Set(["m"]),
+    });
+  });
+  afterEach(() => {
+    desktop.on = false;
+    cleanup();
+  });
+
+  it("disables the actions on its file, saying why", () => {
+    openMenu("m");
+    for (const name of ["Rename…", "Show in folder", "Re-import", "Delete from disk…"]) {
+      expect(item(name).disabled).toBe(true);
+      expect(item(name).title).toBe(ORIGINAL_GONE);
+    }
+  });
+
+  it("keeps Locate… and the catalogue's own actions", () => {
+    openMenu("m");
+    for (const name of ["Locate…", "Open in Develop", "Copy settings…", "Remove"]) expect(item(name).disabled).toBe(false);
+  });
+
+  it("disables them for a selection whose originals are all missing", () => {
+    useCatalogStore.setState({ selectedIds: new Set(["m", "n"]) });
+    openMenu("m");
+    for (const name of ["Re-import (2)", "Delete from disk… (2)"]) {
+      expect(item(name).disabled).toBe(true);
+      expect(item(name).title).toBe("The originals aren't available.");
+    }
+  });
+
+  it("acts only on the photos whose originals are there in a mixed selection", () => {
+    useCatalogStore.setState({ selectedIds: new Set(["a", "m"]) });
+    openMenu("a");
+    expect(item("Rename…").disabled).toBe(false);
+    expect(item("Re-import").disabled).toBe(false);
+    expect(item("Delete from disk…").disabled).toBe(false);
+    expect(item("Remove (2)").disabled).toBe(false);
+  });
+
+  it("leaves them enabled for a photo whose original is there", () => {
+    useCatalogStore.setState({ selectedIds: new Set(["a"]) });
+    openMenu("a");
+    for (const name of ["Rename…", "Show in folder", "Re-import", "Delete from disk…"]) {
+      expect(item(name).disabled).toBe(false);
+      expect(item(name).title).toBe("");
+    }
   });
 });

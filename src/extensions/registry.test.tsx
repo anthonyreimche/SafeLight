@@ -19,6 +19,7 @@ import {
   hasModule,
   moduleLabel,
   moduleTabs,
+  panelSource,
   panelTitle,
   registerExportProcessor,
   registerFilenameTemplate,
@@ -274,13 +275,23 @@ describe("fallbackModule", () => {
   });
 });
 
+// A panel's own title names what it shows (a G'MIC filter, a keyword tree), and
+// keeps that name however many panels its extension has. Its extension's name,
+// which the user installed, rides along in the header's tooltip and the View
+// menu, so the panel is still found by it.
 describe("panelTitle", () => {
   beforeEach(() => useRegistry.setState({ panels: {} }));
 
-  it("names an extension's only panel after the extension", () => {
-    setExtensionName("vectorscope", "Vectorscope");
-    registerPanel("vectorscope", { id: "vectorscope.panel", title: "Scopes", component: View });
-    expect(panelTitle(useRegistry.getState().panels, "vectorscope.panel")).toBe("Vectorscope");
+  it("keeps an extension's only panel's own title", () => {
+    setExtensionName("gmic", "G'MIC");
+    registerPanel("gmic", { id: "gmic.vignette", title: "Vignette", component: View });
+    expect(panelTitle(useRegistry.getState().panels, "gmic.vignette")).toBe("Vignette");
+  });
+
+  it("names a panel without a title of its own after its extension", () => {
+    setExtensionName("blank", "Blank Tools");
+    registerPanel("blank", { id: "blank.panel", title: "  ", component: View });
+    expect(panelTitle(useRegistry.getState().panels, "blank.panel")).toBe("Blank Tools");
   });
 
   it("keeps each panel's own title when the extension has several", () => {
@@ -297,6 +308,26 @@ describe("panelTitle", () => {
     const panels = useRegistry.getState().panels;
     expect(panelTitle(panels, "nameless.panel")).toBe("Nameless");
     expect(panelTitle(panels, "gone")).toBe("gone");
+  });
+});
+
+describe("panelSource", () => {
+  beforeEach(() => useRegistry.setState({ panels: {} }));
+
+  it("names the extension a panel comes from when its title says something else", () => {
+    setExtensionName("hk", "Hierarchical Keywording");
+    registerPanel("hk", { id: "hk.tree", title: "Keyword Tree", component: View });
+    expect(panelSource(useRegistry.getState().panels, "hk.tree")).toBe("Hierarchical Keywording");
+  });
+
+  it("is null when the title already is the extension's name, or the name is unknown", () => {
+    setExtensionName("glow", "Glow");
+    registerPanel("glow", { id: "glow.panel", title: "GLOW", component: View });
+    registerPanel("nameless", { id: "nameless.panel", title: "Nameless", component: View });
+    const panels = useRegistry.getState().panels;
+    expect(panelSource(panels, "glow.panel")).toBeNull();
+    expect(panelSource(panels, "nameless.panel")).toBeNull();
+    expect(panelSource(panels, "gone")).toBeNull();
   });
 });
 

@@ -15,7 +15,7 @@ import { MODULE_ID as MAIN_MODULE_ID, appWindowUrl, createAppWindows } from "./a
 
 class FakeWindow extends EventEmitter {
   static made: FakeWindow[] = [];
-  webContents = new EventEmitter();
+  webContents = Object.assign(new EventEmitter(), { send: vi.fn() });
   destroyed = false;
   minimized = false;
   focus = vi.fn();
@@ -162,6 +162,28 @@ describe("createAppWindows", () => {
     app.open({ kind: "devtools" });
     main.close();
     expect(FakeWindow.made.every((w) => w.destroyed)).toBe(true);
+  });
+
+  // However the pop-out went (its close button, a crash, a script), the main
+  // window takes its module back: its page's own word on unload may never come.
+  it("tells the main window when a module's pop-out has closed", () => {
+    const app = windows();
+    const main = new FakeWindow({});
+    app.setMain(main);
+    app.open({ kind: "module", module: "core.map" });
+    app.open({ kind: "devtools" });
+    FakeWindow.made[1].close();
+    FakeWindow.made[2].close();
+    expect(main.webContents.send.mock.calls).toEqual([["window:appClosed", "module", "core.map"]]);
+  });
+
+  it("tells no main window that has gone", () => {
+    const app = windows();
+    const main = new FakeWindow({});
+    app.setMain(main);
+    app.open({ kind: "module", module: "library" });
+    main.close();
+    expect(main.webContents.send).not.toHaveBeenCalled();
   });
 
   it("focuses the main window, restoring it when minimized", () => {

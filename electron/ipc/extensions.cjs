@@ -10,6 +10,13 @@
 const { selfInstallMethod, updateSupport } = require("../self-update.cjs");
 const state = require("../extension-state.cjs");
 
+/** The fields of a recorded version main reads, as strings or null. */
+const lockedEntry = (e) => {
+  const v = e && typeof e === "object" ? e : {};
+  const str = (x) => (typeof x === "string" ? x : null);
+  return { id: str(v.id), version: str(v.version), repo: str(v.repo), sha256: str(v.sha256) };
+};
+
 /**
  * @param {{
  *   store: {
@@ -27,6 +34,7 @@ const state = require("../extension-state.cjs");
  *     kits: { get(force: boolean): Promise<unknown> },
  *     storeVocabulary(): Promise<unknown>,
  *     uninstallPlugin(id: unknown): Promise<void>,
+ *     locked: ReturnType<typeof import("../plugin-locked.cjs").createLockedStore>,
  *   },
  *   listPlugins: () => Promise<unknown[]>,
  *   installReleaseOnce: (repo: string, tag: string) => Promise<void>,
@@ -139,6 +147,49 @@ function extensionChannels({ store, listPlugins, installReleaseOnce, updateHost,
         await store.uninstallPlugin(id);
         if (forgetUninstalled) await forgetUninstalled(String(id));
       },
+    },
+    // Versions a workspace keeps (plugin-locked.cjs). Privileged: they put
+    // code on disk and decide which copy of an extension a URL serves.
+    {
+      channel: "plugins:locked-install",
+      privileged: true,
+      handler: (_e, entry) => store.locked.install(lockedEntry(entry)),
+    },
+    {
+      channel: "plugins:locked-list",
+      privileged: true,
+      handler: () => store.locked.list(),
+    },
+    {
+      channel: "plugins:locked-prune",
+      privileged: true,
+      handler: (_e, keep, keepZips) =>
+        store.locked.prune(Array.isArray(keep) ? keep.map(String) : [], Array.isArray(keepZips) ? keepZips.map(String) : []),
+    },
+    {
+      channel: "plugins:locked-accept",
+      privileged: true,
+      handler: (_e, folder) => store.locked.accept(String(folder)),
+    },
+    {
+      channel: "plugins:locked-discard",
+      privileged: true,
+      handler: (_e, folder) => store.locked.discard(String(folder)),
+    },
+    {
+      channel: "plugins:locked-live",
+      privileged: true,
+      handler: (_e, map, key) => store.locked.setLive(map, String(key ?? "")),
+    },
+    {
+      channel: "plugins:locked-zip",
+      privileged: true,
+      handler: async (_e, entry) => new Uint8Array(await store.locked.zipFor(lockedEntry(entry))),
+    },
+    {
+      channel: "plugins:locked-store-zip",
+      privileged: true,
+      handler: (_e, sha256, data) => store.locked.storeZip({ sha256: String(sha256), data }),
     },
     {
       channel: "plugins:readDisabled",

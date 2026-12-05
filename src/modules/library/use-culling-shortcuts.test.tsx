@@ -30,6 +30,7 @@ import { KEY_ACTIONS, getBinding, resetBinding, setBinding } from "@/state/keybi
 import { useSettings } from "@/state/settings-store";
 import { useDevelopClipboard } from "@/state/develop-clipboard";
 import { useUIStore } from "@/state/ui-store";
+import { useNotifications } from "@/state/notification-store";
 import { popEscapeHandler } from "@/ui/escape-stack";
 import { alertDialog, ConfirmDialogHost } from "@/ui/components/ConfirmDialog";
 import { ContextMenu } from "@/ui/components/ContextMenu";
@@ -41,6 +42,7 @@ import { NO_FILTER } from "./visible-photos";
 import {
   cullingShortcutsMounted,
   FOCUS_KEYWORD_INPUT_EVENT,
+  removeConfirmMessage,
   useCullingShortcuts,
 } from "./use-culling-shortcuts";
 
@@ -48,6 +50,24 @@ const pasteSettingsSpy = vi.fn(async (_ids: string[], _clip: unknown): Promise<v
 vi.mock("@/catalog/paste-settings", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/catalog/paste-settings")>()),
   pasteSettings: (ids: string[], clip: unknown) => pasteSettingsSpy(ids, clip),
+}));
+
+// The disk actions' own work, which the keys hand their photos to.
+const disk = vi.hoisted(() => ({
+  trash: vi.fn(async (_ids: string[]) => null),
+  reveal: vi.fn(async (_id: string) => ({ ok: true as const })),
+}));
+vi.mock("./delete-from-disk", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./delete-from-disk")>()),
+  confirmAndDeleteFromDisk: disk.trash,
+}));
+vi.mock("@/project/folder-ops", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/project/folder-ops")>()),
+  revealPhoto: disk.reveal,
+}));
+vi.mock("@/project/native-fs", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/project/native-fs")>()),
+  isNativeFS: () => true,
 }));
 
 const removePhotos = vi.fn(async (_ids: string[]): Promise<void> => {});
@@ -619,6 +639,28 @@ describe("culling shortcuts: focus and select-all", () => {
     expect([...useCatalogStore.getState().selectedIds]).toEqual(["a"]);
   });
 
+  it("selects every photo on Ctrl+A from a control that types no text", () => {
+    render(
+      <>
+        <button type="button" data-keyboard-capture="">
+          Mode
+        </button>
+        <canvas aria-label="Curve" tabIndex={0} data-keyboard-capture="" />
+      </>,
+    );
+    expect(fire(screen.getByRole("button", { name: "Mode" }), "Ctrl+a")).toBe(true);
+    expect([...useCatalogStore.getState().selectedIds].sort()).toEqual(["a", "b"]);
+    seed([photo("a"), photo("b")], ["a"], "a");
+    expect(fire(screen.getByLabelText("Curve"), "Ctrl+a")).toBe(true);
+    expect([...useCatalogStore.getState().selectedIds].sort()).toEqual(["a", "b"]);
+  });
+
+  it("leaves Ctrl+A to a control that lists it in data-own-keys", () => {
+    render(<div aria-label="Grid" tabIndex={0} data-keyboard-capture="" data-own-keys="Ctrl+A" />);
+    expect(fire(screen.getByLabelText("Grid"), "Ctrl+a")).toBe(false);
+    expect([...useCatalogStore.getState().selectedIds]).toEqual(["a"]);
+  });
+
   it("selects only the visible photos on Ctrl+A over the grid", () => {
     useUIStore.setState({
       activeFolder: null,
@@ -818,5 +860,88 @@ describe("culling shortcuts: keyword focus", () => {
     window.removeEventListener(FOCUS_KEYWORD_INPUT_EVENT, focus);
     expect(FOCUS_KEYWORD_INPUT_EVENT).toBe("sl-focus-keyword-input");
     expect(focus).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the Remove from catalogue question", () => {
+  const present = { missing: undefined };
+  const gone = { missing: true as const };
+
+  it("says the file on disk stays", () => {
+    expect(removeConfirmMessage([present])).toBe(
+      "Remove 1 photo from the catalogue? Its edits, ratings and labels are discarded. The original file on disk won't be deleted.",
+    );
+  });
+
+  it("says nothing of a file on disk for a photo whose original is missing", () => {
+    expect(removeConfirmMessage([gone, gone])).toBe(
+      "Remove 2 photos from the catalogue? Their edits, ratings and labels are discarded.",
+    );
+  });
+
+  it("counts only the originals still on disk among a mix", () => {
+    expect(removeConfirmMessage([present, gone, gone])).toBe(
+      "Remove 3 photos from the catalogue? Their edits, ratings and labels are discarded. The original file on disk won't be deleted.",
+    );
+  });
+});
+
+// A photo whose original is missing has no file for the disk keys to act on:
+// they leave it be and say why, and act on the rest of a selection.
+describe("culling shortcuts: the disk keys on a photo whose original is missing", () => {
+  const notices = () => useNotifications.getState().notices.map((n) => n.message);
+  const renamed = vi.fn();
+
+  beforeEach(() => {
+    disk.trash.mockClear();
+    disk.reveal.mockClear();
+    useNotifications.setState({ notices: [] });
+    window.addEventListener("sl-rename-photo", renamed);
+    setBinding("photo.deleteDisk", "Ctrl+Shift+Delete");
+    useCatalogStore.setState({
+      photos: [photo("a"), { ...photo("m"), missing: true }, { ...photo("n"), missing: true }],
+      selectedIds: new Set(["m"]),
+      activePhotoId: "m",
+    });
+  });
+  afterEach(() => {
+    window.removeEventListener("sl-rename-photo", renamed);
+    renamed.mockClear();
+    resetBinding("photo.deleteDisk");
+  });
+
+  it("renames nothing on F2, saying the original isn't available", () => {
+    fire(document.body, bound("photo.rename"));
+    expect(renamed).not.toHaveBeenCalled();
+    expect(notices()).toEqual(["The original isn't available."]);
+  });
+
+  it("shows no folder on Show in folder, saying why", () => {
+    fire(document.body, bound("photo.reveal"));
+    expect(disk.reveal).not.toHaveBeenCalled();
+    expect(notices()).toEqual(["The original isn't available."]);
+  });
+
+  it("deletes nothing when every targeted original is missing, saying why", () => {
+    useCatalogStore.setState({ selectedIds: new Set(["m", "n"]) });
+    fire(document.body, bound("photo.deleteDisk"));
+    expect(disk.trash).not.toHaveBeenCalled();
+    expect(notices()).toEqual(["The originals aren't available."]);
+  });
+
+  it("deletes only the photos whose originals are there in a mixed selection", () => {
+    useCatalogStore.setState({ selectedIds: new Set(["a", "m"]) });
+    fire(document.body, bound("photo.deleteDisk"));
+    expect(disk.trash).toHaveBeenCalledWith(["a"]);
+    expect(notices()).toEqual([]);
+  });
+
+  it("still renames and shows a photo whose original is there", () => {
+    useCatalogStore.setState({ selectedIds: new Set(["a"]), activePhotoId: "a" });
+    fire(document.body, bound("photo.rename"));
+    fire(document.body, bound("photo.reveal"));
+    expect(renamed).toHaveBeenCalledTimes(1);
+    expect(disk.reveal).toHaveBeenCalledWith("a");
+    expect(notices()).toEqual([]);
   });
 });

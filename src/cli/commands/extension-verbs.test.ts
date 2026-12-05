@@ -198,7 +198,7 @@ const engineScript = (answer: (req: CommandRequest) => (EngineEvent | EngineFram
     const { id, scope } = req;
     return events(
       ...scope.files.map((relPath, i): EngineEvent => ({ id, type: "import-file", relPath, photoId: `new${i}`, state: "ok" })),
-      { id, type: "import-done", moved: [], dropped: [], pending: 0, stopped: null },
+      { id, type: "import-done", moved: [], missing: [], pending: 0, stopped: null },
       { id, type: "done" },
     );
   }

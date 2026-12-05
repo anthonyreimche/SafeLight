@@ -28,6 +28,7 @@ import { isBeingReplaced, startInstance, stopInstances } from "../instance";
 import { restoreDisplacedPlugins } from "../loader";
 import { privilegedDevtools, privilegedFs } from "@/native/privileged";
 import { noteCommandPermission } from "../command-permissions";
+import { noteGitPermission } from "../git-permission";
 import { appBlock } from "../release-picks";
 import {
   getExtSetting,
@@ -130,6 +131,7 @@ async function loadOne(dir: string, manifestPath: string): Promise<DevExtItem> {
 
   const { id } = manifest;
   noteCommandPermission(manifest);
+  noteGitPermission(manifest);
   const bundlePath = join(dir, manifest.main);
   await startInstance({
     id,

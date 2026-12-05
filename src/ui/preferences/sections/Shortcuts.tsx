@@ -20,6 +20,7 @@ import type { PrefSection } from "@/ui/preferences/section-model";
 const VIEWPORT_FIXED: [string, string][] = [
   ["Esc", "Exit tool / close dialogue"],
   ["Space", "Toggle zoom (fit ↔ 100%)"],
+  ["Space + Drag", "Pan while zoomed"],
   ["Ctrl/⌘ + Click", "Zoom in/out while masking or healing"],
   ["Ctrl/⌘ + Drag", "Pan while zoomed"],
   ["Ctrl/⌘ + Wheel", "Zoom (also trackpad pinch)"],

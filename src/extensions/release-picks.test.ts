@@ -10,12 +10,12 @@ import { describe, expect, it } from "vitest";
 import type { ExtensionRelease, RegistryVersions } from "./types";
 import {
   installBlock,
-  installFallback,
   keepAfterInstall,
   keepsVersion,
   latestFull,
   releaseBlock,
   releasesBetween,
+  runnableReleases,
   runnableVersion,
   versionChoices,
 } from "./release-picks";
@@ -178,16 +178,25 @@ describe("runnableVersion", () => {
   });
 });
 
-describe("installFallback", () => {
-  it("names the older version Install fetches and why", () => {
-    expect(
-      installFallback({ version: "1.3.0", minAppVersion: "3.2.8", compatible: "1.2.0" }, "3.2.7"),
-    ).toEqual({ version: "1.2.0", note: "1.3.0 needs Safelight 3.2.8" });
+describe("runnableReleases", () => {
+  const list = [r("1.4.0-beta.1", true), r("1.3.0"), r("1.2.0"), r("1.1.0")];
+  const versions = (rs: ExtensionRelease[]) => rs.map((x) => x.version);
+
+  it("keeps every release when the latest runs here", () => {
+    expect(versions(runnableReleases(list, { version: "1.3.0", minAppVersion: "3.2.7" }, "3.2.7"))).toEqual(
+      versions(list),
+    );
+    expect(runnableReleases(list, null, "3.2.7")).toBe(list);
+    expect(runnableReleases(list, undefined, "3.2.7")).toBe(list);
   });
 
-  it("is null when the latest runs here or nothing does", () => {
-    expect(installFallback({ version: "1.3.0", minAppVersion: "3.2.7" }, "3.2.7")).toBeNull();
-    expect(installFallback({ version: "1.3.0", minAppVersion: "3.2.8", compatible: null }, "3.2.7")).toBeNull();
-    expect(installFallback(undefined, "3.2.7")).toBeNull();
+  it("leaves out everything newer than the newest version that runs here", () => {
+    const remote = { version: "1.3.0", minAppVersion: "3.2.8", compatible: "1.2.0" };
+    expect(versions(runnableReleases(list, remote, "3.2.7"))).toEqual(["1.2.0", "1.1.0"]);
+  });
+
+  it("leaves out every release when none runs here", () => {
+    const remote = { version: "1.3.0", minAppVersion: "3.2.8", compatible: null };
+    expect(runnableReleases(list, remote, "3.2.7")).toEqual([]);
   });
 });

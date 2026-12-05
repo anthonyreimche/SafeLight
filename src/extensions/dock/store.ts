@@ -150,8 +150,14 @@ export function saveLayout(
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 export function scheduleSave() {
   if (saveTimer) clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => saveLayout(useDockStore.getState()), 300);
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
+    saveLayout(useDockStore.getState());
+  }, 300);
 }
+
+/** Whether an edit is waiting to be saved. */
+export const savePending = (): boolean => saveTimer !== null;
 
 /** Run a queued save now, while the dock still holds the state it was queued
  *  for. Left to its timer, a layout switch would write the incoming layout under

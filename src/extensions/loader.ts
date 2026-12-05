@@ -15,7 +15,8 @@
 
 import { create } from "zustand";
 import { pluginFileUrl } from "./plugin-url";
-import type { ExtensionManifest, ExtensionModule, ModuleId, RemoteManifest } from "./types";
+import type { ExtensionManifest, ExtensionModule, LockedCopy, ModuleId, RemoteManifest } from "./types";
+import { lockedManifests, noteLockedCopy } from "@/workspace/locked-copies";
 import { fallbackModule, moduleEntry, useRegistry } from "./registry";
 import { useUIStore } from "@/state/ui-store";
 import { applySavedTheme } from "./themes";
@@ -56,6 +57,7 @@ import { appBlock, runnableVersion } from "./release-picks";
 import { useRunningPlugins } from "./running-plugins";
 import { recordAppBlock } from "./start-failures";
 import { noteCommandPermission } from "./command-permissions";
+import { noteGitPermission } from "./git-permission";
 import { followSupersededNotes, noteSuperseded, takeSuperseded } from "./supersedes";
 
 export { useRunningPlugins };
@@ -207,7 +209,14 @@ async function applyEnablement(id: string, enabled: boolean): Promise<void> {
   const builtin = builtinExtension(id);
   if (!enabled) {
     if (builtin) stopBuiltin(builtin);
-    else stopInstance(id, "installed");
+    else {
+      stopInstance(id, "installed");
+      // Turned off is off, whichever copy a workspace had running.
+      if (isInstanceLive(id, "locked")) {
+        stopInstance(id, "locked");
+        noteLockedCopy(id, null);
+      }
+    }
     return;
   }
   if (builtin) {
@@ -498,7 +507,11 @@ const appRefusal = (manifest: ExtensionManifest): string | null =>
  *  the refusal of a reserved or unofficial official-only id
  *  (official-extensions.ts), or of one that needs a newer Safelight, comes
  *  before the bundle is even imported. */
-async function loadPlugin(manifest: ExtensionManifest, ahead?: BundleAhead): Promise<void> {
+async function loadPlugin(
+  manifest: ExtensionManifest,
+  ahead?: BundleAhead,
+  place?: { folder: string },
+): Promise<void> {
   const refusal = manifestIdRefusal(manifest);
   if (refusal) throw new Error(refusal);
   const { id } = manifest;
@@ -509,12 +522,16 @@ async function loadPlugin(manifest: ExtensionManifest, ahead?: BundleAhead): Pro
     throw new Error(tooOld);
   }
   noteCommandPermission(manifest);
-  const url = bundleUrl(manifest);
+  noteGitPermission(manifest);
+  const url = place
+    ? pluginFileUrl(location.origin, place.folder, manifest.main, manifest.version)
+    : bundleUrl(manifest);
   await startInstance({
     id,
-    source: "installed",
+    source: place ? "locked" : "installed",
     name: manifest.name,
     version: manifest.version,
+    ...(place && { folder: place.folder }),
     bundle: url,
     read: async () => ({ load: ahead?.load ?? (() => importPluginModule(url)) }),
     // The user may turn the extension off while its bundle is still on the way.
@@ -625,6 +642,96 @@ async function enforceBansOnLoaded(): Promise<void> {
     if (isInstanceLive(m.id, "installed") && refuseIfBanned(m, "disabling now-banned"))
       teardown(m.id);
   }
+  for (const [id, m] of Object.entries(lockedManifests())) {
+    if (isInstanceLive(id, "locked") && refuseIfBanned(m, "disabling now-banned")) {
+      stopInstance(id, "locked");
+      noteLockedCopy(id, null);
+    }
+  }
+}
+
+// ─── Versions a workspace keeps ─────────────────────────────────────────────
+// A kept version runs from its own folder under plugins-locked/ in place of the
+// installed copy, in this window only, and nothing on disk or in the disabled
+// list changes. What it may do follows the origin record main wrote for its
+// folder, never its manifest's own word: it runs under the repository it was
+// downloaded from, and under none when its zip came from a file.
+
+/** The manifest a kept version runs under. */
+export function lockedRunManifest(copy: LockedCopy): ExtensionManifest {
+  const { repository: _claimed, installedFrom: _ignored, ...rest } = copy.manifest;
+  const { origin } = copy;
+  const repo = origin.repo ?? origin.claimed ?? null;
+  return {
+    ...rest,
+    ...(origin.source === "release" && origin.repo ? { repository: origin.repo } : {}),
+    ...(repo ? { installedFrom: { repo, tag: null, asset: copy.folder, sha256: origin.sha256, ref: null } } : {}),
+  };
+}
+
+/** Start the installed copy of `id` again, if it is installed, on and allowed. */
+async function restoreInstalled(id: string): Promise<void> {
+  if (isExtensionDisabled(id)) return;
+  let installed: ExtensionManifest[] = [];
+  try {
+    installed = (await window.safelightNative?.plugins.list()) ?? [];
+  } catch {}
+  const manifest = installed.find((m) => m.id === id);
+  if (!manifest || refuseIfBanned(manifest, "blocked")) return;
+  try {
+    await loadPlugin(manifest);
+  } catch (e) {
+    console.error(`[extensions] couldn't start ${id} again:`, e);
+  }
+}
+
+/** Run the kept version `copy` in place of whatever copy of its id runs here,
+ *  after any change under way. When it fails to start, the copy that ran
+ *  before comes back and the failure is thrown. */
+export function startLockedCopy(copy: LockedCopy): Promise<void> {
+  return queueEnablement(async () => {
+    const manifest = lockedRunManifest(copy);
+    const { id } = manifest;
+    if (isInstanceLive(id, "dev")) throw new Error(`your developer copy of ${manifest.name} is running`);
+    if (refuseIfBanned(manifest, "blocked")) throw new Error(`${manifest.name} is blocked by Safelight`);
+    const shown = shownModuleOf(id);
+    const hadInstalled = isInstanceLive(id, "installed");
+    stopInstance(id);
+    noteLockedCopy(id, null);
+    try {
+      await loadPlugin(manifest, undefined, { folder: copy.folder });
+      noteLockedCopy(id, manifest);
+    } catch (e) {
+      if (hadInstalled) await restoreInstalled(id);
+      throw e;
+    } finally {
+      returnToModule(shown);
+      applySavedTheme();
+    }
+  });
+}
+
+/** Stop the kept version of `id` running here, and start the installed copy
+ *  again if it is installed and on. */
+export function stopLockedCopy(id: string): Promise<void> {
+  return queueEnablement(async () => {
+    const running = isInstanceLive(id, "locked");
+    noteLockedCopy(id, null);
+    if (!running) return;
+    const shown = shownModuleOf(id);
+    stopInstance(id, "locked");
+    await restoreInstalled(id);
+    returnToModule(shown);
+    applySavedTheme();
+  });
+}
+
+/** The kept versions to start at launch in place of the installed copies:
+ *  those of the workspace still open from the last session. */
+let launchLockedCopies: () => Promise<Record<string, LockedCopy>> = async () => ({});
+
+export function provideLaunchLockedCopies(read: () => Promise<Record<string, LockedCopy>>): void {
+  launchLockedCopies = read;
 }
 
 /** Let queued input and paint run: activations that settle from cached bundles
@@ -663,6 +770,15 @@ export async function loadExternalPlugins(): Promise<void> {
   }
 }
 
+/** Start a kept version while the installed extensions start (already on the
+ *  enablement queue, so not through startLockedCopy). */
+async function startKeptAtLaunch(copy: LockedCopy): Promise<void> {
+  const manifest = lockedRunManifest(copy);
+  if (isExtensionDisabled(manifest.id) || refuseIfBanned(manifest, "blocked")) return;
+  await loadPlugin(manifest, undefined, { folder: copy.folder });
+  noteLockedCopy(manifest.id, manifest);
+}
+
 async function loadExternalPluginsOnce(): Promise<void> {
   const native = window.safelightNative;
   if (!native) return; // plain-browser dev build
@@ -681,6 +797,12 @@ async function loadExternalPluginsOnce(): Promise<void> {
   }
   if (!list) return;
   useInstalledPlugins.setState({ ids: list.map((m) => m.id) });
+  let kept: Record<string, LockedCopy> = {};
+  try {
+    kept = await launchLockedCopies();
+  } catch (e) {
+    console.warn("[extensions] couldn't read the workspace's kept versions:", e);
+  }
   // Before anything starts, so an extension replaced by another never does.
   await retireAllSuperseded(list);
   const starting = modulesFirst(list);
@@ -694,7 +816,8 @@ async function loadExternalPluginsOnce(): Promise<void> {
         !bannedReasonForManifest(m) &&
         !manifestIdRefusal(m) &&
         !appRefusal(m) &&
-        !isInstanceLive(m.id),
+        !isInstanceLive(m.id) &&
+        !Object.hasOwn(kept, m.id),
     ),
   );
   let first = true;
@@ -707,14 +830,26 @@ async function loadExternalPluginsOnce(): Promise<void> {
     if (refuseIfBanned(manifest, "blocked")) continue;
     if (!first) await yieldToEventLoop();
     first = false;
+    const copy = Object.hasOwn(kept, manifest.id) ? kept[manifest.id] : undefined;
     try {
-      await loadPlugin(manifest, ahead.get(manifest));
+      if (copy) await startKeptAtLaunch(copy);
+      else await loadPlugin(manifest, ahead.get(manifest));
     } catch (e) {
       console.error(`[extensions] failed to load ${manifest.id}:`, e);
+      if (copy) await loadPlugin(manifest).catch(() => {});
     }
     // The saved theme may belong to the one that just started: the window wears
     // it from here, not once the rest have started too.
     applySavedTheme();
+  }
+  // Kept versions of extensions that aren't installed here.
+  for (const [id, copy] of Object.entries(kept)) {
+    if (list.some((m) => m.id === id)) continue;
+    try {
+      await startKeptAtLaunch(copy);
+    } catch (e) {
+      console.error(`[extensions] failed to load the kept ${copy.folder}:`, e);
+    }
   }
   // Refresh the trust list from the network in the background (force: bypass the
   // cache TTL so registry edits — new bans, new verifications — show up on the
@@ -745,7 +880,6 @@ const settle = (
 const upToDate = (version: string): ExtUpdateInfo => ({
   latestTag: version,
   hasUpdate: false,
-  requiresApp: null,
   failed: null,
   checkedAt: Date.now(),
 });
@@ -925,7 +1059,9 @@ async function swapIn(manifest: ExtensionManifest, enable: boolean): Promise<Ext
   if (enable)
     persistDisabled(useDisabledExtensions.getState().ids.filter((x) => x !== id));
   const store = useExtStoreUI.getState();
-  if (isExtensionDisabled(id)) {
+  // A version a workspace keeps stays running: the update is used once the
+  // workspace is left.
+  if (isExtensionDisabled(id) || isInstanceLive(id, "locked")) {
     await keepSettled(id);
     store.setUpdate(id, upToDate(manifest.version));
     return manifest;
@@ -961,7 +1097,6 @@ async function swapIn(manifest: ExtensionManifest, enable: boolean): Promise<Ext
       store.setUpdate(id, {
         latestTag: manifest.version,
         hasUpdate: true,
-        requiresApp: null,
         failed: { version: manifest.version, error: errorText(e) },
         checkedAt: Date.now(),
       });
@@ -1032,8 +1167,8 @@ export function uninstallPlugin(id: string): Promise<void> {
 // in its default-branch safelight.json when it publishes no releases; the main
 // process reads both from the registry index when that lists the repo. Someone
 // on a pre-release is also offered newer pre-releases. The remote minAppVersion
-// travels with it: a release this build can't run is reported (requiresApp)
-// rather than offered, and a newer one that does run here is offered instead.
+// travels with it: a release this build can't run doesn't exist here, so it is
+// neither offered nor named, and the newest one that does run is offered.
 
 // How long a per-extension check is reused before we re-query GitHub. Kept short
 // so opening the store (or relaunching) surfaces a freshly-pushed version quickly;
@@ -1055,15 +1190,10 @@ export function classifyUpdate(
   prior: ExtUpdateInfo | undefined,
   now: number,
 ): ExtUpdateInfo {
-  const runnable = runnableVersion(remote, appVersion);
-  const offersRunnable = !!runnable && isNewer(installed, runnable);
-  const latestTag = offersRunnable ? runnable : (remote?.version ?? null);
-  const hasUpdate = !!latestTag && isNewer(installed, latestTag);
-  const minApp = remote?.minAppVersion;
+  const latestTag = runnableVersion(remote, appVersion);
   return {
     latestTag,
-    hasUpdate,
-    requiresApp: hasUpdate && !offersRunnable && minApp && isNewer(appVersion, minApp) ? minApp : null,
+    hasUpdate: !!latestTag && isNewer(installed, latestTag),
     failed: prior?.failed && prior.failed.version === latestTag ? prior.failed : null,
     checkedAt: now,
   };
@@ -1106,10 +1236,10 @@ export async function checkExtensionUpdate(
 const autoInstallable = (m: ExtensionManifest, info: ExtUpdateInfo): boolean =>
   info.hasUpdate &&
   !!info.latestTag &&
-  !info.requiresApp &&
   info.failed?.version !== info.latestTag &&
   !keptVersion(m.id) &&
-  !isExtensionDisabled(m.id);
+  !isExtensionDisabled(m.id) &&
+  !isInstanceLive(m.id, "locked");
 
 /** Refresh update info for every installed extension, and auto-update the ones
  *  autoInstallable allows when the user has opted in. Gated by the

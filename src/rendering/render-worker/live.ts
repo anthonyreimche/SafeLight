@@ -13,6 +13,7 @@ import { setActiveBrushTips } from "../webgl/brush-tips";
 import { LIVE_MASK_COPY_PREPASSES } from "../webgl/mask-stage-instances";
 import { WebGLRenderer } from "../webgl/renderer";
 import { armDetailCut, cancelDetailCut, watchIdleWindow, yieldToAskedRender } from "./detail";
+import { armProgramWait } from "./program-wait";
 import {
   bindLiveView,
   messageOf,
@@ -282,6 +283,7 @@ export function liveHandlers(ctx: WorkerContext): HandlersFor<LiveCmd> {
       }
       yieldToAskedRender(ctx);
       postLiveFrame(ctx, renderer, canvas, msg);
+      armProgramWait(ctx);
       if (renderer.detailWanted || renderer.windowWanted) armDetailCut(ctx);
       watchIdleWindow(ctx);
     },

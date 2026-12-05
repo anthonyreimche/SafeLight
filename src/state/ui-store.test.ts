@@ -140,6 +140,7 @@ describe("clearing filters", () => {
       label: "any",
       keywords: [],
       edited: "any",
+      missing: false,
     });
   });
 });

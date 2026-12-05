@@ -200,6 +200,18 @@ describe("slider defaults", () => {
     expect(s.values().filter((v) => v.kind === "choice").every((v) => v.default === undefined)).toBe(true);
   });
 
+  it("carries an extension value's display mapping, with the decimals of its step as shown", () => {
+    const uniforms: ExtensionDescriptors["uniforms"] = [
+      { key: "local-contrast.lightness.detail", glslType: "float", default: 0.25, range: { min: -1, max: 4 }, display: { scale: 100, offset: 100, decimals: 0 } },
+      { key: "local-contrast.lightness.midtone", glslType: "float", default: 0.5, range: { min: 0.001, max: 1, step: 0.001 }, display: { scale: 100 } },
+      { key: "local-contrast.lightness.shadows", glslType: "float", default: 1, display: { scale: 0 } },
+    ];
+    const s = createValueService(new Map([["local-contrast", { ...localContrast, uniforms }]]), installed, []);
+    expect(s.resolveKey("local-contrast.detail")).toMatchObject({ display: { scale: 100, offset: 100, decimals: 0 }, decimals: 0 });
+    expect(s.resolveKey("local-contrast.midtone")).toMatchObject({ display: { scale: 100 }, decimals: 1 });
+    expect(s.resolveKey("local-contrast.shadows").display).toBeUndefined();
+  });
+
   it("leaves every slider linear: the panels' sliders are, so none carries a curve", () => {
     expect(service().values().some((v) => v.position !== undefined)).toBe(false);
   });

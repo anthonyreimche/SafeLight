@@ -42,6 +42,7 @@ interface SliderProps {
   onAuto?: () => void;     // 3.2.5: Shift+double-click sets this value automatically
   title?: string;          // 3.2.9: tooltip for the label and value
   disabled?: boolean;      // 3.2.9: dimmed, and the track and field are disabled
+  allowOverRange?: boolean; // 3.2.10: a typed value may pass min/max
 }
 ```
 
@@ -49,9 +50,10 @@ Notes:
 
 - Update live state in `onChange` (cheap enough to bind straight to a store setter). Snapshot undo history in `onCommit`.
 - With `onAuto`, Shift+double-click on the track calls it instead of resetting, and the track's tooltip names the gesture. A plain double-click still resets. Set the value and make the undo step yourself; the slider commits nothing for it. Older builds reset on any double-click.
-- A typed value may pass `min`/`max` (the field turns red). Dragging and arrow keys clamp. From Safelight 3.2.9 a typed value lands on `step` before `onChange` gets it, so the edit holds what the field shows; older builds pass it on as typed.
+- A typed value is clamped to `min`/`max`, as dragging and the arrow keys are. With `allowOverRange` it may pass them, and the field turns red, as Basic's Exposure past +5 does. Needs Safelight 3.2.10; older builds keep every typed value, so set `allowOverRange` only where a value past the track means something. From Safelight 3.2.9 a typed value lands on `step` before `onChange` gets it, so the edit holds what the field shows; older builds pass it on as typed.
 - A positive value shows a "+" only when `min` is below zero, so a temperature, count or amount reads plain. Older builds sign every positive value.
 - The label column and value field are sized from their own text, so under **Larger text** they widen with it and a long label or value keeps fitting. At the normal size they're 80 and 48 px (36 and 32 px `compact`). Needs Safelight 3.2.9.
+- A label stays on one line. In a dock panel every slider's label column is as wide as the panel's longest label, never narrower than the normal width, so the tracks line up; a label longer than half the row is cut with an ellipsis and its tooltip gives it in full (with `title` after it). Outside a panel the column keeps the normal width. `compact` sliders keep their own narrow column. Needs Safelight 3.2.10; older builds wrap a long label onto two lines.
 - `title` covers the whole row, so there's no need for a wrapper `div` to carry it. The track keeps its own tooltip, the drag gestures, which shows over the track instead. Needs Safelight 3.2.9.
 - `disabled` dims the slider as a disabled `Button` is dimmed. The track and the value field are disabled, so the pointer, Shift+wheel and the keyboard can't change the value. The track drops its drag-gesture tooltip, so `title` shows over the whole row and can say why the slider is off. Use it rather than `pointer-events: none` and an opacity on a wrapper, which leave the slider in the tab order and hide the tooltip. Needs Safelight 3.2.9.
 
@@ -174,6 +176,17 @@ The small Auto button of the develop panels (3.2.0): `onClick`, `disabled` and a
 ## `ThumbnailBadge`
 
 The small marker core draws on thumbnails, such as the edited pencil and the file type (3.2.6): `children` is its text or glyph, `title` its tooltip and the name a screen reader gives it. Use it in a [`ThumbnailBadgeContribution`](contributions.md#thumbnailbadgecontribution).
+
+```ts
+<ThumbnailBadge title="Stage: Edited" short="E">Edited</ThumbnailBadge>
+```
+
+- `short` (3.2.10) is a shorter label. Core measures each thumbnail's badge row once, in one place. When the row is too narrow for every badge's full label, each badge that has a `short` shows it instead; `title` stays the tooltip. Only after that is a label cut with an ellipsis. Don't measure the cell yourself.
+- Safelight's own marks (the edited pencil, the file type, the flag) keep their size. Extension badges narrow first, so the row never spills past the cell.
+
+## `WorkspaceLockEditor`
+
+Whether a saved layout keeps its extensions' versions, and the versions it recorded (3.2.10): `<WorkspaceLockEditor layoutId={id} />`, the list Preferences ▸ Interface shows under a layout's **Versions** button. The person picks **Off**, **Record** or **Lock** there, and each recorded version says what it means on this computer (installed, a different one installed, not installed, not kept, or why it can't be used) in its tooltip. The mode is the person's to set: no extension writes it. See [managing layouts](ui-shell.md#managing-layouts-apilayouts) for `api.layouts.saved.recordVersions`.
 
 ## `MaskScope`
 
@@ -455,10 +468,18 @@ alertDialog(options: {
   message: string;
   confirmLabel?: string;            // default "OK"
 }): Promise<void>;
+
+choiceDialog<T extends string>(options: {   // 3.2.10
+  title: string;
+  message: string;
+  cancelLabel?: string;             // default "Cancel"
+  choices: readonly { value: T; label: string; danger?: boolean }[];
+}): Promise<T | null>;
 ```
 
 - `confirmDialog` resolves `true` on confirm. Cancel, Esc and a click outside the card all resolve `false`.
 - `alertDialog` resolves however the card is closed.
+- `choiceDialog` asks one question with several answers, such as **Forget faces** / **Forget faces and their keywords** / **Cancel**, where two confirmations in a row would otherwise be needed. `choices` are the buttons after Cancel, in order, and the last is the default. It resolves with the `value` of the one picked, and `null` on Cancel, Esc or a click outside. Needs Safelight 3.2.10. A choice with `danger: true` is painted red, like `confirmDialog`'s danger button, and the card then opens with Cancel focused. Keep it for a choice that destroys data.
 - `variant: "danger"` paints the confirm button red and opens with Cancel focused. Keep it for actions that destroy data.
 - A blank line in `message` starts a new paragraph; a single line break stays a line break.
 - Dialogues queue: a second one waits until the first is answered. While one is open the app's own shortcuts stand down.

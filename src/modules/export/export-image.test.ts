@@ -50,6 +50,10 @@ const h = vi.hoisted(() => {
     /** The stages the frame of each image (counted from 1) is drawn without
      *  that its edit calls for: quarantined, or given no texture unit. */
     static drawnWithout: (image: number) => string[] = () => [];
+    /** Those of drawnWithout that got no texture unit, target or layer. */
+    static overflowed: (image: number) => string[] = () => [];
+    /** Those of overflowed the GPU refused memory of the frame's size. */
+    static overflowedForSize: (image: number) => string[] = () => [];
 
     pipeline: unknown = null;
     /** Each setImage call's image and long-edge cap. */
@@ -140,6 +144,12 @@ const h = vi.hoisted(() => {
     get stagesDrawnWithout(): readonly string[] {
       return FakeRenderer.drawnWithout(this.images);
     }
+    get overflowedStages(): readonly string[] {
+      return FakeRenderer.overflowed(this.images);
+    }
+    get overflowedForSize(): readonly string[] {
+      return FakeRenderer.overflowedForSize(this.images);
+    }
     private draw(): void {
       this.drawnTextures.push(Object.keys(this.stageTextures));
       if (this.images === FakeRenderer.loseContextAtImage) this.lost = true;
@@ -198,8 +208,24 @@ const h = vi.hoisted(() => {
     closed: [] as string[],
     /** How long, in ms, decoding a photo id takes; none decodes at once. */
     decodeDelays: new Map<string, number>(),
+    /** A decode of a photo id ends once its gate resolves. */
+    decodeGates: new Map<string, Promise<void>>(),
     /** The long edge each decode was asked for, in order. */
     minEdges: [] as (number | undefined)[],
+    /** Whether each decode asked for the source's native centre sample, in order. */
+    samplesAsked: [] as (boolean | undefined)[],
+    /** The computed values Develop holds for the photo open there, by id. */
+    openComputed: new Map<string, Record<string, unknown>>(),
+    /** The open project's root folder, or null for none. */
+    projectRoot: null as unknown,
+    /** The open project's pass, aborted as the project closes. */
+    projectPass: null as AbortController | null,
+    /** Each refresh of the project's folder tree. */
+    treeRefreshes: 0,
+    /** What importing a written file gives, by name; none imports to null. */
+    importable: new Map<string, CatalogPhoto>(),
+    /** The photos added to the catalogue, in order. */
+    added: [] as CatalogPhoto[],
     /** What getSettings returns: the persisted Preferences. */
     settings: {} as Record<string, unknown>,
     /** Each range read of a source file, as [start, end). */
@@ -253,11 +279,13 @@ vi.mock("@/rendering/gpu-crash-guard", async (importOriginal) => ({
   blameLostContext,
 }));
 vi.mock("@/catalog/load-image", () => ({
-  loadPhotoImage: async (photo: CatalogPhoto, opts?: { minEdge?: number }) => {
+  loadPhotoImage: async (photo: CatalogPhoto, opts?: { minEdge?: number; sample?: boolean }) => {
     h.events.push(`decode:${photo.id}`);
     h.minEdges.push(opts?.minEdge);
+    h.samplesAsked.push(opts?.sample);
     const delay = h.decodeDelays.get(photo.id);
     if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+    await h.decodeGates.get(photo.id);
     return h.decoded.get(photo.id) ?? null;
   },
 }));
@@ -329,7 +357,37 @@ vi.mock("@/project/library-sources", async (importOriginal) => ({
     };
   },
 }));
-vi.mock("@/state/catalog-store", () => ({ useCatalogStore: { getState: () => ({ photos: h.catalog }) } }));
+vi.mock("@/state/catalog-store", () => ({
+  useCatalogStore: {
+    getState: () => ({
+      photos: h.catalog,
+      addPhotos: async (photos: CatalogPhoto[]) => {
+        h.added.push(...photos);
+        h.catalog = [...h.catalog, ...photos];
+      },
+    }),
+  },
+}));
+vi.mock("@/state/develop-store", () => ({
+  openPhotoComputedValues: (id: string) => h.openComputed.get(id) ?? null,
+}));
+vi.mock("@/project/project-store", () => ({
+  useProjectStore: {
+    getState: () => ({
+      root: h.projectRoot,
+      refreshTree: async () => {
+        h.treeRefreshes++;
+      },
+    }),
+  },
+  projectPassSignal: () => h.projectPass?.signal,
+}));
+vi.mock("@/modules/library/import-record", () => ({
+  importPhoto: async (handle: { name: string }) => {
+    h.events.push(`import:${handle.name}`);
+    return h.importable.get(handle.name) ?? null;
+  },
+}));
 vi.mock("./sharpen", () => ({
   applyOutputSharpening: (source: HTMLCanvasElement, amount: number, radius: number) => {
     h.cpuSharpened.push({ amount, radius });
@@ -415,6 +473,8 @@ beforeEach(() => {
   h.FakeRenderer.quarantineAtImage = null;
   h.FakeRenderer.loseContextAtImage = null;
   h.FakeRenderer.drawnWithout = () => [];
+  h.FakeRenderer.overflowed = () => [];
+  h.FakeRenderer.overflowedForSize = () => [];
   forgetStageFailures();
   h.FakeRenderer.driverBuildMs = 0;
   h.stageTextures = {};
@@ -430,7 +490,15 @@ beforeEach(() => {
   h.encodes.length = 0;
   h.closed.length = 0;
   h.decodeDelays.clear();
+  h.decodeGates.clear();
   h.minEdges.length = 0;
+  h.samplesAsked.length = 0;
+  h.openComputed.clear();
+  h.projectRoot = null;
+  h.projectPass = null;
+  h.treeRefreshes = 0;
+  h.importable.clear();
+  h.added.length = 0;
   h.settings = {};
   h.edits.clear();
   h.decoded.clear();
@@ -690,6 +758,49 @@ describe("a rendered batch", () => {
       bitmap: { width: 600, height: 400, close: () => void h.closed.push("a") } as unknown as ImageBitmap,
     });
     h.bags.set("a", { "own.stage.x": 1, "own.stage.mode": 0 });
+  });
+
+  /** A photo marked missing whose stored source would still decode, were it asked. */
+  function missingPhoto(): CatalogPhoto {
+    h.edits.set("gone", CURRENT);
+    h.decoded.set("gone", {
+      kind: "bitmap",
+      bitmap: { width: 600, height: 400, close: () => undefined } as unknown as ImageBitmap,
+    });
+    return { ...photo("gone"), missing: true };
+  }
+
+  it("skips a photo whose original is missing, decoding nothing for it, and counts it", async () => {
+    const gone = missingPhoto();
+    const progress = vi.fn();
+    const result = await exportPhotos([gone, photo("a")], FOLDER, progress, folder);
+    expect(result).toMatchObject({ exported: 1, failed: [], missing: ["gone.RAF"] });
+    expect(written).toEqual(["a.jpg"]);
+    expect(h.events).not.toContain("decode:gone");
+    expect(progress).toHaveBeenLastCalledWith(expect.objectContaining({ done: 1, total: 1 }));
+  });
+
+  it("makes no renderer when every photo's original is missing", async () => {
+    const result = await exportPhotos([missingPhoto()], FOLDER, undefined, folder);
+    expect(result).toMatchObject({ exported: 0, failed: [], missing: ["gone.RAF"] });
+    expect(h.FakeRenderer.instances).toEqual([]);
+  });
+
+  it("renders nothing for a missing photo asked of renderPhotos", async () => {
+    const out = await renderPhotosToBlobs([missingPhoto(), photo("a")], SETTINGS);
+    expect(out.map((r) => [r.photo.id, r.blob !== null])).toEqual([
+      ["gone", false],
+      ["a", true],
+    ]);
+    expect(h.events).not.toContain("decode:gone");
+  });
+
+  it("names the stages each rendered photo was drawn without", async () => {
+    h.FakeRenderer.drawnWithout = (image) => (image >= 2 ? ["ext.film"] : []);
+    const out = await renderPhotosToBlobs([photo("a"), photo("a")], SETTINGS);
+    expect(out.map((r) => r.blob !== null)).toEqual([true, true]);
+    expect(out[0]).not.toHaveProperty("stagesDrawnWithout");
+    expect(out[1].stagesDrawnWithout).toEqual(["ext.film"]);
   });
 
   it("merges a stage-param patch over each photo's own", async () => {
@@ -1340,6 +1451,43 @@ describe("a rendered batch", () => {
       const result = await exportPhotos(batch(), FOLDER, undefined, folder);
       expect(result.withoutStages).toBe(4);
       expect(result.withoutEffects).toEqual(["Film Look"]);
+    });
+
+    it("names Safelight's own noise reduction as the Develop controls do", async () => {
+      h.stages["builtin.denoise"] = { id: "builtin.denoise", name: "Noise Reduction", phase: "noise-reduction", glsl: "c = c;", uniforms: [], extensionId: "core" };
+      setExtensionName("core", "Safelight Core");
+      h.FakeRenderer.drawnWithout = () => ["builtin.denoise"];
+      const result = await exportPhotos(batch(), FOLDER, undefined, folder);
+      expect(result.withoutEffects).toEqual(["Noise Reduction"]);
+    });
+
+    // A stage given no target or layer at a large export's size is the size's
+    // doing; one that failed to build is the graphics card's.
+    it("says which effects were missed for the export's size", async () => {
+      registerFilmLook();
+      h.stages["ext.glow"] = { id: "ext.glow", name: "Glow", phase: "effects", glsl: "c = c;", uniforms: [], extensionId: "acme.glow" };
+      setExtensionName("acme.glow", "Glow");
+      h.FakeRenderer.drawnWithout = (image) => (image === 1 ? ["ext.film", "ext.glow"] : ["ext.glow"]);
+      h.FakeRenderer.overflowed = () => ["ext.glow"];
+      h.FakeRenderer.overflowedForSize = () => ["ext.glow"];
+      const result = await exportPhotos(batch(), FOLDER, undefined, folder);
+      expect(result.withoutEffects).toEqual(["Film Look", "Glow"]);
+      expect(result.withoutEffectsAtSize).toEqual(["Glow"]);
+      expect(result.withoutEffectsTooMany).toBeUndefined();
+    });
+
+    // No texture unit left, or no room for a copy per mask, is the number of
+    // effects' doing, whatever the size.
+    it("says which effects were missed for too many at once, not for the size", async () => {
+      registerFilmLook();
+      h.stages["ext.glow"] = { id: "ext.glow", name: "Glow", phase: "effects", glsl: "c = c;", uniforms: [], extensionId: "acme.glow" };
+      setExtensionName("acme.glow", "Glow");
+      h.FakeRenderer.drawnWithout = () => ["ext.film", "ext.glow"];
+      h.FakeRenderer.overflowed = () => ["ext.film", "ext.glow"];
+      h.FakeRenderer.overflowedForSize = () => ["ext.film"];
+      const result = await exportPhotos(batch(), FOLDER, undefined, folder);
+      expect(result.withoutEffectsAtSize).toEqual(["Film Look"]);
+      expect(result.withoutEffectsTooMany).toEqual(["Glow"]);
     });
 
     it("counts none when every stage builds", async () => {
@@ -2660,6 +2808,15 @@ describe("the export status line", () => {
     );
   });
 
+  it("says how many photos it skipped as their originals are missing", () => {
+    expect(exportStatus(result({ exported: 2, missing: ["c.RAF"] }))).toBe(
+      "Exported 2 photos. 1 skipped: its original is missing.",
+    );
+    expect(exportStatus(result({ exported: 0, missing: ["c.RAF", "d.RAF"] }))).toBe(
+      "Exported 0 photos. 2 skipped: their originals are missing.",
+    );
+  });
+
   it("says how many photos are missing an extension's effect", () => {
     expect(exportStatus(result({ withoutStages: 2 }))).toBe(
       "Exported 3 photos. 2 exported without an extension's effect (it couldn't run on this graphics card).",
@@ -2675,6 +2832,46 @@ describe("the export status line", () => {
     );
     expect(exportStatus(result({ withoutStages: 3, withoutEffects: ["Glow", "Lens Blur", "Relight"] }))).toBe(
       "Exported 3 photos. 3 exported without the effects of Glow, Lens Blur and Relight (they couldn't run on this graphics card).",
+    );
+  });
+
+  it("says when the export's size kept the effects from running", () => {
+    expect(exportStatus(result({ withoutStages: 2, withoutEffects: ["Glow"], withoutEffectsAtSize: ["Glow"] }))).toBe(
+      "Exported 3 photos. 2 exported without Glow's effect (it couldn't run at this export size).",
+    );
+    expect(
+      exportStatus(
+        result({ withoutStages: 3, withoutEffects: ["Lens Correction", "Noise Reduction"], withoutEffectsAtSize: ["Lens Correction", "Noise Reduction"] }),
+      ),
+    ).toBe("Exported 3 photos. 3 exported without the effects of Lens Correction and Noise Reduction (they couldn't run at this export size).");
+  });
+
+  it("says when too many effects at once kept them from running", () => {
+    expect(exportStatus(result({ withoutStages: 2, withoutEffects: ["Glow"], withoutEffectsTooMany: ["Glow"] }))).toBe(
+      "Exported 3 photos. 2 exported without Glow's effect (it couldn't run with so many effects at once).",
+    );
+    expect(
+      exportStatus(
+        result({
+          withoutStages: 2,
+          withoutEffects: ["Film Look", "Glow", "Relight"],
+          withoutEffectsAtSize: ["Relight"],
+          withoutEffectsTooMany: ["Glow"],
+        }),
+      ),
+    ).toBe(
+      "Exported 3 photos. 2 exported without the effects of Film Look, Glow and Relight " +
+        "(Film Look couldn't run on this graphics card; Glow couldn't run with so many effects at once; " +
+        "Relight couldn't run at this export size).",
+    );
+  });
+
+  it("gives each missed effect its own cause", () => {
+    expect(
+      exportStatus(result({ withoutStages: 2, withoutEffects: ["Film Look", "Glow", "Relight"], withoutEffectsAtSize: ["Glow", "Relight"] })),
+    ).toBe(
+      "Exported 3 photos. 2 exported without the effects of Film Look, Glow and Relight " +
+        "(Film Look couldn't run on this graphics card; Glow and Relight couldn't run at this export size).",
     );
   });
 
@@ -2982,5 +3179,437 @@ describe("an export's hold on kept originals", () => {
     await expect(failing).rejects.toThrow("the progress listener broke");
     expect(heldCounts().left).toBe(0);
     expect(at("hold:e.RAF")).toBe(-1);
+  });
+});
+
+/** A canvas that encodes any frame as a small JPEG. */
+const jpegCanvas = {
+  width: 600,
+  height: 400,
+  toBlob: (done: BlobCallback) => done(new Blob(["jpeg"], { type: "image/jpeg" })),
+  getContext: () => ({ getExtension: () => null }),
+};
+
+function decodesAsBitmap(id: string, width = 600, height = 400): void {
+  h.decoded.set(id, {
+    kind: "bitmap",
+    bitmap: { width, height, close: () => void h.closed.push(id) } as unknown as ImageBitmap,
+  });
+}
+
+// A stage's computed values (UniformDeclaration.computed) are worked out by its
+// extension for the photo open in Develop, and stored on the photo only as it
+// is left or the next edit is committed. An export of that photo draws the
+// values Develop holds; one of any other photo asks the stages to work them out
+// from its decode, as a photo never opened has none stored.
+describe("computed values in an export", () => {
+  const K1 = "acme.lens.k1";
+  const MODE = "acme.lens.mode";
+  const lens = (computeUniforms?: ProcessingStageContribution["computeUniforms"]): ProcessingStageContribution => ({
+    id: "acme.lens",
+    name: "Lens",
+    phase: "scene-linear",
+    glsl: "",
+    uniforms: [
+      { key: "k1", glslType: "float", default: 0, computed: true },
+      { key: "mode", glslType: "float", default: 0 },
+    ],
+    computeUniforms,
+  });
+  const drawnBag = () => h.FakeRenderer.instances[0].contributed.at(-1);
+
+  beforeEach(() => {
+    vi.stubGlobal("document", { createElement: () => jpegCanvas });
+    for (const id of ["a", "b"]) {
+      h.edits.set(id, CURRENT);
+      decodesAsBitmap(id);
+      h.bags.set(id, { [MODE]: 1, [K1]: 0.1 });
+    }
+  });
+
+  it("draws the open photo's computed values that its stored step doesn't hold yet", async () => {
+    h.stages["acme.lens"] = lens();
+    h.openComputed.set("a", { [K1]: 0.42 });
+    const [out] = await renderPhotosToBlobs([photo("a")], SETTINGS);
+    expect(out.blob).not.toBeNull();
+    expect(h.FakeRenderer.instances[0].bagAtSubmit).toMatchObject({ [MODE]: 1, [K1]: 0.42 });
+    expect(drawnBag()).toMatchObject({ [MODE]: 1, [K1]: 0.42 });
+  });
+
+  it("draws them in an exported batch too, and only for the open photo", async () => {
+    h.stages["acme.lens"] = lens();
+    h.openComputed.set("a", { [K1]: 0.42 });
+    await exportPhotos([photo("a"), photo("b")], SETTINGS);
+    const [, drawnA, drawnB] = h.FakeRenderer.instances[0].contributed;
+    expect(drawnA).toMatchObject({ [K1]: 0.42 });
+    expect(drawnB).toMatchObject({ [K1]: 0.1 });
+  });
+
+  it("asks a stage to work out another photo's computed values from its decode and stored bag", async () => {
+    const asked: Record<string, unknown>[] = [];
+    h.stages["acme.lens"] = lens((input) => {
+      asked.push(input.paramBag);
+      return { k1: input.sourceSize.width / 1000 };
+    });
+    await renderPhotosToBlobs([photo("b")], SETTINGS);
+    expect(asked).toEqual([{ [MODE]: 1, [K1]: 0.1 }]);
+    expect(drawnBag()).toMatchObject({ [MODE]: 1, [K1]: 0.6 });
+    expect(h.samplesAsked).toEqual([true]);
+  });
+
+  it("doesn't ask about the photo open in Develop, which holds its own", async () => {
+    const compute = vi.fn(() => ({ k1: 9 }));
+    h.stages["acme.lens"] = lens(compute);
+    h.openComputed.set("a", { [K1]: 0.42 });
+    await renderPhotosToBlobs([photo("a")], SETTINGS);
+    expect(compute).not.toHaveBeenCalled();
+    expect(drawnBag()).toMatchObject({ [K1]: 0.42 });
+    expect(h.samplesAsked).toEqual([undefined]);
+  });
+
+  it("keeps the stored values of a stage that answers nothing", async () => {
+    h.stages["acme.lens"] = lens(() => null);
+    await renderPhotosToBlobs([photo("b")], SETTINGS);
+    expect(drawnBag()).toMatchObject({ [K1]: 0.1 });
+  });
+
+  it("asks for no sample when no stage works values out", async () => {
+    h.stages["acme.lens"] = lens();
+    await renderPhotosToBlobs([photo("b")], SETTINGS);
+    expect(h.samplesAsked).toEqual([undefined]);
+  });
+});
+
+// A folder export into a folder of the open project (a session's Output) adds
+// the files it writes to the catalogue, as an import of them would, so they
+// show without the project being opened again.
+describe("a folder export into the open project", () => {
+  const FOLDER: ExportSettings = { ...SETTINGS, delivery: "folder" };
+  const onDisk = new Set<string>();
+
+  function folderAt(path: string) {
+    return {
+      path,
+      name: path.split("/").at(-1),
+      keys: async function* () {},
+      getFileHandle: async (name: string, opts?: { create?: boolean }) => {
+        if (opts?.create) onDisk.add(`${path}/${name}`);
+        else if (!onDisk.has(`${path}/${name}`)) throw new DOMException("none", "NotFoundError");
+        return { name, createWritable: async () => ({ write: async () => undefined, close: async () => undefined }) };
+      },
+    } as unknown as FileSystemDirectoryHandle;
+  }
+
+  function imports(name: string): void {
+    h.importable.set(name, { ...photo(`new-${name}`), filename: name, relPath: name, folder: "" });
+  }
+
+  beforeEach(() => {
+    onDisk.clear();
+    vi.stubGlobal("document", { createElement: () => jpegCanvas });
+    h.nativeFs = { exists: async (p: string) => onDisk.has(p) };
+    h.projectRoot = folderAt("D:/Shoot");
+    h.projectPass = new AbortController();
+    for (const id of ["a", "b"]) {
+      h.edits.set(id, CURRENT);
+      decodesAsBitmap(id);
+      imports(`${id}.jpg`);
+    }
+  });
+
+  it("adds each file it writes to the catalogue in its folder, then refreshes the folder tree once", async () => {
+    const result = await exportPhotos([photo("a"), photo("b")], FOLDER, undefined, folderAt("D:/Shoot/Session 1/Output"));
+    expect(result.exported).toBe(2);
+    expect(h.added.map((p) => [p.id, p.relPath, p.folder])).toEqual([
+      ["new-a.jpg", "Session 1/Output/a.jpg", "Session 1/Output"],
+      ["new-b.jpg", "Session 1/Output/b.jpg", "Session 1/Output"],
+    ]);
+    expect(h.treeRefreshes).toBe(1);
+  });
+
+  it("adds a file written into the project's root folder", async () => {
+    await exportPhotos([photo("a")], FOLDER, undefined, folderAt("D:/Shoot"));
+    expect(h.added.map((p) => [p.relPath, p.folder])).toEqual([["a.jpg", ""]]);
+  });
+
+  it("adds nothing for a folder outside the project", async () => {
+    await exportPhotos([photo("a")], FOLDER, undefined, folderAt("D:/Shooting/Output"));
+    expect(h.added).toEqual([]);
+    expect(h.events.filter((e) => e.startsWith("import:"))).toEqual([]);
+    expect(h.treeRefreshes).toBe(0);
+  });
+
+  it("leaves a photo the catalogue already holds at that path as it is", async () => {
+    h.catalog = [{ ...photo("old"), filename: "a.jpg", relPath: "Session 1/Output/a.jpg", folder: "Session 1/Output" }];
+    await exportPhotos([photo("a"), photo("b")], FOLDER, undefined, folderAt("D:/Shoot/Session 1/Output"));
+    expect(h.added.map((p) => p.relPath)).toEqual(["Session 1/Output/b.jpg"]);
+  });
+
+  it("with replace on, adds a file written over one the catalogue didn't hold", async () => {
+    onDisk.add("D:/Shoot/Session 1/Output/a.jpg");
+    await exportPhotos([photo("a")], { ...FOLDER, ifExists: "replace" }, undefined, folderAt("D:/Shoot/Session 1/Output"));
+    expect(h.added.map((p) => p.relPath)).toEqual(["Session 1/Output/a.jpg"]);
+  });
+
+  it("adds what it wrote before it was cancelled", async () => {
+    const stop = new AbortController();
+    const result = await exportPhotos([photo("a"), photo("b")], FOLDER, () => stop.abort(), folderAt("D:/Shoot/Out"), {
+      signal: stop.signal,
+    });
+    expect(result.cancelled).toBe(true);
+    expect(h.added.map((p) => p.relPath)).toEqual(["Out/a.jpg"]);
+  });
+
+  it("adds nothing once the project has closed", async () => {
+    await exportPhotos([photo("a")], FOLDER, () => h.projectPass?.abort(), folderAt("D:/Shoot/Out"));
+    expect(h.added).toEqual([]);
+    expect(h.treeRefreshes).toBe(0);
+  });
+
+  it("leaves out a file that can't be imported, which the next scan of the project takes", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    h.importable.delete("a.jpg");
+    const result = await exportPhotos([photo("a"), photo("b")], FOLDER, undefined, folderAt("D:/Shoot/Out"));
+    expect(result.exported).toBe(2);
+    expect(h.added.map((p) => p.relPath)).toEqual(["Out/b.jpg"]);
+    expect(warn).toHaveBeenCalled();
+  });
+});
+
+// A headless render (api.export.renderPhotos) stops once its signal fires,
+// partway through a photo too: it resolves with the photos finished before then,
+// and the photo in flight is left unfinished, its decode let go and nothing more
+// drawn or encoded for it.
+describe("stopping a headless render", () => {
+  beforeEach(() => {
+    vi.stubGlobal("document", { createElement: () => jpegCanvas });
+    for (const id of ["a", "b"]) {
+      h.edits.set(id, CURRENT);
+      decodesAsBitmap(id);
+    }
+  });
+
+  /** A promise and the function that resolves it. */
+  function gate(): { opened: Promise<void>; open: () => void } {
+    let open = () => {};
+    const opened = new Promise<void>((resolve) => (open = resolve));
+    return { opened, open };
+  }
+
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
+
+  it("resolves as soon as the signal fires while a photo decodes, and draws nothing for it", async () => {
+    const decode = gate();
+    h.decodeGates.set("b", decode.opened);
+    const stop = new AbortController();
+    const progress = vi.fn((p: ExportProgress) => {
+      if (p.done === 1) setTimeout(() => stop.abort());
+    });
+    const out = await renderPhotosToBlobs([photo("a"), photo("b")], SETTINGS, progress, { signal: stop.signal });
+    expect(out.map((r) => r.photo.id)).toEqual(["a"]);
+    expect(progress).toHaveBeenCalledTimes(1);
+
+    decode.open();
+    await settle();
+    const [renderer] = h.FakeRenderer.instances;
+    expect(renderer.uploads).toHaveLength(1);
+    expect(h.closed).toEqual(["a", "b"]);
+    expect(renderer.disposed).toBe(true);
+  });
+
+  it("resolves as soon as the signal fires while a photo waits for its stage textures", async () => {
+    h.bags.set("a", { "own.stage.tex": "v1" });
+    const variants = gate();
+    const released = vi.fn();
+    h.needVariants = () => variants.opened.then(() => ({ failure: null, release: released }));
+    const stop = new AbortController();
+    const rendering = renderPhotosToBlobs([photo("a")], SETTINGS, undefined, { signal: stop.signal });
+    await settle();
+    stop.abort();
+    expect(await rendering).toEqual([]);
+
+    variants.open();
+    await settle();
+    expect(h.FakeRenderer.instances[0].draws).toEqual([]);
+    expect(released).toHaveBeenCalledTimes(1);
+    expect(h.FakeRenderer.instances[0].disposed).toBe(true);
+  });
+
+  it("runs no further export processor once the signal fires", async () => {
+    const stop = new AbortController();
+    const later = vi.fn(async (blob: Blob) => blob);
+    h.processors.first = {
+      id: "first",
+      order: 0,
+      process: async (blob) => {
+        stop.abort();
+        await settle();
+        return blob;
+      },
+    };
+    h.processors.later = { id: "later", order: 1, process: later };
+    const out = await renderPhotosToBlobs([photo("a"), photo("b")], SETTINGS, undefined, { signal: stop.signal });
+    expect(out).toEqual([]);
+    await settle();
+    await settle();
+    expect(later).not.toHaveBeenCalled();
+    expect(h.FakeRenderer.instances[0].uploads).toHaveLength(1);
+  });
+
+  it("renders nothing when the signal has fired already", async () => {
+    const stop = new AbortController();
+    stop.abort();
+    expect(await renderPhotosToBlobs([photo("a")], SETTINGS, undefined, { signal: stop.signal })).toEqual([]);
+    expect(h.events.filter((e) => e.startsWith("decode:"))).toEqual([]);
+  });
+});
+
+// The Export panel's Cancel stops the photo in flight too: the batch resolves
+// with the photos written before then, and nothing is drawn, encoded, processed
+// or written for that photo, nor left half-written in the folder.
+describe("cancelling an export partway through a photo", () => {
+  const FOLDER_JPEG: ExportSettings = { ...SETTINGS, delivery: "folder" };
+
+  /** A folder that keeps the files it closes, with each step logged. */
+  function recordingFolder(onWrite?: (name: string) => void) {
+    const kept: string[] = [];
+    const steps: string[] = [];
+    const dir = {
+      getFileHandle: emptyFolder(async (name: string) => ({
+        createWritable: async () => ({
+          write: async () => {
+            steps.push(`write:${name}`);
+            onWrite?.(name);
+          },
+          close: async () => {
+            steps.push(`close:${name}`);
+            kept.push(name);
+          },
+          abort: async () => void steps.push(`abort:${name}`),
+        }),
+      })),
+      removeEntry: async (name: string) => void steps.push(`remove:${name}`),
+    } as unknown as FileSystemDirectoryHandle;
+    return { dir, kept, steps };
+  }
+
+  function gate(): { opened: Promise<void>; open: () => void } {
+    let open = () => {};
+    const opened = new Promise<void>((resolve) => (open = resolve));
+    return { opened, open };
+  }
+
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
+
+  beforeEach(() => {
+    vi.stubGlobal("document", { createElement: () => jpegCanvas });
+    for (const id of ["a", "b"]) {
+      h.edits.set(id, CURRENT);
+      decodesAsBitmap(id);
+    }
+  });
+
+  it("resolves as soon as the signal fires while a photo decodes, and writes nothing for it", async () => {
+    const decode = gate();
+    h.decodeGates.set("b", decode.opened);
+    const stop = new AbortController();
+    const progress = vi.fn((p: ExportProgress) => {
+      if (p.done === 1) setTimeout(() => stop.abort());
+    });
+    const { dir, kept } = recordingFolder();
+    const result = await exportPhotos([photo("a"), photo("b")], FOLDER_JPEG, progress, dir, { signal: stop.signal });
+    expect(result).toMatchObject({ exported: 1, failed: [], cancelled: true });
+    expect(kept).toEqual(["a.jpg"]);
+    expect(progress).toHaveBeenCalledTimes(1);
+
+    decode.open();
+    await settle();
+    const [renderer] = h.FakeRenderer.instances;
+    expect(renderer.uploads).toHaveLength(1);
+    expect(h.closed).toEqual(["a", "b"]);
+    expect(renderer.disposed).toBe(true);
+  });
+
+  it("resolves as soon as the signal fires while a photo waits for its stage textures", async () => {
+    h.bags.set("a", { "own.stage.tex": "v1" });
+    const variants = gate();
+    const released = vi.fn();
+    h.needVariants = () => variants.opened.then(() => ({ failure: null, release: released }));
+    const stop = new AbortController();
+    const { dir, kept } = recordingFolder();
+    const exporting = exportPhotos([photo("a")], FOLDER_JPEG, undefined, dir, { signal: stop.signal });
+    await settle();
+    stop.abort();
+    expect(await exporting).toMatchObject({ exported: 0, failed: [], cancelled: true });
+
+    variants.open();
+    await settle();
+    expect(h.FakeRenderer.instances[0].draws).toEqual([]);
+    expect(released).toHaveBeenCalledTimes(1);
+    expect(kept).toEqual([]);
+    expect(h.closed).toEqual(["a"]);
+    expect(h.FakeRenderer.instances[0].disposed).toBe(true);
+  });
+
+  it("runs no further export processor and writes nothing once the signal fires", async () => {
+    const stop = new AbortController();
+    const later = vi.fn(async (blob: Blob) => blob);
+    h.processors.first = {
+      id: "first",
+      order: 0,
+      process: async (blob) => {
+        stop.abort();
+        await settle();
+        return blob;
+      },
+    };
+    h.processors.later = { id: "later", order: 1, process: later };
+    const { dir, steps } = recordingFolder();
+    const result = await exportPhotos([photo("a"), photo("b")], FOLDER_JPEG, undefined, dir, { signal: stop.signal });
+    expect(result).toMatchObject({ exported: 0, failed: [], cancelled: true });
+    await settle();
+    await settle();
+    expect(later).not.toHaveBeenCalled();
+    expect(steps).toEqual([]);
+    expect(h.FakeRenderer.instances[0].uploads).toHaveLength(1);
+  });
+
+  it("lets go of a file it was writing, leaving nothing of it in the folder", async () => {
+    const stop = new AbortController();
+    const { dir, kept, steps } = recordingFolder(() => stop.abort());
+    const result = await exportPhotos([photo("a"), photo("b")], FOLDER_JPEG, undefined, dir, { signal: stop.signal });
+    expect(result).toMatchObject({ exported: 0, failed: [], cancelled: true });
+    expect(result.failures).toBeUndefined();
+    expect(kept).toEqual([]);
+    expect(steps).toEqual(["write:a.jpg", "abort:a.jpg", "remove:a.jpg"]);
+  });
+
+  it("stops every job of the photo in flight", async () => {
+    const stop = new AbortController();
+    h.processors.first = {
+      id: "first",
+      order: 0,
+      process: async (blob) => {
+        stop.abort();
+        return blob;
+      },
+    };
+    const one = recordingFolder();
+    const two = recordingFolder();
+    const results = await exportPhotos(
+      [photo("a")],
+      [
+        { settings: FOLDER_JPEG, destDir: one.dir },
+        { settings: FOLDER_JPEG, destDir: two.dir },
+      ],
+      undefined,
+      { signal: stop.signal },
+    );
+    expect(results.map((r) => [r.exported, r.cancelled])).toEqual([
+      [0, true],
+      [0, true],
+    ]);
+    expect([...one.steps, ...two.steps]).toEqual([]);
+    expect(h.FakeRenderer.instances[0].uploads).toHaveLength(1);
   });
 });

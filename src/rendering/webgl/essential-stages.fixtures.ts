@@ -972,6 +972,227 @@ const spotArray = (key: string, size: string, length: number): UniformDeclaratio
   default: new Array(length * 4).fill(0),
 });
 
+/** Line 3's Heal text, as Heal 3.1.2 registers it: footprint membrane, flat
+ *  stroke recolour, and spots filled from several places (uFillTex), each
+ *  drawn only on the photo that owns it (uFillOwner). */
+const healLine3Helpers = `// ---- Retouch: spot heal / clone -------------------------------------------
+const int kHealRingPoints = 16;
+const int kHealTaps = 5;
+const vec2 kHealTap[kHealTaps] = vec2[kHealTaps](vec2(0.0, 0.0), vec2(1.0, 1.0), vec2(1.0, -1.0), vec2(-1.0, 1.0), vec2(-1.0, -1.0));
+
+// A heal's recoloured source. The correction may darken a channel to black but
+// not past it, where a linear source holds nothing; a display-encoded source
+// holds nothing outside [0, 1], and its decode is undefined below -0.055.
+vec3 healRecolour(vec3 s, vec3 corr) {
+  vec3 r = max(s + corr, min(s, vec3(0.0)));
+  return uLinear ? r : clamp(r, 0.0, 1.0);
+}
+
+// The sRGB curve and its inverse, floored at black.
+vec3 healEncode(vec3 v) {
+  vec3 c = max(v, vec3(0.0));
+  return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c));
+}
+vec3 healDecode(vec3 e) {
+  vec3 c = max(e, vec3(0.0));
+  return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
+}
+
+// A heal's source under a flat recolour. The search measured it on the 8-bit
+// sRGB search image, so a linear source takes it on that encoding: added to
+// linear values, a shadow took the whole offset and went black or grey.
+vec3 healShift(vec3 s, vec3 corr) {
+  return uLinear ? healDecode(healEncode(s) + corr) : clamp(s + corr, 0.0, 1.0);
+}
+
+// ---- Fill from surroundings (heal-fill.ts, laid out as fill-data.ts) --------
+// A spot whose fill starts at a block of uFillTex draws from it: per pixel of
+// a map laid over the spot, the offset its copy comes from (blended between
+// the four map pixels about it, a place two share read once), and a colour
+// shift blended between coarse cells. It draws only on the photo it was
+// worked out for, whose owner key uFillOwner holds; elsewhere the spot heals
+// from its one source.
+const highp int kFillTexWidth = 1024;
+const highp int kFillHead = 3;
+const float kFillShadeCell = 4.0;
+
+vec4 fillTexel(highp int i) {
+  return texelFetch(uFillTex, ivec2(i - (i / kFillTexWidth) * kFillTexWidth, i / kFillTexWidth), 0);
+}
+
+// Map pixel (x, y), clamped to the map: its copy's offset, level pixels.
+vec2 fillOffset(highp int base, highp int w, highp int h, highp int x, highp int y) {
+  highp int i = clamp(y, 0, h - 1) * w + clamp(x, 0, w - 1);
+  vec4 t = fillTexel(base + kFillHead + i / 2);
+  return i - (i / 2) * 2 == 0 ? t.xy : t.zw;
+}
+
+vec3 fillTap(vec2 uv, vec2 offset, vec2 level) {
+  return textureLod(uImage, clamp(uv + offset / level, 0.0, 1.0), 0.0).rgb;
+}
+
+vec2 fillOwner() {
+  return texelFetch(uFillOwner, ivec2(0), 0).xy;
+}
+
+// The fill whose block starts at base, drawn at uv for a spot anchored at
+// anchor, alpha 1; alpha 0 when the photo doesn't own it.
+vec4 fillDraw(highp int base, vec2 anchor, vec2 uv) {
+  vec4 cells = fillTexel(base + 1);
+  if (any(greaterThan(abs(cells.zw - fillOwner()), vec2(0.5)))) return vec4(0.0);
+  vec4 size = fillTexel(base);
+  vec4 at = fillTexel(base + 2);
+  highp int w = int(size.x);
+  highp int h = int(size.y);
+  vec2 m = (uv - anchor) * size.zw - (at.xy + at.zw);
+  vec2 i0 = floor(m);
+  vec2 f = m - i0;
+  highp int x = int(i0.x);
+  highp int y = int(i0.y);
+  vec2 o00 = fillOffset(base, w, h, x, y);
+  vec2 o10 = fillOffset(base, w, h, x + 1, y);
+  vec2 o01 = fillOffset(base, w, h, x, y + 1);
+  vec2 o11 = fillOffset(base, w, h, x + 1, y + 1);
+  float w00 = (1.0 - f.x) * (1.0 - f.y);
+  float w10 = f.x * (1.0 - f.y);
+  float w01 = (1.0 - f.x) * f.y;
+  float w11 = f.x * f.y;
+  if (o10 == o00) { w00 += w10; w10 = 0.0; }
+  if (o01 == o00) { w00 += w01; w01 = 0.0; } else if (o01 == o10) { w10 += w01; w01 = 0.0; }
+  if (o11 == o00) { w00 += w11; w11 = 0.0; }
+  else if (o11 == o10) { w10 += w11; w11 = 0.0; }
+  else if (o11 == o01) { w01 += w11; w11 = 0.0; }
+  vec3 copy = vec3(0.0);
+  if (w00 > 0.0) copy += w00 * fillTap(uv, o00, size.zw);
+  if (w10 > 0.0) copy += w10 * fillTap(uv, o10, size.zw);
+  if (w01 > 0.0) copy += w01 * fillTap(uv, o01, size.zw);
+  if (w11 > 0.0) copy += w11 * fillTap(uv, o11, size.zw);
+  // The shade cells, one texel each after the offsets, bilinear between centres.
+  highp int shades = base + kFillHead + (w * h + 1) / 2;
+  highp int cols = int(cells.x);
+  highp int rows = int(cells.y);
+  vec2 g = (m - (kFillShadeCell - 1.0) * 0.5) / kFillShadeCell;
+  vec2 g0 = floor(g);
+  vec2 gf = g - g0;
+  highp int cx0 = clamp(int(g0.x), 0, cols - 1);
+  highp int cx1 = clamp(int(g0.x) + 1, 0, cols - 1);
+  highp int cy0 = clamp(int(g0.y), 0, rows - 1);
+  highp int cy1 = clamp(int(g0.y) + 1, 0, rows - 1);
+  vec3 shade = mix(
+    mix(fillTexel(shades + cy0 * cols + cx0).rgb, fillTexel(shades + cy0 * cols + cx1).rgb, gf.x),
+    mix(fillTexel(shades + cy1 * cols + cx0).rgb, fillTexel(shades + cy1 * cols + cx1).rgb, gf.x),
+    gf.y);
+  return vec4(healShift(copy, shade), 1.0);
+}
+
+// Closed-form gradient-domain (membrane) correction for a heal spot: the
+// boundary mismatch (destination - source) round the disc, interpolated across
+// it with softened inverse-distance weights. Both terms sample uImage, so the
+// correction stays in source space.
+vec3 membraneCorrection(vec2 dst, vec2 src, vec4 tc, float radius, vec2 uv) {
+  vec2 q = vec2((uv.x - dst.x) * uImageAspect, uv.y - dst.y);
+  float spread = max(radius * 0.08, 1.5 / float(textureSize(uImage, 0).y));
+  // Every tap stays outside the disc, however few texels the spot spans.
+  float ring = max(radius * 1.15, radius + spread * 1.5);
+  float soften2 = radius * radius * 0.2500;
+  vec3 acc = vec3(0.0);
+  float wsum = 0.0;
+  for (int k = 0; k < kHealRingPoints; k++) {
+    float a = (float(k) + 0.5) / float(kHealRingPoints) * 6.2831853;
+    vec2 e = vec2(cos(a), sin(a)) * ring;
+    vec3 delta = vec3(0.0);
+    for (int t = 0; t < kHealTaps; t++) {
+      vec2 p = e + kHealTap[t] * spread;
+      vec2 dUv = clamp(dst + vec2(p.x / uImageAspect, p.y), 0.0, 1.0);
+      // The patch fetch's inverse rotate and scale, so the source tap is the
+      // same place in the copied texture.
+      float rx = (tc.x * p.x + tc.y * p.y) * tc.z;
+      float ry = (-tc.y * p.x + tc.x * p.y) * tc.z;
+      vec2 sUv = clamp(src + vec2(rx / uImageAspect, ry), 0.0, 1.0);
+      // Explicit LOD: divergent control flow leaves auto-LOD derivatives undefined.
+      delta += textureLod(uImage, dUv, 0.0).rgb - textureLod(uImage, sUv, 0.0).rgb;
+    }
+    vec2 d = q - e;
+    float w = 1.0 / (dot(d, d) + soften2);
+    acc += delta * (w / float(kHealTaps));
+    wsum += w;
+  }
+  return acc / max(wsum, 1e-8);
+}
+
+vec3 applyRetouch(vec2 uv, vec3 base) {
+  vec3 c = base;
+  for (int i = 0; i < MAX_SPOTS; i++) {
+    if (i >= uSpotCount) break;
+    vec4 a = uSpotA[i];
+    vec4 b = uSpotB[i];
+    vec2 dst = a.xy;
+    vec2 src = a.zw;
+    vec4 tc = uSpotC[i];             // cosA, sinA, 1/scale
+    float radius = max(b.x, 1e-4);
+    float feather = b.y;
+    float opacity = b.z;
+    // Aspect-corrected, so the disc stays round on screen.
+    float dx = (uv.x - dst.x) * uImageAspect;
+    float dy = uv.y - dst.y;
+    float dist = length(vec2(dx, dy));
+    // The marked radius is replaced outright; feather fades out beyond it, to
+    // twice the radius at feather 1.
+    float edge = radius * (1.0 + feather);
+    if (dist >= edge) continue;
+    float w = opacity * (1.0 - smoothstep(radius, edge, dist));
+    if (w <= 0.0) continue;
+    highp int fill = int(tc.w) - 1;
+    if (fill >= 0) {
+      vec4 filled = fillDraw(fill, dst, uv);
+      if (filled.a > 0.5) {
+        c = mix(c, filled.rgb, w);
+        continue;
+      }
+    }
+    float rx = (tc.x * dx + tc.y * dy) * tc.z;
+    float ry = (-tc.y * dx + tc.x * dy) * tc.z;
+    vec2 sUv = clamp(src + vec2(rx / uImageAspect, ry), 0.0, 1.0);
+    // Heal spots (b.w > 0.5) take the membrane; clones, and heals with the
+    // membrane toggled off, the flat mean offset (zero for a clone).
+    vec3 tapped = textureLod(uImage, sUv, 0.0).rgb;
+    vec3 healed = (uMembraneHeal && b.w > 0.5)
+      ? healRecolour(tapped, membraneCorrection(dst, src, tc, radius, uv))
+      : healShift(tapped, uSpotTint[i].rgb);
+    c = mix(c, healed, w);
+  }
+  // Brush strokes: painted coverage from the atlas, one source offset and one
+  // flat recolour each (zero for a clone).
+  if (uRetouchCount > 0) {
+    vec4 rcov = texture(uRetouchTex, uv);
+    for (int i = 0; i < MAX_RBRUSH; i++) {
+      if (i >= uRetouchCount) break;
+      int ch = uRetouchCh[i];
+      float cov = ch == 0 ? rcov.r : (ch == 1 ? rcov.g : (ch == 2 ? rcov.b : rcov.a));
+      vec4 rd = uRetouchData[i];
+      float w = cov * rd.z;
+      if (w <= 0.0) continue;
+      vec4 rf = uRetouchFill[i];
+      highp int fill = int(rf.x) - 1;
+      if (fill >= 0) {
+        vec4 filled = fillDraw(fill, rf.yz, uv);
+        if (filled.a > 0.5) {
+          c = mix(c, filled.rgb, w);
+          continue;
+        }
+      }
+      vec2 sUv = clamp(uv + rd.xy, 0.0, 1.0);
+      vec3 tapped = textureLod(uImage, sUv, 0.0).rgb;
+      c = mix(c, healShift(tapped, uRetouchTint[i].rgb), w);
+    }
+  }
+  return c;
+}`;
+
+/** An empty fill texture: the fixture draws no fills (Heal's derive makes
+ *  them from the spots' bags). */
+const NO_FILLS = { data: new Float32Array(4), width: 1, height: 1, format: "rgba16f" as const, version: 0 };
+
 /** `rows` of four flattened, then zero-filled to `length` rows. */
 const rowsOf = (rows: number[][], length: number): number[] =>
   [...rows.flat(), ...new Array((length - rows.length) * 4).fill(0)];
@@ -982,7 +1203,7 @@ const healSpots = (line: EssentialLine): ProcessingStageContribution => ({
   phase: "geometry",
   anchor: "retouch",
   glsl: "",
-  helpers: healHelpers(line),
+  helpers: line === 3 ? healLine3Helpers : healHelpers(line),
   defines: { MAX_SPOTS, MAX_RBRUSH },
   uniforms: [
     { key: "uSpotCount", glslType: "int", default: 0 },
@@ -994,8 +1215,23 @@ const healSpots = (line: EssentialLine): ProcessingStageContribution => ({
     { key: "uRetouchCh", glslType: "int", length: MAX_RBRUSH, size: "MAX_RBRUSH", default: [0, 0, 0, 0] },
     spotArray("uRetouchData", "MAX_RBRUSH", MAX_RBRUSH),
     { key: "uMembraneHeal", glslType: "bool", default: true },
+    ...(line === 3
+      ? [
+          spotArray("uRetouchTint", "MAX_RBRUSH", MAX_RBRUSH),
+          spotArray("uRetouchFill", "MAX_RBRUSH", MAX_RBRUSH),
+          { key: "uFillVersion", glslType: "float", default: 0 } as const,
+        ]
+      : []),
   ],
-  textures: [{ key: "uRetouchTex", kind: "atlas" }],
+  textures: [
+    { key: "uRetouchTex", kind: "atlas" },
+    ...(line === 3
+      ? [
+          { key: "uFillTex", kind: "photo" } as const,
+          { key: "uFillOwner", kind: "dynamic", perPhoto: true, format: "rgba16f" } as const,
+        ]
+      : []),
+  ],
   patch: { active: ["uSpotCount", "uRetouchCount"] },
   derive: ({ retouch }) => {
     const shown = retouch.filter((s) => s.visible !== false);
@@ -1026,6 +1262,18 @@ const healSpots = (line: EssentialLine): ProcessingStageContribution => ({
         MAX_RBRUSH,
       ),
       uRetouchTex: brushes.map((s) => ({ id: s.id, dabs: s.dabs })),
+      ...(line === 3 && {
+        uRetouchTint: rowsOf(
+          brushes.map((s) => [tint(s, s.recolorR), tint(s, s.recolorG), tint(s, s.recolorB), 0]),
+          MAX_RBRUSH,
+        ),
+        uRetouchFill: rowsOf(
+          brushes.map((s) => [0, s.dstX, s.dstY, 0]),
+          MAX_RBRUSH,
+        ),
+        uFillVersion: 0,
+        uFillTex: NO_FILLS,
+      }),
     };
   },
 });

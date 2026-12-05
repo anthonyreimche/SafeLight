@@ -33,8 +33,9 @@ function join(): DevExtensionInfo[] {
   const callbackFailures = useCallbackFailures.getState();
   const devItems = useDevFolder.getState().items;
 
+  // A workspace's kept version (#332) stands in for the installed one.
   const instance = (id: string, source: RunningInstance["source"]) =>
-    instances.find((i) => i.id === id && i.source === source);
+    instances.find((i) => i.id === id && (i.source === source || (source === "installed" && i.source === "locked")));
   const info = (who: Identity, devError: string | null): DevExtensionInfo => ({
     ...who,
     running: instance(who.id, who.source) !== undefined,
@@ -43,7 +44,13 @@ function join(): DevExtensionInfo[] {
     callbackFailures: who.id in callbackFailures ? 1 : 0,
     devError,
   });
-  const identity = (i: RunningInstance): Identity => ({ id: i.id, name: i.name, version: i.version, source: i.source });
+  // A locked copy is listed as the installed extension it stands in for.
+  const identity = (i: RunningInstance): Identity => ({
+    id: i.id,
+    name: i.name,
+    version: i.version,
+    source: i.source === "locked" ? "installed" : i.source,
+  });
 
   const devIds = new Set([...devItems.map((i) => i.id), ...instances.filter((i) => i.source === "dev").map((i) => i.id)]);
   const installed: Identity[] = manifests
@@ -53,7 +60,8 @@ function join(): DevExtensionInfo[] {
       return live ? identity(live) : { id: m.id, name: m.name, version: m.version, source: "installed" };
     });
   for (const live of instances)
-    if (live.source === "installed" && !installed.some((i) => i.id === live.id)) installed.push(identity(live));
+    if ((live.source === "installed" || live.source === "locked") && !installed.some((i) => i.id === live.id))
+      installed.push(identity(live));
 
   const dev = devItems.map((item) => {
     const live = instance(item.id, "dev");

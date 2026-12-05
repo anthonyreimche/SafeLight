@@ -108,15 +108,17 @@ export function runnableVersion(remote: RemoteManifest | null | undefined, appVe
   return appBlock(remote.minAppVersion, appVersion) ? (remote.compatible ?? null) : remote.version;
 }
 
-/** What a plain Install fetches when it isn't the latest: the newest version
- *  that runs here, and why the latest doesn't. */
-export function installFallback(
+/** The releases this build can know of: none newer than the newest version
+ *  that runs here. A release made for a newer Safelight doesn't exist on an
+ *  older one, so no list of releases names it. */
+export function runnableReleases(
+  releases: ExtensionRelease[],
   remote: RemoteManifest | null | undefined,
   appVersion: string,
-): { version: string; note: string } | null {
-  const version = runnableVersion(remote, appVersion);
-  if (!remote || !version || sameVersion(version, remote.version)) return null;
-  return { version, note: `${remote.version} needs Safelight ${remote.minAppVersion}` };
+): ExtensionRelease[] {
+  if (!remote || !appBlock(remote.minAppVersion, appVersion)) return releases;
+  const ceiling = remote.compatible ?? null;
+  return ceiling === null ? [] : releases.filter((r) => compareSemver(r.version, ceiling) <= 0);
 }
 
 /** Only a version older than the latest full release is kept. */

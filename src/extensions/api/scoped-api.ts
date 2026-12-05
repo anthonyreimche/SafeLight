@@ -16,6 +16,7 @@ import type {
   LayoutContribution,
   LayoutMenuContribution,
   ModuleLayoutDef,
+  ExtensionFile,
   SavedLayout,
   SavedLayoutInput,
   LibrarySortContribution,
@@ -25,6 +26,7 @@ import type {
   DockPanelPlacement,
   PanelHeaderAccessoryContribution,
   PanelPlacement,
+  ParamFormatOptions,
   PipelineContribution,
   PresetImporterContribution,
   ProcessingStageContribution,
@@ -124,6 +126,8 @@ import type { CommandsAPI } from "./commands";
 import type { NetworkAPI } from "./network";
 import type { SocketsAPI } from "./sockets";
 import type { ProgramsAPI } from "./programs";
+import type { GitAPI } from "./git";
+import type { HistorySection } from "@/git/sections";
 import type { SecretsAPI } from "./secrets";
 import type { LibrarySourceContribution, LibrarySourceEntry } from "./sources";
 import type { DevelopOverlayState } from "../develop-host";
@@ -216,7 +220,14 @@ export interface SafelightAPI {
    *  it is held; rejects with the reason it couldn't be had. Needs Safelight
    *  3.2.4. */
   prepareStageTextureVariant(stageId: string, key: string, variant: string): Promise<void>;
-  /** Register a keyboard shortcut; appears in Preferences ▸ Shortcuts. */
+  /** Register a keyboard shortcut; appears in Preferences ▸ Shortcuts. A
+   *  default that is one of Safelight's own shortcuts gets no keys: Safelight
+   *  keeps them until the person binds yours. Two extensions' defaults on the
+   *  same keys go to an official or verified extension first, then to the one
+   *  whose extension id sorts first, whichever loaded first, and the person is
+   *  told once they have loaded. A combo the person bound comes before
+   *  everything. Needs Safelight 3.2.10 for these rules; earlier, the first to
+   *  register had the keys. */
   registerKeybinding(c: KeyActionContribution): void;
   /** Remove a shortcut this extension registered (by id), such as one for an
    *  item the person deleted. Their rebind of it is kept, so registering it
@@ -258,7 +269,10 @@ export interface SafelightAPI {
    *  The component receives each panel's identity; return null to skip a panel. */
   registerPanelHeaderAccessory(c: PanelHeaderAccessoryContribution): void;
   /** Register a named cursor (a shared semantic token or a custom image) usable
-   *  via api.develop.setCanvasCursor. Re-registering the same id replaces it. */
+   *  via api.develop.setCanvasCursor. Re-registering an id of your own replaces
+   *  it. An id core already provides (such as "crop-rotate") or another
+   *  extension holds is refused with a console warning: use the built-in token
+   *  as it is, and leave restyling it to a cursor theme. */
   registerCursor(c: CursorContribution): void;
   /** Add a sort order to the Library toolbar's sort dropdown. */
   registerLibrarySort(c: LibrarySortContribution): void;
@@ -267,6 +281,13 @@ export interface SafelightAPI {
   registerThumbnailBadge(c: ThumbnailBadgeContribution): void;
   /** Remove a thumbnail badge this extension registered (by id). */
   unregisterThumbnailBadge(id: string): void;
+  /** Keep project data of yours that isn't in the catalogue (your collections,
+   *  a keyword tree) in the open project's history: `read` gives its value for
+   *  the open project as JSON, or null for none, when a commit is made, and
+   *  `write` takes one back on a checkout of a whole commit or a merge (null:
+   *  the commit had none). Kept as sections/<your id>/<id>.json. Returns the
+   *  call that removes it. Needs Safelight 3.2.10. */
+  registerHistorySection(section: HistorySection): () => void;
   /** Append an action to the Library grid's right-click context menu. Core
    *  passes the targeted photo ids (the right-clicked photo, or the whole
    *  selection if it's part of one). Re-registering the same id replaces it. */
@@ -402,6 +423,11 @@ export interface SafelightAPI {
      *  switches extensions, and a tick for each. The person sets them here;
      *  api.layouts.saved.save never does. Needs Safelight 3.2.6. */
     LayoutExtensionsEditor: typeof import("@/ui/components/LayoutExtensionsEditor").LayoutExtensionsEditor;
+    /** Whether a saved layout keeps its extensions' versions (Off, Record,
+     *  Lock) and the versions it recorded, as Preferences ▸ Interface shows
+     *  them under its Versions button. The person sets the mode here; no
+     *  extension can. Needs Safelight 3.2.10. */
+    WorkspaceLockEditor: typeof import("@/ui/components/WorkspaceLockEditor").WorkspaceLockEditor;
     /** Core's dialogue card, centred over the window it is rendered in, docked
      *  panel, floating panel or popped-out window alike, behind a dimmed
      *  backdrop: Esc and a press outside the card call `onClose` (the press
@@ -463,6 +489,13 @@ export interface SafelightAPI {
    *  `window.confirm`, which freezes the window's key handling in Electron. */
   ui: UIKit & {
     confirmDialog: typeof import("@/ui/components/ConfirmDialog").confirmDialog;
+    /** Ask the person to pick one of several answers in the app's dialogue
+     *  card, such as "Forget faces" / "Forget faces and their keywords" /
+     *  Cancel, rather than two confirmations in a row. `choices` are the
+     *  buttons after Cancel, in order, the last the default; resolves with the
+     *  `value` of the one picked, or null on Cancel, Esc or a click outside.
+     *  Needs Safelight 3.2.10. */
+    choiceDialog: typeof import("@/ui/components/ConfirmDialog").choiceDialog;
     /** Tell the person something in the app's dialogue card; resolves when they
      *  close it. Use it instead of `window.alert`. */
     alertDialog: typeof import("@/ui/components/ConfirmDialog").alertDialog;
@@ -490,7 +523,9 @@ export interface SafelightAPI {
      *  core takes it down when your extension stops. Needs Safelight 3.2.8.
      *  `action` puts a button beside the message, which keeps the notice up
      *  until it is used or dismissed; using it takes the notice down. Needs
-     *  Safelight 3.2.9. */
+     *  Safelight 3.2.9. `project: true` marks a notice about the open project
+     *  (a merge, a branch switch): it is taken down when the project is
+     *  closed or another opened. Needs Safelight 3.2.10. */
     notify(
       notice: string | import("@/state/notification-store").NoticeOptions,
     ): import("@/state/notification-store").NoticeHandle;
@@ -551,6 +586,12 @@ export interface SafelightAPI {
   params: {
     list(): ParamDescriptor[];
     get(qualifiedKey: string): ParamDescriptor | undefined;
+    /** A stored value as its slider shows it, through the uniform's `display`
+     *  mapping, decimals and unit: Local Contrast's Detail stored as 1.75
+     *  reads "275". With `change`, `value` is a difference (after − before)
+     *  and reads signed, "+100". An unknown key shows `value` itself. Needs
+     *  Safelight 3.2.10. */
+    format(qualifiedKey: string, value: number, options?: ParamFormatOptions): string;
   };
   dock: {
     /** Open or close a panel. `at` places a panel that has no `defaultDock` in
@@ -597,6 +638,27 @@ export interface SafelightAPI {
       save(input: SavedLayoutInput): string;
       /** Delete one. When it is showing, Custom is picked. */
       remove(id: string): void;
+      /** Copy one beside it, with its arrangements, its extension ticks and
+       *  whether it switches them, and its extension versions. The copy isn't
+       *  picked. Returns its id; throws for an id that isn't a saved
+       *  layout's. Needs Safelight 3.2.10. */
+      duplicate(id: string, name?: string): string;
+      /** Note the extension versions this window runs in a saved layout that
+       *  keeps them (its Versions are Record or Lock), as its Update does in
+       *  Preferences. Call it from your own Update. Does nothing while Off.
+       *  Needs Safelight 3.2.10. */
+      recordVersions(id: string): Promise<void>;
+      /** The release zip of the version saved layout `id` keeps of
+       *  `extensionId`, for a layouts file to carry, from Safelight's copy or
+       *  the release. Rejects when it can't be had. One zip a call (at most
+       *  64 MB). Needs Safelight 3.2.10. */
+      extensionFile(id: string, extensionId: string): Promise<ExtensionFile>;
+      /** Keep a zip a layouts file carried, so the first switch to its
+       *  workspace can use it without its release. Rejected unless its bytes
+       *  hash to `sha256`. Nothing runs until that switch, and then only after
+       *  the person agrees: a zip from a file is never taken as reviewed.
+       *  Resolves whether it was new here. Needs Safelight 3.2.10. */
+      storeExtensionFile(file: Pick<ExtensionFile, "sha256" | "zip">): Promise<{ added: boolean }>;
       /** Calls `listener` whenever they change, in this window or another;
        *  returns the unsubscribe. Dropped when the extension stops. */
       onChange(listener: () => void): () => void;
@@ -942,6 +1004,16 @@ export interface SafelightAPI {
     setCanvasTool(tool: CanvasTool | null): void;
     /** React hook: whether this extension holds the canvas tool. */
     useCanvasToolHeld(): boolean;
+    /** Take Develop's tool shortcuts for your selection without holding the
+     *  canvas, or with null stop: the brush keys and Delete's "mask.delete",
+     *  which core never acts on itself. In Develop, a press of one goes to the
+     *  held canvas tool first, then to each extension's claim in the order of
+     *  their ids: `onAction(action)` is called while `wants(action)` is true.
+     *  While a claim wants Delete, the Library's photo removal on the same key
+     *  stands aside, as it does for a canvas tool. In the Library it takes
+     *  nothing. Set it once and answer `wants` from your selection; it is
+     *  dropped when the extension stops. Needs Safelight 3.2.10. */
+    setActionClaim(claim: import("@/modules/develop/action-claim").ActionClaim | null): void;
     /** Wait for an area of the photo, such as a spot to meter or a patch of
      *  film base, or with null drop yours without calling either handler.
      *  The person drags a rectangle on the image, drawn in core's box, or
@@ -970,7 +1042,8 @@ export interface SafelightAPI {
     onSourcePixels(listener: (pixels: import("@/rendering/source-pixels").SourcePixels) => void): () => void;
     /** The colour the develop canvas shows at `point` (in its pixels, as the
      *  pick-drag tool gives them), sRGB 0-1, read from the live frame; null
-     *  with no canvas or no frame yet. */
+     *  with no canvas or no frame yet. Before Safelight 3.2.10 it gave the
+     *  linear colour instead. */
     probe(point: import("@/modules/develop/pick-drag").CanvasPoint): Promise<readonly [number, number, number] | null>;
     /** What ColourField's eyedropper reads: the average of the 5×5 pixels
      *  around `point` (in the canvas's pixels, as the pick-drag tool gives
@@ -1044,7 +1117,10 @@ export interface SafelightAPI {
      *  source (or null for none yet). At most 4 such components in a photo
      *  render; see maskRasterChannels. Registering a name you hold replaces it.
      *  A callback that throws answers a safe value and is logged. Dropped when
-     *  the extension stops. Needs Safelight 3.2.8. */
+     *  the extension stops. Needs Safelight 3.2.8. Leave `onPoint` out for a
+     *  kind with nothing to place (a subject found by a model, say): Masking
+     *  3.1.6 makes its component straight from its menus, and earlier
+     *  Masking versions make it from `create()` at the next click. */
     registerMaskComponentKind(kind: import("@/rendering/mask-component-kinds").MaskComponentKindContribution): void;
     /** Take back a kind you registered, by its `name`. Components that use it
      *  stay in their masks, covering nothing, until it is back. Needs
@@ -1239,7 +1315,10 @@ export interface SafelightAPI {
     };
     /** Complete partial develop params with the defaults and clamp each value
      *  into its range, as Develop does with a loaded edit or an applied
-     *  preset. */
+     *  preset. Params without a `processVersion` come back at version 1, the
+     *  frozen look of edits saved before versions: `normalizeParams({})` is a
+     *  version 1 edit, not an unedited photo: `api.catalog.getLook` gives the
+     *  look a photo with no edit opens on. */
     normalizeParams: typeof import("@/catalog/types").normalizeParams;
     /** Core's white-balance model: the blackbody curve and the gains the White
      *  Balance stage and the Auto buttons use, frozen, so a Temp you solve for
@@ -1325,8 +1404,11 @@ export interface SafelightAPI {
      *  params for this render only. The render runs the registered export
      *  processors unless `options.processors` is false; a render of the same
      *  photo started from inside its export processors runs none either way.
+     *  A `signal` in `options` stops the render once it fires, partway through
+     *  a photo too (from Safelight 3.2.10), with the photos finished by then.
      *  Returns one entry per input, in
-     *  order; `blob` is null for a photo that couldn't be decoded. */
+     *  order; `blob` is null for a photo that couldn't be decoded, and for one
+     *  whose original is missing (`photo.missing`, Needs Safelight 3.2.10). */
     renderPhotos(
       photos: import("@/catalog/types").CatalogPhoto[],
       settings?: Partial<ExportSettings>,
@@ -1336,9 +1418,10 @@ export interface SafelightAPI {
     /** The Export panel's run: render, run the export processors, name and
      *  deliver the files (downloads, a ZIP, or into `destDir`, a folder from
      *  `api.project.pickDirectory`). `settings` is the whole of them, not
-     *  merged over the defaults. A `signal` in `options` stops the batch before
-     *  its next photo; a failure every later write would meet (a full disk) stops
-     *  it too, with `stopped` set on the result. */
+     *  merged over the defaults. A `signal` in `options` stops the batch once it
+     *  fires, writing nothing of the photo in flight (from Safelight 3.2.10;
+     *  before, at its next photo); a failure every later write would meet (a full
+     *  disk) stops it too, with `stopped` set on the result. */
     exportPhotos(
       photos: import("@/catalog/types").CatalogPhoto[],
       settings: ExportSettings,
@@ -1351,7 +1434,8 @@ export interface SafelightAPI {
      *  once and drawn once per job. Resolves with one result per job, in
      *  order. Progress counts every file of every job and names the job. A
      *  job that stops (its disk is full) leaves the others running; a signal
-     *  stops them all before their next file. Needs Safelight 3.2.4. */
+     *  stops them all, the photo in flight included (from 3.2.10; before, at
+     *  their next file). Needs Safelight 3.2.4. */
     exportPhotos(
       photos: import("@/catalog/types").CatalogPhoto[],
       jobs: ExportJob[],
@@ -1502,6 +1586,11 @@ export interface SafelightAPI {
     useCullingShortcuts(
       options?: CullingShortcutOptions,
     ): void;
+    /** Remove photos from the catalogue as core's Remove does: after its
+     *  confirmation, in its words, when Preferences asks for one (a photo whose
+     *  original is missing isn't said to stay on disk). The files are never
+     *  touched. Needs Safelight 3.2.10. */
+    removeFromCatalog(ids: string[]): Promise<void>;
     /** Read the full metadata of the photo the person is looking at when
      *  import left it pending (`metadataPending`); null stops. Reads queue, and
      *  only the last photo asked for is read, so arrowing through the grid reads
@@ -1539,6 +1628,29 @@ export interface SafelightAPI {
      *  Only the extension holding the input profile resolver may call it;
      *  any other call is rejected. Needs Safelight 3.2.3. */
     setInputProfile(ids: string[], token: string | null): Promise<void>;
+    /** Run `run` and make the rating, flag, colour label, keyword and turn
+     *  changes it writes through useCatalogStore one undo step, so Ctrl+Z takes
+     *  back a command that writes in several calls (a keyword rename that adds
+     *  the new name, then takes the old one off) with one press. `label` follows
+     *  "Undid" or "Redid" in the notice the undo shows, lower case, such as
+     *  "rename of keyword “beach”". `hooks.onUndo` and `hooks.onRedo` are called
+     *  once the step's undo or redo is written, to put your own state (a keyword
+     *  tree) back in step with the photos. A call inside another joins it; one
+     *  that changes nothing makes no step; one whose `run` throws keeps what it
+     *  wrote as one step and rethrows. While `run` runs, every metadata change
+     *  in the window joins the step, so keep it to one command's writes. Resolves
+     *  to what `run` returns. Needs Safelight 3.2.10. */
+    groupUndo<T>(
+      label: string,
+      run: () => T | Promise<T>,
+      hooks?: { onUndo?(): void; onRedo?(): void },
+    ): Promise<T>;
+    /** Say a change to many photos is about to start (a Sync across a
+     *  selection): with the open project's history on and the person's
+     *  Preferences asking for it, Safelight takes a snapshot first, so the
+     *  batch can be taken back. Resolves once it is taken, or at once; it
+     *  never rejects. Needs Safelight 3.2.10. */
+    beforeBatch(label: string, ids: string[]): Promise<void>;
     /** The stack photo `id` belongs to among all the catalogue's photos: its
      *  id, its members in catalogue order and its cover (the marked member with
      *  the lowest id, else the first member). Null for a photo in no stack. */
@@ -1793,8 +1905,10 @@ export interface SafelightAPI {
   };
   /** Reach a server whose address the person typed in (the manifest declares
    *  `permissions.userOrigins`; Safelight 3.2.4), reach the origins the
-   *  manifest declares in `permissions.network` without CORS, and sign in
-   *  through the browser (Safelight 3.2.5): see NetworkAPI. */
+   *  manifest declares in `permissions.network` without CORS, sign in
+   *  through the browser (Safelight 3.2.5), and download a large file such as
+   *  a model once and keep it (`cachedFile`, Safelight 3.2.10): see
+   *  NetworkAPI. */
   network: NetworkAPI;
   /** Keep a sign-in token or a key encrypted by the OS keychain: see
    *  SecretsAPI. Needs Safelight 3.2.5. */
@@ -1885,6 +1999,12 @@ export interface SafelightAPI {
      *  it is mounted, following theme changes. React hook. */
     useOverlay(bgVar: string): void;
   };
+  /** The open project's history, a real git repository: commits, diffs per
+   *  photo and setting, checkouts and merges written back as ordinary edits,
+   *  branches, tags, https remotes and packs. Only an extension whose manifest
+   *  declares `permissions.git` gets it; for every other it is undefined, as
+   *  it is in the browser build. See GitAPI. Needs Safelight 3.2.10. */
+  git?: GitAPI;
   /** Developer Tools' reach into core: the dev-folder loader (which holds the
    *  privileged filesystem), the reads behind its Pipeline and Variables tabs,
    *  and the window's Chrome DevTools. Only the Developer Tools extension

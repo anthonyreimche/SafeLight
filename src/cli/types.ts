@@ -9,6 +9,7 @@ import type { CatalogPhoto, EditState, DevelopParams } from "@/catalog/types";
 import type { Output } from "./output/types";
 import type { EngineClient } from "./engine-client";
 import type { LookOverride } from "@/engine/protocol";
+import type { ParamDisplay } from "@/extensions/types";
 
 /** The shell command, as users type it. The one place a rename touches. */
 export const COMMAND = "safelight";
@@ -228,6 +229,10 @@ export interface ValueInfo {
   default?: number;
   /** Maps a value to 0…1 along the slider when the panel's slider isn't linear (temperature). */
   position?: (value: number) => number;
+  /** An extension value's UniformDeclaration.display: min, max, default and
+   *  values stay stored, and only their text is mapped. `decimals` counts the
+   *  shown decimals. */
+  display?: ParamDisplay;
 }
 
 export interface ValueChange {

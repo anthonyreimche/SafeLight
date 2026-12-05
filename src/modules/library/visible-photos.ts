@@ -27,6 +27,7 @@ export interface LibraryFilter {
   label: LabelFilter;
   keywords: string[]; // photo must contain ALL of these keywords (AND)
   edited: EditedFilter; // whether the photo has an edit (see catalog/edit-times)
+  missing: boolean; // only photos whose original the last open didn't find (CatalogPhoto.missing)
 }
 
 export const NO_FILTER: LibraryFilter = {
@@ -36,6 +37,7 @@ export const NO_FILTER: LibraryFilter = {
   label: "any",
   keywords: [],
   edited: "any",
+  missing: false,
 };
 
 /** The sign each rating comparison is shown by, as in "≥ 3★". */
@@ -69,7 +71,8 @@ export function isFilterActive(f: LibraryFilter): boolean {
     f.flag !== "any" ||
     f.label !== "any" ||
     f.keywords.length > 0 ||
-    f.edited !== "any"
+    f.edited !== "any" ||
+    f.missing
   );
 }
 
@@ -93,6 +96,7 @@ function matches(photo: CatalogPhoto, f: LibraryFilter): boolean {
   }
   if (f.edited !== "any" && (editedAt(photo.id) !== undefined) !== (f.edited === "edited"))
     return false;
+  if (f.missing && !photo.missing) return false;
   return true;
 }
 
@@ -141,6 +145,7 @@ export function orderFieldsRead(
   if (filter.flag !== "any") fields.push("flag");
   if (filter.label !== "any") fields.push("colorLabel");
   if (filter.keywords.length > 0) fields.push("keywords");
+  if (filter.missing) fields.push("missing");
   if (folder !== null) fields.push("folder");
   // Any other sort id sorts by dateImported (see sortValue), listed above.
   if (sortField === "filename" || sortField === "rating" || sortField === "dateCreated") {

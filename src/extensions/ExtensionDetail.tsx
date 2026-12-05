@@ -17,14 +17,16 @@ import {
   LATEST,
   appBlock,
   installBlock,
-  installFallback,
   latestFull,
   releaseBlock,
   releasesBetween,
+  runnableReleases,
+  runnableVersion,
   sameVersion,
   versionChoices,
 } from "./release-picks";
 import { usePins } from "./pins";
+import { useRunningPlugins } from "./running-plugins";
 import { useLatestRemote } from "./use-latest-remote";
 import { Select } from "@/ui/components/Select";
 import { ReleaseNotes } from "./ReleaseNotes";
@@ -218,16 +220,21 @@ export function ExtensionDetail({
 
   const id = target.manifest?.id;
   const installedVersion = target.manifest?.version ?? null;
-  // A newer version exists in the repo; it may still not be installable here.
+  // A newer version that runs here exists in the repo.
   const pendingUpdate =
     update?.hasUpdate && update.latestTag && repo && installedVersion ? update : null;
   const updateNoteText =
-    pendingUpdate && installedVersion && (pendingUpdate.requiresApp || pendingUpdate.failed)
-      ? updateNote(installedVersion, pendingUpdate)
-      : null;
+    pendingUpdate && installedVersion && pendingUpdate.failed ? updateNote(installedVersion, pendingUpdate) : null;
+
+  // The repo's latest, with the newest version that runs here when it can't.
+  // Releases made for a newer Safelight don't exist on this build, so every
+  // list below waits for it and leaves them out.
+  const latestRemote = useLatestRemote(repo, true);
+  const allReleases = releases?.status === "ready" ? releases.data : null;
+  const releaseList =
+    allReleases && latestRemote !== undefined ? runnableReleases(allReleases, latestRemote, __APP_VERSION__) : null;
 
   // What an update brings, or the latest release before install.
-  const releaseList = releases?.status === "ready" ? releases.data : null;
   const pendingTag = pendingUpdate?.latestTag ?? null;
   const latest = releaseList ? latestFull(releaseList) : null;
   const whatsNew = !releaseList
@@ -239,19 +246,19 @@ export function ExtensionDetail({
         : [];
 
   const kept = usePins((s) => (id ? (s.pins[id] ?? null) : null));
+  // A version a workspace keeps (#332), running in place of the installed one.
+  const workspaceVersion = useRunningPlugins(
+    (s) => s.instances.find((i) => i.id === id && i.source === "locked")?.version ?? null,
+  );
   const expanded = useContext(StoreExpanded);
 
-  // What Install fetches for an extension not yet installed: the registry's
-  // record when the listing carries one, and the repo's latest either way, so
-  // a version this build can't install greys the button out instead of failing.
-  // When an older version runs here, Install fetches that one instead.
-  const latestRemote = useLatestRemote(repo, !target.installed);
-  const fallback = installFallback(latestRemote, __APP_VERSION__);
-  const installBlocked = fallback
+  // What Install fetches for an extension not yet installed: the newest
+  // version that runs here. When none does, the button greys out instead of
+  // failing (the registry's record says so before the repo's latest lands).
+  const installBlocked = runnableVersion(latestRemote, __APP_VERSION__)
     ? null
     : (installBlock(target.search?.versions, __APP_VERSION__) ??
       appBlock(latestRemote?.minAppVersion, __APP_VERSION__));
-  const installLabel = fallback ? `Install ${fallback.version}` : "Install";
 
   // The version picker: LATEST follows new releases, any other value is a
   // version to install.
@@ -407,6 +414,14 @@ export function ExtensionDetail({
                 v{target.manifest.version}
               </span>
             )}
+            {target.installed && target.manifest && workspaceVersion && (
+              <span
+                title={`The workspace open now uses version ${workspaceVersion} in place of ${target.manifest.version} until you leave it`}
+                className="rounded bg-surface-3 px-1 py-px text-[9px] text-text-muted"
+              >
+                Workspace {workspaceVersion}
+              </span>
+            )}
             {target.installed && kept && (
               <span className="rounded bg-surface-3 px-1 py-px text-[9px] text-text-muted">
                 Kept at {kept}
@@ -478,8 +493,8 @@ export function ExtensionDetail({
             Blocked by the Safelight registry — {banned}
           </span>
         )}
-        {!target.installed && repo && !banned && !chosen && (installBlocked ?? fallback?.note) && (
-          <span className="text-[11px] text-text-muted">{installBlocked ?? fallback?.note}</span>
+        {!target.installed && repo && !banned && !chosen && installBlocked && (
+          <span className="text-[11px] text-text-muted">{installBlocked}</span>
         )}
         {!target.installed && repo && !banned && !chosen && (
           <button
@@ -500,10 +515,10 @@ export function ExtensionDetail({
             ) : busy === repo
               ? "Installing…"
               : vstatus === "verified"
-                ? installLabel
+                ? "Install"
                 : vstatus === "stale"
-                  ? `${installLabel} (unreviewed update)`
-                  : `${installLabel} (unverified)`}
+                  ? "Install (unreviewed update)"
+                  : "Install (unverified)"}
           </button>
         )}
         {target.installed && pendingUpdate && id && repo && !chosen && (
@@ -511,15 +526,13 @@ export function ExtensionDetail({
             {updateNoteText && (
               <span className="text-[11px] text-text-muted">{updateNoteText}</span>
             )}
-            {!pendingUpdate.requiresApp && (
-              <button
-                disabled={busy !== null}
-                onClick={() => onUpdate(id, repo)}
-                className="rounded bg-slider-fill px-3 py-1 text-[11px] font-medium text-on-accent hover:opacity-90 disabled:opacity-40"
-              >
-                {busy === id ? "Updating…" : `Update to ${pendingUpdate.latestTag}`}
-              </button>
-            )}
+            <button
+              disabled={busy !== null}
+              onClick={() => onUpdate(id, repo)}
+              className="rounded bg-slider-fill px-3 py-1 text-[11px] font-medium text-on-accent hover:opacity-90 disabled:opacity-40"
+            >
+              {busy === id ? "Updating…" : `Update to ${pendingUpdate.latestTag}`}
+            </button>
           </>
         )}
         {repo && !banned && releaseList && releaseList.length > 0 && (
@@ -550,7 +563,7 @@ export function ExtensionDetail({
               ))}
           </>
         )}
-        {repo && releaseList && releaseList.length === 0 && (
+        {repo && allReleases && allReleases.length === 0 && (
           <>
             <span className="text-[11px] text-text-muted">
               Installs from the main branch; this extension publishes no releases.

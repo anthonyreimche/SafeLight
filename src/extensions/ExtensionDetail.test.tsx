@@ -34,7 +34,6 @@ const target: DetailTarget = {
 const record = (over: Partial<ExtUpdateInfo>): ExtUpdateInfo => ({
   latestTag: "2.1.0",
   hasUpdate: true,
-  requiresApp: null,
   failed: null,
   checkedAt: Date.now(),
   ...over,
@@ -89,16 +88,26 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe("ExtensionDetail and a workspace's kept version", () => {
+  it("says the workspace open now uses another version", async () => {
+    const { useRunningPlugins } = await import("./running-plugins");
+    useRunningPlugins.setState({ ids: [ID], instances: [{ id: ID, source: "locked", name: "Widget", version: "0.9.0" }] });
+    try {
+      mount(null);
+      const badge = screen.getByText("Workspace 0.9.0");
+      expect(badge.getAttribute("title")).toBe(
+        "The workspace open now uses version 0.9.0 in place of 1.0.0 until you leave it",
+      );
+    } finally {
+      useRunningPlugins.setState({ ids: [], instances: [] });
+    }
+  });
+});
+
 describe("ExtensionDetail update states", () => {
   it("offers an installable update", () => {
     mount(record({}));
     screen.getByRole("button", { name: "Update to 2.1.0" });
-  });
-
-  it("explains an update this build can't run instead of offering it", () => {
-    mount(record({ requiresApp: "99.0.0" }));
-    screen.getByText(/Version 2\.1\.0 requires Safelight 99\.0\.0 or newer/);
-    expect(screen.queryByRole("button", { name: /^Update to/ })).toBeNull();
   });
 
   it("explains a failed start and still allows a retry", () => {
@@ -284,13 +293,25 @@ describe("ExtensionDetail install blocks", () => {
     expect(remoteManifest).toHaveBeenCalledWith("acme/widget");
   });
 
-  it("installs the newest version that runs here when the latest needs a newer Safelight", async () => {
+  it("shows only the versions that run here when the latest needs a newer Safelight", async () => {
     withRemote({ version: "2.1.0", minAppVersion: "99.0.0", compatible: "1.0.0" });
     mount(null, notInstalled);
-    await screen.findByText("2.1.0 needs Safelight 99.0.0");
+    await screen.findByRole("combobox", { name: "Version" });
     expect(installButton().disabled).toBe(false);
-    expect(installButton().textContent).toMatch(/^Install 1\.0\.0/);
-    expect(screen.queryByText(/^Needs Safelight/)).toBeNull();
+    expect(installButton().textContent).toBe("Install (unverified)");
+    expect(installButton().title).not.toMatch(/2\.1\.0|Safelight 99/);
+    expect(screen.queryByText(/2\.1\.0/)).toBeNull();
+    expect(screen.queryByText(/needs Safelight/i)).toBeNull();
+  });
+
+  it("hides an installed extension's releases this build can't run", async () => {
+    withRemote({ version: "2.1.0", minAppVersion: "99.0.0", compatible: "1.0.0" });
+    mount(null);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("combobox", { name: "Version" }));
+    expect(screen.queryByText(/2\.1\.0/)).toBeNull();
+    screen.getAllByText(/1\.0\.0/);
+    expect(screen.queryByRole("button", { name: /^Switch to/ })).toBeNull();
   });
 
   it("keeps Install greyed out when no version runs here", async () => {

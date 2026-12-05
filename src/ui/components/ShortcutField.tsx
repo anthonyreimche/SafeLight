@@ -13,6 +13,7 @@ import {
   KEY_ACTIONS,
   comboFromEvent,
   comboFromWheelEvent,
+  extensionKeysHolder,
   findConflictsWith,
   resetBinding,
   setBinding,
@@ -60,6 +61,9 @@ export function ShortcutField({ actionId }: ShortcutFieldProps) {
   const overridden = actionId in overrides;
   const clashes = capturing ? [] : findConflictsWith(actionId, overrides);
   const conflict = clashes.length > 0;
+  const holder = conflict ? extensionKeysHolder(actionId, overrides) : null;
+  const named = (a: { label: string; extensionId?: string }) =>
+    a.extensionId ? `${a.label} (${getExtensionName(a.extensionId)})` : a.label;
 
   // While recording, the global handlers stand down (they also listen in the
   // capture phase) and the next keydown is recorded. A wheel action takes a
@@ -107,9 +111,9 @@ export function ShortcutField({ actionId }: ShortcutFieldProps) {
         onClick={() => setCapturing((c) => !c)}
         title={
           conflict
-            ? `Conflicts with ${clashes
-                .map((c) => (c.extensionId ? `${c.label} (${getExtensionName(c.extensionId)})` : c.label))
-                .join(", ")}. Click to choose other keys.`
+            ? `Conflicts with ${clashes.map(named).join(", ")}.${
+                holder ? ` ${named(holder)} has these keys.` : ""
+              } Click to choose other keys.`
             : undefined
         }
         className={`rounded px-2 py-0.5 text-[11px] font-medium ${

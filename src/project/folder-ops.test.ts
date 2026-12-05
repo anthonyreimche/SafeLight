@@ -545,7 +545,31 @@ describe.each(BUILDS)("folder ops ($label)", ({ rootPath, native }) => {
     expect(env.fs.text(at(env, `a.jpg${SIDECAR_SUFFIX}`))).toBe("mine");
   });
 
+  // A missing photo's path may hold another file by now; dragging the photo to a
+  // folder must never move that one.
+  it("leaves a photo whose original is missing where it is, moving the rest", async () => {
+    const env = start();
+    await addPhoto(env, "a.jpg", { missing: true });
+    await addPhoto(env, "b.jpg");
+
+    await movePhotos(["id:a.jpg", "id:b.jpg"], "2024");
+
+    expect(env.fs.text(at(env, "a.jpg"))).toBe("pixels:a.jpg");
+    expect(env.fs.has(at(env, "2024/a.jpg"))).toBe(false);
+    expect(find("id:a.jpg").relPath).toBe("a.jpg");
+    expect(find("id:b.jpg").relPath).toBe("2024/b.jpg");
+  });
+
   // ── renamePhoto ───────────────────────────────────────────────────────────
+
+  it("renames nothing for a photo whose original is missing", async () => {
+    const env = start();
+    await addPhoto(env, "a.jpg", { missing: true });
+
+    await expect(renamePhoto("id:a.jpg", "b")).resolves.toEqual({ ok: false, reason: "The original isn't available." });
+    expect(env.fs.text(at(env, "a.jpg"))).toBe("pixels:a.jpg");
+    expect(env.fs.has(at(env, "b.jpg"))).toBe(false);
+  });
 
   it("renames a photo in place, keeping its extension and its sidecar", async () => {
     const env = start();
@@ -912,6 +936,14 @@ describe("revealPhoto", () => {
 
     await expect(revealPhoto("id:trip/a.jpg")).resolves.toEqual({ ok: true });
     expect(env.fs.revealed).toEqual(["D:\\Photos/trip/a.jpg"]);
+  });
+
+  it("shows nothing for a photo whose original is missing", async () => {
+    const env = open("D:\\Photos", true);
+    await addPhoto(env, "trip/a.jpg", { missing: true });
+
+    await expect(revealPhoto("id:trip/a.jpg")).resolves.toEqual({ ok: false, reason: "The original isn't available." });
+    expect(env.fs.revealed).toEqual([]);
   });
 
   it("falls back to the project root plus relPath when the record has no handle", async () => {

@@ -7,6 +7,7 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "rea
 import type { CropRect } from "@/catalog/types";
 import type { CatalogPhoto } from "@/catalog/types";
 import { photoDisplayName } from "@/catalog/copy-name";
+import { missingOriginalTip } from "@/catalog/missing-original";
 import { useEditedAt } from "@/catalog/edit-times";
 import { boundaryKey } from "@/extensions/guard";
 import { useThumbnailBadges } from "@/extensions/registry";
@@ -17,7 +18,7 @@ import { useSettings } from "@/state/settings-store";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { Rating } from "./Rating";
 import { StackBadge } from "./StackBadge";
-import { ThumbnailBadge } from "./ThumbnailBadge";
+import { BadgeRowShortLabels, ThumbnailBadge, useBadgeRowShortLabels } from "./ThumbnailBadge";
 import { usePhotoOption } from "./use-photo-option";
 import { usePreviewFade } from "./use-preview-fade";
 import { usePreviewRequest } from "./use-preview-request";
@@ -75,6 +76,9 @@ function ThumbnailImpl({
   // and an inline opacity overrides a Tailwind opacity-* class, so a class here
   // would never take effect on the grid tile.
   const isReject = photo.flag === "reject";
+  // A photo whose original is missing recedes the same way, beside its badge.
+  const dimmed = isReject || photo.missing === true;
+  const missingTip = photo.missing ? missingOriginalTip(photo) : null;
 
   // Virtual copies show "base_<copyName>.ext" so they read distinctly from the
   // master they share a file with.
@@ -107,6 +111,7 @@ function ThumbnailImpl({
   const [heldTurn, setHeldTurn] = useState(turning);
   if (!swapping && heldTurn !== turning) setHeldTurn(turning);
   const shownTurn = swapping ? heldTurn : turning;
+  const badgeRow = useBadgeRowShortLabels();
   const paintedSrc = useRef(src);
   useLayoutEffect(() => {
     paintedSrc.current = src;
@@ -151,7 +156,7 @@ function ThumbnailImpl({
           src={src}
           alt={displayName}
           className="h-full w-full object-contain group-hover:brightness-50 group-focus-visible:brightness-50"
-          style={{ opacity: loaded ? (isReject ? 0.4 : 1) : 0, ...turnStyle }}
+          style={{ opacity: loaded ? (dimmed ? 0.4 : 1) : 0, ...turnStyle }}
           loading="lazy"
           onLoad={(e) => {
             const img = e.currentTarget;
@@ -169,6 +174,14 @@ function ThumbnailImpl({
           <span aria-hidden="true" className="text-lg leading-none">{"⚠"}</span>
           <span className="line-clamp-3 px-1 text-center text-[10px] leading-tight">{photo.decodeError}</span>
         </div>
+      ) : missingTip ? (
+        // No stored preview, and no original to build one from: a still mark.
+        <div
+          className="flex h-full w-full items-center justify-center bg-surface-2 text-text-secondary"
+          title={missingTip}
+        >
+          <span aria-hidden="true" className="text-lg leading-none">{"⚠"}</span>
+        </div>
       ) : (
         // Skeleton while the cached preview is still loading.
         <div className="sl-breathe h-full w-full bg-surface-2" />
@@ -178,35 +191,45 @@ function ThumbnailImpl({
         <CropFrame crop={frameCrop} width={natural.width} height={natural.height} style={turnStyle} />
       )}
 
-      {/* Extension badges by order, then edited, the file type and the flag in the corner. */}
-      <div data-thumbnail-badges="" className="absolute top-1 right-1 flex items-start gap-0.5">
+      {/* Extension badges by order, then edited, the file type and the flag in the
+          corner. The row is held inside the cell: in a small one the extension
+          badges narrow first, so nothing spills past the cell's left edge. */}
+      <div ref={badgeRow.ref} data-thumbnail-badges="" className="absolute top-1 right-1 left-1 flex items-start justify-end gap-0.5 overflow-hidden">
+        <BadgeRowShortLabels value={badgeRow.short}>
         {badges.map(({ id, component: Badge }) => (
-          <ErrorBoundary
-            key={boundaryKey(id, Badge)}
-            what={`Thumbnail badge "${id}"`}
-            compact
-            className="rounded bg-black/50 px-1 text-[10px] leading-tight text-danger"
-          >
-            <Badge photo={photo} />
-          </ErrorBoundary>
+          <div key={boundaryKey(id, Badge)} className="flex min-w-0 shrink">
+            <ErrorBoundary
+              what={`Thumbnail badge "${id}"`}
+              compact
+              className="rounded bg-black/50 px-1 text-[10px] leading-tight text-danger"
+            >
+              <Badge photo={photo} />
+            </ErrorBoundary>
+          </div>
         ))}
         {showEdited && isEdited && (
-          <ThumbnailBadge title="Edited">
+          <ThumbnailBadge title="Edited" fixed>
             <span aria-hidden="true">✎</span>
           </ThumbnailBadge>
         )}
-        {fileType && <ThumbnailBadge title={`${fileType} file`}>{fileType}</ThumbnailBadge>}
+        {fileType && <ThumbnailBadge title={`${fileType} file`} fixed>{fileType}</ThumbnailBadge>}
+        {missingTip && (
+          <ThumbnailBadge title={missingTip} fixed>
+            <span aria-hidden="true">{"⚠"}</span>
+          </ThumbnailBadge>
+        )}
         {(photo.flag === "pick" || photo.flag === "reject") && (
           <div
             role="img"
             aria-label={isReject ? "Rejected" : "Pick"}
-            className={`rounded bg-black/50 px-1 text-[10px] leading-tight ${
+            className={`shrink-0 rounded bg-black/50 px-1 text-[10px] leading-tight ${
               isReject ? "text-label-red" : "text-flag-pick"
             }`}
           >
             {isReject ? "✕" : "⚑"}
           </div>
         )}
+        </BadgeRowShortLabels>
       </div>
 
       {photo.keywords.length > 0 && (

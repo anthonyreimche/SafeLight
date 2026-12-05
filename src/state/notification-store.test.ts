@@ -8,7 +8,7 @@
 // that stay while they warn or a run is under way.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AUTO_DISMISS_MS, dropNotifications, notify, runNoticeAction, useNotifications } from "./notification-store";
+import { AUTO_DISMISS_MS, dropNotifications, notify, notifyCore, runNoticeAction, useNotifications } from "./notification-store";
 import { setExtensionName } from "@/extensions/param-registry";
 
 const notices = () => useNotifications.getState().notices;
@@ -147,5 +147,39 @@ describe("a notice's action", () => {
     expect(String(error.mock.calls[0][0])).toContain("acme.stack");
     expect(String(error.mock.calls[1][0])).toContain("acme.stack");
     error.mockRestore();
+  });
+});
+
+describe("notifyCore", () => {
+  it("shows Safelight's own notice under no extension's name", () => {
+    notifyCore("undo", "Undid rating");
+    expect(notices()).toEqual([expect.objectContaining({ source: "", message: "Undid rating", tone: "info" })]);
+  });
+
+  it("replaces its notice under the same key in place, and starts its time again", () => {
+    notifyCore("undo", "Undid rating");
+    vi.advanceTimersByTime(AUTO_DISMISS_MS - 10);
+    notifyCore("undo", "Undid flag");
+    expect(notices().map((n) => n.message)).toEqual(["Undid flag"]);
+    vi.advanceTimersByTime(AUTO_DISMISS_MS - 10);
+    expect(notices()).toHaveLength(1);
+    vi.advanceTimersByTime(10);
+    expect(notices()).toHaveLength(0);
+  });
+
+  it("is never taken down with an extension's notices", () => {
+    notifyCore("undo", "Undid rating");
+    dropNotifications("undo");
+    expect(notices()).toHaveLength(1);
+  });
+});
+
+describe("notices about the open project", () => {
+  it("are taken down when the project is left, others staying", async () => {
+    const { notify: show, dropProjectNotices, useNotifications: notices } = await import("./notification-store");
+    show("git-history", { message: "Merged into “main”.", tone: "warning", project: true });
+    show("git-history", { message: "Not about the project.", tone: "warning" });
+    dropProjectNotices();
+    expect(notices.getState().notices.map((n) => n.message)).toEqual(["Not about the project."]);
   });
 });

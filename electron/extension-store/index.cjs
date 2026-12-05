@@ -19,6 +19,8 @@ const { createSearch } = require("./search.cjs");
 const { createReleases } = require("./releases.cjs");
 const { createInstaller } = require("./install.cjs");
 const { createRepoInfo } = require("./readme.cjs");
+const { createLockedStore } = require("../plugin-locked.cjs");
+const { unzip } = require("../unzip.cjs");
 
 const PLUGINS_LOCK = "plugins.lock";
 const INSTALL_WAIT_MS = 30_000;
@@ -82,7 +84,17 @@ function createExtensionStore({ net, userData, fileWriter, appVersion, pluginsDi
     releases,
     underLock: pluginsLocker({ lockFile: () => pluginsLockFile(userData()), owner: lockOwner }),
   });
+  // Versions a workspace keeps, under plugins-locked/ beside plugins/.
+  const locked = createLockedStore({
+    lockedDir: () => path.join(userData(), "plugins-locked"),
+    appVersion,
+    fetchTrustList: trust.fetchTrustList,
+    releaseLists: releases.releaseLists,
+    fetchBuffer: releases.fetchBuffer,
+    unzip,
+  });
   return {
+    locked,
     fetchTrustList: trust.fetchTrustList,
     storeVocabulary: registry.storeVocabulary,
     kits: createKitsIndex({ net, userData }),

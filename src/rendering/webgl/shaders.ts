@@ -829,8 +829,10 @@ void main() {
   // pass's convention), so the stage's passes line up with uImage.
   if (uSplitAt >= 0) srcUv = ${pick("vec2(vUv.x, 1.0 - vUv.y)", "uPassRect.xy + vec2(vUv.x, 1.0 - vUv.y) * uPassRect.zw")};`)}${maskSource ? `
   srcUv = vec2(vUv.x, 1.0 - vUv.y);` : ""}
-  // Captured before contributed geometry stages warp srcUv, so radial
-  // corrections (e.g. an extension's vignette) measure from the sensor centre.
+  // Captured before contributed geometry stages warp srcUv: where the pixel
+  // sits in the corrected frame, not where its light hit the sensor. A
+  // correction of the sensor's light, such as lens vignetting under a
+  // distortion warp, measures from srcUv after the warp instead.
   vec2 sensorUv = srcUv;
   // Contributed geometry stages (extension-owned): may displace the mutable
   // srcUv so the whole pipeline below resamples the warped position. Runs
@@ -1136,6 +1138,9 @@ export interface StageInjection {
   /** The blocks of the stages that run at anchors, by anchor; absent when no
    *  stage names one. */
   anchors?: Partial<Record<StageAnchor, string>>;
+  /** A link of a split program (program-chain.ts) that hands over to the
+   *  next: the outputs it writes past fragColor, which then takes location 0. */
+  carryOutputs?: readonly string[];
 }
 
 /** Splice pipeline GLSL and contributed processing stages into the develop
@@ -1161,7 +1166,13 @@ export function buildFragmentShader(
       : "";
   // Replacer functions: a replacement string would read $&, $$, $' and $` in
   // contributed GLSL (comments included) as patterns.
-  return fragmentShaderSource(variant, (stages?.splitCount ?? 0) > 0, exit)
+  const carried = stages?.carryOutputs
+    ? (src: string): string =>
+        src.replace("out vec4 fragColor;", () =>
+          ["layout(location = 0) out vec4 fragColor;", ...(stages.carryOutputs ?? [])].join("\n"),
+        )
+    : (src: string): string => src;
+  return carried(fragmentShaderSource(variant, (stages?.splitCount ?? 0) > 0, exit))
     .replace("//__PIPELINE_GLSL__", () => spaceHelpers + pipeline)
     .replace("//__CONTRIBUTED_UNIFORMS__", () =>
       pipelineUniforms ? `${pipelineUniforms}\n${stages?.uniforms ?? ""}` : stages?.uniforms ?? "",

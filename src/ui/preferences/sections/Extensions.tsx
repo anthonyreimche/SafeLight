@@ -5,7 +5,7 @@
 
 import { DEFAULT_SETTINGS, updateSettings, useSettings } from "@/state/settings-store";
 import { openExtensions } from "@/ui/components/extensions-dialog-store";
-import { btnCls, Field, inputCls, ToggleField } from "@/ui/preferences/fields";
+import { btnCls, Field, inputCls, OptionRow, ToggleField } from "@/ui/preferences/fields";
 import { closePreferences } from "@/ui/preferences/preferences-store";
 import type { PrefSection } from "@/ui/preferences/section-model";
 
@@ -14,6 +14,8 @@ export function ExtensionsSection() {
   const checkExtensionUpdates = useSettings((s) => s.checkExtensionUpdates);
   const autoUpdateExtensions = useSettings((s) => s.autoUpdateExtensions);
   const onlyVerifiedExtensions = useSettings((s) => s.onlyVerifiedExtensions);
+  const workspaceLockSwap = useSettings((s) => s.workspaceLockSwap);
+  const workspaceLockScope = useSettings((s) => s.workspaceLockScope);
   return (
     <div className="flex flex-col gap-4">
       <Field
@@ -51,6 +53,33 @@ export function ExtensionsSection() {
         checked={onlyVerifiedExtensions}
         onChange={(v) => updateSettings({ onlyVerifiedExtensions: v })}
       />
+      <Field
+        label="Workspace extension versions"
+        hint="When a workspace you switch to keeps other versions of its extensions, use them while it is open, or keep yours. A version Safelight hasn't reviewed always asks first."
+      >
+        <OptionRow
+          value={workspaceLockSwap}
+          options={[
+            { value: "ask", label: "Ask" },
+            { value: "always", label: "Always use them" },
+            { value: "never", label: "Never" },
+          ]}
+          onChange={(v) => updateSettings({ workspaceLockSwap: v })}
+        />
+      </Field>
+      <Field
+        label="Workspaces keep versions of"
+        hint="Extensions that change photos are those that add an adjustment, a display transform or an export step, and any not yet seen running. Image decoders aren't among them."
+      >
+        <OptionRow
+          value={workspaceLockScope}
+          options={[
+            { value: "pixels", label: "Extensions that change photos" },
+            { value: "all", label: "All extensions" },
+          ]}
+          onChange={(v) => updateSettings({ workspaceLockScope: v })}
+        />
+      </Field>
       <Field label="Manage">
         <button
           onClick={() => {
@@ -70,6 +99,6 @@ export const extensionsSection: PrefSection = {
   id: "Extensions",
   label: "Extensions",
   group: "General",
-  keywords: ["Manage", "plugins"],
+  keywords: ["Manage", "plugins", "workspace", "versions", "lock"],
   render: () => <ExtensionsSection />,
 };

@@ -47,7 +47,8 @@ export const KEY_ACTIONS: KeyAction[] = [
   { id: "view.fullscreen", label: "Fullscreen", category: "General", def: "F" },
   { id: "app.preferences", label: "Preferences", category: "General", def: "Ctrl+," },
   { id: "app.extensions", label: "Extensions", category: "General", def: "Ctrl+Shift+X" },
-  { id: "app.reportIssue", label: "Report an issue", category: "General", def: "" },
+  { id: "app.reportIssue", label: "Report an issue", category: "General", def: "F8" },
+  { id: "app.help", label: "Help on what's under the pointer", category: "General", def: "F1" },
   { id: "app.openFolder", label: "Open folder", category: "General", def: "Ctrl+O" },
   // The wheel-zoom gesture over the image viewport (Develop). Same
   // combo grammar with "Wheel" as the key, so it can carry a modifier
@@ -80,6 +81,10 @@ export const KEY_ACTIONS: KeyAction[] = [
   { id: "brush.flowUp", label: "More brush flow", category: "Develop", def: "Shift+.", altDef: "Shift+>" },
   { id: "mask.delete", label: "Delete mask component", category: "Develop", def: "Delete", altDef: "Backspace" },
   // ── Library ──
+  // Ratings, flags, labels, keywords and turns (state/metadata-undo.ts). In
+  // Develop, develop.undo and develop.redo take these steps as well.
+  { id: "library.undo", label: "Undo metadata change", category: "Library", def: "Ctrl+Z" },
+  { id: "library.redo", label: "Redo metadata change", category: "Library", def: "Ctrl+Shift+Z", altDef: "Ctrl+Y" },
   { id: "rate.0", label: "Clear rating", category: "Library", def: "0" },
   { id: "rate.1", label: "Rating ★", category: "Library", def: "1" },
   { id: "rate.2", label: "Rating ★★", category: "Library", def: "2" },
@@ -247,7 +252,6 @@ export function registerExtensionAction(
     console.warn(`[extensions] ${extensionId}: "${c.id}" is already registered by ${holder}; registerKeybinding ignored`);
     return;
   }
-  warnIfComboHeld(extensionId, c.id, c.defaultCombo);
   useExtensionActions.setState((s) => {
     const next = new Map(s.actions);
     next.set(c.id, {
@@ -262,19 +266,24 @@ export function registerExtensionAction(
     });
     return { actions: next };
   });
+  warnIfComboHeld(extensionId, c.id, c.defaultCombo);
 }
 
-/** Name, for the extension's developer, every action already on `combo`. Both
- *  stay registered: Safelight's own action, then the first extension to
- *  register, keeps the keys until the person rebinds one. */
+const actionName = (a: { id: string; extensionId?: string }): string => `${a.extensionId ?? "Safelight"} ("${a.id}")`;
+
+/** Name, for the extension's developer, every other action on `combo` and the
+ *  one that has the keys (keysHolder). All stay registered. */
 function warnIfComboHeld(extensionId: string, id: string, combo: string): void {
   if (combo === "") return;
-  const held = liveCombos(useKeybindings.getState().overrides).filter((e) => e.id !== id && e.combo === combo);
+  const { overrides } = useKeybindings.getState();
+  const held = liveCombos(overrides).filter((e) => e.id !== id && e.combo === combo);
   if (held.length === 0) return;
-  const holders = held.map((e) => `${e.extensionId ?? "Safelight"} ("${e.id}")`).join(", ");
+  const holder = keysHolder(combo, overrides);
+  if (!holder) return;
   console.warn(
-    `[extensions] ${extensionId}: "${id}" defaults to ${combo}, which ${holders} already uses; ` +
-      `only one of them will fire until one is rebound in Preferences ▸ Shortcuts`,
+    `[extensions] ${extensionId}: "${id}" defaults to ${combo}, which ${held.map(actionName).join(", ")} already uses. ` +
+      `${actionName(holder)} has the key: the person's own keys come first, then Safelight's, ` +
+      `then official or verified extensions', then by extension id. Rebind one in Preferences ▸ Shortcuts to use both.`,
   );
 }
 
@@ -310,16 +319,109 @@ export function unregisterExtensionAction(extensionId: string, id: string): void
   });
 }
 
-/** Match the first extension action whose (possibly rebound) combo matches.
- *  A wheel action is never a key's. */
+/** Safelight's own live combos, aliases included, in every module. */
+function coreCombos(overrides: Record<string, string>): Set<string> {
+  return new Set(
+    liveCombos(overrides)
+      .filter((c) => c.extensionId === undefined && c.combo !== "")
+      .map((c) => c.combo),
+  );
+}
+
+// Whether an extension is official or verified, whose defaults come before
+// other extensions' (shortcut-trust.ts supplies it; the store doesn't know
+// the trust registry).
+let trustedExtension: (extensionId: string) => boolean = () => false;
+
+/** Set how the shortcuts tell an official or verified extension. */
+export function setTrustedExtensionCheck(check: (extensionId: string) => boolean): void {
+  trustedExtension = check;
+}
+
+/** The extension actions that can have `combo`, the one a press runs first:
+ *  an action the person bound to it, then official and verified extensions'
+ *  defaults, then every other default, each by extension id and action id,
+ *  so load order never decides. A default on one of Safelight's own combos
+ *  has none: Safelight keeps its keys. */
+function extensionHolders(combo: string, overrides: Record<string, string>, core: Set<string>): ExtensionActionEntry[] {
+  const bound = (ea: ExtensionActionEntry) => overrides[ea.id] !== undefined;
+  const on = [...useExtensionActions.getState().actions.values()].filter(
+    (ea) => (overrides[ea.id] ?? ea.def) === combo && (bound(ea) || !core.has(combo)),
+  );
+  const rank = new Map(on.map((ea) => [ea, bound(ea) ? 0 : trustedExtension(ea.extensionId) ? 1 : 2]));
+  const byRank = (a: ExtensionActionEntry, b: ExtensionActionEntry) => (rank.get(a) ?? 2) - (rank.get(b) ?? 2);
+  return on.sort(
+    (a, b) =>
+      byRank(a, b) ||
+      (a.extensionId < b.extensionId ? -1 : a.extensionId > b.extensionId ? 1 : 0) ||
+      (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+  );
+}
+
+/** The extension action a press of `e` runs: the one that has its combo (see
+ *  extensionHolders). A wheel action is never a key's. */
 export function matchExtensionAction(e: KeyboardEvent): ExtensionActionEntry | null {
   const { overrides } = useKeybindings.getState();
+  const core = coreCombos(overrides);
   for (const combo of comboCandidates(e)) {
-    for (const ea of useExtensionActions.getState().actions.values()) {
-      if (ea.kind !== "wheel" && (overrides[ea.id] ?? ea.def) === combo) return ea;
-    }
+    const holder = extensionHolders(combo, overrides, core).find((ea) => ea.kind !== "wheel");
+    if (holder) return holder;
   }
   return null;
+}
+
+/** The action that has extension action `actionId`'s keys instead of it, or
+ *  null when it has them itself or is no extension's. */
+export function extensionKeysHolder(actionId: string, overrides: Record<string, string>): ConflictingAction | null {
+  const mine = useExtensionActions.getState().actions.get(actionId);
+  if (!mine) return null;
+  const combo = overrides[actionId] ?? mine.def;
+  if (combo === "") return null;
+  const core = coreCombos(overrides);
+  const holder =
+    overrides[actionId] === undefined && core.has(combo)
+      ? liveCombos(overrides).find((c) => c.extensionId === undefined && c.combo === combo)
+      : extensionHolders(combo, overrides, core)[0];
+  return holder && holder.id !== actionId ? asConflicting(holder) : null;
+}
+
+/** Extension defaults that share a combo with another action, and so don't
+ *  get it, for the person to be told: who has the keys (Safelight's own
+ *  action, or the extension action a press runs), and the default actions
+ *  that don't. Clashes the person made by binding keys are theirs and left
+ *  out. By combo. */
+export interface ShortcutClash {
+  combo: string;
+  holder: ConflictingAction;
+  others: ConflictingAction[];
+}
+
+/** The action a press of `combo` runs: Safelight's own on one of its combos,
+ *  otherwise the first of extensionHolders. */
+function keysHolder(
+  combo: string,
+  overrides: Record<string, string>,
+  core = coreCombos(overrides),
+  live = liveCombos(overrides),
+): ConflictingAction | undefined {
+  const coreHolder = core.has(combo) ? live.find((c) => c.extensionId === undefined && c.combo === combo) : undefined;
+  return coreHolder ?? extensionHolders(combo, overrides, core)[0];
+}
+
+export function extensionShortcutClashes(overrides: Record<string, string>): ShortcutClash[] {
+  const core = coreCombos(overrides);
+  const live = liveCombos(overrides);
+  const clashes: ShortcutClash[] = [];
+  const combos = [...new Set(live.filter((c) => c.extensionId !== undefined && c.combo !== "").map((c) => c.combo))];
+  for (const combo of combos.sort()) {
+    const holder = keysHolder(combo, overrides, core, live);
+    if (!holder) continue;
+    const others = live.filter(
+      (c) => c.extensionId !== undefined && c.combo === combo && c.id !== holder.id && overrides[c.id] === undefined,
+    );
+    if (others.length > 0) clashes.push({ combo, holder: asConflicting(holder), others: others.map(asConflicting) });
+  }
+  return clashes;
 }
 
 // ─── Held keys ───────────────────────────────────────────────────────────────
@@ -703,7 +805,7 @@ const clash = (a: LiveCombo, b: LiveCombo): boolean =>
     a.category === "General" ||
     b.category === "General");
 
-const asConflicting = ({ id, label, extensionId }: LiveCombo): ConflictingAction =>
+const asConflicting = ({ id, label, extensionId }: ConflictingAction): ConflictingAction =>
   extensionId === undefined ? { id, label } : { id, label, extensionId };
 
 /** Conflicts: same combo used twice in scopes that can both be active

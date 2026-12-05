@@ -70,6 +70,13 @@
 // result through the rect it covers. With uWinOn off and the rects at
 // (0, 0, 1, 1) every frame draws as before (native-window.webgl.test.ts). The
 // v1 hashes are untouched.
+//
+// Edited again on 2026-12-04, the 18 v3 hashes only (Heal 3.1.2's line 3 fills
+// a spot from several places, approved by Anthony): Heal's line 3 declares
+// uRetouchTint, uRetouchFill, uFillVersion and the uFillTex and uFillOwner
+// samplers, draws each spot's fill where it has one, on the photo that owns
+// it, and recolours a stroke as a whole. Existing edits hold no fills and draw
+// as before. The v1 and v2 hashes are untouched.
 
 export const PROGRAM_REFERENCE: Readonly<Record<string, string>> = {
   "v1/builtin/builtin": "3f1f81f7c98881be54232b4523a8a60ee1d247e99c6b87a8045284d6bcc590d3",
@@ -108,22 +115,22 @@ export const PROGRAM_REFERENCE: Readonly<Record<string, string>> = {
   "v2/splits/builtin": "054fc1aca100d806afbc2983723fe64daff9f7c8778fb7ced4ceaba7c524161d",
   "v2/splits/custom": "a2d468240523a0b0dd5428246ff8e39fc45fcd0cc990f6a89611b52cf10da12b",
   "v2/splits/rec2020": "e0e2723b941262d75d62a9347c8914765f5cafa98653be128a80280492ee2f0e",
-  "v3/builtin/builtin": "b6186cea617ee5746e1c9552a8f0b2cd7482865e7e29b915658837030862f14b",
-  "v3/builtin/custom": "f48f62e82b0ee17ef4a1579a556e8f852fb3a5ccb641f909a3f576db240605c3",
-  "v3/builtin/rec2020": "c5580be2acbd782f91f57be4f8cc39003670fc9d03998169a44291705d081c71",
-  "v3/layered/builtin": "585cd0981498ee6ea859ed541b371e7e2c9b87049185f0cbfd858470369fd82c",
-  "v3/layered/custom": "6ec7508ad402f7e8421885ddefd4ef723518009ed8445046609aeb46482e88f8",
-  "v3/layered/rec2020": "8f2be6e4aba0044f308aec55368f5f7b90eb3ec9dc08bb6af0581006321d5dbe",
-  "v3/legacyExtensions/builtin": "33e4433462dad42b2768c606dbf2ef8ece407a325f599e382fcc6e00c3de5e93",
-  "v3/legacyExtensions/custom": "f20be74724959ddbf2d3c97f0b454abd34371fea564c17e5ce1f4d7a8c810844",
-  "v3/legacyExtensions/rec2020": "7b49b73a86281e20a7493a240e42f58dd187203a48e22ee022ecf0d896edb628",
-  "v3/sceneLuma/builtin": "7d047d4f70ad86a2eaa9b5e3465b9473001dc781de48ed13a2d097e7990eab72",
-  "v3/sceneLuma/custom": "3e372c6d55d00d8978cdb444aa7e08558fef4ffd579695918ae7c3ab7823395c",
-  "v3/sceneLuma/rec2020": "373c4a9237e85575d5b9890c1b93b087f8c5b4bf8e2c62089910c0066c518155",
-  "v3/spaced/builtin": "5f13c8a998b4db73f1d0ff62a00c8d6a248c295ef61fee1b8a3a967b5f6a9b5f",
-  "v3/spaced/custom": "ca905cdbb5838ca5cd9f1a87acf6e0bae73897e27e9933b095d503fd82d75b38",
-  "v3/spaced/rec2020": "7011d33b28ad7324c0a3e7db6784008aef7a30fd88344b4b1b4f0b7a7b70328d",
-  "v3/splits/builtin": "44001d6a38f3a8ae3abeffaddff791b3f330fc18da7f0f75f044f2a63a7ff54a",
-  "v3/splits/custom": "922d00d9de94255812b616da4fee124a24fc7e66cd01f71cfed2495ed080718a",
-  "v3/splits/rec2020": "18bd200f8c118bf898cc02bef4bce35efc91c98d24112073fa79ceee081b71f6",
+  "v3/builtin/builtin": "a6455cd9e9ce112e0709d0288ce5147378db9b864686ba8c8a9f47b8374a6d20",
+  "v3/builtin/custom": "9b05379313638da04a721b534d103d0d0b0394c0b68bdd2e51e2ba705e7c3172",
+  "v3/builtin/rec2020": "4560639ca9e67a02c2d5bb7d815c24923a05e30fe96230e32864464ff540adf9",
+  "v3/layered/builtin": "a262cac6b76982d3ab6e0b476aa155525a390b351c6ebf6cc3cd6632534353c6",
+  "v3/layered/custom": "86fe80079f6c9f1df9b31015cbafff18faa45f624de12279fc74c89c6a655900",
+  "v3/layered/rec2020": "5b26e00bf04f5e912c3b994ce2e2c67b1391215c025e32aa5b54c5fb11ad094d",
+  "v3/legacyExtensions/builtin": "80e1d922f70da5c9bfb433eb98e93c8a66794b1ccda043ecd9c458931305c9b6",
+  "v3/legacyExtensions/custom": "941b93ecc8eea9ee85de1f4b256dd589824c2e11c15eef3e9587cbaf1bfcb728",
+  "v3/legacyExtensions/rec2020": "59f0393376837f2a5534aee6d36e65dd96566004d3430bc56799497d010c0dbb",
+  "v3/sceneLuma/builtin": "f91e2e3c83bc2280c1f2605a40b90b777bccab2b8a9d960a13f1b3dac4929822",
+  "v3/sceneLuma/custom": "b06544f14652a2966f4e900b835296944ab6a1e1da59c0e4efcc09d0fe397025",
+  "v3/sceneLuma/rec2020": "95cbbee9e9ac198f8b318da3ad49307fed145b0acf87763d6194d04218e0374b",
+  "v3/spaced/builtin": "3ad62ce36137c5661ef97057b83e711c7c9726882ecbd7efe364725218271be2",
+  "v3/spaced/custom": "82fc9ba3676f2b7917fd9c6ad32325adc139e167208b762c9750e350f5d05ca0",
+  "v3/spaced/rec2020": "16ea40693db6f36cfbf0f56f9629a2ea14c83ccff8ca091bb7bbf642c6fdf3d3",
+  "v3/splits/builtin": "dc3e564f67905dd78548b36fc7bc9b90db6d79cd886a24db357dbeeb4743976e",
+  "v3/splits/custom": "c76441d0024e8282e0e0923e45e0a9b29d51801b168ff87745cf044afeb5384c",
+  "v3/splits/rec2020": "276ff2ffd778f2156290c6fc09c042590d1cfcc1edde298a3ee63d23e4f78f56",
 };

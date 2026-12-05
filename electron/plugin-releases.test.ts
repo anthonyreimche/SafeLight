@@ -147,6 +147,15 @@ describe("normaliseReleases", () => {
     ]);
   });
 
+  it("keeps a zip asset's published SHA-256 digest", () => {
+    const sha = "AB".repeat(32);
+    const [r] = normaliseReleases(
+      [gh("v1.0.0", { assets: [{ name: "a.zip", browser_download_url: dl("v1.0.0", "a.zip"), digest: `sha256:${sha}` }] })],
+      REPO,
+    );
+    expect(r.zips).toEqual([{ name: "a.zip", url: dl("v1.0.0", "a.zip"), digest: sha.toLowerCase() }]);
+  });
+
   it("caps release notes", () => {
     const [r] = normaliseReleases([gh("v1.0.0", { body: "x".repeat(NOTES_CAP + 50) })], REPO);
     expect(r.notes.length).toBe(NOTES_CAP + 2);
@@ -606,6 +615,37 @@ describe("downloadReleaseFiles", () => {
     expect(readTarball).not.toHaveBeenCalled();
   });
 
+  it("returns the SHA-256 of the zip it used, and null for the source tarball", async () => {
+    const { createHash } = await import("node:crypto");
+    const out = await downloadReleaseFiles({
+      release: { version: "1.3.0", tag: "v1.3.0", zips: [{ name: "w.zip", url: "u" }] },
+      fetchBuffer: async () => Buffer.from("zip bytes"),
+      readTarball: vi.fn(),
+      unzip: () => [f("safelight.json"), f("dist/index.js")],
+    });
+    expect(out.sha256).toBe(createHash("sha256").update("zip bytes").digest("hex"));
+    const source = await downloadReleaseFiles({
+      release: { version: "1.3.0", tag: "v1.3.0", zips: [] },
+      fetchBuffer: vi.fn(),
+      readTarball: async () => [f("safelight.json")],
+      unzip: vi.fn(),
+    });
+    expect(source.sha256).toBeNull();
+  });
+
+  it("refuses a zip whose bytes don't match GitHub's published digest, without falling back", async () => {
+    const readTarball = vi.fn(async () => [f("safelight.json")]);
+    await expect(
+      downloadReleaseFiles({
+        release: { version: "1.3.0", tag: "v1.3.0", zips: [{ name: "w.zip", url: "u", digest: "0".repeat(64) }] },
+        fetchBuffer: async () => Buffer.from("zip bytes"),
+        readTarball,
+        unzip: () => [f("safelight.json")],
+      }),
+    ).rejects.toThrow("w.zip doesn't match the checksum GitHub publishes for it, so it wasn't installed.");
+    expect(readTarball).not.toHaveBeenCalled();
+  });
+
   it("falls back to the tag's source when no zip has a manifest", async () => {
     const out = await downloadReleaseFiles({
       release,
@@ -846,7 +886,7 @@ describe("resolveInstallSource on an older Safelight", () => {
         manifestAt,
       }),
     ).rejects.toThrow(
-      "acme/widget 1.3.0 requires Safelight 3.2.8 or newer — you have 3.2.7, and no earlier release runs on it. Update Safelight first.",
+      "acme/widget has no release that runs on Safelight 3.2.7. Update Safelight first.",
     );
   });
 

@@ -145,7 +145,6 @@ describe("ExtensionManagerPanel version switching", () => {
     const update: ExtUpdateInfo = {
       latestTag: "2.1.0",
       hasUpdate: true,
-      requiresApp: null,
       failed: null,
       checkedAt: Date.now(),
     };

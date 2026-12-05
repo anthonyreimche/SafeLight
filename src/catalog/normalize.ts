@@ -439,6 +439,15 @@ function normalizeMasks(masks: unknown): Mask[] {
   return out;
 }
 
+// A spot's extension data, kept verbatim as a mask's bag is: the extension
+// that filed it validates it, and an absent extension's must survive a
+// round-trip.
+function spotBag(bag: unknown): { bag?: Record<string, unknown> } {
+  if (!bag || typeof bag !== "object" || Array.isArray(bag)) return {};
+  const kept = { ...(bag as Record<string, unknown>) };
+  return Object.keys(kept).length > 0 ? { bag: kept } : {};
+}
+
 function normalizeRetouch(spots: unknown): RetouchSpot[] {
   if (!Array.isArray(spots)) return [];
   const out: RetouchSpot[] = [];
@@ -477,6 +486,7 @@ function normalizeRetouch(spots: unknown): RetouchSpot[] {
       recolorG: clampN(raw.recolorG, -1, 1, 0),
       recolorB: clampN(raw.recolorB, -1, 1, 0),
       ...(dabs ? { dabs } : {}),
+      ...spotBag(raw.bag),
     });
     if (out.length >= MAX_RETOUCH) break;
   }

@@ -10,6 +10,7 @@ import type { ResolvedPipeline } from "@/rendering/webgl/resolved-pipeline";
 import { BUILTIN_RESOLVED } from "./builtin-pipeline";
 import { PREPASS_BUILTIN, TRANSFORM_PASS_VALID_UNIFORM } from "./transform-prepass";
 import { created } from "./gl-resources";
+import { CARRY_LAYERS_UNIFORM, CARRY_ORIGIN_UNIFORM, CARRY_SAMPLER } from "./program-chain";
 import {
   buildFragmentShader,
   variantKey,
@@ -109,8 +110,9 @@ export class ProgramCache {
   // The ids of the stages each cached program or failure was built from, by
   // program cache key, so a stage set that loses a stage can let go of them.
   private programStages = new Map<string, ReadonlySet<string>>();
-  // The entry the renderer draws with, which eviction passes over.
-  private current: PipelineProgram | null = null;
+  // The entries the renderer draws with (a split program's every link), which
+  // eviction passes over.
+  private current: ReadonlySet<WebGLProgram> = new Set();
   // When each stage id was last built under each of its signatures.
   private stageBuilds = new Map<string, Map<string, number>>();
   // Builds submitted and not finished yet, oldest first, by program cache key.
@@ -151,6 +153,36 @@ export class ProgramCache {
     return true;
   }
 
+  /** Whether builds can be asked about without waiting (KHR_parallel_shader_compile). */
+  get asksDriver(): boolean {
+    return this.parallel !== null;
+  }
+
+  /** Whether entryFor holds these already, built or failed. */
+  holds(p: ResolvedPipeline, built: BuiltStageInjection, variant: ShaderVariant, exit?: ProgramExit): boolean {
+    const key = cacheKeyOf(p, built, variant, exit);
+    return this.programs.has(key) || this.failedBuilds.has(key);
+  }
+
+  /** The error the build of these failed with, if it did. */
+  failure(p: ResolvedPipeline, built: BuiltStageInjection, variant: ShaderVariant, exit?: ProgramExit): unknown {
+    return this.failedBuilds.get(cacheKeyOf(p, built, variant, exit));
+  }
+
+  /** Whether another submit would leave every earlier one in hand. */
+  get hasRoom(): boolean {
+    return this.submitted.size < MAX_SUBMITTED;
+  }
+
+  /** Whether these are submitted and the driver isn't done with them, so
+   *  entryFor would wait. False without KHR_parallel_shader_compile. */
+  building(p: ResolvedPipeline, built: BuiltStageInjection, variant: ShaderVariant, exit?: ProgramExit): boolean {
+    const s = this.submitted.get(cacheKeyOf(p, built, variant, exit));
+    if (!s || !this.parallel) return false;
+    if (this.gl.getProgramParameter(s.build.program, this.parallel.COMPLETION_STATUS_KHR)) s.build.done = true;
+    return !s.build.done;
+  }
+
   /** Finish the submitted builds the driver says are done (KHR_parallel_shader_compile),
    *  so no frame waits on them. Without the extension a build can't be asked about
    *  without waiting, and is finished by the frame that needs it. */
@@ -159,6 +191,7 @@ export class ProgramCache {
     if (!parallel || this.submitted.size === 0) return;
     for (const s of [...this.submitted.values()]) {
       if (!this.gl.getProgramParameter(s.build.program, parallel.COMPLETION_STATUS_KHR)) continue;
+      s.build.done = true;
       try {
         this.entryFor(s.p, s.built, s.variant, s.stageIds, s.exit);
       } catch {
@@ -198,9 +231,10 @@ export class ProgramCache {
     gl.deleteProgram(s.build.program);
   }
 
-  /** The entry the renderer has switched to drawing with: never evicted while it is. */
-  setCurrent(entry: PipelineProgram): void {
-    this.current = entry;
+  /** The entry the renderer has switched to drawing with, and the other links
+   *  of a split program it draws: never evicted while they are. */
+  setCurrent(entry: PipelineProgram, links: readonly PipelineProgram[] = []): void {
+    this.current = new Set([entry.program, ...links.map((l) => l.program)]);
   }
 
   // Program + uniform locations for a pipeline + stage set + process version (+ a
@@ -250,7 +284,7 @@ export class ProgramCache {
     const released = new Set<WebGLProgram>();
     for (const [key, entry] of this.programs) {
       if (over === 0) break;
-      if (entry.program === keep.program || entry.program === this.current?.program) continue;
+      if (entry.program === keep.program || this.current.has(entry.program)) continue;
       released.add(entry.program);
       this.programs.delete(key);
       this.programStages.delete(key);
@@ -270,6 +304,8 @@ export class ProgramCache {
     if (sig === "") return;
     const now = Date.now();
     for (const part of sig.split("|")) {
+      // A link's tag and the layered mark name no stage.
+      if (part.startsWith("link:") || part === "layered") continue;
       const at = part.lastIndexOf(":");
       const id = part.slice(0, at);
       const seen = this.stageBuilds.get(id) ?? new Map<string, number>();
@@ -456,6 +492,9 @@ export interface SubmittedProgram {
   name: string;
   /** The fragment source's length, for the same. */
   fsLength: number;
+  /** The driver said it was done (COMPLETION_STATUS_KHR), so it needn't be
+   *  asked again. */
+  done?: boolean;
 }
 
 /** Ask the driver to build a program from `vsSrc` and `fsSrc` without waiting for
@@ -618,6 +657,9 @@ function uniformLocations(
     "uApplyRetouch",
     "uPatchPass",
     "uSplitAt",
+    CARRY_SAMPLER,
+    CARRY_LAYERS_UNIFORM,
+    CARRY_ORIGIN_UNIFORM,
   ];
   for (const name of names) {
     u[name] = gl.getUniformLocation(program, name);

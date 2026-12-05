@@ -148,6 +148,18 @@ describe("LibraryListRow preview fade", () => {
     expect(container.querySelector(".opacity-40")).toBeNull();
   });
 
+  it("marks a photo whose original wasn't found, and dims its preview", () => {
+    const { container } = render(row(photo({ missing: true, thumbnailUrl: "blob:row-missing" })));
+    fireEvent.load(imgOf(container));
+    expect(imgOf(container).style.opacity).toBe("0.4");
+    expect(container.querySelector('[aria-label^="Original missing"]')?.getAttribute("title")).toContain("p1.NEF");
+  });
+
+  it("shows a still mark, not a skeleton, for a missing photo with no preview", () => {
+    const { container } = render(row(photo({ missing: true })));
+    expect(container.querySelector(".sl-breathe")).toBeNull();
+  });
+
   it("starts a different photo's preview hidden", () => {
     const { container, rerender } = render(row(photo({ id: "p1", thumbnailUrl: "blob:row-c" })));
     fireEvent.load(imgOf(container));

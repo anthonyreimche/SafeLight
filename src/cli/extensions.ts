@@ -359,22 +359,27 @@ export function createExtensionService(env: CliEnv, fetchImpl: typeof fetch = gl
         store.storeVocabulary() as Promise<Vocabulary | null>,
       ]);
       const labels = new Map((vocabulary?.categories ?? []).map((c) => [c.slug, c.label]));
-      return Promise.all(items.slice(0, SEARCH_LIMIT).map(async (item): Promise<SearchHit> => {
-        const remote = await (store.fetchRemoteManifest(item.fullName) as Promise<{ version: string } | null>)
+      // A release made for a newer Safelight doesn't exist on this build: a hit
+      // names the newest version that runs here, and one with none is left out.
+      const hits = await Promise.all(items.slice(0, SEARCH_LIMIT).map(async (item): Promise<SearchHit | null> => {
+        const remote = await (store.fetchRemoteManifest(item.fullName) as Promise<RemoteManifest | null>)
           .catch(() => null);
+        const version = remote ? runnableVersion(remote, env.appVersion) : null;
+        if (remote && !version) return null;
         const row = officialByRepo(item.fullName);
         const slug = item.categories?.[0];
         return {
           id: row?.id ?? repoName(item.fullName).toLowerCase(),
           name: item.name ?? repoName(item.fullName),
-          version: remote?.version ?? "",
+          version: version ?? "",
           category: slug ? (labels.get(slug) ?? slug) : "",
-          trust: trustOf(list, item.fullName, remote?.version ?? null),
+          trust: trustOf(list, item.fullName, version),
           repo: item.fullName,
           installName: row ? stripPrefix(row.id) : repoName(item.fullName).toLowerCase(),
           ...(item.description && { description: item.description }),
         };
       }));
+      return hits.filter((h): h is SearchHit => h !== null);
     });
   }
 

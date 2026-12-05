@@ -77,6 +77,22 @@ describe("Shortcuts", () => {
     expect(field("Create virtual copy").title).toBe("");
   });
 
+  it("says on the row that loses the keys which action has them", () => {
+    registerClash();
+    renderSection();
+    expect(field("Show grid").title).toMatch(/Create virtual copy \(Virtual Copies\) has these keys/);
+    expect(field("Create virtual copy").title).not.toMatch(/has these keys/);
+  });
+
+  it("says Safelight keeps its own keys from an extension's default", () => {
+    act(() =>
+      registerExtensionAction("acme.crop", { id: "acme.crop.grid", label: "Show grid", defaultCombo: "Ctrl+B", handler: noop }),
+    );
+    renderSection();
+    expect(field("Show grid").title).toMatch(/Toggle colour assessment has these keys/);
+    expect(field("Toggle colour assessment").title).not.toMatch(/has these keys/);
+  });
+
   it("leaves rows without a clash unmarked", () => {
     renderSection();
     expect(field("Toggle colour assessment").title).toBe("");

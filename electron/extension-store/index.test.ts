@@ -84,6 +84,7 @@ describe("createExtensionStore", () => {
         "fetchTrustList",
         "installPlugin",
         "kits",
+        "locked",
         "resolveThumbnails",
         "searchExtensions",
         "settleUpdate",

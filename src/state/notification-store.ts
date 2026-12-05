@@ -3,7 +3,8 @@
 // attribution-preservation term (GPL v3 §7b) — see LICENSE. This notice must
 // be preserved in derived versions.
 
-// Extension notices (api.ui.notify), shown as bars in the bottom stack.
+// Extension notices (api.ui.notify), and Safelight's own short ones (notifyCore),
+// shown as bars in the bottom stack.
 
 import { create } from "zustand";
 import { getExtensionName } from "@/extensions/param-registry";
@@ -28,6 +29,10 @@ export interface NoticeOptions {
    *  dismissed, and using it takes the notice down; null for none. Needs
    *  Safelight 3.2.9. */
   action?: NoticeAction | null;
+  /** The notice is about the open project (a merge, a branch switch): it is
+   *  taken down when the project is closed or another opened. Needs Safelight
+   *  3.2.10. */
+  project?: boolean;
 }
 
 export interface Notice {
@@ -39,6 +44,7 @@ export interface Notice {
   tone: NoticeTone;
   progress: number | null;
   action: NoticeAction | null;
+  project: boolean;
 }
 
 export interface NoticeHandle {
@@ -97,22 +103,10 @@ export function runNoticeAction(id: number): void {
   }
 }
 
-export function notify(owner: string, options: NoticeOptions | string): NoticeHandle {
-  const opts = typeof options === "string" ? { message: options } : options;
-  const notice: Notice = {
-    id: nextId++,
-    owner,
-    source: getExtensionName(owner),
-    message: opts.message,
-    tone: opts.tone ?? "info",
-    progress: heldProgress(opts.progress),
-    action: heldAction(opts.action),
-  };
-  useNotifications.setState((s) => ({ notices: [...s.notices, notice] }));
-  schedule(notice);
+function handleOf(id: number): NoticeHandle {
   return {
     update(next) {
-      const current = useNotifications.getState().notices.find((n) => n.id === notice.id);
+      const current = useNotifications.getState().notices.find((n) => n.id === id);
       if (!current) return;
       const updated: Notice = {
         ...current,
@@ -121,11 +115,51 @@ export function notify(owner: string, options: NoticeOptions | string): NoticeHa
         ...(next.progress !== undefined && { progress: heldProgress(next.progress) }),
         ...(next.action !== undefined && { action: heldAction(next.action) }),
       };
-      useNotifications.setState((s) => ({ notices: s.notices.map((n) => (n.id === notice.id ? updated : n)) }));
+      useNotifications.setState((s) => ({ notices: s.notices.map((n) => (n.id === id ? updated : n)) }));
       schedule(updated);
     },
-    close: () => dismissNotice(notice.id),
+    close: () => dismissNotice(id),
   };
+}
+
+function show(owner: string, source: string, options: NoticeOptions | string): NoticeHandle {
+  const opts = typeof options === "string" ? { message: options } : options;
+  const notice: Notice = {
+    id: nextId++,
+    owner,
+    source,
+    message: opts.message,
+    tone: opts.tone ?? "info",
+    progress: heldProgress(opts.progress),
+    action: heldAction(opts.action),
+    project: opts.project === true,
+  };
+  useNotifications.setState((s) => ({ notices: [...s.notices, notice] }));
+  schedule(notice);
+  return handleOf(notice.id);
+}
+
+export function notify(owner: string, options: NoticeOptions | string): NoticeHandle {
+  return show(owner, getExtensionName(owner), options);
+}
+
+/** A notice from Safelight itself, shown with no extension's name. One still up
+ *  under the same `key` is replaced in place, its time started again, so a run
+ *  of them (undo pressed again and again) shows one bar. */
+export function notifyCore(key: string, options: NoticeOptions | string): NoticeHandle {
+  const owner = `safelight:${key}`;
+  const shown = useNotifications.getState().notices.find((n) => n.owner === owner);
+  if (!shown) return show(owner, "", options);
+  const opts = typeof options === "string" ? { message: options } : options;
+  const handle = handleOf(shown.id);
+  handle.update({ tone: "info", progress: null, action: null, ...opts });
+  return handle;
+}
+
+/** The project was left: take down the notices about it. */
+export function dropProjectNotices(): void {
+  for (const n of useNotifications.getState().notices) if (n.project) clearTimer(n.id);
+  useNotifications.setState((s) => ({ notices: s.notices.filter((n) => !n.project) }));
 }
 
 export function dropNotifications(owner: string): void {

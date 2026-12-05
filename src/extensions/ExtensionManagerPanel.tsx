@@ -74,7 +74,7 @@ import {
   useReviewedFor,
   useBannedReason,
 } from "./trust";
-import { checkReview, confirmExtensionRisk } from "./install-gate";
+import { checkReview, gateReviewed } from "./install-gate";
 import { setKept, usePins } from "./pins";
 import { keepAfterInstall } from "./release-picks";
 import { UpdateNotes } from "./ReleaseNotes";
@@ -438,42 +438,10 @@ export function ExtensionManagerPanel() {
       pendingRef.current.delete(installSpec);
       setPendingSpecs(new Set(pendingRef.current));
     }
-    const { verified, reviewedVersion, stale: reviewedStale } = review;
-    const trusted = verified && !reviewedStale;
-    // Strict mode: only reviewed extensions may be installed.
-    if (onlyVerified && !trusted) {
-      setMsg(
-        reviewedStale
-          ? `Blocked — “Only verified extensions” is on, and the current version is newer than the reviewed version${
-              reviewedVersion ? ` (${reviewedVersion})` : ""
-            }, so it isn't covered by verification.`
-          : "Blocked — “Only verified extensions” is on and this one isn't on the verified allowlist (Preferences ▸ Extensions).",
-        true,
-      );
+    const gate = await gateReviewed(review, { label: repo ?? installSpec, version, onlyVerified });
+    if (gate !== true) {
+      if (gate) setMsg(gate, true);
       return;
-    }
-    // First install ever (verified or not): a one-time acknowledgment that
-    // extensions are third-party code Safelight neither controls nor guarantees,
-    // and that "verified" is a point-in-time review, not a safety warranty.
-    if (!(await confirmExtensionRisk())) return;
-    // Unreviewed (never verified, or verified but past the reviewed version): it
-    // runs with full access, so make the user opt in explicitly. Code that matches
-    // a verified review installs without this prompt.
-    if (!trusted) {
-      const ok = await confirmDialog({
-        title: "Unreviewed extension",
-        message: reviewedStale
-          ? `${repo ?? installSpec} is verified only up to version ${reviewedVersion}. ` +
-            (version
-              ? `Version ${version} is newer and has NOT been reviewed. `
-              : "The current version is newer and has NOT been reviewed. ") +
-            "It runs with full access to your photos, metadata and files."
-          : `${repo ?? installSpec} hasn't been reviewed by Safelight.\n\n` +
-            "Installed extensions run with full access to your photos, metadata and " +
-            "edits. Only install extensions you trust.",
-        confirmLabel: "Install anyway",
-      });
-      if (!ok) return;
     }
     setBusy(installSpec);
     setMsg(null);
@@ -606,21 +574,18 @@ export function ExtensionManagerPanel() {
 
   // Installed extensions with a newer version — drives the Updates tab. Needs a
   // known repo to update from (built-ins / custom imports without a source can't
-  // be updated). One this build can't run, one that already failed to start
-  // here, or one kept at an older version, is listed so the user knows, but not
-  // counted in the badge or Update all; auto-update skips them too (loader.ts).
+  // be updated). One that already failed to start here, or one kept at an older
+  // version, is listed so the user knows, but not counted in the badge or Update
+  // all; auto-update skips them too (loader.ts). A release this build can't run
+  // never gets here: the update check knows only the ones that run.
   const pending = list.filter((m) => {
     const upd = updates[m.id];
     return !!upd?.hasUpdate && !!upd.latestTag && !!repoFor(m);
   });
   const installable = pending.filter((m) => {
     const upd = updates[m.id]!;
-    return !upd.requiresApp && upd.failed?.version !== upd.latestTag && !pins[m.id];
+    return upd.failed?.version !== upd.latestTag && !pins[m.id];
   });
-  // Releases made for a newer Safelight aren't updates on this build, so they
-  // sit apart under their own label.
-  const needsNewerApp = pending.filter((m) => !!updates[m.id]!.requiresApp);
-  const updatable = pending.filter((m) => !updates[m.id]!.requiresApp);
 
   // Verified lookups for the grid subscribe to the trust store: on a first
   // launch the registry can land after the search results, and the filters
@@ -666,7 +631,7 @@ export function ExtensionManagerPanel() {
   const ownedOf = (r: ExtensionSearchResult) => ownedByKey.get(r.fullName.toLowerCase());
   const canUpdate = (e: OwnedEntry) => {
     const upd = updates[e.id];
-    return !!e.manifest && !!e.repo && !!upd?.hasUpdate && !!upd.latestTag && !upd.requiresApp;
+    return !!e.manifest && !!e.repo && !!upd?.hasUpdate && !!upd.latestTag;
   };
   const hasUpdate = (r: ExtensionSearchResult) => {
     const e = ownedOf(r);
@@ -866,7 +831,7 @@ export function ExtensionManagerPanel() {
   const updateRow = (m: ExtensionManifest) => {
     const upd = updates[m.id]!;
     const repo = repoFor(m)!;
-    const keptHere = !!pins[m.id] && !upd.requiresApp && !upd.failed;
+    const keptHere = !!pins[m.id] && !upd.failed;
     return (
       <div key={m.id} className="flex flex-col gap-0.5">
         <ExtensionRow
@@ -874,18 +839,12 @@ export function ExtensionManagerPanel() {
           name={m.name}
           version={m.version}
           repo={repo}
-          description={
-            upd.requiresApp
-              ? `Version ${upd.latestTag} needs Safelight ${upd.requiresApp} or newer`
-              : keptHere
-                ? `Kept at ${m.version} · ${upd.latestTag} is available`
-                : updateNote(m.version, upd)
-          }
+          description={keptHere ? `Kept at ${m.version} · ${upd.latestTag} is available` : updateNote(m.version, upd)}
           enabled={enabled(m.id)}
           busy={busy !== null}
           hasSettings={!!extSettings[m.id]}
           onOpen={() => openDetail(repo)}
-          onUpdate={upd.requiresApp ? undefined : () => void update(m.id, repo)}
+          onUpdate={() => void update(m.id, repo)}
           onSettings={() => openSettings(m.id)}
           onToggle={() => toggle(m.id, !enabled(m.id))}
           onUninstall={() => void remove(m.id)}
@@ -962,9 +921,7 @@ export function ExtensionManagerPanel() {
                 <SectionLabel>
                   {installable.length > 0
                     ? `${installable.length} update${installable.length > 1 ? "s" : ""} available`
-                    : updatable.length === 0 && needsNewerApp.length > 0
-                      ? "No updates available"
-                      : "Updates"}
+                    : "Updates"}
                 </SectionLabel>
                 <div className="flex items-center gap-1.5">
                   {(updatingAll || installable.length > 0) && (
@@ -1000,21 +957,7 @@ export function ExtensionManagerPanel() {
                   settings are kept.
                 </div>
               ) : (
-                <>
-                  {updatable.length > 0 && <div className={rows}>{updatable.map(updateRow)}</div>}
-                  {needsNewerApp.length > 0 && (
-                    <>
-                      <div className="flex flex-col gap-1">
-                        <SectionLabel>Needs a newer Safelight</SectionLabel>
-                        <div className="text-text-muted">
-                          You have Safelight {__APP_VERSION__}. Each of these becomes an update
-                          once you're on the version it needs.
-                        </div>
-                      </div>
-                      <div className={rows}>{needsNewerApp.map(updateRow)}</div>
-                    </>
-                  )}
-                </>
+                <div className={rows}>{pending.map(updateRow)}</div>
               )}
 
             </div>

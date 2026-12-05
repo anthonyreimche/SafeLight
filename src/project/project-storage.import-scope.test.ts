@@ -311,7 +311,7 @@ describe("the backup kept outside the main window (keepBackup)", () => {
 });
 
 describe("what the walk reports", () => {
-  it("names the photos it found moved and those whose file is gone", async () => {
+  it("names the photos it found moved and those whose file is gone, which it keeps", async () => {
     put("Old/x.jpg");
     put("gone.jpg");
     put("plain.jpg");
@@ -329,13 +329,16 @@ describe("what the walk reports", () => {
     const opened = await open();
 
     expect(opened.moved).toEqual([{ id: x.id, from: "Old/x.jpg", to: "New/x.jpg" }]);
-    expect(opened.dropped).toEqual(
+    expect(opened.missing).toEqual(
       expect.arrayContaining([
         { id: gone.id, relPath: "gone.jpg" },
         { id: plain.id, relPath: "plain.jpg" },
       ]),
     );
-    expect(opened.dropped).toHaveLength(2);
+    expect(opened.missing).toHaveLength(2);
+    expect(opened.photos.filter((photo) => photo.missing).map((photo) => photo.id).sort()).toEqual(
+      [gone.id, plain.id].sort(),
+    );
   });
 });
 

@@ -556,6 +556,14 @@ describe("the catalogue a change goes into once a project is closed", () => {
     expect(catalogStorage()).not.toBe(a);
   });
 
+  it("takes down the notices about the project left", async () => {
+    await openA();
+    const { notify: show, useNotifications: notices } = await import("@/state/notification-store");
+    show("git-history", { message: "Merged into “main”.", tone: "warning", project: true });
+    useProjectStore.getState().closeProject();
+    expect(notices.getState().notices.some((n) => n.message.startsWith("Merged"))).toBe(false);
+  });
+
   it("is no project's when the project closes mid-walk, and the walk's end closes it", async () => {
     const b = projectStorage();
     const { done, finish } = walk();

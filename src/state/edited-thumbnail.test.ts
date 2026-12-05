@@ -878,6 +878,25 @@ describe("refreshStoredThumbnails", () => {
     expect(bridge.renderThumbnailFromSource).not.toHaveBeenCalled();
     expect(written).toEqual([]);
   });
+
+  // #332: a workspace swapped the version of a stage, which the fingerprint
+  // can't see, so the preview is drawn again, but only where the stage is used.
+  it("draws again when forced, only photos whose edit holds the given stage keys", async () => {
+    save(PHOTO_ID, 1, { "film.grain": 0.5 });
+    save("photo-2", 2, { "other.x": 1 });
+    const one = await loadSavedEdit(PHOTO_ID);
+    const two = await loadSavedEdit("photo-2");
+    catalog.photos = [
+      photo({ previewEdit: editFingerprint(one.params, one.paramBag) }),
+      photo({ id: "photo-2", previewEdit: editFingerprint(two.params, two.paramBag) }),
+    ];
+
+    refreshStoredThumbnails([PHOTO_ID, "photo-2"], { force: true, bagPrefixes: ["film."] });
+
+    await vi.waitFor(() => expect(catalog.mergeRebuiltPhoto).toHaveBeenCalledTimes(1));
+    await settle();
+    expect(drawn()).toEqual([1]);
+  });
 });
 
 // Discussion #294: Preferences ▸ Library ▸ Cropped photos shows a cropped photo's

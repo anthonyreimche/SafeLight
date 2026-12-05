@@ -3,7 +3,8 @@
 // attribution-preservation term (GPL v3 §7b) — see LICENSE. This notice must
 // be preserved in derived versions.
 
-import type { UniformDeclaration, GlslType } from "./types";
+import type { UniformDeclaration, GlslType, ParamDisplay } from "./types";
+import { paramDisplayOf } from "./param-display";
 
 export interface ParamDescriptor {
   qualifiedKey: string;
@@ -24,6 +25,8 @@ export interface ParamDescriptor {
   /** The extension works this value out for each photo (UniformDeclaration.computed):
    *  never an edit, so Copy Settings, presets and blends leave it out. */
   computed: boolean;
+  /** UniformDeclaration.display, its sound fields only (paramDisplayOf). */
+  display?: ParamDisplay;
 }
 
 const descriptors = new Map<string, ParamDescriptor>();
@@ -51,6 +54,7 @@ export function registerStageParams(
 ): void {
   for (const u of uniforms) {
     const qk = `${stageId}.${u.key}`;
+    const display = paramDisplayOf(u.display);
     descriptors.set(qk, {
       qualifiedKey: qk,
       localKey: u.key,
@@ -64,6 +68,7 @@ export function registerStageParams(
       range: u.range,
       label: u.label,
       computed: computed.has(qk),
+      ...(display && { display }),
     });
   }
 }

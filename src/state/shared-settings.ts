@@ -7,6 +7,8 @@
 // in the app profile's localStorage and in running extensions. The app writes
 // them; `slu` and the engine only read them.
 
+import type { ParamDisplay } from "@/extensions/types";
+
 /** The repository the app installed each extension from, by id (src/extensions/sources.ts). */
 export const APP_SOURCES_KEY = "sl_ext_sources";
 
@@ -34,7 +36,16 @@ export interface ExtensionDescriptors {
   name: string;
   writtenAt: number;
   stages: { id: string; phase: string; priority?: number; after?: string[]; anchor?: string }[];
-  uniforms: { key: string; glslType: string; length?: number; default: unknown; range?: { min: number; max: number; step?: number }; label?: string }[];
+  uniforms: {
+    key: string;
+    glslType: string;
+    length?: number;
+    default: unknown;
+    range?: { min: number; max: number; step?: number };
+    label?: string;
+    /** UniformDeclaration.display. Absent from files Safelight before 3.2.10 wrote. */
+    display?: ParamDisplay;
+  }[];
   panels: { id: string; title: string; owns?: string[] }[];
   hasCatalogHooks: boolean;
   /** The bag keys of uniforms the extension computes for each photo

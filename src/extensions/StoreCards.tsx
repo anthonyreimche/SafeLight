@@ -14,8 +14,9 @@ import { LoadingDots } from "@/ui/components/LoadingDots";
 import { useBannedReason, useIsVerified } from "./trust";
 import { FlaggedBadge, VerifiedBadge } from "./TrustBadges";
 import { useExtStoreUI } from "./store-ui";
+import { useRunningPlugins } from "./running-plugins";
 import { categoriesOf, typeOf } from "./store-categories";
-import { installBlock, installFallback } from "./release-picks";
+import { installBlock, runnableVersion } from "./release-picks";
 import { useLatestRemote } from "./use-latest-remote";
 import { Switch } from "@/ui/components/Switch";
 import { ContextMenu, type ContextMenuEntry } from "@/ui/components/ContextMenu";
@@ -180,15 +181,18 @@ export function ExtensionCard({
   const vocabulary = useExtStoreUI((s) => s.vocabulary);
   const tag = cardTag(result, vocabulary);
   const name = result.name ?? result.fullName.split("/")[1] ?? result.fullName;
+  // A version a workspace keeps (#332) running in place of the installed one.
+  const kept = useRunningPlugins(
+    (s) => s.instances.find((i) => i.id === manage?.id && i.source === "locked")?.version ?? null,
+  );
   const verified = useIsVerified(result.fullName);
   const banned = useBannedReason(result.fullName);
+  // A latest this build can't run gives way to the newest version that does;
+  // with none, the extension doesn't exist here and the card isn't drawn.
+  const owned = installed || !!manage;
   const registryBlock = installBlock(result.versions, __APP_VERSION__);
-  // A latest this build can't run gives way to the newest version that does.
-  const fallback = installFallback(
-    useLatestRemote(result.fullName, registryBlock !== null && !installed && !manage),
-    __APP_VERSION__,
-  );
-  const blocked = fallback ? null : registryBlock;
+  const remote = useLatestRemote(result.fullName, registryBlock !== null && !owned);
+  const runsHere = owned || registryBlock === null || !!runnableVersion(remote, __APP_VERSION__);
   const cardRef = useRef<HTMLDivElement>(null);
   const owner = result.fullName.split("/")[0];
   const avatar = result.avatarUrl ?? `https://github.com/${owner}.png?size=120`;
@@ -251,6 +255,8 @@ export function ExtensionCard({
     // Mount-only: index is the position at first paint; re-filtering remounts.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  if (!runsHere) return null;
 
   return (
     <div
@@ -318,6 +324,14 @@ export function ExtensionCard({
             {manage?.locked && (
               <span className="shrink-0 rounded bg-surface-3 px-1 py-px text-[9px] uppercase tracking-wider text-text-muted">
                 Core
+              </span>
+            )}
+            {manage && kept && (
+              <span
+                title={`The workspace open now uses version ${kept} in place of ${manage.version} until you leave it`}
+                className="shrink-0 rounded bg-surface-3 px-1 py-px text-[9px] uppercase tracking-wider text-text-muted"
+              >
+                Workspace {kept}
               </span>
             )}
             {verified && <VerifiedBadge iconOnly />}
@@ -399,17 +413,14 @@ export function ExtensionCard({
           <span className="shrink-0 text-text-muted">Installed</span>
         ) : (
           <button
-            disabled={disabled || blocked !== null}
+            disabled={disabled}
             onClick={onInstall}
-            title={blocked ?? (fallback ? `${fallback.note}, so this installs ${fallback.version}` : undefined)}
             className="shrink-0 rounded bg-slider-fill px-2 py-0.5 font-medium text-on-accent hover:opacity-80 disabled:opacity-40"
           >
             {checking ? (
               <LoadingDots label="Checking" />
             ) : installing ? (
               "…"
-            ) : fallback ? (
-              `Install ${fallback.version}`
             ) : (
               "Install"
             )}

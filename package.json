@@ -1,7 +1,7 @@
 {
   "name": "safelight",
   "private": true,
-  "version": "3.2.9",
+  "version": "3.2.10",
   "description": "Safelight — a fast RAW photo editor.",
   "homepage": "https://github.com/anthonyreimche/SafeLight",
   "desktopName": "safelight",
@@ -72,6 +72,7 @@
       "electron/chromium-switches.cjs",
       "electron/crash-recovery.cjs",
       "electron/engine-mode.cjs",
+      "electron/extension-files.cjs",
       "electron/extension-origins.cjs",
       "electron/extension-secrets.cjs",
       "electron/extension-state.cjs",
@@ -86,10 +87,16 @@
       "electron/file-lock.cjs",
       "electron/file-range.cjs",
       "electron/fs-bridge.cjs",
+      "electron/git-credentials-window.cjs",
+      "electron/git-fs.cjs",
+      "electron/git-paths.cjs",
+      "electron/git-remotes.cjs",
+      "electron/git-store.cjs",
       "electron/gpu-backend.cjs",
       "electron/ipc/diagnostics.cjs",
       "electron/ipc/extensions.cjs",
       "electron/ipc/fs.cjs",
+      "electron/ipc/git.cjs",
       "electron/ipc/index.cjs",
       "electron/ipc/net.cjs",
       "electron/ipc/programs.cjs",
@@ -105,6 +112,7 @@
       "electron/os-open.cjs",
       "electron/photo-types.json",
       "electron/plugin-files.cjs",
+      "electron/plugin-locked.cjs",
       "electron/plugin-releases.cjs",
       "electron/program-access.cjs",
       "electron/registry-cache.cjs",
@@ -381,6 +389,7 @@
     }
   },
   "dependencies": {
+    "isomorphic-git": "1.45.1",
     "libheif-js": "1.23.5",
     "utif2": "^4.1.0"
   }

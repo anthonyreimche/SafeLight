@@ -234,6 +234,8 @@ export function createEngineClient(env: CliEnv, out: Output, spawnFn: EngineSpaw
                 return;
               }
               out.info(`engine ready (${event.backend}${event.software ? ", software rendering" : ""})`);
+              for (const extension of event.extensions)
+                if (extension.error) out.info(`engine: ${extension.id} isn't running: ${extension.error}`);
               settle(resolve);
             });
           }

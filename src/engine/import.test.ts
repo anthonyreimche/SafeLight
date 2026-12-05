@@ -59,7 +59,7 @@ interface Walk {
   known?: CatalogPhoto[];
   savedEdits?: EditState[];
   moved?: OpenedProject["moved"];
-  dropped?: OpenedProject["dropped"];
+  missing?: OpenedProject["missing"];
   /** What the open throws instead of opening. */
   fails?: Error;
   /** Called as the walk reaches each file, before it is imported. */
@@ -136,7 +136,7 @@ function fakeOpen(walk: Walk) {
         promotedFromExternal: null,
         recovered: null,
         moved: walk.moved ?? [],
-        dropped: walk.dropped ?? [],
+        missing: walk.missing ?? [],
       };
     },
   );
@@ -249,7 +249,7 @@ describe("an import", () => {
       ["files", 3, 4],
       ["files", 4, 4],
     ]);
-    expect(events.at(-1)).toEqual({ id: 5, type: "import-done", moved: [], dropped: [], pending: 0, stopped: null });
+    expect(events.at(-1)).toEqual({ id: 5, type: "import-done", moved: [], missing: [], pending: 0, stopped: null });
   });
 
   it("names a catalogue kept outside the folder as external", async () => {
@@ -302,11 +302,11 @@ describe("an import", () => {
     expect(catalogStorage()).not.toBe(d.storage);
   });
 
-  it("reports moved photos, and dropped ones with whether they had edits", async () => {
+  it("reports moved photos, and missing ones with whether they have edits", async () => {
     const d = deps({
       savedEdits: [edit("gone-1", 2), edit("gone-2", 0)],
       moved: [{ id: "m", from: "IMG_9.ARW", to: "Day 1/IMG_9.ARW" }],
-      dropped: [
+      missing: [
         { id: "gone-1", relPath: "DSC_0101.NEF" },
         { id: "gone-2", relPath: "DSC_0102.NEF" },
       ],
@@ -316,7 +316,7 @@ describe("an import", () => {
       id: 5,
       type: "import-done",
       moved: [{ id: "m", from: "IMG_9.ARW", to: "Day 1/IMG_9.ARW" }],
-      dropped: [
+      missing: [
         { id: "gone-1", relPath: "DSC_0101.NEF", edited: true },
         { id: "gone-2", relPath: "DSC_0102.NEF", edited: false },
       ],
@@ -346,7 +346,7 @@ describe("an import", () => {
   it("stops when Safelight takes the lock over during the walk", async () => {
     const d = deps({ fails: new LockLostError() });
     const events = await run(d);
-    expect(events.at(-1)).toEqual({ id: 5, type: "import-done", moved: [], dropped: [], pending: 0, stopped: "safelight-opened" });
+    expect(events.at(-1)).toEqual({ id: 5, type: "import-done", moved: [], missing: [], pending: 0, stopped: "safelight-opened" });
     expect(useCatalogStore.getState().photos).toEqual([]);
   });
 

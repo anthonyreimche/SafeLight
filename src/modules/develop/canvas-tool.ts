@@ -10,6 +10,7 @@ import type { OverlayRect } from "@/extensions/api/develop";
 import { guardCallback } from "@/extensions/guard";
 import { matchAction } from "@/state/keybindings-store";
 import { usePickDragStore } from "./pick-drag";
+import { actionClaimed } from "./action-claim";
 
 // The canvas tool: an extension's on-image tool that takes the canvas over
 // while it is held (Crop & Straighten's crop mode, Guided Upright's lines, the
@@ -102,13 +103,13 @@ export function canvasToolWants(action: string): boolean {
   return held ? guarded(held).wants(action) : false;
 }
 
-/** Whether the held tool would take the key `e` presses, under the action
- *  Develop's shortcut handler hands it (General's, else Develop's). A handler
- *  binding the same key elsewhere (Delete removes photos) defers on it. */
+/** Whether the held tool, or an extension's action claim (action-claim.ts),
+ *  would take the key `e` presses, under the action Develop's shortcut handler
+ *  hands it (General's, else Develop's). A handler binding the same key
+ *  elsewhere (Delete removes photos) defers on it. */
 export function canvasToolClaims(e: KeyboardEvent): boolean {
-  if (!useCanvasToolStore.getState().held) return false;
   const action = matchAction(e, ["General"]) ?? matchAction(e, ["Develop"]);
-  return action !== null && canvasToolWants(action);
+  return action !== null && (canvasToolWants(action) || actionClaimed(action));
 }
 
 /** The params `held`'s tool has the live view draw (CanvasTool.viewParams), or

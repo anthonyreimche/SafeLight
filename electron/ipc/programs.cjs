@@ -11,6 +11,7 @@
 
 const { createProgramAccess } = require("../program-access.cjs");
 const { listDevManifests, readDevFolder } = require("../extension-origins.cjs");
+const { parseLockedKey } = require("../plugin-locked.cjs");
 
 /**
  * @param {{
@@ -24,8 +25,11 @@ const { listDevManifests, readDevFolder } = require("../extension-origins.cjs");
  *   onShutdown?: (stop: () => void) => void,
  * }} deps
  */
-function programChannels({ BrowserWindow, dialog, userData, fileWriter, listPlugins, devFolderFile, onUninstalled, onShutdown }) {
+function programChannels({ BrowserWindow, dialog, userData, fileWriter, listPlugins, devFolderFile, onUninstalled, onShutdown, store }) {
+  // A kept version's subject is its folder (id@version), so what it was
+  // allowed is asked again for that version and kept apart.
   const findManifest = async (id) =>
+    (parseLockedKey(id) ? ((await store?.locked?.manifestFor(id)) ?? null) : null) ??
     (await listPlugins()).find((m) => m.id === id) ??
     (await listDevManifests(await readDevFolder(devFolderFile()))).find((m) => m.id === id) ??
     null;

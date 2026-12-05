@@ -68,7 +68,7 @@ Opening a folder installs a `ProjectStorage` (implementing the pluggable `Catalo
 
 Each edit history is stored packed, the way git packs objects (`catalog/history-pack.ts`, catalogue version 2): every 20th step, starting with the first, is stored whole, and each step between as its changes from the step before, a list of `[path, value]` sets, `[path]` removals and `[path, at, removed, items]` array splices. A slider move is one value and a brush stroke the dabs it added. Reading unpacks every step whole again, so nothing past the reader and writer sees a packed step. A step that can't be unpacked is left out like any step that can't be opened, so damage reaches no further than the next whole step. A save writes a step's changes once and again only when the step before it is replaced. Version 1 catalogues, which store every step whole, open as they are and are saved packed. Sidecars written for moved photos still hold whole steps.
 
-Opening reconciles `catalog.json` against a fresh recursive disk scan: new files are decoded and thumbnailed, vanished files are dropped, and everything else keeps its ratings and edits. File handles and blobs are never serialized. The last project's `FileSystemDirectoryHandle` persists in IndexedDB (`project/recent.ts`); only its permission resets between browser sessions, which the reconnect flow re-requests. With no project open, catalogue writes are no-ops.
+Opening reconciles `catalog.json` against a fresh recursive disk scan: new files are decoded and thumbnailed, a record whose file the scan didn't find is kept with its edits and marked `missing` (never stored; the next open that finds the file makes it whole), and everything else keeps its ratings and edits. Only Remove from catalogue drops a record. File handles and blobs are never serialized. The last project's `FileSystemDirectoryHandle` persists in IndexedDB (`project/recent.ts`); only its permission resets between browser sessions, which the reconnect flow re-requests. With no project open, catalogue writes are no-ops.
 
 The storage is installed, and the saved photos shown, as soon as `catalog.json` is read, before the folder scan (a first open installs it before importing). Ratings, labels, flags, keywords, rotations, removals, virtual copies, moves and edits made while the scan runs land in it and are kept. Opening another folder or closing the project first saves the old storage and closes it (`setCatalogStorage`), and the next open waits for that save before it reads `catalog.json`.
 
@@ -123,7 +123,7 @@ There are two GPU extension points:
 
 Zustand stores back each domain (`state/`):
 
-- `catalog-store` — photos, selection, culling, keywords, reconnect state.
+- `catalog-store` — photos, selection, culling, keywords, reconnect state, and the window's undo of ratings, flags, labels, keywords and turns (`metadata-undo`, which also holds the rule for which history Ctrl+Z takes in Develop).
 - `develop-store` — params, undo/redo history, crop/mask/component/brush/retouch UI state, clipping mode, picker tools, transient preview params.
 - `ui-store` — active module, view mode, grid size, sort, filter, active folder, detached modules.
 - `settings-store` — preferences (read with `getSettings()`, write with `updateSettings(patch)`).

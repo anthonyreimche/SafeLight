@@ -17,6 +17,7 @@
 // be built are not a renderer that can't: that is logged once and the renderer
 // stays, so frames fail until the stages or transform change, and then recover.
 
+import { PROGRAM_WAIT_MS } from "./render-worker/program-wait";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   CURRENT_PROCESS_VERSION,
@@ -129,6 +130,19 @@ const { FakeRenderer } = vi.hoisted(() => {
     dormantStages: string[] = [];
     /** Whether the last render put off a mask copy's prepass. */
     prepassPending = false;
+    /** Whether the last render went without a program still building, and
+     *  whether that build is done. */
+    programPending = false;
+    built = false;
+    programBuilt() {
+      return this.built;
+    }
+    /** How often the worker waited for the program a live frame went without. */
+    finished = 0;
+    finishAwaitedPrograms() {
+      this.finished++;
+      this.built = true;
+    }
     /** The window setViewport holds, which each render draws. */
     viewport: { x: number; y: number; w: number; h: number } | null = null;
     /** The size of a frame of the whole image, which a window's frame doesn't have. */
@@ -471,6 +485,7 @@ const { FakeRenderer } = vi.hoisted(() => {
 
     render(options?: { viewOverlays?: boolean }) {
       this.calls.push("render");
+      if (this.built) this.programPending = false;
       this.waking.push("render");
       this.renderedWith.push(this.monitorTransform);
       this.renderedIn.push(this.displaySpace);
@@ -1683,6 +1698,86 @@ describe("render-worker dormant stages", () => {
 // later launches, so the worker has the live renderer build it in the background
 // once the worker has been quiet a while after the stages, the display transform
 // or the photo's version change: one build at a time, never during a drag.
+describe("render-worker a program still building", () => {
+  const INIT: WorkerRequest = { cmd: "init", width: 64, height: 64, highBitDepth: false };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("draws the frame no render asked for once the build is done", async () => {
+    send(INIT);
+    const renderer = FakeRenderer.instances[0];
+    renderer.programPending = true;
+    posted = [];
+    send({ cmd: "render", seq: 1 });
+    expect(posted.filter((m) => m.type === "frame")).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(PROGRAM_WAIT_MS * 3);
+    expect(posted.filter((m) => m.type === "frame")).toHaveLength(1);
+    renderer.built = true;
+    await vi.advanceTimersByTimeAsync(PROGRAM_WAIT_MS * 3);
+    const frames = posted.filter((m) => m.type === "frame");
+    expect(frames).toHaveLength(2);
+    expect(frames[1]).toMatchObject({ seq: 0 });
+  });
+
+  it("posts the frame when a draw kept on the canvas used the program first", async () => {
+    send(INIT);
+    const renderer = FakeRenderer.instances[0];
+    renderer.programPending = true;
+    posted = [];
+    send({ cmd: "render", seq: 1 });
+    // A capture's redraw of the live view drew with the built program, which
+    // the window never saw.
+    renderer.programPending = false;
+    renderer.built = true;
+    await vi.advanceTimersByTimeAsync(PROGRAM_WAIT_MS * 3);
+    const frames = posted.filter((m) => m.type === "frame");
+    expect(frames).toHaveLength(2);
+    expect(frames[1]).toMatchObject({ seq: 0 });
+  });
+
+  it("shows the change ahead of a thumbnail, which would hold the thread for builds of its own", () => {
+    send(INIT);
+    const renderer = FakeRenderer.instances[0];
+    renderer.programPending = true;
+    posted = [];
+    send({ cmd: "render", seq: 1 });
+    send(thumbnail());
+    expect(renderer.finished).toBe(1);
+    const kinds = posted.map((m) => (m.type === "frame" ? `frame ${m.seq}` : m.type));
+    expect(kinds.indexOf("frame 0")).toBeGreaterThan(kinds.indexOf("frame 1"));
+    expect(kinds).toEqual(["frame 1", "frame 0"]);
+  });
+
+  it("shows the change as soon as a message's work built the program", () => {
+    send(INIT);
+    const renderer = FakeRenderer.instances[0];
+    renderer.programPending = true;
+    posted = [];
+    send({ cmd: "render", seq: 1 });
+    // A capture waited for the same program.
+    renderer.built = true;
+    send({ cmd: "setAsShotTemperature", kelvin: 5000 });
+    const frames = posted.filter((m) => m.type === "frame");
+    expect(frames.map((m) => m.seq)).toEqual([1, 0]);
+  });
+
+  it("looks no more once a frame drew with the program it needs", async () => {
+    send(INIT);
+    const renderer = FakeRenderer.instances[0];
+    posted = [];
+    send({ cmd: "render", seq: 1 });
+    renderer.built = true;
+    await vi.advanceTimersByTimeAsync(PROGRAM_WAIT_MS * 3);
+    expect(posted.filter((m) => m.type === "frame")).toHaveLength(1);
+  });
+});
+
 describe("render-worker full program", () => {
   const INIT: WorkerRequest = { cmd: "init", width: 64, height: 64, highBitDepth: false };
   const QUIET_MS = 3000;

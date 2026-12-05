@@ -319,6 +319,9 @@ export class PrepassRunner {
   // Active prepass stages the last frame had no texture unit, result layer or
   // target for.
   private overflowed: string[] = [];
+  // Those of them the GPU refused a target or result layer for: memory the
+  // frame's size asked too much of, not a unit the budget ran out of.
+  private refused: string[] = [];
   // Copies whose prepass this frame put off with no earlier result to show:
   // they apply nothing until it runs.
   private unshown = new Set<string>();
@@ -361,6 +364,12 @@ export class PrepassRunner {
    *  (one the GPU refused) for. */
   get overflowedStages(): readonly string[] {
     return this.overflowed;
+  }
+
+  /** Those of overflowedStages the GPU refused a target or result layer for,
+   *  rather than the unit budget running out. */
+  get refusedStages(): readonly string[] {
+    return this.refused;
   }
 
   /** The stages whose passes failed in the last frame, which bound the raw
@@ -534,6 +543,7 @@ export class PrepassRunner {
     if (!parallel) return;
     for (const [key, s] of [...this.submittedPasses]) {
       if (!this.gl.getProgramParameter(s.build.program, parallel.COMPLETION_STATUS_KHR)) continue;
+      s.build.done = true;
       try {
         this.passProgram(key, s.owner, s.name, s.sources, s.bindings);
       } catch {
@@ -684,6 +694,7 @@ export class PrepassRunner {
   // unit left does, warning once.
   private refusedTarget(stageId: string, target: string): void {
     this.overflowed.push(stageId);
+    this.refused.push(stageId);
     warnOnce(this.warnedRefused, stageId, () => `[render] prepass stage '${stageId}' got no ${target} (the GPU refused it) and will not run.`);
   }
 
@@ -765,6 +776,7 @@ export class PrepassRunner {
     this.results = [];
     this.failures = [];
     this.overflowed = [];
+    this.refused = [];
     this.unshown = new Set();
     this.copiesPending = false;
     this.denoiseReady = false; // set true below only if the denoise prepass yields a real result
@@ -1054,6 +1066,7 @@ export class PrepassRunner {
     const layer = active ? this.layers.layer(stage.stageId) : -1;
     if (active && layer < 0) {
       this.overflowed.push(stage.stageId);
+      this.refused.push(stage.stageId);
       warnOnce(
         this.warnedRefused,
         stage.stageId,
@@ -1175,10 +1188,12 @@ export class PrepassRunner {
       try {
         for (let passIdx = first; passIdx < stage.passes.length; passIdx++) {
           const pass = stage.passes[passIdx];
+          const draws = counts[passIdx];
+          // A pass that draws nothing this frame isn't built until one draws it.
+          if (draws === 0) continue;
           const { key, name, sources } = passBuild(owner, passIdx, pass, frame.processVersion);
           const prog = this.passProgram(key, owner, name, sources, [...pass.bindings, ...(pass.textures ?? [])]);
-          const draws = counts[passIdx];
-          if (draws > 0) this.bindPassTextures(prog, pass.textures, frame, lentTextures);
+          this.bindPassTextures(prog, pass.textures, frame, lentTextures);
           for (let it = 0; it < draws; it++) {
             const last = --remaining === 0;
             this.drawPass(prog, last ? target : this.ppFbo[writeIdx], frame, pass.bindings, {
@@ -1190,7 +1205,7 @@ export class PrepassRunner {
             prevRaw = false;
             writeIdx = 1 - writeIdx;
           }
-          if (pass.keep && draws > 0 && remaining > 0) {
+          if (pass.keep && remaining > 0) {
             this.keepCheckpoint(stage, passIdx, this.ppFbo[1 - writeIdx]!, frame, srcSig);
           }
         }

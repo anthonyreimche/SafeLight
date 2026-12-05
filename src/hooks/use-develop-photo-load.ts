@@ -41,6 +41,7 @@ import {
   keptPreview,
   noteSource,
   prefetchNeighbors,
+  ORIGINAL_UNAVAILABLE,
   previewReason,
   refreshHeldSource,
   shownAsSdr,
@@ -85,6 +86,9 @@ export interface PhotoLoadArgs {
 }
 
 const HDR_SHOWN_AS_SDR = "HDR shown as SDR";
+/** A photo whose original is missing (CatalogPhoto.missing) drawn from its cached
+ *  decode, in the words the corner uses for a preview standing in for it. */
+const MISSING_ORIGINAL = `Cached copy (${ORIGINAL_UNAVAILABLE})`;
 
 export function useDevelopPhotoLoad({
   photo,
@@ -334,7 +338,7 @@ export function useDevelopPhotoLoad({
         const kept = keptPreview(bridge, key);
         finalGenRef.current = kept === undefined ? bridge.sourceGen : null;
         setSettledReason(previewReason(kept));
-        setSourceNotice(shownAsSdr(key) ? HDR_SHOWN_AS_SDR : null);
+        setSourceNotice(photo.missing ? MISSING_ORIGINAL : shownAsSdr(key) ? HDR_SHOWN_AS_SDR : null);
         syncAsShotTemp();
         drawSourceRef.current(bridge, photo);
         refreshHeldSource(bridge, photo, key, openPhotoIdRef);
@@ -391,7 +395,13 @@ export function useDevelopPhotoLoad({
         return;
       }
       const isFallback = image.kind === "float" ? (image.isFallbackPreview ?? false) : false;
-      setSourceNotice(image.kind === "float16" && image.hdrShownAsSdr ? HDR_SHOWN_AS_SDR : null);
+      setSourceNotice(
+        photo.missing
+          ? MISSING_ORIGINAL
+          : image.kind === "float16" && image.hdrShownAsSdr
+            ? HDR_SHOWN_AS_SDR
+            : null,
+      );
       const stands = standsForPhoto(image);
       const settled = stands
         ? { key, preview: isPreview(image) }
@@ -419,9 +429,10 @@ export function useDevelopPhotoLoad({
       endWait();
       stopEssentials();
     };
-    // A turn moves the key too, so it loads once.
+    // A turn moves the key too, so it loads once. A missing photo relinked
+    // (Locate…) loads again: its file can be read now, and the corner's word goes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [photo?.id, sourceKey, fileAccessNonce]);
+  }, [photo?.id, sourceKey, fileAccessNonce, photo?.missing]);
 
   return { holdEditedPreview };
 }

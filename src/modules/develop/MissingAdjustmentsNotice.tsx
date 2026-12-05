@@ -17,6 +17,7 @@ import {
   useRunningPlugins,
 } from "@/extensions/loader";
 import { officialExtension } from "@/extensions/official-extensions";
+import { useStartFailures, type StartFailure } from "@/extensions/start-failures";
 import { useDevelopStore } from "@/state/develop-store";
 import { openExtensionsOn } from "@/ui/components/extensions-dialog-store";
 import { CanvasNotice, type CanvasNoticeAction } from "@/ui/components/CanvasNotice";
@@ -35,6 +36,7 @@ export function MissingAdjustmentsNotice() {
   const running = useRunningPlugins((s) => s.ids);
   const disabled = useDisabledExtensions((s) => s.ids);
   const dismissed = useDismissed((s) => s.ids);
+  const failures = useStartFailures();
   if (!settled) return null;
   const missing = missingAdjustments(params, (id) => running.includes(id), asShotTemperature).filter(
     (e) => !dismissed.includes(e.id),
@@ -43,14 +45,28 @@ export function MissingAdjustmentsNotice() {
     const off = disabled.includes(e.id);
     const repo = officialExtension(e.id)?.repo;
     const action: CanvasNoticeAction | undefined = off
-      ? { label: "Turn on", run: () => void setExtensionEnabled(e.id, true) }
+      ? {
+          label: "Turn on",
+          // A refused start is recorded as a start failure, which this notice then names.
+          run: () =>
+            void setExtensionEnabled(e.id, true).catch((error: unknown) =>
+              console.warn(`[extensions] ${e.name} didn't start:`, error),
+            ),
+        }
       : repo
         ? { label: "View in Extensions", run: () => openExtensionsOn(repo) }
         : undefined;
     return (
       <CanvasNotice key={e.id} actions={action ? [action] : undefined} onDismiss={() => dismiss(e.id)}>
-        This photo uses adjustments from {e.name}, which {off ? "is turned off" : "isn't installed"}.
+        This photo uses adjustments from {e.name}, which {off ? "is turned off" : notRunning(failures[e.id])}.
       </CanvasNotice>
     );
   });
+}
+
+/** Why an essential that is turned on isn't running: an installed one that was
+ *  refused or failed to start, else it isn't installed. */
+function notRunning(failure: StartFailure | undefined): string {
+  if (!failure) return "isn't installed";
+  return failure.reason === "needs app" ? "needs a newer version of Safelight" : "didn't start";
 }

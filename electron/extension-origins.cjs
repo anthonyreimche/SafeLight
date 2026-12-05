@@ -120,6 +120,32 @@ async function readManifestAsync(dir) {
   }
 }
 
+/** Where Safelight installed an extension from, written beside its files by
+ *  the installer (extension-store/install.cjs). */
+const INSTALL_ORIGIN_FILE = ".safelight-origin.json";
+const SHA256 = /^[0-9a-f]{64}$/;
+const REPO = /^[\w.-]+\/[\w.-]+$/;
+
+const stringOrNull = (v, test) => (typeof v === "string" && (!test || test.test(v)) ? v : null);
+
+/** The install origin in `dir`, or null when there is none or it is malformed. */
+async function readInstallOriginAsync(dir) {
+  let raw;
+  try {
+    raw = JSON.parse(await fs.promises.readFile(path.join(dir, INSTALL_ORIGIN_FILE), "utf8"));
+  } catch {
+    return null;
+  }
+  if (!raw || typeof raw !== "object" || typeof raw.repo !== "string" || !REPO.test(raw.repo)) return null;
+  return {
+    repo: raw.repo.toLowerCase(),
+    tag: stringOrNull(raw.tag),
+    asset: stringOrNull(raw.asset),
+    sha256: stringOrNull(raw.sha256, SHA256),
+    ref: stringOrNull(raw.ref),
+  };
+}
+
 async function subfoldersAsync(dir) {
   try {
     const entries = await fs.promises.readdir(dir, { withFileTypes: true });
@@ -133,8 +159,13 @@ async function subfoldersAsync(dir) {
 async function listInstalledManifestsAsync(pluginsDir) {
   const found = await Promise.all(
     (await subfoldersAsync(pluginsDir)).map(async (name) => {
-      const m = await readManifestAsync(path.join(pluginsDir, name));
-      return m && m.id === name ? m : null;
+      const dir = path.join(pluginsDir, name);
+      const m = await readManifestAsync(dir);
+      if (!m || m.id !== name) return null;
+      // Only Safelight's own record says where it came from, never the manifest.
+      const { installedFrom: _claimed, ...own } = m;
+      const installedFrom = await readInstallOriginAsync(dir);
+      return installedFrom ? { ...own, installedFrom } : own;
     })
   );
   return found.filter(Boolean);
@@ -229,6 +260,8 @@ async function writeDevFolder(file, folder) {
 }
 
 module.exports = {
+  VALID_ID,
+  INSTALL_ORIGIN_FILE,
   VALID_CONNECT_ORIGIN,
   isReservedExtensionId,
   isOfficialOnlyId,
@@ -236,6 +269,7 @@ module.exports = {
   validManifest,
   listInstalledManifests,
   listInstalledManifestsAsync,
+  readInstallOriginAsync,
   listDevManifests,
   devExtensionDirs,
   declaredConnectHosts,

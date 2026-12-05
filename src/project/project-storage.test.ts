@@ -419,19 +419,87 @@ describe.each(BUILDS)("ProjectStorage ($label)", (cfg) => {
     expect(ids(second.photos).filter((id) => ids(first.photos).includes(id))).toHaveLength(3);
   });
 
-  it("drops records whose file left the folder, and their edit history with them", async () => {
-    const p = mount(cfg, THREE);
-    const first = await open(p);
-    await first.storage.putEditState(edit(first.photos[1].id, "Exposure"));
-    await first.storage.flush();
+  describe("with a photo whose file left the folder", () => {
+    /** THREE opened and saved with an edit of trip/b.NEF, whose file is then gone. */
+    async function withMissing() {
+      const p = mount(cfg, THREE);
+      const first = await open(p);
+      const gone = first.photos[1];
+      await first.storage.putEditState(edit(gone.id, "Exposure"));
+      await first.storage.putPhoto({ ...gone, rating: 3 });
+      await first.storage.flush();
+      first.storage.close();
+      await p.fs.remove(`${p.rootPath}/trip/b.NEF`);
+      return { p, first, gone };
+    }
 
-    await p.fs.remove(`${p.rootPath}/trip/b.NEF`);
-    const second = await open(p);
-    await second.storage.flush();
+    it("keeps it, marked missing, with its edit history, rating and stored preview", async () => {
+      const { p, first, gone } = await withMissing();
 
-    expect(rels(second.photos)).toEqual(["a.jpg", "trip/day2/c.png"]);
-    expect(catalog(p)!.edits).toEqual([]);
-    await expect(second.storage.getEditState(first.photos[1].id)).resolves.toBeUndefined();
+      const second = await open(p);
+      await second.storage.flush();
+
+      expect(new Set(ids(second.photos))).toEqual(new Set(ids(first.photos)));
+      const held = second.photos.find((x) => x.id === gone.id);
+      expect(held).toMatchObject({ relPath: "trip/b.NEF", rating: 3, missing: true, fileHandle: null });
+      expect(second.photos.filter((x) => x.missing)).toHaveLength(1);
+      expect(second.newPhotos).toEqual([]);
+      await expect(second.storage.getEditState(gone.id)).resolves.toEqual(edit(gone.id, "Exposure"));
+      expect(labelsOnDisk(p)).toEqual({ [gone.id]: "Exposure" });
+      expect(rels(catalog(p)!.photos)).toContain("trip/b.NEF");
+      expect(p.fs.text(`${p.slPath}/previews/${gone.id}.jpg`)).not.toBeNull();
+    });
+
+    it("never stores the mark: catalog.json holds the record as it was", async () => {
+      const { p, gone } = await withMissing();
+
+      const second = await open(p);
+      await second.storage.putPhoto({ ...second.photos.find((x) => x.id === gone.id)!, rating: 5 });
+      await second.storage.flush();
+
+      const saved = catalog(p)!.photos.find((x) => x.id === gone.id);
+      expect(saved?.rating).toBe(5);
+      expect(saved).not.toHaveProperty("missing");
+    });
+
+    it("is whole again, edits and all, once its file is back at its path", async () => {
+      const { p, gone } = await withMissing();
+      const second = await open(p);
+      await second.storage.flush();
+      second.storage.close();
+      p.fs.put(`${p.rootPath}/trip/b.NEF`, "B");
+
+      const third = await open(p);
+
+      const held = third.photos.find((x) => x.id === gone.id);
+      expect(held?.missing).toBeUndefined();
+      expect(held?.fileHandle).not.toBeNull();
+      expect(third.newPhotos).toEqual([]);
+      expect(third.missing).toEqual([]);
+      await expect(third.storage.getEditState(gone.id)).resolves.toEqual(edit(gone.id, "Exposure"));
+    });
+
+    it("leaves the catalogue when it is removed, with its edits", async () => {
+      const { p, gone } = await withMissing();
+      const second = await open(p);
+
+      await second.storage.deletePhoto(gone.id);
+      await second.storage.flush();
+      second.storage.close();
+      const third = await open(p);
+
+      expect(rels(third.photos)).toEqual(["a.jpg", "trip/day2/c.png"]);
+      expect(catalog(p)!.edits).toEqual([]);
+      expect(third.missing).toEqual([]);
+    });
+
+    it("names it among the open's missing photos", async () => {
+      const { p, gone } = await withMissing();
+
+      const second = await open(p);
+
+      expect(second.missing).toEqual([{ id: gone.id, relPath: "trip/b.NEF" }]);
+    });
   });
 
   describe.runIf(cfg.native)("with another file under a record's name", () => {
@@ -534,6 +602,9 @@ describe.each(BUILDS)("ProjectStorage ($label)", (cfg) => {
       (await p.fs.read(`${p.rootPath}/${rel}`)).mtimeMs;
     const at = (photos: CatalogPhoto[], relPath: string) =>
       photos.find((photo) => photo.relPath === relPath)!;
+    /** The record of `id` took no file: it is kept, marked missing. */
+    const expectKeptMissing = (photos: CatalogPhoto[], id: string) =>
+      expect(photos.find((photo) => photo.id === id)).toMatchObject({ missing: true, fileHandle: null });
 
     const SHOT = "2024:05:01 10:00:00";
     /** A TIFF-based RAW whose EXIF says it was taken at `date`. */
@@ -588,7 +659,7 @@ describe.each(BUILDS)("ProjectStorage ($label)", (cfg) => {
       const second = await open(p);
 
       expect(rels(second.newPhotos)).toEqual(["img_1.jpg"]);
-      expect(ids(second.photos)).not.toContain(first.photos[0].id);
+      expectKeptMissing(second.photos, first.photos[0].id);
     });
 
     it("keeps the photo of a file moved to another folder, same name, size and date", async () => {
@@ -635,7 +706,7 @@ describe.each(BUILDS)("ProjectStorage ($label)", (cfg) => {
       const second = await open(p);
 
       expect(rels(second.newPhotos)).toEqual(["x.jpg"]);
-      expect(ids(second.photos)).not.toContain(first.photos[0].id);
+      expectKeptMissing(second.photos, first.photos[0].id);
     });
 
     it("doesn't take a file whose path differs only in case and whose date disagrees", async () => {
@@ -649,7 +720,7 @@ describe.each(BUILDS)("ProjectStorage ($label)", (cfg) => {
       const second = await open(p);
 
       expect(rels(second.newPhotos)).toEqual(["x.jpg"]);
-      expect(ids(second.photos)).not.toContain(first.photos[0].id);
+      expectKeptMissing(second.photos, first.photos[0].id);
     });
 
     it.runIf(cfg.native)(
@@ -765,7 +836,7 @@ describe.each(BUILDS)("ProjectStorage ($label)", (cfg) => {
       const second = await open(p);
 
       expect(rels(second.newPhotos)).toEqual(["New/x.nef"]);
-      expect(ids(second.photos)).not.toContain(first.photos[0].id);
+      expectKeptMissing(second.photos, first.photos[0].id);
     });
 
     it("keeps the photo of a moved file whose capture date matches, whatever its mtime", async () => {
@@ -795,7 +866,7 @@ describe.each(BUILDS)("ProjectStorage ($label)", (cfg) => {
       const second = await open(p);
 
       expect(rels(second.newPhotos)).toEqual(["New/x.nef"]);
-      expect(ids(second.photos)).not.toContain(first.photos[0].id);
+      expectKeptMissing(second.photos, first.photos[0].id);
     });
 
     it("doesn't guess between two moved files of the same name and size", async () => {
@@ -811,7 +882,7 @@ describe.each(BUILDS)("ProjectStorage ($label)", (cfg) => {
 
       expect(rels(second.newPhotos)).toEqual(["Copy/x.nef", "New/x.nef"]);
       expect(at(second.photos, "New/y.nef").id).toBe(at(first.photos, "Old/y.nef").id);
-      expect(ids(second.photos)).not.toContain(at(first.photos, "Old/x.nef").id);
+      expectKeptMissing(second.photos, at(first.photos, "Old/x.nef").id);
     });
 
     it("doesn't guess between two moved records of the same name and size", async () => {
@@ -828,8 +899,8 @@ describe.each(BUILDS)("ProjectStorage ($label)", (cfg) => {
 
       expect(rels(second.newPhotos)).toEqual(["C/x.nef", "D/x.nef"]);
       expect(at(second.photos, "D/y.nef").id).toBe(at(first.photos, "B/y.nef").id);
-      expect(ids(second.photos)).not.toContain(at(first.photos, "A/x.nef").id);
-      expect(ids(second.photos)).not.toContain(at(first.photos, "B/x.nef").id);
+      expectKeptMissing(second.photos, at(first.photos, "A/x.nef").id);
+      expectKeptMissing(second.photos, at(first.photos, "B/x.nef").id);
     });
   });
 
@@ -1907,7 +1978,7 @@ describe("virtual copies", () => {
     expect(rels(second.photos)).toEqual(["renamed.jpg", "renamed.jpg"]);
   });
 
-  it("drops a copy whose master's file is gone, along with its edits", async () => {
+  it("keeps a copy whose master's file is gone, marked missing with it, edits and all", async () => {
     const p = mount(cfg, { "a.jpg": "A", "b.jpg": "B" });
     const first = await open(p);
     const master = first.photos[0];
@@ -1919,8 +1990,10 @@ describe("virtual copies", () => {
     const second = await open(p);
     await second.storage.flush();
 
-    expect(ids(second.photos)).toEqual([first.photos[1].id]);
-    expect(catalog(p)!.edits).toEqual([]);
+    const missing = (id: string) => second.photos.find((x) => x.id === id)?.missing;
+    expect(new Set(ids(second.photos))).toEqual(new Set([master.id, "copy-1", first.photos[1].id]));
+    expect([missing(master.id), missing("copy-1"), missing(first.photos[1].id)]).toEqual([true, true, undefined]);
+    expect(labelsOnDisk(p)).toEqual({ "copy-1": "Exposure" });
   });
 
   it("removes the copies it opened with along with their master, in every window", async () => {
@@ -3484,11 +3557,12 @@ describe.each(BUILDS)("a folder that can't be listed ($label)", (cfg) => {
 
     expect(rels(second.newPhotos)).toEqual(["new.jpg"]);
     expect(new Set(rels(second.photos))).toEqual(new Set(rels(first.photos).concat("new.jpg")));
-    for (const kept of lockedPhotos)
-      expect(second.photos.find((x) => x.id === kept.id)).toMatchObject({
-        relPath: kept.relPath,
-        fileHandle: null,
-      });
+    // Not known to be gone: the folder may hold them still.
+    for (const kept of lockedPhotos) {
+      const held = second.photos.find((x) => x.id === kept.id);
+      expect(held).toMatchObject({ relPath: kept.relPath, fileHandle: null });
+      expect(held?.missing).toBeUndefined();
+    }
     expect(second.photos.find((x) => x.id === lockedPhotos[0].id)?.rating).toBe(4);
     await expect(second.storage.getEditState(lockedPhotos[0].id)).resolves.toEqual(
       edit(lockedPhotos[0].id, "Exposure"),
@@ -4125,6 +4199,24 @@ describe("windows sharing a catalogue", () => {
     expect(catalog(p)?.photos.find((photo) => photo.id === inA[1].id)?.rating).toBe(4);
   });
 
+  it("keeps B's photo marked missing when A rates it", async () => {
+    const p = mount(cfg, FILES);
+    const first = await open(p);
+    await first.storage.flush();
+    first.storage.close();
+    await p.fs.remove(`${p.rootPath}/b.jpg`);
+    const a = await open(p);
+    await a.storage.flush();
+    const b = await open(p);
+    await vi.advanceTimersByTimeAsync(5000);
+    const gone = a.photos.find((photo) => photo.relPath === "b.jpg")!;
+
+    await a.storage.putPhoto({ ...gone, rating: 4 });
+
+    const mine = (await b.storage.getAllPhotos()).find((photo) => photo.id === gone.id);
+    expect(mine).toMatchObject({ rating: 4, missing: true });
+  });
+
   it("removes from B a photo A deletes, with its edit, and B's save keeps it removed", async () => {
     const { p, a, b, inA, inB } = await twoWindows();
     await a.putEditState(edit(inA[0].id, "Doomed"));
@@ -4716,14 +4808,14 @@ describe("a window that closes while its own open is still running", () => {
     expect(saved.find((photo) => photo.id === a.photos[1].id)?.rating).toBe(4);
   });
 
-  /** A has saved the project and c.jpg has since left the folder, so B's walk
+  /** A has saved the project and d.jpg has since come into the folder, so B's walk
    *  saves at its end. B's window leaves the project once B has painted the saved
    *  photos, and A rates the second photo after that. */
   async function closedMidOpen() {
     const p = mount(cfg, FILES);
     const a = await open(p);
     await a.storage.flush();
-    await p.fs.remove(`${p.rootPath}/c.jpg`);
+    p.fs.put(`${p.rootPath}/d.jpg`, "D");
     const rated = a.photos[1];
     const listening = FakeChannel.listening();
     const reports: CatalogRecords[] = [];
@@ -4746,7 +4838,7 @@ describe("a window that closes while its own open is still running", () => {
     await vi.advanceTimersByTimeAsync(5000); // both saves land, B's last
 
     const saved = catalog(p)?.photos ?? [];
-    expect(rels(saved)).not.toContain("c.jpg"); // B's save landed
+    expect(rels(saved)).toContain("d.jpg"); // B's save landed
     expect(saved.find((photo) => photo.id === rated.id)?.rating).toBe(5);
   });
 
@@ -4902,7 +4994,7 @@ describe.each(BUILDS)("changes made while the folder opens ($label)", (cfg) => {
     expect(ids(catalog(p)?.photos ?? [])).toEqual(ids(first.photos));
   });
 
-  it("drops a copy made during the open whose master's file is gone", async () => {
+  it("keeps a copy made during the open whose master's file is gone", async () => {
     const { p, first } = await savedProject();
     const [master, ...rest] = first.photos;
     await p.fs.remove(`${p.rootPath}/${master.relPath}`);
@@ -4917,9 +5009,9 @@ describe.each(BUILDS)("changes made while the folder opens ($label)", (cfg) => {
     });
     await second.storage.flush();
 
-    expect(ids(second.photos)).toEqual(ids(rest));
-    expect(ids(catalog(p)?.photos ?? [])).toEqual(ids(rest));
-    expect(labelsOnDisk(p)).toEqual({});
+    expect(new Set(ids(second.photos))).toEqual(new Set([master.id, "copy-1", ...ids(rest)]));
+    expect(second.photos.find((x) => x.id === "copy-1")?.missing).toBe(true);
+    expect(labelsOnDisk(p)).toEqual({ "copy-1": "Copy look" });
   });
 
   it("keeps a saved photo removed after the walk passed its file out", async () => {

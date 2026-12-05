@@ -51,6 +51,61 @@ export async function confirmExtensionRisk(): Promise<boolean> {
   return ok;
 }
 
+/** What an install asks once its review is known: blocked under "Only
+ *  verified extensions" (the message), the one-time acknowledgement, and an
+ *  explicit yes for code no review covers. True to go ahead, false when the
+ *  person said no. `fromFile` is a version whose bytes came from a file rather
+ *  than its repo: never covered by a review. Shared by the store and the
+ *  versions a workspace keeps, so the two ask alike. */
+export async function gateReviewed(
+  review: ReviewCheck,
+  { label, version, onlyVerified, fromFile = false }: {
+    label: string;
+    version?: string;
+    onlyVerified: boolean;
+    fromFile?: boolean;
+  },
+): Promise<true | false | string> {
+  const { verified, reviewedVersion, stale } = review;
+  const trusted = verified && !stale && !fromFile;
+  if (onlyVerified && !trusted) {
+    if (fromFile)
+      return `Blocked — “Only verified extensions” is on, and ${label}${version ? ` ${version}` : ""} comes from a file, not its release.`;
+    return stale
+      ? `Blocked — “Only verified extensions” is on, and the current version is newer than the reviewed version${
+          reviewedVersion ? ` (${reviewedVersion})` : ""
+        }, so it isn't covered by verification.`
+      : "Blocked — “Only verified extensions” is on and this one isn't on the verified allowlist (Preferences ▸ Extensions).";
+  }
+  // First install ever (verified or not): a one-time acknowledgment that
+  // extensions are third-party code Safelight neither controls nor guarantees,
+  // and that "verified" is a point-in-time review, not a safety warranty.
+  if (!(await confirmExtensionRisk())) return false;
+  // Unreviewed (never verified, verified but past the reviewed version, or
+  // bytes from a file): it runs with full access, so the person opts in.
+  if (trusted) return true;
+  return confirmDialog({
+    title: "Unreviewed extension",
+    message: fromFile
+      ? `${label}${version ? ` ${version}` : ""} comes from a file, not from its release, so no review covers it.
+
+` +
+        "It runs with full access to your photos, metadata and edits. Only use it if you trust where the file came from."
+      : stale
+        ? `${label} is verified only up to version ${reviewedVersion}. ` +
+          (version
+            ? `Version ${version} is newer and has NOT been reviewed. `
+            : "The current version is newer and has NOT been reviewed. ") +
+          "It runs with full access to your photos, metadata and files."
+        : `${label} hasn't been reviewed by Safelight.
+
+` +
+          "Installed extensions run with full access to your photos, metadata and " +
+          "edits. Only install extensions you trust.",
+    confirmLabel: fromFile ? "Use anyway" : "Install anyway",
+  });
+}
+
 export interface ReviewCheck {
   verified: boolean;
   /** The pinned reviewed version; null for unverified or unpinned repos. */

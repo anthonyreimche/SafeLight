@@ -9,6 +9,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { copySettingsSource, pasteSettings } from "./paste-settings";
+import { historyHooks, setHistoryHooks } from "@/git/hooks";
 import { installMemoryStorage, photo } from "./stored-edit.fixtures";
 import { setCatalogStorage } from "./storage";
 import {
@@ -76,6 +77,27 @@ beforeEach(() => {
 afterEach(() => {
   setCatalogStorage(null);
   useDevelopStore.setState(INITIAL_DEVELOP, true);
+});
+
+describe("pasteSettings — the project's history", () => {
+  it("lets the history take its snapshot before anything is written", async () => {
+    install();
+    const order: string[] = [];
+    const before = historyHooks.beforeBatch;
+    setHistoryHooks({
+      ...historyHooks,
+      beforeBatch: async (label, ids) => {
+        order.push(`${label}:${ids.length}:${written.length}`);
+      },
+    });
+    try {
+      await pasteSettings([PHOTO], clip({ exposure: 1 }));
+    } finally {
+      setHistoryHooks({ ...historyHooks, beforeBatch: before });
+    }
+    expect(order).toEqual(["Paste Settings:1:0"]);
+    expect(written).toHaveLength(1);
+  });
 });
 
 describe("pasteSettings — as-shot white balance", () => {

@@ -19,7 +19,7 @@ vi.mock("./broadcast", () => ({
 vi.mock("./edited-thumbnail", () => ({ regenerateEditedThumbnail: vi.fn() }));
 vi.mock("@/modules/library/import-photos", () => ({ settlePendingMetadata: async () => {} }));
 
-import { useDevelopStore } from "./develop-store";
+import { openPhotoComputedValues, useDevelopStore } from "./develop-store";
 import { useCatalogStore } from "./catalog-store";
 import { setCatalogStorage } from "@/catalog/storage";
 import { editTimeOf } from "@/catalog/edit-times";
@@ -183,5 +183,22 @@ describe("copying and presets", () => {
 
     s().setPreviewParams({ ...DEFAULT_DEVELOP_PARAMS }, { [K1]: 0.9, [AMOUNT]: 4 });
     expect(s().previewParamBag).toMatchObject({ [K1]: 0.3, [AMOUNT]: 4 });
+  });
+});
+
+// An export of the photo open in Develop draws the values its extensions worked
+// out there, which the step it stands on may not hold yet: they are stored only
+// as the photo is left or the next edit is committed.
+describe("the open photo's computed values", () => {
+  it("are the live ones, stored or not, and only the computed ones", async () => {
+    await s().loadEdit(A, 5000);
+    s().setDynParams({ [K1]: 0.3, [K2]: 0.1, [AMOUNT]: 2 });
+    expect(openPhotoComputedValues(A)).toEqual({ [K1]: 0.3, [K2]: 0.1 });
+  });
+
+  it("are none for a photo that isn't open", async () => {
+    await s().loadEdit(A, 5000);
+    s().setDynParams({ [K1]: 0.3 });
+    expect(openPhotoComputedValues(B)).toBeNull();
   });
 });

@@ -15,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import { createPortal } from "react-dom";
 import { makeScopedAPI } from "./host";
+import { noteGitPermission } from "./git-permission";
 import type { SafelightAPI } from "./types";
 import { registerGridFilter, registerPresetImporter, registerTheme, unregisterExtension } from "./registry";
 import { useExtStoreUI } from "./store-ui";
@@ -34,7 +35,7 @@ import * as deleteFromDisk from "@/modules/library/delete-from-disk";
 import { ContextMenu } from "@/ui/components/ContextMenu";
 import { ScaleStepper } from "@/ui/components/ScaleStepper";
 import { ResolutionControl } from "@/modules/export/ResolutionControl";
-import { confirmDialog } from "@/ui/components/ConfirmDialog";
+import { choiceDialog, confirmDialog } from "@/ui/components/ConfirmDialog";
 import { Popover } from "@/ui/components/Popover";
 import { CanvasNotice } from "@/ui/components/CanvasNotice";
 import { NodeCurveEditor } from "@/ui/components/NodeCurveEditor";
@@ -51,6 +52,7 @@ import { settleSelectedPhoto } from "@/modules/library/import-photos";
 import { exportPhotos, exportStatus, proPhotoAt8Bit } from "@/modules/export/export-image";
 import { shownModule, useShownModule, detachedModule } from "@/state/detach";
 import { targetPhotoIds, useTargetPhotos } from "@/state/target-photos";
+import { removeFromCatalog } from "@/modules/library/use-culling-shortcuts";
 import { useNotifications } from "@/state/notification-store";
 import {
   exportPreset,
@@ -504,6 +506,12 @@ describe("api.library.isFilterActive", () => {
   });
 });
 
+describe("api.catalog.removeFromCatalog", () => {
+  it("is core's Remove from catalogue, asking in its words", () => {
+    expect(api().catalog.removeFromCatalog).toBe(removeFromCatalog);
+  });
+});
+
 describe("api.catalog.selectByClick", () => {
   const plain = { shiftKey: false, ctrlKey: false, metaKey: false };
   afterEach(() => useCatalogStore.setState({ selectedIds: new Set(), activePhotoId: null }));
@@ -536,6 +544,17 @@ describe("api.params", () => {
       ["ref", true],
     ]);
     expect(params.get("ext.computed.s.none")).toBeUndefined();
+  });
+
+  it("formats a value as its slider shows it", () => {
+    registerStageParams("ext.computed.s", "S", "ext.computed", [
+      { key: "detail", glslType: "float", default: 0.25, range: { min: -1, max: 4 }, display: { scale: 100, offset: 100, decimals: 0 } },
+    ]);
+    const { params } = api();
+    expect(params.get("ext.computed.s.detail")?.display).toEqual({ scale: 100, offset: 100, decimals: 0 });
+    expect(params.format("ext.computed.s.detail", 1.75)).toBe("275");
+    expect(params.format("ext.computed.s.detail", 1.5, { change: true })).toBe("+150");
+    expect(params.format("ext.computed.s.none", 1.234)).toBe("1.23");
   });
 });
 
@@ -705,6 +724,42 @@ describe("api.accessibility", () => {
     api().accessibility.deactivate();
     expect(localStorage.getItem(ACCESSIBILITY_ACTIVE_KEY)).toBe("false");
     expect(document.documentElement.classList.contains("sl-focus-ring")).toBe(false);
+  });
+});
+
+describe("api.git", () => {
+  it("is given only to an extension whose manifest declares permissions.git", () => {
+    noteGitPermission({ id: "ext.history", permissions: { git: true } });
+    noteGitPermission({ id: "ext.plain" });
+    const git = makeScopedAPI("ext.history").git;
+    expect(git).toBeDefined();
+    expect(typeof git!.commit).toBe("function");
+    expect(typeof git!.remotes.push).toBe("function");
+    expect(typeof git!.onWillWriteBack).toBe("function");
+    expect(typeof git!.onDidWriteBack).toBe("function");
+    expect(typeof git!.head).toBe("function");
+    expect(makeScopedAPI("ext.plain").git).toBeUndefined();
+    expect(makeScopedAPI("host").git).toBeUndefined();
+    noteGitPermission({ id: "ext.history" });
+    expect(makeScopedAPI("ext.history").git).toBeUndefined();
+  });
+
+  it("answers unavailable where there is no history bridge", async () => {
+    noteGitPermission({ id: "ext.history", permissions: { git: true } });
+    expect(await makeScopedAPI("ext.history").git!.status()).toMatchObject({ available: false });
+    await expect(makeScopedAPI("ext.history").git!.commit()).rejects.toMatchObject({ code: "unavailable" });
+  });
+});
+
+describe("api.ui.choiceDialog", () => {
+  it("is core's own choice dialogue, the one its Forget and Delete questions use", () => {
+    expect(api().ui.choiceDialog).toBe(choiceDialog);
+  });
+});
+
+describe("api.catalog.beforeBatch", () => {
+  it("resolves without a history, never rejecting", async () => {
+    await expect(api().catalog.beforeBatch("Sync", ["a", "b"])).resolves.toBeUndefined();
   });
 });
 

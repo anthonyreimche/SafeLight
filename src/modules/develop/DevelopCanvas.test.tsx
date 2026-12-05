@@ -25,6 +25,7 @@ import { useDevicePixelRatio } from "@/ui/use-device-pixel-ratio";
 import { setCanvasTool, useCanvasToolStore } from "./canvas-tool";
 import { DevelopCanvas } from "./DevelopCanvas";
 import { setPickDrag } from "./pick-drag";
+import { shownColour } from "./canvas-probe";
 
 vi.mock("libraw-wasm", () => ({ default: class {} }));
 
@@ -415,7 +416,7 @@ describe("DevelopCanvas's pick-drag tool", () => {
 
     await press();
     expect(probe).toHaveBeenCalledTimes(1);
-    expect(onDown).toHaveBeenCalledWith(GREEN, expect.anything(), expect.anything());
+    expect(onDown).toHaveBeenCalledWith(shownColour(GREEN), expect.anything(), expect.anything());
 
     for (let i = 1; i < CALLBACK_FAILURE_LIMIT; i++) await press();
     expect(useCallbackFailures.getState()["ext.x"]).toMatchObject({ kind: "pick-drag press" });
@@ -437,7 +438,7 @@ describe("DevelopCanvas's pick-drag tool", () => {
       fireEvent.pointerMove(frame(), { pointerId: 1, clientX: 750, clientY: 625 });
     });
     expect(onPress).toHaveBeenCalledWith({ x: 250, y: 375 }, { x: 0.25, y: 0.5 });
-    expect(onDown).toHaveBeenCalledWith(GREEN, { x: 250, y: 375 }, { x: 0.25, y: 0.5 });
+    expect(onDown).toHaveBeenCalledWith(shownColour(GREEN), { x: 250, y: 375 }, { x: 0.25, y: 0.5 });
     expect(onMove).toHaveBeenCalledWith({ x: 750, y: 600 }, { x: 0.75, y: 0.8 });
   });
 

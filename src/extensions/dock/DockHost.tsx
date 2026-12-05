@@ -26,9 +26,11 @@ import {
   useRegistry,
   usePanelHeaderAccessories,
   usePanelTitle,
+  usePanelSource,
   panelTitle,
 } from "../registry";
 import { panelIsPreviewable } from "@/modules/develop/panel-bypass";
+import { SliderLabelColumn } from "@/ui/components/SliderLabelColumn";
 import { getSettings, useSettings } from "@/state/settings-store";
 import type { AppModule } from "@/catalog/types";
 import type { PanelPlacement } from "../types";
@@ -98,7 +100,9 @@ const PanelBody = memo(function PanelBody({ id }: { id: string }) {
   const C = reg.component;
   return (
     <DockPanelTitleCtx.Provider value={reg.title}>
-      <C />
+      <SliderLabelColumn>
+        <C />
+      </SliderLabelColumn>
     </DockPanelTitleCtx.Provider>
   );
 });
@@ -137,6 +141,7 @@ const noRailAutoscroll = (e: ReactMouseEvent) => {
 function PanelHeader({ id }: { id: string }) {
   const containerRef = useContext(ContainerCtx);
   const title = usePanelTitle(id);
+  const source = usePanelSource(id);
   const onReset = useRegistry((s) => s.panels[id]?.onReset);
   const Accessory = useRegistry((s) => s.panels[id]?.headerAccessory);
   // Controls an extension contributes to EVERY panel header (e.g. a preview-off
@@ -162,6 +167,11 @@ function PanelHeader({ id }: { id: string }) {
   ];
   const menuHint = [pinnable && "pin", onReset && "reset"].filter(Boolean).join(" or ");
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  // Led by the full title, which the rail's width may cut short.
+  const headerTip = [
+    source ? `${title} · from ${source}` : title,
+    `${clickHint} · Drag to move${menuHint ? ` · Right-click to ${menuHint}` : ""}`,
+  ].join("\n");
   return (
     <div
       onPointerDown={(e) => startHeaderDrag(id, e, containerRef?.current ?? null)}
@@ -214,7 +224,7 @@ function PanelHeader({ id }: { id: string }) {
         role="button"
         tabIndex={0}
         aria-expanded={!collapsed}
-        title={`${clickHint} · Drag to move${menuHint ? ` · Right-click to ${menuHint}` : ""}`}
+        title={headerTip}
         onKeyDown={(e) => {
           if (e.key !== "Enter" && e.key !== " ") return;
           e.preventDefault();

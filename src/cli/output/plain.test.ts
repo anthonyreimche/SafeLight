@@ -67,7 +67,7 @@ function everything(options: OutputOptions, tty: { stdout: boolean; stderr: bool
     out.exportSummary({ exported: 77, failed: [{ name: "a.NEF", error: "can't be decoded" }], folder: "out", bytes: 1, ms: 1 }),
     out.importPlan({ project: "Iceland 2026", newFiles: 2, gone: 1 }),
     out.importedFile({ path: "DSC_0500.NEF", state: "ok" }),
-    out.importSummary({ project: "Iceland 2026", imported: 1, total: 2, ms: 1200, failed: ["b.NEF"], moved: [{ from: "a", to: "b" }], dropped: [{ relPath: "c" }], pending: 1, stopped: null }),
+    out.importSummary({ project: "Iceland 2026", imported: 1, total: 2, ms: 1200, failed: ["b.NEF"], moved: [{ from: "a", to: "b" }], missing: [{ relPath: "c" }], pending: 1, stopped: null }),
     out.problem("error", out.forgetProblem({ photos: 2, edited: ["a.NEF"], command: "forget . --yes" })),
     formatPrompt({ projectName: "Iceland 2026", folder: "Day 2", open: { name: "DSC_0412", at: 2, of: 3 }, readOnly: true }, options),
     formatReplNote("unknown", options, "sett"),

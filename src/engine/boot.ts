@@ -13,6 +13,7 @@ import { windowRole } from "@/diagnostics/environment";
 import type { ExtensionManifest } from "@/extensions/types";
 import { initExtensionHost } from "@/extensions/host";
 import { isExtensionDisabled, isPluginRunning, useExternalPluginsSettled } from "@/extensions/loader";
+import { startFailureText, useStartFailures } from "@/extensions/start-failures";
 import { bannedReasonForManifest } from "@/extensions/trust";
 import { claimPrivileged, privilegedGpu } from "@/native/privileged";
 import { ENGINE_PROTOCOL, type EngineExtensionState } from "./protocol";
@@ -44,7 +45,9 @@ function externalPluginsSettled(): Promise<void> {
   });
 }
 
-async function extensionStates(): Promise<EngineExtensionState[]> {
+/** Each installed extension, whether it started, and why one that is turned on
+ *  didn't, in the words the Extensions window uses. */
+export async function extensionStates(): Promise<EngineExtensionState[]> {
   let manifests: ExtensionManifest[] = [];
   try {
     manifests = (await window.safelightNative?.plugins.list()) ?? [];
@@ -55,8 +58,9 @@ async function extensionStates(): Promise<EngineExtensionState[]> {
     const { id, version } = manifest;
     const started = isPluginRunning(id);
     if (started || isExtensionDisabled(id)) return { id, version, started };
-    const banned = bannedReasonForManifest(manifest);
-    return { id, version, started, error: banned ?? "didn't start; see the log" };
+    const failure = useStartFailures.getState()[id];
+    const reason = bannedReasonForManifest(manifest) ?? (failure ? startFailureText(failure) : null);
+    return { id, version, started, error: reason ?? "didn't start; see the log" };
   });
 }
 

@@ -58,6 +58,7 @@ import { unregisterExtensionActions } from "@/state/keybindings-store";
 import { clearExtensionCursors } from "@/state/cursor-store";
 import { setPickDrag } from "@/modules/develop/pick-drag";
 import { setCanvasTool } from "@/modules/develop/canvas-tool";
+import { setActionClaim } from "@/modules/develop/action-claim";
 import { dropAreaPick } from "@/modules/develop/area-pick";
 import { dropStageViewValues } from "@/modules/develop/stage-view-values";
 import { dropBrushTips } from "@/rendering/brush-tip-registry";
@@ -665,19 +666,32 @@ export function unregisterPanel(extensionId: string, id: string): boolean {
   return unregisterOwn("panels", "unregisterPanel", extensionId, id);
 }
 
-/** The name a panel goes by in the View menu and its dock header. An
- *  extension's only panel takes the extension's name, so the panel matches what
- *  the user installed; panels of an extension with several keep their titles. */
+/** The name a panel goes by in the View menu and its dock header: its own
+ *  title, which says what it shows (a G'MIC filter, a keyword tree) however
+ *  many panels its extension has, or its extension's name when it has none. */
 export function panelTitle(panels: Record<string, RegisteredPanel>, id: string): string {
   const panel = panels[id];
   if (!panel) return id;
-  const own = Object.values(panels).filter((p) => p.extensionId === panel.extensionId);
-  if (own.length > 1) return panel.title;
-  return getExtensionName(panel.extensionId, panel.title);
+  return panel.title.trim() || getExtensionName(panel.extensionId, id);
+}
+
+/** The name of the extension a panel comes from, when its title says
+ *  something else, so the header's tooltip and the View menu still tie the
+ *  panel to what the user installed. Null when the title is that name, or the
+ *  extension's name isn't known. */
+export function panelSource(panels: Record<string, RegisteredPanel>, id: string): string | null {
+  const panel = panels[id];
+  if (!panel) return null;
+  const name = getExtensionName(panel.extensionId, "");
+  if (!name || name.toLowerCase() === panelTitle(panels, id).toLowerCase()) return null;
+  return name;
 }
 
 export const usePanelTitle = (id: string): string =>
   useRegistry((s) => panelTitle(s.panels, id));
+
+export const usePanelSource = (id: string): string | null =>
+  useRegistry((s) => panelSource(s.panels, id));
 
 export function registerTheme(extensionId: string, c: ThemeContribution): void {
   registerKind("themes", extensionId, c);
@@ -1280,6 +1294,7 @@ const OTHER_SWEEPS: readonly ((extensionId: string) => void)[] = [
   (id) => setPickDrag(id, null),
   (id) => dropAreaPick(id),
   (id) => setCanvasTool(id, null),
+  (id) => setActionClaim(id, null),
   (id) => dropStageViewValues(id),
   (id) => dropBrushTips(id),
   (id) => unregisterMaskComponentKindsOf(id),

@@ -11,6 +11,7 @@
 
 import { useCatalogStore } from "@/state/catalog-store";
 import { nativeFs, nativePathOf } from "@/project/native-fs";
+import { ORIGINAL_UNAVAILABLE } from "@/catalog/missing-originals";
 import { deletePhotoDecodes } from "@/raw/photo-cache-key";
 import { SIDECAR_SUFFIX } from "@/project/folder-ops";
 import { alertDialog, confirmDialog } from "@/ui/components/ConfirmDialog";
@@ -64,6 +65,11 @@ export async function deletePhotosFromDisk(
     for (const photo of targets) {
       if (photo.copyOf) {
         result.skippedCopies++;
+        continue;
+      }
+      // Its path may hold another file by now.
+      if (photo.missing) {
+        result.failed.push({ filename: photo.filename, message: ORIGINAL_UNAVAILABLE });
         continue;
       }
       if (signal?.aborted) {

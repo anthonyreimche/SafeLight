@@ -189,6 +189,29 @@ describe("app:// for a dev-folder extension", () => {
 
   const get = (path: string) => serve(new Request(`app://bundle${path}`));
 
+  it("serves a kept version's folder by id@version, and a swapped bare id from it, with the dev copy still first", async () => {
+    const locked = join(root, "plugins-locked");
+    mkdirSync(join(locked, "installed.only@0.9.0"), { recursive: true });
+    mkdirSync(join(locked, "demo.ext@0.1.0"), { recursive: true });
+    writeFileSync(join(locked, "installed.only@0.9.0", "index.js"), "kept 0.9.0");
+    writeFileSync(join(locked, "demo.ext@0.1.0", "index.js"), "kept 0.1.0");
+    serveAppProtocol({
+      protocol: { handle: (_scheme: string, handler: typeof serve) => (serve = handler) },
+      net: { fetch: async (url: string) => new Response(readFileSync(fileURLToPath(url))) },
+      dist: join(root, "dist"),
+      pluginsDir: () => plugins,
+      devExtensionDir: async (id: string) => (id === "demo.ext" ? devDir : null),
+      lockedDir: () => locked,
+      liveLockFolder: (id: string) => ({ "installed.only": "installed.only@0.9.0", "demo.ext": "demo.ext@0.1.0" })[id] ?? null,
+      csp: () => "default-src 'self'",
+    });
+    expect(await (await get("/__plugins__/installed.only@0.9.0/index.js?v=0.9.0")).text()).toBe("kept 0.9.0");
+    expect(await (await get("/__plugins__/installed.only/index.js")).text()).toBe("kept 0.9.0");
+    expect(await (await get("/__plugins__/demo.ext/dist/index.js")).text()).toBe("dev build");
+    expect((await get("/__plugins__/installed.only@0.9.0/%2e%2e%2f%2e%2e%2fsecret.txt")).status).toBe(404);
+    expect((await get("/__plugins__/nope@1.0.0/index.js")).status).toBe(404);
+  });
+
   it("serves the dev copy's files under its id, over an installed copy's", async () => {
     const res = await get("/__plugins__/demo.ext/dist/ort/runtime.mjs?v=1.0.0");
     expect(res.status).toBe(200);

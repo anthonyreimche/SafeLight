@@ -113,7 +113,7 @@ describe("ExtensionManagerPanel Update all", () => {
     const failedAt = { version: "2.1.0", error: "t.navigation.ownModule is not a function" };
     useExtStoreUI.setState({
       updates: {
-        "acme.gadget": { latestTag: "2.1.0", hasUpdate: true, requiresApp: null, failed: failedAt, checkedAt: Date.now() },
+        "acme.gadget": { latestTag: "2.1.0", hasUpdate: true, failed: failedAt, checkedAt: Date.now() },
       },
     });
     const user = await mountStore("Widget", "Gadget");

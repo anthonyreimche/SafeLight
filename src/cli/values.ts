@@ -17,7 +17,8 @@ import {
   type DevelopControl,
 } from "@/catalog/develop-controls";
 import { ESSENTIAL_ADJUSTMENTS } from "@/extensions/essential-params";
-import { PROCESSING_PHASE_ORDER } from "@/extensions/api/contributions";
+import { PROCESSING_PHASE_ORDER, type ParamDisplay } from "@/extensions/api/contributions";
+import { paramDisplayOf } from "@/extensions/param-display";
 import type { ExtensionDescriptors } from "@/state/shared-settings";
 import { closest } from "./suggest";
 import {
@@ -52,6 +53,14 @@ const decimalsOf = (step: number | undefined, fallback: number): number => {
   const text = String(step);
   const dot = text.indexOf(".");
   return dot < 0 ? 0 : text.length - dot - 1;
+};
+
+/** An extension value's decimals as its slider shows it: the declared ones, or
+ *  those of its step in shown units. */
+const shownDecimals = (step: number | undefined, display: ParamDisplay | undefined, fallback: number): number => {
+  if (display?.decimals !== undefined) return display.decimals;
+  const scale = Math.abs(display?.scale ?? 1);
+  return decimalsOf(step === undefined ? undefined : Number((step * scale).toPrecision(12)), fallback);
 };
 
 /** What the GUI calls the step a slider drag makes. */
@@ -156,6 +165,7 @@ export function createValueService(
       if (u.length !== undefined) continue;
       const stage = e.descriptor?.stages.find((s) => u.key.startsWith(`${s.id}.`));
       const local = stage ? u.key.slice(stage.id.length + 1) : u.key;
+      const display = u.glslType === "bool" ? undefined : paramDisplayOf(u.display);
       const info: ValueInfo = {
         key: u.key,
         label: u.label ?? local,
@@ -165,8 +175,9 @@ export function createValueService(
         notSettableReason: reason,
         ...(u.range && { min: u.range.min, max: u.range.max }),
         ...(u.range?.step !== undefined && { step: u.range.step }),
-        ...(u.glslType !== "bool" && { decimals: decimalsOf(u.range?.step, u.glslType === "int" ? 0 : 2) }),
+        ...(u.glslType !== "bool" && { decimals: shownDecimals(u.range?.step, display, u.glslType === "int" ? 0 : 2) }),
         ...(u.glslType !== "bool" && { default: numberDefault(u.default) }),
+        ...(display && { display }),
       };
       infos.push(info);
       extensionValues.set(u.key, { info, fallback: u.default });

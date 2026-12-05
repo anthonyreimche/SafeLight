@@ -83,6 +83,11 @@ function createAppWindows({ BrowserWindow, windowOptions }) {
       open.set(name, win);
       win.on("closed", () => {
         if (open.get(name) === win) open.delete(name);
+        // The main window takes a module back however its window went: the
+        // page's own word on unload never comes from a crash.
+        if (target.kind === "module" && live(main)) {
+          main.webContents.send("window:appClosed", "module", target.module);
+        }
       });
       revealWhenReady(win, () => win.show());
       win.loadURL(url).catch((err) => console.warn(`[safelight] ${url} did not load: ${err.message}`));

@@ -11,6 +11,7 @@
 // ipc/index.cjs, which runs here; main.cjs itself can't run under vitest, so the
 // rest of its wiring is read as text.
 
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, posix } from "node:path";
@@ -38,7 +39,7 @@ const ELECTRON_SOURCES = [
 ].map(read);
 
 const PRIVILEGED =
-  /^(?:fs:.+|updates:.+|os-open:take|diagnostics:capturePage|gpu:.+|window:(?:setMaterial|openApp|closeApp|focusMain)|net:.+|secrets:.+|sockets:.+|programs:.+|devtools:sync-dev-folder|plugins:(?:install|uninstall|settle-update|readDisabled|writeDisabled)|mirror:.+)$/;
+  /^(?:fs:.+|updates:.+|os-open:take|diagnostics:capturePage|gpu:.+|window:(?:setMaterial|openApp|closeApp|focusMain)|net:.+|secrets:.+|sockets:.+|programs:.+|git:.+|devtools:sync-dev-folder|plugins:(?:install|uninstall|settle-update|readDisabled|writeDisabled|locked-.+)|mirror:.+)$/;
 
 type Deps = Parameters<typeof ipcChannels>[0];
 type Channel = ReturnType<typeof ipcChannels>[number];
@@ -609,8 +610,11 @@ describe("extension release channels", () => {
   });
 
   // A different extension installed later under the same id must not inherit
-  // the folders and server addresses the person gave the one they uninstalled.
+  // the folders, server addresses and files the one they uninstalled had.
   describe("what an extension was given", () => {
+    const KEPT_FILE = new TextEncoder().encode("model");
+    const KEPT_SHA = createHash("sha256").update(KEPT_FILE).digest("hex");
+
     function given() {
       const userData = mkdtempSync(join(tmpdir(), "safelight-uninstall-"));
       const out = mkdtempSync(join(tmpdir(), "safelight-uninstall-out-"));
@@ -654,27 +658,34 @@ describe("extension release channels", () => {
         rmSync(userData, { recursive: true, force: true });
         rmSync(out, { recursive: true, force: true });
       };
-      return { call, out, cleanup };
+      return { call, out, cleanup, userData };
     }
 
-    async function giveBoth(call: ReturnType<typeof given>["call"]) {
+    async function giveBoth({ call, userData }: ReturnType<typeof given>) {
       const a = (await call("fs:pickKeptFolder", "ext.a", null)) as { token: string };
       const b = (await call("fs:pickKeptFolder", "ext.b", null)) as { token: string };
       await call("net:requestOrigin", "ext.a", "http://nas:2283");
       await call("net:requestOrigin", "ext.b", "http://nas:2283");
       await call("secrets:set", "ext.a", "token", "secret-a");
       await call("secrets:set", "ext.b", "token", "secret-b");
+      for (const id of ["ext.a", "ext.b"]) {
+        mkdirSync(join(userData, "extension-files", id), { recursive: true });
+        writeFileSync(join(userData, "extension-files", id, KEPT_SHA), KEPT_FILE);
+      }
       return { a: a.token, b: b.token };
     }
 
     it("is forgotten when it is uninstalled, and only its own", async () => {
-      const { call, out, cleanup } = given();
+      const rig = given();
+      const { call, out, cleanup } = rig;
       try {
-        const tokens = await giveBoth(call);
+        const tokens = await giveBoth(rig);
         await call("plugins:uninstall", "ext.a");
         await expect(call("fs:keptFolder", "ext.a", tokens.a)).resolves.toEqual({ error: "unknown" });
         await expect(call("net:hasOrigin", "ext.a", "http://nas:2283")).resolves.toBe(false);
         await expect(call("secrets:get", "ext.a", "token")).resolves.toBeNull();
+        await expect(call("net:fileStatus", "ext.a", KEPT_SHA)).resolves.toBe("missing");
+        await expect(call("net:fileStatus", "ext.b", KEPT_SHA)).resolves.toBe("ready");
         await expect(call("fs:keptFolder", "ext.b", tokens.b)).resolves.toEqual({ path: out });
         await expect(call("net:hasOrigin", "ext.b", "http://nas:2283")).resolves.toBe(true);
         await expect(call("secrets:get", "ext.b", "token")).resolves.toBe("secret-b");
@@ -684,15 +695,17 @@ describe("extension release channels", () => {
     });
 
     it("is kept through an update, and when the uninstall fails", async () => {
-      const { call, out, cleanup } = given();
+      const rig = given();
+      const { call, out, cleanup } = rig;
       try {
-        const tokens = await giveBoth(call);
+        const tokens = await giveBoth(rig);
         await call("plugins:install", "owner/a", "2.0.0");
         await call("plugins:settle-update", "ext.a", "keep");
         await expect(call("plugins:uninstall", "bad id")).rejects.toThrow("Bad extension id");
         await expect(call("fs:keptFolder", "ext.a", tokens.a)).resolves.toEqual({ path: out });
         await expect(call("net:hasOrigin", "ext.a", "http://nas:2283")).resolves.toBe(true);
         await expect(call("secrets:get", "ext.a", "token")).resolves.toBe("secret-a");
+        await expect(call("net:fileStatus", "ext.a", KEPT_SHA)).resolves.toBe("ready");
       } finally {
         cleanup();
       }

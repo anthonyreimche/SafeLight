@@ -540,6 +540,11 @@ function ViewportImageView({
     return frameLocalPoint(r, p.x, p.y);
   };
 
+  // A Space press that is still a tap: no pointer has pressed since it went
+  // down. It toggles the zoom as it comes up; a press while it is held makes
+  // it the pan or zoom gesture instead.
+  const spaceTap = useRef(false);
+
   // Zoom-gesture keys. Space taps toggle zoom (also valid in the plain viewport);
   // in a zoomable overlay, holding Ctrl/⌘ or Space turns the overlay click-
   // through so the pointer drives zoom/pan instead of painting.
@@ -554,10 +559,7 @@ function ViewportImageView({
       if (shortcutsSuspended() || isEditableTarget(e.target)) return;
       if (e.code === "Space") {
         e.preventDefault();
-        if (!e.repeat) {
-          const { x, y } = frameLocal();
-          zoomToggleRef.current(x, y);
-        }
+        if (!e.repeat) spaceTap.current = true;
         held.add("Space");
         syncGesture();
       } else if (e.ctrlKey || e.metaKey) {
@@ -569,7 +571,14 @@ function ViewportImageView({
       }
     };
     const onKeyUp = (e: KeyboardEvent) => {
-      if (e.code === "Space") held.delete("Space");
+      if (e.code === "Space") {
+        held.delete("Space");
+        if (spaceTap.current) {
+          spaceTap.current = false;
+          const { x, y } = frameLocal();
+          zoomToggleRef.current(x, y);
+        }
+      }
       if (!e.ctrlKey) held.delete("Control");
       if (!e.metaKey) held.delete("Meta");
       syncGesture();
@@ -689,6 +698,7 @@ function ViewportImageView({
   useEffect(() => letSelectionGo, []);
 
   const onPointerDown = (e: ReactPointerEvent) => {
+    spaceTap.current = false;
     // Drag picking mode (an extension's pick-drag tool). A held gesture key (Ctrl/⌘/Space) hands the
     // drag back to pan/zoom, so the picker no longer locks you out of panning a
     // zoomed image — it falls through to the pan path below.

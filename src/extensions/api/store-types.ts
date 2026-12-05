@@ -189,6 +189,25 @@ export interface ExtensionManifest {
    *  16. Ids under `core` or `safelight` are ignored unless this is an official
    *  extension. Needs Safelight 3.2.6. */
   supersedes?: string[];
+  /** Where Safelight installed it from, as Safelight wrote it beside the files
+   *  (never read from the manifest itself). Missing for a dev-folder copy and
+   *  for installs made before Safelight 3.2.10. */
+  installedFrom?: InstallOrigin;
+}
+
+/** Where Safelight installed an extension from. */
+export interface InstallOrigin {
+  /** "owner/repo", lower-case. */
+  repo: string;
+  /** The release's tag; null for a branch install. */
+  tag: string | null;
+  /** The release zip's file name; null when the files came from the release's
+   *  source archive or a branch. */
+  asset: string | null;
+  /** Hex SHA-256 of that zip; null when there was none. */
+  sha256: string | null;
+  /** The branch it was installed from; null for a release. */
+  ref: string | null;
 }
 
 /** An extension the registry lists as discontinued: its manifest's
@@ -255,6 +274,10 @@ export interface ExtensionPermissions {
   /** The extension runs other extensions' console commands (api.commands.run),
    *  as the Terminal does. Needs Safelight 3.2.6. */
   commands?: boolean;
+  /** The extension reads and writes the open project's history (api.git).
+   *  Each remote it uses is allowed by the person in a dialogue naming the
+   *  extension and the host. Needs Safelight 3.2.10. */
+  git?: boolean;
   /** Optional human-readable rationale shown to the user beside the request. */
   reason?: string;
 }

@@ -59,6 +59,16 @@ export type ThumbnailCrop = (typeof THUMBNAIL_CROPS)[number];
 export const FUJIFILM_RAW_DECODES = ["best", "faster"] as const;
 export type FujifilmRawDecode = (typeof FUJIFILM_RAW_DECODES)[number];
 
+/** Whether switching to a workspace that keeps other extension versions uses
+ *  them: ask each time, always, or never. */
+export const WORKSPACE_LOCK_SWAPS = ["ask", "always", "never"] as const;
+export type WorkspaceLockSwap = (typeof WORKSPACE_LOCK_SWAPS)[number];
+
+/** Which extensions a workspace's lock brings back: those that change how
+ *  photos look (or that were never seen not to), or all of them. */
+export const WORKSPACE_LOCK_SCOPES = ["pixels", "all"] as const;
+export type WorkspaceLockScope = (typeof WORKSPACE_LOCK_SCOPES)[number];
+
 /** How api.ui.Badge's chips look: the keyword chip, or the compact pill. */
 export const CHIP_STYLES = ["chip", "pill"] as const;
 export type ChipStyle = (typeof CHIP_STYLES)[number];
@@ -276,6 +286,21 @@ export interface AppSettings {
    *  its own subdirectory, keyed by path so it's stable across opens. Native only. */
   externalCatalogDir: string;
 
+  // ── Project history ────────────────────────────────────────────────────
+  /** The name a project's history records as each commit's author. Studio
+   *  Collab sets it from its profile name; empty until someone gives one. */
+  personName: string;
+  /** The e-mail address commits record beside the name; may stay empty. */
+  personEmail: string;
+  /** Commit a project's changes to its history when the project is closed or
+   *  another opened, and on the next open for an app that quit with changes. */
+  historyCommitOnClose: boolean;
+  /** Commit before a change to many photos at once (Paste Settings, Sync). */
+  historyCommitBeforeBatch: boolean;
+  /** Per-photo data files (an extension's warp field, say) larger than this,
+   *  in MB, are left out of the history. */
+  historyDataFileLimitMB: number;
+
   // ── Develop cache ──────────────────────────────────────────────────────
   /** Cache decoded RAW develop previews (IndexedDB or <project>/.safelight/raw).
    *  Master switch: off = never read or write the develop cache. */
@@ -356,6 +381,12 @@ export interface AppSettings {
   /** Only allow installing extensions on the verified allowlist. Off by default;
    *  a strict gate for cautious users / managed deployments. */
   onlyVerifiedExtensions: boolean;
+  /** Switching to a workspace that keeps other extension versions: ask, use
+   *  them, or keep the installed ones. A version that hasn't been reviewed
+   *  still asks, whatever this says. */
+  workspaceLockSwap: WorkspaceLockSwap;
+  /** Which extensions a workspace's lock brings back. */
+  workspaceLockScope: WorkspaceLockScope;
   /** The Extensions window opens maximized, filling the app window like a
    *  module, instead of as the centred pop-up. Set by its titlebar button. */
   extensionsMaximized: boolean;
@@ -459,6 +490,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
   fujifilmRawDecode: "best",
   catalogLocation: "in-folder",
   externalCatalogDir: "",
+  personName: "",
+  personEmail: "",
+  historyCommitOnClose: true,
+  historyCommitBeforeBatch: true,
+  historyDataFileLimitMB: 8,
   rawCacheEnabled: true,
   rawCachePrefetch: true,
   rawCacheMaxEdge: 3072,
@@ -488,6 +524,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   checkExtensionUpdates: true,
   autoUpdateExtensions: false,
   onlyVerifiedExtensions: false,
+  workspaceLockSwap: "ask",
+  workspaceLockScope: "pixels",
   extensionsMaximized: false,
   preferencesMaximized: false,
   windowSizes: {},
@@ -544,6 +582,8 @@ function validSetting(key: keyof AppSettings, value: unknown): unknown {
   if (key === "thumbnailCrop") return THUMBNAIL_CROPS.find((c) => c === value);
   if (key === "fujifilmRawDecode") return FUJIFILM_RAW_DECODES.find((d) => d === value);
   if (key === "chipStyle") return CHIP_STYLES.find((c) => c === value);
+  if (key === "workspaceLockSwap") return WORKSPACE_LOCK_SWAPS.find((c) => c === value);
+  if (key === "workspaceLockScope") return WORKSPACE_LOCK_SCOPES.find((c) => c === value);
   if (key === "selectedRowStyle") return SELECTED_ROW_STYLES.find((c) => c === value);
   if (key === "developZoomStops") {
     return Array.isArray(value)
@@ -662,6 +702,9 @@ const EXTENSION_LOCKED_SETTINGS = [
   "autoUpdateExtensions",
   "checkForUpdates",
   "updateChannel",
+  // Both decide whether extension code is fetched and run on a workspace switch.
+  "workspaceLockSwap",
+  "workspaceLockScope",
 ] as const satisfies readonly (keyof AppSettings)[];
 
 /** updateSettings for extensions (api.appSettings.update): the update policy

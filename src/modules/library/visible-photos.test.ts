@@ -516,3 +516,23 @@ describe("placeAmongShown", () => {
     }
   });
 });
+
+describe("missing originals", () => {
+  const photos = [
+    photo({ id: "a", dateImported: 1 }),
+    photo({ id: "b", dateImported: 2, missing: true }),
+    photo({ id: "c", dateImported: 3 }),
+  ];
+
+  it("shows every photo by default", () => {
+    expect(NO_FILTER.missing).toBe(false);
+    expect(ids(visiblePhotos(photos, NO_FILTER, "dateImported", "asc", null))).toEqual(["a", "b", "c"]);
+  });
+
+  it("shows only the photos whose original is missing, and counts as a filter", () => {
+    const missing = filter({ missing: true });
+    expect(ids(visiblePhotos(photos, missing, "dateImported", "asc", null))).toEqual(["b"]);
+    expect(isFilterActive(missing)).toBe(true);
+    expect(orderFieldsRead(missing, "dateImported", null)).toContain("missing");
+  });
+});

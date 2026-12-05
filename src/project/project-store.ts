@@ -57,7 +57,10 @@ import { isNativeFS, nativeDirectoryHandle, nativePathOf, pickNativeDirectory } 
 import { privilegedOsOpen } from "@/native/privileged";
 import type { NativeOpenTarget } from "@/extensions/types";
 import { scanProject, type FolderNode } from "./scan";
+import { withMissingPhotos } from "./folder-counts";
 import { visibleList } from "@/modules/library/photo-navigation";
+import { historyHooks } from "@/git/hooks";
+import { dropProjectNotices } from "@/state/notification-store";
 import {
   adoptThumbnails,
   requestThumbnail,
@@ -199,6 +202,22 @@ let openGen = 0;
  *  leaves the later one's tree in place. */
 let treeRefreshSeq = 0;
 
+/** The open project's folder tree as the last scan found it on disk; the tree
+ *  shown also counts the photos whose original is missing (withMissingPhotos). */
+let diskTree: FolderNode | null = null;
+
+function shownTree(disk: FolderNode, photos: readonly CatalogPhoto[]): FolderNode {
+  diskTree = disk;
+  return withMissingPhotos(disk, photos);
+}
+
+/** Count the photos whose original is missing in the folder tree again, after one
+ *  was relinked or removed: the disk is not walked again. */
+export function recountMissingPhotos(): void {
+  if (!diskTree || !useProjectStore.getState().tree) return;
+  useProjectStore.setState({ tree: shownTree(diskTree, useCatalogStore.getState().photos) });
+}
+
 /** Whether the last open failed because the folder wasn't there; openRecent reads
  *  it to tell the banner which recent to offer removing. */
 let folderUnavailable = false;
@@ -221,8 +240,13 @@ function leaveCatalog(): void {
     ?.catch((error) => console.error("Couldn't save the edit left open on the project being closed", error))
     .then(() => storage.flush?.());
   const saving = storage.flush?.();
-  if (saving || committed) leftCatalogSaved = Promise.all([saving, committed]).then(() => {}, () => {});
+  const saved = Promise.all([saving, committed]).then(() => {}, () => {});
+  if (saving || committed) leftCatalogSaved = saved;
+  // The history's snapshot of the project left follows its last writes, and
+  // holds up nothing: the next open doesn't wait for it.
+  void saved.then(() => historyHooks.leaving(storage));
   setCatalogStorage(null);
+  dropProjectNotices();
 }
 
 /** Photo formats a folder may hold that the importer can't read, by file extension.
@@ -593,6 +617,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         painted = skeletons.length > 0;
         setRawCacheDir(rawCacheDir);
         setCatalogStorage(storage);
+        historyHooks.opened();
         set({ root: handle, name: handle.name });
         importing = storage;
         loaderGen = previewLoader(storage);
@@ -635,7 +660,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       });
       // The storage, raw cache and name went in once the catalogue was read
       // (onSkeletons); the folder tree is known only now.
-      set({ tree: opened.tree });
+      set({ tree: shownTree(opened.tree, photos) });
       const notices: string[] = [];
       if (opened.recovered) notices.push(describeRecovery(opened.recovered, handle.name));
       // The catalog/previews/cache landed in a separate location (a read-only
@@ -877,7 +902,8 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     const seq = ++treeRefreshSeq;
     try {
       const { tree } = await scanProject(root, isSupportedName);
-      if (gen === openGen && seq === treeRefreshSeq && get().root === root) set({ tree });
+      if (gen === openGen && seq === treeRefreshSeq && get().root === root)
+        set({ tree: shownTree(tree, useCatalogStore.getState().photos) });
     } catch (e) {
       // The disk and catalogue work that asked for the refresh has already landed;
       // the tree catches up on the next refresh or open.

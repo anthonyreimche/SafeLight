@@ -120,8 +120,22 @@ export interface ExportResult {
    *  edit calls for, because it couldn't run on this graphics card: its shader
    *  failed to build during the batch, or it got no texture unit or layer. */
   withoutStages?: number;
-  /** The names of the extensions whose effect those photos are missing. */
+  /** The names of the extensions whose effect those photos are missing; for
+   *  Safelight's own noise reduction, its name (from 3.2.10). */
   withoutEffects?: string[];
+  /** Those of withoutEffects that only ever missed out for the export's size,
+   *  not because they failed to build or were too many at once: the graphics
+   *  card refused a target or layer that large for their result. A smaller
+   *  export may keep them. Needs Safelight 3.2.10. */
+  withoutEffectsAtSize?: string[];
+  /** Those of withoutEffects that missed out because too many effects were on
+   *  at once: the graphics card had no texture unit left for their result, or
+   *  a program couldn't hold a copy for every mask. Fewer effects may keep
+   *  them, at any size. Needs Safelight 3.2.10. */
+  withoutEffectsTooMany?: string[];
+  /** The file names of the photos skipped because their originals are missing
+   *  (CatalogPhoto.missing). Needs Safelight 3.2.10. */
+  missing?: string[];
 }
 
 /** What a headless render (api.export.renderPhotos) takes beyond the export
@@ -130,8 +144,10 @@ export interface RenderPhotosOptions {
   /** Merged over each photo's own extension-stage params for this render
    *  only. */
   paramBag?: Record<string, unknown>;
-  /** Stop before the next photo once this fires. The photos not reached are
-   *  left out of the result. */
+  /** Stop once this fires, partway through a photo too: the render resolves at
+   *  once with the photos finished by then, and the photo in flight is left
+   *  unfinished and out of the result, with those not reached. Stopping
+   *  partway needs Safelight 3.2.10; older builds stop before the next photo. */
   signal?: AbortSignal;
   /** Run the registered export processors (a watermark, say) on each render.
    *  Defaults to true. Pass false for a frame you use as source pixels rather
@@ -141,8 +157,11 @@ export interface RenderPhotosOptions {
 
 /** What a batch export takes beyond the photos and settings. */
 export interface ExportPhotosOptions {
-  /** Stop before the next photo once this fires. The result says how many were
-   *  exported and `cancelled`. A ZIP in progress is delivered with what it holds. */
+  /** Stop once this fires, partway through a photo too: the result says how
+   *  many were exported and `cancelled`, and nothing of the photo in flight is
+   *  written, not even part of a file. A ZIP in progress is delivered with what
+   *  it holds. Stopping partway needs Safelight 3.2.10; older builds stop
+   *  before the next photo, so the photo in flight is written. */
   signal?: AbortSignal;
 }
 
@@ -153,6 +172,11 @@ export interface RenderedPhoto {
   /** The encoded image's pixel size (0 when blob is null). */
   width: number;
   height: number;
+  /** The processing stages, by id, that the photo's edit calls for and it was
+   *  drawn without, because they couldn't run on this graphics card: a shader
+   *  that failed to build, or no room on the GPU for a stage's result. Absent
+   *  when every stage drew. Needs Safelight 3.2.10. */
+  stagesDrawnWithout?: string[];
 }
 
 /** The settings proPhotoAt8Bit reads. */

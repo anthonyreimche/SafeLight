@@ -11,6 +11,7 @@ import { captureHandlers } from "./render-worker/capture";
 import { initialState, messageOf, type Cmd, type Handler, type HandlersFor, type WorkerContext } from "./render-worker/context";
 import { detailHandlers } from "./render-worker/detail";
 import { afterMessage } from "./render-worker/full-program";
+import { showBuiltProgram, showProgramFirst } from "./render-worker/program-wait";
 import { displayHandlers } from "./render-worker/display";
 import { liveHandlers } from "./render-worker/live";
 import { sourceHandlers } from "./render-worker/sources";
@@ -44,9 +45,22 @@ const handlers: HandlersFor<Cmd> = {
   ...detailHandlers(ctx),
 };
 
+// The commands whose work builds programs while it holds the thread: the live
+// view's change shows ahead of them (showProgramFirst).
+const BUILDS_WHILE_HELD: ReadonlySet<string> = new Set([
+  "capture",
+  "captureFloat",
+  "probe",
+  "captureRegion",
+  "readDevelopedPixels",
+  "renderThumbnail",
+  "renderThumbnailFromSource",
+]);
+
 self.onmessage = (e: MessageEvent<WorkerRequest>) => {
   const msg = e.data;
   try {
+    if (BUILDS_WHILE_HELD.has(msg.cmd)) showProgramFirst(ctx);
     // Each handler takes its own command's message, which the table can't say
     // to the type checker for a message of any command. A command no handler
     // knows is ignored.
@@ -55,5 +69,6 @@ self.onmessage = (e: MessageEvent<WorkerRequest>) => {
   } catch (err) {
     respond({ type: "error", message: messageOf(err) });
   }
+  showBuiltProgram(ctx);
   afterMessage(ctx);
 };

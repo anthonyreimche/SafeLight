@@ -14,6 +14,7 @@ export type {
   LoadedPreview,
   ColorLabel,
   FlagStatus,
+  RestorableFields,
   ExifData,
   EditState,
   EditSnapshot,

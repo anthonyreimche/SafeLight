@@ -78,8 +78,18 @@ and require their copyright notice be preserved:
 - **utif2** — Copyright (C) Ivan Kuckir (Photopea). MIT License.
 - **pako** — Copyright (C) Vitaly Puzrin, Andrei Tuputcyn. MIT License AND Zlib License.
 
+**Project history (main process).** `isomorphic-git` ships in `node_modules`
+inside the app and runs in the main process, with the packages it uses:
+
+- **isomorphic-git** 1.45.1 — Copyright (C) William Hilton and contributors. MIT License.
+- **async-lock**, **diff3**, **ignore**, **minimisted**, **pify**, **simple-get** — MIT License.
+- **sha.js** — MIT License AND BSD-3-Clause.
+- **crc-32** — Copyright (C) SheetJS LLC. Apache License 2.0.
+- **clean-git-ref** — Copyright (C) Ian Storm Taylor. Apache License 2.0.
+
 The MIT and BSD license texts are reproduced in the GitHub repositories of each
-project above and apply to the corresponding files.
+project above and apply to the corresponding files. The Apache License 2.0 text
+ships in each of those packages' folders.
 
 ## Build-time only (not distributed)
 

@@ -341,12 +341,77 @@ describe("stages awake past what the GPU holds", () => {
     expect(failed).not.toHaveBeenCalled();
   });
 
-  it("still leaves out a stage when the photo itself needs more than the GPU holds", () => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    withRenderer({ stages: [FIRST, SECOND], ...LIVE }, (r) => {
-      expect(red(r, { [FIRST.id]: 2, [SECOND.id]: 3 })).toBeCloseTo(0.2, 3);
-      expect(r.stagesDrawnWithout).toContain(SECOND.id);
+  // Version 1 is never split and keeps the full set's text while that builds.
+  // Past the GPU's limits, quarantining stages until it builds took minutes
+  // and lost stages the photo used; the stages at rest go first.
+  const v1Red = (r: WebGLRenderer, byId: Record<string, number>): number => {
+    r.setImage(FLAT);
+    r.setParams(identityParams({ processVersion: LEGACY_PROCESS_VERSION }));
+    r.setContributedParams(gains(byId));
+    return pixelAt(capture(r), 4, 4)[0];
+  };
+
+  it.each([
+    ["the live view's", LIVE],
+    ["an export's", { skipDormantStages: true, pipeline: LINEAR_PROBE_PIPELINE }],
+  ])("draws a version 1 photo's stage on %s renderer without quarantining any", (_, opts) => {
+    const failed = vi.spyOn(console, "error").mockImplementation(() => {});
+    const quarantined: string[] = [];
+    withRenderer({ stages: [FIRST, SECOND], ...opts, onStageQuarantined: (q) => quarantined.push(q.stageId) }, (r) => {
+      expect(v1Red(r, { [SECOND.id]: 3 })).toBeCloseTo(0.3, 3);
+      expect(r.dormantStages).toEqual([FIRST.id]);
+      expect(r.stagesDrawnWithout).toEqual([]);
     });
+    expect(quarantined).toEqual([]);
+    expect(failed).not.toHaveBeenCalled();
+  });
+
+  it("measures a version 1 photo's mask frame on a renderer that woke every stage for it", () => {
+    const failed = vi.spyOn(console, "error").mockImplementation(() => {});
+    const quarantined: string[] = [];
+    withRenderer({ stages: [FIRST, SECOND], ...TOGETHER, onStageQuarantined: (q) => quarantined.push(q.stageId) }, (r) => {
+      r.setImage(FLAT);
+      r.setParams(identityParams({ processVersion: LEGACY_PROCESS_VERSION }));
+      r.setContributedParams(gains({ [FIRST.id]: 2 }));
+      r.wakeAllStages();
+      expect(r.readFloatFrame("mask")).not.toBeNull();
+      expect(r.dormantStages).toEqual([SECOND.id]);
+    });
+    expect(quarantined).toEqual([]);
+    expect(failed).not.toHaveBeenCalled();
+  });
+
+  it("quarantines only from the stages a version 1 photo uses when those alone don't fit", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const THIRD = heavy("third");
+    const quarantined: string[] = [];
+    withRenderer(
+      { stages: [FIRST, SECOND, THIRD], ...LIVE, onStageQuarantined: (q) => quarantined.push(q.stageId) },
+      (r) => {
+        v1Red(r, { [FIRST.id]: 2, [SECOND.id]: 3 });
+        expect(r.dormantStages).toEqual([THIRD.id]);
+      },
+    );
+    expect(quarantined).toHaveLength(1);
+    expect(quarantined).not.toContain(THIRD.id);
+  });
+
+  it("keeps the full set in a version 1 program that builds", () => {
+    withRenderer({ stages: [FIRST], ...LIVE }, (r) => {
+      expect(v1Red(r, {})).toBeCloseTo(0.1, 3);
+      expect(r.dormantStages).toEqual([]);
+      expect(r.programStages).toEqual([FIRST.id]);
+    });
+  });
+
+  it("draws both as a chain of programs when the photo itself needs more than one holds", () => {
+    const failed = vi.spyOn(console, "error").mockImplementation(() => {});
+    withRenderer({ stages: [FIRST, SECOND], ...LIVE }, (r) => {
+      expect(red(r, { [FIRST.id]: 2, [SECOND.id]: 3 })).toBeCloseTo(0.6, 3);
+      expect(r.stagesDrawnWithout).toEqual([]);
+      expect(r.programLinks).toBeGreaterThan(1);
+    });
+    expect(failed).not.toHaveBeenCalled();
   });
 });
 

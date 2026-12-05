@@ -42,6 +42,41 @@ describe("cardTag", () => {
 });
 
 describe("ExtensionCard", () => {
+  it("says when a workspace runs a kept version in place of the installed one", async () => {
+    const { useRunningPlugins } = await import("./running-plugins");
+    useRunningPlugins.setState({ ids: ["acme.warp"], instances: [{ id: "acme.warp", source: "locked", name: "Warp", version: "1.0.4" }] });
+    try {
+      render(
+        <ExtensionCard
+          index={0}
+          result={result({})}
+          thumb={null}
+          installing={false}
+          disabled={false}
+          onOpen={() => {}}
+          onInstall={() => {}}
+          manage={{
+            id: "acme.warp",
+            version: "1.0.5",
+            enabled: true,
+            locked: false,
+            local: false,
+            discontinued: null,
+            onToggle: () => {},
+            menu: [],
+            onInstallReplacement: () => {},
+          }}
+        />,
+      );
+      const badge = screen.getByText("Workspace 1.0.4");
+      expect(badge.getAttribute("title")).toBe(
+        "The workspace open now uses version 1.0.4 in place of 1.0.5 until you leave it",
+      );
+    } finally {
+      useRunningPlugins.setState({ ids: [], instances: [] });
+    }
+  });
+
   it("shows the tag on the card", () => {
     render(
       <ExtensionCard
@@ -91,31 +126,12 @@ describe("ExtensionCard", () => {
     );
   });
 
-  it("greys out Install for a version this build can't run, saying why", () => {
-    render(
-      <ExtensionCard
-        index={0}
-        result={result({ versions: { latest: { version: "2.0.0", from: "release", minAppVersion: "99.0.0" } } })}
-        thumb={null}
-        installing={false}
-        disabled={false}
-        onOpen={() => {}}
-        onInstall={() => {}}
-      />,
-    );
-    const install = screen.getByRole("button", { name: "Install" }) as HTMLButtonElement;
-    expect(install.disabled).toBe(true);
-    expect(install.title).toBe("Needs Safelight 99.0.0 or newer");
-  });
-
+  // A release made for a newer Safelight doesn't exist on this build: a card
+  // never names it, and an extension with no version that runs here isn't shown.
   describe("when the latest needs a newer Safelight", () => {
     afterEach(() => vi.unstubAllGlobals());
     const blocked = result({ versions: { latest: { version: "2.0.0", from: "release", minAppVersion: "99.0.0" } } });
-
-    it("offers the newest version that runs here, saying why", async () => {
-      const remoteManifest = vi.fn(async () => ({ version: "2.0.0", minAppVersion: "99.0.0", compatible: "1.4.0" }));
-      vi.stubGlobal("safelightNative", { plugins: { remoteManifest } });
-      const onInstall = vi.fn();
+    const card = (onInstall = () => {}) =>
       render(
         <ExtensionCard
           index={0}
@@ -127,31 +143,33 @@ describe("ExtensionCard", () => {
           onInstall={onInstall}
         />,
       );
-      const install = (await screen.findByRole("button", { name: "Install 1.4.0" })) as HTMLButtonElement;
+
+    it("isn't shown while nothing says an older version runs here", () => {
+      const { container } = card();
+      expect(container.textContent).toBe("");
+    });
+
+    it("offers the newest version that runs here without naming the newer one", async () => {
+      const remoteManifest = vi.fn(async () => ({ version: "2.0.0", minAppVersion: "99.0.0", compatible: "1.4.0" }));
+      vi.stubGlobal("safelightNative", { plugins: { remoteManifest } });
+      const onInstall = vi.fn();
+      card(onInstall);
+      const install = (await screen.findByRole("button", { name: "Install" })) as HTMLButtonElement;
       expect(install.disabled).toBe(false);
-      expect(install.title).toBe("2.0.0 needs Safelight 99.0.0, so this installs 1.4.0");
+      expect(install.title).toBe("");
+      expect(screen.queryByText(/2\.0\.0|needs Safelight/i)).toBeNull();
       expect(remoteManifest).toHaveBeenCalledWith("acme/warp");
       install.click();
       expect(onInstall).toHaveBeenCalledTimes(1);
     });
 
-    it("stays greyed out when no version runs here", async () => {
+    it("isn't shown when no version runs here", async () => {
       const remoteManifest = vi.fn(async () => ({ version: "2.0.0", minAppVersion: "99.0.0", compatible: null }));
       vi.stubGlobal("safelightNative", { plugins: { remoteManifest } });
-      render(
-        <ExtensionCard
-          index={0}
-          result={blocked}
-          thumb={null}
-          installing={false}
-          disabled={false}
-          onOpen={() => {}}
-          onInstall={() => {}}
-        />,
-      );
+      const { container } = card();
       await vi.waitFor(() => expect(remoteManifest).toHaveBeenCalled());
-      const install = screen.getByRole("button", { name: "Install" }) as HTMLButtonElement;
-      expect(install.disabled).toBe(true);
+      await Promise.resolve();
+      expect(container.textContent).toBe("");
     });
 
     it("asks nothing for an extension whose latest runs here", () => {

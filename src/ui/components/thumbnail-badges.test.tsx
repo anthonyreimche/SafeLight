@@ -9,7 +9,7 @@
 // draw their cells with Thumbnail, so both show them.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { CatalogPhoto } from "@/catalog/types";
 
 vi.mock("@/state/thumbnail-loader", () => ({
@@ -23,7 +23,7 @@ import type { EditState } from "@/catalog/types";
 import { registerThumbnailBadge, unregisterThumbnailBadge, useRegistry } from "@/extensions/registry";
 import { DEFAULT_SETTINGS, updateSettings } from "@/state/settings-store";
 import { Thumbnail } from "./Thumbnail";
-import { ThumbnailBadge } from "./ThumbnailBadge";
+import { BadgeMeasureProvider, badgeRowNeed, ThumbnailBadge, type BadgeMeasure } from "./ThumbnailBadge";
 
 function photo(over: Partial<CatalogPhoto> = {}): CatalogPhoto {
   return {
@@ -135,6 +135,23 @@ describe("edited badge", () => {
   });
 });
 
+describe("the badge row in a small cell", () => {
+  it("is held inside the cell: extension badges shrink with an ellipsis, Safelight's own marks keep their size", () => {
+    installMemoryStorage(edited("a"));
+    registerThumbnailBadge("ext.long", { id: "ext.long", component: () => <ThumbnailBadge title="Assigned to Barrie">Barrie</ThumbnailBadge> });
+    const { container } = render(cell(photo({ id: "a", flag: "pick" })));
+    const row = container.querySelector("[data-thumbnail-badges]")!;
+    for (const cls of ["left-1", "right-1", "justify-end", "overflow-hidden"]) expect(row.classList.contains(cls)).toBe(true);
+    const [extension] = [...row.children];
+    expect(extension.classList.contains("min-w-0")).toBe(true);
+    const badge = screen.getByLabelText("Assigned to Barrie");
+    for (const cls of ["min-w-0", "overflow-hidden", "text-ellipsis", "whitespace-nowrap"]) expect(badge.classList.contains(cls)).toBe(true);
+    expect(screen.getByLabelText("Edited").classList.contains("shrink-0")).toBe(true);
+    expect(screen.getByLabelText("Pick").classList.contains("shrink-0")).toBe(true);
+    unregisterThumbnailBadge("ext.long", "ext.long");
+  });
+});
+
 describe("file type badge", () => {
   it("is off by default", () => {
     render(cell(photo()));
@@ -207,3 +224,88 @@ describe("extension badges", () => {
     expect(screen.queryByText("GPS")).toBeNull();
   });
 });
+
+describe("missing original", () => {
+  const imgOf = (container: HTMLElement): HTMLImageElement => {
+    const img = container.querySelector("img");
+    if (!img) throw new Error("the cell shows no preview");
+    return img;
+  };
+
+  it("marks a photo whose original wasn't found, saying where it was in the tooltip", () => {
+    render(cell(photo({ missing: true })));
+    const badge = screen.getByLabelText(/^Original missing/);
+    expect(badge.getAttribute("title")).toContain("IMG_0001.NEF");
+    expect(badge.closest("[data-thumbnail-badges]")).toBeTruthy();
+  });
+
+  it("marks no photo whose original is there", () => {
+    render(cell(photo()));
+    expect(screen.queryByLabelText(/^Original missing/)).toBeNull();
+  });
+
+  it("dims its stored preview", () => {
+    const { container } = render(cell(photo({ missing: true, thumbnailUrl: "blob:missing-1" })));
+    fireEvent.load(imgOf(container));
+    expect(imgOf(container).style.opacity).toBe("0.4");
+  });
+
+  it("shows a still mark, not a skeleton, when it has no stored preview", () => {
+    const { container } = render(cell(photo({ missing: true })));
+    expect(container.querySelector(".sl-breathe")).toBeNull();
+  });
+});
+
+describe("a badge's short label", () => {
+  // The badges' full labels need their text's width, whatever the boxes have
+  // shrunk to: a fake measurer stands in for the canvas, 6 px a character.
+  const measure = (available: number): BadgeMeasure => ({
+    label: (_badge, text) => text.length * 6,
+    natural: () => 10,
+    available: () => available,
+  });
+
+  const register = () => {
+    registerThumbnailBadge("ext.collab", { id: "ext.collab.stage", component: () => <ThumbnailBadge title="Stage: Edited" short="E">Edited</ThumbnailBadge> });
+    registerThumbnailBadge("ext.collab", { id: "ext.collab.who", component: () => <ThumbnailBadge title="Assigned to Barrie" short="B">Barrie</ThumbnailBadge> });
+  };
+  const unregister = () => {
+    unregisterThumbnailBadge("ext.collab", "ext.collab.stage");
+    unregisterThumbnailBadge("ext.collab", "ext.collab.who");
+  };
+
+  it("takes the badge's place when the row is too narrow for every full label, the full one staying the tooltip", () => {
+    register();
+    // 61 px of row, as in a 72 px filmstrip cell; "Edited" and "Barrie" need 36 px each.
+    render(<BadgeMeasureProvider value={measure(61)}>{cell(photo({ id: "a" }))}</BadgeMeasureProvider>);
+    const stage = screen.getByLabelText("Stage: Edited");
+    expect(stage.textContent).toBe("E");
+    expect(stage.getAttribute("title")).toBe("Stage: Edited");
+    expect(screen.getByLabelText("Assigned to Barrie").textContent).toBe("B");
+    unregister();
+  });
+
+  it("isn't used while the full labels fit", () => {
+    register();
+    render(<BadgeMeasureProvider value={measure(400)}>{cell(photo({ id: "a" }))}</BadgeMeasureProvider>);
+    expect(screen.getByLabelText("Stage: Edited").textContent).toBe("Edited");
+    unregister();
+  });
+});
+
+describe("the width a badge row needs", () => {
+  it("counts each badge's full label, not the box it shrank to, and the marks as they are", () => {
+    const row = document.createElement("div");
+    const wrapper = document.createElement("div");
+    const badge = document.createElement("div");
+    badge.className = "sl-thumbnail-badge";
+    badge.dataset.badgeFull = "Edited";
+    badge.textContent = "E";
+    wrapper.append(badge);
+    const flag = document.createElement("div");
+    row.append(wrapper, flag);
+    const need = badgeRowNeed(row, { label: (_b, text) => text.length * 6, natural: () => 12, available: () => 0 });
+    expect(need).toBe(36 + 12 + 2);
+  });
+});
+

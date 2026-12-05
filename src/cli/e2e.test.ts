@@ -275,7 +275,7 @@ describe("safelight end to end", () => {
           gotFirst();
           await new Promise((resolve) => options.signal?.addEventListener("abort", resolve, { once: true }));
           if (options.force?.aborted) return;
-          yield { id: req.id, type: "import-done", moved: [], dropped: [], pending: 0, stopped: "interrupted" };
+          yield { id: req.id, type: "import-done", moved: [], missing: [], pending: 0, stopped: "interrupted" };
           yield { id: req.id, type: "done" };
         },
         shutdown: async () => { seen.shutdowns++; },
