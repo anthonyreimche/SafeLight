@@ -17,6 +17,10 @@ import { createGitFs } from "./git-fs.cjs";
 import { createGitStore, PACK_AFTER } from "./git-store.cjs";
 import { refNameProblem } from "./git-paths.cjs";
 
+// A git hook (the pre-push check) runs these tests with GIT_DIR and friends
+// set, which would point every git command below at the hook's repository.
+for (const key of Object.keys(process.env)) if (key.startsWith("GIT_")) delete process.env[key];
+
 let root: string;
 let gitdir: string;
 const fs = createGitFs();
