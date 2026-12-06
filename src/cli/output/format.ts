@@ -7,7 +7,7 @@
 
 import type { ValueInfo } from "../types";
 import type { Glyphs } from "./palette";
-import { shownParamValue, unitSuffix } from "@/extensions/param-display";
+import { optionName, shownParamValue, unitSuffix } from "@/extensions/param-display";
 
 const length = (text: string): number => [...text].length;
 
@@ -60,6 +60,8 @@ export function valueParts(info: ValueInfo, value: unknown, glyphs: Glyphs): Val
       return words(value === null || value === undefined ? "default" : String(value));
     case "number": {
       if (typeof value !== "number") return words(String(value));
+      const name = optionName(info.display, value);
+      if (name !== undefined) return words(name);
       const decimals = info.decimals ?? stepDecimals(info.step);
       const text = formatNumber(shown(info, value), decimals, (shownRange(info)?.min ?? info.min ?? 0) < 0, glyphs);
       const unit = info.display?.unit ?? info.unit;

@@ -16,7 +16,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } fr
 import { setPickDrag, usePickDragStore, type CanvasPoint, type PickDragTool } from "@/modules/develop/pick-drag";
 import { pushEscapeHandler } from "@/ui/escape-stack";
 import { PickerIcon } from "./PickerIcon";
-import { SLIDER_LABEL_WIDTH } from "./Slider";
+import { GRADIENT_THUMB, SLIDER_LABEL_WIDTH, SLIDER_TRACK } from "./Slider";
 import { useLabelColumnStyle } from "./SliderLabelColumn";
 import { cssRgb, fromHex, hslToRgb, rgbToHsl, toHex, type Hsl, type Rgb } from "@/ui/colour-field-math";
 import { trackGradients } from "@/ui/track-gradients";
@@ -121,9 +121,18 @@ function keyStep(e: KeyboardEvent): { x: number; y: number } | null {
   }
 }
 
-const MARKER =
-  "sl-colour-marker pointer-events-none absolute top-1/2 h-5 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-text-primary ring-1 ring-surface-0";
-const BAR = "sl-colour-bar relative h-4 w-full cursor-pointer touch-none rounded ring-1 ring-inset ring-black/15";
+const BAR = "sl-colour-bar relative flex h-4 w-full cursor-pointer touch-none select-none items-center rounded";
+
+/** A hue or lightness bar: a gradient slider's track and knob, so the theme
+ *  and every input style shape it as they shape the Develop sliders. */
+function BarFace({ background, at }: { background: string; at: number }) {
+  return (
+    <>
+      <div className={SLIDER_TRACK} style={{ background }} />
+      <span aria-hidden="true" className={`${GRADIENT_THUMB} sl-colour-marker`} style={{ left: `${at}%` }} />
+    </>
+  );
+}
 
 export function ColourField({ host, ...props }: ColourFieldProps & { host: ColourFieldHost }) {
   const { label, hue, saturation, lightness, onChange, pick = true, title } = props;
@@ -291,11 +300,10 @@ export function ColourField({ host, ...props }: ColourFieldProps & { host: Colou
               aria-valuemax={360}
               aria-valuenow={hue}
               className={BAR}
-              style={{ background: hueGradient }}
               {...hueBar}
               onKeyDown={stepKeys((d) => value(clamp(hue + d.x + d.y, 0, 360), s, l))}
             >
-              <span className={MARKER} style={{ left: `${(hue / 360) * 100}%` }} />
+              <BarFace background={hueGradient} at={(hue / 360) * 100} />
             </div>
           )}
           {hasLight && (
@@ -307,13 +315,10 @@ export function ColourField({ host, ...props }: ColourFieldProps & { host: Colou
               aria-valuemax={100}
               aria-valuenow={l}
               className={BAR}
-              style={{
-                background: trackGradients.lightness(hue, { saturation: s, toRgb }),
-              }}
               {...lightBar}
               onKeyDown={stepKeys((d) => value(hue, s, clamp(l + d.x + d.y, 0, 100)))}
             >
-              <span className={MARKER} style={{ left: `${l}%` }} />
+              <BarFace background={trackGradients.lightness(hue, { saturation: s, toRgb })} at={l} />
             </div>
           )}
           <input

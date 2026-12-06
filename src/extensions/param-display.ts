@@ -20,20 +20,28 @@ const FALLBACK_DECIMALS = 2;
 const JOINED_UNITS: ReadonlySet<string> = new Set(["%", "°"]);
 
 const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+const isNameList = (v: unknown): v is string[] =>
+  Array.isArray(v) && v.length > 0 && v.every((name) => typeof name === "string" && name !== "");
 
 /** The sound fields of a declared display mapping, or undefined when none is
  *  left. It comes from an extension's own declaration, so any field may be of
  *  any type. */
 export function paramDisplayOf(declared: unknown): ParamDisplay | undefined {
   if (typeof declared !== "object" || declared === null) return undefined;
-  const { scale, offset, unit, decimals }: { [K in keyof ParamDisplay]?: unknown } = declared;
+  const { scale, offset, unit, decimals, options }: { [K in keyof ParamDisplay]?: unknown } = declared;
   const out: ParamDisplay = {
     ...(finite(scale) && scale !== 0 && { scale }),
     ...(finite(offset) && { offset }),
     ...(typeof unit === "string" && unit !== "" && { unit }),
     ...(Number.isInteger(decimals) && finite(decimals) && decimals >= 0 && decimals <= MOST_DECIMALS && { decimals }),
+    ...(isNameList(options) && { options: [...options] }),
   };
   return Object.keys(out).length > 0 ? out : undefined;
+}
+
+/** The option that names `stored`, a whole number from 0. */
+export function optionName(display: ParamDisplay | undefined, stored: number): string | undefined {
+  return Number.isInteger(stored) ? display?.options?.[stored] : undefined;
 }
 
 /** Without the float error of the mapping's product: 0.07 × 100 is 7. */
@@ -62,8 +70,11 @@ function hasNegativeSide(d: DisplayedParam | undefined): boolean {
 }
 
 /** `stored` as its slider shows it, with the declared unit: Local Contrast's
- *  Detail stored as 1.75 reads "275". A change reads signed, "+100". */
+ *  Detail stored as 1.75 reads "275". A change reads signed, "+100". A value
+ *  an option names reads as that name; a change is never one. */
 export function formatParamValue(d: DisplayedParam | undefined, stored: number, opts: ParamFormatOptions = {}): string {
+  const name = opts.change ? undefined : optionName(d?.display, stored);
+  if (name !== undefined) return name;
   const shown = Number(shownParamValue(d, stored, opts).toFixed(decimalsOf(d)));
   const plus = shown > 0 && (opts.change || hasNegativeSide(d));
   const number = shown === 0 ? "0" : `${plus ? "+" : ""}${shown}`;

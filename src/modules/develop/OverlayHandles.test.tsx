@@ -12,6 +12,7 @@ import { act, fireEvent, render } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { clearExtensionCursors, registerCursor, resolveCursorCss } from "@/state/cursor-store";
+import { ownsKey } from "@/state/keybindings-store";
 import { usePickDragStore } from "./pick-drag";
 import { HANDLE_GRAB, HANDLE_RING_GRAB, HandleDot, HandleLabel, HandleLine, HandleRing, HandleShape } from "./OverlayHandles";
 
@@ -200,6 +201,57 @@ describe("a handle's keyboard name", () => {
     const grab = grabOf(draw(<HandleDot at={{ x: 0, y: 0 }} onPointerDown={() => {}} />))!;
     expect(grab.hasAttribute("tabindex")).toBe(false);
     expect(grab.hasAttribute("role")).toBe(false);
+    expect(grab.hasAttribute("data-own-keys")).toBe(false);
+  });
+
+  it("keeps the arrow keys from the app's shortcuts while it has the focus, so they never switch the photo", () => {
+    const grab = grabOf(draw(<HandleDot at={{ x: 0, y: 0 }} onPointerDown={() => {}} label="Light 1" />))! as SVGElement;
+    grab.focus();
+    for (const key of ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"]) {
+      const e = new KeyboardEvent("keydown", { key });
+      Object.defineProperty(e, "target", { value: grab });
+      expect(ownsKey(e)).toBe(true);
+    }
+  });
+
+  it("keeps the keys the tool lists for itself as well as the arrows", () => {
+    const grab = grabOf(
+      draw(<HandleDot at={{ x: 0, y: 0 }} onPointerDown={() => {}} label="Light 1" data-own-keys="Delete Backspace" />),
+    )!;
+    expect(grab.getAttribute("data-own-keys")?.split(" ").sort()).toEqual(
+      ["ArrowDown", "ArrowLeft", "ArrowRight", "ArrowUp", "Backspace", "Delete"],
+    );
+  });
+
+  it("keeps the focus a press gave it, so the extension's own keys such as Delete still reach it", () => {
+    for (const end of ["pointerUp", "pointerCancel"] as const) {
+      const onPointerUp = vi.fn();
+      const onPointerCancel = vi.fn();
+      const grab = grabOf(
+        draw(
+          <HandleDot
+            at={{ x: 0, y: 0 }}
+            label="Light 1"
+            onPointerDown={(e) => e.currentTarget.focus()}
+            onPointerUp={onPointerUp}
+            onPointerCancel={onPointerCancel}
+          />,
+        ),
+      )! as SVGElement;
+      fireEvent.pointerDown(grab, { button: 0, pointerId: 1 });
+      expect(document.activeElement).toBe(grab);
+      fireEvent[end](grab, { pointerId: 1 });
+      expect(document.activeElement).toBe(grab);
+      expect(grab.closest("[data-own-keys]")?.getAttribute("data-own-keys")).toContain("ArrowRight");
+      expect(onPointerUp.mock.calls.length + onPointerCancel.mock.calls.length).toBe(1);
+    }
+  });
+
+  it("keeps the focus the keyboard gave it", () => {
+    const grab = grabOf(draw(<HandleDot at={{ x: 0, y: 0 }} onPointerDown={() => {}} label="Light 1" />))! as SVGElement;
+    grab.focus();
+    fireEvent.keyDown(grab, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(grab);
   });
 });
 

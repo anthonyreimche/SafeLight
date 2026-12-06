@@ -797,7 +797,7 @@ Themes recolour, stylesheets reshape. A [`StylesheetContribution`](contributions
 | Selector | What it is |
 |---|---|
 | `button`, `[role="button"]` | Every button. Exclude `.sl-switch` and `.sl-select` for push buttons only. |
-| `.sl-colour-field` | `ColourField` container; `.sl-colour-swatch`, `.sl-colour-pick`, `.sl-colour-picker`, `.sl-colour-area`, `.sl-colour-bar`, `.sl-colour-marker` and `.sl-colour-hex` are its parts |
+| `.sl-colour-field` | `ColourField` container; `.sl-colour-swatch`, `.sl-colour-pick`, `.sl-colour-picker`, `.sl-colour-area`, `.sl-colour-bar`, `.sl-colour-marker` and `.sl-colour-hex` are its parts. A hue or lightness bar holds a gradient slider's `.sl-slider-track` and `.sl-slider-thumb.sl-slider-marker`, so slider rules shape it too (3.2.10) |
 | `.sl-segmented` | `SegmentedControl` container (options are `button`s) |
 | `.sl-status-button`, `.sl-toolbar-button` | A `StatusButton` and a `ToolbarButton`, core's own status-bar toggles included; `aria-pressed="true"` when on (3.2.9) |
 | `.sl-select` | `Select` trigger |

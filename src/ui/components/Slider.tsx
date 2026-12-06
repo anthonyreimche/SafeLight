@@ -86,6 +86,12 @@ const SLIDER_VALUE_WIDTH = "w-[calc(48em/11)]";
 const COMPACT_LABEL_WIDTH = "w-[calc(36em/10)]";
 const COMPACT_VALUE_WIDTH = "w-[calc(32em/10)]";
 
+// The track and knob an input-styling stylesheet reshapes. ColourField's bars
+// are gradient tracks built from the same two, so every style reaches them.
+export const SLIDER_TRACK = "sl-slider-track h-1.5 w-full overflow-hidden rounded-full";
+const SLIDER_THUMB = "sl-slider-thumb pointer-events-none absolute top-1/2 -translate-x-1/2 -translate-y-1/2";
+export const GRADIENT_THUMB = `${SLIDER_THUMB} sl-slider-marker`;
+
 // A gesture belongs to the photo open in Develop when it began. Develop commits
 // a photo's uncommitted change as it moves to the next one, so a gesture still
 // going after that writes and commits nothing, or the next photo would get it.
@@ -414,7 +420,7 @@ const SliderView = memo(function SliderView({
         {/* A gradient takes the fill's place on the same track, so the whole
             hue or tone ramp stays readable. */}
         <div
-          className={`sl-slider-track h-1.5 w-full overflow-hidden rounded-full ${trackBackground ? "" : "bg-surface-3"}`}
+          className={trackBackground ? SLIDER_TRACK : `${SLIDER_TRACK} bg-surface-3`}
           style={trackBackground ? { background: trackBackground } : undefined}
         >
           {!trackBackground && (
@@ -430,9 +436,7 @@ const SliderView = memo(function SliderView({
             a line in the theme's colours, which a knob style reshapes. */}
         <span
           aria-hidden="true"
-          className={`sl-slider-thumb pointer-events-none absolute top-1/2 -translate-x-1/2 -translate-y-1/2${
-            trackBackground ? " sl-slider-marker" : ""
-          }`}
+          className={trackBackground ? GRADIENT_THUMB : SLIDER_THUMB}
           style={{ left: `${pct}%`, transition: glide ? `left ${GLIDE}` : undefined }}
         />
         <input

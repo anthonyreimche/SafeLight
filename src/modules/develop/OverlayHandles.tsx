@@ -73,8 +73,10 @@ export interface OverlayHandleProps extends OverlayHandleEvents {
   /** Tooltip over the grab. */
   title?: string;
   /** The handle's name for the keyboard and screen readers, such as "Light 2":
-   *  with it the grab takes the focus, by Tab or `focus()` in your
-   *  `onPointerDown`, so `onKeyDown` reaches it. Needs Safelight 3.2.10. */
+   *  with it the grab takes the focus by Tab, so `onKeyDown` reaches it, and
+   *  while it has the focus the arrow keys are its own, never the app's
+   *  (photo switching). Focus a press gave it, by `focus()` in your
+   *  `onPointerDown`, stays, so keys such as Delete reach it. Needs Safelight 3.2.10. */
   label?: string;
   /** How a labelled grab is read out: a "button" by default, or a "slider"
    *  for a handle that sets a value, its arrow keys reaching `onKeyDown`.
@@ -138,6 +140,9 @@ export interface HandleLabelProps {
   anchor?: "start" | "middle" | "end";
 }
 
+/** The keys a focused grab keeps from the app's shortcuts. */
+const GRAB_KEYS = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"];
+
 interface Grab {
   /** Under the pointer or `hot`: drawn thicker. */
   hot: boolean;
@@ -151,6 +156,7 @@ interface Grab {
         role?: "button" | "slider";
         "aria-label"?: string;
         "aria-valuetext"?: string;
+        "data-own-keys"?: string;
       })
     | null;
   picking: boolean;
@@ -158,9 +164,19 @@ interface Grab {
 }
 
 /** `rest` is the props past a handle's geometry: its events and any data
- *  attributes, which go to the grab. */
+ *  attributes, which go to the grab; `data-own-keys` joins the grab's own. */
 function useGrab(
-  { hot, selected, cursor, title, label, role = "button", valueText, ...rest }: OverlayHandleProps,
+  {
+    hot,
+    selected,
+    cursor,
+    title,
+    label,
+    role = "button",
+    valueText,
+    "data-own-keys": ownKeys,
+    ...rest
+  }: OverlayHandleProps & { "data-own-keys"?: string },
   fallbackCursor: string,
 ): Grab {
   const [hovered, setHovered] = useState(false);
@@ -170,7 +186,8 @@ function useGrab(
   const isHot = Boolean(hot) || hovered;
   const lit = isHot || Boolean(selected);
   if (!rest.onPointerDown) return { hot: isHot, lit, props: null, picking, title: null };
-  const { onPointerEnter, onPointerLeave } = rest;
+  const { onPointerEnter, onPointerLeave, onPointerUp, onPointerCancel } = rest;
+  const keys = [...(label ? GRAB_KEYS : []), ...(ownKeys ? ownKeys.split(/\s+/).filter(Boolean) : [])];
   return {
     hot: isHot,
     lit,
@@ -186,7 +203,10 @@ function useGrab(
         setHovered(false);
         onPointerLeave?.(e);
       },
+      onPointerUp,
+      onPointerCancel,
       style: { cursor: resolveCursorCss(token), touchAction: "none" },
+      ...(keys.length > 0 ? { "data-own-keys": keys.join(" ") } : {}),
       ...(label ? { tabIndex: 0, role, "aria-label": label } : {}),
       ...(label && role === "slider" && valueText !== undefined ? { "aria-valuetext": valueText } : {}),
     },

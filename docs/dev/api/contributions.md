@@ -121,6 +121,7 @@ interface ParamDisplay {      // shown = stored × scale + offset
   offset?: number;            // default 0
   unit?: string;              // "%" and "°" join the number, any other unit follows a space
   decimals?: number;          // the most shown; default: the range's step as shown, else 2
+  options?: string[];         // names a stored 0, 1, 2… picks between, see below
 }
 ```
 
@@ -162,6 +163,14 @@ When your slider shows a value in other units than the stage stores, say how wit
 ```
 
 - `range` and `default` stay in stored units.
+- A value that picks one of a few choices names them with `options`, counting from a stored 0, so History reads "Colour" rather than a number. A film type stored as 0, 1 or 2:
+
+  ```typescript
+  { key: "stock", glslType: "int", default: 0, label: "Film type",
+    display: { options: ["Off", "Colour", "B&W"] } }
+  ```
+
+  A value no option names shows as a number. A change (`api.params.format`'s `change`) has no name either, so a tool that shows one formats the value after it instead.
 - A field that can't be used (a `scale` of 0, a `decimals` that isn't a whole number from 0 to 10) is dropped with a warning in the console, and the value shows without it.
 - Needs Safelight 3.2.10. Older builds ignore it and show the stored value.
 

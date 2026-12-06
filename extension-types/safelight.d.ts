@@ -1147,6 +1147,11 @@ export interface ParamDisplay {
     /** The most decimals shown; trailing zeros are dropped. Default: those of
      *  the range's step as shown, else 2. */
     decimals?: number;
+    /** Names for a value that picks one of a few choices: `options[n]` names a
+     *  stored n, counting from 0, so `["Off", "Colour", "B&W"]` shows a stored 1
+     *  as "Colour". A value no option names shows as a number, and so does a
+     *  change (`ParamFormatOptions.change`): show the value after it instead. */
+    options?: string[];
 }
 
 /** api.params.format's options. Needs Safelight 3.2.10. */
@@ -9640,8 +9645,10 @@ export interface OverlayHandleProps extends OverlayHandleEvents {
     /** Tooltip over the grab. */
     title?: string;
     /** The handle's name for the keyboard and screen readers, such as "Light 2":
-     *  with it the grab takes the focus, by Tab or `focus()` in your
-     *  `onPointerDown`, so `onKeyDown` reaches it. Needs Safelight 3.2.10. */
+     *  with it the grab takes the focus by Tab, so `onKeyDown` reaches it, and
+     *  while it has the focus the arrow keys are its own, never the app's
+     *  (photo switching). Focus a press gave it, by `focus()` in your
+     *  `onPointerDown`, stays, so keys such as Delete reach it. Needs Safelight 3.2.10. */
     label?: string;
     /** How a labelled grab is read out: a "button" by default, or a "slider"
      *  for a handle that sets a value, its arrow keys reaching `onKeyDown`.

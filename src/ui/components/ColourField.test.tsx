@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { ColourField, type ColourFieldHost, type ColourFieldProps, type ColourValue } from "./ColourField";
+import { Slider } from "./Slider";
 import { usePickDragStore } from "@/modules/develop/pick-drag";
 import { popEscapeHandler } from "@/ui/escape-stack";
 
@@ -107,16 +108,52 @@ describe("ColourField", () => {
     expect(onChange).toHaveBeenLastCalledWith({ hue: 0, saturation: 100, lightness: 75 });
   });
 
-  it("marks the value in the theme's text colour edged in its base surface, never a colour of its own", () => {
-    setup({ hue: 0, saturation: 100, lightness: 50 });
+  it("rings the area's value in the theme's text colour edged in its base surface, never a colour of its own", () => {
+    setup({ hue: 0, saturation: 100 });
     open();
-    const within = (name: string) => screen.getByRole("slider", { name }).querySelector(".sl-colour-marker")!;
-    expect(within("Colour hue and saturation").className).toMatch(/\bborder-text-primary\b/);
-    expect(within("Colour lightness").className).toMatch(/\bbg-text-primary\b/);
-    for (const marker of document.querySelectorAll(".sl-colour-marker")) {
-      expect(marker.className).toMatch(/\bring-surface-0\b/);
-      expect(marker.className).not.toMatch(/white|black|#|rgb/);
-    }
+    const ring = screen.getByRole("slider", { name: "Colour hue and saturation" }).querySelector(".sl-colour-marker")!;
+    expect(ring.className).toMatch(/\bborder-text-primary\b/);
+    expect(ring.className).toMatch(/\bring-surface-0\b/);
+    expect(ring.className).not.toMatch(/white|black|#|rgb/);
+  });
+
+  describe("its bars", () => {
+    const classes = (el: Element | null) => [...(el?.classList ?? [])].sort();
+    const gradientSlider = () =>
+      render(
+        <Slider label="Hue" value={0} min={0} max={1} defaultValue={0} trackBackground="red" onChange={() => {}} />,
+      ).container;
+
+    it("are a gradient slider's track and knob, so input styling and the theme reach them the same way", () => {
+      setup({ hue: 90, saturation: undefined, lightness: 25 });
+      open();
+      const slider = gradientSlider();
+      const sliderTrack = classes(slider.querySelector(".sl-slider-track"));
+      const sliderThumb = classes(slider.querySelector(".sl-slider-thumb"));
+      for (const name of ["Colour hue", "Colour lightness"]) {
+        const bar = screen.getByRole("slider", { name });
+        const track = bar.querySelector<HTMLElement>(".sl-slider-track")!;
+        expect(classes(track)).toEqual(sliderTrack);
+        expect(track.style.background).toContain("linear-gradient");
+        const thumb = bar.querySelector<HTMLElement>(".sl-slider-thumb")!;
+        expect(classes(thumb).filter((k) => k !== "sl-colour-marker")).toEqual(sliderThumb);
+        expect(thumb.style.left).toBe("25%");
+        expect(thumb.style.background).toBe("");
+        expect(thumb.getAttribute("aria-hidden")).toBe("true");
+      }
+    });
+
+    it("keep the slider's 16 px row as the hit area", () => {
+      setup({ hue: 180, saturation: undefined });
+      open();
+      const bar = screen.getByRole("slider", { name: "Colour hue" });
+      expect(bar.className).toMatch(/\bh-4\b/);
+      expect(bar.className).toMatch(/\bitems-center\b/);
+      expect(bar.className).not.toMatch(/\bring-/);
+      expect(bar.style.background).toBe("");
+      expect(bar.querySelector<HTMLElement>(".sl-slider-thumb")!.style.left).toBe("50%");
+      expect(classes(bar.querySelector(".sl-slider-track"))).toEqual(classes(gradientSlider().querySelector(".sl-slider-track")));
+    });
   });
 
   it("takes a hex colour through the extension's mapping", () => {

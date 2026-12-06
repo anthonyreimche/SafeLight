@@ -33,6 +33,7 @@ const UNIFORMS: UniformDeclaration[] = [
   },
   { key: "amount", glslType: "float", default: 0, range: { min: -1, max: 1, step: 0.01 } },
   { key: "radius", glslType: "float", default: 10, display: { unit: "px" } },
+  { key: "stock", glslType: "int", default: 0, label: "Film type", display: { options: ["Off", "Colour", "B&W"] } },
 ];
 
 const descriptor = (key: string) => {
@@ -62,6 +63,28 @@ describe("a uniform's display mapping", () => {
     expect(descriptor("a").display).toBeUndefined();
     expect(descriptor("b").display).toEqual({ offset: 5, unit: "°" });
     expect(descriptor("c").display).toBeUndefined();
+  });
+
+  it("keeps option names only as a list of words", () => {
+    const names: unknown = { options: ["Off", "On"] };
+    const empty: unknown = { options: [] };
+    const mixed: unknown = { options: ["Off", 1] };
+    const blank: unknown = { options: ["Off", ""] };
+    const loose: unknown = { options: "Off" };
+    const declared = { names, empty, mixed, blank, loose };
+    registerStageParams(
+      STAGE,
+      "S",
+      EXT,
+      Object.entries(declared).map(([key, display]) => ({
+        key,
+        glslType: "int" as const,
+        default: 0,
+        display: display as UniformDeclaration["display"],
+      })),
+    );
+    expect(descriptor("names").display).toEqual({ options: ["Off", "On"] });
+    for (const key of ["empty", "mixed", "blank", "loose"]) expect(descriptor(key).display).toBeUndefined();
   });
 
   it("maps a stored value to the one the slider shows", () => {
@@ -103,6 +126,25 @@ describe("formatParamValue", () => {
   it("puts a space before a unit that is a word", () => {
     registerStageParams(STAGE, "S", EXT, UNIFORMS);
     expect(formatParamValue(descriptor("radius"), 12.5)).toBe("12.5 px");
+  });
+
+  it("names a stored value by its option, counting from 0", () => {
+    registerStageParams(STAGE, "S", EXT, UNIFORMS);
+    expect(formatParamValue(descriptor("stock"), 0)).toBe("Off");
+    expect(formatParamValue(descriptor("stock"), 1)).toBe("Colour");
+    expect(formatParamValue(descriptor("stock"), 2)).toBe("B&W");
+  });
+
+  it("shows the number of a value no option names", () => {
+    registerStageParams(STAGE, "S", EXT, UNIFORMS);
+    expect(formatParamValue(descriptor("stock"), 3)).toBe("3");
+    expect(formatParamValue(descriptor("stock"), -1)).toBe("-1");
+    expect(formatParamValue(descriptor("stock"), 0.5)).toBe("0.5");
+  });
+
+  it("leaves a change of a named value a number, since no option names it", () => {
+    registerStageParams(STAGE, "S", EXT, UNIFORMS);
+    expect(formatParamValue(descriptor("stock"), 1, { change: true })).toBe("+1");
   });
 
   it("shows a value with no descriptor to two decimals at most", () => {
