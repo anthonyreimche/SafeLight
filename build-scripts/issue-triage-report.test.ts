@@ -10,10 +10,10 @@
 
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { classify, stripDiagnostics } from "../../build-scripts/issue-triage.mjs";
+import { classify, stripDiagnostics } from "./issue-triage.mjs";
 import { DIAG_END, renderReport } from "@/diagnostics/report-markdown";
 
-const yaml = readFileSync(new URL("../../.github/workflows/triage.yml", import.meta.url), "utf8");
+const yaml = readFileSync(new URL("../.github/workflows/triage.yml", import.meta.url), "utf8");
 
 const body = renderReport({
   title: "t",
