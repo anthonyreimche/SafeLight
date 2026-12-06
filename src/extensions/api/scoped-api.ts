@@ -1019,7 +1019,9 @@ export interface SafelightAPI {
      *  Space pans instead, and Escape lets go.
      *  One extension holds it at a time: the last to set it. Setting it lets
      *  a held canvas tool go (from Safelight 3.2.8). It is let go when the
-     *  extension stops. */
+     *  extension stops, and from Safelight 3.2.10 at a press in another
+     *  extension's panel or on a control another extension adds to a panel's
+     *  header (a mask sub-panel counts as its own extension's). */
     setPickDrag(tool: import("@/modules/develop/pick-drag").PickDragTool | null): void;
     /** React hook: whether this extension holds the pick-drag tool. */
     usePickDragHeld(): boolean;

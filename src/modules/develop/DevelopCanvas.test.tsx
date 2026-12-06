@@ -16,7 +16,8 @@ import type { CatalogPhoto } from "@/catalog/types";
 import { DEFAULT_DEVELOP_PARAMS } from "@/catalog/types";
 import { useDevelopOverlay } from "@/extensions/develop-host";
 import { CALLBACK_FAILURE_LIMIT, forgetCallbackFailures, useCallbackFailures } from "@/extensions/guard";
-import { registerProcessingStage, registerSlot, unregisterExtension } from "@/extensions/registry";
+import { registerPanel, registerProcessingStage, registerSlot, unregisterExtension } from "@/extensions/registry";
+import { DockHost } from "@/extensions/dock";
 import type { RenderBridge } from "@/rendering/render-bridge";
 import { essentialStages } from "@/rendering/webgl/essential-stages.fixtures";
 import { useDevelopStore } from "@/state/develop-store";
@@ -24,7 +25,8 @@ import { useSettings } from "@/state/settings-store";
 import { useDevicePixelRatio } from "@/ui/use-device-pixel-ratio";
 import { setCanvasTool, useCanvasToolStore } from "./canvas-tool";
 import { DevelopCanvas } from "./DevelopCanvas";
-import { setPickDrag } from "./pick-drag";
+import { setPickDrag, usePickDragStore } from "./pick-drag";
+import { switchPanelsOff } from "./panel-bypass";
 import { shownColour } from "./canvas-probe";
 
 vi.mock("libraw-wasm", () => ({ default: class {} }));
@@ -451,6 +453,66 @@ describe("DevelopCanvas's pick-drag tool", () => {
     await press();
     expect(probe).toHaveBeenCalledTimes(1);
     expect(onDown).not.toHaveBeenCalled();
+  });
+});
+
+// #366: HSL switched off by Panel Switches, its Target left armed. Working in
+// Relight's panel lets the Target go, so a drag on the photo for Relight's
+// lights writes nothing to HSL and it stays off.
+describe("DevelopCanvas's pick-drag tool once another extension's panel is used", () => {
+  const OFF_KEY = "panel-switches.off.core.hsl";
+  const RelightPanel = () => (
+    <button type="button" aria-label="Add light">
+      +
+    </button>
+  );
+
+  beforeEach(() => {
+    probe.mockReset();
+    probe.mockResolvedValue([0.1, 0.7, 0.1]);
+    registerPanel("relight", {
+      id: "relight.panel",
+      title: "Relight",
+      component: RelightPanel,
+      defaultDock: { module: "develop", direction: "right" },
+    });
+    useDevelopStore.setState({ paramBag: { [OFF_KEY]: { params: { hsl: DEFAULT_DEVELOP_PARAMS.hsl }, paramBag: {} } } });
+  });
+
+  afterEach(() => {
+    usePickDragStore.setState({ held: null });
+    unregisterExtension("relight");
+  });
+
+  it("never reaches the armed tool, so HSL stays off", async () => {
+    const onMove = vi.fn((_: unknown) => {
+      const { hsl } = useDevelopStore.getState().params;
+      useDevelopStore.getState().setParam("hsl", { ...hsl, saturation: { ...hsl.saturation, red: 40 } });
+    });
+    render(
+      <DockHost module="develop">
+        <DevelopCanvas photo={PHOTO} zoom={null} onZoomChange={() => {}} />
+      </DockHost>,
+    );
+    act(() => setPickDrag("hsl", { onDown: () => {}, onMove, onUp: () => {} }));
+
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Add light" }));
+    const frame = document.querySelector("canvas")!.parentElement!;
+    await act(async () => {
+      fireEvent.pointerDown(frame, { pointerId: 1, button: 0, clientX: 300, clientY: 400 });
+    });
+    await act(async () => {
+      fireEvent.pointerMove(frame, { pointerId: 1, clientX: 600, clientY: 400 });
+    });
+    await act(async () => {
+      fireEvent.pointerUp(frame, { pointerId: 1, button: 0, clientX: 600, clientY: 400 });
+    });
+
+    expect(onMove).not.toHaveBeenCalled();
+    const { params, paramBag } = useDevelopStore.getState();
+    expect(params.hsl).toEqual(DEFAULT_DEVELOP_PARAMS.hsl);
+    expect(switchPanelsOff({ params, paramBag }, ["core.hsl"], 5000).taken).toEqual({ params: {}, paramBag: {} });
+    expect(paramBag[OFF_KEY]).toBeDefined();
   });
 });
 

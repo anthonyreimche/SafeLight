@@ -283,3 +283,32 @@ describe("switchPanelsOff", () => {
     expect(taken.paramBag).toEqual({ "my-ext.glow.amount": 5 });
   });
 });
+
+// #366: Panel Switches reads a panel as on only when its own settings move away
+// from their defaults. Another extension's values never do that; the panel's
+// own control does, by design.
+describe("switchPanelsOff after a panel was switched off", () => {
+  const AS_SHOT = 5200;
+  const nothing = { params: {}, paramBag: {} };
+
+  it("takes nothing from HSL when only Relight's values change", () => {
+    registerStageParams("relight.light", "Relight", "relight", [{ key: "strength", glslType: "float", default: 0 }]);
+    const state = withPanels(panel("core.hsl", "hsl", ["hsl"]), panel("relight.panel", "relight"));
+    const off = { params: DEFAULT_DEVELOP_PARAMS, paramBag: { "relight.light.strength": 0.6 } };
+    expect(switchPanelsOff(off, ["core.hsl"], AS_SHOT, state).taken).toEqual(nothing);
+    unregisterExtensionParams("relight");
+  });
+
+  it("takes Saturation Curve's values once its own curve is dragged", () => {
+    registerStageParams("saturation-curve.curve", "Saturation Curve", "saturation-curve", [
+      { key: "lift", glslType: "float", default: 0 },
+    ]);
+    const state = withPanels(panel("saturation-curve.panel", "saturation-curve"));
+    const dragged = { params: DEFAULT_DEVELOP_PARAMS, paramBag: { "saturation-curve.curve.lift": 0.2 } };
+    expect(switchPanelsOff(dragged, ["saturation-curve.panel"], AS_SHOT, state).taken).toEqual({
+      params: {},
+      paramBag: { "saturation-curve.curve.lift": 0.2 },
+    });
+    unregisterExtensionParams("saturation-curve");
+  });
+});

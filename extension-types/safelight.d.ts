@@ -3007,7 +3007,9 @@ export interface SafelightAPI {
          *  Space pans instead, and Escape lets go.
          *  One extension holds it at a time: the last to set it. Setting it lets
          *  a held canvas tool go (from Safelight 3.2.8). It is let go when the
-         *  extension stops. */
+         *  extension stops, and from Safelight 3.2.10 at a press in another
+         *  extension's panel or on a control another extension adds to a panel's
+         *  header (a mask sub-panel counts as its own extension's). */
         setPickDrag(tool: PickDragTool | null): void;
         /** React hook: whether this extension holds the pick-drag tool. */
         usePickDragHeld(): boolean;
@@ -7507,6 +7509,20 @@ export interface ColourSwatchesProps {
     ariaLabel?: string;
 }
 
+/** The eyedropper button for a tool that marks or reads a colour from the
+ *  photo: core's icon and the label "Picker", so every tool names it alike.
+ *  Give it a `title` saying what that tool's pick does. Needs Safelight 3.2.10. */
+export interface PickerButtonProps extends Omit<ButtonProps, "variant" | "children" | "size" | "title"> {
+    /** What this tool's pick does, as its tooltip. */
+    title: string;
+    /** Whether the pick is running: lit and announced as pressed. */
+    active: boolean;
+    size?: "sm" | "md";
+    /** Steps dots after the label while the pick waits, such as for its first
+     *  sample. */
+    busy?: boolean;
+}
+
 export interface FieldProps {
     label?: ReactNode;
     hint?: ReactNode;
@@ -7874,6 +7890,8 @@ export interface UIKit {
      *  covers. Needs Safelight 3.2.9. */
     Checkbox: (props: CheckboxProps) => JSX.Element;
     SegmentedControl: (props: SegmentedControlProps) => JSX.Element;
+    /** The eyedropper button, core's icon and the label "Picker". Needs Safelight 3.2.10. */
+    PickerButton: (props: PickerButtonProps) => JSX.Element;
     /** A row of colour swatches, one chosen. Needs Safelight 3.2.10. */
     ColourSwatches: (props: ColourSwatchesProps) => JSX.Element;
     Field: (props: FieldProps) => JSX.Element;

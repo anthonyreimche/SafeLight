@@ -9,7 +9,7 @@
 
 import { afterEach, describe, expect, it } from "vitest";
 import { unregisterExtension } from "@/extensions/registry";
-import { setPickDrag, usePickDragStore, type PickDragTool } from "./pick-drag";
+import { releasePickDragExcept, setPickDrag, usePickDragStore, type PickDragTool } from "./pick-drag";
 
 const tool = (): PickDragTool => ({ onDown: () => {}, onMove: () => {}, onUp: () => {} });
 const held = () => usePickDragStore.getState().held;
@@ -45,5 +45,20 @@ describe("setPickDrag", () => {
     setPickDrag("acme", tool());
     unregisterExtension("acme");
     expect(held()).toBeNull();
+  });
+});
+
+describe("releasePickDragExcept", () => {
+  it("lets another extension's tool go", () => {
+    setPickDrag("acme", tool());
+    releasePickDragExcept("other");
+    expect(held()).toBeNull();
+  });
+
+  it("keeps the extension's own tool", () => {
+    const t = tool();
+    setPickDrag("acme", t);
+    releasePickDragExcept("acme");
+    expect(held()).toEqual({ owner: "acme", tool: t });
   });
 });

@@ -31,6 +31,7 @@ import { inputCls, labelCls } from "./SettingsFieldList";
 import { Select as CoreSelect, type SelectGroup, type SelectOption } from "@/ui/components/Select";
 import { Switch } from "@/ui/components/Switch";
 import { LoadingDots } from "@/ui/components/LoadingDots";
+import { PickerIcon } from "@/ui/components/PickerIcon";
 import { Skeleton } from "@/ui/components/Skeleton";
 import { useDelayedFlag } from "@/ui/use-delayed-flag";
 import { parseDecimal } from "@/ui/parse-decimal";
@@ -54,6 +55,7 @@ import type {
   ListGroupProps,
   ListProps,
   ListRowProps,
+  PickerButtonProps,
   ResolvedTokens,
   SectionProps,
   StatusButtonProps,
@@ -647,6 +649,18 @@ export function SegmentedControl({ value, onChange, options, size = "md", disabl
         </button>
       ))}
     </div>
+  );
+}
+
+/** The eyedropper button every colour tool shows: core's icon and the word
+ *  "Picker", so no tool names it differently. The tool's own `title` says what
+ *  its pick does. */
+export function PickerButton({ size = "sm", busy = false, className = "", ...rest }: PickerButtonProps) {
+  return (
+    <Button size={size} className={`whitespace-nowrap ${className}`} {...rest}>
+      <PickerIcon size={size === "sm" ? 11 : 12} />
+      {busy ? <LoadingDots label="Picker" /> : "Picker"}
+    </Button>
   );
 }
 
@@ -1271,6 +1285,7 @@ export const uiKit = {
   Button,
   StatusButton,
   ToolbarButton,
+  PickerButton,
   Select,
   TextInput,
   KeywordInput,

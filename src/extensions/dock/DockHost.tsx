@@ -30,6 +30,7 @@ import {
   panelTitle,
 } from "../registry";
 import { panelIsPreviewable } from "@/modules/develop/panel-bypass";
+import { releasePickDragExcept } from "@/modules/develop/pick-drag";
 import { SliderLabelColumn } from "@/ui/components/SliderLabelColumn";
 import { getSettings, useSettings } from "@/state/settings-store";
 import type { AppModule } from "@/catalog/types";
@@ -138,6 +139,14 @@ const noRailAutoscroll = (e: ReactMouseEvent) => {
   noAutoscroll(e);
 };
 
+// A held pick-drag tool (HSL's target) belongs to the extension that armed it:
+// a press on another extension's panel, or on a control it adds to a header,
+// lets it go. `data-extension` marks whose each part is, the innermost winning.
+const releaseHeldToolElsewhere = (e: ReactPointerEvent) => {
+  const part = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-extension]") : null;
+  if (part?.dataset.extension) releasePickDragExcept(part.dataset.extension);
+};
+
 function PanelHeader({ id }: { id: string }) {
   const containerRef = useContext(ContainerCtx);
   const title = usePanelTitle(id);
@@ -201,8 +210,8 @@ function PanelHeader({ id }: { id: string }) {
           </ErrorBoundary>
         </span>
       )}
-      {headerAccessories.map(({ id: accId, component: A }) => (
-        <span key={accId} className="flex items-center leading-none">
+      {headerAccessories.map(({ id: accId, extensionId: accExtension, component: A }) => (
+        <span key={accId} data-extension={accExtension} className="flex items-center leading-none">
           <ErrorBoundary
             key={boundaryKey(accId, A)}
             what={`Header control "${accId}"`}
@@ -333,6 +342,7 @@ const DockedPanel = memo(function DockedPanel({
   stickTop?: number;
 }) {
   const collapsed = useDockStore((s) => !!s.collapsed[id]);
+  const extensionId = useRegistry((s) => s.panels[id]?.extensionId);
   const enter = useExpandedEnter(collapsed);
   const body = (
     <PanelErrorBoundary id={id}>
@@ -342,6 +352,7 @@ const DockedPanel = memo(function DockedPanel({
   return (
     <div
       data-dock-panel={id}
+      data-extension={extensionId}
       className={`border-b border-border ${
         stretch ? "flex min-h-0 min-w-0 flex-1 flex-col" : "shrink-0"
       } ${stickTop === undefined ? "" : "sticky z-[1] bg-surface-1"}`}
@@ -507,6 +518,7 @@ const FloatingPanel = memo(function FloatingPanel({ id }: { id: string }) {
   const z = useDockStore((s) => s.zOrder.indexOf(id));
   const collapsed = useDockStore((s) => !!s.collapsed[id]);
   const fill = useRegistry((s) => !!s.panels[id]?.fill);
+  const extensionId = useRegistry((s) => s.panels[id]?.extensionId);
   const heightOn = useSettings((s) => s.floatPanelHeight);
   const enter = useExpandedEnter(collapsed);
   if (!pos) return null;
@@ -531,6 +543,7 @@ const FloatingPanel = memo(function FloatingPanel({ id }: { id: string }) {
   const fitHeight = () => setFloatSize(id, { height: null });
   return (
     <div
+      data-extension={extensionId}
       onPointerDown={() => bringToFront(id)}
       className="sl-floating-panel absolute flex flex-col overflow-hidden rounded border border-border bg-surface-1 shadow-2xl"
       style={{
@@ -653,7 +666,11 @@ export function DockHost({
 
   return (
     <ContainerCtx.Provider value={containerRef}>
-      <div ref={containerRef} className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+      <div
+        ref={containerRef}
+        onPointerDownCapture={releaseHeldToolElsewhere}
+        className="relative flex min-h-0 flex-1 flex-col overflow-hidden"
+      >
         <div ref={workspaceRef} className="flex min-h-0 flex-1 overflow-hidden">
           {left.map((r) => (
             <Rail key={r.id} rail={r} />
