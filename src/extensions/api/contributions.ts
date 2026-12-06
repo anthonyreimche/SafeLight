@@ -7,6 +7,7 @@
 
 import type { ComponentType } from "react";
 import type { BrushDab, CatalogPhoto, ModuleId } from "@/catalog/types";
+import type { ParamScope } from "./develop";
 
 export type { ModuleId };
 
@@ -132,6 +133,10 @@ export interface PanelSwitchContribution {
    *  boolean, or a number read as on from 0.5 up and written as 1 or 0. A
    *  scope that stores none reads the param's registered default. */
   param: string;
+  /** The key the switch flips inside a mask, where the mask's copy of the
+   *  effect is turned on by another param than the photo's. Defaults to
+   *  `param`. Needs Safelight 3.2.10. */
+  maskParam?: string;
   /** The other values that go with the switch, written in the same step,
    *  e.g. values worked out from the edit that only exist while it is on.
    *  `params` is the scope's stored values (the photo's bag, or the mask's)
@@ -142,6 +147,17 @@ export interface PanelSwitchContribution {
    *  holds the switch off with the reason as its tooltip and treats the
    *  effect as off; undefined leaves it free. */
   useDisabled?: () => string | undefined;
+  /** What the panel shows in place of its body while the switch is off,
+   *  whatever Switched-off effects says: controls that stay usable then,
+   *  such as one that turns the effect on by setting it up. It draws in the
+   *  same scope as the body (a mask's on its card). Needs Safelight 3.2.10. */
+  offBody?: ComponentType;
+  /** Called after each flip of the switch, once its step is in History,
+   *  with the scope it flipped in (the photo's, or the mask's on its card;
+   *  `maskId` says which), whose commits are made in your extension's name:
+   *  for what a flip should also do outside the edit, such as putting an
+   *  on-image line up. Needs Safelight 3.2.10. */
+  onFlip?: (on: boolean, scope: ParamScope) => void;
 }
 
 /** Per-mask instance of a panel: a compact variant rendered inside the Masking

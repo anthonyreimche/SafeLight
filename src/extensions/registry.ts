@@ -311,6 +311,10 @@ function knownOwnsBag(extensionId: string, c: PanelContribution): PanelContribut
   return keys;
 }
 
+/** A React component: a function, or what memo and forwardRef return. */
+const isComponent = (value: unknown): boolean =>
+  typeof value === "function" || (isPlainObject(value) && "$$typeof" in value);
+
 /** `switch` when it names a param and its hooks are functions; anything else is
  *  dropped with a warning, leaving the panel without a switch of core's. */
 function knownSwitch(extensionId: string, c: PanelContribution): PanelContribution["switch"] {
@@ -320,11 +324,14 @@ function knownSwitch(extensionId: string, c: PanelContribution): PanelContributi
     isPlainObject(sw) &&
     typeof sw.param === "string" &&
     sw.param !== "" &&
+    (sw.maskParam === undefined || (typeof sw.maskParam === "string" && sw.maskParam !== "")) &&
     (sw.patch === undefined || typeof sw.patch === "function") &&
-    (sw.useDisabled === undefined || typeof sw.useDisabled === "function");
+    (sw.useDisabled === undefined || typeof sw.useDisabled === "function") &&
+    (sw.onFlip === undefined || typeof sw.onFlip === "function") &&
+    (sw.offBody === undefined || isComponent(sw.offBody));
   if (fine) return c.switch;
   console.warn(
-    `[extensions] ${extensionId}: panel "${c.id}" switch needs a param key and, if given, patch and useDisabled functions; ignored`,
+    `[extensions] ${extensionId}: panel "${c.id}" switch needs a param key and, if given, a mask key, patch, useDisabled and onFlip functions and an offBody component; ignored`,
   );
   return undefined;
 }

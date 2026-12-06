@@ -19,7 +19,7 @@ vi.mock("@/state/broadcast", () => ({
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { defaultMaskAdjustments, normalizeParams, type Mask } from "@/catalog/types";
 import { registerStageParams, unregisterStageParams } from "@/extensions/param-registry";
-import { MaskScopeProvider } from "@/modules/develop/mask-scope";
+import { MaskScopeProvider, useParamScope, type ParamScope } from "@/modules/develop/mask-scope";
 import { usePanelSwitch } from "@/modules/develop/panel-switch";
 import { PanelSwitchBody, PanelSwitchButton } from "@/modules/develop/PanelSwitchControls";
 import { useDevelopStore } from "@/state/develop-store";
@@ -102,12 +102,14 @@ beforeEach(() => {
     { key: "level", glslType: "float", default: 0 },
   ]);
   registerStageParams("acme.sharp", "Sharp", "acme", [{ key: "on", glslType: "float", default: 1 }]);
+  registerStageParams("acme.local", "Glow (mask)", "acme", [{ key: "on", glslType: "bool", default: false }]);
   photo();
 });
 
 afterEach(() => {
   unregisterStageParams("acme.glow");
   unregisterStageParams("acme.sharp");
+  unregisterStageParams("acme.local");
   vi.unstubAllGlobals();
 });
 
@@ -139,6 +141,36 @@ describe("a panel's own switch in its dock header", () => {
     fireEvent.click(headerSwitch());
     expect(useDevelopStore.getState().paramBag["acme.glow.on"]).toBe(false);
     expect(steps().map((s) => s.label)).toEqual(["Glow on", "Glow off"]);
+  });
+
+  it("tells the panel of each flip once its step is in History, with the photo's scope", () => {
+    const flips: [boolean, string | null, string[]][] = [];
+    glow({
+      switch: {
+        param: "acme.glow.on",
+        onFlip: (on, scope) => void flips.push([on, scope.maskId, steps().map((s) => s.label)]),
+      },
+    });
+    mount();
+    fireEvent.click(headerSwitch());
+    fireEvent.click(headerSwitch());
+    expect(flips).toEqual([
+      [true, null, ["Glow on"]],
+      [false, null, ["Glow on", "Glow off"]],
+    ]);
+  });
+
+  it("hands the panel a scope that commits in its extension's name", () => {
+    let scope: ParamScope | null = null;
+    glow({ switch: { param: "acme.glow.on", onFlip: (_on, s) => void (scope = s) } });
+    mount();
+    fireEvent.click(headerSwitch());
+    act(() => {
+      scope!.setParams({ "acme.glow.level": 3 });
+      scope!.commit("Glow: level");
+    });
+    expect(useDevelopStore.getState().paramBag["acme.glow.level"]).toBe(3);
+    expect(steps().at(-1)).toMatchObject({ label: "Glow: level", source: "acme" });
   });
 
   it("writes a number param as 1 or 0", () => {
@@ -229,6 +261,42 @@ describe("a panel's own switch in its dock header", () => {
   });
 });
 
+describe("what a panel shows while its own switch is off", () => {
+  const MatchBody = () => (
+    <button
+      type="button"
+      onClick={() => {
+        useDevelopStore.getState().setDynParams({ "acme.glow.on": true });
+        void useDevelopStore.getState().commitEdit("Glow: match");
+      }}
+    >
+      Match
+    </button>
+  );
+  const match = () => screen.queryByRole("button", { name: "Match" });
+
+  it("draws the panel's off content in place of the body, usable, in both preference modes", () => {
+    glow({ switch: { param: "acme.glow.on", offBody: MatchBody } });
+    mount();
+    expect(amount()).toBeNull();
+    expect(match()).toBeTruthy();
+    act(() => updateSettings({ offEffectControls: "dim" }));
+    expect(amount()).toBeNull();
+    expect(match()?.closest("[inert]")).toBeNull();
+    expect(match()?.closest(".opacity-45")).toBeNull();
+  });
+
+  it("goes back to the body once something in it turns the effect on", () => {
+    glow({ switch: { param: "acme.glow.on", offBody: MatchBody } });
+    mount();
+    fireEvent.click(match()!);
+    expect(steps().map((s) => s.label)).toEqual(["Glow: match"]);
+    expect(match()).toBeNull();
+    expect(amount()).toBeTruthy();
+    expect(headerSwitch().getAttribute("aria-checked")).toBe("true");
+  });
+});
+
 describe("a header accessory beside a panel's own switch", () => {
   it("is told which panels have their own switch, to leave its on/off out there", () => {
     const seen: Record<string, boolean | undefined> = {};
@@ -307,6 +375,34 @@ describe("a panel's own switch on its card in a mask", () => {
     expect(amount()).toBeNull();
   });
 
+  it("draws the panel's off content on the card too, in the mask's scope", () => {
+    const Off = () => <span>off in {useParamScope().maskId}</span>;
+    glow({ switch: { param: "acme.glow.on", offBody: Off } });
+    card();
+    expect(screen.getByText("off in m1")).toBeTruthy();
+    expect(amount()).toBeNull();
+  });
+
+  it("tells the panel of a flip on the card with the mask's scope", () => {
+    const flips: [boolean, string | null][] = [];
+    glow({ switch: { param: "acme.glow.on", onFlip: (on, scope) => void flips.push([on, scope.maskId]) } });
+    card();
+    fireEvent.click(headerSwitch());
+    expect(flips).toEqual([[true, "m1"]]);
+  });
+
+  it("flips the mask's own key where the panel names one for masks", () => {
+    glow({ switch: { param: "acme.glow.on", maskParam: "acme.local.on" } });
+    photo({ "acme.glow.on": true });
+    card();
+    expect(headerSwitch().getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(headerSwitch());
+    expect(useDevelopStore.getState().params.masks[0].bag).toEqual({ "acme.local.on": true });
+    expect(useDevelopStore.getState().paramBag).toEqual({ "acme.glow.on": true });
+    expect(headerSwitch().getAttribute("aria-checked")).toBe("true");
+    expect(amount()).toBeTruthy();
+  });
+
   it("gives a panel without a switch nothing to spread", () => {
     registerPanel("acme", { id: "acme.plain", title: "Plain", component: GlowBody });
     card("acme.plain");
@@ -321,6 +417,18 @@ describe("registering a panel's switch", () => {
     glow({ switch: { param: 42 } as unknown as PanelContribution["switch"] });
     expect(useRegistry.getState().panels["acme.glow"]?.switch).toBeUndefined();
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('panel "acme.glow" switch'));
+    warn.mockRestore();
+  });
+
+  it("drops a switch whose mask key or off content isn't the right kind, with a warning", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    glow({ switch: { param: "acme.glow.on", maskParam: "" } });
+    expect(useRegistry.getState().panels["acme.glow"]?.switch).toBeUndefined();
+    glow({ switch: { param: "acme.glow.on", offBody: "Match" } as unknown as PanelContribution["switch"] });
+    expect(useRegistry.getState().panels["acme.glow"]?.switch).toBeUndefined();
+    glow({ switch: { param: "acme.glow.on", onFlip: true } as unknown as PanelContribution["switch"] });
+    expect(useRegistry.getState().panels["acme.glow"]?.switch).toBeUndefined();
+    expect(warn).toHaveBeenCalledTimes(3);
     warn.mockRestore();
   });
 });

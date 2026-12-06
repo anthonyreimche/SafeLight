@@ -173,6 +173,9 @@ export interface PanelSwitchProps {
   onEnabledChange: (on: boolean) => void;
   /** The panel's reason the effect can't apply here; the switch is held off. */
   switchDisabled?: string;
+  /** What the panel shows in place of its body while the switch is off
+   *  (PanelSwitchContribution.offBody). */
+  offBody?: ComponentType;
 }
 
 /** Core's auto adjustments (api.develop.autoAdjust). */

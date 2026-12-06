@@ -555,6 +555,10 @@ export interface PanelSwitchContribution {
      *  boolean, or a number read as on from 0.5 up and written as 1 or 0. A
      *  scope that stores none reads the param's registered default. */
     param: string;
+    /** The key the switch flips inside a mask, where the mask's copy of the
+     *  effect is turned on by another param than the photo's. Defaults to
+     *  `param`. Needs Safelight 3.2.10. */
+    maskParam?: string;
     /** The other values that go with the switch, written in the same step,
      *  e.g. values worked out from the edit that only exist while it is on.
      *  `params` is the scope's stored values (the photo's bag, or the mask's)
@@ -565,6 +569,17 @@ export interface PanelSwitchContribution {
      *  holds the switch off with the reason as its tooltip and treats the
      *  effect as off; undefined leaves it free. */
     useDisabled?: () => string | undefined;
+    /** What the panel shows in place of its body while the switch is off,
+     *  whatever Switched-off effects says: controls that stay usable then,
+     *  such as one that turns the effect on by setting it up. It draws in the
+     *  same scope as the body (a mask's on its card). Needs Safelight 3.2.10. */
+    offBody?: ComponentType;
+    /** Called after each flip of the switch, once its step is in History,
+     *  with the scope it flipped in (the photo's, or the mask's on its card;
+     *  `maskId` says which), whose commits are made in your extension's name:
+     *  for what a flip should also do outside the edit, such as putting an
+     *  on-image line up. Needs Safelight 3.2.10. */
+    onFlip?: (on: boolean, scope: ParamScope) => void;
 }
 
 /** Per-mask instance of a panel: a compact variant rendered inside the Masking
@@ -7055,6 +7070,292 @@ export interface DevelopParams {
     processVersion: number;
 }
 
+// src/extensions/api/develop.ts
+
+/** Where a panel's extension params live: the photo's bag, or one mask's.
+ *  Reads see the store as it is now, not as the render was handed it, so a
+ *  drag's handler can start each step from the last one's write. */
+export interface ParamScope {
+    /** The mask being edited, or null for the photo's own values. */
+    maskId: string | null;
+    /** A param by qualified key ("{stageId}.{key}"). Reads fall back to the
+     *  param's registered default when the scope stores nothing. */
+    getParam(key: string): unknown;
+    /** The values the scope stores, by qualified key, without defaults: the
+     *  photo's paramBag or the mask's bag. */
+    getParams(): Readonly<Record<string, unknown>>;
+    /** Writes several params in one update; an undefined value clears its key. */
+    setParams(patch: Record<string, unknown>): void;
+    /** End the gesture: one undo step with this label. */
+    commit(label: string): void;
+}
+
+export interface MaskParamScope extends ParamScope {
+    maskId: string;
+    /** Core local adjustments — relative strengths, all -100..100, 0 = none. */
+    adj: MaskAdjustments;
+    setAdj(patch: Partial<MaskAdjustments>): void;
+    /** Structured blocks; present only while their sub-panel is added. */
+    hsl: HSLAdjustments | undefined;
+    setHsl(value: HSLAdjustments): void;
+    toneCurve: ToneCurves | undefined;
+    setToneCurve(value: ToneCurves): void;
+    setParam(key: string, value: unknown): void;
+}
+
+/** The box the displayed image occupies, in the canvas's pixels. */
+export interface OverlayRect2 {
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+}
+
+/** An extension's on-image tool that takes the canvas over while it is held. */
+export interface CanvasTool {
+    /** Drawn over the image, inside the view: `rect` is the box the frame
+     *  shows. Reads the canvas mapping with api.develop.useDevelopOverlay. */
+    overlay: ComponentType<{
+        rect: OverlayRect2;
+    }>;
+    /** Whether zoom and pan still reach the canvas under the overlay. */
+    zoomable?: boolean;
+    /** The params the live view draws while the tool is held, from the edit's
+     *  (crop mode draws the whole image past the crop). View-only: the edit is
+     *  untouched. */
+    viewParams?(params: DevelopParams): DevelopParams;
+    /** Escape was pressed: core lets the tool go after this. */
+    onEscape?(): void;
+    /** A shortcut's action (keybinding id, e.g. "brush.larger") pressed while
+     *  the tool is held: whether the tool took it. Core acts on one it didn't. */
+    onAction?(action: string): boolean;
+    /** Whether the tool would take `action` now, without acting: a key another
+     *  handler also binds (Delete) is left to the tool when it would. */
+    wants?(action: string): boolean;
+}
+
+/** "pre-output": the signed colour every stage has finished with, as the
+ *  output stage receives it. "output": what the output stage makes of it in
+ *  sRGB, in [0, 1]. "scene": the scene-linear colour the display transform
+ *  receives, signed, before any display tool. "decode": the linear colour
+ *  the decode and noise-reduction stages leave, ahead of the built-in noise
+ *  reduction, white balance and every later tool (Safelight 3.2.6). "mask":
+ *  the scene-linear colour the mask components compare (after white balance
+ *  and the tone tools, before any mask applies), over the whole uncropped
+ *  source in source UV, without the crop or the geometry stages: row 0 is
+ *  source v 0, the orientation of a brush dab's y. Needs Safelight 3.2.8.
+ *  "stage-input": the colour the stage `stage` names receives, right ahead of
+ *  its own block and its mask copies, in the view's frame as at "scene":
+ *  `lin` for a stage from decode through tone-map, `c` for a display stage.
+ *  A dormant stage's input is taken where it would run. Needs Safelight
+ *  3.2.9; check api.develop.capturePoints, since 3.2.8 draws a point it
+ *  doesn't know as "output" and labels the frame with the point asked for. */
+export type CapturePoint = "pre-output" | "output" | "scene" | "decode" | "mask" | "stage-input";
+
+export interface FloatCaptureOptions {
+    /** Default linear Rec.709. */
+    space?: StageSpace;
+    /** Default "pre-output". */
+    point?: CapturePoint;
+    /** For "stage-input": the id of the stage whose input is read, as it was
+     *  registered. The frame is null for an id that isn't registered, a
+     *  geometry stage, a view-only stage, a stage of another display transform
+     *  and a stage the GPU refused. Needs Safelight 3.2.9. */
+    stage?: string;
+    /** Merged over the photo's extension-stage params for this capture only. */
+    paramBag?: Record<string, unknown>;
+    /** For renderPhotoFloatFrame at "mask": the frame's long edge in pixels, up
+     *  to 2048 (default 640). Other photo frames are read small and ignore it.
+     *  Needs Safelight 3.2.8. */
+    maxEdge?: number;
+}
+
+/** What a live capture (captureFloatFrame) takes: the options of any float
+ *  frame, and the size it is read at. */
+export type LiveFloatCaptureOptions = FloatCaptureOptions & {
+    /** The frame's long edge in pixels. */
+    maxEdge?: number;
+};
+
+/** A frame as floats: RGBA, top-down, in `space`. Alpha is 1. */
+export interface FloatFrame {
+    data: Float32Array;
+    width: number;
+    height: number;
+    space: StageSpace;
+    point: CapturePoint;
+    /** For a "stage-input" frame: the stage whose input it is. Needs Safelight
+     *  3.2.9. */
+    stage?: string;
+    /** For a "mask" frame: what the colour the mask components compare is made
+     *  from, as api.develop.maskInputKey keys it: compare it with the key a
+     *  saved result was made from. Needs Safelight 3.2.8. */
+    inputKey?: string;
+    /** For a "mask" frame: false while it was drawn from a stand-in for the
+     *  photo (the camera preview before a RAW decodes), true from the photo's
+     *  own decode. Needs Safelight 3.2.8. */
+    finalSource?: boolean;
+}
+
+/** The developed frame of the whole image, untransformed and uncropped, as
+ *  RGBA8 rows from the top. */
+export interface DevelopedPixels {
+    data: Uint8Array;
+    width: number;
+    height: number;
+}
+
+/** A panel that can be added to a mask (PanelContribution.mask). */
+export interface MaskPanelEntry {
+    /** The panel's id: what a mask's `panels` list holds. */
+    id: string;
+    title: string;
+    /** The values the sub-panel owns on a mask (MaskPanelContribution.owns). */
+    owns: readonly string[];
+    component: ComponentType;
+    /** Whether it owns an extension's params, which run in the mask only at
+     *  the current processing. */
+    extensionParams: boolean;
+}
+
+/** A panel's own switch (PanelContribution.switch) as the kit Section takes
+ *  it (api.develop.usePanelSwitch). */
+export interface PanelSwitchProps {
+    /** Whether the param says the effect is on. */
+    enabled: boolean;
+    /** Writes the param, with the switch's `patch`, as one undo step named
+     *  "<title> on" or "<title> off". */
+    onEnabledChange: (on: boolean) => void;
+    /** The panel's reason the effect can't apply here; the switch is held off. */
+    switchDisabled?: string;
+    /** What the panel shows in place of its body while the switch is off
+     *  (PanelSwitchContribution.offBody). */
+    offBody?: ComponentType;
+}
+
+/** Core's auto adjustments (api.develop.autoAdjust). */
+export interface AutoAdjust {
+    whiteBalance: () => Promise<void>;
+    whiteBalanceAt: (point: CanvasPoint) => Promise<void>;
+    tone: () => Promise<void>;
+    /** Auto Tone (`tone`), Auto White Balance (`whiteBalance`) or both for any
+     *  catalogue photo, open or not, without committing anything: core's own
+     *  steps, each measured on a renderPhotoFrame frame of the values the last
+     *  step set, until they settle. Resolves to the values reached for the
+     *  adjustments asked for (Exposure, Contrast, Highlights, Shadows, Whites
+     *  and Blacks; Temp and Tint), for you to apply, or null for a photo the
+     *  catalogue doesn't hold or one a frame of couldn't be rendered. It starts
+     *  from `params` and `paramBag`, by default the photo's edit as it stands
+     *  (Develop's live values for the open photo, its saved edit for any
+     *  other), and solves white balance against the as-shot temperature the
+     *  frame is drawn with. Each pass costs a renderPhotoFrame, up to 8, or 10
+     *  for both. Needs Safelight 3.2.9. */
+    forPhoto: (photoId: string, options: PhotoAutoAdjustOptions) => Promise<PhotoAutoAdjustResult | null>;
+}
+
+/** Core's white-balance model (api.develop.whiteBalance): the blackbody curve
+ *  the White Balance stage and the Auto buttons translate Kelvin through, so a
+ *  stored Temp means the same thing to you as to the render. Gains are
+ *  linear-light and green-normalized. Needs Safelight 3.2.9. */
+export interface WhiteBalanceModel {
+    /** The lowest Temp, in Kelvin, the slider and the solves reach. */
+    readonly TEMPERATURE_MIN: number;
+    /** The highest Temp, in Kelvin. */
+    readonly TEMPERATURE_MAX: number;
+    /** Tint runs from -TINT_RANGE (green) to +TINT_RANGE (magenta). */
+    readonly TINT_RANGE: number;
+    readonly blackbodyLinear: typeof blackbodyLinear;
+    /** The red, green and blue gains for Temp `kelvin` on a photo shot at
+     *  `asShotKelvin`, without Tint: unity where the two agree. */
+    readonly gain: typeof whiteBalanceGain;
+    /** The gains the stage multiplies a pixel by for Temp, Tint and the
+     *  photo's process version (from 2, a neutral keeps its luminance). */
+    readonly gains: typeof whiteBalanceGains;
+    /** The green gain Tint `tint` gives. */
+    readonly tintGain: typeof tintGain;
+    /** The Tint that gives green gain `gain`. */
+    readonly tintForGreenGain: typeof tintForGreenGain;
+    /** The Temp whose gains give `Math.log(gainR / gainB)`, measured against
+     *  `asShotKelvin` (6500 K by default). */
+    readonly kelvinForGainRatio: typeof kelvinForGainRatio;
+    /** The as-shot Temp a camera's red, green and blue multipliers imply, to
+     *  the slider's 10 K, or undefined for a channel that isn't positive. */
+    readonly kelvinFromGains: typeof kelvinFromWhiteBalanceGains;
+}
+
+/** One of core's develop values as its panel shows it (api.develop.controls).
+ *  Needs Safelight 3.2.9. */
+export interface DevelopControlInfo {
+    /** The stored key, dotted into a structured value: "exposure",
+     *  "vignette.amount", "hsl.saturation.blue". */
+    key: string;
+    /** As the panel labels it. */
+    label: string;
+    /** The panel section: "Basic", "Vignette", "Shadows". */
+    group: string;
+    /** The official extension whose panel shows it, such as "safelight.basic";
+     *  "core" for one Safelight holds itself. */
+    toolId: string;
+    /** A number with a range, an on/off switch, one of `choices`, or an id. */
+    kind: "number" | "switch" | "choice" | "id";
+    min?: number;
+    max?: number;
+    /** The slider's step. */
+    step?: number;
+    /** The places the panel prints. */
+    decimals?: number;
+    unit?: ControlUnit;
+    choices?: readonly {
+        value: string;
+        label: string;
+    }[];
+    /** "asShot" for Temp, whose default is the photo's as-shot temperature. */
+    defaultFrom?: "asShot";
+    /** What a fresh edit holds; Temp's is the open photo's as-shot. */
+    default: number | boolean | string | undefined;
+}
+
+/** The photo's geometry (api.develop.geometry): the crop, and the matrices
+ *  between the transformed image and the source, each 3×3 row-major on image
+ *  coordinates (0 to 1, from the top-left). Needs Safelight 3.2.9. */
+export interface PhotoGeometry {
+    /** The region of the transformed image the frame shows. */
+    region: CropRect;
+    /** The transformed image to the source: where a point of the frame reads. */
+    inverse: number[];
+    /** The source to the transformed image. */
+    forward: number[];
+}
+
+/** How a non-RAW photo's 8-bit codes become linear Rec.709
+ *  (api.develop.registerInputProfiles). Nothing is clamped, so a colour
+ *  outside sRGB arrives as negative channels, as it does from a RAW. */
+export interface InputTransform {
+    /** Encoded [0, 1] to linear, one table a channel (red, green, blue), each
+     *  2 to 65536 finite samples at even steps, all three the same length. A
+     *  code between two samples is interpolated linearly. */
+    trc: [Float32Array, Float32Array, Float32Array];
+    /** Profile-linear RGB to linear Rec.709 (D65), row-major: 9 finite numbers. */
+    toRec709: number[];
+}
+
+/** The photo an InputProfileResolver is asked about. */
+export interface InputProfilePhoto {
+    id: string;
+    filename: string;
+    /** The token api.catalog.setInputProfile stored for it, if any. */
+    inputProfile?: string;
+}
+
+/** The one extension that turns non-RAW photos into linear Rec.709
+ *  (api.develop.registerInputProfiles). */
+export interface InputProfileResolver {
+    /** The transform for `photo`, whose original is `file`; null leaves the
+     *  photo to the browser's own decode (sRGB, as without a resolver). A
+     *  throw, an answer later than 3 s or an invalid transform counts as null. */
+    resolve(photo: InputProfilePhoto, file: Blob): Promise<InputTransform | null>;
+}
+
 // src/extensions/api/export.ts
 
 export type ExportFormat = "image/jpeg" | "image/png" | "image/webp" | "image/tiff";
@@ -8915,289 +9216,6 @@ export interface DevelopOverlayState {
      *  Develop holds, where zoom is measured in the photo's own pixels: the
      *  decoded width over the source's. Needs Safelight 3.2.7. */
     zoomScale: number;
-}
-
-// src/extensions/api/develop.ts
-
-/** Where a panel's extension params live: the photo's bag, or one mask's.
- *  Reads see the store as it is now, not as the render was handed it, so a
- *  drag's handler can start each step from the last one's write. */
-export interface ParamScope {
-    /** The mask being edited, or null for the photo's own values. */
-    maskId: string | null;
-    /** A param by qualified key ("{stageId}.{key}"). Reads fall back to the
-     *  param's registered default when the scope stores nothing. */
-    getParam(key: string): unknown;
-    /** The values the scope stores, by qualified key, without defaults: the
-     *  photo's paramBag or the mask's bag. */
-    getParams(): Readonly<Record<string, unknown>>;
-    /** Writes several params in one update; an undefined value clears its key. */
-    setParams(patch: Record<string, unknown>): void;
-    /** End the gesture: one undo step with this label. */
-    commit(label: string): void;
-}
-
-export interface MaskParamScope extends ParamScope {
-    maskId: string;
-    /** Core local adjustments — relative strengths, all -100..100, 0 = none. */
-    adj: MaskAdjustments;
-    setAdj(patch: Partial<MaskAdjustments>): void;
-    /** Structured blocks; present only while their sub-panel is added. */
-    hsl: HSLAdjustments | undefined;
-    setHsl(value: HSLAdjustments): void;
-    toneCurve: ToneCurves | undefined;
-    setToneCurve(value: ToneCurves): void;
-    setParam(key: string, value: unknown): void;
-}
-
-/** The box the displayed image occupies, in the canvas's pixels. */
-export interface OverlayRect2 {
-    x: number;
-    y: number;
-    w: number;
-    h: number;
-}
-
-/** An extension's on-image tool that takes the canvas over while it is held. */
-export interface CanvasTool {
-    /** Drawn over the image, inside the view: `rect` is the box the frame
-     *  shows. Reads the canvas mapping with api.develop.useDevelopOverlay. */
-    overlay: ComponentType<{
-        rect: OverlayRect2;
-    }>;
-    /** Whether zoom and pan still reach the canvas under the overlay. */
-    zoomable?: boolean;
-    /** The params the live view draws while the tool is held, from the edit's
-     *  (crop mode draws the whole image past the crop). View-only: the edit is
-     *  untouched. */
-    viewParams?(params: DevelopParams): DevelopParams;
-    /** Escape was pressed: core lets the tool go after this. */
-    onEscape?(): void;
-    /** A shortcut's action (keybinding id, e.g. "brush.larger") pressed while
-     *  the tool is held: whether the tool took it. Core acts on one it didn't. */
-    onAction?(action: string): boolean;
-    /** Whether the tool would take `action` now, without acting: a key another
-     *  handler also binds (Delete) is left to the tool when it would. */
-    wants?(action: string): boolean;
-}
-
-/** "pre-output": the signed colour every stage has finished with, as the
- *  output stage receives it. "output": what the output stage makes of it in
- *  sRGB, in [0, 1]. "scene": the scene-linear colour the display transform
- *  receives, signed, before any display tool. "decode": the linear colour
- *  the decode and noise-reduction stages leave, ahead of the built-in noise
- *  reduction, white balance and every later tool (Safelight 3.2.6). "mask":
- *  the scene-linear colour the mask components compare (after white balance
- *  and the tone tools, before any mask applies), over the whole uncropped
- *  source in source UV, without the crop or the geometry stages: row 0 is
- *  source v 0, the orientation of a brush dab's y. Needs Safelight 3.2.8.
- *  "stage-input": the colour the stage `stage` names receives, right ahead of
- *  its own block and its mask copies, in the view's frame as at "scene":
- *  `lin` for a stage from decode through tone-map, `c` for a display stage.
- *  A dormant stage's input is taken where it would run. Needs Safelight
- *  3.2.9; check api.develop.capturePoints, since 3.2.8 draws a point it
- *  doesn't know as "output" and labels the frame with the point asked for. */
-export type CapturePoint = "pre-output" | "output" | "scene" | "decode" | "mask" | "stage-input";
-
-export interface FloatCaptureOptions {
-    /** Default linear Rec.709. */
-    space?: StageSpace;
-    /** Default "pre-output". */
-    point?: CapturePoint;
-    /** For "stage-input": the id of the stage whose input is read, as it was
-     *  registered. The frame is null for an id that isn't registered, a
-     *  geometry stage, a view-only stage, a stage of another display transform
-     *  and a stage the GPU refused. Needs Safelight 3.2.9. */
-    stage?: string;
-    /** Merged over the photo's extension-stage params for this capture only. */
-    paramBag?: Record<string, unknown>;
-    /** For renderPhotoFloatFrame at "mask": the frame's long edge in pixels, up
-     *  to 2048 (default 640). Other photo frames are read small and ignore it.
-     *  Needs Safelight 3.2.8. */
-    maxEdge?: number;
-}
-
-/** What a live capture (captureFloatFrame) takes: the options of any float
- *  frame, and the size it is read at. */
-export type LiveFloatCaptureOptions = FloatCaptureOptions & {
-    /** The frame's long edge in pixels. */
-    maxEdge?: number;
-};
-
-/** A frame as floats: RGBA, top-down, in `space`. Alpha is 1. */
-export interface FloatFrame {
-    data: Float32Array;
-    width: number;
-    height: number;
-    space: StageSpace;
-    point: CapturePoint;
-    /** For a "stage-input" frame: the stage whose input it is. Needs Safelight
-     *  3.2.9. */
-    stage?: string;
-    /** For a "mask" frame: what the colour the mask components compare is made
-     *  from, as api.develop.maskInputKey keys it: compare it with the key a
-     *  saved result was made from. Needs Safelight 3.2.8. */
-    inputKey?: string;
-    /** For a "mask" frame: false while it was drawn from a stand-in for the
-     *  photo (the camera preview before a RAW decodes), true from the photo's
-     *  own decode. Needs Safelight 3.2.8. */
-    finalSource?: boolean;
-}
-
-/** The developed frame of the whole image, untransformed and uncropped, as
- *  RGBA8 rows from the top. */
-export interface DevelopedPixels {
-    data: Uint8Array;
-    width: number;
-    height: number;
-}
-
-/** A panel that can be added to a mask (PanelContribution.mask). */
-export interface MaskPanelEntry {
-    /** The panel's id: what a mask's `panels` list holds. */
-    id: string;
-    title: string;
-    /** The values the sub-panel owns on a mask (MaskPanelContribution.owns). */
-    owns: readonly string[];
-    component: ComponentType;
-    /** Whether it owns an extension's params, which run in the mask only at
-     *  the current processing. */
-    extensionParams: boolean;
-}
-
-/** A panel's own switch (PanelContribution.switch) as the kit Section takes
- *  it (api.develop.usePanelSwitch). */
-export interface PanelSwitchProps {
-    /** Whether the param says the effect is on. */
-    enabled: boolean;
-    /** Writes the param, with the switch's `patch`, as one undo step named
-     *  "<title> on" or "<title> off". */
-    onEnabledChange: (on: boolean) => void;
-    /** The panel's reason the effect can't apply here; the switch is held off. */
-    switchDisabled?: string;
-}
-
-/** Core's auto adjustments (api.develop.autoAdjust). */
-export interface AutoAdjust {
-    whiteBalance: () => Promise<void>;
-    whiteBalanceAt: (point: CanvasPoint) => Promise<void>;
-    tone: () => Promise<void>;
-    /** Auto Tone (`tone`), Auto White Balance (`whiteBalance`) or both for any
-     *  catalogue photo, open or not, without committing anything: core's own
-     *  steps, each measured on a renderPhotoFrame frame of the values the last
-     *  step set, until they settle. Resolves to the values reached for the
-     *  adjustments asked for (Exposure, Contrast, Highlights, Shadows, Whites
-     *  and Blacks; Temp and Tint), for you to apply, or null for a photo the
-     *  catalogue doesn't hold or one a frame of couldn't be rendered. It starts
-     *  from `params` and `paramBag`, by default the photo's edit as it stands
-     *  (Develop's live values for the open photo, its saved edit for any
-     *  other), and solves white balance against the as-shot temperature the
-     *  frame is drawn with. Each pass costs a renderPhotoFrame, up to 8, or 10
-     *  for both. Needs Safelight 3.2.9. */
-    forPhoto: (photoId: string, options: PhotoAutoAdjustOptions) => Promise<PhotoAutoAdjustResult | null>;
-}
-
-/** Core's white-balance model (api.develop.whiteBalance): the blackbody curve
- *  the White Balance stage and the Auto buttons translate Kelvin through, so a
- *  stored Temp means the same thing to you as to the render. Gains are
- *  linear-light and green-normalized. Needs Safelight 3.2.9. */
-export interface WhiteBalanceModel {
-    /** The lowest Temp, in Kelvin, the slider and the solves reach. */
-    readonly TEMPERATURE_MIN: number;
-    /** The highest Temp, in Kelvin. */
-    readonly TEMPERATURE_MAX: number;
-    /** Tint runs from -TINT_RANGE (green) to +TINT_RANGE (magenta). */
-    readonly TINT_RANGE: number;
-    readonly blackbodyLinear: typeof blackbodyLinear;
-    /** The red, green and blue gains for Temp `kelvin` on a photo shot at
-     *  `asShotKelvin`, without Tint: unity where the two agree. */
-    readonly gain: typeof whiteBalanceGain;
-    /** The gains the stage multiplies a pixel by for Temp, Tint and the
-     *  photo's process version (from 2, a neutral keeps its luminance). */
-    readonly gains: typeof whiteBalanceGains;
-    /** The green gain Tint `tint` gives. */
-    readonly tintGain: typeof tintGain;
-    /** The Tint that gives green gain `gain`. */
-    readonly tintForGreenGain: typeof tintForGreenGain;
-    /** The Temp whose gains give `Math.log(gainR / gainB)`, measured against
-     *  `asShotKelvin` (6500 K by default). */
-    readonly kelvinForGainRatio: typeof kelvinForGainRatio;
-    /** The as-shot Temp a camera's red, green and blue multipliers imply, to
-     *  the slider's 10 K, or undefined for a channel that isn't positive. */
-    readonly kelvinFromGains: typeof kelvinFromWhiteBalanceGains;
-}
-
-/** One of core's develop values as its panel shows it (api.develop.controls).
- *  Needs Safelight 3.2.9. */
-export interface DevelopControlInfo {
-    /** The stored key, dotted into a structured value: "exposure",
-     *  "vignette.amount", "hsl.saturation.blue". */
-    key: string;
-    /** As the panel labels it. */
-    label: string;
-    /** The panel section: "Basic", "Vignette", "Shadows". */
-    group: string;
-    /** The official extension whose panel shows it, such as "safelight.basic";
-     *  "core" for one Safelight holds itself. */
-    toolId: string;
-    /** A number with a range, an on/off switch, one of `choices`, or an id. */
-    kind: "number" | "switch" | "choice" | "id";
-    min?: number;
-    max?: number;
-    /** The slider's step. */
-    step?: number;
-    /** The places the panel prints. */
-    decimals?: number;
-    unit?: ControlUnit;
-    choices?: readonly {
-        value: string;
-        label: string;
-    }[];
-    /** "asShot" for Temp, whose default is the photo's as-shot temperature. */
-    defaultFrom?: "asShot";
-    /** What a fresh edit holds; Temp's is the open photo's as-shot. */
-    default: number | boolean | string | undefined;
-}
-
-/** The photo's geometry (api.develop.geometry): the crop, and the matrices
- *  between the transformed image and the source, each 3×3 row-major on image
- *  coordinates (0 to 1, from the top-left). Needs Safelight 3.2.9. */
-export interface PhotoGeometry {
-    /** The region of the transformed image the frame shows. */
-    region: CropRect;
-    /** The transformed image to the source: where a point of the frame reads. */
-    inverse: number[];
-    /** The source to the transformed image. */
-    forward: number[];
-}
-
-/** How a non-RAW photo's 8-bit codes become linear Rec.709
- *  (api.develop.registerInputProfiles). Nothing is clamped, so a colour
- *  outside sRGB arrives as negative channels, as it does from a RAW. */
-export interface InputTransform {
-    /** Encoded [0, 1] to linear, one table a channel (red, green, blue), each
-     *  2 to 65536 finite samples at even steps, all three the same length. A
-     *  code between two samples is interpolated linearly. */
-    trc: [Float32Array, Float32Array, Float32Array];
-    /** Profile-linear RGB to linear Rec.709 (D65), row-major: 9 finite numbers. */
-    toRec709: number[];
-}
-
-/** The photo an InputProfileResolver is asked about. */
-export interface InputProfilePhoto {
-    id: string;
-    filename: string;
-    /** The token api.catalog.setInputProfile stored for it, if any. */
-    inputProfile?: string;
-}
-
-/** The one extension that turns non-RAW photos into linear Rec.709
- *  (api.develop.registerInputProfiles). */
-export interface InputProfileResolver {
-    /** The transform for `photo`, whose original is `file`; null leaves the
-     *  photo to the browser's own decode (sRGB, as without a resolver). A
-     *  throw, an answer later than 3 s or an invalid transform counts as null. */
-    resolve(photo: InputProfilePhoto, file: Blob): Promise<InputTransform | null>;
 }
 
 // src/modules/develop/panel-bypass.ts

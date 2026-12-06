@@ -69,14 +69,17 @@ export function PanelSwitchButton({ panelSwitch, title }: PanelSwitchButtonProps
   );
 }
 
-/** The body while the switch is off: left out, or greyed out and out of reach,
- *  as Preferences ▸ Interface ▸ Switched-off effects says. It stays in one
+/** The body while the switch is off: the panel's off content in its place
+ *  when it has some, else left out, or greyed out and out of reach, as
+ *  Preferences ▸ Interface ▸ Switched-off effects says. It stays in one
  *  wrapper whichever state it's in, so greying it out or bringing it back
  *  doesn't remount the extension's controls. */
 export function PanelSwitchBody({ panelSwitch, children }: PanelSwitchBodyProps) {
   const offControls = useSettings((s) => s.offEffectControls);
   if (!panelSwitch) return <>{children}</>;
   const off = isOff(panelSwitch);
+  const OffBody = panelSwitch.offBody;
+  if (off && OffBody) return <OffBody />;
   if (off && offControls === "hide") return null;
   return (
     <div inert={off} className={off ? "h-full opacity-45" : "h-full"}>

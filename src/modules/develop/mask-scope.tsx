@@ -105,11 +105,20 @@ export function useMaskScope(): MaskParamScope {
   return scope;
 }
 
-/** The mask the surrounding sub-panel edits, or null outside the Masking
- *  panel's Adjust tab. */
-export function useScopeMaskId(): string | null {
-  return useContext(MaskScopeContext)?.maskId ?? null;
+/** The scope of the mask the surrounding sub-panel edits, or null outside the
+ *  Masking panel's Adjust tab. */
+export function useOptionalMaskScope(): MaskParamScope | null {
+  return useContext(MaskScopeContext);
 }
+
+/** The photo's own scope, read and written through the store as it is now. */
+export const photoParamScope: ParamScope = {
+  maskId: null,
+  getParam: (key) => withDefault(useDevelopStore.getState().paramBag, key),
+  getParams: () => useDevelopStore.getState().paramBag,
+  setParams: (patch) => useDevelopStore.getState().setDynParams(patch),
+  commit: (label) => void useDevelopStore.getState().commitEdit(label),
+};
 
 /** The scope a panel component edits: the mask's inside the Masking panel's
  *  Adjust tab, the photo's anywhere else. Lets one component be both a panel's

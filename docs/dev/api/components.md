@@ -204,7 +204,7 @@ const panelSwitch = api.develop.usePanelSwitch(def.id); // inside the mask's Mas
 </Section>
 ```
 
-While the switch is off or held, `PanelSwitchBody` leaves its children out or greys them out of reach, as **Preferences ▸ Interface ▸ Switched-off effects** says. With `panelSwitch` null the button draws nothing and the body shows as it is.
+While the switch is off or held, `PanelSwitchBody` shows the panel's `offBody` in their place when it has one, or else leaves its children out or greys them out of reach, as **Preferences ▸ Interface ▸ Switched-off effects** says. With `panelSwitch` null the button draws nothing and the body shows as it is.
 
 ## `Thumbnail`
 

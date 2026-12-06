@@ -8,11 +8,12 @@
 // in the panel's card in a mask. The dock header draws it, and the Masking
 // panel spreads it into its card's Section.
 
+import type { ComponentType } from "react";
 import { getParamDescriptor } from "@/extensions/param-registry";
 import { panelTitle, useRegistry } from "@/extensions/registry";
 import type { PanelSwitchContribution } from "@/extensions/types";
 import { commitsAs, useDevelopStore } from "@/state/develop-store";
-import { useScopeMaskId } from "./mask-scope";
+import { photoParamScope, useOptionalMaskScope, type ParamScope } from "./mask-scope";
 
 /** A panel's switch as the kit Section takes it. */
 export interface PanelSwitchProps {
@@ -23,6 +24,9 @@ export interface PanelSwitchProps {
   onEnabledChange: (on: boolean) => void;
   /** The panel's reason the effect can't apply here; the switch is held off. */
   switchDisabled?: string;
+  /** What the panel shows in place of its body while the switch is off
+   *  (PanelSwitchContribution.offBody). */
+  offBody?: ComponentType;
 }
 
 const NO_PARAMS: Readonly<Record<string, unknown>> = {};
@@ -40,14 +44,21 @@ function storedParams(maskId: string | null): Readonly<Record<string, unknown>> 
 /** The param's value in a scope, or its registered default where it stores none. */
 const valueIn = (stored: unknown, key: string): unknown => stored ?? getParamDescriptor(key)?.default;
 
-function flip(sw: PanelSwitchContribution, extensionId: string, title: string, maskId: string | null, on: boolean) {
+/** The key the switch flips in a scope: its mask key in a mask, if it has one. */
+const keyIn = (sw: PanelSwitchContribution, maskId: string | null): string =>
+  maskId === null ? sw.param : (sw.maskParam ?? sw.param);
+
+function flip(sw: PanelSwitchContribution, extensionId: string, title: string, scope: ParamScope, on: boolean) {
+  const { maskId } = scope;
   const params = storedParams(maskId);
-  const value = typeof valueIn(params[sw.param], sw.param) === "number" ? (on ? 1 : 0) : on;
-  const patch = { ...sw.patch?.(on, { ...params, [sw.param]: value }), [sw.param]: value };
+  const key = keyIn(sw, maskId);
+  const value = typeof valueIn(params[key], key) === "number" ? (on ? 1 : 0) : on;
+  const patch = { ...sw.patch?.(on, { ...params, [key]: value }), [key]: value };
   const s = useDevelopStore.getState();
   if (maskId === null) s.setDynParams(patch);
   else s.updateMaskBag(maskId, patch);
   void commitsAs(extensionId, () => s.commitEdit(`${title} ${on ? "on" : "off"}`));
+  sw.onFlip?.(on, { ...scope, commit: (label) => commitsAs(extensionId, () => scope.commit(label)) });
 }
 
 /** React hook: panel `panelId`'s own switch in the scope it is drawn in (a
@@ -57,17 +68,19 @@ export function usePanelSwitch(panelId: string): PanelSwitchProps | null {
   const sw = useRegistry((s) => s.panels[panelId]?.switch);
   const extensionId = useRegistry((s) => s.panels[panelId]?.extensionId);
   const title = useRegistry((s) => panelTitle(s.panels, panelId));
-  const maskId = useScopeMaskId();
+  const scope = useOptionalMaskScope() ?? photoParamScope;
+  const maskId = scope.maskId;
   const stored = useDevelopStore((s) => {
     if (!sw) return undefined;
     const bag = maskId === null ? s.paramBag : s.params.masks.find((m) => m.id === maskId)?.bag;
-    return bag?.[sw.param];
+    return bag?.[keyIn(sw, maskId)];
   });
   const reason = (sw?.useDisabled ?? free)();
   if (!sw || extensionId === undefined) return null;
   return {
-    enabled: switchIsOn(valueIn(stored, sw.param)),
-    onEnabledChange: (on) => flip(sw, extensionId, title, maskId, on),
+    enabled: switchIsOn(valueIn(stored, keyIn(sw, maskId))),
+    onEnabledChange: (on) => flip(sw, extensionId, title, scope, on),
     ...(reason !== undefined && { switchDisabled: reason }),
+    ...(sw.offBody && { offBody: sw.offBody }),
   };
 }
