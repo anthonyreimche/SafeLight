@@ -53,18 +53,17 @@ describe("Slider styling hooks", () => {
       expect(classes(track)).toEqual(plainTrack);
     });
 
-    it("shows the value with the plain slider's thumb, in the marker's legible face", () => {
+    it("shows the value with the plain slider's thumb, marked only as a gradient's, its face left to the stylesheets", () => {
       const c = coloured();
       const thumbs = c.querySelectorAll<HTMLElement>(".sl-slider-thumb");
       expect(thumbs).toHaveLength(1);
       const thumb = thumbs[0];
       expect(thumb.style.left).toBe("62.5%");
       expect(thumb.getAttribute("aria-hidden")).toBe("true");
-      expect(thumb.classList).toContain("sl-slider-marker");
       const plainThumb = classes(plain().querySelector(".sl-slider-thumb"));
-      expect(classes(thumb)).toEqual(expect.arrayContaining(plainThumb));
-      expect(thumb.className).toMatch(/\bbg-white\b/);
-      expect(thumb.className).toMatch(/\bring-black\/40\b/);
+      expect(classes(thumb)).toEqual([...plainThumb, "sl-slider-marker"].sort());
+      expect(thumb.style.background).toBe("");
+      expect(thumb.style.boxShadow).toBe("");
     });
 
     it("keeps the plain slider's row, hit area, drag hint and value field", () => {

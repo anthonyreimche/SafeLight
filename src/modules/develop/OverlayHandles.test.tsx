@@ -5,7 +5,8 @@
 
 // The handles an overlay draws on the photo (api.develop.HandleDot,
 // HandleLine, HandleRing): one look and one grab size for every on-image
-// tool, lit under the pointer, giving way to a held pick-drag tool.
+// tool, drawn in the theme's colours, lit under the pointer, giving way to a
+// held pick-drag tool.
 
 import { act, fireEvent, render } from "@testing-library/react";
 import type { ReactElement } from "react";
@@ -20,24 +21,39 @@ const grabOf = (container: HTMLElement) => container.querySelector("[data-handle
 const marks = (container: HTMLElement, tag: string) =>
   [...container.querySelectorAll(`${tag}:not([data-handle-grab])`)];
 
+// The theme's text colour on its base surface: the pair every theme keeps far
+// apart, so the mark reads over any photo and follows the theme.
+const MARK = "var(--color-text-primary)";
+const HALO = "var(--color-surface-0)";
+const paint = (el: Element) => (el as SVGElement).style;
+const LITERAL_COLOUR = /#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(|\bwhite\b|\bblack\b/i;
+
 afterEach(() => {
   usePickDragStore.setState({ held: null });
   clearExtensionCursors("acme.cursors");
 });
 
 describe("HandleDot", () => {
-  it("draws a light dot on a dark halo at the point, dimmed at rest", () => {
+  it("draws the theme's text colour on a halo of its base surface at the point, dimmed at rest", () => {
     const [halo, dot] = marks(draw(<HandleDot at={{ x: 40, y: 30 }} />), "circle");
     expect(halo.getAttribute("cx")).toBe("40");
     expect(halo.getAttribute("cy")).toBe("30");
     expect(Number(halo.getAttribute("r"))).toBeGreaterThan(Number(dot.getAttribute("r")));
-    expect(halo.getAttribute("fill")).toBe("rgba(0,0,0,0.75)");
-    expect(dot.getAttribute("fill")).toBe("rgba(255,255,255,0.6)");
+    expect(paint(halo).fill).toBe(HALO);
+    expect(paint(dot).fill).toBe(MARK);
+    expect(paint(dot).fillOpacity).toBe("0.6");
   });
 
-  it("is full white while hot or selected", () => {
-    expect(marks(draw(<HandleDot at={{ x: 0, y: 0 }} hot />), "circle")[1].getAttribute("fill")).toBe("#fff");
-    expect(marks(draw(<HandleDot at={{ x: 0, y: 0 }} selected />), "circle")[1].getAttribute("fill")).toBe("#fff");
+  it("is at full strength while hot or selected", () => {
+    expect(paint(marks(draw(<HandleDot at={{ x: 0, y: 0 }} hot />), "circle")[1]).fillOpacity).toBe("1");
+    expect(paint(marks(draw(<HandleDot at={{ x: 0, y: 0 }} selected />), "circle")[1]).fillOpacity).toBe("1");
+  });
+
+  it("draws with no colour of its own, only the theme's", () => {
+    for (const props of [{}, { hot: true }, { selected: true }]) {
+      const container = draw(<HandleDot at={{ x: 0, y: 0 }} onPointerDown={() => {}} {...props} />);
+      expect(container.innerHTML).not.toMatch(LITERAL_COLOUR);
+    }
   });
 
   it("is only a mark, taking no pointer, without onPointerDown", () => {
@@ -75,9 +91,9 @@ describe("HandleDot", () => {
     const container = draw(<HandleDot at={{ x: 0, y: 0 }} onPointerDown={() => {}} onPointerEnter={onPointerEnter} onPointerLeave={onPointerLeave} />);
     const grab = grabOf(container)!;
     fireEvent.pointerEnter(grab);
-    expect(marks(container, "circle")[1].getAttribute("fill")).toBe("#fff");
+    expect(paint(marks(container, "circle")[1]).fillOpacity).toBe("1");
     fireEvent.pointerLeave(grab);
-    expect(marks(container, "circle")[1].getAttribute("fill")).toBe("rgba(255,255,255,0.6)");
+    expect(paint(marks(container, "circle")[1]).fillOpacity).toBe("0.6");
     expect(onPointerEnter).toHaveBeenCalledTimes(1);
     expect(onPointerLeave).toHaveBeenCalledTimes(1);
   });
@@ -85,14 +101,14 @@ describe("HandleDot", () => {
   it("lights under the pointer whether or not it is being dragged, as hot={dragging} passes", () => {
     const container = draw(<HandleDot at={{ x: 0, y: 0 }} hot={false} onPointerDown={() => {}} />);
     fireEvent.pointerEnter(grabOf(container)!);
-    expect(marks(container, "circle")[1].getAttribute("fill")).toBe("#fff");
+    expect(paint(marks(container, "circle")[1]).fillOpacity).toBe("1");
   });
 
   it("stays lit while hot with the pointer elsewhere", () => {
     const container = draw(<HandleDot at={{ x: 0, y: 0 }} hot onPointerDown={() => {}} />);
     fireEvent.pointerEnter(grabOf(container)!);
     fireEvent.pointerLeave(grabOf(container)!);
-    expect(marks(container, "circle")[1].getAttribute("fill")).toBe("#fff");
+    expect(paint(marks(container, "circle")[1]).fillOpacity).toBe("1");
   });
 
   it("carries a tooltip on the grab", () => {
@@ -115,27 +131,35 @@ describe("HandleDot", () => {
 });
 
 describe("HandleLine", () => {
-  it("draws a light line on a dark one between its ends, rounded", () => {
+  it("draws the theme's text colour on a line of its base surface between its ends, rounded", () => {
     const [halo, line] = marks(draw(<HandleLine from={{ x: 1, y: 2 }} to={{ x: 30, y: 40 }} />), "line");
     for (const l of [halo, line]) {
       expect([l.getAttribute("x1"), l.getAttribute("y1"), l.getAttribute("x2"), l.getAttribute("y2")]).toEqual(["1", "2", "30", "40"]);
       expect(l.getAttribute("stroke-linecap")).toBe("round");
       expect(l.getAttribute("pointer-events")).toBe("none");
     }
-    expect(halo.getAttribute("stroke")).toBe("rgba(0,0,0,0.75)");
+    expect(paint(halo).stroke).toBe(HALO);
     expect(halo.getAttribute("stroke-width")).toBe("3");
-    expect(line.getAttribute("stroke")).toBe("rgba(255,255,255,0.85)");
+    expect(paint(line).stroke).toBe(MARK);
+    expect(paint(line).strokeOpacity).toBe("0.85");
     expect(line.getAttribute("stroke-width")).toBe("1");
   });
 
-  it("thickens while hot and is full white while selected", () => {
+  it("thickens while hot and is at full strength while selected", () => {
     const [halo, line] = marks(draw(<HandleLine from={{ x: 0, y: 0 }} to={{ x: 9, y: 9 }} hot />), "line");
     expect(halo.getAttribute("stroke-width")).toBe("4");
     expect(line.getAttribute("stroke-width")).toBe("2");
-    expect(line.getAttribute("stroke")).toBe("#fff");
+    expect(paint(line).strokeOpacity).toBe("1");
     const [, chosen] = marks(draw(<HandleLine from={{ x: 0, y: 0 }} to={{ x: 9, y: 9 }} selected />), "line");
-    expect(chosen.getAttribute("stroke")).toBe("#fff");
+    expect(paint(chosen).strokeOpacity).toBe("1");
     expect(chosen.getAttribute("stroke-width")).toBe("1");
+  });
+
+  it("draws with no colour of its own, only the theme's", () => {
+    for (const props of [{}, { hot: true }, { selected: true }]) {
+      const container = draw(<HandleLine from={{ x: 0, y: 0 }} to={{ x: 9, y: 9 }} onPointerDown={() => {}} {...props} />);
+      expect(container.innerHTML).not.toMatch(LITERAL_COLOUR);
+    }
   });
 
   it("takes a press along its length within the grab radius", () => {
@@ -151,14 +175,22 @@ describe("HandleLine", () => {
 });
 
 describe("HandleRing", () => {
-  it("draws a light ring on a dark one around the point", () => {
+  it("draws the theme's text colour on a ring of its base surface around the point", () => {
     const [halo, ring] = marks(draw(<HandleRing at={{ x: 50, y: 60 }} radius={25} />), "circle");
     for (const c of [halo, ring]) {
       expect([c.getAttribute("cx"), c.getAttribute("cy"), c.getAttribute("r")]).toEqual(["50", "60", "25"]);
       expect(c.getAttribute("fill")).toBe("none");
     }
-    expect(halo.getAttribute("stroke")).toBe("rgba(0,0,0,0.75)");
-    expect(ring.getAttribute("stroke")).toBe("rgba(255,255,255,0.85)");
+    expect(paint(halo).stroke).toBe(HALO);
+    expect(paint(ring).stroke).toBe(MARK);
+    expect(paint(ring).strokeOpacity).toBe("0.85");
+  });
+
+  it("draws with no colour of its own, only the theme's", () => {
+    for (const props of [{}, { hot: true }, { selected: true }]) {
+      const container = draw(<HandleRing at={{ x: 5, y: 5 }} radius={20} onPointerDown={() => {}} {...props} />);
+      expect(container.innerHTML).not.toMatch(LITERAL_COLOUR);
+    }
   });
 
   it("draws a radius below zero as none rather than an invalid ring", () => {

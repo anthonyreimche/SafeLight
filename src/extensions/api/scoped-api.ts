@@ -1298,8 +1298,11 @@ export interface SafelightAPI {
     brushTipThumbnail: typeof import("@/modules/develop/brush-tip-thumbnail").brushTipThumbnail;
     /** A point to drag on the photo, such as a control point or a line's end,
      *  drawn inside your overlay's `<svg>` at `at` (useDevelopOverlay
-     *  coordinates): a light dot on a dark halo, dimmed until it is `hot` or
-     *  `selected`, the look every on-image tool shares. With `onPointerDown`
+     *  coordinates): a dot in the theme's text colour on a halo of its base
+     *  surface (from 3.2.10; a white dot on a dark halo before), dimmed until
+     *  it is `hot` or `selected`, the look every on-image tool shares. To draw
+     *  a mark of your own that matches, fill it with `api.ui.tokens.textPrimary`
+     *  over `api.ui.tokens.surface0`. With `onPointerDown`
      *  it takes a press within a 10 px grab, under `cursor` (a cursor token,
      *  "crop-move" by default) and `title`; the grab gets the drag's other
      *  pointer events and any data attributes you pass. It lights itself
@@ -1309,8 +1312,8 @@ export interface SafelightAPI {
      *  Needs Safelight 3.2.9. */
     HandleDot: typeof import("@/modules/develop/OverlayHandles").HandleDot;
     /** A line to drag on the photo, such as a graduated filter's, from `from`
-     *  to `to`, drawn as HandleDot is: light on a dark halo, thicker while
-     *  `hot` and full white while selected, with a grab 10 px either side.
+     *  to `to`, drawn as HandleDot is, in the theme's colours: thicker while
+     *  `hot` and at full strength while selected, with a grab 10 px either side.
      *  Needs Safelight 3.2.9. */
     HandleLine: typeof import("@/modules/develop/OverlayHandles").HandleLine;
     /** A ring of `radius` px around `at` to drag, such as how far a control

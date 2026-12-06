@@ -55,7 +55,7 @@ Notes:
 - The label column and value field are sized from their own text, so under **Larger text** they widen with it and a long label or value keeps fitting. At the normal size they're 80 and 48 px (36 and 32 px `compact`). Needs Safelight 3.2.9.
 - A label stays on one line. In a dock panel every slider's label column is as wide as the panel's longest label, never narrower than the normal width, so the tracks line up; a label longer than half the row is cut with an ellipsis and its tooltip gives it in full (with `title` after it). Outside a panel the column keeps the normal width. `compact` sliders keep their own narrow column. Needs Safelight 3.2.10; older builds wrap a long label onto two lines.
 - `title` covers the whole row, so there's no need for a wrapper `div` to carry it. The track keeps its own tooltip, the drag gestures, which shows over the track instead. Needs Safelight 3.2.9.
-- `trackBackground` paints the track with a gradient in place of the filled bar, and the knob shows the value in the white face of `ColourField`'s markers, which reads on any colour. Build the gradient with [`api.ui.gradients`](#track-gradients) rather than writing your own. From Safelight 3.2.10 a gradient slider is the plain slider with only its fill changed: the same track height and corners, row, hit area, focus ring, value field and gestures, and the same `.sl-slider-thumb` knob that a stylesheet shapes. Older builds draw a thin outlined bar with a marker of its own.
+- `trackBackground` paints the track with a gradient in place of the filled bar, and the knob shows the value. Build the gradient with [`api.ui.gradients`](#track-gradients) rather than writing your own. From Safelight 3.2.10 a gradient slider is the plain slider with only its fill changed: the same `.sl-slider-track` (so a stylesheet's thickness and corners reach it), row, hit area, focus ring, value field and gestures, and the same `.sl-slider-thumb` knob, which a stylesheet's knob shape and size reach too. With no knob style the knob is a line in the theme's text colour edged in its base surface (`--color-text-primary` on `--color-surface-0`), so it follows the theme and reads on any colour. Older builds draw a thin outlined bar with a white marker of its own.
 - `disabled` dims the slider as a disabled `Button` is dimmed. The track and the value field are disabled, so the pointer, Shift+wheel and the keyboard can't change the value. The track drops its drag-gesture tooltip, so `title` shows over the whole row and can say why the slider is off. Use it rather than `pointer-events: none` and an opacity on a wrapper, which leave the slider in the tab order and hide the tooltip. Needs Safelight 3.2.9.
 
 ## `Histogram`
@@ -805,9 +805,9 @@ Themes recolour, stylesheets reshape. A [`StylesheetContribution`](contributions
 | `.sl-switch`, `.sl-switch-track`, `.sl-switch-knob` | Toggle switch; `aria-checked="true"` when on |
 | `.sl-slider-wrap` | Develop `Slider` track area (relative, 16 px) |
 | `.sl-slider-label`, `.sl-slider-value` | Its label and numeric field |
-| `.sl-slider-track`, `.sl-slider-fill` | Track bar and filled part |
-| `.sl-slider-thumb` | Knob at `left: <pct>%`. **Hidden by default** on a plain track: set `display: block`, size and shape |
-| `.sl-slider-marker` | The knob on a gradient track (also `.sl-slider-thumb` from 3.2.10), shown by default |
+| `.sl-slider-track`, `.sl-slider-fill` | Track bar and filled part; a gradient slider's track is the same `.sl-slider-track`, with no fill (3.2.10) |
+| `.sl-slider-thumb` | Knob at `left: <pct>%`. **Hidden by default** on a plain track: set `display: block`, size and shape. A rule for it reaches a gradient slider's knob too (3.2.10) |
+| `.sl-slider-marker` | Marks the knob on a gradient track (also `.sl-slider-thumb` from 3.2.10), shown by default as a line in `--color-text-primary` edged in `--color-surface-0`, at no specificity so any rule replaces it (3.2.10) |
 | `.sl-slider` | Native `<input type="range">` (style its `::-webkit-slider-thumb` / `::-moz-range-thumb`) |
 | `input[type="checkbox"]`, `input[type="text"]`, `input[inputmode="decimal"]`, `input[type="number"]`, `textarea` | Native fields |
 | `.sl-floating-panel` | A dock panel floated over the workspace (3.2.2) |

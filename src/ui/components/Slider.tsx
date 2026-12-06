@@ -426,12 +426,12 @@ const SliderView = memo(function SliderView({
         </div>
         {/* On a plain track the knob exists only for extension stylesheets to
             show and shape; index.css hides it, so the filled bar alone marks the
-            value. A gradient track has no fill, so there it shows, in the face
-            of ColourField's markers, legible on any colour. */}
+            value. A gradient track has no fill, so there index.css shows it as
+            a line in the theme's colours, which a knob style reshapes. */}
         <span
           aria-hidden="true"
-          className={`sl-slider-thumb pointer-events-none absolute top-1/2 -translate-x-1/2 -translate-y-1/2 ${
-            trackBackground ? "sl-slider-marker h-3.5 w-1 rounded-full bg-white shadow ring-1 ring-black/40" : ""
+          className={`sl-slider-thumb pointer-events-none absolute top-1/2 -translate-x-1/2 -translate-y-1/2${
+            trackBackground ? " sl-slider-marker" : ""
           }`}
           style={{ left: `${pct}%`, transition: glide ? `left ${GLIDE}` : undefined }}
         />

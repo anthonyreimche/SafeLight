@@ -122,7 +122,7 @@ function keyStep(e: KeyboardEvent): { x: number; y: number } | null {
 }
 
 const MARKER =
-  "sl-colour-marker pointer-events-none absolute top-1/2 h-5 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow ring-1 ring-black/40";
+  "sl-colour-marker pointer-events-none absolute top-1/2 h-5 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-text-primary ring-1 ring-surface-0";
 const BAR = "sl-colour-bar relative h-4 w-full cursor-pointer touch-none rounded ring-1 ring-inset ring-black/15";
 
 export function ColourField({ host, ...props }: ColourFieldProps & { host: ColourFieldHost }) {
@@ -278,7 +278,7 @@ export function ColourField({ host, ...props }: ColourFieldProps & { host: Colou
               onKeyDown={stepKeys((d) => value(clamp(hue + d.x, 0, 360), clamp(s + d.y, 0, 100), l))}
             >
               <span
-                className="sl-colour-marker pointer-events-none absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow ring-1 ring-black/40"
+                className="sl-colour-marker pointer-events-none absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-text-primary ring-1 ring-surface-0"
                 style={{ left: `${(hue / 360) * 100}%`, top: `${100 - s}%` }}
               />
             </div>

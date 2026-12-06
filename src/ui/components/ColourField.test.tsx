@@ -107,6 +107,18 @@ describe("ColourField", () => {
     expect(onChange).toHaveBeenLastCalledWith({ hue: 0, saturation: 100, lightness: 75 });
   });
 
+  it("marks the value in the theme's text colour edged in its base surface, never a colour of its own", () => {
+    setup({ hue: 0, saturation: 100, lightness: 50 });
+    open();
+    const within = (name: string) => screen.getByRole("slider", { name }).querySelector(".sl-colour-marker")!;
+    expect(within("Colour hue and saturation").className).toMatch(/\bborder-text-primary\b/);
+    expect(within("Colour lightness").className).toMatch(/\bbg-text-primary\b/);
+    for (const marker of document.querySelectorAll(".sl-colour-marker")) {
+      expect(marker.className).toMatch(/\bring-surface-0\b/);
+      expect(marker.className).not.toMatch(/white|black|#|rgb/);
+    }
+  });
+
   it("takes a hex colour through the extension's mapping", () => {
     const fromRgb = vi.fn(() => ({ hue: 33, saturation: 44, lightness: 55 }));
     const { onChange, onCommit } = setup({ hue: 0, saturation: 100, fromRgb });

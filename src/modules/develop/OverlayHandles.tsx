@@ -5,9 +5,11 @@
 
 // The handles an on-image tool draws (api.develop.HandleDot, HandleLine,
 // HandleRing), inside the <svg> of its overlay, in useDevelopOverlay's
-// coordinates. Each is a light mark on a dark halo, so it reads over any
-// photo, with a transparent grab wider than the mark on top. A held pick-drag
-// tool takes a press on the photo, so the grab gives way while one is held.
+// coordinates. Each is a mark in the theme's text colour on a halo of its
+// base surface, the pair every theme keeps far apart, so it reads over any
+// photo and follows the theme, with a transparent grab wider than the mark on
+// top. A held pick-drag tool takes a press on the photo, so the grab gives way
+// while one is held.
 
 import { useState, type DOMAttributes, type PointerEvent, type ReactNode } from "react";
 import type { OverlayPoint } from "@/extensions/develop-host";
@@ -20,10 +22,11 @@ export const HANDLE_GRAB = 10;
  *  a dot's, so a small ring leaves its centre to the dot inside it. */
 export const HANDLE_RING_GRAB = 6;
 
-const HALO = "rgba(0,0,0,0.75)";
-const LIT = "#fff";
-const DOT_REST = "rgba(255,255,255,0.6)";
-const STROKE_REST = "rgba(255,255,255,0.85)";
+const MARK = "var(--color-text-primary)";
+const HALO = "var(--color-surface-0)";
+/** How strongly a dot and a line or ring are drawn until lit. */
+const DOT_REST = 0.6;
+const STROKE_REST = 0.85;
 const DOT_R = 4.5;
 const DOT_HALO_R = 6;
 
@@ -49,7 +52,7 @@ export interface OverlayHandleProps extends OverlayHandleEvents {
    *  stays lit when the pointer runs ahead of it. The handle also lights
    *  itself under the pointer. */
   hot?: boolean;
-  /** The one the tool's settings show, drawn full white. */
+  /** The one the tool's settings show, drawn at full strength. */
   selected?: boolean;
   /** A cursor token (api.cursors.labels) or a CSS cursor, over the grab;
    *  a cursor theme's restyling of a token reaches it. */
@@ -77,7 +80,7 @@ export interface HandleRingProps extends OverlayHandleProps {
 interface Grab {
   /** Under the pointer or `hot`: drawn thicker. */
   hot: boolean;
-  /** Hot or selected: drawn full white. */
+  /** Hot or selected: drawn at full strength. */
   lit: boolean;
   /** The grab's props, or null for a handle that is only a mark. */
   props: (OverlayHandleEvents & { style: { cursor: string; touchAction: "none" } }) | null;
@@ -121,8 +124,14 @@ export function HandleDot({ at, ...props }: HandleDotProps) {
   const grab = useGrab(props, "crop-move");
   return (
     <g data-overlay-handle="dot">
-      <circle cx={at.x} cy={at.y} r={DOT_HALO_R} fill={HALO} pointerEvents="none" />
-      <circle cx={at.x} cy={at.y} r={DOT_R} fill={grab.lit ? LIT : DOT_REST} pointerEvents="none" />
+      <circle cx={at.x} cy={at.y} r={DOT_HALO_R} style={{ fill: HALO }} pointerEvents="none" />
+      <circle
+        cx={at.x}
+        cy={at.y}
+        r={DOT_R}
+        style={{ fill: MARK, fillOpacity: grab.lit ? 1 : DOT_REST }}
+        pointerEvents="none"
+      />
       {grab.props && (
         <circle
           data-handle-grab=""
@@ -146,8 +155,14 @@ export function HandleLine({ from, to, ...props }: HandleLineProps) {
   const ends = { x1: from.x, y1: from.y, x2: to.x, y2: to.y };
   return (
     <g data-overlay-handle="line">
-      <line {...ends} stroke={HALO} strokeWidth={grab.hot ? 4 : 3} strokeLinecap="round" pointerEvents="none" />
-      <line {...ends} stroke={grab.lit ? LIT : STROKE_REST} strokeWidth={grab.hot ? 2 : 1} strokeLinecap="round" pointerEvents="none" />
+      <line {...ends} style={{ stroke: HALO }} strokeWidth={grab.hot ? 4 : 3} strokeLinecap="round" pointerEvents="none" />
+      <line
+        {...ends}
+        style={{ stroke: MARK, strokeOpacity: grab.lit ? 1 : STROKE_REST }}
+        strokeWidth={grab.hot ? 2 : 1}
+        strokeLinecap="round"
+        pointerEvents="none"
+      />
       {grab.props && (
         <line
           data-handle-grab=""
@@ -171,8 +186,13 @@ export function HandleRing({ at, radius, ...props }: HandleRingProps) {
   const ring = { cx: at.x, cy: at.y, r: Math.max(0, radius), fill: "none" };
   return (
     <g data-overlay-handle="ring">
-      <circle {...ring} stroke={HALO} strokeWidth={grab.hot ? 4 : 3} pointerEvents="none" />
-      <circle {...ring} stroke={grab.lit ? LIT : STROKE_REST} strokeWidth={grab.hot ? 2 : 1} pointerEvents="none" />
+      <circle {...ring} style={{ stroke: HALO }} strokeWidth={grab.hot ? 4 : 3} pointerEvents="none" />
+      <circle
+        {...ring}
+        style={{ stroke: MARK, strokeOpacity: grab.lit ? 1 : STROKE_REST }}
+        strokeWidth={grab.hot ? 2 : 1}
+        pointerEvents="none"
+      />
       {grab.props && (
         <circle
           data-handle-grab=""

@@ -217,9 +217,18 @@ html.sl-focus-ring .sl-slider-wrap:has(input:focus-visible) {
   display: none;
 }
 /* A gradient track has no filled bar, so its knob (also .sl-slider-marker)
-   shows the value. */
+   shows the value: a line in the theme's text colour, edged in its base
+   surface so it reads on any colour. :where() keeps the face at no
+   specificity, so an input-styling sheet's knob rules always replace it. */
 .sl-slider-thumb.sl-slider-marker {
   display: block;
+}
+:where(.sl-slider-marker) {
+  width: 4px;
+  height: 14px;
+  border-radius: 9999px;
+  background: var(--color-text-primary);
+  box-shadow: 0 0 0 1px var(--color-surface-0);
 }
 
 /* Windows High Contrast / forced-colors mode: the OS replaces our palette, so
