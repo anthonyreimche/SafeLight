@@ -4801,6 +4801,10 @@ export interface AppSettings {
     /** Floating dock panels can be given a height by their bottom edge and
      *  corner. Needs Safelight 3.2.8. */
     floatPanelHeight: boolean;
+    /** What `Section` does with its body while its `enabled` is false:
+     *  "hide", the default, or "dim", greyed out and out of reach. Preferences ▸
+     *  Interface ▸ Switched-off effects. Needs Safelight 3.2.10. */
+    offEffectControls: "hide" | "dim";
     highContrast: boolean;
     strongFocus: boolean;
     colorVisionFilter: ColorVisionFilter;
@@ -7575,6 +7579,17 @@ export interface SectionProps {
     /** Called with the state the header asks for each time it is clicked.
      *  Needs Safelight 3.2.9. */
     onOpenChange?: (open: boolean) => void;
+    /** Whether the effect this section holds is on. While it is false the body
+     *  follows Preferences ▸ Interface ▸ Switched-off effects: left out, so only
+     *  the header shows (the default), or greyed out and out of reach of the
+     *  pointer, wheel and keyboard. Left undefined, the body always shows. Use it
+     *  alone when the effect has its own way to turn off, such as a mode named
+     *  Off. Needs Safelight 3.2.10. */
+    enabled?: boolean;
+    /** Draws the effect's on/off switch at the end of the header, after
+     *  `right`, with core's tooltip, and is called with the state it asks for.
+     *  Pass `enabled` with it. Needs Safelight 3.2.10. */
+    onEnabledChange?: (on: boolean) => void;
 }
 
 export interface CardProps {
@@ -8705,6 +8720,7 @@ declare function OptionRow<T extends string | number>({ value, options, onChange
     options: {
         value: T;
         label: string;
+        title?: string;
     }[];
     onChange: (v: T) => void;
 }): import("react").JSX.Element;

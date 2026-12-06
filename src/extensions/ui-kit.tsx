@@ -734,14 +734,37 @@ export function Section({
   defaultOpen = true,
   open: openProp,
   onOpenChange,
+  enabled,
+  onEnabledChange,
 }: SectionProps) {
   const [openState, setOpenState] = useState(defaultOpen);
+  const offControls = useSettings((s) => s.offEffectControls);
   const open = !collapsible || (openProp ?? openState);
+  const off = enabled === false;
   const toggle = () => {
     const next = !open;
     if (openProp === undefined) setOpenState(next);
     onOpenChange?.(next);
   };
+  const name = plainText(title);
+  const effectSwitch = onEnabledChange && (
+    <Toggle
+      checked={!off}
+      onChange={onEnabledChange}
+      ariaLabel={name ?? undefined}
+      title={name ? `Turn ${name} on or off` : "Turn this effect on or off"}
+    />
+  );
+  // The body stays in one wrapper whichever state it's in, so greying it out
+  // or bringing it back doesn't remount the extension's controls.
+  const body =
+    enabled === undefined ? (
+      children
+    ) : off && offControls === "hide" ? null : (
+      <div inert={off} className={`flex flex-col gap-2 ${off ? "opacity-45" : ""}`}>
+        {children}
+      </div>
+    );
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-center justify-between">
@@ -763,9 +786,16 @@ export function Section({
             {title}
           </span>
         )}
-        {right}
+        {effectSwitch ? (
+          <div className="flex items-center gap-2">
+            {right}
+            {effectSwitch}
+          </div>
+        ) : (
+          right
+        )}
       </div>
-      {open && children}
+      {open && body}
     </div>
   );
 }

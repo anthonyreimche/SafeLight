@@ -446,6 +446,10 @@ export interface AppSettings {
   /** Floating dock panels can be given a height by their bottom edge and
    *  corner. Needs Safelight 3.2.8. */
   floatPanelHeight: boolean;
+  /** What `Section` does with its body while its `enabled` is false:
+   *  "hide", the default, or "dim", greyed out and out of reach. Preferences ▸
+   *  Interface ▸ Switched-off effects. Needs Safelight 3.2.10. */
+  offEffectControls: "hide" | "dim";
 
   // Accessibility
   highContrast: boolean;

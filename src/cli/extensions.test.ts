@@ -103,7 +103,8 @@ beforeEach(() => {
   };
 });
 
-afterEach(() => fs.rmSync(userData, { recursive: true, force: true }));
+// Windows can hold a just-written file for a moment after the rollback ends.
+afterEach(() => fs.rmSync(userData, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
 
 const allow = async () => true;
 const refuse = async () => false;

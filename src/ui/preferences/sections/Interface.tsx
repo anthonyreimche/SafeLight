@@ -12,6 +12,7 @@ import {
   useSettings,
   UI_FONT_PRESETS,
   type ChipStyle,
+  type OffEffectControls,
   type SelectedRowStyle,
 } from "@/state/settings-store";
 import { CanvasSurroundSwatches } from "@/ui/components/CanvasSurroundSwatches";
@@ -77,6 +78,7 @@ export function InterfaceSection() {
         checked={floatPanelHeight}
         onChange={(v) => updateSettings({ floatPanelHeight: v })}
       />
+      <OffEffectControlsField />
       <Field label="Interface scale">
         <ScaleStepper
           value={uiScale}
@@ -216,6 +218,35 @@ function FontField() {
   );
 }
 
+const OFF_EFFECT_OPTIONS: { value: OffEffectControls; label: string; title: string }[] = [
+  {
+    value: "hide",
+    label: "Hide controls",
+    title: "An effect that's switched off shows only its header and switch, so its controls take no room until you switch it on.",
+  },
+  {
+    value: "dim",
+    label: "Grey out controls",
+    title: "An effect that's switched off keeps its controls in view, greyed out and out of reach, until you switch it on.",
+  },
+];
+
+function OffEffectControlsField() {
+  const offEffectControls = useSettings((s) => s.offEffectControls);
+  return (
+    <Field
+      label="Switched-off effects"
+      hint="What a panel shows of an effect you switched off with its own switch, such as Retinex's."
+    >
+      <OptionRow
+        value={offEffectControls}
+        options={OFF_EFFECT_OPTIONS}
+        onChange={(v) => updateSettings({ offEffectControls: v })}
+      />
+    </Field>
+  );
+}
+
 const CHIP_STYLE_OPTIONS: { value: ChipStyle; label: string }[] = [
   { value: "chip", label: "Keyword chip" },
   { value: "pill", label: "Compact pill" },
@@ -262,6 +293,6 @@ export const interfaceSection: PrefSection = {
   id: "Interface",
   label: "Interface",
   group: "General",
-  keywords: ["surround", "background", "grey", "gray", "neutral", "assessment", "proof", "mat", "border", "dim", "darken", "window", "preferences", "modal", "slider", "jump", "cursor", "click", "drag", "dropdown", "scroll", "wheel", "suggestion", "autocomplete", "complete", "enter", "solo", "accordion", "collapse", "expand", "panel", "chip", "pill", "tag", "keyword", "selected", "selection", "row", "list", "highlight"],
+  keywords: ["surround", "background", "grey", "gray", "neutral", "assessment", "proof", "mat", "border", "dim", "darken", "window", "preferences", "modal", "slider", "jump", "cursor", "click", "drag", "dropdown", "scroll", "wheel", "suggestion", "autocomplete", "complete", "enter", "solo", "accordion", "collapse", "expand", "panel", "chip", "pill", "tag", "keyword", "selected", "selection", "row", "list", "highlight", "effect", "switched", "off", "disabled", "hide", "grey", "gray", "dim"],
   render: () => <InterfaceSection />,
 };

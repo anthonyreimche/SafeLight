@@ -25,7 +25,12 @@ export default defineConfig({
       "libraw-wasm": LIBRAW_VENDOR,
     },
   },
-  optimizeDeps: { exclude: ["libraw-wasm"] },
+  optimizeDeps: {
+    exclude: ["libraw-wasm"],
+    // Named up front: found mid-run, they make Vite reload the page, and a
+    // spec that renders React then meets two copies of it on a fresh cache.
+    include: ["react", "react-dom", "react-dom/client", "react/jsx-dev-runtime", "zustand", "zustand/react/shallow"],
+  },
   test: {
     name: "webgl",
     // `.browser.test.ts` specs need Chromium's real image decoder rather than a

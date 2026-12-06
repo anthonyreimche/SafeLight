@@ -162,7 +162,7 @@ export function OptionRow<T extends string | number>({
   onChange,
 }: {
   value: T;
-  options: { value: T; label: string }[];
+  options: { value: T; label: string; title?: string }[];
   onChange: (v: T) => void;
 }) {
   return (
@@ -172,6 +172,7 @@ export function OptionRow<T extends string | number>({
           key={String(o.value)}
           onClick={() => onChange(o.value)}
           aria-pressed={o.value === value}
+          title={o.title}
           className={optionCls(o.value === value)}
         >
           {o.label}
