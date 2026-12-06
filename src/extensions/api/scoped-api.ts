@@ -124,6 +124,7 @@ import type { PanelEdit, PanelsSwitchedOff } from "@/modules/develop/panel-bypas
 import type { SharedVariablesAPI } from "./variables";
 import type { CommandsAPI } from "./commands";
 import type { NetworkAPI } from "./network";
+import type { ImageModelsAPI } from "./image-models";
 import type { SocketsAPI } from "./sockets";
 import type { ProgramsAPI } from "./programs";
 import type { GitAPI } from "./git";
@@ -1749,6 +1750,25 @@ export interface SafelightAPI {
     /** Whether trashPhotos can run here: false in the browser build. Needs
      *  Safelight 3.2.9. */
     canTrashPhotos(): boolean;
+    /** Keep the open project's catalogue, project history and previews in this
+     *  computer's own data instead of the folder's `.safelight`, for a folder
+     *  several computers open at once (a shared drive, a folder a sync tool
+     *  keeps), so each computer writes only its own and only the photos are
+     *  shared. The catalogue open now is saved, copied with its history into
+     *  this computer's data, and the project opened again on the copy; the
+     *  folder's `.safelight` is only read, never changed, and this computer
+     *  writes nothing there again. Resolves true once it is kept (already, or
+     *  now); false with no project open, or in the browser build. Rejects when
+     *  the copy fails, with the project open again as it was. A call made while
+     *  a project opens waits for it; calls made while one runs share it. It
+     *  can't be undone from here. A library source's catalogue is always kept
+     *  here. Needs Safelight 3.2.10. */
+    keepOnThisComputer(): Promise<boolean>;
+    /** Whether the open project's catalogue is kept on this computer. Needs
+     *  Safelight 3.2.10. */
+    isKeptOnThisComputer(): boolean;
+    /** isKeptOnThisComputer as a React hook. Needs Safelight 3.2.10. */
+    useKeptOnThisComputer(): boolean;
   };
   /** Bring files into the open project from outside it (a tether, a watch
    *  folder, a download), and open photos kept elsewhere as a project of their
@@ -1910,6 +1930,11 @@ export interface SafelightAPI {
    *  a model once and keep it (`cachedFile`, Safelight 3.2.10): see
    *  NetworkAPI. */
   network: NetworkAPI;
+  /** Run a model that finds something in a photo (a subject, the sky) on the
+   *  person's computer, once per photo for every extension that names the
+   *  same file, and draw its mask with Edge and Feather: see ImageModelsAPI.
+   *  Needs Safelight 3.2.10; absent on older builds. */
+  imageModels: ImageModelsAPI;
   /** Keep a sign-in token or a key encrypted by the OS keychain: see
    *  SecretsAPI. Needs Safelight 3.2.5. */
   secrets: SecretsAPI;

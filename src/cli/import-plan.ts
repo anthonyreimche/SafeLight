@@ -11,9 +11,8 @@
 import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import { copyFile, mkdir, readdir, readFile, rename, rm, stat } from "node:fs/promises";
-import { hostname } from "node:os";
 import path from "node:path";
-import { readLock, STALE_MS } from "../../electron/file-lock.cjs";
+import { holderGone, readLock, STALE_MS } from "../../electron/file-lock.cjs";
 import { isSupportedName } from "@/catalog/photo-names";
 import type { ImportScope } from "@/engine/protocol";
 import { folderSegments, isEntryName } from "@/project/entry-names";
@@ -307,17 +306,6 @@ export async function dryRun(plan: ImportPlan, platform: NodeJS.Platform): Promi
     gone: saved.relPaths.filter((rel) => !onDisk.has(key(rel))),
     otherFiles: scan.others,
   };
-}
-
-/** Whether the holder of a lock on this machine has exited (file-lock.cjs's rule). */
-function holderGone(heldBy: LockInfo): boolean {
-  if (heldBy.host !== hostname() || !(heldBy.pid > 0)) return false;
-  try {
-    process.kill(heldBy.pid, 0);
-    return false;
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "ESRCH";
-  }
 }
 
 /** Who holds the project's writer lock, or null when it is free or would be taken over. */

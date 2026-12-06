@@ -47,6 +47,23 @@ describe("chromiumSwitches", () => {
   });
 });
 
+describe("chromiumSwitches without Vulkan", () => {
+  it("adds WebGPU on OpenGL ES after the Linux switches when the launch leaves Vulkan out", () => {
+    expect(chromiumSwitches("gl", "linux", false)).toEqual([
+      ["use-angle", "gl"],
+      ["ignore-gpu-blocklist"],
+      ...CARD,
+      ...LINUX,
+      ["use-webgpu-adapter", "opengles"],
+      ...COMMON,
+    ]);
+  });
+
+  it("adds nothing when Vulkan starts, as before", () => {
+    expect(chromiumSwitches("gl", "linux", true)).toEqual(chromiumSwitches("gl", "linux"));
+  });
+});
+
 describe("appendSwitches", () => {
   it("appends a bare switch without a value and a valued one with it, in order", () => {
     const appendSwitch = vi.fn();

@@ -411,6 +411,61 @@ describe("choiceDialog", () => {
     fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
     await expect(answer).resolves.toBeNull();
   });
+
+  it("keeps each button's label on one line, the row wrapping when the buttons don't fit", async () => {
+    render(<ConfirmDialogHost />);
+    let answer!: Promise<string | null>;
+    act(() => {
+      answer = choiceDialog({
+        title: "Project open elsewhere",
+        message: "It is open on another computer.",
+        choices: [
+          { value: "take", label: "Open anyway" },
+          { value: "keep", label: "Keep a catalogue on this computer" },
+        ],
+      });
+    });
+    const buttons = within(screen.getByRole("dialog")).getAllByRole("button");
+
+    for (const button of buttons) expect(button.className).toContain("whitespace-nowrap");
+    expect(buttons[0].parentElement!.className).toMatch(/\bflex-wrap\b/);
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    await expect(answer).resolves.toBeNull();
+  });
+
+  it("widens the card for three buttons so they sit on one row", async () => {
+    render(<ConfirmDialogHost />);
+    let answer!: Promise<string | null>;
+    act(() => {
+      answer = choiceDialog({
+        title: "Project open elsewhere",
+        message: "It is open on another computer.",
+        choices: [
+          { value: "take", label: "Open anyway" },
+          { value: "keep", label: "Keep a catalogue on this computer" },
+        ],
+      });
+    });
+    expect(screen.getByRole("dialog").className).toMatch(/\bw-\[460px\]/);
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    await expect(answer).resolves.toBeNull();
+  });
+
+  it("keeps the normal width for two buttons", async () => {
+    render(<ConfirmDialogHost />);
+    let answer!: Promise<string | null>;
+    act(() => {
+      answer = choiceDialog({
+        title: "Project opened elsewhere",
+        message: "It was opened somewhere else.",
+        cancelLabel: "Close the project",
+        choices: [{ value: "keep", label: "Keep a catalogue on this computer" }],
+      });
+    });
+    expect(screen.getByRole("dialog").className).toMatch(/\bw-\[400px\]/);
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    await expect(answer).resolves.toBeNull();
+  });
 });
 
 describe("a destructive choice", () => {

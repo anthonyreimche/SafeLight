@@ -74,7 +74,7 @@ import {
   type PhotoStamps,
 } from "./change-stamps";
 import { historyHooks } from "@/git/hooks";
-import { listNames, mapLimit, readBlobIfThere, readJSON, removeEntry, writeBlob } from "./fs";
+import { isPlainObject, listNames, mapLimit, readBlobIfThere, readJSON, removeEntry, writeBlob } from "./fs";
 import {
   BACKUP,
   CATALOG,
@@ -96,9 +96,12 @@ import { scanProject, type FolderNode, type ScannedFile } from "./scan";
 import { judgeVolume, recordVolume } from "./volume-print";
 import { adoptSidecar, SIDECAR_SUFFIX, type PhotoSidecar } from "./sidecar";
 import { resolveWorkingDir, type WorkingDir, type WorkingDirLocation } from "./working-dir";
+import { keptWorkingDir } from "./kept-here";
 import { isSourceFile, isSourceRoot, pairSourceRecords } from "./library-sources";
 import {
+  APP_LOCK,
   LockLostError,
+  ProjectHeldElsewhereError,
   ProjectLockedError,
   type MissingPhoto,
   type MovedPhoto,
@@ -179,6 +182,18 @@ const saveStatusListeners = new Set<SaveStatusListener>();
 export function onSaveStatus(listener: SaveStatusListener): () => void {
   saveStatusListeners.add(listener);
   return () => void saveStatusListeners.delete(listener);
+}
+
+type LockLostListener = (storage: ProjectStorage) => void;
+
+const lockLostListeners = new Set<LockLostListener>();
+
+/** Hear when another writer takes over the writer lock of any ProjectStorage in this
+ *  window (Safelight elsewhere opening its project anyway): from then on it writes
+ *  its catalog.json no more. Returns the unsubscribe. */
+export function onLockLost(listener: LockLostListener): () => void {
+  lockLostListeners.add(listener);
+  return () => void lockLostListeners.delete(listener);
 }
 
 /** Why a catalog.json write failed, worded for the user. */
@@ -307,7 +322,8 @@ function readOnlyDir(dir: FileSystemDirectoryHandle): FileSystemDirectoryHandle 
   });
 }
 
-/** Where a read-only open finds the catalogue of `root`, making nothing: the
+/** Where a read-only open finds the catalogue of `root`, making nothing: the one
+ *  this computer keeps for it (kept-here.ts), else the
  *  folder's own .safelight when it holds catalog.json, else the separate catalogue
  *  resolveWorkingDir would take of those already made (the first the folder shows
  *  to be its own, else the first it shows nothing of either way). Edits from a
@@ -316,11 +332,13 @@ async function existingWorkingDir(root: FileSystemDirectoryHandle): Promise<Work
   const fs = nativeFs();
   const rootPath = nativePathOf(root);
   if (!fs || rootPath === null || isSourceRoot(root)) throw new NoCatalogError(root.name);
+  const base = getSettings().externalCatalogDir.trim() || null;
+  const kept = await keptWorkingDir(fs, rootPath, base);
+  if (kept) return { sl: nativeDirectoryHandle(kept), location: "this-computer", externalPath: kept };
   const inFolder = `${rootPath.replace(/[/\\]+$/, "")}/.safelight`;
   if (await fs.exists(`${inFolder}/catalog.json`))
     return { sl: nativeDirectoryHandle(inFolder), location: "in-folder", externalPath: null };
   if (fs.externalCatalogDir) {
-    const base = getSettings().externalCatalogDir.trim() || null;
     const variants = fs.externalCatalogVariants
       ? await fs.externalCatalogVariants(rootPath, base)
       : [1];
@@ -347,31 +365,42 @@ async function existingWorkingDir(root: FileSystemDirectoryHandle): Promise<Work
  *  together. */
 const LOCK_POLL_MS = 200;
 const LOCK_REFRESH_MS = 5 * 60_000;
-/** The app's lock when an open names none: `slu` holds it only while a command
- *  writes, so the app waits a few seconds for it, then takes it. */
-const APP_LOCK: Exclude<StorageOpenOptions["lock"], false | undefined> = {
-  owner: "safelight",
-  whenHeld: "wait-then-take",
-  waitMs: 3000,
-};
-
+/** How often a lock held is read to see it is still this copy's: Safelight on
+ *  another computer may take it over (Open anyway there), and this one then stops
+ *  writing the catalogue and says so. */
+export const LOCK_CHECK_MS = 30_000;
+const LOCK_FILE = "writer.lock";
 interface HeldLock {
   workingDir: string;
   token: string;
 }
 
+/** The token of the writer lock in the working dir `sl`; null when there is none,
+ *  or it can't be read. */
+async function lockTokenIn(sl: FileSystemDirectoryHandle): Promise<string | null> {
+  try {
+    const blob = await readBlobIfThere(sl, LOCK_FILE);
+    const doc: unknown = blob ? JSON.parse(await blob.text()) : null;
+    return isPlainObject(doc) && typeof doc.token === "string" ? doc.token : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Take the writer lock on the working dir `sl` as `wanted` says (storage-options),
  *  or none (null): for a pop-out window, whose main window holds it; for a bridge
- *  without locks; or when it can't be taken and the open wasn't asked to fail. */
+ *  without locks; or when it can't be taken and the open wasn't asked to fail.
+ *  `externalPath` is the separate catalogue `sl` is, or null for the folder's own. */
 async function takeWriterLock(
   sl: FileSystemDirectoryHandle,
   wanted: StorageOpenOptions["lock"],
+  externalPath: string | null,
 ): Promise<HeldLock | null> {
   if (wanted === false || (wanted === undefined && !isMainWindow())) return null;
   const fs = nativeFs();
   const workingDir = nativePathOf(sl);
   if (!fs?.lockProject || workingDir === null) return null;
-  const { owner, whenHeld, waitMs } = wanted ?? APP_LOCK;
+  const { owner, whenHeld, waitMs, takeFromElsewhere = false } = wanted ?? APP_LOCK;
   const deadline = Date.now() + waitMs;
   try {
     for (;;) {
@@ -381,10 +410,17 @@ async function takeWriterLock(
         if (left) console.warn(`[project] took over the writer lock ${left.app} (pid ${left.pid}) left`);
         return { workingDir, token: got.token };
       }
-      const { heldBy } = got;
-      // The app's own earlier copy of this catalogue (the window reloaded, or opened
-      // the project again) is let go of at once, as before there was a lock.
+      const { heldBy, holder } = got;
+      // Held by the same owner: on this system it is the app's own earlier copy of
+      // this catalogue (the window reloaded, or opened the project again), let go of
+      // at once as before there was a lock. On another system or computer it is open
+      // there, and taking it would let both write one catalog.json: the open stops,
+      // so the person can choose, unless they chose to take it.
       const ours = whenHeld === "wait-then-take" && heldBy.app === owner;
+      if (ours && (holder === "other-system" || holder === "other-computer")) {
+        if (!takeFromElsewhere) throw new ProjectHeldElsewhereError(heldBy, holder, externalPath);
+        console.warn(`[project] taking the writer lock over from ${heldBy.app} on ${heldBy.host} (pid ${heldBy.pid}), as chosen`);
+      }
       if (!ours && Date.now() < deadline) {
         const wait = Math.min(LOCK_POLL_MS, deadline - Date.now());
         await new Promise((resolve) => setTimeout(resolve, wait));
@@ -395,13 +431,13 @@ async function takeWriterLock(
         console.warn(
           `[project] ${heldBy.app} (pid ${heldBy.pid}) still held the catalogue after ${waitMs} ms; taking its writer lock over`,
         );
-      await fs.remove(`${workingDir}/writer.lock`);
+      await fs.remove(`${workingDir}/${LOCK_FILE}`);
       const taken = await fs.lockProject(workingDir, owner);
       if (!taken.ok) throw new ProjectLockedError(taken.heldBy);
       return { workingDir, token: taken.token };
     }
   } catch (error) {
-    if (whenHeld === "fail") throw error;
+    if (whenHeld === "fail" || error instanceof ProjectHeldElsewhereError) throw error;
     console.warn("[project] the catalogue opens without its writer lock:", error);
     return null;
   }
@@ -565,11 +601,14 @@ export class ProjectStorage implements CatalogStorage {
   private writable = new WeakSet<EditState["stack"][number]>();
   /** Set by a read-only open (StorageOpenOptions.readOnly): every write is refused. */
   private readOnly = false;
-  /** The writer lock this copy holds on its catalogue, and the timer keeping it fresh. */
+  /** The writer lock this copy holds on its catalogue, the timer keeping it fresh,
+   *  and the one checking it is still this copy's. */
   private lock: HeldLock | null = null;
   private lockRefresh: ReturnType<typeof setInterval> | null = null;
-  /** Set by an open asked to prove its lock before each write (verifyBeforeWrite),
-   *  and lockLost once that proof failed: nothing is written from then on. */
+  private lockCheck: ReturnType<typeof setInterval> | null = null;
+  /** Set by an open asked to prove its lock before each write (verifyBeforeWrite).
+   *  lockLost once another writer took the lock over: catalog.json is written no
+   *  more. */
   private verifyLock = false;
   private lockLost = false;
   /** Stops the open's walk once the lock is lost. */
@@ -629,7 +668,9 @@ export class ProjectStorage implements CatalogStorage {
       promotedFromExternal = null,
       editsFallback,
     } = readOnly ? await existingWorkingDir(root) : await resolveWorkingDir(root);
-    const lock = readOnly ? null : await takeWriterLock(sl, options.lock);
+    const lock = readOnly
+      ? null
+      : await takeWriterLock(sl, options.lock, storageLocation === "in-folder" ? null : (externalPath ?? null));
     // A read-only open makes nothing, and its catalogue may have no previews/ or
     // raw/: each is built from its path, there or not, and reads under a missing
     // one find nothing. A read-only catalogue is always a desktop folder.
@@ -967,7 +1008,7 @@ export class ProjectStorage implements CatalogStorage {
       });
 
       storage.scanning = false;
-      if (storage.lockLost) throw new LockLostError();
+      if (storage.lockLost && storage.verifyLock) throw new LockLostError();
       // A cancelled search for moved photos pairs none of the files it had yet to
       // read, so only an open that ran to the end may take a missing file for gone.
       const finished = !walkSignal.aborted;
@@ -1897,6 +1938,16 @@ export class ProjectStorage implements CatalogStorage {
     this.lockRefresh = setInterval(() => {
       this.refreshing = this.refreshLock(lock);
     }, LOCK_REFRESH_MS);
+    this.lockCheck = setInterval(() => void this.checkLock(), LOCK_CHECK_MS);
+  }
+
+  /** See the lock is still this copy's by reading it. Only one that reads as another
+   *  writer's, or as none, is refreshed to prove it, which one taken over refuses. */
+  private async checkLock(): Promise<void> {
+    const lock = this.lock;
+    if (!lock || (await lockTokenIn(this.sl)) === lock.token || this.lock !== lock) return;
+    this.refreshing = this.refreshing.then(() => this.refreshLock(lock));
+    await this.refreshing;
   }
 
   /** Keep the lock from going stale. A refresh that fails is tried again on the next
@@ -1921,22 +1972,40 @@ export class ProjectStorage implements CatalogStorage {
     return !this.lockLost;
   }
 
-  /** Another writer took the lock over: it is let go. With verifyBeforeWrite this
-   *  copy also writes nothing more and its walk stops. */
+  /** Whether catalog.json may be written now: with verifyBeforeWrite, only while the
+   *  lock is proved still this copy's; otherwise unless a read of it shows another
+   *  writer took it over. */
+  private async mayWriteCatalog(): Promise<boolean> {
+    if (this.verifyLock) return this.lockStillHeld();
+    await this.checkLock();
+    return !this.lockLost;
+  }
+
+  /** Another writer took the lock over: it is let go, catalog.json is written no
+   *  more, and the window is told (onLockLost). With verifyBeforeWrite the walk also
+   *  stops. */
   private loseLock(): void {
     console.warn("[project] another writer took this catalogue's writer lock over");
     this.lock = null;
     void this.releaseLock();
-    if (!this.verifyLock) return;
     this.lockLost = true;
-    this.stopWalk.abort();
+    if (this.verifyLock) this.stopWalk.abort();
+    for (const listener of [...lockLostListeners]) {
+      try {
+        listener(this);
+      } catch (error) {
+        console.error("[project] a lock-lost listener failed:", error);
+      }
+    }
   }
 
   /** Stop refreshing the writer lock and give it back, if this copy still holds it.
    *  A refresh still running rewrites the lock file, so the release waits for it. */
   private releaseLock(): Promise<void> {
     if (this.lockRefresh !== null) clearInterval(this.lockRefresh);
+    if (this.lockCheck !== null) clearInterval(this.lockCheck);
     this.lockRefresh = null;
+    this.lockCheck = null;
     if (this.pageHideRelease) window.removeEventListener("pagehide", this.pageHideRelease);
     this.pageHideRelease = null;
     const lock = this.lock;
@@ -2148,7 +2217,7 @@ export class ProjectStorage implements CatalogStorage {
   async flush(options?: { unloading?: boolean }): Promise<void> {
     if (this.readOnly) throw readOnlyRefusal();
     await this.flushWrites(options);
-    if (this.lockLost) throw new LockLostError();
+    if (this.lockLost && this.verifyLock) throw new LockLostError();
   }
 
   private async flushWrites(options?: { unloading?: boolean }): Promise<void> {
@@ -2241,7 +2310,7 @@ export class ProjectStorage implements CatalogStorage {
   /** Never rejects: how the write ended is reported (onSaveStatus), and a failed
    *  one is logged, kept to save and tried again (retryLater). */
   private async writeCatalog(): Promise<void> {
-    if (this.verifyLock && !(await this.lockStillHeld())) {
+    if (this.lockLost || ((this.verifyLock || this.lock !== null) && !(await this.mayWriteCatalog()))) {
       this.dirty = false;
       return;
     }
@@ -2250,19 +2319,7 @@ export class ProjectStorage implements CatalogStorage {
     this.unsavedSince = null;
     const holds = this.changes;
     try {
-      const photos = [...this.photos.values(), ...this.unshown.values()];
-      const edits = [...this.edits.values()];
-      const changed = this.stampsOf(photos, edits);
-      const stamped = Object.keys(changed.photos).length + Object.keys(changed.edits).length > 0;
-      const text = catalogText({
-        ...this.extra,
-        version: CATALOG_VERSION,
-        id: this.catalogId,
-        photos,
-        edits,
-        removed: [...this.removed],
-        ...(stamped ? { changed } : {}),
-      });
+      const text = this.catalogNow();
       const file = await this.sl.getFileHandle(CATALOG, { create: true });
       const writable = await file.createWritable();
       await writable.write(text);
@@ -2287,6 +2344,30 @@ export class ProjectStorage implements CatalogStorage {
     }
     this.failures = 0;
     this.report({ ok: true });
+  }
+
+  /** catalog.json as this copy holds the catalogue now. */
+  private catalogNow(): string {
+    const photos = [...this.photos.values(), ...this.unshown.values()];
+    const edits = [...this.edits.values()];
+    const changed = this.stampsOf(photos, edits);
+    const stamped = Object.keys(changed.photos).length + Object.keys(changed.edits).length > 0;
+    return catalogText({
+      ...this.extra,
+      version: CATALOG_VERSION,
+      id: this.catalogId,
+      photos,
+      edits,
+      removed: [...this.removed],
+      ...(stamped ? { changed } : {}),
+    });
+  }
+
+  /** Write the catalogue as this copy holds it into the working dir `dir`: a
+   *  catalogue kept on this computer in place of the one whose writer lock another
+   *  writer took over, so the changes this copy could no longer save go with it. */
+  async writeCatalogTo(dir: FileSystemDirectoryHandle): Promise<void> {
+    await writeBlob(dir, CATALOG, new Blob([this.catalogNow()]));
   }
 
   /** Never throws: a listener's failure mustn't fail the save or skip its retry. */

@@ -279,8 +279,27 @@ describe("GPU backend fallback", () => {
 
   // The slu engine starts Chromium with the same switches (engine-mode.cjs).
   it("appends every Chromium switch through chromium-switches.cjs", () => {
-    expect(MAIN).toMatch(/appendSwitches\(app\.commandLine, chromiumSwitches\(backend, process\.platform\)\);/);
+    expect(MAIN).toMatch(/appendSwitches\(app\.commandLine, chromiumSwitches\(backend, process\.platform, vulkanStarts\)\);/);
     expect(MAIN).not.toMatch(/appendSwitch\(/);
+  });
+
+  // Chromium starts Vulkan on Linux for WebGPU whatever ANGLE draws with; the
+  // launch decides from the state an image model's graphics card left beside the cache.
+  it("starts Vulkan as the image models' graphics card has asked", () => {
+    expect(MAIN).toMatch(/const webgpuFile = webgpuStateFile\(backendCache\.file\);/);
+    expect(MAIN).toMatch(/const vulkanStarts = startsVulkan\(process\.platform, backend, readWebgpuState\(\), app\.getVersion\(\)\);/);
+    expect(MAIN).toMatch(/webgpuStateAfter\(readWebgpuState\(\), \{ vulkan: vulkanStarts, found \}, app\.getVersion\(\)\)/);
+  });
+
+  it("hears whether an image model found the graphics card through a guarded channel", () => {
+    const graphicsCardFound = vi.fn((found: boolean) => ({ restart: !found }));
+    const { privileged, handler } = entry("gpu:graphicsCardFound", { graphicsCardFound });
+    expect(privileged).toBe(true);
+    expect(handler(NO_EVENT, false)).toEqual({ restart: true });
+    handler(NO_EVENT, "yes");
+    expect(graphicsCardFound.mock.calls).toEqual([[false], [false]]);
+    expect(registrations(PRELOAD, "ipcRenderer\\s*\\.\\s*invoke").map(channelOf)).toContain("gpu:graphicsCardFound");
+    expect(MAIN).toMatch(/ipcChannels\(\{[^}]*\bgraphicsCardFound,/);
   });
 
   // Preferences offers backends Automatic never tries: the cache, the launch and
@@ -562,6 +581,12 @@ describe("plugins lock wiring", () => {
       /await withLock\(\s*pluginsLockFile\(userData\(\)\),\s*"safelight",\s*async \(\) => sweepPluginWork\(\{ pluginsDir: pluginsDir\(\), workDir: pluginWorkDir\(\) \}\),\s*\{ waitMs: 3000 \},?\s*\)/,
     );
     expect(MAIN).toMatch(/await registerIpcChannels\(\);\s*createWindow\(\);/);
+  });
+
+  it("gives back the locks it still holds once the last writes have landed, as it quits", () => {
+    const quit = MAIN.slice(MAIN.indexOf('app.on("will-quit"'));
+    expect(quit).toMatch(/releaseHeldLocksSync\(\)/);
+    expect(quit.indexOf("releaseHeldLocksSync()")).toBeGreaterThan(quit.indexOf("fileWriter.activePaths()"));
   });
 
   it("registers the three project lock channels as privileged", () => {

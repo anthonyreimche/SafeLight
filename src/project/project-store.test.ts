@@ -15,6 +15,7 @@ import { photo } from "@/catalog/stored-edit.fixtures";
 import type { CatalogHooksContribution, NativeOsOpenBridge } from "@/extensions/types";
 import { CatalogUnreadableError } from "./catalog-errors";
 import type { FolderNode } from "./folder-node";
+import { nativeDirectoryHandle } from "./native-fs";
 
 const h = vi.hoisted(() => ({
   open: vi.fn(),
@@ -59,6 +60,8 @@ const h = vi.hoisted(() => ({
   /** The last recent project, and what waiting for its library source gives. */
   lastRecent: null as null | { id: string; name: string; source?: { extensionId: string; id: string; library: string } },
   sourceWait: Promise.resolve(null) as Promise<null | { name: string }>,
+  /** The desktop file bridge, as far as an open asks it; none in a browser. */
+  nativeFs: null as null | { exists: (path: string) => Promise<boolean> },
 }));
 
 vi.mock("@/native/privileged", () => ({ privilegedOsOpen: () => h.osOpen }));
@@ -66,6 +69,7 @@ vi.mock("./native-fs", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./native-fs")>()),
   nativeDirectoryHandle: (path: string) => ({ name: path.split("/").pop(), path }),
   nativePathOf: (handle: { path?: string } | null) => handle?.path ?? null,
+  nativeFs: () => h.nativeFs,
 }));
 vi.mock("@/state/detach", () => ({ detachedModule: () => null }));
 vi.mock("@/raw/decode-pool", () => ({ warmDecodePool: async () => {} }));
@@ -81,6 +85,7 @@ vi.mock("./project-storage", () => ({
     h.saveStatus = listener;
     return () => {};
   },
+  onLockLost: () => () => {},
   flushLeftCopies: h.flushLeftCopies,
 }));
 vi.mock("./recent", () => ({
@@ -228,6 +233,7 @@ beforeEach(async () => {
   h.scan.mockReset();
   h.lastRecent = null;
   h.sourceWait = Promise.resolve(null);
+  h.nativeFs = null;
   vi.stubGlobal("window", {
     addEventListener: (type: string, listener: () => void) => {
       if (type === "beforeunload") h.unload.push(listener);
@@ -432,6 +438,90 @@ describe("a recent project whose drive is gone", () => {
     expect(h.removeRecent).toHaveBeenCalledWith("/gone/shoot");
     expect(useProjectStore.getState()).toMatchObject({ openError: null, openErrorRecentId: null });
     expect(useProjectStore.getState().recentsRevision).toBe(revision + 1);
+  });
+});
+
+describe("opening a folder that isn't there", () => {
+  const gone = nativeDirectoryHandle("/gone/shoot");
+  beforeEach(() => {
+    h.nativeFs = { exists: async (path) => !path.startsWith("/gone") };
+  });
+
+  it("keeps the open project and says which folder couldn't be opened", async () => {
+    const a = await openA();
+
+    await useProjectStore.getState().openProject(gone);
+
+    expect(h.open).toHaveBeenCalledTimes(1);
+    expect(useProjectStore.getState()).toMatchObject({
+      name: "A",
+      opening: false,
+      openError: expect.stringContaining("“shoot” isn't available"),
+    });
+    expect(useProjectStore.getState().root?.name).toBe("A");
+    expect(catalogStorage()).toBe(a);
+    expect(a.close).not.toHaveBeenCalled();
+  });
+
+  it("offers to remove the recent it came from", async () => {
+    await openA();
+    h.recentHandle = gone;
+
+    await useProjectStore.getState().openRecent({
+      id: "/gone/shoot", name: "shoot", path: "/gone/shoot", handle: null, openedAt: 0, cover: null,
+    });
+
+    expect(useProjectStore.getState()).toMatchObject({ name: "A", openErrorRecentId: "/gone/shoot" });
+  });
+
+  it("from the OS, keeps the open project and selects nothing", async () => {
+    await openA();
+    h.photos = [photo("a")];
+
+    await useProjectStore.getState().openFromOs({ folder: "/gone/trip", file: "a.NEF" });
+
+    expect(useProjectStore.getState().root?.name).toBe("A");
+    expect(h.select).not.toHaveBeenCalled();
+  });
+
+  it("opens a folder that is there as before", async () => {
+    await openA();
+    h.open.mockImplementationOnce(async (_root: unknown, _deps: unknown, _onPhoto: OnPhoto, paint: OnSkeletons) => {
+      const trip = projectStorage();
+      paint(trip, {}, []);
+      return opened(trip);
+    });
+
+    await useProjectStore.getState().openProject(nativeDirectoryHandle("/photos/trip"));
+
+    expect(useProjectStore.getState()).toMatchObject({ name: "trip", openError: null });
+  });
+
+  it("counts as opening while it looks, so a double click opens once", async () => {
+    await openA();
+    h.open.mockImplementationOnce(async (_root: unknown, _deps: unknown, _onPhoto: OnPhoto, paint: OnSkeletons) => {
+      const trip = projectStorage();
+      paint(trip, {}, []);
+      return opened(trip);
+    });
+
+    const first = useProjectStore.getState().openProject(nativeDirectoryHandle("/photos/trip"));
+    expect(useProjectStore.getState().opening).toBe(true);
+    await useProjectStore.getState().openProject(nativeDirectoryHandle("/photos/trip"));
+    await first;
+
+    expect(h.open).toHaveBeenCalledTimes(2);
+    expect(useProjectStore.getState()).toMatchObject({ name: "trip", opening: false });
+  });
+
+  it("leaves it to a close made while it looks", async () => {
+    await openA();
+
+    const opening = useProjectStore.getState().openProject(gone);
+    useProjectStore.getState().closeProject();
+    await opening;
+
+    expect(useProjectStore.getState()).toMatchObject({ root: null, opening: false, openError: null });
   });
 });
 

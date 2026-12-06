@@ -623,6 +623,11 @@ export interface ProjectState {
   storageNotice: string | null;
   /** Why the last catalogue save failed, while saves keep failing; null = saved. */
   saveError: string | null;
+  /** Whether the open project's catalogue is kept on this computer. Needs
+   *  Safelight 3.2.10. */
+  keptOnThisComputer: boolean;
+  /** `api.project.keepOnThisComputer`. Needs Safelight 3.2.10. */
+  keepOnThisComputer: () => Promise<boolean>;
   dismissOpenError: () => void;
   dismissStorageNotice: () => void;
 

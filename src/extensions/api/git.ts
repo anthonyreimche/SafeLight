@@ -214,6 +214,14 @@ export type GitErrorCode =
   | "cancelled"
   | "not-yet";
 
+/** Why a name can't start a branch: the code branches.create would reject
+ *  with, and core's reason in words ("A name can't hold spaces...", "There is a
+ *  branch called Warm already."). */
+export interface GitNameProblem {
+  code: "bad-name" | "name-taken";
+  message: string;
+}
+
 /** What every api.git call rejects with: an Error whose `code` says why, and
  *  `detail` names what it failed on (a remote's address, a ref). */
 export type GitErrorLike = Error & { code: GitErrorCode; detail: string | null };
@@ -251,6 +259,11 @@ export interface GitAPI {
   branches: {
     list(): Promise<{ name: string; head: string; current: boolean }[]>;
     create(name: string, from?: GitRef): Promise<void>;
+    /** Why create would refuse `name`, or null when it would take it: git's
+     *  and the file system's rules, and a branch already named so, case
+     *  aside. Asks before anything is made, so an extension can refuse a name
+     *  before it commits or switches. Needs Safelight 3.2.10. */
+    nameProblem(name: string): Promise<GitNameProblem | null>;
     /** Commit first if needed, move HEAD, write the branch's state back. */
     switch(name: string): Promise<GitWriteResult>;
     rename(from: string, to: string): Promise<void>;

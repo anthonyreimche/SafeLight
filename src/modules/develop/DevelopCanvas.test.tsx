@@ -24,6 +24,7 @@ import { useSettings } from "@/state/settings-store";
 import { useDevicePixelRatio } from "@/ui/use-device-pixel-ratio";
 import { setCanvasTool, useCanvasToolStore } from "./canvas-tool";
 import { DevelopCanvas } from "./DevelopCanvas";
+import { developView, heldDevelopView, holdDevelopView } from "./develop-view";
 import { setPickDrag } from "./pick-drag";
 import { shownColour } from "./canvas-probe";
 
@@ -522,5 +523,50 @@ describe("DevelopCanvas's canvas tool overlay", () => {
     act(() => setCanvasTool("acme.tool", { overlay: ToolOverlay }));
     render(<DevelopCanvas photo={PHOTO} zoom={null} onZoomChange={() => {}} />);
     expect(layer()?.className).not.toContain("sl-enter-fade");
+  });
+});
+
+// Keeping a catalogue on this computer opens the project again, and with it the photo
+// open in Develop: it comes back at the zoom and position it showed.
+describe("DevelopCanvas's view held over a reopen", () => {
+  function Zoomed({ start }: { start: number | null }) {
+    const [zoom, setZoom] = useState<number | null>(start);
+    return <DevelopCanvas photo={PHOTO} zoom={zoom} onZoomChange={setZoom} />;
+  }
+
+  afterEach(() => holdDevelopView(null));
+
+  it("reports a fitted view without a centre", () => {
+    render(<Zoomed start={null} />);
+
+    expect(developView()).toEqual({ photoId: "p", zoom: null, centre: null });
+  });
+
+  it("reports nothing once the canvas is gone", () => {
+    const view = render(<Zoomed start={null} />);
+    view.unmount();
+
+    expect(developView()).toBeNull();
+  });
+
+  it("opens the photo at the view held for it, which is then let go", () => {
+    holdDevelopView({ photoId: "p", zoom: 2, centre: { x: 0.3, y: 0.4 } });
+
+    render(<Zoomed start={null} />);
+
+    const view = developView();
+    expect(view?.zoom).toBe(2);
+    expect(view?.centre?.x).toBeCloseTo(0.3, 3);
+    expect(view?.centre?.y).toBeCloseTo(0.4, 3);
+    expect(heldDevelopView("p")).toBeNull();
+  });
+
+  it("lets a view held for another photo go unused", () => {
+    holdDevelopView({ photoId: "q", zoom: 2, centre: { x: 0.3, y: 0.4 } });
+
+    render(<Zoomed start={null} />);
+
+    expect(developView()?.zoom).toBeNull();
+    expect(heldDevelopView("q")).toBeNull();
   });
 });

@@ -87,6 +87,51 @@ function graphicsCardSwitches(backend) {
   return [["force_high_performance_gpu"], ["enable-gpu-rasterization"], ["enable-zero-copy"]];
 }
 
+// On Linux Chromium starts Vulkan in the GPU process at every launch, whichever
+// ANGLE backend draws, for WebGPU (which it runs on Vulkan there). Loading the
+// Vulkan driver costs an old or slow one seconds at startup, and under Wayland
+// Chromium logs that Vulkan doesn't suit it. Only an image model (Select Subject)
+// uses WebGPU, so Vulkan is started on an OpenGL backend only once a model has
+// asked for the graphics card, and no longer where Vulkan then found none on
+// this app version. The state lives in a file beside the backend cache: "wanted",
+// "none <version>", or nothing.
+const WEBGPU_NAME = "webgpu";
+const WANTED = "wanted";
+
+/** The state file beside the backend cache `cacheFile`, or null without one. */
+function webgpuStateFile(cacheFile) {
+  if (!cacheFile || !cacheFile.endsWith(CACHE_NAME)) return null;
+  return cacheFile.slice(0, -CACHE_NAME.length) + WEBGPU_NAME;
+}
+
+/** The state file's text as this app version reads it: a "none" from another
+ *  version counts as nothing, so a new version tries the graphics card again. */
+function parseWebgpuState(text, version) {
+  const state = String(text).trim();
+  if (state === WANTED || state === `none ${version}`) return state;
+  return "";
+}
+
+/** Whether a launch on `backend` lets Chromium start Vulkan. */
+function startsVulkan(platform, backend, state, version) {
+  if (platform !== "linux" || backend === "vulkan" || backend === SOFTWARE_BACKEND) return true;
+  return parseWebgpuState(state, version) === WANTED;
+}
+
+/** The switches that keep Vulkan from starting: WebGPU on OpenGL ES, which
+ *  turns off the WebGPU-on-Vulkan path that starts it. */
+function vulkanSwitches(starts) {
+  return starts ? [] : [["use-webgpu-adapter", "opengles"]];
+}
+
+/** The state once an image model asked for the graphics card and `found` one or
+ *  not, on a launch that started Vulkan or left it out. */
+function webgpuStateAfter(state, { vulkan, found }, version) {
+  if (found) return WANTED;
+  if (vulkan) return `none ${version}`;
+  return parseWebgpuState(state, version) === `none ${version}` ? state : WANTED;
+}
+
 /** Whether app.getGPUFeatureStatus() says WebGL2 is off or unavailable. WebGL
  *  off means WebGL2 off too, and Chromium 148 reports only the webgl entry. A
  *  status it can't read counts as fine, so an odd value never forces software. */
@@ -368,4 +413,9 @@ module.exports = {
   relaunchRung,
   relaunchArgs,
   relaunchOptions,
+  webgpuStateFile,
+  parseWebgpuState,
+  startsVulkan,
+  vulkanSwitches,
+  webgpuStateAfter,
 };

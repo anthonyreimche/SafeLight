@@ -8,7 +8,7 @@ import { updateSettings, useSettings, type PreviewSource } from "@/state/setting
 import { useCatalogStore } from "@/state/catalog-store";
 import { clearRawCache } from "@/raw/raw-cache";
 import { isNativeFS, nativeFs } from "@/project/native-fs";
-import { projectPassSignal } from "@/project/project-store";
+import { projectPassSignal, useProjectStore } from "@/project/project-store";
 import {
   EAGER_CACHE_LIMIT,
   preDecodeRawsForCache,
@@ -70,6 +70,7 @@ function passProgress(
 
 export function PreviewsSection() {
   const s = useSettings();
+  const kept = useProjectStore((p) => p.keptOnThisComputer);
   const cacheMode: CacheMode = !s.rawCacheEnabled
     ? "off"
     : s.rawCachePrefetch
@@ -255,8 +256,18 @@ export function PreviewsSection() {
           <div className="border-t border-border-subtle pt-3">
             <div className={labelCls}>Catalogue storage</div>
           </div>
+          {kept && (
+            <Field label="Catalogue location">
+              <div
+                className="text-[11px] text-text-secondary"
+                title="Other computers may open this project's folder too, so this computer keeps its own catalogue, project history and previews in its data. Only the photos are shared, and nothing is written to the folder's .safelight from here."
+              >
+                This project's catalogue is kept on this computer
+              </div>
+            </Field>
+          )}
           <Field
-            label="Catalogue location"
+            label={kept ? "Catalogue location for new folders" : "Catalogue location"}
             hint="Where each project's working data (catalogue, previews, cache) lives. In photo folder keeps it beside the photos; a read-only source like a memory card falls back to the separate location automatically. Separate folder always stores it there — keeps photo folders clean and is handy on a fast SSD. Applies to folders opened for the first time. Existing catalogues stay where they are."
           >
             <OptionRow

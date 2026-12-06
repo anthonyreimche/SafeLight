@@ -238,6 +238,15 @@ describe("readEngineBackend", () => {
     expect(readEngineBackend({ readFile: read({}), userData, platform: "win32", env: {} }).backend).toBe("d3d11");
     expect(readEngineBackend({ readFile: read({}), userData: "/home/a/.config/Safelight", platform: "linux", env: {} }).backend).toBe("gl");
   });
+
+  it("starts Vulkan on Linux only as the app's image models asked, as the app does", () => {
+    const home = "/home/a/.config/Safelight";
+    const linux = (files: Record<string, string>) =>
+      readEngineBackend({ readFile: read(files), userData: home, platform: "linux", env: {}, version: "3.2.10" }).vulkan;
+    expect(linux({})).toBe(false);
+    expect(linux({ [`${home}/webgpu`]: "wanted" })).toBe(true);
+    expect(readEngineBackend({ readFile: read({}), userData, platform: "win32", env: {}, version: "3.2.10" }).vulkan).toBe(true);
+  });
 });
 
 describe("readMirror", () => {

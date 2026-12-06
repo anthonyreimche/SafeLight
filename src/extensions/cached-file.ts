@@ -23,7 +23,9 @@ function fileBridge(): FileBridge | null {
 
 const abortError = () => new DOMException("The download was stopped.", "AbortError");
 
-function checkedSpec(spec: CachedFileSpec): Required<Pick<CachedFileSpec, "url" | "sha256" | "name">> & { bytes?: number } {
+/** `spec` checked as cachedFile checks it, the hash in lower case; throws a
+ *  TypeError naming the field that is wrong. */
+export function checkedSpec(spec: CachedFileSpec): Required<Pick<CachedFileSpec, "url" | "sha256" | "name">> & { bytes?: number } {
   let url: URL;
   try {
     url = new URL(String(spec?.url));
@@ -57,6 +59,14 @@ interface Running {
 }
 
 const running = new Map<string, Running>();
+const readyListeners = new Set<(sha256: string) => void>();
+
+/** Hear any extension's download of a cached file finish, by the file's
+ *  SHA-256 (image-models asks for the masks that waited on it again). */
+export function onCachedFileReady(listener: (sha256: string) => void): () => void {
+  readyListeners.add(listener);
+  return () => void readyListeners.delete(listener);
+}
 
 function start(bridge: FileBridge, extensionId: string, file: ReturnType<typeof checkedSpec>, key: string): Running {
   // Unique across windows: the main process keys a download's stop by it.
@@ -70,6 +80,7 @@ function start(bridge: FileBridge, extensionId: string, file: ReturnType<typeof 
     .fileDownload(extensionId, downloadId, { url: file.url, sha256: file.sha256, bytes: file.bytes })
     .then((result) => {
       if ("error" in result) throw downloadFailure(file.name, result.error);
+      for (const listener of readyListeners) listener(file.sha256);
     })
     .finally(() => {
       unsubscribe();
@@ -90,7 +101,7 @@ export function cachedFileAPI(extensionId: string, spec: CachedFileSpec): Cached
     status: async () => {
       const bridge = fileBridge();
       if (!bridge) return "missing";
-      return (await bridge.fileStatus(extensionId, file.sha256, file.bytes)) === "ready" ? "ready" : "missing";
+      return (await bridge.fileStatus(extensionId, file.sha256, file.bytes, file.url)) === "ready" ? "ready" : "missing";
     },
 
     download: async ({ onProgress, signal } = {}) => {
@@ -125,7 +136,7 @@ export function cachedFileAPI(extensionId: string, spec: CachedFileSpec): Cached
     load: async () => {
       const bridge = fileBridge();
       if (!bridge) throw desktopOnly();
-      const bytes = await bridge.fileLoad(extensionId, file.sha256);
+      const bytes = await bridge.fileLoad(extensionId, file.sha256, file.url);
       if (!(bytes instanceof Uint8Array)) {
         if (bytes.error.kind === "damaged")
           throw new Error(`The kept copy of “${file.name}” was damaged and has been removed. Download it again.`);

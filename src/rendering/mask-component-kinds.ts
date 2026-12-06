@@ -175,6 +175,18 @@ export function refreshMaskCoverage(owner: string, name: string): void {
   changed();
 }
 
+/** refreshMaskCoverage for every kind `owner` registered: what they draw from
+ *  (a model's mask for a photo) changed. */
+export function refreshMaskCoverageOf(owner: string): void {
+  let refreshed = false;
+  for (const held of kinds.values()) {
+    if (held.owner !== owner) continue;
+    kinds.set(held.type, { ...held, generation: ++generations });
+    refreshed = true;
+  }
+  if (refreshed) changed();
+}
+
 /** Call `listener` whenever the set or a generation changes; returns the way to stop. */
 export function subscribeMaskComponentKinds(listener: () => void): () => void {
   readers.add(listener);

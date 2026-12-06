@@ -64,6 +64,20 @@ describe("scanProject", () => {
     expect(tree.children.map((c) => c.name)).toEqual(["sub"]);
   });
 
+  it("never lists a hidden working folder an extension keeps in the project", async () => {
+    const { files, tree } = await scanProject(
+      asRoot(
+        dir("root", [
+          file("a.NEF"),
+          dir(".team-room", [dir("room-1", [dir("members", [file("photo.jpg")])])]),
+        ]),
+      ),
+      isSupportedName,
+    );
+    expect(files.map((f) => f.path)).toEqual(["a.NEF"]);
+    expect(tree.children).toEqual([]);
+  });
+
   it("keeps depth-first file order deterministic across sibling folders", async () => {
     const { files } = await scanProject(
       asRoot(

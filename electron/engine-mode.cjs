@@ -42,6 +42,8 @@ const util = require("node:util");
 const {
   SOFTWARE_BACKEND,
   backendCacheFiles,
+  webgpuStateFile,
+  startsVulkan,
   backendChoices,
   backendState,
   gpuLadder,
@@ -192,8 +194,9 @@ function createRelay({ input, output, port, end }) {
 
 /** The backend the app's next launch starts on, from its cache, which this
  *  only reads. Software stays software even when the app is due to retry the
- *  graphics card: the engine has no probe to fall back with. */
-function readEngineBackend({ readFile, userData, platform, env }) {
+ *  graphics card: the engine has no probe to fall back with. `vulkan`: whether
+ *  Chromium may start Vulkan, as the app's launch on `version` decides. */
+function readEngineBackend({ readFile, userData, platform, env, version = "" }) {
   const isWayland = platform === "linux" && !!env.WAYLAND_DISPLAY;
   const ladder = gpuLadder(platform, isWayland);
   const choices = backendChoices(platform, isWayland);
@@ -206,7 +209,13 @@ function readEngineBackend({ readFile, userData, platform, env }) {
       break;
     } catch { /* not there */ }
   }
-  return { backend: cache.backend ?? ladder[0], cache, ladder, choices };
+  const backend = cache.backend ?? ladder[0];
+  const webgpu = webgpuStateFile(file);
+  let state = "";
+  try {
+    if (webgpu) state = readFile(webgpu);
+  } catch { /* not there */ }
+  return { backend, cache, ladder, choices, vulkan: startsVulkan(platform, backend, state, version) };
 }
 
 /** The app's settings mirror (src/state/shared-settings.ts), or null. */
@@ -275,8 +284,8 @@ function run({
   const pluginsDir = () => path.join(appUserData, "plugins");
   const readFile = (file) => fs.readFileSync(file, "utf8");
 
-  const gpu = readEngineBackend({ readFile, userData: appUserData, platform: proc.platform, env: proc.env });
-  appendSwitches(app.commandLine, chromiumSwitches(gpu.backend, proc.platform));
+  const gpu = readEngineBackend({ readFile, userData: appUserData, platform: proc.platform, env: proc.env, version: app.getVersion() });
+  appendSwitches(app.commandLine, chromiumSwitches(gpu.backend, proc.platform, gpu.vulkan));
   registerAppScheme(protocol);
   app.dock?.hide();
 
