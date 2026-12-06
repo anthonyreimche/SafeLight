@@ -11,7 +11,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { validRepo } = require("../window-policy.cjs");
-const { isOfficialRepo, validManifest } = require("../extension-origins.cjs");
+const { INSTALL_ORIGIN_FILE, isOfficialRepo, validManifest } = require("../extension-origins.cjs");
 const { replacePlugin, settlePlugin, removePlugin, contains } = require("../plugin-files.cjs");
 const { unzip } = require("../unzip.cjs");
 const {
@@ -109,6 +109,8 @@ function createInstaller({
     let release = null;
     let origin = "the repo";
     let skipped = [];
+    let sha256 = null;
+    let branch = ref;
     if (ref) {
       files = await fetchTarballFiles(owner, repo, ref);
     } else {
@@ -123,9 +125,10 @@ function createInstaller({
       });
       if (source.kind === "branch") {
         files = await fetchTarballFiles(owner, repo, "HEAD");
+        branch = "HEAD";
       } else {
         release = source.release;
-        ({ files, origin, skipped } = await downloadReleaseFiles({
+        ({ files, origin, skipped, sha256 } = await downloadReleaseFiles({
           release,
           fetchBuffer,
           readTarball: (tag) => fetchTarballFiles(owner, repo, tag),
@@ -143,6 +146,19 @@ function createInstaller({
     });
     if (!contains(pluginsDir(), path.join(pluginsDir(), manifest.id)))
       throw new Error("Bad extension id");
+    // Written by Safelight beside the files, so what a workspace records about
+    // where an extension came from never rests on the extension's own word.
+    const installedFrom = {
+      repo: full.toLowerCase(),
+      tag: release ? release.tag : null,
+      asset: release && sha256 ? origin : null,
+      sha256: release ? sha256 : null,
+      ref: release ? null : branch,
+    };
+    files = [
+      ...files.filter((f) => f.name !== INSTALL_ORIGIN_FILE),
+      { name: INSTALL_ORIGIN_FILE, data: Buffer.from(JSON.stringify(installedFrom)) },
+    ];
     await underLock(async () => {
       // Windows and macOS folder names fold case, so this id would land on top of
       // the installed one that only differs in case.
@@ -162,7 +178,7 @@ function createInstaller({
         files,
       });
     });
-    return manifest;
+    return { ...manifest, installedFrom };
   }
 
   async function settleUpdate(id, outcome) {

@@ -36,7 +36,9 @@ export interface PickDragTool {
    *  3.2.9. */
   onPress?(point: CanvasPoint, uv?: FrameUv | null): void;
   /** A press on the image with the colour the view shows there, sRGB 0-1,
-   *  once the probe answers; never for a press released before that. */
+   *  once the probe answers. A press released before that still comes, with
+   *  its onUp straight after (before Safelight 3.2.10 it was dropped, and the
+   *  colour was linear). */
   onDown?(rgb: readonly [number, number, number], point: CanvasPoint, uv?: FrameUv | null): void;
   /** The drag, after an onDown: `uv` runs below 0 or past 1 where it leaves
    *  the frame. */

@@ -134,7 +134,7 @@ describe("SafelightAPI public shapes", () => {
     same<API["components"]["ProcessingUpdateControl"], typeof ProcessingUpdateControl>();
     same<API["components"]["ProofToggle"], typeof ProofToggle>();
     same<API["components"]["AssessmentToggle"], typeof AssessmentToggle>();
-    same<Omit<API["ui"], "confirmDialog" | "alertDialog" | "openDialog" | "onEscape" | "notify" | "ColourField">, typeof uiKit>();
+    same<Omit<API["ui"], "confirmDialog" | "choiceDialog" | "alertDialog" | "openDialog" | "onEscape" | "notify" | "ColourField">, typeof uiKit>();
     same<API["components"]["Dialog"], typeof Dialog>();
     same<API["components"]["Popover"], typeof Popover>();
     same<API["components"]["CanvasNotice"], typeof CanvasNotice>();

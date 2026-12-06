@@ -171,7 +171,6 @@ describe("classifyUpdate", () => {
     expect(classifyUpdate("1.0.0", { version: "1.1.0" }, "2.5.0", undefined, now)).toEqual({
       latestTag: "1.1.0",
       hasUpdate: true,
-      requiresApp: null,
       failed: null,
       checkedAt: now,
     });
@@ -182,23 +181,13 @@ describe("classifyUpdate", () => {
     expect(classifyUpdate("1.1.0", { version: "1.0.0" }, "2.5.0", undefined, now).hasUpdate).toBe(false);
   });
 
-  it("records the Safelight version a newer release needs when this build is older", () => {
-    const blocked = classifyUpdate(
-      "1.0.0",
-      { version: "1.1.0", minAppVersion: "2.6.0" },
-      "2.5.0",
-      undefined,
-      now,
-    );
-    expect(blocked).toMatchObject({ hasUpdate: true, requiresApp: "2.6.0" });
-    const fine = classifyUpdate(
-      "1.0.0",
-      { version: "1.1.0", minAppVersion: "2.5.0" },
-      "2.5.0",
-      undefined,
-      now,
-    );
-    expect(fine.requiresApp).toBeNull();
+  it("knows no release this build can't run", () => {
+    expect(
+      classifyUpdate("1.0.0", { version: "1.1.0", minAppVersion: "2.6.0" }, "2.5.0", undefined, now),
+    ).toMatchObject({ latestTag: null, hasUpdate: false });
+    expect(
+      classifyUpdate("1.0.0", { version: "1.1.0", minAppVersion: "2.5.0" }, "2.5.0", undefined, now),
+    ).toMatchObject({ latestTag: "1.1.0", hasUpdate: true });
   });
 
   it("offers the newest version that runs here when the latest needs a newer Safelight", () => {
@@ -206,16 +195,14 @@ describe("classifyUpdate", () => {
     expect(classifyUpdate("1.1.0", remote, "2.5.0", undefined, now)).toMatchObject({
       latestTag: "1.2.0",
       hasUpdate: true,
-      requiresApp: null,
     });
   });
 
-  it("still reports the newer Safelight once the version that runs here is installed", () => {
+  it("is quiet once the newest version that runs here is installed", () => {
     const remote = { version: "1.3.0", minAppVersion: "2.6.0", compatible: "1.2.0" };
     expect(classifyUpdate("1.2.0", remote, "2.5.0", undefined, now)).toMatchObject({
-      latestTag: "1.3.0",
-      hasUpdate: true,
-      requiresApp: "2.6.0",
+      latestTag: "1.2.0",
+      hasUpdate: false,
     });
   });
 
@@ -223,7 +210,6 @@ describe("classifyUpdate", () => {
     expect(classifyUpdate("1.0.0", null, "2.5.0", undefined, now)).toEqual({
       latestTag: null,
       hasUpdate: false,
-      requiresApp: null,
       failed: null,
       checkedAt: now,
     });
@@ -233,7 +219,6 @@ describe("classifyUpdate", () => {
     const prior: ExtUpdateInfo = {
       latestTag: "1.1.0",
       hasUpdate: true,
-      requiresApp: null,
       failed: { version: "1.1.0", error: "boom" },
       checkedAt: 0,
     };
@@ -550,7 +535,6 @@ describe("checkAllExtensionUpdates with auto-update on", () => {
     useExtStoreUI.getState().setUpdate("acme.failed", {
       latestTag: "2.0.0",
       hasUpdate: true,
-      requiresApp: null,
       failed: { version: "2.0.0", error: "boom" },
       checkedAt: Date.now(),
     });
@@ -571,7 +555,6 @@ describe("checkAllExtensionUpdates with auto-update on", () => {
     const failed: ExtUpdateInfo = {
       latestTag: "2.0.0",
       hasUpdate: true,
-      requiresApp: null,
       failed: { version: "2.0.0", error: "boom" },
       checkedAt: 0,
     };
@@ -1212,7 +1195,6 @@ describe("auto-update's repository", () => {
     useExtStoreUI.getState().setUpdate(ID, {
       latestTag: "9.0.0",
       hasUpdate: true,
-      requiresApp: null,
       failed: null,
       checkedAt: Date.now(),
     });

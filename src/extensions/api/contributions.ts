@@ -57,6 +57,11 @@ export interface PanelContribution {
    *  another module leaves it out. Omit it to allow every module. Needs
    *  Safelight 3.2.8; older builds ignore it. */
   modules?: readonly ModuleId[];
+  /** A web page (http or https) that explains this panel. F1 over the panel
+   *  opens it; without one, F1 opens the README of the repository the
+   *  extension was installed from. Needs Safelight 3.2.10; older builds
+   *  ignore it. */
+  help?: string;
   /** Old panel ids this panel takes the place of in saved layouts, e.g. a panel
    *  that moved here from another extension. Wherever a layout names one of
    *  them, and no registered panel uses that id any more, the dock shows this
@@ -185,6 +190,56 @@ export interface SavedLayout {
   switchesExtensions?: boolean;
   /** Its ticks: on or off by extension id. */
   extensions?: Record<string, boolean>;
+  /** The extension versions it keeps. Missing reads as mode "off". Needs
+   *  Safelight 3.2.10. */
+  lock?: WorkspaceLock;
+}
+
+/** How a workspace treats its extensions' versions. "off": nothing is kept.
+ *  "record": the versions running are noted on Update, never applied. "lock":
+ *  noted on Update and brought back while the workspace is open. */
+export type WorkspaceLockMode = "off" | "record" | "lock";
+
+/** One extension version a workspace keeps. */
+export interface LockedExtension {
+  version: string;
+  /** "owner/repo", lower-case, as Safelight recorded it when it installed the
+   *  extension. Null when it doesn't know (a dev-folder copy, an install from
+   *  before 3.2.10): such a version can't be brought back. */
+  repo: string | null;
+  /** Hex SHA-256 of the release zip it was installed from; null when unknown. */
+  sha256: string | null;
+  /** Where its files came from. "source": the release's source archive, which
+   *  isn't byte for byte the same each time. */
+  from: "release" | "source" | "branch" | "dev";
+  /** Shown while it isn't installed here. */
+  name: string;
+  minAppVersion?: string;
+  /** What it was seen doing when recorded: "unknown" when it was never seen
+   *  registering anything that changes photos nor seen running long enough. */
+  kind: "pixels" | "interface" | "unknown";
+}
+
+export interface WorkspaceLock {
+  mode: WorkspaceLockMode;
+  /** By extension id: every installed extension running when last recorded. */
+  extensions: Record<string, LockedExtension>;
+  /** The Safelight version that recorded it. */
+  recorded?: { app: string };
+  /** Set by Safelight once the person has said "Use these" to this lock.
+   *  A lock from a file or from history never carries it. */
+  accepted?: boolean;
+}
+
+/** A kept version's release zip, as a layouts file carries it. Needs
+ *  Safelight 3.2.10. */
+export interface ExtensionFile {
+  id: string;
+  version: string;
+  /** Hex SHA-256 of the zip, as the workspace's lock recorded it. */
+  sha256: string;
+  /** The zip, base64. */
+  zip: string;
 }
 
 /** What api.layouts.saved.save writes. A saved layout's extension ticks are
@@ -195,6 +250,10 @@ export interface SavedLayoutInput {
   name: string;
   /** Replaces all its arrangements. Entries that aren't layouts are left out. */
   modules: Partial<Record<string, ModuleLayoutDef>>;
+  /** Taken only when creating one, as from a layouts file: it is kept as
+   *  something to ask about before any version is used. Needs Safelight
+   *  3.2.10. */
+  lock?: Omit<WorkspaceLock, "accepted">;
 }
 
 /** A top-level module beside Library and Develop. Registering one adds its tab
@@ -603,6 +662,34 @@ export interface UniformDeclaration {
    *  it. Not on a sampler, and not with `computed`. Needs Safelight 3.2.9;
    *  older builds read it from the bag like any other uniform. */
   derived?: boolean;
+  /** How the value reads to the person when your slider shows it in other
+   *  units than the stage stores, so History, shortcut readouts and other
+   *  tools that list it show what your slider shows. Needs Safelight 3.2.10;
+   *  older builds ignore it. */
+  display?: ParamDisplay;
+}
+
+/** A stored value as its slider shows it: shown = stored × scale + offset.
+ *  A stored 0.25 with `{ scale: 100, offset: 100 }` shows as 125. Plain data,
+ *  so it survives a descriptor's trip to `slu`. Needs Safelight 3.2.10. */
+export interface ParamDisplay {
+  /** Shown units per stored unit. Default 1; never 0. */
+  scale?: number;
+  /** The shown value of a stored 0. Default 0. */
+  offset?: number;
+  /** After the number: "%" and "°" join it ("50%"), any other unit follows a
+   *  space ("12 px"). Default none, as core's Slider shows no unit. */
+  unit?: string;
+  /** The most decimals shown; trailing zeros are dropped. Default: those of
+   *  the range's step as shown, else 2. */
+  decimals?: number;
+}
+
+/** api.params.format's options. Needs Safelight 3.2.10. */
+export interface ParamFormatOptions {
+  /** The value is a change (after − before): it maps without the offset and
+   *  always carries its sign. */
+  change?: boolean;
 }
 
 /** A matrix a geometry stage derives, row-major: `normalized` acts on image
@@ -1290,6 +1377,42 @@ export interface ProcessingStageContribution {
    *  derived uniform its default for that frame, and after a few the
    *  extension's row says it is off. Needs Safelight 3.2.9. */
   deriveUniforms?(values: Readonly<Record<string, UniformValue>>): Record<string, UniformValue>;
+
+  /** Works out the stage's `computed` uniforms (UniformDeclaration.computed)
+   *  for a photo rendered from its stored edit while it isn't open in Develop:
+   *  an export, a batch export or `api.export.renderPhotos`. Such a photo holds
+   *  only what was stored when it was last open, so one never opened has none,
+   *  and one pasted onto holds its old ones. Return the values by uniform key,
+   *  inline or in a pass, as you would write them for the open photo; return
+   *  null to draw what the photo has stored. Keys that aren't the stage's
+   *  computed uniforms, and values that don't fit their type, are dropped with
+   *  a warning, as is everything after a throw or a rejection.
+   *
+   *  It runs once per photo per render, after the photo is decoded. Every stage
+   *  of a render is handed the same `input` for a photo, so stages that share a
+   *  result (one lens profile behind several stages) can keep it, keyed by the
+   *  input. Nothing it returns is stored, and the photo open in Develop draws
+   *  the values its extension works out there instead. Needs Safelight 3.2.10;
+   *  older builds ignore it. */
+  computeUniforms?(
+    input: ComputeUniformsInput,
+  ): Record<string, UniformValue> | null | undefined | Promise<Record<string, UniformValue> | null | undefined>;
+}
+
+/** What a stage's computeUniforms is handed for one photo. Needs Safelight 3.2.10. */
+export interface ComputeUniformsInput {
+  photo: import("@/catalog/types").CatalogPhoto;
+  /** The photo's stored bag, at its history cursor: your own keys (a mode,
+   *  a picked profile) among it. */
+  paramBag: Readonly<Record<string, unknown>>;
+  /** The decoded photo's size in pixels, as Develop's `sourceSize.fullWidth`
+   *  and `fullHeight` give it for the open photo. */
+  sourceSize: { width: number; height: number };
+  /** The native-resolution centre of the decode, as `api.develop.readSourceSample`
+   *  answers for the open photo, or null where the render has none (a non-RAW
+   *  photo, a camera preview drawn in the RAW's place). Read once per photo,
+   *  however many stages ask. */
+  readSourceSample(): Promise<import("@/rendering/source-sample").SourceSample | null>;
 }
 
 // ---------------------------------------------------------------------------

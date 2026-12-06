@@ -9,6 +9,7 @@ import {
   type CatalogPhoto,
   type ColorLabel,
   type FlagStatus,
+  type RestorableFields,
   type LoadedPreview,
   type StoredPhoto,
 } from "@/catalog/types";
@@ -19,6 +20,18 @@ import { mapLimit } from "@/project/fs";
 import { broadcast, WINDOW_ID } from "./broadcast";
 import { revokePreviewUrl } from "./preview-urls";
 import { emitMetadataChange, emitPhotoRemove } from "@/extensions/registry";
+import { notifyCore } from "./notification-store";
+import {
+  describeMetadataStep,
+  photoChange,
+  recordMetadataStep,
+  takeRedoStep,
+  takeUndoStep,
+  withChange,
+  type MetadataStep,
+  type PhotoChange,
+  type UndoDirection,
+} from "./metadata-undo";
 
 /** What a background rebuild of a photo changed (see mergeRebuiltPhoto): an
  *  edited or repaired preview with its size, rotation and the edit it shows, a
@@ -204,6 +217,31 @@ function withPreview(photo: CatalogPhoto, blob: LoadedPreview): CatalogPhoto {
   };
 }
 
+function withRestoredFields(photo: CatalogPhoto, wanted: RestorableFields): CatalogPhoto {
+  const next: CatalogPhoto = { ...photo };
+  if (wanted.rating !== undefined) next.rating = wanted.rating;
+  if (wanted.flag !== undefined) next.flag = wanted.flag;
+  if (wanted.colorLabel !== undefined) next.colorLabel = wanted.colorLabel;
+  if (wanted.keywords !== undefined) next.keywords = [...wanted.keywords];
+  if ("stackId" in wanted) {
+    if (wanted.stackId === undefined) delete next.stackId;
+    else next.stackId = wanted.stackId;
+  }
+  if ("stackCover" in wanted) {
+    if (wanted.stackCover === undefined) delete next.stackCover;
+    else next.stackCover = true;
+  }
+  if ("copyName" in wanted) {
+    if (wanted.copyName === undefined) delete next.copyName;
+    else next.copyName = wanted.copyName;
+  }
+  if ("inputProfile" in wanted) {
+    if (wanted.inputProfile === undefined) delete next.inputProfile;
+    else next.inputProfile = wanted.inputProfile;
+  }
+  return next;
+}
+
 interface CatalogState {
   photos: CatalogPhoto[];
   selectedIds: Set<string>;
@@ -294,6 +332,11 @@ interface CatalogState {
 
   // Batch variants for culling a whole multi-selection in one transaction.
   applyRating: (ids: string[], rating: number) => Promise<void>;
+  /** Set each photo's listed fields to the values given for it, a different
+   *  value per photo if need be (a restore from the project's history): one
+   *  catalogue write, and one undo step for the ratings, flags, colour labels and
+   *  keywords among them. A field given as undefined is cleared. */
+  restorePhotoFields: (fields: ReadonlyMap<string, RestorableFields>) => Promise<void>;
   applyColorLabel: (ids: string[], label: ColorLabel) => Promise<void>;
   applyFlag: (ids: string[], flag: FlagStatus) => Promise<void>;
   rotatePhotos: (ids: string[], deg: number) => Promise<void>;
@@ -306,6 +349,13 @@ interface CatalogState {
   addKeywords: (ids: string[], keywords: string[]) => Promise<void>;
   /** Remove keywords from many photos at once. */
   removeKeywords: (ids: string[], keywords: string[]) => Promise<void>;
+
+  /** Take back this window's last rating, flag, colour label, keyword or turn
+   *  change, on every photo it made it to (metadata-undo.ts). Resolves false when
+   *  there is none. */
+  undoMetadata: () => Promise<boolean>;
+  /** Make the last metadata change undone again. Resolves false when there is none. */
+  redoMetadata: () => Promise<boolean>;
 
   select: (id: string) => void;
   selectRange: (id: string, orderedIds?: string[]) => void;
@@ -354,10 +404,12 @@ export const useCatalogStore = create<CatalogState>((set, get) => {
     broadcast({ type: "catalog-change", payload: { action, id, origin: WINDOW_ID } });
 
   // Apply a field change to many photos at once: one storage write, one state
-  // update, one broadcast. The single-photo setters delegate here as well.
+  // update, one broadcast. The single-photo setters delegate here as well. With
+  // `undoable`, the metadata it changes is one undo step (metadata-undo.ts).
   const commit = async (
     ids: string[],
     mutate: (p: CatalogPhoto) => CatalogPhoto,
+    undoable = false,
   ): Promise<void> => {
     const idSet = new Set(ids);
     const photos = get().photos;
@@ -365,13 +417,17 @@ export const useCatalogStore = create<CatalogState>((set, get) => {
     // Shown before anything is awaited, so a change made while extensions hear of
     // this one is made on top of it, and the records stored are the ones shown.
     const updated: CatalogPhoto[] = [];
+    const changes = new Map<string, PhotoChange>();
     const shown = photos.map((p) => {
       if (!idSet.has(p.id)) return p;
       const next = mutate(p);
       updated.push(next);
+      const change = undoable ? photoChange(p, next) : null;
+      if (change) changes.set(p.id, change);
       return next;
     });
     set({ photos: keepStructure(photos, shown, changedFields(photos, shown) ?? []) });
+    if (changes.size > 0) recordMetadataStep({ kind: "fields", changes });
     await catalogStorage().putPhotos(updated);
     await emitMetadataChange({
       photos: updated,
@@ -399,6 +455,109 @@ export const useCatalogStore = create<CatalogState>((set, get) => {
       return { photos: keepStructure(s.photos, photos, Object.keys(changesFrom(p, swapped))) };
     });
     announce("update", id);
+  };
+
+  const turnPhotos = async (ids: string[], deg: number): Promise<void> => {
+    const d = normalizeRotation(deg);
+    if (d === 0 || ids.length === 0) return;
+    const swap = d === 90 || d === 270;
+    const turnBlob = (blob: Blob | null) => (blob ? rotateBlob(blob, d) : Promise.resolve(null));
+    const updates = new Map<string, CatalogPhoto>();
+
+    // Shown turned at once, the short way round (a turn left is -90, not 270). This
+    // call's turn comes off each tile in the set that lands its preview, and the
+    // finally takes off what never landed (a throw, a photo that left).
+    const shownTurn = d > 180 ? d - 360 : d;
+    const landed = new Set<string>();
+    set((s) => ({
+      pendingRotation: {
+        ...s.pendingRotation,
+        ...Object.fromEntries(ids.map((id) => [id, (s.pendingRotation[id] ?? 0) + shownTurn])),
+      },
+    }));
+    try {
+      // The photos may change, or leave the catalogue, while their previews turn:
+      // each is turned as it is now, and only if it's still here. A preview stored
+      // meanwhile (an edit's) is turned again in place of the one it began with,
+      // and the turn keeps the edit its source shows.
+      let pending = new Set(ids);
+      while (pending.size > 0) {
+        const sources = get().photos.filter((p) => pending.has(p.id));
+        const turned = new Map(
+          await mapLimit(
+            sources,
+            ROTATE_CONCURRENCY,
+            async (from) => [from.id, { from, blob: await turnBlob(from.thumbnailBlob) }] as const,
+          ),
+        );
+        pending = new Set();
+        const round: CatalogPhoto[] = [];
+        const shown = get().photos;
+        const photos = shown.map((current) => {
+          const t = turned.get(current.id);
+          if (!t) return current;
+          if (current.thumbnailBlob !== t.from.thumbnailBlob) {
+            pending.add(current.id);
+            return current;
+          }
+          const turn = {
+            rotation: normalizeRotation((current.rotation ?? 0) + d),
+            width: swap ? current.height : current.width,
+            height: swap ? current.width : current.height,
+            thumbnailBlob: t.blob ?? current.thumbnailBlob,
+            thumbnailUrl: t.blob ? URL.createObjectURL(t.blob) : current.thumbnailUrl,
+            previewEdit: t.from.previewEdit,
+          };
+          if (current.thumbnailUrl && current.thumbnailUrl !== turn.thumbnailUrl)
+            revokePreviewUrl(current.thumbnailUrl);
+          const updated: CatalogPhoto = { ...current, ...turn };
+          round.push(updated);
+          updates.set(updated.id, updated);
+          return updated;
+        });
+        if (round.length === 0) continue;
+        // Shown before it is written: an edit's preview rendered from here on is
+        // made at the new rotation, and one stored later replaces this one.
+        set((s) => ({
+          photos: keepStructure(shown, photos, changedFields(shown, photos) ?? []),
+          pendingRotation: untilTurned(s.pendingRotation, round.map((p) => p.id), shownTurn),
+        }));
+        for (const p of round) landed.add(p.id);
+        await catalogStorage().putPhotos(round);
+      }
+    } finally {
+      const left = ids.filter((id) => !landed.has(id) && id in get().pendingRotation);
+      if (left.length > 0) set((s) => ({ pendingRotation: untilTurned(s.pendingRotation, left, shownTurn) }));
+    }
+
+    await emitMetadataChange({
+      photos: [...updates.values()],
+      getEditState: (id) => catalogStorage().getEditState(id).then((e) => e ?? null),
+    });
+    // putPhotos waited for each turned preview to be stored, so the other windows
+    // can reload them now; this one already holds them and ignores its echo.
+    for (const id of updates.keys()) announce("update", id);
+  };
+
+  // Take a metadata step back or make it again, written like the change it was.
+  const playStep = async (step: MetadataStep, direction: UndoDirection): Promise<void> => {
+    if (step.kind === "turn") {
+      return turnPhotos([...step.ids], direction === "undo" ? -step.degrees : step.degrees);
+    }
+    if (step.kind === "group") {
+      const steps = direction === "undo" ? [...step.steps].reverse() : step.steps;
+      for (const inner of steps) await playStep(inner, direction);
+      for (const hooks of step.hooks) {
+        if (direction === "undo") hooks.onUndo?.();
+        else hooks.onRedo?.();
+      }
+      return;
+    }
+    const { changes } = step;
+    return commit([...changes.keys()], (p) => {
+      const change = changes.get(p.id);
+      return change ? withChange(p, change, direction) : p;
+    });
   };
 
   return {
@@ -693,84 +852,9 @@ export const useCatalogStore = create<CatalogState>((set, get) => {
 
     async rotatePhotos(ids, deg) {
       const d = normalizeRotation(deg);
-      if (d === 0 || ids.length === 0) return;
-      const swap = d === 90 || d === 270;
-      const turnBlob = (blob: Blob | null) => (blob ? rotateBlob(blob, d) : Promise.resolve(null));
-      const updates = new Map<string, CatalogPhoto>();
-
-      // Shown turned at once, the short way round (a turn left is -90, not 270). This
-      // call's turn comes off each tile in the set that lands its preview, and the
-      // finally takes off what never landed (a throw, a photo that left).
-      const shownTurn = d > 180 ? d - 360 : d;
-      const landed = new Set<string>();
-      set((s) => ({
-        pendingRotation: {
-          ...s.pendingRotation,
-          ...Object.fromEntries(ids.map((id) => [id, (s.pendingRotation[id] ?? 0) + shownTurn])),
-        },
-      }));
-      try {
-        // The photos may change, or leave the catalogue, while their previews turn:
-        // each is turned as it is now, and only if it's still here. A preview stored
-        // meanwhile (an edit's) is turned again in place of the one it began with,
-        // and the turn keeps the edit its source shows.
-        let pending = new Set(ids);
-        while (pending.size > 0) {
-          const sources = get().photos.filter((p) => pending.has(p.id));
-          const turned = new Map(
-            await mapLimit(
-              sources,
-              ROTATE_CONCURRENCY,
-              async (from) => [from.id, { from, blob: await turnBlob(from.thumbnailBlob) }] as const,
-            ),
-          );
-          pending = new Set();
-          const round: CatalogPhoto[] = [];
-          const shown = get().photos;
-          const photos = shown.map((current) => {
-            const t = turned.get(current.id);
-            if (!t) return current;
-            if (current.thumbnailBlob !== t.from.thumbnailBlob) {
-              pending.add(current.id);
-              return current;
-            }
-            const turn = {
-              rotation: normalizeRotation((current.rotation ?? 0) + d),
-              width: swap ? current.height : current.width,
-              height: swap ? current.width : current.height,
-              thumbnailBlob: t.blob ?? current.thumbnailBlob,
-              thumbnailUrl: t.blob ? URL.createObjectURL(t.blob) : current.thumbnailUrl,
-              previewEdit: t.from.previewEdit,
-            };
-            if (current.thumbnailUrl && current.thumbnailUrl !== turn.thumbnailUrl)
-              revokePreviewUrl(current.thumbnailUrl);
-            const updated: CatalogPhoto = { ...current, ...turn };
-            round.push(updated);
-            updates.set(updated.id, updated);
-            return updated;
-          });
-          if (round.length === 0) continue;
-          // Shown before it is written: an edit's preview rendered from here on is
-          // made at the new rotation, and one stored later replaces this one.
-          set((s) => ({
-            photos: keepStructure(shown, photos, changedFields(shown, photos) ?? []),
-            pendingRotation: untilTurned(s.pendingRotation, round.map((p) => p.id), shownTurn),
-          }));
-          for (const p of round) landed.add(p.id);
-          await catalogStorage().putPhotos(round);
-        }
-      } finally {
-        const left = ids.filter((id) => !landed.has(id) && id in get().pendingRotation);
-        if (left.length > 0) set((s) => ({ pendingRotation: untilTurned(s.pendingRotation, left, shownTurn) }));
-      }
-
-      await emitMetadataChange({
-        photos: [...updates.values()],
-        getEditState: (id) => catalogStorage().getEditState(id).then((e) => e ?? null),
-      });
-      // putPhotos waited for each turned preview to be stored, so the other windows
-      // can reload them now; this one already holds them and ignores its echo.
-      for (const id of updates.keys()) announce("update", id);
+      const held = ids.filter((id) => photoById(get().photos, id));
+      if (d !== 0 && held.length > 0) recordMetadataStep({ kind: "turn", ids: held, degrees: d });
+      await turnPhotos(ids, d);
     },
 
     async setStack(ids, opts) {
@@ -797,38 +881,80 @@ export const useCatalogStore = create<CatalogState>((set, get) => {
         return rest;
       }),
 
-    setRating: (id, rating) => commit([id], (p) => ({ ...p, rating })),
+    setRating: (id, rating) => commit([id], (p) => ({ ...p, rating }), true),
     setColorLabel: (id, colorLabel) =>
-      commit([id], (p) => ({ ...p, colorLabel })),
-    setFlag: (id, flag) => commit([id], (p) => ({ ...p, flag })),
+      commit([id], (p) => ({ ...p, colorLabel }), true),
+    setFlag: (id, flag) => commit([id], (p) => ({ ...p, flag }), true),
 
-    applyRating: (ids, rating) => commit(ids, (p) => ({ ...p, rating })),
+    applyRating: (ids, rating) => commit(ids, (p) => ({ ...p, rating }), true),
+    restorePhotoFields: (fields) =>
+      commit(
+        [...fields.keys()],
+        (p) => {
+          const wanted = fields.get(p.id);
+          return wanted ? withRestoredFields(p, wanted) : p;
+        },
+        true,
+      ),
     applyColorLabel: (ids, label) =>
-      commit(ids, (p) => ({ ...p, colorLabel: label })),
-    applyFlag: (ids, flag) => commit(ids, (p) => ({ ...p, flag })),
+      commit(ids, (p) => ({ ...p, colorLabel: label }), true),
+    applyFlag: (ids, flag) => commit(ids, (p) => ({ ...p, flag }), true),
 
     addKeyword: (id, keyword) =>
-      commit([id], (p) => ({
-        ...p,
-        keywords: p.keywords.includes(keyword) ? p.keywords : [...p.keywords, keyword],
-      })),
+      commit(
+        [id],
+        (p) => ({
+          ...p,
+          keywords: p.keywords.includes(keyword) ? p.keywords : [...p.keywords, keyword],
+        }),
+        true,
+      ),
     removeKeyword: (id, keyword) =>
-      commit([id], (p) => ({
-        ...p,
-        keywords: p.keywords.filter((k) => k !== keyword),
-      })),
+      commit(
+        [id],
+        (p) => ({
+          ...p,
+          keywords: p.keywords.filter((k) => k !== keyword),
+        }),
+        true,
+      ),
     addKeywords: (ids, keywords) =>
-      commit(ids, (p) => {
-        const existing = new Set(p.keywords);
-        const toAdd = keywords.filter((k) => !existing.has(k));
-        return toAdd.length > 0 ? { ...p, keywords: [...p.keywords, ...toAdd] } : p;
-      }),
+      commit(
+        ids,
+        (p) => {
+          const existing = new Set(p.keywords);
+          const toAdd = keywords.filter((k) => !existing.has(k));
+          return toAdd.length > 0 ? { ...p, keywords: [...p.keywords, ...toAdd] } : p;
+        },
+        true,
+      ),
     removeKeywords: (ids, keywords) => {
       const remove = new Set(keywords);
-      return commit(ids, (p) => ({
-        ...p,
-        keywords: p.keywords.filter((k) => !remove.has(k)),
-      }));
+      return commit(
+        ids,
+        (p) => ({
+          ...p,
+          keywords: p.keywords.filter((k) => !remove.has(k)),
+        }),
+        true,
+      );
+    },
+
+    // Said as the key is pressed, so a run of presses reads as it is made; the
+    // photos changed may be out of view.
+    async undoMetadata() {
+      const step = takeUndoStep();
+      if (!step) return false;
+      notifyCore("metadata-undo", `Undid ${describeMetadataStep(step)}`);
+      await playStep(step, "undo");
+      return true;
+    },
+    async redoMetadata() {
+      const step = takeRedoStep();
+      if (!step) return false;
+      notifyCore("metadata-undo", `Redid ${describeMetadataStep(step)}`);
+      await playStep(step, "redo");
+      return true;
     },
 
     select(id) {

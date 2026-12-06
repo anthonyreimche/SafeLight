@@ -40,6 +40,7 @@ import { previewIsWanted } from "./framed-preview";
 import { getRenderBridge } from "@/rendering/render-bridge";
 import { noteDiscreteChange } from "@/ui/motion";
 import { localHistory, localLook, localMoveLabel } from "./local-history";
+import { noteDevelopChange } from "./metadata-undo";
 
 export interface DevelopState extends ViewSlice, MaskSlice {
   photoId: string | null;
@@ -180,6 +181,7 @@ function moveHistory(
   const look = lookOf(history[newIndex], get());
   noteDiscreteChange();
   set({ historyIndex: newIndex, ...look, discreteEdits: get().discreteEdits + 1 });
+  noteDevelopChange();
   broadcast({ type: "edit-update", payload: { photoId } });
   if (!photoId) return;
 
@@ -388,6 +390,14 @@ export function holdsEdit(photoId: string, asShotTemperature?: number): boolean 
   );
 }
 
+/** The computed values (UniformDeclaration.computed) Develop holds for `photoId`
+ *  while it is open there, stored on its step or not yet, or null for a photo
+ *  that isn't open. A render of the stored edit draws these over its own. */
+export function openPhotoComputedValues(photoId: string): Record<string, unknown> | null {
+  const s = useDevelopStore.getState();
+  return s.photoId === photoId ? computedParamsOf(s.paramBag) : null;
+}
+
 /** Run `handler` as Develop leaves the open photo, before the change still
  *  uncommitted there is committed to it, so a run that mustn't be saved half
  *  done can put its values back first. Returns the unsubscribe. */
@@ -570,6 +580,7 @@ async function commitStoredEdit(
   // History shows the step at once; the write below builds on the catalogue.
   const newHistory = [...history.slice(0, historyIndex + 1), snapshot];
   set({ history: newHistory, historyIndex: newHistory.length - 1 });
+  noteDevelopChange();
 
   const committed = await writeInTurn(photoId, async (latest) => {
     const base = (await storedHistory(photoId, asShotTemperature, storage)) ?? { stack: history, index: historyIndex };
@@ -622,6 +633,14 @@ async function commitStoredEdit(
   // histogram the moment it's edited — for any visible photo, in any window —
   // instead of waiting on the periodic catalogue poll.
   broadcast({ type: "edit-update", payload: { photoId } });
+}
+
+/** Store the open photo's edit as a step if it has changes not yet in its
+ *  history (a slider still settling), so a write from elsewhere builds on it. */
+export function settleOpenEdit(): Promise<void> {
+  const state = useDevelopStore.getState();
+  if (!state.photoId || state.editError || !hasUncommittedEdit(state)) return Promise.resolve();
+  return state.commitEdit("Edit");
 }
 
 /** Close the open photo as its project is left: the change still uncommitted is

@@ -140,11 +140,13 @@ const FENCED_WRITERS = new Set([
   "putPhotoData",
   "applyBagPatch",
   "applyParamPatches",
+  "groupUndo",
   "addPhotos",
   "renamePhoto",
   "apply",
   "togglePanel",
   "confirmDialog",
+  "choiceDialog",
   "alertDialog",
   "openDialog",
 ]);
@@ -155,6 +157,7 @@ const FENCED_WRITERS = new Set([
  *  nothing. */
 function refusedAnswer(key: string): unknown {
   if (key === "confirmDialog") return Promise.resolve(false);
+  if (key === "choiceDialog") return Promise.resolve(null);
   if (key === "alertDialog") return Promise.resolve();
   if (key === "openDialog") return () => {};
   return undefined;

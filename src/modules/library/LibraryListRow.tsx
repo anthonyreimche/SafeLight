@@ -6,6 +6,7 @@
 import { memo, useEffect, useState } from "react";
 import type { CatalogPhoto } from "@/catalog/types";
 import { photoDisplayName } from "@/catalog/copy-name";
+import { missingOriginalTip } from "@/catalog/missing-original";
 import { Skeleton } from "@/ui/components/Skeleton";
 import { StackBadge } from "@/ui/components/StackBadge";
 import { usePhotoOption } from "@/ui/components/use-photo-option";
@@ -62,6 +63,7 @@ function LibraryListRowImpl({
   const { src, loaded, onLoad } = usePreviewFade(thumbUrl, photo.id);
   const rowRef = usePreviewRequest<HTMLDivElement>(photo.id, !thumbUrl);
   const optionProps = usePhotoOption(rowRef, photo.id, selected, active, onDoubleClick);
+  const missingTip = photo.missing ? missingOriginalTip(photo) : null;
 
   const rowClass = active
     ? "bg-surface-4 text-text-primary"
@@ -95,7 +97,7 @@ function LibraryListRowImpl({
           // A reject dims its preview only, as in the grid: dimming the whole row
           // left its name unreadable.
           style={{
-            opacity: loaded ? (photo.flag === "reject" ? 0.4 : 1) : 0,
+            opacity: loaded ? (photo.flag === "reject" || missingTip ? 0.4 : 1) : 0,
             transition: "opacity 150ms ease-out",
           }}
           loading="lazy"
@@ -107,6 +109,13 @@ function LibraryListRowImpl({
         <span
           className="flex h-10 w-14 shrink-0 items-center justify-center rounded bg-surface-2 text-text-secondary"
           title={`${photo.filename}: ${photo.decodeError}`}
+        >
+          <span aria-hidden="true">{"⚠"}</span>
+        </span>
+      ) : missingTip ? (
+        <span
+          className="flex h-10 w-14 shrink-0 items-center justify-center rounded bg-surface-2 text-text-secondary"
+          title={missingTip}
         >
           <span aria-hidden="true">{"⚠"}</span>
         </span>
@@ -135,6 +144,16 @@ function LibraryListRowImpl({
           className="shrink-0 rounded bg-black/40 px-1 text-[10px] text-flag-pick"
         >
           {"⚑"}
+        </span>
+      )}
+      {missingTip && (
+        <span
+          role="img"
+          aria-label={missingTip}
+          title={missingTip}
+          className="shrink-0 rounded bg-black/40 px-1 text-[10px] text-text-secondary"
+        >
+          {"⚠"}
         </span>
       )}
       {photo.flag === "reject" && (

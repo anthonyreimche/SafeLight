@@ -117,6 +117,44 @@ describe("a source the GPU refuses", () => {
   });
 });
 
+// ANGLE on Direct3D 11 now and then refuses a cached preview's first upload with
+// INVALID_VALUE right after a long program build, and takes the same upload
+// once more: the photo showed "Can't show this photo" until it was opened again.
+describe("a source upload the driver refuses once with another error", () => {
+  it.each<[string, () => Promise<Parameters<WebGLRenderer["setImage"]>[0]>]>([
+    ["a RAW decode", async () => WHITE],
+    ["a bitmap", whiteBitmap],
+  ])("is made again for %s and drawn", async (_label, source) => {
+    const image = await source();
+    const { gl } = glHarness();
+    const { texImage2D, getError } = gl;
+    let uploads = 0;
+    let refused = false;
+    // The source's own level 0: its 4×4 floats, or the bitmap itself.
+    gl.texImage2D = (...args: unknown[]): void => {
+      if (args[1] === 0 && (args[3] === 4 || args[5] === image) && ++uploads === 1) refused = true;
+      Reflect.apply(texImage2D, gl, args);
+    };
+    gl.getError = (): number => {
+      if (!refused) return getError.call(gl);
+      refused = false;
+      return gl.INVALID_VALUE;
+    };
+    try {
+      withRenderer(OPTS, (renderer) => {
+        renderer.setParams(identityParams());
+        expect(() => renderer.setImage(image)).not.toThrow();
+        expect(uploads).toBeGreaterThan(1);
+        expect(nothingDrawn(liveFrame(renderer))).toBe(false);
+      });
+    } finally {
+      gl.texImage2D = texImage2D;
+      gl.getError = getError;
+      drainGlErrors(gl);
+    }
+  });
+});
+
 describe("a RAW decode larger than the GPU's texture limit", () => {
   it("is uploaded at the limit and drawn", () => {
     const { gl } = glHarness();

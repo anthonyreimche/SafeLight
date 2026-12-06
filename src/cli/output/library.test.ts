@@ -307,31 +307,31 @@ describe("import", () => {
     project: "Iceland 2026", imported: 410, total: 412, ms: 72_000,
     failed: ["DSC_0503.NEF", "DSC_0611.NEF"],
     moved: [{ from: "IMG_9.ARW", to: "Day 1/IMG_9.ARW" }],
-    dropped: [{ relPath: "DSC_0101.NEF" }, { relPath: "DSC_0102.NEF", edited: true }, { relPath: "DSC_0140.NEF" }],
+    missing: [{ relPath: "DSC_0101.NEF" }, { relPath: "DSC_0102.NEF", edited: true }, { relPath: "DSC_0140.NEF" }],
     pending: 0,
     stopped: null,
   };
 
-  it("ends with what came in, what couldn't, what left and what moved", () => {
+  it("ends with what came in, what couldn't, what is missing and what moved", () => {
     expect(page(rich().importSummary(DONE))).toMatchInlineSnapshot(`
       "
       ‹ok›✓‹/› 410 imported into Iceland 2026 · 1 min 12 s
       ‹lamp›✕‹/› 2 couldn't be read: DSC_0503.NEF, DSC_0611.NEF
-      ‹faint›·‹/› ‹muted›3 photos whose files are gone left the catalogue (1 had edits): DSC_0101.NEF, DSC_0102.NEF,‹/›
-        ‹muted›DSC_0140.NEF‹/›
+      ‹faint›·‹/› ‹muted›3 photos whose files are gone stay in the catalogue, marked missing (1 with edits):‹/›
+        ‹muted›DSC_0101.NEF, DSC_0102.NEF, DSC_0140.NEF‹/›
       ‹faint›·‹/› ‹muted›1 photo was found under a new name: IMG_9.ARW → Day 1/IMG_9.ARW‹/›
       "
     `);
   });
 
   it("says what is still to read after --quick, and why it stopped early", () => {
-    const quick = untag(rich().importSummary({ ...DONE, failed: [], moved: [], dropped: [], pending: 380 })).split("\n");
+    const quick = untag(rich().importSummary({ ...DONE, failed: [], moved: [], missing: [], pending: 380 })).split("\n");
     expect(quick).toEqual([
       "✓ 410 imported into Iceland 2026 · 1 min 12 s",
       "· 380 photos' camera data is still to read; Safelight reads it in the background, or run",
       "  import again.",
     ]);
-    const none: ImportSummary = { ...DONE, imported: 137, failed: [], moved: [], dropped: [] };
+    const none: ImportSummary = { ...DONE, imported: 137, failed: [], moved: [], missing: [] };
     expect(rich().importSummary({ ...none, stopped: "interrupted" })).toBe("‹amber›!‹/› Stopped after 137 of 412. import carries on from there.");
     expect(untag(rich().importSummary({ ...none, stopped: "safelight-opened" })).split("\n")).toEqual([
       "! Safelight opened Iceland 2026, so the import stopped after 137 of 412. Safelight imports",
@@ -342,7 +342,7 @@ describe("import", () => {
 
   it("names a handful of files and counts the rest", () => {
     const many = Array.from({ length: 9 }, (_, i) => `DSC_000${i}.NEF`);
-    expect(untag(rich().importSummary({ ...DONE, imported: 0, failed: many, moved: [], dropped: [] })))
+    expect(untag(rich().importSummary({ ...DONE, imported: 0, failed: many, moved: [], missing: [] })))
       .toBe("✕ 9 couldn't be read: DSC_0000.NEF, DSC_0001.NEF, DSC_0002.NEF, DSC_0003.NEF, DSC_0004.NEF\n  and 4 more");
   });
 
@@ -354,7 +354,7 @@ describe("import", () => {
     expect(out.importSummary(DONE)).toBe([
       "410 imported into Iceland 2026 · 1 min 12 s",
       "2 couldn't be read: DSC_0503.NEF, DSC_0611.NEF",
-      "3 photos whose files are gone left the catalogue (1 had edits): DSC_0101.NEF, DSC_0102.NEF, DSC_0140.NEF",
+      "3 photos whose files are gone stay in the catalogue, marked missing (1 with edits): DSC_0101.NEF, DSC_0102.NEF, DSC_0140.NEF",
       "1 photo was found under a new name: IMG_9.ARW -> Day 1/IMG_9.ARW",
     ].join("\n"));
     expect(plain({ ...PLAIN, unicode: false }).importSummary(DONE).split("\n")[0]).toBe("410 imported into Iceland 2026 - 1 min 12 s");

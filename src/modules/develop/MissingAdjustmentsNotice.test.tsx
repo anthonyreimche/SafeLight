@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { DEFAULT_DEVELOP_PARAMS } from "@/catalog/types";
 import { useDisabledExtensions, useExternalPluginsSettled, useRunningPlugins } from "@/extensions/loader";
+import { forgetStartFailure, recordAppBlock, recordStartFailure } from "@/extensions/start-failures";
 import { useExtStoreUI } from "@/extensions/store-ui";
 import { useDevelopStore } from "@/state/develop-store";
 import { ExtensionsDialog, closeExtensions } from "@/ui/components/ExtensionsDialog";
@@ -40,6 +41,7 @@ afterEach(() => {
   useExternalPluginsSettled.setState({ settled: false });
   useRunningPlugins.setState({ ids: [] });
   useDisabledExtensions.setState({ ids: [] });
+  forgetStartFailure("safelight.effects");
 });
 
 describe("MissingAdjustmentsNotice", () => {
@@ -89,6 +91,22 @@ describe("MissingAdjustmentsNotice", () => {
       "This photo uses adjustments from Effects, which is turned off.",
     );
     expect(screen.getByRole("button", { name: "Turn on" })).toBeTruthy();
+  });
+
+  it("says an installed essential refused for needing a newer Safelight needs one", () => {
+    recordAppBlock("safelight.effects", "Needs Safelight 9.0.0 or newer.");
+    setup();
+    expect(screen.getByRole("status").textContent).toContain(
+      "This photo uses adjustments from Effects, which needs a newer version of Safelight.",
+    );
+  });
+
+  it("says an installed essential that failed to start didn't start", () => {
+    recordStartFailure("safelight.effects", new Error("boom"));
+    setup();
+    expect(screen.getByRole("status").textContent).toContain(
+      "This photo uses adjustments from Effects, which didn't start.",
+    );
   });
 
   it("opens the essential's page in Extensions", () => {

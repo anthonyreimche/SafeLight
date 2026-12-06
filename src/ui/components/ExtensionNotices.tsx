@@ -29,7 +29,7 @@ function NoticeBar({ notice }: { notice: Notice }) {
           ⚠
         </span>
       )}
-      <span className="shrink-0 text-text-muted">{notice.source}</span>
+      {notice.source && <span className="shrink-0 text-text-muted">{notice.source}</span>}
       <span className="select-text text-text-primary">{notice.message}</span>
       {notice.progress !== null && (
         <span className="w-32 shrink-0">

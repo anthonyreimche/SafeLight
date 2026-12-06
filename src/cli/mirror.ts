@@ -93,6 +93,7 @@ export function seedParamRegistry(descriptors: Iterable<ExtensionDescriptors>): 
           default: u.default as number | number[] | boolean,
           range: u.range,
           label: u.label,
+          display: u.display,
         })),
       );
     }

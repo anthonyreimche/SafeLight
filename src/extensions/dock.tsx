@@ -39,6 +39,13 @@ export {
   moduleShowsLayout,
   showModuleLayout,
   saveUserLayout,
+  workspaceShowing,
+  workspaceLock,
+  recordWorkspaceVersions,
+  setWorkspaceLockMode,
+  duplicateUserLayout,
+  markWorkspaceLockAccepted,
+  onLayoutPicked,
 } from "./dock/layouts";
 export type { UserLayout } from "./dock/layouts";
 export {

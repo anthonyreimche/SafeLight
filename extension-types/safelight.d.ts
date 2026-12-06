@@ -4,7 +4,7 @@
 //
 // Import its types with `import type`. It declares a few of the host's
 // functions for their types only; reach those through `api`.
-// Safelight 3.2.9. GPL-3.0-only.
+// Safelight 3.2.10. GPL-3.0-only.
 
 import type { ButtonHTMLAttributes, CSSProperties, ComponentType, DOMAttributes, DragEvent, InputHTMLAttributes, JSX, MemoExoticComponent, MouseEvent, MouseEventHandler, ReactNode, Ref, RefObject, TextareaHTMLAttributes } from "react";
 import type { StoreApi, UseBoundStore } from "zustand";
@@ -316,11 +316,31 @@ export interface CatalogPhoto {
     /** Set on a library source's photo: the key the source names it by, which
      *  follows it through renamed albums and names (see library-sources.ts). */
     sourceKey?: string;
+    /** Set on a photo whose original the last open of its folder didn't find: it
+     *  was moved, renamed or deleted while the app was closed, or left its library
+     *  source. The record keeps its edits and stored preview, without file handles,
+     *  and is whole again once an open finds the file at its path. Like the
+     *  handles, it belongs to the window and is never stored. Export and
+     *  api.export.renderPhotos skip such a photo. Needs Safelight 3.2.10. */
+    missing?: true;
 }
 
 /** A photo record as catalog.json stores it. The live file handles, the preview
  *  blob and its object URL belong to the window holding the record. */
-export type StoredPhoto = Omit<CatalogPhoto, "directoryHandle" | "fileHandle" | "thumbnailBlob" | "thumbnailUrl">;
+export type StoredPhoto = Omit<CatalogPhoto, "directoryHandle" | "fileHandle" | "thumbnailBlob" | "thumbnailUrl" | "missing">;
+
+/** The fields of a record a restore from the project's history puts back. A
+ *  key present with undefined clears that field. */
+export interface RestorableFields {
+    rating?: number;
+    flag?: FlagStatus;
+    colorLabel?: ColorLabel;
+    keywords?: string[];
+    stackId?: string;
+    stackCover?: true;
+    copyName?: string;
+    inputProfile?: string;
+}
 
 export type ColorLabel = "none" | "red" | "yellow" | "green" | "blue" | "purple";
 
@@ -460,6 +480,11 @@ export interface PanelContribution {
      *  another module leaves it out. Omit it to allow every module. Needs
      *  Safelight 3.2.8; older builds ignore it. */
     modules?: readonly ModuleId[];
+    /** A web page (http or https) that explains this panel. F1 over the panel
+     *  opens it; without one, F1 opens the README of the repository the
+     *  extension was installed from. Needs Safelight 3.2.10; older builds
+     *  ignore it. */
+    help?: string;
     /** Old panel ids this panel takes the place of in saved layouts, e.g. a panel
      *  that moved here from another extension. Wherever a layout names one of
      *  them, and no registered panel uses that id any more, the dock shows this
@@ -593,6 +618,58 @@ export interface SavedLayout {
     switchesExtensions?: boolean;
     /** Its ticks: on or off by extension id. */
     extensions?: Record<string, boolean>;
+    /** The extension versions it keeps. Missing reads as mode "off". Needs
+     *  Safelight 3.2.10. */
+    lock?: WorkspaceLock;
+}
+
+/** How a workspace treats its extensions' versions. "off": nothing is kept.
+ *  "record": the versions running are noted on Update, never applied. "lock":
+ *  noted on Update and brought back while the workspace is open. */
+export type WorkspaceLockMode = "off" | "record" | "lock";
+
+/** One extension version a workspace keeps. */
+export interface LockedExtension {
+    version: string;
+    /** "owner/repo", lower-case, as Safelight recorded it when it installed the
+     *  extension. Null when it doesn't know (a dev-folder copy, an install from
+     *  before 3.2.10): such a version can't be brought back. */
+    repo: string | null;
+    /** Hex SHA-256 of the release zip it was installed from; null when unknown. */
+    sha256: string | null;
+    /** Where its files came from. "source": the release's source archive, which
+     *  isn't byte for byte the same each time. */
+    from: "release" | "source" | "branch" | "dev";
+    /** Shown while it isn't installed here. */
+    name: string;
+    minAppVersion?: string;
+    /** What it was seen doing when recorded: "unknown" when it was never seen
+     *  registering anything that changes photos nor seen running long enough. */
+    kind: "pixels" | "interface" | "unknown";
+}
+
+export interface WorkspaceLock {
+    mode: WorkspaceLockMode;
+    /** By extension id: every installed extension running when last recorded. */
+    extensions: Record<string, LockedExtension>;
+    /** The Safelight version that recorded it. */
+    recorded?: {
+        app: string;
+    };
+    /** Set by Safelight once the person has said "Use these" to this lock.
+     *  A lock from a file or from history never carries it. */
+    accepted?: boolean;
+}
+
+/** A kept version's release zip, as a layouts file carries it. Needs
+ *  Safelight 3.2.10. */
+export interface ExtensionFile {
+    id: string;
+    version: string;
+    /** Hex SHA-256 of the zip, as the workspace's lock recorded it. */
+    sha256: string;
+    /** The zip, base64. */
+    zip: string;
 }
 
 /** What api.layouts.saved.save writes. A saved layout's extension ticks are
@@ -603,6 +680,10 @@ export interface SavedLayoutInput {
     name: string;
     /** Replaces all its arrangements. Entries that aren't layouts are left out. */
     modules: Partial<Record<string, ModuleLayoutDef>>;
+    /** Taken only when creating one, as from a layouts file: it is kept as
+     *  something to ask about before any version is used. Needs Safelight
+     *  3.2.10. */
+    lock?: Omit<WorkspaceLock, "accepted">;
 }
 
 /** A top-level module beside Library and Develop. Registering one adds its tab
@@ -995,6 +1076,34 @@ export interface UniformDeclaration {
      *  it. Not on a sampler, and not with `computed`. Needs Safelight 3.2.9;
      *  older builds read it from the bag like any other uniform. */
     derived?: boolean;
+    /** How the value reads to the person when your slider shows it in other
+     *  units than the stage stores, so History, shortcut readouts and other
+     *  tools that list it show what your slider shows. Needs Safelight 3.2.10;
+     *  older builds ignore it. */
+    display?: ParamDisplay;
+}
+
+/** A stored value as its slider shows it: shown = stored × scale + offset.
+ *  A stored 0.25 with `{ scale: 100, offset: 100 }` shows as 125. Plain data,
+ *  so it survives a descriptor's trip to `slu`. Needs Safelight 3.2.10. */
+export interface ParamDisplay {
+    /** Shown units per stored unit. Default 1; never 0. */
+    scale?: number;
+    /** The shown value of a stored 0. Default 0. */
+    offset?: number;
+    /** After the number: "%" and "°" join it ("50%"), any other unit follows a
+     *  space ("12 px"). Default none, as core's Slider shows no unit. */
+    unit?: string;
+    /** The most decimals shown; trailing zeros are dropped. Default: those of
+     *  the range's step as shown, else 2. */
+    decimals?: number;
+}
+
+/** api.params.format's options. Needs Safelight 3.2.10. */
+export interface ParamFormatOptions {
+    /** The value is a change (after − before): it maps without the offset and
+     *  always carries its sign. */
+    change?: boolean;
 }
 
 /** A matrix a geometry stage derives, row-major: `normalized` acts on image
@@ -1633,6 +1742,42 @@ export interface ProcessingStageContribution {
      *  derived uniform its default for that frame, and after a few the
      *  extension's row says it is off. Needs Safelight 3.2.9. */
     deriveUniforms?(values: Readonly<Record<string, UniformValue>>): Record<string, UniformValue>;
+    /** Works out the stage's `computed` uniforms (UniformDeclaration.computed)
+     *  for a photo rendered from its stored edit while it isn't open in Develop:
+     *  an export, a batch export or `api.export.renderPhotos`. Such a photo holds
+     *  only what was stored when it was last open, so one never opened has none,
+     *  and one pasted onto holds its old ones. Return the values by uniform key,
+     *  inline or in a pass, as you would write them for the open photo; return
+     *  null to draw what the photo has stored. Keys that aren't the stage's
+     *  computed uniforms, and values that don't fit their type, are dropped with
+     *  a warning, as is everything after a throw or a rejection.
+     *
+     *  It runs once per photo per render, after the photo is decoded. Every stage
+     *  of a render is handed the same `input` for a photo, so stages that share a
+     *  result (one lens profile behind several stages) can keep it, keyed by the
+     *  input. Nothing it returns is stored, and the photo open in Develop draws
+     *  the values its extension works out there instead. Needs Safelight 3.2.10;
+     *  older builds ignore it. */
+    computeUniforms?(input: ComputeUniformsInput): Record<string, UniformValue> | null | undefined | Promise<Record<string, UniformValue> | null | undefined>;
+}
+
+/** What a stage's computeUniforms is handed for one photo. Needs Safelight 3.2.10. */
+export interface ComputeUniformsInput {
+    photo: CatalogPhoto;
+    /** The photo's stored bag, at its history cursor: your own keys (a mode,
+     *  a picked profile) among it. */
+    paramBag: Readonly<Record<string, unknown>>;
+    /** The decoded photo's size in pixels, as Develop's `sourceSize.fullWidth`
+     *  and `fullHeight` give it for the open photo. */
+    sourceSize: {
+        width: number;
+        height: number;
+    };
+    /** The native-resolution centre of the decode, as `api.develop.readSourceSample`
+     *  answers for the open photo, or null where the render has none (a non-RAW
+     *  photo, a camera preview drawn in the RAW's place). Read once per photo,
+     *  however many stages ask. */
+    readSourceSample(): Promise<SourceSample | null>;
 }
 
 /** Subscribe to catalogue lifecycle events. Lets an extension own a side concern
@@ -2029,7 +2174,14 @@ export interface SafelightAPI {
      *  it is held; rejects with the reason it couldn't be had. Needs Safelight
      *  3.2.4. */
     prepareStageTextureVariant(stageId: string, key: string, variant: string): Promise<void>;
-    /** Register a keyboard shortcut; appears in Preferences ▸ Shortcuts. */
+    /** Register a keyboard shortcut; appears in Preferences ▸ Shortcuts. A
+     *  default that is one of Safelight's own shortcuts gets no keys: Safelight
+     *  keeps them until the person binds yours. Two extensions' defaults on the
+     *  same keys go to an official or verified extension first, then to the one
+     *  whose extension id sorts first, whichever loaded first, and the person is
+     *  told once they have loaded. A combo the person bound comes before
+     *  everything. Needs Safelight 3.2.10 for these rules; earlier, the first to
+     *  register had the keys. */
     registerKeybinding(c: KeyActionContribution): void;
     /** Remove a shortcut this extension registered (by id), such as one for an
      *  item the person deleted. Their rebind of it is kept, so registering it
@@ -2071,7 +2223,10 @@ export interface SafelightAPI {
      *  The component receives each panel's identity; return null to skip a panel. */
     registerPanelHeaderAccessory(c: PanelHeaderAccessoryContribution): void;
     /** Register a named cursor (a shared semantic token or a custom image) usable
-     *  via api.develop.setCanvasCursor. Re-registering the same id replaces it. */
+     *  via api.develop.setCanvasCursor. Re-registering an id of your own replaces
+     *  it. An id core already provides (such as "crop-rotate") or another
+     *  extension holds is refused with a console warning: use the built-in token
+     *  as it is, and leave restyling it to a cursor theme. */
     registerCursor(c: CursorContribution): void;
     /** Add a sort order to the Library toolbar's sort dropdown. */
     registerLibrarySort(c: LibrarySortContribution): void;
@@ -2080,6 +2235,13 @@ export interface SafelightAPI {
     registerThumbnailBadge(c: ThumbnailBadgeContribution): void;
     /** Remove a thumbnail badge this extension registered (by id). */
     unregisterThumbnailBadge(id: string): void;
+    /** Keep project data of yours that isn't in the catalogue (your collections,
+     *  a keyword tree) in the open project's history: `read` gives its value for
+     *  the open project as JSON, or null for none, when a commit is made, and
+     *  `write` takes one back on a checkout of a whole commit or a merge (null:
+     *  the commit had none). Kept as sections/<your id>/<id>.json. Returns the
+     *  call that removes it. Needs Safelight 3.2.10. */
+    registerHistorySection(section: HistorySection): () => void;
     /** Append an action to the Library grid's right-click context menu. Core
      *  passes the targeted photo ids (the right-clicked photo, or the whole
      *  selection if it's part of one). Re-registering the same id replaces it. */
@@ -2215,6 +2377,11 @@ export interface SafelightAPI {
          *  switches extensions, and a tick for each. The person sets them here;
          *  api.layouts.saved.save never does. Needs Safelight 3.2.6. */
         LayoutExtensionsEditor: typeof LayoutExtensionsEditor;
+        /** Whether a saved layout keeps its extensions' versions (Off, Record,
+         *  Lock) and the versions it recorded, as Preferences ▸ Interface shows
+         *  them under its Versions button. The person sets the mode here; no
+         *  extension can. Needs Safelight 3.2.10. */
+        WorkspaceLockEditor: typeof WorkspaceLockEditor;
         /** Core's dialogue card, centred over the window it is rendered in, docked
          *  panel, floating panel or popped-out window alike, behind a dimmed
          *  backdrop: Esc and a press outside the card call `onClose` (the press
@@ -2276,6 +2443,13 @@ export interface SafelightAPI {
      *  `window.confirm`, which freezes the window's key handling in Electron. */
     ui: UIKit & {
         confirmDialog: typeof confirmDialog;
+        /** Ask the person to pick one of several answers in the app's dialogue
+         *  card, such as "Forget faces" / "Forget faces and their keywords" /
+         *  Cancel, rather than two confirmations in a row. `choices` are the
+         *  buttons after Cancel, in order, the last the default; resolves with the
+         *  `value` of the one picked, or null on Cancel, Esc or a click outside.
+         *  Needs Safelight 3.2.10. */
+        choiceDialog: typeof choiceDialog;
         /** Tell the person something in the app's dialogue card; resolves when they
          *  close it. Use it instead of `window.alert`. */
         alertDialog: typeof alertDialog;
@@ -2301,7 +2475,9 @@ export interface SafelightAPI {
          *  core takes it down when your extension stops. Needs Safelight 3.2.8.
          *  `action` puts a button beside the message, which keeps the notice up
          *  until it is used or dismissed; using it takes the notice down. Needs
-         *  Safelight 3.2.9. */
+         *  Safelight 3.2.9. `project: true` marks a notice about the open project
+         *  (a merge, a branch switch): it is taken down when the project is
+         *  closed or another opened. Needs Safelight 3.2.10. */
         notify(notice: string | NoticeOptions): NoticeHandle;
         /** A colour control: a swatch as wide as the row that opens a picker under
          *  it (a hue-by-saturation area, or a hue bar for a field without
@@ -2362,6 +2538,12 @@ export interface SafelightAPI {
     params: {
         list(): ParamDescriptor[];
         get(qualifiedKey: string): ParamDescriptor | undefined;
+        /** A stored value as its slider shows it, through the uniform's `display`
+         *  mapping, decimals and unit: Local Contrast's Detail stored as 1.75
+         *  reads "275". With `change`, `value` is a difference (after − before)
+         *  and reads signed, "+100". An unknown key shows `value` itself. Needs
+         *  Safelight 3.2.10. */
+        format(qualifiedKey: string, value: number, options?: ParamFormatOptions): string;
     };
     dock: {
         /** Open or close a panel. `at` places a panel that has no `defaultDock` in
@@ -2410,6 +2592,29 @@ export interface SafelightAPI {
             save(input: SavedLayoutInput): string;
             /** Delete one. When it is showing, Custom is picked. */
             remove(id: string): void;
+            /** Copy one beside it, with its arrangements, its extension ticks and
+             *  whether it switches them, and its extension versions. The copy isn't
+             *  picked. Returns its id; throws for an id that isn't a saved
+             *  layout's. Needs Safelight 3.2.10. */
+            duplicate(id: string, name?: string): string;
+            /** Note the extension versions this window runs in a saved layout that
+             *  keeps them (its Versions are Record or Lock), as its Update does in
+             *  Preferences. Call it from your own Update. Does nothing while Off.
+             *  Needs Safelight 3.2.10. */
+            recordVersions(id: string): Promise<void>;
+            /** The release zip of the version saved layout `id` keeps of
+             *  `extensionId`, for a layouts file to carry, from Safelight's copy or
+             *  the release. Rejects when it can't be had. One zip a call (at most
+             *  64 MB). Needs Safelight 3.2.10. */
+            extensionFile(id: string, extensionId: string): Promise<ExtensionFile>;
+            /** Keep a zip a layouts file carried, so the first switch to its
+             *  workspace can use it without its release. Rejected unless its bytes
+             *  hash to `sha256`. Nothing runs until that switch, and then only after
+             *  the person agrees: a zip from a file is never taken as reviewed.
+             *  Resolves whether it was new here. Needs Safelight 3.2.10. */
+            storeExtensionFile(file: Pick<ExtensionFile, "sha256" | "zip">): Promise<{
+                added: boolean;
+            }>;
             /** Calls `listener` whenever they change, in this window or another;
              *  returns the unsubscribe. Dropped when the extension stops. */
             onChange(listener: () => void): () => void;
@@ -2742,6 +2947,16 @@ export interface SafelightAPI {
         setCanvasTool(tool: CanvasTool | null): void;
         /** React hook: whether this extension holds the canvas tool. */
         useCanvasToolHeld(): boolean;
+        /** Take Develop's tool shortcuts for your selection without holding the
+         *  canvas, or with null stop: the brush keys and Delete's "mask.delete",
+         *  which core never acts on itself. In Develop, a press of one goes to the
+         *  held canvas tool first, then to each extension's claim in the order of
+         *  their ids: `onAction(action)` is called while `wants(action)` is true.
+         *  While a claim wants Delete, the Library's photo removal on the same key
+         *  stands aside, as it does for a canvas tool. In the Library it takes
+         *  nothing. Set it once and answer `wants` from your selection; it is
+         *  dropped when the extension stops. Needs Safelight 3.2.10. */
+        setActionClaim(claim: ActionClaim | null): void;
         /** Wait for an area of the photo, such as a spot to meter or a patch of
          *  film base, or with null drop yours without calling either handler.
          *  The person drags a rectangle on the image, drawn in core's box, or
@@ -2770,7 +2985,8 @@ export interface SafelightAPI {
         onSourcePixels(listener: (pixels: SourcePixels) => void): () => void;
         /** The colour the develop canvas shows at `point` (in its pixels, as the
          *  pick-drag tool gives them), sRGB 0-1, read from the live frame; null
-         *  with no canvas or no frame yet. */
+         *  with no canvas or no frame yet. Before Safelight 3.2.10 it gave the
+         *  linear colour instead. */
         probe(point: CanvasPoint): Promise<readonly [number, number, number] | null>;
         /** What ColourField's eyedropper reads: the average of the 5×5 pixels
          *  around `point` (in the canvas's pixels, as the pick-drag tool gives
@@ -2843,7 +3059,10 @@ export interface SafelightAPI {
          *  source (or null for none yet). At most 4 such components in a photo
          *  render; see maskRasterChannels. Registering a name you hold replaces it.
          *  A callback that throws answers a safe value and is logged. Dropped when
-         *  the extension stops. Needs Safelight 3.2.8. */
+         *  the extension stops. Needs Safelight 3.2.8. Leave `onPoint` out for a
+         *  kind with nothing to place (a subject found by a model, say): Masking
+         *  3.1.6 makes its component straight from its menus, and earlier
+         *  Masking versions make it from `create()` at the next click. */
         registerMaskComponentKind(kind: MaskComponentKindContribution): void;
         /** Take back a kind you registered, by its `name`. Components that use it
          *  stay in their masks, covering nothing, until it is back. Needs
@@ -3041,7 +3260,10 @@ export interface SafelightAPI {
         };
         /** Complete partial develop params with the defaults and clamp each value
          *  into its range, as Develop does with a loaded edit or an applied
-         *  preset. */
+         *  preset. Params without a `processVersion` come back at version 1, the
+         *  frozen look of edits saved before versions: `normalizeParams({})` is a
+         *  version 1 edit, not an unedited photo: `api.catalog.getLook` gives the
+         *  look a photo with no edit opens on. */
         normalizeParams: typeof normalizeParams;
         /** Core's white-balance model: the blackbody curve and the gains the White
          *  Balance stage and the Auto buttons use, frozen, so a Temp you solve for
@@ -3129,22 +3351,27 @@ export interface SafelightAPI {
          *  params for this render only. The render runs the registered export
          *  processors unless `options.processors` is false; a render of the same
          *  photo started from inside its export processors runs none either way.
+         *  A `signal` in `options` stops the render once it fires, partway through
+         *  a photo too (from Safelight 3.2.10), with the photos finished by then.
          *  Returns one entry per input, in
-         *  order; `blob` is null for a photo that couldn't be decoded. */
+         *  order; `blob` is null for a photo that couldn't be decoded, and for one
+         *  whose original is missing (`photo.missing`, Needs Safelight 3.2.10). */
         renderPhotos(photos: CatalogPhoto[], settings?: Partial<ExportSettings>, onProgress?: (p: ExportProgress) => void, options?: RenderPhotosOptions): Promise<RenderedPhoto[]>;
         /** The Export panel's run: render, run the export processors, name and
          *  deliver the files (downloads, a ZIP, or into `destDir`, a folder from
          *  `api.project.pickDirectory`). `settings` is the whole of them, not
-         *  merged over the defaults. A `signal` in `options` stops the batch before
-         *  its next photo; a failure every later write would meet (a full disk) stops
-         *  it too, with `stopped` set on the result. */
+         *  merged over the defaults. A `signal` in `options` stops the batch once it
+         *  fires, writing nothing of the photo in flight (from Safelight 3.2.10;
+         *  before, at its next photo); a failure every later write would meet (a full
+         *  disk) stops it too, with `stopped` set on the result. */
         exportPhotos(photos: CatalogPhoto[], settings: ExportSettings, onProgress?: (p: ExportProgress) => void, destDir?: FileSystemDirectoryHandle, options?: ExportPhotosOptions): Promise<ExportResult>;
         /** The same run for several jobs at once (an archive TIFF and a web JPEG,
          *  say), each with its own settings and folder: every photo is decoded
          *  once and drawn once per job. Resolves with one result per job, in
          *  order. Progress counts every file of every job and names the job. A
          *  job that stops (its disk is full) leaves the others running; a signal
-         *  stops them all before their next file. Needs Safelight 3.2.4. */
+         *  stops them all, the photo in flight included (from 3.2.10; before, at
+         *  their next file). Needs Safelight 3.2.4. */
         exportPhotos(photos: CatalogPhoto[], jobs: ExportJob[], onProgress?: (p: ExportProgress) => void, options?: ExportPhotosOptions): Promise<ExportResult[]>;
         /** True when these settings write ProPhoto RGB at 8 bits a channel, where
          *  smooth gradients band: the export asks for 16 bits only for a TIFF or
@@ -3273,6 +3500,11 @@ export interface SafelightAPI {
          *  Preferences ▸ Shortcuts, and Develop's own bindings keep priority where
          *  they overlap (Delete belongs to a selected mask component). React hook. */
         useCullingShortcuts(options?: CullingShortcutOptions): void;
+        /** Remove photos from the catalogue as core's Remove does: after its
+         *  confirmation, in its words, when Preferences asks for one (a photo whose
+         *  original is missing isn't said to stay on disk). The files are never
+         *  touched. Needs Safelight 3.2.10. */
+        removeFromCatalog(ids: string[]): Promise<void>;
         /** Read the full metadata of the photo the person is looking at when
          *  import left it pending (`metadataPending`); null stops. Reads queue, and
          *  only the last photo asked for is read, so arrowing through the grid reads
@@ -3310,6 +3542,28 @@ export interface SafelightAPI {
          *  Only the extension holding the input profile resolver may call it;
          *  any other call is rejected. Needs Safelight 3.2.3. */
         setInputProfile(ids: string[], token: string | null): Promise<void>;
+        /** Run `run` and make the rating, flag, colour label, keyword and turn
+         *  changes it writes through useCatalogStore one undo step, so Ctrl+Z takes
+         *  back a command that writes in several calls (a keyword rename that adds
+         *  the new name, then takes the old one off) with one press. `label` follows
+         *  "Undid" or "Redid" in the notice the undo shows, lower case, such as
+         *  "rename of keyword “beach”". `hooks.onUndo` and `hooks.onRedo` are called
+         *  once the step's undo or redo is written, to put your own state (a keyword
+         *  tree) back in step with the photos. A call inside another joins it; one
+         *  that changes nothing makes no step; one whose `run` throws keeps what it
+         *  wrote as one step and rethrows. While `run` runs, every metadata change
+         *  in the window joins the step, so keep it to one command's writes. Resolves
+         *  to what `run` returns. Needs Safelight 3.2.10. */
+        groupUndo<T>(label: string, run: () => T | Promise<T>, hooks?: {
+            onUndo?(): void;
+            onRedo?(): void;
+        }): Promise<T>;
+        /** Say a change to many photos is about to start (a Sync across a
+         *  selection): with the open project's history on and the person's
+         *  Preferences asking for it, Safelight takes a snapshot first, so the
+         *  batch can be taken back. Resolves once it is taken, or at once; it
+         *  never rejects. Needs Safelight 3.2.10. */
+        beforeBatch(label: string, ids: string[]): Promise<void>;
         /** The stack photo `id` belongs to among all the catalogue's photos: its
          *  id, its members in catalogue order and its cover (the marked member with
          *  the lowest id, else the first member). Null for a photo in no stack. */
@@ -3590,8 +3844,10 @@ export interface SafelightAPI {
     };
     /** Reach a server whose address the person typed in (the manifest declares
      *  `permissions.userOrigins`; Safelight 3.2.4), reach the origins the
-     *  manifest declares in `permissions.network` without CORS, and sign in
-     *  through the browser (Safelight 3.2.5): see NetworkAPI. */
+     *  manifest declares in `permissions.network` without CORS, sign in
+     *  through the browser (Safelight 3.2.5), and download a large file such as
+     *  a model once and keep it (`cachedFile`, Safelight 3.2.10): see
+     *  NetworkAPI. */
     network: NetworkAPI;
     /** Keep a sign-in token or a key encrypted by the OS keychain: see
      *  SecretsAPI. Needs Safelight 3.2.5. */
@@ -3671,6 +3927,12 @@ export interface SafelightAPI {
          *  it is mounted, following theme changes. React hook. */
         useOverlay(bgVar: string): void;
     };
+    /** The open project's history, a real git repository: commits, diffs per
+     *  photo and setting, checkouts and merges written back as ordinary edits,
+     *  branches, tags, https remotes and packs. Only an extension whose manifest
+     *  declares `permissions.git` gets it; for every other it is undefined, as
+     *  it is in the browser build. See GitAPI. Needs Safelight 3.2.10. */
+    git?: GitAPI;
     /** Developer Tools' reach into core: the dev-folder loader (which holds the
      *  privileged filesystem), the reads behind its Pipeline and Variables tabs,
      *  and the window's Chrome DevTools. Only the Developer Tools extension
@@ -3931,6 +4193,25 @@ export interface ExtensionManifest {
      *  16. Ids under `core` or `safelight` are ignored unless this is an official
      *  extension. Needs Safelight 3.2.6. */
     supersedes?: string[];
+    /** Where Safelight installed it from, as Safelight wrote it beside the files
+     *  (never read from the manifest itself). Missing for a dev-folder copy and
+     *  for installs made before Safelight 3.2.10. */
+    installedFrom?: InstallOrigin;
+}
+
+/** Where Safelight installed an extension from. */
+export interface InstallOrigin {
+    /** "owner/repo", lower-case. */
+    repo: string;
+    /** The release's tag; null for a branch install. */
+    tag: string | null;
+    /** The release zip's file name; null when the files came from the release's
+     *  source archive or a branch. */
+    asset: string | null;
+    /** Hex SHA-256 of that zip; null when there was none. */
+    sha256: string | null;
+    /** The branch it was installed from; null for a release. */
+    ref: string | null;
 }
 
 /** An extension the registry lists as discontinued: its manifest's
@@ -4000,6 +4281,10 @@ export interface ExtensionPermissions {
     /** The extension runs other extensions' console commands (api.commands.run),
      *  as the Terminal does. Needs Safelight 3.2.6. */
     commands?: boolean;
+    /** The extension reads and writes the open project's history (api.git).
+     *  Each remote it uses is allowed by the person in a dialogue naming the
+     *  extension and the host. Needs Safelight 3.2.10. */
+    git?: boolean;
     /** Optional human-readable rationale shown to the user beside the request. */
     reason?: string;
 }
@@ -4220,6 +4505,12 @@ export interface CatalogState {
     setColorLabel: (id: string, label: ColorLabel) => Promise<void>;
     setFlag: (id: string, flag: FlagStatus) => Promise<void>;
     applyRating: (ids: string[], rating: number) => Promise<void>;
+    /** Set each photo's listed fields to the values given for it, a different
+     *  value per photo if need be: one catalogue write, and one undo step for the
+     *  ratings, flags, colour labels and keywords among them. A field given as
+     *  undefined is cleared. Restores from the project's history use it. Needs
+     *  Safelight 3.2.10. */
+    restorePhotoFields: (fields: ReadonlyMap<string, RestorableFields>) => Promise<void>;
     applyColorLabel: (ids: string[], label: ColorLabel) => Promise<void>;
     applyFlag: (ids: string[], flag: FlagStatus) => Promise<void>;
     rotatePhotos: (ids: string[], deg: number) => Promise<void>;
@@ -4229,6 +4520,13 @@ export interface CatalogState {
     removeKeyword: (id: string, keyword: string) => Promise<void>;
     addKeywords: (ids: string[], keywords: string[]) => Promise<void>;
     removeKeywords: (ids: string[], keywords: string[]) => Promise<void>;
+    /** Take back this window's last rating, flag, colour label, keyword or turn
+     *  change, as Ctrl+Z does in the Library. Resolves false when there is none.
+     *  Needs Safelight 3.2.10. */
+    undoMetadata: () => Promise<boolean>;
+    /** Make the last metadata change undone again. Resolves false when there is
+     *  none. Needs Safelight 3.2.10. */
+    redoMetadata: () => Promise<boolean>;
     select: (id: string) => void;
     selectRange: (id: string, orderedIds?: string[]) => void;
     toggleSelect: (id: string) => void;
@@ -4259,6 +4557,9 @@ export interface LibraryFilter {
     /** Only photos with an edit, or only those without (never edited, or every
      *  step undone). */
     edited: EditedFilter;
+    /** Only photos whose original the folder's last open didn't find
+     *  (CatalogPhoto.missing). Needs Safelight 3.2.10. */
+    missing: boolean;
 }
 
 export interface UIState {
@@ -4419,6 +4720,17 @@ export interface AppSettings {
     catalogLocation: "in-folder" | "external";
     /** "" = the app's own data directory. */
     externalCatalogDir: string;
+    /** The name a project's history records as each commit's author. Studio
+     *  Collab sets it from its profile name. */
+    personName: string;
+    /** The e-mail address commits record beside the name; may be empty. */
+    personEmail: string;
+    /** Snapshot a project's history when the project is closed or left. */
+    historyCommitOnClose: boolean;
+    /** Snapshot before Paste Settings or Sync changes several photos. */
+    historyCommitBeforeBatch: boolean;
+    /** Per-photo data files larger than this (MB) stay out of the history. */
+    historyDataFileLimitMB: number;
     rawCacheEnabled: boolean;
     rawCachePrefetch: boolean;
     rawCacheMaxEdge: 2048 | 3072 | 4096;
@@ -4456,6 +4768,14 @@ export interface AppSettings {
     checkExtensionUpdates: boolean;
     autoUpdateExtensions: boolean;
     onlyVerifiedExtensions: boolean;
+    /** Switching to a workspace that keeps other extension versions: "ask",
+     *  "always" use them, or "never". Only Preferences changes it. Needs
+     *  Safelight 3.2.10. */
+    workspaceLockSwap: "ask" | "always" | "never";
+    /** Which extensions a workspace's lock brings back: "pixels", those that
+     *  change photos (and any not yet seen running), or "all". Only Preferences
+     *  changes it. Needs Safelight 3.2.10. */
+    workspaceLockScope: "pixels" | "all";
     extensionsMaximized: boolean;
     preferencesMaximized: boolean;
     /** The size each pop-up window was last resized to, by window. */
@@ -4791,6 +5111,9 @@ export interface NativeWindowBridge {
     closeApp(kind: "devtools"): Promise<void>;
     /** Brings the main window forward, from a pop-out. */
     focusMain(): Promise<void>;
+    /** Calls `listener`, in the main window, after a module's pop-out window
+     *  has closed, however it closed; returns the unsubscribe. */
+    onAppClosed(listener: (kind: "module", module: string) => void): () => void;
 }
 
 /** The Developer Tools dev folder. Privileged because the folder's manifests
@@ -4830,6 +5153,62 @@ export interface NativePluginsBridge {
      *  no list has been written yet. Optional: absent in older Electron builds. */
     readDisabled?(): Promise<string[] | null>;
     writeDisabled?(ids: string[]): Promise<void>;
+    /** Versions a workspace keeps, under plugins-locked/. Absent before 3.2.10. */
+    locked?: NativeLockedBridge;
+}
+
+/** Where Safelight got a kept version: downloaded from `repo` ("release"), or
+ *  a zip a layouts file carried ("archive", never official or verified;
+ *  `claimed` is the repo the file named). */
+export interface LockedOrigin {
+    id: string;
+    version: string;
+    repo: string | null;
+    claimed?: string;
+    sha256: string;
+    /** Hash of the files as written, checked each time the folder is listed. */
+    files: string;
+    source: "release" | "archive";
+    /** The person agreed to run it; only such a folder starts when another
+     *  window follows or at launch. */
+    accepted?: boolean;
+}
+
+/** A kept version on disk: its folder name (`id@version`), its manifest as
+ *  written, and the origin record main wrote beside it. */
+export interface LockedCopy {
+    folder: string;
+    manifest: ExtensionManifest;
+    origin: LockedOrigin;
+}
+
+/** What main needs to fetch a recorded version again. */
+export interface LockedRequest {
+    id: string;
+    version: string;
+    repo: string | null;
+    sha256: string | null;
+}
+
+export interface NativeLockedBridge {
+    install(entry: LockedRequest): Promise<LockedCopy>;
+    list(): Promise<LockedCopy[]>;
+    /** Remove every kept version not named in `keep` (folder names), and the
+     *  zips neither they nor `keepZips` (hashes) name. */
+    prune(keep: string[], keepZips?: string[]): Promise<string[]>;
+    /** Record that the person agreed to run the kept version in `folder`. */
+    accept(folder: string): Promise<void>;
+    /** Remove a kept version the person said no to. */
+    discard(folder: string): Promise<void>;
+    /** Which kept folder serves each swapped id's bare /__plugins__/<id>/ URLs,
+     *  and, unless `key` is a history checkout's, what the next launch's
+     *  network policy takes. */
+    setLive(map: Record<string, string>, key?: string): Promise<void>;
+    zip(entry: LockedRequest): Promise<Uint8Array>;
+    /** Resolves whether the zip was new here. */
+    storeZip(sha256: string, data: Uint8Array): Promise<{
+        added: boolean;
+    }>;
 }
 
 /** Copies of the app's state written to userData for the command-line tool.
@@ -4851,6 +5230,24 @@ export type NativeNetResult = {
         message: string;
     };
 };
+
+/** How a download through NativeNetBridge.fileDownload ended. */
+export type NativeFileResult = {
+    ok: true;
+} | {
+    error: {
+        kind: "refused" | "timeout" | "aborted" | "network" | "status" | "mismatch" | "too-large" | "disk";
+        message: string;
+    };
+};
+
+/** How far a download through NativeNetBridge.fileDownload has got; `total` is
+ *  0 while the size isn't known. */
+export interface NativeFileProgress {
+    downloadId: string;
+    received: number;
+    total: number;
+}
 
 /** Server addresses the person allowed an extension to reach (api.network).
  *  Privileged so core, not the page, names the asking extension. */
@@ -4884,6 +5281,25 @@ export interface NativeNetBridge {
         };
     }>;
     authorizeCancel?(id: string, session: string): Promise<void>;
+    /** Files an extension downloads once and keeps under the app's data folder,
+     *  named by their SHA-256 (api.network.cachedFile). `abort(downloadId)` stops
+     *  a download. Optional: absent before Safelight 3.2.10. */
+    fileStatus?(id: string, sha256: string, bytes?: number): Promise<"missing" | "ready">;
+    fileDownload?(id: string, downloadId: string, spec: {
+        url: string;
+        sha256: string;
+        bytes?: number;
+    }): Promise<NativeFileResult>;
+    /** The kept bytes once they check out again, or why there are none. */
+    fileLoad?(id: string, sha256: string): Promise<Uint8Array | {
+        error: {
+            kind: "missing" | "damaged";
+            message: string;
+        };
+    }>;
+    fileRemove?(id: string, sha256: string): Promise<void>;
+    /** Hear every download's progress; returns the unsubscribe. */
+    onFileProgress?(cb: (progress: NativeFileProgress) => void): () => void;
 }
 
 /** Values an extension keeps encrypted by the OS keychain (api.secrets).
@@ -4933,6 +5349,34 @@ export interface NativeProgramsBridge {
     }) => void): () => void;
 }
 
+/** What a git channel answers (electron/ipc/git.cjs): its result, or why it
+ *  failed. Read as untrusted by src/git/git-bridge.ts. */
+export type NativeGitAnswer = {
+    ok: unknown;
+} | {
+    error: {
+        code: unknown;
+        message: unknown;
+        detail: unknown;
+    };
+};
+
+/** A project's history in the main process (electron/ipc/git.cjs). Every call
+ *  names the project's working dir first. */
+export type NativeGitBridge = {
+    [K in "open" | "close" | "info" | "tree" | "putTexts" | "putFiles" | "commit" | "read" | "readBytes" | "log" | "mergeBase" | "resolve" | "isAncestor" | "branches" | "createBranch" | "switchBranch" | "moveBranch" | "renameBranch" | "deleteBranch" | "tags" | "createTag" | "deleteTag" | "remotes" | "addRemote" | "removeRemote" | "fetch" | "push" | "cancel" | "pack" | "unpack"]: (...args: unknown[]) => Promise<NativeGitAnswer>;
+} & {
+    onChanged(cb: (event: {
+        gitdir: unknown;
+    }) => void): () => void;
+    onProgress(cb: (event: {
+        requestId: unknown;
+        phase: unknown;
+        loaded: unknown;
+        total: unknown;
+    }) => void): () => void;
+};
+
 /** The one-shot privileged bundle returned by claimPrivileged(). */
 export interface PrivilegedBridge {
     fs: NativeFsBridge;
@@ -4959,6 +5403,8 @@ export interface PrivilegedBridge {
     sockets?: NativeSocketsBridge;
     /** Optional: absent in older Electron builds. */
     programs?: NativeProgramsBridge;
+    /** Optional: absent before Safelight 3.2.10. */
+    git?: NativeGitBridge;
 }
 
 declare global {
@@ -5197,6 +5643,45 @@ export interface AuthorizeOptions {
     signal?: AbortSignal;
 }
 
+/** A large file your extension needs, such as a model, pinned by its SHA-256. */
+export interface CachedFileSpec {
+    /** Where to download it: an https address whose origin your manifest declares
+     *  in `permissions.network`. A redirect may go to another declared origin. */
+    url: string;
+    /** The file's SHA-256, 64 hex digits. The file is kept and found by it. */
+    sha256: string;
+    /** The file's size in bytes, when known: a download of another size stops
+     *  as soon as that shows, and `status` counts a kept copy of another size
+     *  as missing. */
+    bytes?: number;
+    /** What to call the file in a reason shown to the person, such as "Sky
+     *  model". */
+    name: string;
+}
+
+/** A file downloaded once and kept for your extension: see
+ *  NetworkAPI.cachedFile. */
+export interface CachedFile {
+    /** Whether a copy is kept, without reading it. */
+    status(): Promise<"missing" | "ready">;
+    /** Download the file and keep it once its SHA-256 matches, unless a good copy
+     *  is kept already. `onProgress` hears the bytes received and the whole size
+     *  (0 while it isn't known). Rejects with a reason worded for the person, a
+     *  "TimeoutError" past 30 minutes, an "AbortError" when `signal` aborts, and
+     *  a "NotSupportedError" in the browser build. Calls for the same file while
+     *  one is under way join it; it stops once every caller has aborted. */
+    download(opts?: {
+        onProgress?(received: number, total: number): void;
+        signal?: AbortSignal;
+    }): Promise<void>;
+    /** The kept file, checked against its SHA-256 again. Rejects with a reason
+     *  worded for the person when none is kept, or when the copy was damaged: it
+     *  is removed then, so the next `download` fetches it anew. */
+    load(): Promise<ArrayBuffer>;
+    /** Remove the kept copy, if any. */
+    remove(): Promise<void>;
+}
+
 /** A server whose address the person types in (a photo server on their
  *  network, plain http or https), which no manifest can name ahead of time. The
  *  extension declares `"permissions": { "userOrigins": true }`; each address is
@@ -5242,6 +5727,15 @@ export interface NetworkAPI {
      *  (see AuthorizeOptions), a TypeError when the page can't be opened, and a
      *  "NotSupportedError" outside the desktop app. Needs Safelight 3.2.5. */
     authorizeInBrowser(buildUrl: (redirectUri: string) => string, options?: AuthorizeOptions): Promise<URLSearchParams>;
+    /** A large file your extension downloads once and keeps across launches and
+     *  updates, such as a model: fetched from an origin your manifest declares in
+     *  `permissions.network`, kept only when its SHA-256 matches, and checked
+     *  again on every `load`. Files are kept in Safelight's own data folder, for
+     *  your extension alone, and the `slu` engine reads the same copies.
+     *  Uninstalling your extension removes them. Throws a TypeError for a spec
+     *  that isn't https, has no 64-digit SHA-256 or no name. Needs Safelight
+     *  3.2.10. */
+    cachedFile(spec: CachedFileSpec): CachedFile;
 }
 
 // src/extensions/api/sockets.ts
@@ -5616,6 +6110,335 @@ export interface CommandsAPI {
     saveBeside(photo: CatalogPhoto, data: Blob, suffix: string, ext: string): Promise<string>;
 }
 
+// src/extensions/api/git.ts
+
+/** A branch, tag, remote branch ("refs/remotes/<remote>/<branch>") or commit
+ *  id, whole or short. */
+export type GitRef = string;
+
+export interface GitPerson {
+    name: string;
+    email: string;
+}
+
+export interface GitStatus {
+    /** False in the browser build and while no project is open. */
+    available: boolean;
+    /** The project has a history. */
+    initialized: boolean;
+    /** Why writes are refused: a read-only folder or open, or a pop-out window
+     *  (only the main window writes a history). */
+    readOnly: false | "read-only-folder" | "read-only-open" | "main-window-only";
+    /** Null while HEAD is detached. */
+    branch: string | null;
+    /** Null before the first commit. */
+    head: string | null;
+    /** Photos whose record or edit differs from HEAD, added and removed ones
+     *  included. A change made and taken back counts until the next commit,
+     *  since the time it was made is part of what is kept. */
+    changedPhotos: number;
+    /** Other parts that differ: "blobs" (extensions' per-photo data), or a
+     *  section's path ("sections/<extension id>/<id>.json"). The workspace
+     *  never counts: it is the profile's, not the project's. */
+    changedOther: string[];
+    /** Extension data files larger than Preferences ▸ Previews ▸ Largest
+     *  extension data file kept, by history path: never committed, and never
+     *  touched by a checkout, switch or merge. */
+    leftOut: string[];
+    busy: boolean;
+    /** Who commits are made as (Preferences ▸ Previews ▸ Your name), or null. */
+    author: GitPerson | null;
+}
+
+/** Why Safelight made a commit by itself, as its `Safelight-Auto:` trailer
+ *  says: the project closed, changes found at an open, before a batch change,
+ *  or before a restore, branch switch or merge wrote over the catalogue. */
+export type GitAutoReason = "closed" | "caught-up" | "before-batch" | "before-restore" | "before-switch" | "before-merge";
+
+export interface GitCommitInfo {
+    oid: string;
+    /** The message, without the `Safelight-Auto:` trailer. */
+    message: string;
+    /** Set on a commit Safelight made by itself: why. */
+    auto?: GitAutoReason;
+    author: GitPerson & {
+        timestamp: number;
+        timezoneOffset: number;
+    };
+    parents: string[];
+}
+
+export interface GitSettingChange {
+    /** "rating", "flag", "colorLabel", "keywords", "rotation", "stack",
+     *  "copyName", "inputProfile", "edit" (one side has no edit), "params.<key>"
+     *  or "paramBag.<qualified key>". */
+    setting: string;
+    before: unknown;
+    after: unknown;
+    /** For a setting holding an object (a curve, the masks): its changes by
+     *  path, as history-pack writes them ([path, value], [path], or
+     *  [path, at, removed, items] for an array). */
+    detail?: ([(string | number)[]] | [(string | number)[], unknown] | [(string | number)[], number, number, unknown[]])[];
+}
+
+export interface GitPhotoDiff {
+    photoId: string;
+    kind: "added" | "removed" | "changed";
+    changes: GitSettingChange[];
+}
+
+/** A photo as a commit holds it. `edit` is ready for Image Comparison's
+ *  compare.reference: the params with every setting filled in, and the
+ *  extension values as stored. */
+export interface GitPhotoAt {
+    photoId: string;
+    rating: number;
+    flag: FlagStatus;
+    colorLabel: ColorLabel;
+    keywords: string[];
+    rotation: number;
+    stack: {
+        id: string;
+        cover: boolean;
+    } | null;
+    copyOf: string | null;
+    copyName: string | null;
+    edit: {
+        params: DevelopParams;
+        paramBag: Record<string, unknown>;
+    } | null;
+}
+
+export interface GitWorkspace {
+    /** The layout id showing when the commit was made. */
+    active: string;
+    /** That saved layout as Safelight stored it, its extension lock included
+     *  but never marked accepted; null for Custom or a built-in layout. */
+    layout: Record<string, unknown> | null;
+}
+
+export interface GitWriteResult {
+    /** The commit made first to keep changes not yet committed, if any. */
+    savedFirst: string | null;
+    /** Photos written back. */
+    restored: string[];
+    /** In the commit but not in the catalogue: left as they are. */
+    notInCatalogue: string[];
+    /** In the catalogue but not in the commit: left as they are. */
+    notInCommit: string[];
+    /** Extension data files left as they are: too large to keep in the history,
+     *  or changed since the last commit and not in the one written back. */
+    leftOut: string[];
+}
+
+export interface GitConflict {
+    /** Empty for a whole file (an extension data file or section). */
+    photoId: string;
+    /** A photo's setting, or "file:<history path>" for a whole file, whose
+     *  values are left out. */
+    setting: string;
+    base: unknown;
+    ours: unknown;
+    theirs: unknown;
+    /** The side whose part changed last; ours on a tie or with no times. */
+    picked: "ours" | "theirs";
+    oursChangedAt: number | null;
+    theirsChangedAt: number | null;
+}
+
+export interface GitMergeResult extends GitWriteResult {
+    kind: "up-to-date" | "fast-forward" | "merged";
+    commit: string | null;
+    conflicts: GitConflict[];
+}
+
+export interface GitConflictPick {
+    photoId: string;
+    setting: string;
+    take: "ours" | "theirs" | "base";
+}
+
+export interface GitProgress {
+    phase: string;
+    loaded: number;
+    total: number | null;
+}
+
+export interface GitRemoteOptions {
+    signal?: AbortSignal;
+    onProgress?(progress: GitProgress): void;
+}
+
+/** A write-back of the history's state into the catalogue:
+ *  - "switch": a branch switch; `ref` is the branch.
+ *  - "checkout": api.git.checkout; `ref` is the commit's id, and `photoIds`
+ *    are given when the checkout names photos.
+ *  - "fast-forward", "merge": api.git.merge or pull; `ref` as given.
+ *  - "restore": api.git.resolve; `photoIds` are the photos it writes. */
+export interface GitWriteBackEvent {
+    kind: "switch" | "checkout" | "merge" | "fast-forward" | "restore";
+    ref?: string;
+    photoIds?: string[];
+}
+
+export interface GitPack {
+    bytes: Uint8Array;
+    /** The commit the pack ends at. */
+    head: string;
+    ref: string;
+}
+
+/** Why an api.git call failed:
+ *  - "unavailable": the browser build, or the `slu` engine.
+ *  - "no-project", "not-initialized": no project open, or it has no history.
+ *  - "not-open": the history isn't open in this window.
+ *  - "read-only-folder", "read-only-open", "main-window-only": it can be read
+ *    here but not written.
+ *  - "author-needed": Preferences has no name for commits yet.
+ *  - "not-found", "name-taken", "bad-name", "bad-path": a ref, a name or a path.
+ *  - "moved": the history moved on while the call ran; try again.
+ *  - "too-new", "too-large", "damaged": what was read can't be used.
+ *  - "auth-required", "remote-refused", "remote-rejected", "remote-unsupported",
+ *    "network", "cancelled": a remote.
+ *  - "not-yet": not in this build. */
+export type GitErrorCode = "unavailable" | "no-project" | "not-initialized" | "not-open" | "read-only-folder" | "read-only-open" | "main-window-only" | "author-needed" | "not-found" | "name-taken" | "bad-name" | "bad-path" | "moved" | "too-new" | "too-large" | "damaged" | "auth-required" | "remote-refused" | "remote-rejected" | "remote-unsupported" | "network" | "cancelled" | "not-yet";
+
+/** What every api.git call rejects with: an Error whose `code` says why, and
+ *  `detail` names what it failed on (a remote's address, a ref). */
+export type GitErrorLike = Error & {
+    code: GitErrorCode;
+    detail: string | null;
+};
+
+export interface GitAPI {
+    /** The whole status, `branch` included. It compares the catalogue with
+     *  HEAD, which takes a while the first time on a big catalogue: for HEAD
+     *  alone, use head(). */
+    status(): Promise<GitStatus>;
+    /** Whether the project has a history, and the branch and commit HEAD is
+     *  on, without comparing the catalogue: one quick call, fit for start-up
+     *  (Studio Collab checks the branch before starting its sync). `branch` is
+     *  null while HEAD is detached. Needs Safelight 3.2.10. */
+    head(): Promise<{
+        initialized: boolean;
+        branch: string | null;
+        head: string | null;
+    }>;
+    /** React hook: the status, worked out again a second or so after the
+     *  catalogue or the history changes, while a component uses it. */
+    useStatus(): GitStatus;
+    /** Start the project's history with a commit of everything. Rejects with
+     *  `author-needed` until Preferences has a name. */
+    init(): Promise<GitCommitInfo>;
+    /** Commit the catalogue as it is now; null when nothing changed. */
+    commit(message?: string): Promise<GitCommitInfo | null>;
+    log(options?: {
+        ref?: GitRef;
+        photoId?: string;
+        limit?: number;
+    }): Promise<GitCommitInfo[]>;
+    /** Per photo and setting, from `from` to `to` (left out: the catalogue now). */
+    diff(options: {
+        from: GitRef;
+        to?: GitRef;
+        photoIds?: string[];
+    }): Promise<GitPhotoDiff[]>;
+    /** Ids of the photos that differ between `ref` and the catalogue now. */
+    changedSince(ref: GitRef): Promise<string[]>;
+    readPhoto(ref: GitRef, photoId: string): Promise<GitPhotoAt | null>;
+    readWorkspace(ref: GitRef): Promise<GitWorkspace | null>;
+    /** Write `ref`'s state back as ordinary edits, for every photo or
+     *  `photoIds`, committing changes not yet committed first. HEAD stays. A
+     *  whole checkout also asks the workspace lock for the extension versions
+     *  that commit's workspace recorded. */
+    checkout(options: {
+        ref: GitRef;
+        photoIds?: string[];
+    }): Promise<GitWriteResult>;
+    branches: {
+        list(): Promise<{
+            name: string;
+            head: string;
+            current: boolean;
+        }[]>;
+        create(name: string, from?: GitRef): Promise<void>;
+        /** Commit first if needed, move HEAD, write the branch's state back. */
+        switch(name: string): Promise<GitWriteResult>;
+        rename(from: string, to: string): Promise<void>;
+        remove(name: string): Promise<void>;
+    };
+    /** Merge `ref` into the current branch, setting by setting. */
+    merge(ref: GitRef, options?: {
+        message?: string;
+    }): Promise<GitMergeResult>;
+    /** Take other sides of the last merge's conflicts, and commit them. */
+    resolve(picks: GitConflictPick[], options?: {
+        message?: string;
+    }): Promise<GitWriteResult>;
+    tags: {
+        list(): Promise<{
+            name: string;
+            target: string;
+            message: string | null;
+        }[]>;
+        create(name: string, options?: {
+            ref?: GitRef;
+            message?: string;
+        }): Promise<void>;
+        remove(name: string): Promise<void>;
+    };
+    /** https remotes. Safelight asks the person, naming your extension and the
+     *  host, before your extension first uses each remote of each project, and
+     *  asks for a user name and password or token itself when the host wants
+     *  one: your extension never sees them. */
+    remotes: {
+        list(): Promise<{
+            name: string;
+            url: string;
+            usable: boolean;
+        }[]>;
+        add(name: string, url: string): Promise<void>;
+        remove(name: string): Promise<void>;
+        fetch(name: string, options?: GitRemoteOptions): Promise<void>;
+        push(name: string, options?: GitRemoteOptions & {
+            branch?: string;
+        }): Promise<void>;
+        /** Fetch, then merge the current branch's counterpart there. */
+        pull(name: string, options?: GitRemoteOptions): Promise<GitMergeResult>;
+    };
+    /** Carry commits without a remote, as Studio Collab does. */
+    objects: {
+        /** `ref`'s commits and all they need, without what `have` reaches. */
+        pack(options: {
+            ref: GitRef;
+            have?: string[];
+        }): Promise<GitPack>;
+        /** Take a pack in, check it holds only a Safelight history, and point
+         *  refs/remotes/<as> ("<who>/<branch>") at its head. */
+        unpack(pack: GitPack, options: {
+            as: string;
+        }): Promise<{
+            ref: string;
+            head: string;
+        }>;
+    };
+    /** Called after any change to the history from any window. */
+    onChange(cb: () => void): () => void;
+    /** Called before a branch switch, checkout, merge, fast-forward or restore
+     *  writes the history's state into the catalogue, in this window, before
+     *  anything is written. Each listener is awaited, up to 5 seconds; one that
+     *  throws or takes longer never stops the write-back. Pause anything that
+     *  would send the catalogue's changes elsewhere here (Studio Collab's sync).
+     *  Returns the call that removes it. Needs Safelight 3.2.10. */
+    onWillWriteBack(cb: (e: GitWriteBackEvent) => void | Promise<void>): () => void;
+    /** Called once that write-back has ended, `ok` false when it failed partway
+     *  (the catalogue may then hold part of it). After a switch or fast-forward
+     *  HEAD has moved by now. Needs Safelight 3.2.10. */
+    onDidWriteBack(cb: (e: GitWriteBackEvent & {
+        ok: boolean;
+    }) => void | Promise<void>): () => void;
+}
+
 // src/catalog/develop-params.ts
 
 export interface CurvePoint {
@@ -5833,6 +6656,12 @@ export interface RetouchSpot {
     recolorG?: number;
     recolorB?: number;
     dabs?: BrushDab[];
+    /** Spot-scoped extension data, keyed by qualified key ("{stageId}.{key}")
+     *  like Mask.bag: what an extension draws the spot with beyond these fields
+     *  (Heal's fill from several sources). Kept as saved, so it travels with
+     *  the spot through presets, Copy Settings and sync. Needs Safelight
+     *  3.2.10; older builds drop it when the edit is loaded or pasted. */
+    bag?: Record<string, unknown>;
 }
 
 export interface DevelopParams {
@@ -5993,8 +6822,22 @@ export interface ExportResult {
      *  edit calls for, because it couldn't run on this graphics card: its shader
      *  failed to build during the batch, or it got no texture unit or layer. */
     withoutStages?: number;
-    /** The names of the extensions whose effect those photos are missing. */
+    /** The names of the extensions whose effect those photos are missing; for
+     *  Safelight's own noise reduction, its name (from 3.2.10). */
     withoutEffects?: string[];
+    /** Those of withoutEffects that only ever missed out for the export's size,
+     *  not because they failed to build or were too many at once: the graphics
+     *  card refused a target or layer that large for their result. A smaller
+     *  export may keep them. Needs Safelight 3.2.10. */
+    withoutEffectsAtSize?: string[];
+    /** Those of withoutEffects that missed out because too many effects were on
+     *  at once: the graphics card had no texture unit left for their result, or
+     *  a program couldn't hold a copy for every mask. Fewer effects may keep
+     *  them, at any size. Needs Safelight 3.2.10. */
+    withoutEffectsTooMany?: string[];
+    /** The file names of the photos skipped because their originals are missing
+     *  (CatalogPhoto.missing). Needs Safelight 3.2.10. */
+    missing?: string[];
 }
 
 /** What a headless render (api.export.renderPhotos) takes beyond the export
@@ -6003,8 +6846,10 @@ export interface RenderPhotosOptions {
     /** Merged over each photo's own extension-stage params for this render
      *  only. */
     paramBag?: Record<string, unknown>;
-    /** Stop before the next photo once this fires. The photos not reached are
-     *  left out of the result. */
+    /** Stop once this fires, partway through a photo too: the render resolves at
+     *  once with the photos finished by then, and the photo in flight is left
+     *  unfinished and out of the result, with those not reached. Stopping
+     *  partway needs Safelight 3.2.10; older builds stop before the next photo. */
     signal?: AbortSignal;
     /** Run the registered export processors (a watermark, say) on each render.
      *  Defaults to true. Pass false for a frame you use as source pixels rather
@@ -6014,8 +6859,11 @@ export interface RenderPhotosOptions {
 
 /** What a batch export takes beyond the photos and settings. */
 export interface ExportPhotosOptions {
-    /** Stop before the next photo once this fires. The result says how many were
-     *  exported and `cancelled`. A ZIP in progress is delivered with what it holds. */
+    /** Stop once this fires, partway through a photo too: the result says how
+     *  many were exported and `cancelled`, and nothing of the photo in flight is
+     *  written, not even part of a file. A ZIP in progress is delivered with what
+     *  it holds. Stopping partway needs Safelight 3.2.10; older builds stop
+     *  before the next photo, so the photo in flight is written. */
     signal?: AbortSignal;
 }
 
@@ -6026,6 +6874,11 @@ export interface RenderedPhoto {
     /** The encoded image's pixel size (0 when blob is null). */
     width: number;
     height: number;
+    /** The processing stages, by id, that the photo's edit calls for and it was
+     *  drawn without, because they couldn't run on this graphics card: a shader
+     *  that failed to build, or no room on the GPU for a stage's result. Absent
+     *  when every stage drew. Needs Safelight 3.2.10. */
+    stagesDrawnWithout?: string[];
 }
 
 /** The settings proPhotoAt8Bit reads. */
@@ -6037,6 +6890,33 @@ export type ColorSpaceId = "srgb" | "display-p3" | "adobe-rgb" | "prophoto-rgb";
 
 /** The spaces a screen frame can encode for: the ones a canvas can be tagged with. */
 export type DisplaySpace = Extract<ColorSpaceId, "srgb" | "display-p3">;
+
+// src/rendering/source-sample.ts
+
+export interface SourceSample {
+    /** RGBA, rows top-down, linear Rec.709 as decoded: white balance applied,
+     *  before the baseline tone and before any edit. Alpha is 1. */
+    data: Float32Array;
+    width: number;
+    height: number;
+    /** Where the sample sits in the decoded frame, in that frame's pixels. */
+    x: number;
+    y: number;
+    /** The decoded frame's size. */
+    sourceWidth: number;
+    sourceHeight: number;
+}
+
+// src/git/sections.ts
+
+export interface HistorySection {
+    /** Names the file: letters, digits, ".", "_" and "-", up to 80. */
+    id: string;
+    /** The value for the open project, as JSON, or null to keep no file. */
+    read(): unknown;
+    /** Take back a value from the history (null: the commit had no file). */
+    write(value: unknown): void | Promise<void>;
+}
 
 // src/extensions/api/components.ts
 
@@ -6058,9 +6938,8 @@ export interface SliderProps {
     value: number;
     min?: number;
     max?: number;
-    /** A value typed into the box lands on the step, and may go past `min` and
-     *  `max`, which bound the track. Typed values snap from Safelight 3.2.9;
-     *  older builds pass them on as typed. */
+    /** A value typed into the box lands on the step. Typed values snap from
+     *  Safelight 3.2.9; older builds pass them on as typed. */
     step?: number;
     /** Double-clicking the track resets to this. */
     defaultValue?: number;
@@ -6087,6 +6966,11 @@ export interface SliderProps {
      *  wheel and keyboard. The track drops its drag hint, so `title` shows over
      *  the whole row. Needs Safelight 3.2.9. */
     disabled?: boolean;
+    /** Lets a value typed into the box go past `min` and `max`, which then bound
+     *  only the track; the box shows such a value red. Without it a typed value
+     *  is clamped to the range. Needs Safelight 3.2.10; older builds keep every
+     *  typed value. */
+    allowOverRange?: boolean;
 }
 
 /** Tonal zones across the histogram, left (dark) to right (light). */
@@ -6968,11 +7852,19 @@ export interface ThumbnailBadgeProps2 {
     children: ReactNode;
     /** The tooltip, and the name a screen reader gives the badge. */
     title?: string;
+    /** Keeps its size in a cell too small for every badge: Safelight's own
+     *  marks. Without it a badge narrows to fit, its text cut with an ellipsis. */
+    fixed?: boolean;
+    /** A shorter label ("E" for "Edited"), shown in place of `children` while
+     *  the thumbnail's badge row is too narrow for every badge's full label,
+     *  before any is cut with an ellipsis. `title` stays the tooltip. Needs
+     *  Safelight 3.2.10. */
+    short?: string;
 }
 
 /** A small marker on a thumbnail, with the look of the flag and keyword badges:
  *  edited, the file type, or a badge an extension registers (api.registerThumbnailBadge). */
-declare function ThumbnailBadge({ children, title }: ThumbnailBadgeProps2): import("react").JSX.Element;
+declare function ThumbnailBadge({ children, title, fixed, short }: ThumbnailBadgeProps2): import("react").JSX.Element;
 
 // src/ui/components/ShortcutField.ts
 
@@ -6986,6 +7878,12 @@ declare function ShortcutField({ actionId }: ShortcutFieldProps): import("react"
 // src/ui/components/LayoutExtensionsEditor.ts
 
 declare function LayoutExtensionsEditor({ layoutId }: {
+    layoutId: string;
+}): import("react").JSX.Element | null;
+
+// src/ui/components/WorkspaceLockEditor.ts
+
+declare function WorkspaceLockEditor({ layoutId }: {
     layoutId: string;
 }): import("react").JSX.Element | null;
 
@@ -7145,7 +8043,25 @@ export interface ConfirmDialogOptions {
 
 export type AlertDialogOptions = Pick<ConfirmDialogOptions, "title" | "message" | "confirmLabel">;
 
+/** One button of a choiceDialog, and the answer it gives. */
+export interface DialogChoice<T extends string> {
+    value: T;
+    label: string;
+    /** Paints the button in the destructive red, as confirmDialog's danger
+     *  variant does, and opens the dialogue with Cancel focused. Keep it for a
+     *  choice that destroys data. Needs Safelight 3.2.10. */
+    danger?: boolean;
+}
+
+export interface ChoiceDialogOptions<T extends string> extends Pick<ConfirmDialogOptions, "title" | "message" | "cancelLabel"> {
+    /** The buttons after Cancel, in order; the last is the default. */
+    choices: readonly DialogChoice<T>[];
+}
+
 declare function confirmDialog(options: ConfirmDialogOptions): Promise<boolean>;
+
+/** Ask the person to pick one of several answers; null when they cancel. */
+declare function choiceDialog<T extends string>(options: ChoiceDialogOptions<T>): Promise<T | null>;
 
 declare function alertDialog(options: AlertDialogOptions): Promise<void>;
 
@@ -7180,6 +8096,10 @@ export interface NoticeOptions {
      *  dismissed, and using it takes the notice down; null for none. Needs
      *  Safelight 3.2.9. */
     action?: NoticeAction | null;
+    /** The notice is about the open project (a merge, a branch switch): it is
+     *  taken down when the project is closed or another opened. Needs Safelight
+     *  3.2.10. */
+    project?: boolean;
 }
 
 export interface NoticeHandle {
@@ -7433,6 +8353,9 @@ export interface ParamDescriptor {
      *  so it is never an edit: Copy Settings and presets leave it out, and a tool
      *  that blends or copies looks should too. Needs Safelight 3.2.9. */
     computed: boolean;
+    /** UniformDeclaration.display: how the value reads to the person. Show it
+     *  with api.params.format. Needs Safelight 3.2.10. */
+    display?: ParamDisplay;
 }
 
 // src/ui/preferences/fields.ts
@@ -7871,22 +8794,6 @@ export interface RegionCapture {
     colorSpace: PredefinedColorSpace;
 }
 
-// src/rendering/source-sample.ts
-
-export interface SourceSample {
-    /** RGBA, rows top-down, linear Rec.709 as decoded: white balance applied,
-     *  before the baseline tone and before any edit. Alpha is 1. */
-    data: Float32Array;
-    width: number;
-    height: number;
-    /** Where the sample sits in the decoded frame, in that frame's pixels. */
-    x: number;
-    y: number;
-    /** The decoded frame's size. */
-    sourceWidth: number;
-    sourceHeight: number;
-}
-
 // src/modules/develop/pick-drag.ts
 
 /** A point on the canvas, in its pixels, from its top-left corner. */
@@ -7912,13 +8819,27 @@ export interface PickDragTool {
      *  3.2.9. */
     onPress?(point: CanvasPoint, uv?: FrameUv | null): void;
     /** A press on the image with the colour the view shows there, sRGB 0-1,
-     *  once the probe answers; never for a press released before that. */
+     *  once the probe answers. A press released before that still comes, with
+     *  its onUp straight after (before Safelight 3.2.10 it was dropped, and the
+     *  colour was linear). */
     onDown?(rgb: readonly [number, number, number], point: CanvasPoint, uv?: FrameUv | null): void;
     /** The drag, after an onDown: `uv` runs below 0 or past 1 where it leaves
      *  the frame. */
     onMove?(point: CanvasPoint, uv?: FrameUv | null): void;
     /** The drag ended, after an onDown. */
     onUp?(): void;
+}
+
+// src/modules/develop/action-claim.ts
+
+/** What api.develop.setActionClaim takes. Needs Safelight 3.2.10. */
+export interface ActionClaim {
+    /** Whether you would take `action` (a keybinding id, such as "mask.delete")
+     *  now, without acting: true while you have a selection it applies to. */
+    wants(action: string): boolean;
+    /** Act on `action`, pressed in Develop while `wants` says you would take
+     *  it; whether you took it. */
+    onAction(action: string): boolean;
 }
 
 // src/modules/develop/area-pick.ts
@@ -8813,6 +9734,8 @@ export interface ExtensionDescriptors {
             step?: number;
         };
         label?: string;
+        /** UniformDeclaration.display. Absent from files Safelight before 3.2.10 wrote. */
+        display?: ParamDisplay;
     }[];
     panels: {
         id: string;
@@ -8851,6 +9774,9 @@ export interface FolderNode {
     count: number;
     /** Set when the folder couldn't be listed, so its contents are unknown. */
     unreadable?: boolean;
+    /** Set when the folder is no longer on disk and is shown only for its photos
+     *  whose original is missing. Needs Safelight 3.2.10. */
+    gone?: boolean;
 }
 
 // src/state/photo-auto-adjust.ts

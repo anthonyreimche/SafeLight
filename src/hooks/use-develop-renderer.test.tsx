@@ -54,6 +54,7 @@ import {
   warmDecodePool,
 } from "@/raw/decode-pool";
 import { whiteBalanceStepFromLinear } from "@/rendering/auto-adjust";
+import { encodePerceptual } from "@/rendering/stage-space";
 import { setCanvasTool } from "@/modules/develop/canvas-tool";
 import { ViewportImage, assessMatPx } from "@/ui/ViewportImage";
 import type { ImageWindow } from "@/ui/viewport-view";
@@ -4135,7 +4136,7 @@ describe("DevelopCanvas eyedroppers", () => {
       expect(probe.u).toBeCloseTo(0.25);
       expect(probe.v).toBeCloseTo(0.75);
       expect(calls).toHaveLength(2);
-      expect(calls[0]).toMatchObject({ down: [...GREEN] });
+      expect(calls[0]).toMatchObject({ down: GREEN.map(encodePerceptual) });
       expect(calls[1]).toMatchObject({ move: {} });
 
       await act(async () => {
@@ -4157,7 +4158,25 @@ describe("DevelopCanvas eyedroppers", () => {
       expect(probes(worker)).toEqual([]);
     });
 
-    it("starts no drag from a colour that comes back after the press was released", async () => {
+    // The probe reads the linear colour the output stage receives; the screen
+    // shows it sRGB-encoded and clipped, which is what a picker takes.
+    it("hands over the colour as the screen shows it, sRGB and clipped to [0, 1]", async () => {
+      await openDevelop();
+      act(() => setPickDrag("acme", tool));
+      FakeWorker.probed = [[1.4, 0.18, -0.02]];
+
+      await act(async () => {
+        fireEvent.pointerDown(frame(), at(0.25, 0.75));
+        await settle();
+      });
+
+      const [down] = calls as { down: number[] }[];
+      expect(down.down[0]).toBe(1);
+      expect(down.down[1]).toBeCloseTo(encodePerceptual(0.18), 6);
+      expect(down.down[2]).toBe(0);
+    });
+
+    it("lands a click released before the colour comes back, as a press and its release", async () => {
       const worker = await openDevelop();
       act(() => setPickDrag("acme", tool));
       worker.holding = true;
@@ -4174,7 +4193,27 @@ describe("DevelopCanvas eyedroppers", () => {
         fireEvent.pointerMove(frame(), at(0.25, 0.5));
       });
 
-      expect(calls).toEqual([]);
+      expect(calls).toEqual([{ down: GREEN.map(encodePerceptual), point: expect.anything() }, "up"]);
+    });
+
+    it("drops a released press's colour once a newer press has begun", async () => {
+      const worker = await openDevelop();
+      const pressed: unknown[] = [];
+      act(() => setPickDrag("acme", { ...tool, onPress: (point) => void pressed.push(point) }));
+      worker.holding = true;
+
+      await act(async () => {
+        fireEvent.pointerDown(frame(), at(0.25, 0.75));
+        fireEvent.pointerUp(frame(), at(0.25, 0.75));
+        fireEvent.pointerDown(frame(), at(0.5, 0.5));
+      });
+      await act(async () => {
+        worker.release();
+        await settle();
+      });
+
+      expect(pressed).toHaveLength(2);
+      expect(calls).toEqual([{ down: GREEN.map(encodePerceptual), point: pressed[1] }]);
     });
   });
 

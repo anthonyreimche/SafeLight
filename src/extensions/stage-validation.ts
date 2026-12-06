@@ -8,6 +8,7 @@ import { isBuiltInStage, writesRawNames } from "@/rendering/webgl/builtin-stage"
 import { OPEN_ANCHORS, STAGE_ANCHORS, isStageAnchor } from "@/rendering/webgl/stage-anchors";
 import { CORE_EXTENSION_ID } from "./core-extension";
 import { fitsUniform } from "./pipeline-validation";
+import { paramDisplayOf } from "./param-display";
 import {
   MASKABLE_PHASES,
   PROCESSING_PHASE_ORDER,
@@ -337,8 +338,11 @@ function perPhotoTextureError(c: ProcessingStageContribution): string | null {
   return null;
 }
 
-/** computed on a uniform, inline or in a pass, that isn't a boolean. */
+/** computed on a uniform, inline or in a pass, that isn't a boolean, or a
+ *  computeUniforms that isn't a function. */
 function computedUniformError(c: ProcessingStageContribution): string | null {
+  const fn: unknown = c.computeUniforms;
+  if (fn !== undefined && typeof fn !== "function") return `computeUniforms must be a function, got ${formatValue(fn)}`;
   for (const u of declaredUniforms(c)) {
     const flag: unknown = u.computed;
     if (flag !== undefined && typeof flag !== "boolean")
@@ -362,6 +366,25 @@ function derivedUniformError(c: ProcessingStageContribution): string | null {
     if (fn === undefined) return `uniform "${u.key}" is derived, which needs deriveUniforms to work it out`;
   }
   return null;
+}
+
+/** A uniform's display mapping only changes how tools show the value, so a
+ *  field core can't use is dropped (paramDisplayOf) with a warning. */
+function displayWarnings(c: ProcessingStageContribution, stagePrefix: string): string[] {
+  const warnings: string[] = [];
+  for (const u of declaredUniforms(c)) {
+    const declared: unknown = u.display;
+    if (declared === undefined) continue;
+    const where = `${stagePrefix}: uniform "${u.key}": display`;
+    if (typeof declared !== "object" || declared === null || Array.isArray(declared)) {
+      warnings.push(`${where} must be an object, so it is ignored`);
+      continue;
+    }
+    const kept = paramDisplayOf(declared) ?? {};
+    const dropped = Object.keys(declared).filter((field) => !(field in kept));
+    if (dropped.length > 0) warnings.push(`${where} ${dropped.join(", ")} can't be used, so they are ignored`);
+  }
+  return warnings;
 }
 
 /** More than one paint texture on a stage: its layers already share one. */
@@ -599,6 +622,9 @@ export function checkStageContract(
   if (dormancy) warnings.push(`${stagePrefix}: ${dormancy}, so dormantWhen is ignored`);
   if (c.deriveUniforms !== undefined && !declaredUniforms(c).some((u) => u.derived === true))
     warnings.push(`${stagePrefix}: deriveUniforms has no derived uniform to fill, so it is ignored`);
+  if (c.computeUniforms !== undefined && !declaredUniforms(c).some((u) => u.computed === true))
+    warnings.push(`${stagePrefix}: computeUniforms has no computed uniform to fill, so it is ignored`);
+  warnings.push(...displayWarnings(c, stagePrefix));
   // The ordering reads `after` as a list of ids; whatever else is there is skipped.
   const after: unknown = c.after;
   if (after !== undefined && !Array.isArray(after)) {

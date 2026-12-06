@@ -126,7 +126,7 @@ export async function runImport(
       (storage, rawCacheDir) => {
         const raw = deps.pathOf(rawCacheDir);
         workingDir = raw === null ? "" : raw.replace(/[/\\]+raw[/\\]*$/, "");
-        // Read before the walk drops the records whose file is gone, edits and all.
+        // Read before the walk, which can change edits as it attaches files.
         void storage.getAllEditStates().then((edits) => {
           editedAtOpen = new Set(edits.filter((e) => e.currentIndex > 0).map((e) => e.photoId));
         });
@@ -144,7 +144,7 @@ export async function runImport(
   } catch (error) {
     await sending;
     if (error instanceof LockLostError) {
-      out.emit({ id, type: "import-done", moved: [], dropped: [], pending: 0, stopped: "safelight-opened" });
+      out.emit({ id, type: "import-done", moved: [], missing: [], pending: 0, stopped: "safelight-opened" });
       return;
     }
     if (error instanceof ProjectLockedError) {
@@ -191,7 +191,7 @@ export async function runImport(
     id,
     type: "import-done",
     moved: opened.moved,
-    dropped: opened.dropped.map((d) => ({ id: d.id, relPath: d.relPath, edited: editedAtOpen.has(d.id) })),
+    missing: opened.missing.map((d) => ({ id: d.id, relPath: d.relPath, edited: editedAtOpen.has(d.id) })),
     pending,
     stopped,
   });

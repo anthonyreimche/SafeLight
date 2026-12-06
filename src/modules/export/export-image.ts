@@ -24,8 +24,9 @@ import { getStageTextures, needStageVariants } from "@/rendering/render-bridge";
 import { frameStageBag, windowFrameBag } from "@/rendering/stage-bag";
 import { windowDerived } from "@/rendering/window-derive";
 import { resolveDefaultPipeline, resolvePipelineFor, setPhotoParams } from "@/extensions/pipelines";
-import { useRegistry, type RegisteredExportProcessor } from "@/extensions/registry";
+import { useRegistry, type RegisteredExportProcessor, type RegisteredProcessingStage } from "@/extensions/registry";
 import { getExtensionName } from "@/extensions/param-registry";
+import { CORE_EXTENSION_ID } from "@/extensions/core-extension";
 import type { ExportFrame, ExportProcessorContext, ExportProcessorContribution } from "@/extensions/types";
 import { getSettings } from "@/state/settings-store";
 import { showsEdit } from "@/state/fallback-rules";
@@ -42,6 +43,10 @@ import { downloadBlob } from "@/extensions/api/files";
 import { listNames } from "@/project/fs";
 import { holdSourceOriginals } from "@/project/library-sources";
 import { useCatalogStore } from "@/state/catalog-store";
+import { openPhotoComputedValues } from "@/state/develop-store";
+import { projectPassSignal, useProjectStore } from "@/project/project-store";
+import { importPhoto } from "@/modules/library/import-record";
+import { computedUniformEntries, decodedSource } from "@/rendering/stage-computed-uniforms";
 import { blameLostContext, confirmedDrawsOf, noteStageBuild, withoutCrashed } from "@/rendering/gpu-crash-guard";
 
 export type ExportFormat = "image/jpeg" | "image/png" | "image/webp" | "image/tiff";
@@ -141,8 +146,23 @@ export interface ExportResult {
    *  edit calls for, because it couldn't run on this graphics card: its shader
    *  failed to build during the batch, or it got no texture unit or layer. */
   withoutStages?: number;
-  /** The names of the extensions whose effect those photos are missing. */
+  /** The names of the extensions whose effect those photos are missing; for
+   *  Safelight's own noise reduction, its name. */
   withoutEffects?: string[];
+  /** Those of withoutEffects that only ever missed out for the export's size,
+   *  not because they failed to build or were too many at once: the graphics
+   *  card refused a target or layer that large for their result. A smaller
+   *  export may keep them. Needs Safelight 3.2.10. */
+  withoutEffectsAtSize?: string[];
+  /** Those of withoutEffects that only ever missed out because too many
+   *  effects were on at once, not because they failed to build or for the
+   *  export's size: the graphics card had no texture unit left for their
+   *  result, or a program couldn't hold a copy for every mask. Fewer effects
+   *  may keep them, at any size. Needs Safelight 3.2.10. */
+  withoutEffectsTooMany?: string[];
+  /** The file names of the photos skipped because their originals are missing
+   *  (CatalogPhoto.missing). Needs Safelight 3.2.10. */
+  missing?: string[];
 }
 
 /** "Glow", "Glow and Lens Blur", "Glow, Lens Blur and Relight". */
@@ -150,19 +170,40 @@ function listed(names: readonly string[]): string {
   return names.length < 3 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }
 
-function withoutEffectsText(count: number, names: readonly string[] | undefined): string {
+const ON_THIS_CARD = "couldn't run on this graphics card";
+const AT_THIS_SIZE = "couldn't run at this export size";
+const TOO_MANY = "couldn't run with so many effects at once";
+
+function withoutEffectsText(
+  count: number,
+  names: readonly string[] | undefined,
+  atSize: readonly string[] = [],
+  tooMany: readonly string[] = [],
+): string {
   if (!names || names.length === 0) {
-    return `${count} exported without an extension's effect (it couldn't run on this graphics card).`;
+    return `${count} exported without an extension's effect (it ${ON_THIS_CARD}).`;
   }
-  if (names.length === 1) return `${count} exported without ${names[0]}'s effect (it couldn't run on this graphics card).`;
-  return `${count} exported without the effects of ${listed(names)} (they couldn't run on this graphics card).`;
+  const sized = new Set(atSize);
+  const crowded = new Set(tooMany);
+  const groups: [string[], string][] = [
+    [names.filter((name) => !sized.has(name) && !crowded.has(name)), ON_THIS_CARD],
+    [names.filter((name) => crowded.has(name)), TOO_MANY],
+    [names.filter((name) => sized.has(name) && !crowded.has(name)), AT_THIS_SIZE],
+  ];
+  const present = groups.filter(([group]) => group.length > 0);
+  if (names.length === 1) return `${count} exported without ${names[0]}'s effect (it ${present[0][1]}).`;
+  const why =
+    present.length > 1 ? present.map(([group, cause]) => `${listed(group)} ${cause}`).join("; ") : `they ${present[0][1]}`;
+  return `${count} exported without the effects of ${listed(names)} (${why}).`;
 }
 
-/** The name of the extension a stage, or a mask copy of one, came from. */
+/** The name of the extension a stage, or a mask copy of one, came from, or a
+ *  stage of Safelight's own by its own name, as its controls name it. */
 function stageOwnerName(stageId: string): string {
   const stages = useRegistry.getState().processingStages;
   const stage = stages[stageId] ?? stages[stageOfCopy(stageId)];
-  return stage ? getExtensionName(stage.extensionId) : stageId;
+  if (!stage) return stageId;
+  return stage.extensionId === CORE_EXTENSION_ID ? stage.name : getExtensionName(stage.extensionId);
 }
 
 function errorReason(e: unknown): string {
@@ -192,7 +233,13 @@ export function exportStatus(result: ExportResult): string {
   if (result.reducedPrecision > 0) {
     msg += ` ${result.reducedPrecision} exported at reduced 16-bit precision (device can't render full precision).`;
   }
-  if (result.withoutStages) msg += ` ${withoutEffectsText(result.withoutStages, result.withoutEffects)}`;
+  if (result.withoutStages) {
+    msg += ` ${withoutEffectsText(result.withoutStages, result.withoutEffects, result.withoutEffectsAtSize, result.withoutEffectsTooMany)}`;
+  }
+  const missing = result.missing?.length ?? 0;
+  if (missing > 0) {
+    msg += ` ${missing} skipped: ${missing === 1 ? "its original is" : "their originals are"} missing.`;
+  }
   if (result.zipFellBack) {
     msg += " ZIP exceeded 4 GiB; delivered as individual files.";
   }
@@ -219,8 +266,9 @@ export interface RenderPhotosOptions {
    *  only, e.g. a stage's switch to render an auxiliary image (a gain map, a
    *  mask) at export size with the photo's exact geometry. */
   paramBag?: Record<string, unknown>;
-  /** Stop before the next photo once this fires. The photos not reached are
-   *  left out of the result. */
+  /** Stop once this fires, partway through a photo too: the render resolves
+   *  with the photos finished by then, and the photo in flight is left
+   *  unfinished and out of the result, with those not reached. */
   signal?: AbortSignal;
   /** Run the registered export processors (a watermark, say) on each render.
    *  Defaults to true. Pass false for a frame the caller uses as source pixels
@@ -230,8 +278,10 @@ export interface RenderPhotosOptions {
 
 /** What a batch export takes beyond the photos and settings. */
 export interface ExportPhotosOptions {
-  /** Stop before the next photo once this fires. The result says how many were
-   *  exported and `cancelled`. A ZIP in progress is delivered with what it holds. */
+  /** Stop once this fires, partway through a photo too: the result says how
+   *  many were exported and `cancelled`, and nothing of the photo in flight is
+   *  written, not even part of a file. A ZIP in progress is delivered with what
+   *  it holds. */
   signal?: AbortSignal;
 }
 
@@ -433,6 +483,8 @@ interface ProcessorRun {
   enabled: boolean;
   processorSettings: ProcessorSettings;
   context: ExportProcessorContext;
+  /** Ends the chain before its next processor once it fires. */
+  signal?: AbortSignal;
 }
 
 type ProcessorMethod = "process" | "processPixels";
@@ -468,6 +520,7 @@ async function chainProcessors<P extends RegisteredExportProcessor, T>(
   photosInProcessors.add(photo.id);
   try {
     for (const proc of processors) {
+      run.signal?.throwIfAborted();
       const defaults = Object.fromEntries(
         (proc.settings ?? []).map((f) => [f.key, f.default]),
       );
@@ -593,6 +646,28 @@ function pathKey(path: string): string {
   return nameKey(path.replace(/[/\\]+/g, "/").replace(/\/$/, ""));
 }
 
+// A path with one kind of separator, none at the end, and its characters composed.
+function plainPath(path: string): string {
+  return path.normalize("NFC").replace(/[/\\]+/g, "/").replace(/\/$/, "");
+}
+
+/** Where `dir` is in the open project: its folder relative to the project's
+ *  root, "" for the root itself, or null outside it or with no project open. */
+async function projectFolderOf(dir: FileSystemDirectoryHandle): Promise<string | null> {
+  const root = useProjectStore.getState().root;
+  if (!root) return null;
+  const rootPath = nativePathOf(root);
+  const dirPath = nativePathOf(dir);
+  if (rootPath !== null && dirPath !== null) {
+    const base = plainPath(rootPath);
+    const path = plainPath(dirPath);
+    if (pathKey(path) === pathKey(base)) return "";
+    return pathKey(path).startsWith(`${pathKey(base)}/`) ? path.slice(base.length + 1) : null;
+  }
+  const inside = await root.resolve(dir);
+  return inside ? inside.join("/") : null;
+}
+
 // Whether `dir` holds an entry named `name` now. On the desktop the bridge is
 // asked by path, without making a handle.
 async function folderHolds(dir: FileSystemDirectoryHandle, name: string): Promise<boolean> {
@@ -713,6 +788,15 @@ function decodeNeedsOf(jobs: ExportJob[]): DecodeNeeds {
   };
 }
 
+function registeredStages(): RegisteredProcessingStage[] {
+  return Object.values(useRegistry.getState().processingStages);
+}
+
+/** `saved` with `values` drawn over its bag, or `saved` itself without any. */
+function withValues(saved: SavedEdit, values: Record<string, unknown> | null): SavedEdit {
+  return values && Object.keys(values).length > 0 ? { ...saved, paramBag: { ...saved.paramBag, ...values } } : saved;
+}
+
 async function preparePhoto(
   photo: CatalogPhoto,
   settings: DecodeNeeds,
@@ -735,18 +819,27 @@ async function preparePhoto(
   const minEdge =
     settings.longEdge == null ? Infinity : Math.ceil(settings.longEdge / cropFracLow);
 
+  // The photo open in Develop draws the computed values Develop holds, stored or
+  // not yet. Any other photo's are worked out afresh from its decode by the
+  // stages that can, as one never opened has none stored.
+  const open = openPhotoComputedValues(photo.id);
+  const computes = open === null && registeredStages().some((s) => typeof s.computeUniforms === "function");
+
   // Same decode as Develop: full-res RAW float when available (gets the
   // base tone curve), else the 8-bit bitmap — so exports match what's on screen.
-  const image = await loadPhotoImage(photo, { minEdge, signal });
-  if (!image) return { saved, image, sourceExif: null };
+  const image = await loadPhotoImage(photo, { minEdge, signal, ...(computes ? { sample: true } : {}) });
+  if (!image) return { saved: withValues(saved, open), image, sourceExif: null };
   try {
     if (knownTemp == null) saved = await loadSavedEdit(photo.id, photo.exif.colorTemperature);
+    const computed = computes
+      ? await computedUniformEntries(registeredStages(), photo, saved.paramBag, decodedSource(image))
+      : open;
     // Opt-in only: harvest the source file's EXIF once per photo — the canvas
     // render strips every metadata segment, so the export re-embeds it,
     // layered with catalogue-held edits (RAW caption/copyright/GPS edits never
     // reach the source bytes, so the harvest alone would drop them).
     const sourceExif = settings.includeMetadata ? await harvestPhotoExif(photo) : null;
-    return { saved, image, sourceExif };
+    return { saved: withValues(saved, computed), image, sourceExif };
   } catch (err) {
     discardImage(image);
     throw err;
@@ -855,6 +948,16 @@ function processorView(settings: ExportSettings): ExportProcessorContext["settin
   });
 }
 
+/** How one photo is drawn beyond its settings. */
+interface DrawOptions {
+  /** Merged over the photo's own extension-stage params (RenderPhotosOptions.paramBag). */
+  bagPatch?: Record<string, unknown>;
+  /** False for a render that runs no export processors. */
+  withProcessors?: boolean;
+  /** Ends the draw at its next step once it fires, with its AbortError. */
+  signal?: AbortSignal;
+}
+
 /** drawOne, once the stage texture variants made on demand that the photo's
  *  bag names are held (api.setStageTextureProvider): a photo one can't be had
  *  for fails with the reason rather than drawing without it. They stay held
@@ -866,9 +969,10 @@ async function renderOne(
   prepared: PreparedPhoto,
   settings: ExportSettings,
   processorSettings: ProcessorSettings,
-  bagPatch?: Record<string, unknown>,
-  withProcessors = true,
+  draw: DrawOptions = {},
 ): Promise<RenderOneResult> {
+  const { bagPatch, signal } = draw;
+  signal?.throwIfAborted();
   const { saved } = prepared;
   const bag = bagPatch ? { ...saved.paramBag, ...bagPatch } : saved.paramBag;
   // The batch renderer keeps the stages it was built with, so one turned off
@@ -876,11 +980,12 @@ async function renderOne(
   const needed = prepared.image ? needStageVariants(frameStageBag(saved.params, bag, photo.id), { fixedStages: true }) : null;
   const lease = needed && (await needed);
   try {
+    signal?.throwIfAborted();
     if (lease?.failure)
       return { blob: null, width: 0, height: 0, degradedTo8Bit: false, reducedPrecision: false, failure: lease.failure };
     // Handed again so the GPU copies of variants let go of since are freed.
     if (lease) renderer.setStageTextures(getStageTextures());
-    return await drawOne(renderer, canvas, photo, prepared, settings, processorSettings, bagPatch, withProcessors);
+    return await drawOne(renderer, canvas, photo, prepared, settings, processorSettings, draw);
   } finally {
     lease?.release();
   }
@@ -895,8 +1000,7 @@ async function drawOne(
   prepared: PreparedPhoto,
   settings: ExportSettings,
   processorSettings: ProcessorSettings,
-  bagPatch?: Record<string, unknown>,
-  withProcessors = true,
+  { bagPatch, withProcessors = true, signal }: DrawOptions,
 ): Promise<RenderOneResult> {
   // The request, not the delivered size: a crop makes the file smaller than
   // the long edge asked for, and a processor that renders the photo again
@@ -906,6 +1010,7 @@ async function drawOne(
     enabled: withProcessors,
     processorSettings,
     context: { longEdge: settings.longEdge ?? null, settings: processorView(settings) },
+    signal,
   };
   const { saved, image, sourceExif } = prepared;
   if (!image) return { blob: null, width: 0, height: 0, degradedTo8Bit: false, reducedPrecision: false };
@@ -981,6 +1086,7 @@ async function drawOne(
   if (asks16Bit(settings)) {
     const rendered = render16Bit(renderer, signedOutput, sharpen);
     failIfContextLost(renderer);
+    signal?.throwIfAborted();
     if (rendered) {
       const pixelProcessors = processorsWith("processPixels", run);
       const frame = await runPixelProcessors(pixelProcessors, rendered, colorSpace, 16, run);
@@ -1005,6 +1111,7 @@ async function drawOne(
   const sharpenedOnGpu = signedOutput && sharpen !== undefined && renderer.renderSharpened(sharpen);
   if (!sharpenedOnGpu) renderer.render();
   failIfContextLost(renderer);
+  signal?.throwIfAborted();
   const drawn = sharpen && !sharpenedOnGpu
     ? applyOutputSharpening(canvas, sharpen.amount, sharpen.radius)
     : canvas;
@@ -1077,7 +1184,9 @@ async function makeBatchRenderer(
       confirmedDraws: confirmedDrawsOf(stages),
     });
     const saved = first
-      ? await loadSavedEdit(first.id, first.exif.colorTemperature).catch(() => null)
+      ? await loadSavedEdit(first.id, first.exif.colorTemperature)
+          .then((edit) => withValues(edit, openPhotoComputedValues(first.id)))
+          .catch(() => null)
       : null;
     if (saved && first) {
       const { displayTransform, processVersion } = saved.params;
@@ -1160,6 +1269,9 @@ export interface RenderedPhoto {
    *  that size from the blob. */
   width: number;
   height: number;
+  /** The processing stages, by id, its edit calls for that it was drawn
+   *  without (WebGLRenderer.stagesDrawnWithout); absent when every one drew. */
+  stagesDrawnWithout?: string[];
 }
 
 /** Render photos through the develop pipeline to in-memory blobs, reusing one
@@ -1173,9 +1285,23 @@ export async function renderPhotosToBlobs(
   onProgress?: (p: ExportProgress) => void,
   options?: RenderPhotosOptions,
 ): Promise<RenderedPhoto[]> {
-  const ahead = new DecodeAhead(photos, settings, options?.signal);
+  // A photo whose original is missing is never drawn from what stands in for it.
+  if (photos.some((photo) => photo.missing)) {
+    const present = photos.filter((photo) => !photo.missing);
+    const rendered = present.length > 0 ? await renderPhotosToBlobs(present, settings, onProgress, options) : [];
+    const byId = new Map(rendered.map((r) => [r.photo.id, r] as const));
+    return photos.flatMap((photo): RenderedPhoto | readonly RenderedPhoto[] =>
+      photo.missing ? [{ photo, blob: null, width: 0, height: 0 }] : (byId.get(photo.id) ?? []),
+    );
+  }
+  const signal = options?.signal;
+  const ahead = new DecodeAhead(photos, settings, signal);
+  // A stop lets go of the decodes under way, the one of the photo in flight too.
+  const stopDecodes = () => ahead.release();
+  signal?.addEventListener("abort", stopDecodes, { once: true });
   const made = await makeBatchRenderer(settings, photos[0], ahead, options?.paramBag);
   if ("unavailable" in made) {
+    signal?.removeEventListener("abort", stopDecodes);
     ahead.release();
     return photos.map((photo) => ({ photo, blob: null, width: 0, height: 0 }));
   }
@@ -1183,36 +1309,53 @@ export async function renderPhotosToBlobs(
   const procSettings = settings.processorSettings ?? {};
   const out: RenderedPhoto[] = [];
   let warnedUnprofiled = false;
+  // Never rejects: a photo that can't be rendered, or whose render was stopped,
+  // gets a null blob.
+  const renderAt = async (i: number): Promise<RenderedPhoto> => {
+    const photo = photos[i];
+    try {
+      const prepared = await ahead.take(i);
+      let r: RenderOneResult;
+      try {
+        r = await renderOne(renderer, canvas, photo, prepared, settings, procSettings, {
+          bagPatch: options?.paramBag,
+          withProcessors: options?.processors !== false,
+          signal,
+        });
+      } finally {
+        discardImage(prepared.image);
+      }
+      if (r.unprofiled && !warnedUnprofiled) {
+        warnedUnprofiled = true;
+        warnUnprofiled(photo, settings.colorSpace ?? "srgb");
+      }
+      if (!r.blob) return { photo, blob: null, width: 0, height: 0 };
+      const without = renderer.stagesDrawnWithout;
+      return {
+        photo,
+        blob: r.blob,
+        width: r.width,
+        height: r.height,
+        ...(without.length > 0 ? { stagesDrawnWithout: [...without] } : {}),
+      };
+    } catch {
+      return { photo, blob: null, width: 0, height: 0 };
+    }
+  };
+  // The photo being drawn when the signal fired: the batch's renderer is let go
+  // of once it stops, at its next step.
+  let unfinished: Promise<RenderedPhoto> | null = null;
   try {
     for (let i = 0; i < photos.length; i++) {
-      if (options?.signal?.aborted) break;
-      const photo = photos[i];
-      let blob: Blob | null = null;
-      let width = 0;
-      let height = 0;
-      try {
-        const prepared = await ahead.take(i);
-        let r: RenderOneResult;
-        try {
-          r = await renderOne(renderer, canvas, photo, prepared, settings, procSettings, options?.paramBag, options?.processors !== false);
-        } finally {
-          discardImage(prepared.image);
-        }
-        ({ blob, width, height } = r);
-        if (r.unprofiled && !warnedUnprofiled) {
-          warnedUnprofiled = true;
-          warnUnprofiled(photo, settings.colorSpace ?? "srgb");
-        }
-      } catch {
-        blob = null;
+      if (signal?.aborted) break;
+      const rendering = renderAt(i);
+      const rendered = await unlessStopped(rendering, signal);
+      if (rendered === STOPPED) {
+        unfinished = rendering;
+        break;
       }
-      out.push({
-        photo,
-        blob,
-        width: blob ? width : 0,
-        height: blob ? height : 0,
-      });
-      onProgress?.({ done: i + 1, total: photos.length, filename: photo.filename });
+      out.push(rendered);
+      onProgress?.({ done: i + 1, total: photos.length, filename: rendered.photo.filename });
       if (renderer.contextLost) {
         blameLostContext();
         for (const rest of photos.slice(i + 1)) out.push({ photo: rest, blob: null, width: 0, height: 0 });
@@ -1220,10 +1363,38 @@ export async function renderPhotosToBlobs(
       }
     }
   } finally {
-    ahead.release();
-    releaseBatch(made);
+    signal?.removeEventListener("abort", stopDecodes);
+    const finish = () => {
+      ahead.release();
+      releaseBatch(made);
+    };
+    if (unfinished) void unfinished.then(finish);
+    else finish();
   }
   return out;
+}
+
+const STOPPED = Symbol("stopped");
+
+/** What `work` resolves to, or STOPPED as soon as `signal` fires first. */
+function unlessStopped<T>(work: Promise<T>, signal: AbortSignal | undefined): Promise<T | typeof STOPPED> {
+  if (!signal) return work;
+  return new Promise((resolve, reject) => {
+    const stop = () => resolve(STOPPED);
+    if (signal.aborted) return stop();
+    signal.addEventListener("abort", stop, { once: true });
+    work.then(resolve, reject).finally(() => signal.removeEventListener("abort", stop));
+  });
+}
+
+/** The stages a photo was drawn without that its edit calls for; those of
+ *  them that got no room for their result (WebGLRenderer.overflowedStages)
+ *  rather than failing to build; and those of these the GPU refused memory of
+ *  the export's size (overflowedForSize), the rest being too many at once. */
+interface MissedStages {
+  drawnWithout: readonly string[];
+  forRoom: readonly string[];
+  forSize: readonly string[];
 }
 
 /** One job's part of a batch export: its settings, where its files go, and how
@@ -1256,7 +1427,15 @@ class JobRun {
   reducedPrecision = 0;
   private withoutStages = 0;
   private readonly withoutEffects = new Set<string>();
+  // The names of withoutEffects missed on some photo for a failed build, not for room.
+  private readonly failedToBuild = new Set<string>();
+  // Those missed on some photo for too many effects at once, not for the size.
+  private readonly crowdedOut = new Set<string>();
   warnedUnprofiled = false;
+  // Where a folder delivery's folder is in the open project (projectFolderOf),
+  // and the names written there, for its catalogue.
+  private projectFolder: string | null = null;
+  private readonly writtenInProject: string[] = [];
 
   constructor({ settings, destDir }: ExportJob, photoCount: number) {
     this.settings = settings;
@@ -1273,9 +1452,12 @@ class JobRun {
 
   /** Names already in the folder count as taken, so an export written beside
    *  its originals gets a " (2)" name. A folder that can't be listed is still
-   *  written to: each name is checked again as it is written. */
+   *  written to: each name is checked again as it is written. Whether the
+   *  folder is in the open project is learnt here too. */
   async readFolder(): Promise<void> {
-    if (this.delivery !== "folder" || !this.destDir || this.replace) return;
+    if (this.delivery !== "folder" || !this.destDir) return;
+    this.projectFolder = await projectFolderOf(this.destDir).catch(() => null);
+    if (this.replace) return;
     try {
       for await (const entry of listNames(this.destDir)) this.usedNames.add(nameKey(entry));
     } catch (e) {
@@ -1288,9 +1470,10 @@ class JobRun {
     this.failures.push({ filename: photo.filename, reason });
   }
 
-  /** Names and delivers one photo's file: into the ZIP, the folder or a download. */
-  /** `drawnWithout`: the stages the photo was drawn without that its edit calls for. */
-  async deliver(photo: CatalogPhoto, blob: Blob, drawnWithout: readonly string[]): Promise<void> {
+  /** Names and delivers one photo's file: into the ZIP, the folder or a download.
+   *  False when `signal` fired before the file was kept: nothing of it is left. */
+  async deliver(photo: CatalogPhoto, blob: Blob, missed: MissedStages, signal?: AbortSignal): Promise<boolean> {
+    if (signal?.aborted) return false;
     const { settings, usedNames } = this;
     const ext = exportExtension(settings.format, blob.type);
     const rawName = this.template
@@ -1322,22 +1505,32 @@ class JobRun {
         try {
           w = await fh.createWritable();
           await w.write(blob);
+          signal?.throwIfAborted();
           await w.close();
         } catch (e) {
           await w?.abort().catch(() => undefined);
           if (!existed) await destDir.removeEntry(fileName).catch(() => undefined);
           throw e;
         }
+        if (this.projectFolder !== null) this.writtenInProject.push(fileName);
       } else {
         downloadBlob(blob, name);
       }
       this.exported++;
-      if (drawnWithout.length > 0) {
+      if (missed.drawnWithout.length > 0) {
         this.withoutStages++;
-        for (const id of drawnWithout) this.withoutEffects.add(stageOwnerName(id));
+        const forRoom = new Set(missed.forRoom);
+        const forSize = new Set(missed.forSize);
+        for (const id of missed.drawnWithout) {
+          const effect = stageOwnerName(id);
+          this.withoutEffects.add(effect);
+          if (!forRoom.has(id)) this.failedToBuild.add(effect);
+          else if (!forSize.has(id)) this.crowdedOut.add(effect);
+        }
       }
       this.lastRefusal = undefined;
     } catch (e) {
+      if (signal?.aborted) return false;
       const reason = errorReason(e);
       this.fail(photo, reason);
       if (failsEveryWrite(e)) this.stopped = reason;
@@ -1346,6 +1539,51 @@ class JobRun {
         this.lastRefusal = reason;
       } else this.lastRefusal = undefined;
     }
+    return true;
+  }
+
+  /** Adds the files the job wrote into the open project to its catalogue, as an
+   *  import of them would, in their folder there. A file at a path the catalogue
+   *  holds already stays as it is, and one that can't be imported is left for
+   *  the project's next scan. Stops once `pass` (the project's) ends. True when
+   *  any was added. */
+  async catalogueWritten(pass: AbortSignal): Promise<boolean> {
+    const folder = this.projectFolder;
+    const dir = this.destDir;
+    if (folder === null || !dir) return false;
+    let added = false;
+    for (const name of this.writtenInProject) {
+      if (pass.aborted) break;
+      const relPath = folder ? `${folder}/${name}` : name;
+      const catalogued = (p: CatalogPhoto) => !p.copyOf && nameKey(p.relPath) === nameKey(relPath);
+      if (useCatalogStore.getState().photos.some(catalogued)) continue;
+      try {
+        const built = await importPhoto(await dir.getFileHandle(name), dir);
+        if (!built) throw new Error("no decoder could read it");
+        if (pass.aborted) break;
+        await useCatalogStore.getState().addPhotos([{ ...built, relPath, folder }]);
+        added = true;
+      } catch (e) {
+        console.warn(`[export] "${relPath}" was written but couldn't be added to the catalogue; the project's next scan adds it:`, errorReason(e));
+      }
+    }
+    return added;
+  }
+
+  private missedEffects(): Pick<
+    ExportResult,
+    "withoutStages" | "withoutEffects" | "withoutEffectsAtSize" | "withoutEffectsTooMany"
+  > {
+    const names = [...this.withoutEffects];
+    const forRoom = names.filter((name) => !this.failedToBuild.has(name));
+    const tooMany = forRoom.filter((name) => this.crowdedOut.has(name));
+    const atSize = forRoom.filter((name) => !this.crowdedOut.has(name));
+    return {
+      withoutStages: this.withoutStages,
+      withoutEffects: names,
+      ...(atSize.length > 0 ? { withoutEffectsAtSize: atSize } : {}),
+      ...(tooMany.length > 0 ? { withoutEffectsTooMany: tooMany } : {}),
+    };
   }
 
   /** Hands over the job's ZIP, if it holds anything, and says how the job went. */
@@ -1360,9 +1598,27 @@ class JobRun {
       ...(this.cancelled ? { cancelled: true as const } : {}),
       ...(this.stopped ? { stopped: this.stopped } : {}),
       ...(this.failures.length > 0 ? { failures: this.failures } : {}),
-      ...(this.withoutStages > 0 ? { withoutStages: this.withoutStages, withoutEffects: [...this.withoutEffects] } : {}),
+      ...(this.withoutStages > 0 ? this.missedEffects() : {}),
     };
   }
+}
+
+/** exportJobs over the photos whose originals are there. A photo marked missing is
+ *  skipped, decoding nothing (a stored preview or cached decode would stand in for
+ *  an original the user can't see is gone), and named in each job's result. */
+async function exportPresent(
+  photos: CatalogPhoto[],
+  jobs: ExportJob[],
+  onProgress: ((p: ExportProgress) => void) | undefined,
+  signal: AbortSignal | undefined,
+): Promise<ExportResult[]> {
+  const present = photos.filter((photo) => !photo.missing);
+  const missing = photos.flatMap((photo) => (photo.missing ? [photo.filename] : []));
+  const results =
+    present.length > 0
+      ? await exportJobs(present, jobs, onProgress, signal)
+      : jobs.map((): ExportResult => ({ exported: 0, failed: [], degradedTo8Bit: 0, reducedPrecision: 0 }));
+  return missing.length > 0 ? results.map((result) => ({ ...result, missing })) : results;
 }
 
 // Render each photo through the develop pipeline once per job, then deliver the
@@ -1376,6 +1632,7 @@ async function exportJobs(
   signal: AbortSignal | undefined,
 ): Promise<ExportResult[]> {
   if (jobs.length === 0) return [];
+  const pass = projectPassSignal();
   const ahead = new DecodeAhead(photos, decodeNeedsOf(jobs), signal);
   const made = await makeBatchRenderer(jobs[0].settings, photos[0], ahead);
   if ("unavailable" in made) {
@@ -1396,6 +1653,12 @@ async function exportJobs(
   };
   const total = photos.length * jobs.length;
   let done = 0;
+  // A stop lets go of the decodes under way, the one of the photo in flight too.
+  const stopDecodes = () => ahead.release();
+  signal?.addEventListener("abort", stopDecodes, { once: true });
+  // The draw in flight when the signal fired: the batch's renderer is let go of
+  // once it stops, at its next step.
+  let unfinished: Promise<void> | null = null;
 
   try {
     for (const run of runs) await run.readFolder();
@@ -1408,8 +1671,15 @@ async function exportJobs(
       const photo = photos[i];
       let prepared: PreparedPhoto | null = null;
       let unprepared: string | undefined;
+      const taking = ahead.take(i);
       try {
-        prepared = await ahead.take(i);
+        const taken = await unlessStopped(taking, signal);
+        if (taken === STOPPED) {
+          void taking.then(({ image }) => discardImage(image), () => undefined);
+          cancel();
+          break;
+        }
+        prepared = taken;
       } catch (e) {
         unprepared = errorReason(e);
       }
@@ -1419,23 +1689,36 @@ async function exportJobs(
       runs.forEach((run, k) => {
         if (!run.stopped) lastDraw = k;
       });
-      let first = true;
       try {
         for (const [k, run] of runs.entries()) {
           if (run.stopped) continue;
-          // The photo in flight finishes for the first job; the others stop with it.
-          if (!first && signal?.aborted) {
+          if (signal?.aborted) {
             cancel();
             break photos;
           }
-          first = false;
           let blob: Blob | null = null;
           let renderReason = unprepared;
-          let drawnWithout: readonly string[] = [];
+          let missed: MissedStages = { drawnWithout: [], forRoom: [], forSize: [] };
           if (prepared) {
+            const drawing = renderOne(renderer, canvas, photo, prepared, run.settings, run.procSettings, { signal });
             try {
-              const r = await renderOne(renderer, canvas, photo, prepared, run.settings, run.procSettings);
-              drawnWithout = renderer.stagesDrawnWithout;
+              const r = await unlessStopped(drawing, signal);
+              if (r === STOPPED) {
+                // The draw still holds the image: it is let go of once the draw stops.
+                const held = image;
+                image = null;
+                unfinished = drawing.then(
+                  () => discardImage(held),
+                  () => discardImage(held),
+                );
+                cancel();
+                break photos;
+              }
+              missed = {
+                drawnWithout: renderer.stagesDrawnWithout,
+                forRoom: renderer.overflowedStages,
+                forSize: renderer.overflowedForSize,
+              };
               blob = r.blob;
               if (r.degradedTo8Bit) run.degradedTo8Bit++;
               if (r.reducedPrecision) run.reducedPrecision++;
@@ -1445,6 +1728,10 @@ async function exportJobs(
               }
               renderReason = r.failure;
             } catch (e) {
+              if (signal?.aborted) {
+                cancel();
+                break photos;
+              }
               blob = null;
               renderReason = errorReason(e);
               // The export's own canvas never gets its context back: every job's
@@ -1460,8 +1747,11 @@ async function exportJobs(
               }
             }
           }
-          if (blob) await run.deliver(photo, blob, drawnWithout);
-          else run.fail(photo, renderReason ?? "render failed");
+          if (blob && !(await run.deliver(photo, blob, missed, signal))) {
+            cancel();
+            break photos;
+          }
+          if (!blob) run.fail(photo, renderReason ?? "render failed");
           onProgress?.({ done: ++done, total, filename: photo.filename, job: k });
         }
       } finally {
@@ -1469,10 +1759,27 @@ async function exportJobs(
       }
     }
   } finally {
-    ahead.release();
-    releaseBatch(made);
+    signal?.removeEventListener("abort", stopDecodes);
+    const finish = () => {
+      ahead.release();
+      releaseBatch(made);
+    };
+    if (unfinished) void unfinished.then(finish);
+    else finish();
   }
 
+  // Files written into the open project (a session's Output) join its catalogue
+  // now, not at its next scan.
+  if (pass && !pass.aborted) {
+    let added = false;
+    for (const run of runs) if (await run.catalogueWritten(pass)) added = true;
+    if (added && !pass.aborted) {
+      await useProjectStore
+        .getState()
+        .refreshTree()
+        .catch((e: unknown) => console.warn("[export] the folder list couldn't be refreshed:", errorReason(e)));
+    }
+  }
   return runs.map((run) => run.finish());
 }
 
@@ -1504,10 +1811,10 @@ export async function exportPhotos(
   if (Array.isArray(settingsOrJobs)) {
     // The overload above: the jobs form takes its options fourth.
     const jobOptions = destDirOrOptions as ExportPhotosOptions | undefined;
-    return exportJobs(photos, settingsOrJobs, onProgress, jobOptions?.signal);
+    return exportPresent(photos, settingsOrJobs, onProgress, jobOptions?.signal);
   }
   const destDir = destDirOrOptions as FileSystemDirectoryHandle | undefined;
   const single = onProgress && (({ done, total, filename }: ExportProgress) => onProgress({ done, total, filename }));
-  const [result] = await exportJobs(photos, [{ settings: settingsOrJobs, destDir }], single, options?.signal);
+  const [result] = await exportPresent(photos, [{ settings: settingsOrJobs, destDir }], single, options?.signal);
   return result;
 }

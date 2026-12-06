@@ -34,6 +34,7 @@ import { LoadingDots } from "@/ui/components/LoadingDots";
 import { Skeleton } from "@/ui/components/Skeleton";
 import { useDelayedFlag } from "@/ui/use-delayed-flag";
 import { parseDecimal } from "@/ui/parse-decimal";
+import { useFontsVersion } from "@/ui/text-width";
 import { createRootStyleStore, resolveCssVars, type ResolveAs } from "@/ui/resolve-css-vars";
 import { STATUS_HIT } from "@/ui/status-button";
 import { pushEscapeHandler } from "@/ui/escape-stack";
@@ -530,17 +531,36 @@ export interface ToggleProps {
   disabled?: boolean;
 }
 
+// The label stays on one line, as a slider's does: in a row too narrow for it
+// the button shrinks and the label is cut, with its full text in the tooltip.
 export function Toggle({ checked, onChange, label, ariaLabel, title, disabled }: ToggleProps) {
+  const labelRef = useRef<HTMLSpanElement>(null);
+  const [cutText, setCutText] = useState<string | null>(null);
+  const largerText = useSettings((s) => s.largerText);
+  const fontsVersion = useFontsVersion();
+  useLayoutEffect(() => {
+    const el = labelRef.current;
+    if (!el) return;
+    const check = () => setCutText(el.scrollWidth > el.clientWidth ? el.textContent : null);
+    check();
+    const resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(check);
+    resize?.observe(el);
+    return () => resize?.disconnect();
+  }, [label, largerText, fontsVersion]);
   return (
     <Switch
       checked={checked}
       onChange={onChange}
       ariaLabel={ariaLabel ?? (typeof label === "string" ? label : undefined)}
-      title={title}
+      title={cutText === null ? title : title ? `${cutText}\n${title}` : cutText}
       disabled={disabled}
-      className="gap-2 text-left disabled:opacity-45 disabled:cursor-default"
+      className="min-w-0 max-w-full gap-2 text-left disabled:opacity-45 disabled:cursor-default"
     >
-      {label != null && <span className="text-[11px] text-text-primary">{label}</span>}
+      {label != null && (
+        <span ref={labelRef} className="min-w-0 truncate text-[11px] text-text-primary">
+          {label}
+        </span>
+      )}
     </Switch>
   );
 }

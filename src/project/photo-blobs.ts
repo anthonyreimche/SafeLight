@@ -63,6 +63,27 @@ export class PhotoBlobs {
     await writeBlob(dir, name, new Blob([data.slice()]));
   }
 
+  /** Every blob file's name, or none when the project never stored one. */
+  async listNames(): Promise<string[]> {
+    const dir = await this.existing();
+    if (!dir) return [];
+    const names: string[] = [];
+    for await (const name of listNames(dir)) if (name.endsWith(".bin")) names.push(name);
+    return names;
+  }
+
+  /** Write (or, with null, remove) the blob file `name` as it is, for a restore
+   *  from the project's history. The name is checked as a file name of this folder. */
+  async putNamed(name: string, data: Uint8Array | null): Promise<void> {
+    if (!/^[A-Za-z0-9_-][A-Za-z0-9._-]*\.bin$/.test(name)) throw new Error(`${name} is not a photo data file's name`);
+    const dir = await this.created();
+    if (data == null) {
+      await removeEntry(dir, name);
+      return;
+    }
+    await writeBlob(dir, name, new Blob([data.slice()]));
+  }
+
   /** Remove every blob of each photo, best effort. The dir is opened without
    *  creating it, so blobs written in an earlier session are reached too, but a
    *  project that never stored one doesn't get an empty dir. */

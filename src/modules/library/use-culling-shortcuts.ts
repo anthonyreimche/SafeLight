@@ -19,7 +19,7 @@
 // list the grid displays, so it never lands on a hidden photo.
 
 import { useEffect } from "react";
-import type { ColorLabel, FlagStatus } from "@/catalog/types";
+import type { CatalogPhoto, ColorLabel, FlagStatus } from "@/catalog/types";
 import { useCatalogStore } from "@/state/catalog-store";
 import { targetPhotoIds } from "@/state/target-photos";
 import { canvasToolClaims } from "@/modules/develop/canvas-tool";
@@ -27,16 +27,17 @@ import { shownModule } from "@/state/detach";
 import { useUIStore } from "@/state/ui-store";
 import {
   inNativeDialog,
-  isEditableTarget,
   matchAction,
   ownsKey,
   shortcutsSuspended,
   typesIntoField,
 } from "@/state/keybindings-store";
 import { confirmAndDeleteFromDisk } from "./delete-from-disk";
+import { noteOriginalsUnavailable, originalMissing, withOriginals } from "@/catalog/missing-originals";
 import { confirmDialog, isDialogOpen } from "@/ui/components/ConfirmDialog";
 import { moveActivePhoto, visibleList } from "./photo-navigation";
 import { revealPhoto } from "@/project/folder-ops";
+import { recountMissingPhotos } from "@/project/project-store";
 import { isNativeFS } from "@/project/native-fs";
 import { getSettings } from "@/state/settings-store";
 import { pasteSettings } from "@/catalog/paste-settings";
@@ -92,6 +93,15 @@ const canvasToolTakes = (e: KeyboardEvent): boolean =>
 
 let removeConfirmOpen = false;
 
+/** What Remove from catalogue asks before removing `photos`. The originals on
+ *  disk are said to stay; a missing photo's original isn't there to stay. */
+export function removeConfirmMessage(photos: readonly Pick<CatalogPhoto, "missing">[]): string {
+  const n = photos.length;
+  const onDisk = photos.filter((photo) => !photo.missing).length;
+  const kept = onDisk === 0 ? "" : ` The original file${onDisk === 1 ? "" : "s"} on disk won't be deleted.`;
+  return `Remove ${n} photo${n === 1 ? "" : "s"} from the catalogue? ${n === 1 ? "Its" : "Their"} edits, ratings and labels are discarded.${kept}`;
+}
+
 /** Remove photos from the catalogue, after the confirmation when it's turned on.
  *  Shared by the Delete key and the photo menu's Remove, so both say the same.
  *  The ids are the selection when it was asked; only the store's removePhotos
@@ -99,14 +109,13 @@ let removeConfirmOpen = false;
  *  confirmation is pending: a second request while it's open (a held or
  *  repeated key) is dropped, not queued. */
 export async function removeFromCatalog(ids: string[]): Promise<void> {
+  const held = new Map(useCatalogStore.getState().photos.map((photo) => [photo.id, photo] as const));
   if (getSettings().confirmRemovePhotos) {
     if (removeConfirmOpen) return;
     removeConfirmOpen = true;
-    const n = ids.length;
-    const s = n === 1 ? "" : "s";
     const ok = await confirmDialog({
       title: "Remove from catalogue",
-      message: `Remove ${n} photo${s} from the catalogue? ${n === 1 ? "Its" : "Their"} edits, ratings and labels are discarded. The original file${s} on disk won't be deleted.`,
+      message: removeConfirmMessage(ids.map((id) => held.get(id) ?? {})),
       confirmLabel: "Remove",
       variant: "danger",
     }).finally(() => {
@@ -114,7 +123,8 @@ export async function removeFromCatalog(ids: string[]): Promise<void> {
     });
     if (!ok) return;
   }
-  void useCatalogStore.getState().removePhotos(ids);
+  await useCatalogStore.getState().removePhotos(ids);
+  if (ids.some((id) => held.get(id)?.missing)) recountMissingPhotos();
 }
 
 function handleCullingKey(e: KeyboardEvent): void {
@@ -133,15 +143,15 @@ function handleCullingKey(e: KeyboardEvent): void {
   if (typesIntoField(e) || ownsKey(e)) return;
 
   // Ctrl/Cmd+A selects every photo currently shown (active folder + filters),
-  // not the whole catalogue. Skip when a text field is focused so its native
-  // select-all still works.
+  // not the whole catalogue. A text field kept its own select-all above
+  // (typesIntoField); a control that types no text (a dropdown, a curve
+  // canvas) gives it to the photos.
   if (
     (e.ctrlKey || e.metaKey) &&
     !e.altKey &&
     !e.shiftKey &&
     (e.key === "a" || e.key === "A")
   ) {
-    if (isEditableTarget(e.target)) return;
     e.preventDefault();
     useCatalogStore.getState().selectAll(visibleList().map((p) => p.id));
     return;
@@ -205,7 +215,9 @@ function handleCullingKey(e: KeyboardEvent): void {
   if (action === "photo.deleteDisk") {
     if (targetIds.length === 0 || e.repeat || canvasToolTakes(e)) return;
     e.preventDefault();
-    void confirmAndDeleteFromDisk(targetIds);
+    const onDisk = withOriginals(targetIds);
+    if (onDisk.length === 0) noteOriginalsUnavailable(targetIds.length);
+    else void confirmAndDeleteFromDisk(onDisk);
     return;
   }
 
@@ -233,6 +245,10 @@ function handleCullingKey(e: KeyboardEvent): void {
     const id = catalog.activePhotoId ?? targetIds[0];
     if (!id) return;
     e.preventDefault();
+    if (originalMissing(id)) {
+      noteOriginalsUnavailable(1);
+      return;
+    }
     // The photo surface owns the rename dialogue; hand it the photo to edit.
     window.dispatchEvent(new CustomEvent("sl-rename-photo", { detail: { id } }));
     return;
@@ -258,7 +274,8 @@ function handleCullingKey(e: KeyboardEvent): void {
     const id = catalog.activePhotoId ?? targetIds[0];
     if (!id || !isNativeFS()) return;
     e.preventDefault();
-    void revealPhoto(id);
+    if (originalMissing(id)) noteOriginalsUnavailable(1);
+    else void revealPhoto(id);
     return;
   }
 

@@ -20,7 +20,7 @@ import { useRunningPlugins, type RunningInstance } from "./running-plugins";
 import { forgetStartFailure, recordStartFailure } from "./start-failures";
 import { mirrorExtensionDescriptors } from "./descriptor-mirror";
 
-type MakeScopedAPI = (id: string, version?: string) => SafelightAPI;
+type MakeScopedAPI = (id: string, version?: string, folder?: string) => SafelightAPI;
 
 let scopedAPI: MakeScopedAPI | null = null;
 
@@ -30,9 +30,9 @@ export function provideScopedAPI(make: MakeScopedAPI): void {
   scopedAPI = make;
 }
 
-function makeScopedAPI(id: string, version?: string): SafelightAPI {
+function makeScopedAPI(id: string, version?: string, folder?: string): SafelightAPI {
   if (!scopedAPI) throw new Error(`${id}: the extension host has not loaded`);
-  return scopedAPI(id, version);
+  return scopedAPI(id, version, folder);
 }
 
 /** The built-in extension `id` names, if it is one. core-extension.ts keeps the
@@ -88,9 +88,10 @@ export function stopBuiltin(ext: BuiltinExtension): void {
 
 // ─── Bundles ────────────────────────────────────────────────────────────────
 
-/** Where a running extension came from: installed under the plugins folder, or
- *  loaded from the developer's folder. */
-export type InstanceSource = "installed" | "dev";
+/** Where a running extension came from: installed under the plugins folder,
+ *  loaded from the developer's folder, or a version a workspace keeps, from
+ *  its folder under plugins-locked. */
+export type InstanceSource = "installed" | "dev" | "locked";
 
 interface Started {
   mod: ExtensionModule;
@@ -120,6 +121,10 @@ export interface InstanceStart {
   /** The manifest version of an installed extension, which names the file its
    *  registrations are recorded in for `slu` once it has started. */
   version?: string;
+  /** The folder its files are served from under /__plugins__/: its id, or
+   *  `id@version` for a version a workspace keeps. Also names what it was
+   *  allowed (network, sockets, programs), so a kept version is asked again. */
+  folder?: string;
   /** Names the bundle, so a start of the same bundle joins the one under way and
    *  one of another takes the id over (see createLoadTracker). */
   bundle: string;
@@ -208,7 +213,7 @@ export async function startInstance(start: InstanceStart): Promise<void> {
           const mod = imported as ExtensionModule;
           signal.throwIfAborted();
           if (start.name) setExtensionName(id, start.name);
-          await activateFenced(mod, makeScopedAPI(id, start.version), signal, subscriptions);
+          await activateFenced(mod, makeScopedAPI(id, start.version, start.folder), signal, subscriptions);
           return { mod, release, subscriptions };
         } catch (e) {
           if (signal.aborted) subscriptions.forEach((unsubscribe) => unsubscribe());

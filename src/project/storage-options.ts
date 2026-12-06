@@ -34,8 +34,9 @@ export interface StorageOpenOptions {
 
 /** A photo record the open walk put on the path its file was found at. */
 export interface MovedPhoto { id: string; from: string; to: string }
-/** A photo record the open walk dropped, with its edit history, because its file is gone. */
-export interface DroppedPhoto { id: string; relPath: string }
+/** A photo record the open walk kept, with its edit history, and marked missing,
+ *  because it didn't find its file. */
+export interface MissingPhoto { id: string; relPath: string }
 
 /** Another writer took the writer lock over from a storage opened with
  *  `verifyBeforeWrite`, so it stopped writing. */

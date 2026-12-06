@@ -76,7 +76,7 @@ Notes:
 
 - Extension adjustments are not here. They live in the **param bag** under `"{stageId}.{key}"`, saved with each history snapshot (see [EditState](#editstate)) and described by [`api.params`](stores.md#apiparams).
 - A missing `processVersion` reads as 1. New edits get 2. Presets and pasted settings never change it. See [Process versions](contributions.md#process-versions).
-- `normalizeParams` fills older or partial params (from imported presets, say) from the defaults, except `processVersion`.
+- `normalizeParams` fills older or partial params (from imported presets, say) from the defaults, except `processVersion`: `normalizeParams({})` is a version 1 edit, not an unedited photo. `api.catalog.getLook(photoId)` gives the look a photo with no edit opens on.
 
 ## Masks and retouch
 
@@ -99,7 +99,7 @@ interface Mask {
 
 A component of kind `"extension"` carries `extension: { type, values }`: the qualified type of a [registered mask component kind](stores.md#apidevelop) (`"{extensionId}.{name}"`) and its plain-JSON `values` (at most 16 KB, else emptied). A type nothing registers is kept as saved and covers nothing (3.2.8).
 
-A `BrushDab` is `{ x, y, radius, erase, feather, opacity?, flow?, strokeStart?, tip?, angle? }` in source UV, with `radius` in image-height units. `tip` (a [registered brush tip](stores.md#apidevelop) id) is read from a stroke's `strokeStart` dab and holds for the whole stroke. `angle` (radians) turns the tip: a dab's own angle wins, and a dab without one takes its stroke's (per-dab since 3.2.5). A tip stamps its own shape across the dab's diameter instead of the round, feathered disc, and an unknown tip stamps the disc (3.2.1). A `RetouchSpot` is a `"circle"` or `"brush"` spot in `"heal"` or `"clone"` mode, with destination and source positions in source UV.
+A `BrushDab` is `{ x, y, radius, erase, feather, opacity?, flow?, strokeStart?, tip?, angle? }` in source UV, with `radius` in image-height units. `tip` (a [registered brush tip](stores.md#apidevelop) id) is read from a stroke's `strokeStart` dab and holds for the whole stroke. `angle` (radians) turns the tip: a dab's own angle wins, and a dab without one takes its stroke's (per-dab since 3.2.5). A tip stamps its own shape across the dab's diameter instead of the round, feathered disc, and an unknown tip stamps the disc (3.2.1). A `RetouchSpot` is a `"circle"` or `"brush"` spot in `"heal"` or `"clone"` mode, with destination and source positions in source UV. Its optional `bag` holds extension data filed on the spot under qualified keys (`"{stageId}.{key}"`), such as Heal's fill, and is kept as saved, as a mask's is, so it travels with the spot through presets, Copy Settings and sync. Needs Safelight 3.2.10.
 
 Notes:
 
@@ -132,3 +132,42 @@ Notes:
 - `commitEdit(label)` in the develop store adds an entry only if the edit changed. A no-op commit adds nothing, keeps redo, and fires no `onEditCommit`.
 - Read and write whole stacks with [`api.catalog.getEditState` / `putEditState`](stores.md#apicatalog). Writing the photo open in Develop reloads it there.
 - Observe commits with a [catalogue hook](contributions.md#cataloghookscontribution)'s `onEditCommit`.
+
+## WorkspaceLock
+
+The extension versions a saved layout keeps (`SavedLayout.lock`, Safelight 3.2.10). Missing means **Off**.
+
+```typescript
+type WorkspaceLockMode = "off" | "record" | "lock";
+
+interface WorkspaceLock {
+  mode: WorkspaceLockMode;
+  extensions: Record<string, LockedExtension>; // by extension id
+  recorded?: { app: string };                  // the Safelight version that recorded it
+  accepted?: boolean;                          // set by Safelight only; never from a file or history
+}
+
+interface LockedExtension {
+  version: string;
+  repo: string | null;      // "owner/repo" as Safelight's installer recorded it; null when unknown
+  sha256: string | null;    // the release zip's SHA-256; null when there was none
+  from: "release" | "source" | "branch" | "dev";
+  name: string;
+  minAppVersion?: string;
+  kind: "pixels" | "interface" | "unknown"; // "unknown" counts as changing photos
+}
+
+interface ExtensionFile {   // a kept version's release zip in a layouts file
+  id: string;
+  version: string;
+  sha256: string;
+  zip: string;              // base64
+}
+```
+
+Notes:
+
+- Only a `"release"` entry with a `repo` and a `sha256` can be brought back. `repo` and `sha256` come from the record Safelight writes beside each install (`ExtensionManifest.installedFrom`, 3.2.10), never from the manifest.
+- A layouts file can carry a lock through `api.layouts.saved.save({ name, modules, lock })` when it creates a layout. Its `accepted` is dropped, so Safelight asks before using any version in it.
+- A version brought back runs under its own folder (`id@version`): its files, network, socket and program grants and keychain secrets are its own, never the installed copy's. One whose zip came from a file is never official or verified.
+

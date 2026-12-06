@@ -93,7 +93,7 @@ function fakeEngine(seen: EngineRequest[], answer: "import" | "locked" = "import
       catalog.photos.push(...files.map((rel, i) => record(`new-${i}`, rel)));
       fs.writeFileSync(catalogFile(), JSON.stringify(catalog));
       for (const relPath of files) yield { id: req.id, type: "import-file", relPath, state: "ok" };
-      yield { id: req.id, type: "import-done", moved: [], dropped: [], pending: 0, stopped: null };
+      yield { id: req.id, type: "import-done", moved: [], missing: [], pending: 0, stopped: null };
       yield { id: req.id, type: "done" };
     },
     shutdown: async () => {},

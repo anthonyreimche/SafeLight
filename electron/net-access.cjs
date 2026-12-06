@@ -261,10 +261,12 @@ function createNetAccess({
     return out;
   }
 
-  /** Make one request for extension `id`. Resolves with `{ status, statusText,
-   *  headers, body }` or `{ error: { kind, message } }`, kind being "refused",
-   *  "timeout", "aborted", "too-large" or "network"; it never rejects. */
-  async function send(id, requestId, url, init = {}) {
+  /** Make one request for extension `id` and hand its answer to `consume(res,
+   *  stop, signal)`, which resolves with what the request resolves with. Resolves with
+   *  `{ error: { kind, message } }` on a failure, kind being "refused",
+   *  "timeout", "aborted" or "network"; it never rejects. `declaredOnly` reaches
+   *  only the origins the manifest declares, not those the person allowed. */
+  async function exchange(id, requestId, url, init, consume, { declaredOnly = false } = {}) {
     const origin = originOf(url);
     const refused = () => failure("refused", `Safelight hasn't been allowed to connect to ${origin ?? String(url)}`);
     if (!origin) return refused();
@@ -281,7 +283,7 @@ function createNetAccess({
     }, timeout);
     if (requestId != null) running.set(String(requestId), ac);
     try {
-      if (!(await reachable(id, origin))) return refused();
+      if (!(await (declaredOnly ? declared(id, origin) : reachable(id, origin)))) return refused();
       if (ac.signal.aborted) throw ac.signal.reason;
       let target = String(url);
       let sent = headers;
@@ -303,17 +305,7 @@ function createNetAccess({
           target = next.href;
           continue;
         }
-        const tooLarge = () => failure("too-large", `the answer is larger than ${maxBodyBytes} bytes`);
-        if (Number(res.headers.get("content-length")) > maxBodyBytes) {
-          ac.abort();
-          return tooLarge();
-        }
-        const bytes = await readWithin(res, maxBodyBytes);
-        if (!bytes) {
-          ac.abort();
-          return tooLarge();
-        }
-        return { status: res.status, statusText: res.statusText, headers: [...res.headers], body: bytes };
+        return await consume(res, () => ac.abort(), ac.signal);
       }
     } catch (error) {
       if (timedOut) return failure("timeout", `no answer within ${Math.round(timeout / 1000)} s`);
@@ -325,11 +317,30 @@ function createNetAccess({
     }
   }
 
+  /** Make one request for extension `id`. Resolves with `{ status, statusText,
+   *  headers, body }` or `{ error: { kind, message } }`, kind being "refused",
+   *  "timeout", "aborted", "too-large" or "network"; it never rejects. */
+  function send(id, requestId, url, init = {}) {
+    return exchange(id, requestId, url, init, async (res, stop) => {
+      const tooLarge = () => failure("too-large", `the answer is larger than ${maxBodyBytes} bytes`);
+      if (Number(res.headers.get("content-length")) > maxBodyBytes) {
+        stop();
+        return tooLarge();
+      }
+      const bytes = await readWithin(res, maxBodyBytes);
+      if (!bytes) {
+        stop();
+        return tooLarge();
+      }
+      return { status: res.status, statusText: res.statusText, headers: [...res.headers], body: bytes };
+    });
+  }
+
   function abort(requestId) {
     running.get(String(requestId))?.abort();
   }
 
-  return { request, has, revoke, forget, fetch: send, abort };
+  return { request, has, revoke, forget, fetch: send, exchange, abort, maxBodyBytes };
 }
 
 module.exports = { createNetAccess, originOf, declaredOriginMatches };

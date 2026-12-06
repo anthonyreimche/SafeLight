@@ -21,12 +21,14 @@ import { useGridMenuItems } from "@/extensions/registry";
 import { guardCallback } from "@/extensions/guard";
 import { exportPhotoDataReport, renamePhoto, revealPhoto } from "@/project/folder-ops";
 import { confirmAndDeleteFromDisk, diskTrashAvailable } from "./delete-from-disk";
+import { originalMissing, unavailableReason, withOriginals } from "@/catalog/missing-originals";
 import { removeFromCatalog } from "./use-culling-shortcuts";
 import { visibleStack, visibleStackMembers } from "./photo-navigation";
 import { alertDialog } from "@/ui/components/ConfirmDialog";
 import { isNativeFS } from "@/project/native-fs";
 import { projectPassSignal } from "@/project/project-store";
 import { reimportPhotos } from "./import-photos";
+import { canLocate, locateMissingPhoto } from "@/project/locate-missing";
 import { copySettingsSource, pasteSettings } from "@/catalog/paste-settings";
 import { updateProcessing } from "@/catalog/update-processing";
 import { useDevelopClipboard } from "@/state/develop-clipboard";
@@ -285,7 +287,22 @@ export function usePhotoActions(): PhotoActions {
     const { setStack, clearStack, selectAll } = useCatalogStore.getState();
     const n = ids.length;
     const suffix = n > 1 ? ` (${n})` : "";
+    const missing = originalMissing(target);
+    // The actions on files act on the photos whose originals are there.
+    const onDisk = withOriginals(ids);
+    const diskCount = onDisk.length > 0 ? onDisk.length : n;
+    const diskSuffix = diskCount > 1 ? ` (${diskCount})` : "";
+    const unavailable = (none: boolean, count: number) =>
+      none ? { disabled: true, title: unavailableReason(count) } : {};
+    const targetGone = unavailable(missing, 1);
+    const allGone = unavailable(onDisk.length === 0, n);
     return [
+      ...(missing && canLocate()
+        ? [
+            { label: "Locate…", onClick: () => void locateMissingPhoto(target) } satisfies ContextMenuEntry,
+            "separator" as const,
+          ]
+        : []),
       {
         label: "Open in Develop",
         onClick: () => {
@@ -295,11 +312,13 @@ export function usePhotoActions(): PhotoActions {
       },
       {
         label: "Rename…",
+        ...targetGone,
         onClick: () => openRename(target),
       },
       {
         label: "Show in folder",
         disabled: !isNativeFS(),
+        ...targetGone,
         onClick: () => void handleReveal(target),
       },
       "separator",
@@ -342,7 +361,7 @@ export function usePhotoActions(): PhotoActions {
         onClick: () => selectAll(visibleStackMembers(target)),
       },
       "separator",
-      { label: `Re-import${suffix}`, onClick: () => void handleReimport(ids) },
+      { label: `Re-import${diskSuffix}`, ...allGone, onClick: () => void handleReimport(onDisk) },
       { label: `Export data…${suffix}`, onClick: () => void handleExportData(ids) },
       "separator",
       { label: `Remove${suffix}`, danger: true, onClick: () => void handleRemove(ids) },
@@ -351,9 +370,10 @@ export function usePhotoActions(): PhotoActions {
       ...(diskTrashAvailable()
         ? [
             {
-              label: `Delete from disk…${suffix}`,
+              label: `Delete from disk…${diskSuffix}`,
               danger: true,
-              onClick: () => void confirmAndDeleteFromDisk(ids),
+              ...allGone,
+              onClick: () => void confirmAndDeleteFromDisk(onDisk),
             } satisfies ContextMenuEntry,
           ]
         : []),

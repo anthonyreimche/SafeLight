@@ -137,6 +137,25 @@ describe("engine client", () => {
     expect(infos).toContain("engine: warming up");
   });
 
+  it("logs why each extension the engine couldn't start didn't", async () => {
+    const child = new FakeChild();
+    const infos: string[] = [];
+    const client = createEngineClient(env(), output(infos), child.spawn);
+    const run = collect(client.request(preview(1)));
+    child.send({
+      ...READY,
+      extensions: [
+        { id: "glow", version: "1.0.0", started: false, error: "Needs Safelight 9.0.0 or newer." },
+        { id: "crop", version: "1.0.0", started: true },
+      ],
+    });
+    await child.line(0);
+    child.send({ id: 1, type: "done" });
+    await run;
+    expect(infos).toContain("engine: glow isn't running: Needs Safelight 9.0.0 or newer.");
+    expect(infos.some((line) => line.includes("crop"))).toBe(false);
+  });
+
   it("ignores the CRLF Electron writes to its stdout, and logs its stderr at -vv", async () => {
     const child = new FakeChild();
     const infos: string[] = [];
@@ -273,7 +292,7 @@ describe("engine client", () => {
     const client = createEngineClient(env(), output(), child.spawn);
     const run = collect(client.request(importReq(4)));
     await started(child);
-    child.send({ id: 4, type: "import-done", moved: [], dropped: [], pending: 0, stopped: "safelight-opened" });
+    child.send({ id: 4, type: "import-done", moved: [], missing: [], pending: 0, stopped: "safelight-opened" });
     const items = await run;
     expect(items.map((i) => ("type" in i ? i.type : "bytes"))).toEqual(["import-done"]);
   });
@@ -312,7 +331,7 @@ describe("engine client", () => {
       await started(child);
       child.send({ id: 8, type: "import-plan", workingDir: "/p/.safelight", location: "in-folder", created: false, newFiles: 1 });
       child.send({ id: 8, type: "import-file", relPath: "a.jpg", photoId: "a", state: "ok" });
-      child.send({ id: 8, type: "import-done", moved: [], dropped: [], pending: 0, stopped: null });
+      child.send({ id: 8, type: "import-done", moved: [], missing: [], pending: 0, stopped: null });
       child.send({ id: 8, type: "done" });
       expect(await run).toEqual(["import-plan", "import-file", "import-done"]);
     });

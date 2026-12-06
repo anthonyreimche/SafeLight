@@ -301,14 +301,14 @@ export function getStageTextures(): Record<string, StageTextureData> {
   return stageTextures;
 }
 
-/** The registered stages as the render worker takes them: without `derive`
- *  and `deriveUniforms`, which run in the window (frameStageBag) and can't be
- *  posted, and without those that took the graphics driver down
- *  (gpu-crash-guard.ts). */
+/** The registered stages as the render worker takes them: without `derive`,
+ *  `deriveUniforms` and `computeUniforms`, which run in the window
+ *  (frameStageBag, stage-computed-uniforms.ts) and can't be posted, and without
+ *  those that took the graphics driver down (gpu-crash-guard.ts). */
 export function stagesForWorker(): ProcessingStageContribution[] {
   return Object.values(withoutCrashed(useRegistry.getState().processingStages)).map((stage) => {
-    const { derive, deriveUniforms, ...sent } = stage;
-    return derive || deriveUniforms ? sent : stage;
+    const { derive, deriveUniforms, computeUniforms, ...sent } = stage;
+    return derive || deriveUniforms || computeUniforms ? sent : stage;
   });
 }
 

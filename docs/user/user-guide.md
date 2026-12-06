@@ -13,6 +13,20 @@ Safelight stores everything inside the folder you edit:
 - **Saving the catalogue.** If the catalogue can't be saved (a sync or antivirus program is using it, or the disk is full), a bar at the bottom of the window says "Couldn't save the catalogue" with the reason. Safelight keeps trying, and the bar goes once a save works. Safelight also keeps a backup of the catalogue and restores it when `catalog.json` is damaged or missing. See [Installation ▸ Troubleshooting](installation.md#projects-and-files).
 - The last project is reopened on launch when **Restore last project** is enabled. In the browser, click **Reconnect** in the top bar when permissions expire between sessions.
 
+## Project history
+
+A project can keep a history: snapshots of its catalogue that you can look back on, compare with and go back to. The history is a real git repository in the project's `.safelight/git` folder, so any git tool can open it after a `git clone`. You see and use it through the **Git History** extension; the desktop app is needed.
+
+- **What a snapshot holds.** Each photo's rating, flag, colour label and keywords; its turn, stack and virtual-copy name; and its edit as History shows it now, extension adjustments included. Extensions' data for a photo (a warp field, a painted matte) and some extensions' project data, such as collections, go in too. The photos themselves, previews, caches and each edit's step-by-step history are never part of it, and neither is anything else in the folder.
+- **Your name.** Snapshots record who made them. Set **Your name** (and, if you like, **Your e-mail**) in **Preferences ▸ Previews ▸ Project history** before starting a history. Studio Collab fills in your name from its profile.
+- **Automatic snapshots.** With the history on, Safelight takes a snapshot when you close the project or open another, and before **Paste Settings**, a Sync or any extension changes several photos at once, so the batch can be taken back. If Safelight quits instead of closing the project, the next open takes that snapshot a little after the project appears. Turn either off in **Preferences ▸ Previews ▸ Project history**. Before going back to a snapshot, switching branch or merging, Safelight always takes a snapshot of what changed first, so nothing you did is lost; if that snapshot can't be taken, nothing is changed.
+- **Going back.** Restoring a snapshot, for some photos or all of them, writes their state back as ordinary edits: each photo gets a step in **History**, and **Ctrl+Z** in the Library takes the whole restore back in one step: ratings, flags, labels, keywords and edits. A photo the snapshot holds unedited goes back to its Original, its steps kept for redo. A restore never adds or removes photos; photos that are in one but not the other are listed.
+- **Branches and merging.** A branch is another line of snapshots, for a second edit of a shoot, say. Switching branch writes that branch's state back the same way. Merging brings another branch's changes in setting by setting: where only one side changed a slider, that change is taken; keywords added or removed on either side are combined; where both sides changed the same setting, the side that changed it last wins and the merge lists it, so you can pick the other side instead.
+- **Large extension data.** Extension data larger than **Largest extension data file kept** (8 MB by default) is left out of the history. Safelight never removes or replaces such a file when you restore, switch or merge, and lists it so you know the history can't bring it back.
+- **Sending a history elsewhere.** An extension can send the history to an https address, such as a private GitHub repository, and fetch it back. The first time an extension uses an address for a project, Safelight asks you, naming the extension and the host. When the host asks for a user name and password or token, Safelight asks for them in a window of its own; tick **Remember for this project** to keep them in your computer's keychain. Extensions never see them. Only https addresses work.
+- **What stays.** A history keeps every snapshot, so a keyword, a file name or an edit you later removed is still in older snapshots. Delete the `.safelight/git` folder to discard the whole history; the catalogue itself is untouched.
+- **Read-only folders and pop-out windows.** A project opened from a read-only folder (a memory card, say) shows its history but takes no snapshots. Only the main window takes snapshots; a pop-out window shows the history only.
+
 ## Library Module
 
 <img width="3840" height="2067" alt="Library grid view" src="https://github.com/user-attachments/assets/4d9fc0f7-1af9-4040-8684-f927cc7fa757" />
@@ -43,8 +57,11 @@ Selection: click to select, **Shift+click** for a range, **Ctrl+click** to toggl
 | Smaller / larger thumbnails | **- / =** |
 | Rename photo | **F2** |
 | Show in folder | **Ctrl+R** |
+| Undo / redo a rating, flag, label, keyword or rotation | **Ctrl+Z / Ctrl+Shift+Z** (or **Ctrl+Y**) |
 
 The grid context menu also offers **Delete from disk…**, which moves the selected files to the OS Recycle Bin / Trash and removes the photos from the catalogue; it ships without a key but can be bound in Preferences ▸ Shortcuts.
+
+Undo takes back the last rating, flag, colour label, keyword or rotation change you made in this window, on every photo it changed at once, and redo makes it again. It changes only what that step changed, so a rating undone keeps a keyword added since. In Develop, **Ctrl+Z** undoes your edits first: it takes back a rating or flag from the bar under the photo when that is the last thing you changed, or when the photo has no edit left to undo.
 
 Navigation follows the filtered, sorted grid, so it never lands on a hidden photo. (Photos also carry a sixth **purple** colour label, available from the Info panel even though it has no default key.)
 
@@ -141,6 +158,22 @@ To edit and export from a terminal or a script instead, see [Safelight Unplugged
 
 Safelight uses collapsible edge rails with dockable panels. Every panel can be dragged to either rail, tabbed with other panels, resized, minimized, or floated as its own window. The **View** menu toggles any registered panel — an opened panel appears as a floating window in the middle of the workspace, ready to drag into a rail. Drag a floating window's right edge to widen it, as far as the whole workspace. With **Preferences ▸ Interface ▸ Resize floating panels' height** on, its bottom edge and corner set its height too; double-click either to fit the height to the panel again. The **Layout** menu switches named layouts (the built-in **Classic** layout restores the default arrangement). Layouts persist per module. A layout you save in **Preferences ▸ Interface** also remembers which panel and tool extensions are on, and picking it switches them to match; extensions that change how photos look or export, Accessibility and Developer Tools are never switched by a layout.
 
+### Workspace extension versions
+
+A saved layout can also keep the versions of the extensions it was made with, so an older workspace looks the way it did when you open it again later. In **Preferences ▸ Interface**, click a layout's **Versions** button (in **Advanced Layouts**, the workspace's **Versions ▾**) and pick:
+
+- **Off** — the layout keeps no versions. Layouts start this way.
+- **Record** — each time you update the layout (↻, or **Update** in Advanced Layouts), it notes the version of every extension running. Opening it changes nothing.
+- **Lock** — it notes them the same way, and opening the layout uses those versions for as long as it stays open.
+
+Switching to a locked layout whose versions differ from yours shows a bar at the bottom of the window naming them: **Use these** fetches each one and uses it in place of yours, and **Keep mine** leaves yours. When you leave the layout, your installed versions come back. Safelight never replaces or updates your installed extensions for this, and an update that arrives while the layout is open waits until you leave it. Edits you make meanwhile are written by the layout's versions.
+
+**Preferences ▸ Extensions ▸ Workspace extension versions** sets whether Safelight asks each time, always uses them, or never does. **Workspaces keep versions of** chooses between the extensions that change how photos look (an adjustment, a display transform or an export step, and any not yet seen running; image decoders aren't among them) and all of them.
+
+Some versions can't be used, and the bar or the layout's list says why: one that needs a newer Safelight, one Safelight has blocked, one that ran from your developer folder or was installed from a branch, and one installed before Safelight 3.2.10, which has no fixed file to fetch again. A version Safelight hasn't reviewed asks first, as installing it would. Anything it was allowed to do, such as reaching a server or running a program, is asked again for that version, and it doesn't see the passwords or sign-ins your installed copy saved.
+
+To move locked workspaces to a computer that can't download those versions, use **Export with extensions…** in Advanced Layouts' Layouts window: the file then carries the extensions' release files. When you import it, Safelight keeps each file only if it is the one the workspace recorded, and always asks before it uses an extension that came from a file rather than from its own release.
+
 ### Multi-window
 
 Library and Develop can each be detached into a separate OS window from the top bar — ideal for a grid on one monitor and a 1:1 view on another. The selected photo, ratings, labels, flags, keywords, edits and settings stay synchronized across windows. A few changes, such as photos added, moved or renamed in one window, show correctly in the other only after you reopen the project there. The [FAQ](faq.md#how-does-multi-window-support-work) has the details.
@@ -172,7 +205,9 @@ The built-in **Accessibility** extension (under **Extensions**) adds opt-in acco
 | Fullscreen | **F** | General |
 | Preferences | **Ctrl+,** | General |
 | Extensions | **Ctrl+Shift+X** | General |
-| Undo / Redo | **Ctrl+Z / Ctrl+Shift+Z** (or **Ctrl+Y**) | Develop |
+| Report an issue | **F8** | General |
+| Help on what's under the pointer | **F1** | General |
+| Undo / Redo | **Ctrl+Z / Ctrl+Shift+Z** (or **Ctrl+Y**) | Develop, and Library for ratings, flags, labels, keywords and rotation |
 | Reset all edits | **Ctrl+Shift+R** | Develop |
 | Brush smaller / larger | **[ / ]** | Develop |
 | Brush feather less / more | **Shift+[ / Shift+]** | Develop |
@@ -181,6 +216,8 @@ The built-in **Accessibility** extension (under **Extensions**) adds opt-in acco
 | Rate, label, flag, navigate, rotate, remove, keyword | see [Culling](#culling) | Library |
 
 Develop and Library shortcuts only fire in their module, so the same key can serve both (e.g. **[ ]** resizes the brush in Develop while **Alt+[ ]** rotates in Library). Extensions can add their own rebindable shortcuts.
+
+**F1** opens help for whatever the pointer is over. Over a panel, it opens that panel's own help page when its extension gives one, or else the README of the repository the extension came from; anywhere else it opens this guide. Like every shortcut it does nothing while you are typing in a text field.
 
 ## Themes and Extensions
 

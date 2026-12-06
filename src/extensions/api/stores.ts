@@ -18,6 +18,7 @@ import type {
   EditSnapshot,
   FlagStatus,
   Mask,
+  RestorableFields,
   MaskAdjustments,
   SortDirection,
   SortField,
@@ -261,6 +262,12 @@ export interface CatalogState {
   setFlag: (id: string, flag: FlagStatus) => Promise<void>;
 
   applyRating: (ids: string[], rating: number) => Promise<void>;
+  /** Set each photo's listed fields to the values given for it, a different
+   *  value per photo if need be: one catalogue write, and one undo step for the
+   *  ratings, flags, colour labels and keywords among them. A field given as
+   *  undefined is cleared. Restores from the project's history use it. Needs
+   *  Safelight 3.2.10. */
+  restorePhotoFields: (fields: ReadonlyMap<string, RestorableFields>) => Promise<void>;
   applyColorLabel: (ids: string[], label: ColorLabel) => Promise<void>;
   applyFlag: (ids: string[], flag: FlagStatus) => Promise<void>;
   rotatePhotos: (ids: string[], deg: number) => Promise<void>;
@@ -271,6 +278,14 @@ export interface CatalogState {
   removeKeyword: (id: string, keyword: string) => Promise<void>;
   addKeywords: (ids: string[], keywords: string[]) => Promise<void>;
   removeKeywords: (ids: string[], keywords: string[]) => Promise<void>;
+
+  /** Take back this window's last rating, flag, colour label, keyword or turn
+   *  change, as Ctrl+Z does in the Library. Resolves false when there is none.
+   *  Needs Safelight 3.2.10. */
+  undoMetadata: () => Promise<boolean>;
+  /** Make the last metadata change undone again. Resolves false when there is
+   *  none. Needs Safelight 3.2.10. */
+  redoMetadata: () => Promise<boolean>;
 
   select: (id: string) => void;
   selectRange: (id: string, orderedIds?: string[]) => void;
@@ -299,6 +314,9 @@ export interface LibraryFilter {
   /** Only photos with an edit, or only those without (never edited, or every
    *  step undone). */
   edited: EditedFilter;
+  /** Only photos whose original the folder's last open didn't find
+   *  (CatalogPhoto.missing). Needs Safelight 3.2.10. */
+  missing: boolean;
 }
 
 export interface UIState {
@@ -479,6 +497,19 @@ export interface AppSettings {
   /** "" = the app's own data directory. */
   externalCatalogDir: string;
 
+  // Project history (Needs Safelight 3.2.10)
+  /** The name a project's history records as each commit's author. Studio
+   *  Collab sets it from its profile name. */
+  personName: string;
+  /** The e-mail address commits record beside the name; may be empty. */
+  personEmail: string;
+  /** Snapshot a project's history when the project is closed or left. */
+  historyCommitOnClose: boolean;
+  /** Snapshot before Paste Settings or Sync changes several photos. */
+  historyCommitBeforeBatch: boolean;
+  /** Per-photo data files larger than this (MB) stay out of the history. */
+  historyDataFileLimitMB: number;
+
   // Develop cache
   rawCacheEnabled: boolean;
   rawCachePrefetch: boolean;
@@ -525,6 +556,14 @@ export interface AppSettings {
   checkExtensionUpdates: boolean;
   autoUpdateExtensions: boolean;
   onlyVerifiedExtensions: boolean;
+  /** Switching to a workspace that keeps other extension versions: "ask",
+   *  "always" use them, or "never". Only Preferences changes it. Needs
+   *  Safelight 3.2.10. */
+  workspaceLockSwap: "ask" | "always" | "never";
+  /** Which extensions a workspace's lock brings back: "pixels", those that
+   *  change photos (and any not yet seen running), or "all". Only Preferences
+   *  changes it. Needs Safelight 3.2.10. */
+  workspaceLockScope: "pixels" | "all";
   extensionsMaximized: boolean;
   preferencesMaximized: boolean;
   /** The size each pop-up window was last resized to, by window. */

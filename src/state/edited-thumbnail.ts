@@ -111,32 +111,52 @@ const REFRESH_CONCURRENCY = 2;
 // before its turn keeps its place and is drawn once.
 const refreshQueue = new Set<string>();
 let refreshing = 0;
+// Queued photos to draw even when their preview names their saved edit,
+// with the bag-key prefixes their edit must hold to be drawn at all.
+const forced = new Map<string, readonly string[] | null>();
 
 /** Draw again, in the background, the grid previews of photos whose stored edit
  *  changed outside Develop (Paste Settings, Update processing, an extension's
  *  write). Each is drawn from its saved edit as read when its turn comes; a
  *  preview that already shows that edit, and a photo the catalogue no longer
  *  holds, are left. */
-export function refreshStoredThumbnails(ids: readonly string[]): void {
-  for (const id of ids) refreshQueue.add(id);
+export function refreshStoredThumbnails(
+  ids: readonly string[],
+  /** `force`: draw even a preview that names the saved edit, as when the
+   *  version of a stage changed (#332); then only photos whose edit holds a
+   *  bag key starting with one of `bagPrefixes`, when given. */
+  options: { force?: boolean; bagPrefixes?: readonly string[] } = {},
+): void {
+  for (const id of ids) {
+    refreshQueue.add(id);
+    if (options.force) forced.set(id, options.bagPrefixes ?? null);
+  }
   while (refreshing < REFRESH_CONCURRENCY && refreshQueue.size > 0) {
     const [photoId] = refreshQueue;
     refreshQueue.delete(photoId);
+    const force = forced.has(photoId);
+    const prefixes = forced.get(photoId) ?? null;
+    forced.delete(photoId);
     refreshing++;
-    void refreshStored(photoId).finally(() => {
+    void refreshStored(photoId, force, prefixes).finally(() => {
       refreshing--;
       refreshStoredThumbnails([]);
     });
   }
 }
 
-async function refreshStored(photoId: string): Promise<void> {
+async function refreshStored(
+  photoId: string,
+  force = false,
+  prefixes: readonly string[] | null = null,
+): Promise<void> {
   const photo = useCatalogStore.getState().photos.find((p) => p.id === photoId);
   if (!photo) return;
   const asShot = photo.exif.colorTemperature ?? NEUTRAL_TEMPERATURE_K;
   try {
     const { params, paramBag } = await loadSavedEdit(photoId, asShot);
-    if (photo.previewEdit === wantedPreviewEdit(params, paramBag)) return;
+    if (prefixes && !Object.keys(paramBag).some((k) => prefixes.some((p) => k.startsWith(p)))) return;
+    if (!force && photo.previewEdit === wantedPreviewEdit(params, paramBag)) return;
     await regenerateEditedThumbnail(photoId, params, asShot, paramBag);
   } catch (error) {
     console.warn(`[edited-thumbnail] couldn't read the edit of ${photoId}:`, error);

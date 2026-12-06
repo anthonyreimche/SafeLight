@@ -7,6 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   comboFromEvent,
   comboFromWheelEvent,
+  extensionShortcutClashes,
+  setTrustedExtensionCheck,
   findConflicts,
   findConflictsWith,
   getBinding,
@@ -29,6 +31,7 @@ import {
   useExtensionActions,
   useKeybindings,
 } from "./keybindings-store";
+import { setExtensionName } from "@/extensions/param-registry";
 
 function memoryStorage(seed: Record<string, string> = {}): Storage {
   const m = new Map(Object.entries(seed));
@@ -626,6 +629,42 @@ describe("clashing extension shortcuts", () => {
     expect(String(warn.mock.calls[0][0])).toMatch(/acme\.tool.*Ctrl\+B.*Safelight/);
   });
 
+  const ladder = /person's own keys.*then Safelight's.*then official or verified extensions.*then by extension id/;
+
+  it("names who has the keys by the ladder, not by which registered first", () => {
+    registerGrid();
+    registerCopy();
+    const message = String(warn.mock.calls[0][0]);
+    expect(message).toContain(`acme.copies ("acme.copies.create") has the key`);
+    expect(message).toMatch(ladder);
+    expect(message).not.toMatch(/only one of them will fire/);
+  });
+
+  it("names Safelight's own action as the holder of its keys", () => {
+    registerExtensionAction("acme.tool", { id: "acme.tool.run", label: "Run", defaultCombo: "Ctrl+B", handler: noop });
+    const message = String(warn.mock.calls[0][0]);
+    expect(message).toMatch(/Safelight \("[^"]+"\) has the key/);
+    expect(message).toMatch(ladder);
+  });
+
+  it("names an official or verified extension as the holder over an earlier one", () => {
+    setTrustedExtensionCheck((id) => id === "acme.crop");
+    try {
+      registerCopy();
+      registerGrid();
+      expect(String(warn.mock.calls[0][0])).toContain(`acme.crop ("acme.crop.grid") has the key`);
+    } finally {
+      setTrustedExtensionCheck(() => false);
+    }
+  });
+
+  it("names the action the person bound to the keys as their holder", () => {
+    registerExtensionAction("acme.other", { id: "acme.other.run", label: "Run", defaultCombo: "Ctrl+Alt+K", handler: noop });
+    setBinding("acme.other.run", "Ctrl+'");
+    registerCopy();
+    expect(String(warn.mock.calls[0][0])).toContain(`acme.other ("acme.other.run") has the key`);
+  });
+
   it("counts a built-in alias that is still live", () => {
     registerExtensionAction("acme.tool", { id: "acme.tool.run", label: "Run", defaultCombo: "Ctrl+Y", handler: noop });
     expect(String(warn.mock.calls[0]?.[0])).toContain("develop.redo");
@@ -646,11 +685,102 @@ describe("clashing extension shortcuts", () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it("still registers both, and the first registered keeps the keys", () => {
+  const quote = () => key("'", { ctrl: true, code: "Quote" });
+
+  it("still registers both, and gives the keys to the same one whichever loaded first", () => {
+    registerGrid();
+    registerCopy();
+    expect(useExtensionActions.getState().actions.has("acme.crop.grid")).toBe(true);
+    expect(matchExtensionAction(quote())?.id).toBe("acme.copies.create");
+    unregisterExtensionActions("acme.crop");
+    unregisterExtensionActions("acme.copies");
     registerCopy();
     registerGrid();
-    expect(useExtensionActions.getState().actions.has("acme.crop.grid")).toBe(true);
-    expect(matchExtensionAction(key("'", { ctrl: true, code: "Quote" }))?.id).toBe("acme.copies.create");
+    expect(matchExtensionAction(quote())?.id).toBe("acme.copies.create");
+  });
+
+  // The ladder: the person's keys, Safelight's own, official and verified
+  // extensions' defaults, then every other default by extension id.
+  it("gives an official or verified extension's default the keys over another's", () => {
+    setTrustedExtensionCheck((id) => id === "acme.crop");
+    try {
+      registerCopy();
+      registerGrid();
+      expect(matchExtensionAction(quote())?.id).toBe("acme.crop.grid");
+      expect(extensionShortcutClashes({})[0].holder.id).toBe("acme.crop.grid");
+    } finally {
+      setTrustedExtensionCheck(() => false);
+    }
+  });
+
+  it("still gives the person's keys first, and Safelight its own, over a trusted default", () => {
+    setTrustedExtensionCheck((id) => id === "acme.crop" || id === "acme.tool");
+    try {
+      registerCopy();
+      registerGrid();
+      setBinding("acme.copies.create", "Ctrl+'");
+      expect(matchExtensionAction(quote())?.id).toBe("acme.copies.create");
+      registerExtensionAction("acme.tool", { id: "acme.tool.run", label: "Run", defaultCombo: "Ctrl+B", handler: noop });
+      expect(matchExtensionAction(key("b", { ctrl: true, code: "KeyB" }))).toBeNull();
+    } finally {
+      setTrustedExtensionCheck(() => false);
+    }
+  });
+
+  it("orders trusted defaults among themselves by extension id", () => {
+    setTrustedExtensionCheck(() => true);
+    try {
+      registerGrid();
+      registerCopy();
+      expect(matchExtensionAction(quote())?.id).toBe("acme.copies.create");
+    } finally {
+      setTrustedExtensionCheck(() => false);
+    }
+  });
+
+  it("gives the keys to an action the person bound to them over another's default", () => {
+    registerCopy();
+    registerGrid();
+    setBinding("acme.crop.grid", "Ctrl+'");
+    expect(matchExtensionAction(quote())?.id).toBe("acme.crop.grid");
+  });
+
+  it("leaves Safelight's own keys to Safelight, in every module, while an extension only defaults to them", () => {
+    registerExtensionAction("acme.tool", { id: "acme.tool.run", label: "Run", defaultCombo: "Ctrl+B", handler: noop });
+    registerExtensionAction("acme.flag", { id: "acme.flag.run", label: "Flag", defaultCombo: "P", handler: noop });
+    expect(matchExtensionAction(key("b", { ctrl: true, code: "KeyB" }))).toBeNull();
+    expect(matchExtensionAction(key("p", { code: "KeyP" }))).toBeNull();
+    setBinding("acme.tool.run", "Ctrl+B");
+    expect(matchExtensionAction(key("b", { ctrl: true, code: "KeyB" }))?.id).toBe("acme.tool.run");
+  });
+
+  it("lists each clash on a default once, with who has the keys", () => {
+    setExtensionName("acme.copies", "Virtual Copies");
+    setExtensionName("acme.crop", "Crop");
+    registerGrid();
+    registerCopy();
+    registerExtensionAction("acme.tool", { id: "acme.tool.run", label: "Run", defaultCombo: "Ctrl+B", handler: noop });
+    registerExtensionAction("acme.free", { id: "acme.free.run", label: "Free", defaultCombo: "Ctrl+Alt+K", handler: noop });
+    expect(extensionShortcutClashes({})).toEqual([
+      {
+        combo: "Ctrl+'",
+        holder: { id: "acme.copies.create", label: "Create virtual copy", extensionId: "acme.copies" },
+        others: [{ id: "acme.crop.grid", label: "Show grid", extensionId: "acme.crop" }],
+      },
+      {
+        combo: "Ctrl+B",
+        holder: { id: "develop.colorAssessment", label: "Toggle colour assessment" },
+        others: [{ id: "acme.tool.run", label: "Run", extensionId: "acme.tool" }],
+      },
+    ]);
+  });
+
+  it("lists no clash the person made by binding keys themselves", () => {
+    registerCopy();
+    registerExtensionAction("acme.crop", { id: "acme.crop.grid", label: "Show grid", defaultCombo: "", handler: noop });
+    setBinding("acme.crop.grid", "Ctrl+'");
+    setBinding("acme.copies.create", "Ctrl+'");
+    expect(extensionShortcutClashes(useKeybindings.getState().overrides)).toEqual([]);
   });
 
   it("marks both rows as conflicting", () => {

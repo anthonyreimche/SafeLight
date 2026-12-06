@@ -70,13 +70,13 @@ export function importSummaryParts(s: ImportSummary, arrow: string): { mark: "ok
     parts.push({ mark: "ok", text: s.imported > 0 ? `${s.imported} imported into ${s.project}${took}` : `Nothing new to import into ${s.project}${took}` });
   }
   if (s.failed.length > 0) parts.push({ mark: "fail", text: `${s.failed.length} couldn't be read`, names: s.failed });
-  if (s.dropped.length > 0) {
-    const edited = s.dropped.filter((photo) => photo.edited).length;
-    const lost = edited > 0 ? ` (${edited} had edits)` : "";
+  if (s.missing.length > 0) {
+    const edited = s.missing.filter((photo) => photo.edited).length;
+    const withEdits = edited > 0 ? ` (${edited} with edits)` : "";
     parts.push({
       mark: "note",
-      text: `${plural(s.dropped.length, "photo whose file is gone", "photos whose files are gone")} left the catalogue${lost}`,
-      names: s.dropped.map((photo) => photo.relPath),
+      text: `${plural(s.missing.length, "photo whose file is gone stays", "photos whose files are gone stay")} in the catalogue, marked missing${withEdits}`,
+      names: s.missing.map((photo) => photo.relPath),
     });
   }
   if (s.moved.length > 0) {

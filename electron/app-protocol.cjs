@@ -13,6 +13,7 @@ const fsp = require("node:fs/promises");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { contains } = require("./plugin-files.cjs");
+const { parseLockedKey } = require("./plugin-locked.cjs");
 
 const MIME = {
   ".html": "text/html",
@@ -133,10 +134,21 @@ function resolveRequestPath(dist, urlPath) {
  *   dist: string,
  *   pluginsDir: () => string,
  *   devExtensionDir?: (id: string) => Promise<string | null>,
+ *   lockedDir?: () => string,
+ *   liveLockFolder?: (id: string) => string | null,
  *   csp: () => string,
  * }} deps
  */
-function serveAppProtocol({ protocol, net, dist, pluginsDir, devExtensionDir = async () => null, csp }) {
+function serveAppProtocol({
+  protocol,
+  net,
+  dist,
+  pluginsDir,
+  devExtensionDir = async () => null,
+  lockedDir = () => path.join(pluginsDir(), "..", "plugins-locked"),
+  liveLockFolder = () => null,
+  csp,
+}) {
   protocol.handle("app", async (request) => {
     const url = new URL(request.url);
 
@@ -150,9 +162,19 @@ function serveAppProtocol({ protocol, net, dist, pluginsDir, devExtensionDir = a
       if (decoded === null) return new Response("Bad request", { status: 400 });
       const rel = path.normalize(decoded).replace(/^([/\\]|\.\.[/\\])+/, "");
       const [id, ...rest] = rel.split(/[/\\]/);
-      const devDir = id ? await devExtensionDir(id) : null;
-      const base = devDir ?? pluginsDir();
-      const filePath = devDir ? path.join(devDir, ...rest) : path.join(base, rel);
+      // "<id>@<version>/" is a version a workspace keeps (plugin-locked.cjs);
+      // ids can't hold "@", so it never names an installed or dev folder. A
+      // bare id a workspace has swapped serves that version too, for bundles
+      // that build their own /__plugins__/<id>/ URLs; a dev copy still wins.
+      const lockedKey = id && parseLockedKey(id) ? id : null;
+      const devDir = id && !lockedKey ? await devExtensionDir(id) : null;
+      const live = id && !lockedKey && !devDir ? liveLockFolder(id) : null;
+      const base = lockedKey || live ? lockedDir() : (devDir ?? pluginsDir());
+      const filePath = devDir
+        ? path.join(devDir, ...rest)
+        : live
+          ? path.join(base, live, ...rest)
+          : path.join(base, rel);
       const stat = contains(base, filePath) ? await fsp.stat(filePath).catch(() => null) : null;
       if (!stat?.isFile()) {
         return new Response("Not found", { status: 404 });

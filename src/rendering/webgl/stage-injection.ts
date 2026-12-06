@@ -44,6 +44,17 @@ import { sortStages } from "./stage-order";
 import { STAGE_ANCHORS, anchorOf, openAnchorOf } from "./stage-anchors";
 import { derivedKey, derivedKeysOf, isTransformPrepass } from "./transform-prepass";
 import { laterLineReads, standIns } from "./core-reads";
+import {
+  CARRIED_TOOL_LOCALS,
+  CARRY_LAYERS_UNIFORM,
+  CARRY_ORIGIN_UNIFORM,
+  CARRY_SAMPLER,
+  carryOutputDeclarations,
+  carryRestoreGlsl,
+  carrySaveGlsl,
+  type CutPoint,
+  type LinkSpec,
+} from "./program-chain";
 
 // ---------------------------------------------------------------------------
 // Stage injection: build the GLSL strings that buildFragmentShader splices
@@ -683,6 +694,14 @@ export interface BuiltStageInjection {
   /** In the order written. Kept out of `injection`, whose every field the
    *  version 2 freeze hashes. */
   steps: readonly InjectionStep[];
+  /** The split exits (StageSplit.index) the text writes: a link of a split
+   *  program writes only those of its own stretch. */
+  splitsWritten: readonly number[];
+  /** For a "stage-input" capture whose stage is left out (dormant): the stage
+   *  of its own injection group placed right ahead of it, after whose block
+   *  its exit is written, or null when it would run first in its group.
+   *  Absent when the capture's stage is in the set. */
+  inputAfter?: string | null;
 }
 
 /** A stage that writes the colour ahead of the detail gain, with the value
@@ -779,10 +798,18 @@ class GroupWriter {
     effects: undefined,
   };
   private needsSpaceHelpers = false;
+  // Lines written after a colour group hands back its working values: a
+  // link's entry or exit at the end of the group (program-chain.ts).
+  private readonly tails: Partial<Record<ColourGroup, string[]>> = {};
   readonly steps: InjectionStep[] = [];
 
   push(group: InjectionGroup, line: string): void {
     this.lines[group].push(line);
+  }
+
+  /** Writes `line` at the end of `group`, after its last conversion. */
+  pushTail(group: ColourGroup, line: string): void {
+    (this.tails[group] ??= []).push(line);
   }
 
   /** Brings the group's variable from the space it holds into `space`. */
@@ -840,6 +867,9 @@ class GroupWriter {
     this.convert("noiseReduction", "scene", undefined);
     this.convert("sceneLinear", "scene", undefined);
     this.convert("effects", "display", undefined);
+    for (const [group, lines] of Object.entries(this.tails) as [ColourGroup, string[]][]) {
+      this.lines[group].push(...lines);
+    }
     const text = (group: InjectionGroup): string => this.lines[group].join("\n  ");
     return {
       srcUv: text("srcUv"),
@@ -863,6 +893,8 @@ class SplitExits {
   /** The stages emitted so far whose params feed a split drawn from here on. */
   private readonly upstream: string[] = [];
   private readonly splits = new Map<string, StageSplit>();
+  /** The indices of the exits written, in order. */
+  readonly written: number[] = [];
 
   constructor(
     ordered: readonly ProcessingStageContribution[],
@@ -889,13 +921,13 @@ class SplitExits {
    *  output-encode) all exit together, ahead of the first output-frame stage,
    *  which is the end of display-adjust. Any other reader exits right ahead of
    *  its own block. */
-  beforeStage(s: ProcessingStageContribution): void {
+  beforeStage(s: ProcessingStageContribution, write = true): void {
     const { group, domain, outputFrame } = phaseInfo(s.phase);
     if (outputFrame) {
-      for (const reader of this.deferred) this.emitExit("effects", "display", reader);
+      if (write) for (const reader of this.deferred) this.emitExit("effects", "display", reader);
       this.deferred = [];
     }
-    if (group !== "srcUv" && domain && !outputFrame && this.readers.includes(s)) {
+    if (write && group !== "srcUv" && domain && !outputFrame && this.readers.includes(s)) {
       this.emitExit(group, domain, s);
     }
   }
@@ -923,6 +955,7 @@ class SplitExits {
     if (!isIdentitySpace(reader.space, domain)) this.writer.markSpaceHelpers();
     const exit = `if (uSplitAt == ${index}) { fragColor = vec4(${value}, 1.0); return; }`;
     this.writer.push(group, exit);
+    this.written.push(index);
     this.writer.steps.push({ kind: "exit", group, stageId: reader.id, clamped });
     const cut: SplitCut = group === "noiseReduction" ? "decode" : domain;
     this.splits.set(reader.id, { index, cut, upstreamStageIds: [...this.upstream] });
@@ -1384,6 +1417,53 @@ function withAbsent(
   return next < 0 ? [...stages, absent] : [...stages.slice(0, next), absent, ...stages.slice(next)];
 }
 
+/** The stage of `s`'s injection group placed last ahead of it, not counting
+ *  anchored stages, whose blocks main() writes elsewhere; null for none. */
+function placedAhead(placed: readonly ProcessingStageContribution[], s: ProcessingStageContribution): string | null {
+  const { group } = phaseInfo(s.phase);
+  const ahead = placed
+    .slice(0, placed.indexOf(s))
+    .filter((t) => !anchorOf(t) && !openAnchorOf(t) && phaseInfo(t.phase).group === group);
+  return ahead.at(-1)?.id ?? null;
+}
+
+/** A link's entry or exit ahead of `stage`, with the colour group handed
+ *  back its working values first (program-chain.ts). */
+function writeLinkCut(writer: GroupWriter, link: LinkSpec, stage: ProcessingStageContribution): void {
+  const { group, domain } = phaseInfo(stage.phase);
+  if (group === "srcUv" || !domain) return;
+  const cut = (at: CutPoint | undefined): boolean => at !== undefined && "before" in at && at.before === stage.id;
+  if (link.entry && cut(link.entry.at)) {
+    writer.convert(group, domain, undefined);
+    writer.push(group, carryRestoreGlsl(link.entry.carry));
+  }
+  if (link.exit && cut(link.exit.at)) {
+    writer.convert(group, domain, undefined);
+    writer.push(group, carrySaveGlsl(link.exit.carry));
+  }
+}
+
+/** What a link declares for its carry, and its entry or exit at the end of a
+ *  group. A value a tool's block declares in an earlier link (CARRIED_TOOL_LOCALS)
+ *  is restored into a global of that name, which then stands in for nothing. */
+function declareLinkCarry(link: LinkSpec, bound: Set<string>, declared: Declared, writer: GroupWriter): void {
+  const { entry, exit } = link;
+  if (entry) {
+    declared.uniforms.push(
+      `uniform highp sampler2DArray ${CARRY_SAMPLER};`,
+      `uniform int ${CARRY_LAYERS_UNIFORM};`,
+      `uniform ivec2 ${CARRY_ORIGIN_UNIFORM};`,
+    );
+    for (const f of entry.carry.fields) {
+      if (!CARRIED_TOOL_LOCALS.includes(f.name)) continue;
+      declared.helpers.push(`float ${f.name};`);
+      bound.add(f.name);
+    }
+    if ("endOf" in entry.at) writer.pushTail(entry.at.endOf, carryRestoreGlsl(entry.carry));
+  }
+  if (exit && "endOf" in exit.at) writer.pushTail(exit.at.endOf, carrySaveGlsl(exit.carry));
+}
+
 /** The injection, bindings and prepass programs for the stages passed in. It
  *  never consults the registry: the caller decides which stages are active.
  *  `variant` must be the one the program is assembled with: version 2 clips
@@ -1401,6 +1481,7 @@ export function buildStageInjection(
   samplerBudget = Infinity,
   inputOf?: ProcessingStageContribution,
   registeredOrder?: readonly ProcessingStageContribution[],
+  link?: LinkSpec,
 ): BuiltStageInjection {
   const registered = new Map(stages.map((s) => [s.id, s]));
   const kept = withoutSupersededDenoiser(withoutOrphanConsumers(stages));
@@ -1409,7 +1490,9 @@ export function buildStageInjection(
   const placed = inAnchorOrder(sortStages(absent ? withAbsent(kept, absent, registeredOrder) : kept));
   const ordered = absent ? placed.filter((s) => s !== absent) : placed;
   warnConsumersAhead(ordered);
-  const layered = layersResults(ordered, variant, samplerBudget);
+  const layered = link ? link.layered : layersResults(ordered, variant, samplerBudget);
+  const writes = (s: ProcessingStageContribution): boolean => !link || link.emits.has(s.id);
+  const emitted = link ? ordered.filter(writes) : ordered;
   const writer = new GroupWriter();
   const exits = new SplitExits(ordered, variant, writer);
   const declared: Declared = {
@@ -1441,8 +1524,16 @@ export function buildStageInjection(
   };
 
   for (const stage of placed) {
+    if (link && stage !== absent) writeLinkCut(writer, link, stage);
     if (stage.id === input?.id) writeInputExit(stage);
     if (stage === absent) continue;
+    if (!writes(stage)) {
+      if (!anchorOf(stage) && !openAnchorOf(stage)) {
+        exits.beforeStage(stage, false);
+        exits.afterStage(stage);
+      }
+      continue;
+    }
     const anchor = anchorOf(stage);
     if (anchor) {
       (anchored[anchor] ??= []).push(emitAnchoredStage(stage, declared));
@@ -1482,10 +1573,11 @@ export function buildStageInjection(
   }
   if (exits.count > 0) declared.uniforms.push("uniform int uSplitAt;");
   const blocks = [
-    ...ordered.filter((s) => anchorOf(s)).map((s) => s.glsl),
-    ...ordered.filter((s) => writesRawNames(s)).map((s) => s.helpers ?? ""),
+    ...emitted.filter((s) => anchorOf(s)).map((s) => s.glsl),
+    ...emitted.filter((s) => writesRawNames(s)).map((s) => s.helpers ?? ""),
   ];
   const bound = new Set([...declared.bindings, ...declared.textureBindings].map((b) => b.glslName));
+  if (link) declareLinkCarry(link, bound, declared, writer);
   declared.uniforms.push(...standIns(bound, blocks, variant));
   const later = laterLineReads(blocks, variant);
   declared.uniforms.push(...later.defines);
@@ -1500,17 +1592,23 @@ export function buildStageInjection(
       uniforms: declared.uniforms.join("\n"),
       helpers: [
         ...later.helpers,
-        ...(ordered.some(namesUntone) ? [SL_UNTONE_GLSL] : []),
+        ...(emitted.some(namesUntone) ? [SL_UNTONE_GLSL] : []),
         ...isvDeclarations(ordered),
         ...declared.helpers,
       ].join("\n\n"),
       ...written,
       splitCount: exits.count,
       ...(anchors.length > 0 ? { anchors: Object.fromEntries(anchors) } : {}),
+      ...(link?.exit ? { carryOutputs: carryOutputDeclarations(link.exit.carry) } : {}),
     },
     // Signed as registered, not as this version's text, so the sig is the
     // same for every variant.
-    sig: ordered.map((s) => stageKey(registered.get(s.id) ?? s)).join("|"),
+    // A set that would share a result array can be built without one where
+    // the array would be too large (renderer.ts samplerBudgetFor): the two
+    // programs differ, so their signatures do.
+    sig:
+      emitted.map((s) => stageKey(registered.get(s.id) ?? s)).join("|") +
+      (link ? `|link:${link.tag}${link.layered ? ":layered" : ""}` : layered ? "|layered" : ""),
     bindings: declared.bindings,
     textureBindings: declared.textureBindings,
     prepass: declared.prepass,
@@ -1527,5 +1625,7 @@ export function buildStageInjection(
       )
       .map(rebuilderOf),
     steps: writer.steps,
+    splitsWritten: exits.written,
+    ...(absent ? { inputAfter: placedAhead(placed, absent) } : {}),
   };
 }

@@ -5,10 +5,13 @@
 
 import { memo, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useRegistry } from "@/extensions/registry";
+import { useShallow } from "zustand/react/shallow";
 import { useSettings } from "@/state/settings-store";
 import { useDevelopStore } from "@/state/develop-store";
 import { DISCRETE_WINDOW_MS, EASE_OUT, MOTION_FAST_MS, recentDiscreteChange } from "@/ui/motion";
 import { parseDecimal } from "@/ui/parse-decimal";
+import { textWidth, useFontsVersion } from "@/ui/text-width";
+import { useLabelColumn, useLabelColumnStyle } from "./SliderLabelColumn";
 
 interface SliderProps {
   label: string;
@@ -44,6 +47,9 @@ interface SliderProps {
   // Dimmed, with the track and value field disabled. The row keeps its title,
   // and the track drops its drag hint so that title shows over the track too.
   disabled?: boolean;
+  // A value typed into the box may go past min and max, shown red, as
+  // Exposure past +5 is. Otherwise a typed value is clamped to the track.
+  allowOverRange?: boolean;
 }
 
 // Fine-control factor while Shift is held during a drag.
@@ -72,8 +78,10 @@ const GLIDE = `${MOTION_FAST_MS}ms ${EASE_OUT}`;
 
 // In em of the label's and value's own font, which Larger text raises, so both
 // widen with it: 80 and 48 px at the normal 11 px, 36 and 32 px compact at 10 px.
+// In a panel the label column widens to its longest label (SliderLabelColumn),
+// up to half the row; past that a label is cut and its tooltip gives it in full.
 // ColourField lines its label up with the same column.
-export const SLIDER_LABEL_WIDTH = "w-[calc(80em/11)]";
+export const SLIDER_LABEL_WIDTH = "w-[max(calc(80em/11),var(--sl-slider-label-column,0px))]";
 const SLIDER_VALUE_WIDTH = "w-[calc(48em/11)]";
 const COMPACT_LABEL_WIDTH = "w-[calc(36em/10)]";
 const COMPACT_VALUE_WIDTH = "w-[calc(32em/10)]";
@@ -102,6 +110,7 @@ const SliderView = memo(function SliderView({
   trackBackground,
   title,
   disabled = false,
+  allowOverRange = false,
   onChange,
   onCommit,
   onModifierPreview,
@@ -112,8 +121,17 @@ const SliderView = memo(function SliderView({
   );
   // Opt-in: a click snaps the value to the cursor instead of grabbing the
   // current value (see onPointerDown). Off keeps the default relative drag.
-  const jumpToCursor = useSettings((s) => s.sliderJumpToCursor);
+  const { jumpToCursor, largerText } = useSettings(
+    useShallow((s) => ({ jumpToCursor: s.sliderJumpToCursor, largerText: s.largerText })),
+  );
+  const fontsVersion = useFontsVersion();
   const sliderId = useId();
+  const labelRef = useRef<HTMLLabelElement>(null);
+  const column = useLabelColumn();
+  const sharesColumn = column !== null && !compact && label !== "";
+  const columnStyle = useLabelColumnStyle();
+  const [labelCut, setLabelCut] = useState(false);
+  const labelCutRef = useRef(false);
   // Raw text while the numeric field is focused, so intermediate states
   // ("", "-", "1.") don't fight the controlled value.
   const [editing, setEditing] = useState<string | null>(null);
@@ -149,6 +167,33 @@ const SliderView = memo(function SliderView({
     },
     [],
   );
+
+  // The label's one-line width, measured again only when its text or font
+  // changes (largerText, fontsVersion), not on every value tick.
+  const labelTextWidthRef = useRef(0);
+  useLayoutEffect(() => {
+    const el = labelRef.current;
+    if (!el) return;
+    labelTextWidthRef.current = textWidth(el, label);
+    if (!sharesColumn) return;
+    column.report(labelRef, labelTextWidthRef.current);
+    return () => column.report(labelRef, null);
+  }, [label, column, sharesColumn, largerText, fontsVersion]);
+
+  // Cut short once the column, or the row it may take half of, is narrower.
+  useLayoutEffect(() => {
+    const el = labelRef.current;
+    if (!el) return;
+    // A set to the same value can still cost a render.
+    const check = () => {
+      const cut = labelTextWidthRef.current > el.clientWidth + 0.5;
+      if (cut !== labelCutRef.current) setLabelCut((labelCutRef.current = cut));
+    };
+    check();
+    const resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(check);
+    resize?.observe(el);
+    return () => resize?.disconnect();
+  }, [label, largerText, fontsVersion, columnStyle]);
 
   // Focusing the field swaps the shown "+25" for the raw "25", which moves the
   // caret; select once that text is in, so typing replaces the whole value.
@@ -261,10 +306,9 @@ const SliderView = memo(function SliderView({
   const onText = (raw: string) => {
     setEditing(raw);
     const n = parseDecimal(raw);
-    // Typed values may exceed the track range (e.g. Exposure past +5); the drag
-    // and arrow keys still clamp to it. They land on the step either way, so the
-    // edit holds what the box shows once it leaves the field.
-    if (Number.isFinite(n)) onChange(toStep(n));
+    // Typed values land on the step, so the edit holds what the box shows once
+    // it leaves the field.
+    if (Number.isFinite(n)) onChange(allowOverRange ? toStep(n) : snap(n));
   };
 
   const onPointerDown = (e: React.PointerEvent<HTMLInputElement>) => {
@@ -351,8 +395,11 @@ const SliderView = memo(function SliderView({
       )}
       {label !== "" && (
         <label
+          ref={labelRef}
           htmlFor={sliderId}
-          className={`sl-slider-label ${compact ? COMPACT_LABEL_WIDTH : SLIDER_LABEL_WIDTH} shrink-0 ${compact ? "text-[10px]" : "text-[11px]"} text-text-secondary`}
+          title={labelCut ? (title ? `${label}\n${title}` : label) : undefined}
+          style={sharesColumn ? columnStyle : undefined}
+          className={`sl-slider-label ${compact ? COMPACT_LABEL_WIDTH : SLIDER_LABEL_WIDTH} max-w-[50%] shrink-0 truncate ${compact ? "text-[10px]" : "text-[11px]"} text-text-secondary`}
         >
           {label}
         </label>

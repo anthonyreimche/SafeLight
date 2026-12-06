@@ -123,7 +123,7 @@ export interface ImportSummary {
   ms?: number;
   failed: readonly string[];
   moved: readonly { from: string; to: string }[];
-  dropped: readonly { relPath: string; edited?: boolean }[];
+  missing: readonly { relPath: string; edited?: boolean }[];
   /** Photos whose camera data is still to read. */
   pending: number;
   stopped: null | "interrupted" | "safelight-opened";

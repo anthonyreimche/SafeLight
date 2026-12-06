@@ -9,11 +9,12 @@
 // bridge core holds, so the id it names is the calling extension's own. The
 // browser build has no such bridge: there the page's own policy decides what
 // can be reached. Signing in through the browser (electron/oauth-loopback.cjs)
-// exists on the desktop only.
+// and keeping downloaded files (cached-file.ts) exist on the desktop only.
 
 import type { AuthorizeOptions, NetworkAPI, NetworkRequestInit } from "./api/network";
 import type { NativeNetBridge } from "./api/native-bridge";
 import { privilegedNet } from "@/native/privileged";
+import { cachedFileAPI } from "./cached-file";
 
 const DEFAULT_TIMEOUT_MS = 30_000;
 /** Statuses a Response can't be made with a body for. */
@@ -136,5 +137,6 @@ export function networkAPI(extensionId: string): NetworkAPI {
       if (!net) throw new DOMException("Signing in through the browser needs the Safelight desktop app.", "NotSupportedError");
       return authorizeVia(net, extensionId, buildUrl, options);
     },
+    cachedFile: (spec) => cachedFileAPI(extensionId, spec),
   };
 }

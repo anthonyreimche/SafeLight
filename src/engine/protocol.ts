@@ -29,8 +29,8 @@ export interface ExportWireSettings {
 export type ExportTarget = { kind: "dir"; dir: string } | { kind: "file"; path: string } | { kind: "stdout" };
 
 /** Which new files an import takes in, as paths from the project root ("" is the
- *  root itself). Every import follows moved photos and drops gone ones, whatever
- *  its scope. */
+ *  root itself). Every import follows moved photos and keeps gone ones, marked
+ *  missing, whatever its scope. */
 export type ImportScope =
   | { kind: "all" }
   | { kind: "some"; files: string[]; folders: { relPath: string; recursive: boolean }[] };
@@ -66,7 +66,7 @@ export type EngineEvent =
   | { id: number; type: "frame"; frame: number; width: number; height: number; encoding: "png" | "rgba"; photoId?: string }
   | { id: number; type: "import-plan"; workingDir: string; location: "in-folder" | "external"; created: boolean; newFiles: number }
   | { id: number; type: "import-file"; relPath: string; photoId?: string; state: "ok" | "no-preview" | "failed"; error?: string }
-  | { id: number; type: "import-done"; moved: MovedPhoto[]; dropped: ImportDrop[]; pending: number; stopped: null | "interrupted" | "safelight-opened" }
+  | { id: number; type: "import-done"; moved: MovedPhoto[]; missing: ImportMissing[]; pending: number; stopped: null | "interrupted" | "safelight-opened" }
   /** What a command printed: "out" is its output proper, "info" and "warn" notes about it. */
   | { id: number; type: "command-output"; stream: "out" | "info" | "warn"; text: string }
   /** A command saved a result beside photo `photoId`: the new file, from the project root. */
@@ -78,8 +78,8 @@ export type EngineEvent =
   | { id: number; type: "error"; code: "decode" | "render" | "project" | "locked" | "command" | "internal"; message: string; photoId?: string; heldBy?: LockInfo }
   | { id: number; type: "done" };
 
-/** A photo the import dropped because its file is gone, edits and all. */
-export interface ImportDrop { id: string; relPath: string; edited: boolean }
+/** A photo whose file the import didn't find: kept, with its edits, and marked missing. */
+export interface ImportMissing { id: string; relPath: string; edited: boolean }
 
 /** Wire from the engine, on the local socket the CLI passes as --slu-pipe: [u8 kind][u32le length][payload].
  *  kind 0 = UTF-8 JSON EngineEvent, kind 1 = binary frame payload [u32le frame][bytes]. Requests go the

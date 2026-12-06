@@ -74,6 +74,9 @@ export interface WorkerState {
   detailFollowUp: ReturnType<typeof setTimeout> | null;
   // The wait before a native window the view no longer shows is let go of (detail.ts).
   windowRelease: ReturnType<typeof setTimeout> | null;
+  // The next look at whether the program the last live frame went without is
+  // built, for the frame that shows it (program-wait.ts).
+  programWait: ReturnType<typeof setTimeout> | null;
   // The wait before the program with every stage in is built ahead, what it was
   // last built for, and whether a build is in progress (full-program.ts).
   fullProgramTimer: ReturnType<typeof setTimeout> | null;
@@ -107,6 +110,7 @@ export function initialState(): WorkerState {
     detailTimer: null,
     detailFollowUp: null,
     windowRelease: null,
+    programWait: null,
     fullProgramTimer: null,
     fullProgramFor: null,
     fullProgramBuilding: false,

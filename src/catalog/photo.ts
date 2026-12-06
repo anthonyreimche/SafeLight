@@ -74,6 +74,13 @@ export interface CatalogPhoto {
   /** Set on a library source's photo: the key the source names it by, which
    *  follows it through renamed albums and names (see library-sources.ts). */
   sourceKey?: string;
+  /** Set on a photo whose original the last open of its folder didn't find: it
+   *  was moved, renamed or deleted while the app was closed, or left its library
+   *  source. The record keeps its edits and stored preview, without file handles,
+   *  and is whole again once an open finds the file at its path. Like the
+   *  handles, it belongs to the window and is never stored. Export and
+   *  api.export.renderPhotos skip such a photo. Needs Safelight 3.2.10. */
+  missing?: true;
 }
 
 /** A grid preview as a loader returns it, with the edit it shows. `previewEdit` is
@@ -92,7 +99,7 @@ export type LoadedPreview = Blob & {
  *  blob and its object URL belong to the window holding the record. */
 export type StoredPhoto = Omit<
   CatalogPhoto,
-  "directoryHandle" | "fileHandle" | "thumbnailBlob" | "thumbnailUrl"
+  "directoryHandle" | "fileHandle" | "thumbnailBlob" | "thumbnailUrl" | "missing"
 >;
 
 export function storedPhoto(photo: CatalogPhoto): StoredPhoto {
@@ -101,14 +108,15 @@ export function storedPhoto(photo: CatalogPhoto): StoredPhoto {
     fileHandle: _f,
     thumbnailBlob: _b,
     thumbnailUrl: _u,
+    missing: _m,
     ...stored
   } = photo;
   return stored;
 }
 
 /** The record `stored`, which another window wrote, with this window's own
- *  handles, preview blob and URL from `local`. A field the other window cleared
- *  by leaving it out is cleared here too. */
+ *  handles, preview blob and URL, and missing mark, from `local`. A field the
+ *  other window cleared by leaving it out is cleared here too. */
 export function mergeStoredPhoto(local: CatalogPhoto, stored: StoredPhoto): CatalogPhoto {
   return {
     ...stored,
@@ -116,7 +124,21 @@ export function mergeStoredPhoto(local: CatalogPhoto, stored: StoredPhoto): Cata
     fileHandle: local.fileHandle,
     thumbnailBlob: local.thumbnailBlob,
     thumbnailUrl: local.thumbnailUrl,
+    ...(local.missing ? { missing: true } : {}),
   };
+}
+
+/** The fields of a record a restore from the project's history puts back. A
+ *  key present with undefined clears that field. */
+export interface RestorableFields {
+  rating?: number;
+  flag?: FlagStatus;
+  colorLabel?: ColorLabel;
+  keywords?: string[];
+  stackId?: string;
+  stackCover?: true;
+  copyName?: string;
+  inputProfile?: string;
 }
 
 export type ColorLabel = "none" | "red" | "yellow" | "green" | "blue" | "purple";

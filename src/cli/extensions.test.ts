@@ -31,7 +31,7 @@ function tarball(root: string, files: Record<string, string>): Buffer {
   return zlib.gzipSync(Buffer.concat([...parts, Buffer.alloc(1024)]));
 }
 
-interface Row { fullName: string; name?: string; version?: string; description?: string }
+interface Row { fullName: string; name?: string; version?: string; minAppVersion?: string; description?: string }
 
 function registryJson(rows: Row[]) {
   return {
@@ -39,7 +39,7 @@ function registryJson(rows: Row[]) {
       fullName: r.fullName,
       name: r.name,
       description: r.description,
-      latest: { from: "branch", version: r.version ?? "1.0.0" },
+      latest: { from: "branch", version: r.version ?? "1.0.0", ...(r.minAppVersion && { minAppVersion: r.minAppVersion }) },
     })),
   };
 }
@@ -122,6 +122,16 @@ describe("search", () => {
     expect(by["someone/acme-tool"]).toMatchObject({ installName: "acme-tool", name: "Acme Tool", version: "1.0.0", trust: "unverified" });
     expect(by["good/acme-checked"].trust).toBe("verified");
     expect(by["evil/acme-bad"].trust).toBe("banned");
+  });
+
+  // A release made for a newer Safelight doesn't exist on this build.
+  it("leaves out an extension no version of which runs here", async () => {
+    world.rows = [
+      { fullName: "someone/acme-tool", name: "Acme Tool" },
+      { fullName: "someone/acme-next", name: "Acme Next", version: "2.0.0", minAppVersion: "9.0.0" },
+    ];
+    const hits = await service().search(["acme"]);
+    expect(hits.map((h) => h.repo)).toEqual(["someone/acme-tool"]);
   });
 
   it("carries the registry's one-line description, and none when it has none", async () => {

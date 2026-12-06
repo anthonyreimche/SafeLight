@@ -12,13 +12,23 @@ import { reloadThumbnail } from "@/state/thumbnail-loader";
 import { detachedModule, goToModule, markModuleDetached } from "@/state/detach";
 import { followCatalogRecords } from "@/state/catalog-sync";
 import { hasModule } from "@/extensions/registry";
+import { privilegedWindow } from "@/native/privileged";
 
 // Keeps every window (main + detached) in sync: the active photo follows across
 // windows, catalogue records another window writes reach this window's stores, and
 // the main window reflects detach/attach of modules and carries out a detached
 // window's navigation. A detached window announces itself when it opens and its
 // return when it unloads, so a closed one's module is reclaimed and a reloaded
-// one's is taken again.
+// one's is taken again. The main process also says when a pop-out's window has
+// closed, for a window that went without unloading (a crash).
+/** The main window shows `module` here again, as it was before it popped out. */
+function takeBack(module: AppModule): void {
+  const ui = useUIStore.getState();
+  ui.markAttached(module);
+  // A module this window can't show would only drop it into Library.
+  if (hasModule(module)) ui.setActiveModule(module);
+}
+
 export function useWindowSync() {
   useEffect(() => {
     const dm = detachedModule();
@@ -45,11 +55,8 @@ export function useWindowSync() {
         // already applied the blob in-memory — from re-reading it from disk.
         void reloadThumbnail(msg.payload.id);
       } else if (!dm && msg.type === "attach") {
-        const ui = useUIStore.getState();
-        lastAttach = { module: msg.payload.module, previous: ui.activeModule };
-        ui.markAttached(msg.payload.module);
-        // A module this window can't show would only drop it into Library.
-        if (hasModule(msg.payload.module)) ui.setActiveModule(msg.payload.module);
+        lastAttach = { module: msg.payload.module, previous: useUIStore.getState().activeModule };
+        takeBack(msg.payload.module);
       } else if (!dm && msg.type === "navigate") {
         goToModule(msg.payload.module);
       } else if (!dm && msg.type === "detach") {
@@ -61,6 +68,13 @@ export function useWindowSync() {
       }
     });
 
+    // A window that already handed its module back on unload is done with.
+    const offClosed = dm
+      ? undefined
+      : privilegedWindow()?.onAppClosed((kind, module) => {
+          if (kind === "module" && useUIStore.getState().detached.has(module)) takeBack(module);
+        });
+
     let onUnload: (() => void) | undefined;
     if (dm) {
       broadcast({ type: "detach", payload: { module: dm } });
@@ -70,6 +84,7 @@ export function useWindowSync() {
 
     return () => {
       off();
+      offClosed?.();
       stopFollowing();
       if (onUnload) window.removeEventListener("beforeunload", onUnload);
     };

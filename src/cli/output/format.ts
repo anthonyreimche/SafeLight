@@ -7,6 +7,7 @@
 
 import type { ValueInfo } from "../types";
 import type { Glyphs } from "./palette";
+import { shownParamValue, unitSuffix } from "@/extensions/param-display";
 
 const length = (text: string): number => [...text].length;
 
@@ -30,6 +31,17 @@ export function formatNumber(n: number, decimals: number | undefined, plus: bool
   return plus ? `+${text}` : text;
 }
 
+/** A stored value as its slider shows it (ValueInfo.display). */
+const shown = (info: ValueInfo, value: number): number =>
+  info.display ? shownParamValue({ display: info.display }, value) : value;
+
+/** The slider's ends as it shows them, lowest first. */
+function shownRange(info: ValueInfo): { min: number; max: number } | null {
+  if (info.min === undefined || info.max === undefined) return null;
+  const [a, b] = [shown(info, info.min), shown(info, info.max)];
+  return { min: Math.min(a, b), max: Math.max(a, b) };
+}
+
 export interface ValueParts {
   text: string;
   /** With its own leading space where one belongs: " EV", " K", "°". */
@@ -49,9 +61,9 @@ export function valueParts(info: ValueInfo, value: unknown, glyphs: Glyphs): Val
     case "number": {
       if (typeof value !== "number") return words(String(value));
       const decimals = info.decimals ?? stepDecimals(info.step);
-      const text = formatNumber(value, decimals, (info.min ?? 0) < 0, glyphs);
-      const unit = info.unit === undefined ? "" : info.unit === "°" ? "°" : ` ${info.unit}`;
-      return { text, unit, numeric: true };
+      const text = formatNumber(shown(info, value), decimals, (shownRange(info)?.min ?? info.min ?? 0) < 0, glyphs);
+      const unit = info.display?.unit ?? info.unit;
+      return { text, unit: unit === undefined ? "" : unitSuffix(unit), numeric: true };
     }
   }
 }
@@ -65,8 +77,9 @@ export function formatRange(info: ValueInfo, glyphs: Glyphs): string {
   if (info.rangeUnknown) return "ranges unknown";
   if (info.kind === "choice") return (info.choices ?? []).map((c) => c.value).join(" | ");
   if (info.kind === "switch") return "on | off";
-  if (info.min === undefined || info.max === undefined) return "";
-  return `${formatNumber(info.min, undefined, false, glyphs)}${glyphs.ellipsis}${formatNumber(info.max, undefined, false, glyphs)}`;
+  const range = shownRange(info);
+  if (!range) return "";
+  return `${formatNumber(range.min, undefined, false, glyphs)}${glyphs.ellipsis}${formatNumber(range.max, undefined, false, glyphs)}`;
 }
 
 export function formatBytes(bytes: number): string {

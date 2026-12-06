@@ -19,6 +19,27 @@ import { registerModule, useRegistry } from "@/extensions/registry";
 import { registerEssentialModules } from "@/test/essential-modules.test-support";
 import { useWindowSync } from "./use-window-sync";
 
+// The main process says when a pop-out's window has closed, whatever closed it.
+const native = vi.hoisted(() => ({
+  present: false,
+  closed: new Set<(kind: "module", module: string) => void>(),
+}));
+vi.mock("@/native/privileged", () => ({
+  privilegedWindow: () =>
+    native.present
+      ? {
+          onAppClosed: (listener: (kind: "module", module: string) => void) => {
+            native.closed.add(listener);
+            return () => native.closed.delete(listener);
+          },
+        }
+      : null,
+}));
+const windowClosed = (module: string) =>
+  act(() => {
+    for (const l of [...native.closed]) l("module", module);
+  });
+
 type Listener = (event: MessageEvent<BroadcastMessage>) => void;
 
 class FakeChannel {
@@ -68,6 +89,48 @@ describe("a pop-out closing", () => {
     receive({ type: "attach", payload: { module: "ghost" } });
     expect(useUIStore.getState().detached.has("ghost")).toBe(false);
     expect(useUIStore.getState().activeModule).toBe("develop");
+  });
+});
+
+describe("a pop-out's window closing", () => {
+  beforeEach(() => {
+    native.present = true;
+    native.closed.clear();
+  });
+  afterEach(() => {
+    native.present = false;
+  });
+
+  it("hands its module back even when the pop-out never said so", () => {
+    registerModule("ext", { id: "map", label: "Map", component: View });
+    useUIStore.setState({ detached: new Set(["map"]) });
+    renderHook(() => useWindowSync());
+    windowClosed("map");
+    expect(useUIStore.getState().detached.has("map")).toBe(false);
+    expect(useUIStore.getState().activeModule).toBe("map");
+  });
+
+  it("leaves a module the pop-out already handed back where the person is", () => {
+    registerModule("ext", { id: "map", label: "Map", component: View });
+    useUIStore.setState({ detached: new Set(["map"]) });
+    renderHook(() => useWindowSync());
+    receive({ type: "attach", payload: { module: "map" } });
+    act(() => useUIStore.getState().setActiveModule("develop"));
+    windowClosed("map");
+    expect(useUIStore.getState().activeModule).toBe("develop");
+  });
+
+  it("stops listening once the main window's sync goes", () => {
+    const { unmount } = renderHook(() => useWindowSync());
+    expect(native.closed.size).toBe(1);
+    unmount();
+    expect(native.closed.size).toBe(0);
+  });
+
+  it("is not heard by a pop-out", () => {
+    window.history.replaceState({}, "", "/?detached=map");
+    renderHook(() => useWindowSync());
+    expect(native.closed.size).toBe(0);
   });
 });
 

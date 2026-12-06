@@ -196,6 +196,15 @@ export class Readback {
     return drawSharpened(this.gl, this.sharpenPrograms, frame, drawC, bindOutput);
   }
 
+  /** Draws what is bound into `fbo`, bound already at w×h: the bound program,
+   *  or what the owner sets here (a split develop program's links in turn). */
+  drawFrame: ((fbo: WebGLFramebuffer, w: number, h: number) => void) | null = null;
+
+  private drawBound(fbo: WebGLFramebuffer, w: number, h: number): void {
+    if (this.drawFrame) this.drawFrame(fbo, w, h);
+    else this.gl.drawArrays(this.gl.TRIANGLES, 0, 6);
+  }
+
   /** What the bound program draws, as 8-bit RGBA w×h, top-down. Leaves no
    *  framebuffer bound and TEXTURE0 active. */
   downscaled(w: number, h: number): Uint8Array {
@@ -205,7 +214,7 @@ export class Readback {
     try {
       gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo);
       gl.viewport(0, 0, w, h);
-      gl.drawArrays(gl.TRIANGLES, 0, 6);
+      this.drawBound(target.fbo, w, h);
       gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, data);
     } finally {
       releaseTarget(gl, target);
@@ -286,7 +295,7 @@ export class Readback {
     const gl = this.gl;
     gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo);
     gl.viewport(0, 0, HIST_SIZE, HIST_SIZE);
-    gl.drawArrays(gl.TRIANGLES, 0, 6);
+    this.drawBound(target.fbo, HIST_SIZE, HIST_SIZE);
     gl.readPixels(0, 0, HIST_SIZE, HIST_SIZE, gl.RGBA, px instanceof Uint8Array ? gl.UNSIGNED_BYTE : gl.FLOAT, px);
     return px;
   }

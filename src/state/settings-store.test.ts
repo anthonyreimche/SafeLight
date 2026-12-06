@@ -377,6 +377,15 @@ describe("updateSettingsFromExtension", () => {
     warn.mockRestore();
   });
 
+  it("drops the workspace version choices, which decide what extension code runs", async () => {
+    const { updateSettingsFromExtension, getSettings } = await boot();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    updateSettingsFromExtension({ workspaceLockSwap: "always", workspaceLockScope: "all" });
+    expect(getSettings().workspaceLockSwap).toBe("ask");
+    expect(getSettings().workspaceLockScope).toBe("pixels");
+    warn.mockRestore();
+  });
+
   it("is what the extension API's appSettings.update calls", async () => {
     const { readFileSync } = await import("node:fs");
     const host = readFileSync(new URL("../extensions/host.tsx", import.meta.url), "utf8");
@@ -633,5 +642,13 @@ describe("initSettings", () => {
     notify("[1,2]");
 
     expect(getSettings().uiScale).toBe(1.1);
+  });
+});
+
+describe("workspace lock settings", () => {
+  it("default to asking and to extensions that change photos, and refuse other values", async () => {
+    const { getSettings } = await boot(JSON.stringify({ workspaceLockSwap: "sometimes", workspaceLockScope: "all" }));
+    expect(getSettings().workspaceLockSwap).toBe("ask");
+    expect(getSettings().workspaceLockScope).toBe("all");
   });
 });

@@ -9,7 +9,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { ExtensionNotices } from "./ExtensionNotices";
-import { notify, useNotifications } from "@/state/notification-store";
+import { notify, notifyCore, useNotifications } from "@/state/notification-store";
 import { setExtensionName } from "@/extensions/param-registry";
 
 beforeEach(() => {
@@ -73,5 +73,14 @@ describe("ExtensionNotices actions", () => {
     render(<ExtensionNotices />);
     act(() => void notify("acme.stack", { message: "Merged.", tone: "warning" }));
     expect(screen.getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Dismiss"]);
+  });
+});
+
+describe("Safelight's own notices", () => {
+  it("carry the message alone, with no name beside it", () => {
+    render(<ExtensionNotices />);
+    act(() => void notifyCore("undo", "Undid rating on 3 photos"));
+    const bar = screen.getByRole("status");
+    expect(bar.textContent).toBe("Undid rating on 3 photos×");
   });
 });

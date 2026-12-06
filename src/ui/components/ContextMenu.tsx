@@ -40,14 +40,18 @@ interface Props {
   onClose: () => void;
 }
 
+// Space kept between the menu and the window's edges.
+const EDGE = 4;
+
 /** Generic right-click menu positioned at the cursor and clamped to the
- *  viewport. Closes on outside click, Escape, scroll, or selecting an item.
+ *  viewport; one taller than the window scrolls. Closes on outside click,
+ *  Escape, a scroll outside it, or selecting an item.
  *  Focus moves to the first item on open; the arrow keys, Home and End walk
  *  the enabled items, typing jumps to one, Enter or Space runs one, and
  *  closing hands focus back. */
 export function ContextMenu({ x, y, items, onClose }: Props): JSX.Element {
   const ref = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState({ x, y });
+  const [pos, setPos] = useState<{ x: number; y: number; maxHeight?: number }>({ x, y });
 
   // Clamp into the viewport once we know the menu's measured size. x/y arrive
   // as client (visual) px while CSS left/top position in layout px — under the
@@ -58,9 +62,12 @@ export function ContextMenu({ x, y, items, onClose }: Props): JSX.Element {
     const el = ref.current;
     if (!el) return;
     const z = uiZoom();
+    const maxHeight = window.innerHeight / z - 2 * EDGE;
+    const height = Math.min(el.offsetHeight, maxHeight);
     setPos({
-      x: Math.max(0, Math.min(x / z, window.innerWidth / z - el.offsetWidth - 4)),
-      y: Math.max(0, Math.min(y / z, window.innerHeight / z - el.offsetHeight - 4)),
+      x: Math.max(0, Math.min(x / z, window.innerWidth / z - el.offsetWidth - EDGE)),
+      y: Math.max(0, Math.min(y / z, window.innerHeight / z - height - EDGE)),
+      maxHeight,
     });
   }, [x, y]);
 
@@ -71,9 +78,14 @@ export function ContextMenu({ x, y, items, onClose }: Props): JSX.Element {
   useEffect(() => pushEscapeHandler(() => onCloseRef.current()), []);
 
   useEffect(() => {
-    // Capture phase: close even when the scroll happens inside a nested scroller.
-    window.addEventListener("scroll", onClose, true);
-    return () => window.removeEventListener("scroll", onClose, true);
+    // Capture phase: close even when the scroll happens inside a nested scroller,
+    // but not for the menu's own.
+    const onScroll = (e: Event) => {
+      if (e.target instanceof Node && ref.current?.contains(e.target)) return;
+      onClose();
+    };
+    window.addEventListener("scroll", onScroll, true);
+    return () => window.removeEventListener("scroll", onScroll, true);
   }, [onClose]);
 
   useEffect(() => {
@@ -106,8 +118,8 @@ export function ContextMenu({ x, y, items, onClose }: Props): JSX.Element {
       <div
         ref={ref}
         role="menu"
-        className={`sl-enter-fade absolute min-w-[180px] overflow-hidden py-1 text-[11px] ${MENU_SURFACE}`}
-        style={{ left: pos.x, top: pos.y }}
+        className={`sl-enter-fade absolute min-w-[180px] overflow-y-auto overscroll-contain py-1 text-[11px] ${MENU_SURFACE}`}
+        style={{ left: pos.x, top: pos.y, maxHeight: pos.maxHeight }}
         onKeyDown={(e) => handleMenuKeyDown(ref.current, e, "vertical")}
       >
         {items.map((item, i) =>

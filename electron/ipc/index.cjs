@@ -12,6 +12,7 @@
 const { diagnosticsChannels } = require("./diagnostics.cjs");
 const { extensionChannels } = require("./extensions.cjs");
 const { fsChannels } = require("./fs.cjs");
+const { gitChannels } = require("./git.cjs");
 const { netChannels } = require("./net.cjs");
 const { programChannels } = require("./programs.cjs");
 const { secretsChannels } = require("./secrets.cjs");
@@ -34,7 +35,8 @@ const { windowChannels } = require("./window.cjs");
  *   & Parameters<typeof netChannels>[0]
  *   & Parameters<typeof secretsChannels>[0]
  *   & Parameters<typeof socketChannels>[0]
- *   & Parameters<typeof programChannels>[0]} deps
+ *   & Parameters<typeof programChannels>[0]
+ *   & Parameters<typeof gitChannels>[0]} deps
  * @returns {IpcChannel[]}
  */
 function ipcChannels(deps) {
@@ -63,6 +65,7 @@ function ipcChannels(deps) {
     ...secretsChannels(shared),
     ...socketChannels(shared),
     ...programChannels(shared),
+    ...gitChannels(shared),
   ];
 }
 

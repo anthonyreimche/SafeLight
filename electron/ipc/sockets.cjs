@@ -9,6 +9,7 @@
 
 const { createSocketAccess } = require("../socket-access.cjs");
 const { listDevManifests, readDevFolder } = require("../extension-origins.cjs");
+const { parseLockedKey } = require("../plugin-locked.cjs");
 
 /**
  * @param {{
@@ -22,8 +23,11 @@ const { listDevManifests, readDevFolder } = require("../extension-origins.cjs");
  *   onUninstalled?: (forget: (id: string) => Promise<void>) => void,
  * }} deps
  */
-function socketChannels({ BrowserWindow, dialog, userData, fileWriter, listPlugins, devFolderFile, extensionConnectHosts, onUninstalled }) {
+function socketChannels({ BrowserWindow, dialog, userData, fileWriter, listPlugins, devFolderFile, extensionConnectHosts, onUninstalled, store }) {
+  // A kept version's subject is its folder (id@version), so what it was
+  // allowed is asked again for that version and kept apart.
   const findManifest = async (id) =>
+    (parseLockedKey(id) ? ((await store?.locked?.manifestFor(id)) ?? null) : null) ??
     (await listPlugins()).find((m) => m.id === id) ??
     (await listDevManifests(await readDevFolder(devFolderFile()))).find((m) => m.id === id) ??
     null;

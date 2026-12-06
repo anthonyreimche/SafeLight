@@ -11,6 +11,7 @@
 "use strict";
 
 const path = require("node:path");
+const crypto = require("node:crypto");
 const { validRepo } = require("./window-policy.cjs");
 const { validManifest } = require("./extension-origins.cjs");
 
@@ -112,6 +113,14 @@ function allowedZipUrl(url, repo) {
   );
 }
 
+/** The hex SHA-256 in GitHub's asset `digest` ("sha256:…"), or null. */
+function sha256Of(digest) {
+  const m = /^sha256:([0-9a-f]{64})$/i.exec(typeof digest === "string" ? digest : "");
+  return m ? m[1].toLowerCase() : null;
+}
+
+const sha256Hex = (buf) => crypto.createHash("sha256").update(buf).digest("hex");
+
 const capNotes = (s) => (s.length > NOTES_CAP ? `${s.slice(0, NOTES_CAP)}\n…` : s);
 
 /** GitHub's releases payload as the releases Safelight can install: published,
@@ -136,7 +145,10 @@ function normaliseReleases(payload, repo) {
             allowedZipUrl(a.browser_download_url, repo),
         )
         .slice(0, ZIP_CAP)
-        .map((a) => ({ name: a.name, url: a.browser_download_url })),
+        .map((a) => {
+          const digest = sha256Of(a.digest);
+          return { name: a.name, url: a.browser_download_url, ...(digest ? { digest } : {}) };
+        }),
     }))
     .sort((a, b) => compareSemver(b.version, a.version));
 }
@@ -396,7 +408,7 @@ async function runnableSource(repo, latest, releaseList, appVersion, manifestAt)
   const fit = await newestRunnable({ list: await releaseList(), below: latest.version, appVersion, manifestAt });
   if (fit) return { kind: "release", release: fit };
   throw new Error(
-    `${repo} ${latest.version} requires Safelight ${min} or newer — you have ${appVersion}, and no earlier release runs on it. Update Safelight first.`,
+    `${repo} has no release that runs on Safelight ${appVersion}. Update Safelight first.`,
   );
 }
 
@@ -448,23 +460,38 @@ function stripSingleRoot(files) {
  *  judges the normalized name, so a ".." segment is still dropped. */
 const slashed = (files) => files.map((f) => ({ ...f, name: f.name.replaceAll("\\", "/") }));
 
-/** A release's files: the first zip asset holding safelight.json, else the
- *  source tree at its tag. `skipped` says why each zip was passed over, so a
- *  failed install can name it. */
+/** A release zip that isn't the file GitHub says it published. */
+class ChecksumMismatch extends Error {}
+
+/** The files a release zip holds, as an install takes them: safe names only,
+ *  forward slashes, a single top folder removed. */
+const zipFiles = (buf, unzip) => stripSingleRoot(safeEntries(slashed(unzip(buf))));
+
+/** The release's files: its first zip that holds a safelight.json, else its
+ *  source tarball. `skipped` says why each zip was passed over, so a failed
+ *  install can name it. `sha256` is the zip's (null for the tarball, which GitHub
+ *  doesn't keep byte for byte the same). A zip whose bytes don't match the
+ *  checksum GitHub publishes for it refuses the install. */
 async function downloadReleaseFiles({ release, fetchBuffer, readTarball, unzip }) {
   const skipped = [];
   for (const zip of release.zips) {
     let files;
+    let sha256;
     try {
-      files = stripSingleRoot(safeEntries(slashed(unzip(await fetchBuffer(zip.url)))));
+      const buf = await fetchBuffer(zip.url);
+      sha256 = sha256Hex(buf);
+      if (zip.digest && zip.digest !== sha256)
+        throw new ChecksumMismatch(`${zip.name} doesn't match the checksum GitHub publishes for it, so it wasn't installed.`);
+      files = zipFiles(buf, unzip);
     } catch (e) {
+      if (e instanceof ChecksumMismatch) throw e;
       skipped.push(`${zip.name} couldn't be read (${e instanceof Error ? e.message : String(e)})`);
       continue;
     }
-    if (files.some((f) => f.name === "safelight.json")) return { files, origin: zip.name, skipped };
+    if (files.some((f) => f.name === "safelight.json")) return { files, origin: zip.name, skipped, sha256 };
     skipped.push(`${zip.name} has no safelight.json`);
   }
-  return { files: await readTarball(release.tag), origin: "the release's source", skipped };
+  return { files: await readTarball(release.tag), origin: "the release's source", skipped, sha256: null };
 }
 
 const sentence = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -519,7 +546,10 @@ module.exports = {
   remoteFromReleases,
   resolveInstallSource,
   safeEntries,
+  sha256Hex,
+  sha256Of,
   stripSingleRoot,
   toRemote,
+  zipFiles,
   withRunnable,
 };

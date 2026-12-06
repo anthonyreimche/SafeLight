@@ -47,14 +47,16 @@ function readLsUpdates(): Record<string, ExtUpdateInfo> {
         typeof (v as ExtUpdateInfo).checkedAt === "number"
       ) {
         const u = v as ExtUpdateInfo;
+        // Builds before 3.2.10 stored a release this build can't run as a
+        // blocked update; it doesn't exist here, so the record is forgotten.
+        const forNewerApp = typeof (v as { requiresApp?: unknown }).requiresApp === "string";
         const failed =
           u.failed && typeof u.failed === "object" && typeof u.failed.version === "string"
             ? { version: u.failed.version, error: String(u.failed.error ?? "") }
             : null;
         out[id] = {
-          latestTag: typeof u.latestTag === "string" ? u.latestTag : null,
-          hasUpdate: !!u.hasUpdate,
-          requiresApp: typeof u.requiresApp === "string" ? u.requiresApp : null,
+          latestTag: !forNewerApp && typeof u.latestTag === "string" ? u.latestTag : null,
+          hasUpdate: !forNewerApp && !!u.hasUpdate,
           failed,
           checkedAt: u.checkedAt,
         };
@@ -73,14 +75,12 @@ function writeLsUpdates(updates: Record<string, ExtUpdateInfo>): void {
 
 /** Latest-version check for one installed extension. */
 export interface ExtUpdateInfo {
-  /** Latest version from the repo's safelight.json on GitHub, or null if no
-   *  repo / unreachable. (Named `latestTag` for history; it's a version now.) */
+  /** The newest version that runs on this build, from the repo's safelight.json
+   *  on GitHub; null if no repo, unreachable, or none runs here. (Named
+   *  `latestTag` for history; it's a version now.) */
   latestTag: string | null;
   /** True when latestTag is strictly newer than the installed version. */
   hasUpdate: boolean;
-  /** The newer version's minAppVersion when it is above this build: the update
-   *  is shown but cannot be installed here. */
-  requiresApp: string | null;
   /** The newer version that last failed to start on this build (and was rolled
    *  back), with the error. Cleared once a different version is the latest. */
   failed: { version: string; error: string } | null;
@@ -88,11 +88,9 @@ export interface ExtUpdateInfo {
   checkedAt: number;
 }
 
-/** One line about a pending update: what's new, or why it can't / didn't
- *  install here. Shared by the Updates tab and the detail page. */
+/** One line about a pending update: what's new, or why it didn't install
+ *  here. Shared by the Updates tab and the detail page. */
 export function updateNote(installedVersion: string, upd: ExtUpdateInfo): string {
-  if (upd.requiresApp)
-    return `Version ${upd.latestTag} requires Safelight ${upd.requiresApp} or newer — you have ${__APP_VERSION__}.`;
   if (upd.failed)
     return `Version ${upd.failed.version} didn't start on this build; ${installedVersion} was restored.`;
   return `New version ${upd.latestTag} available`;

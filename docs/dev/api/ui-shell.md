@@ -62,6 +62,7 @@ interface PanelContribution {
   modules?: readonly ModuleId[]; // the modules it may be docked in (3.2.8)
   fill?: boolean;             // stretch to the rail's remaining height
   allowBottomDock?: boolean;  // allow the bottom rail
+  help?: string;                // a web page that explains the panel (3.2.10)
   replaces?: readonly string[]; // old panel ids this one takes over
   onReset?: () => void;       // adds "Reset to defaults" to the header
   owns?: readonly (keyof DevelopParams)[]; // what the preview-off eye hides
@@ -77,6 +78,7 @@ Open or close a panel with `api.dock.togglePanel(id)`. A panel with a `defaultDo
 
 Notes:
 
+- The dock header and the View menu show `title`, even for your extension's only panel, so name the panel for what it shows. When `title` isn't your extension's name, the header's tooltip and the View menu add "from" and the name, so people can still tell it's yours. A long title is cut short in a narrow rail; the header's tooltip gives it in full. From Safelight 3.2.10; older builds show your extension's name in place of an only panel's title.
 - Panels dock left or right unless they set `allowBottomDock` (implied by `direction: "bottom"`). Bottom-rail panels sit side by side at full strip height.
 - A panel made for some modules lists them in `modules`: `["develop"]` for a tool that edits the open photo, `["print"]` for a print module's settings. The View menu offers it only while one of them is showing, `togglePanel` opens it nowhere else, and a saved layout or preset that names it in another module leaves it out. Without `modules` it may be docked in any module. Needs Safelight 3.2.8; older builds ignore it.
 - A `fill` panel's body must size to 100% and scroll itself. Expanded `fill` panels in one side rail share its leftover height (3.2.8); older builds stretch only the first, and the others take their natural height.
@@ -85,6 +87,7 @@ Notes:
 - A `headerAccessory` handles its own clicks. Clicks on a button in the header don't start a drag.
 - `owns` names the develop params your panel's effect is made of. While its preview-off eye is held, Develop draws the photo with them at their defaults, and the stored edit stays as it is. List every key the eye should hide, including another tool's that means nothing without yours: Transform lists the crop, since the crop is drawn in the transformed frame. A panel with `owns` gets the eye even without a stage of its own, and holding it leaves your extension's stage params alone; a panel without `owns` or `ownsBag` previews off by dropping all of them. Such a panel also gets the eye when your extension registers a display transform but no stage, and while the photo draws with one of your transforms, holding it draws the photo with the built-in transform (3.2.9). Keys that aren't develop params are left out at registration, with a warning. Older builds ignore it.
 - `ownsBag` (3.2.6) names the param-bag keys your panel's effect lives in, for an extension whose stages serve several panels: one panel per installed filter, say. Give an exact key (`"my-ext.f.abc"`) or a prefix ending in `.` (`"my-ext.f.abc."`) for every key under it. While the eye is held, Develop draws without those keys, from the photo's bag and from your `api.develop.setViewValues` alike, and leaves your other stage params as they are. A panel with both `owns` and `ownsBag` previews both off, and one with `ownsBag` gets the eye. An empty `ownsBag` says the panel has no effect of its own (a browser of filters or a list beside your stages): it gets no eye. Entries that aren't strings are left out at registration, with a warning. Older builds ignore it and drop all of your stage params.
+- `help` (3.2.10) is an `http` or `https` link to a page that explains your panel. **F1** with the pointer over the panel opens it. Without one, F1 opens the README of the repository your extension was installed from, and a link of any other kind is ignored. Older builds ignore it.
 
 `api.unregisterPanel(id)` (3.2.6) removes a panel you registered, such as a filter's panel when the filter is uninstalled. The panel goes the way a disabled extension's does: saved layouts keep its id, so registering it again puts it back where it was, and meanwhile the dock shows the panel's spot as disabled or not installed, if it was open. Close it first with `api.dock.togglePanel(id)` if it shouldn't show there. A held preview-off eye on it lets go. Another extension's id is refused with a warning.
 
@@ -173,7 +176,7 @@ interface SlotContribution {
 |---|---|
 | `library-toolbar` | The Library toolbar |
 | `library-subbar` | A full-width bar below it, shown only when used |
-| `develop-toolbar` | The Develop status bar, left of the zoom controls |
+| `develop-toolbar` | The Develop status bar, left of the zoom controls. The slot keeps to one line: what doesn't fit the window moves behind a **»** button, which lists it in a card, so keep each contribution one compact control. A contribution there stays mounted (hidden) on the bar and a second copy draws in the card while it's open, so keep its state in a store, not the component. Needs Safelight 3.2.10; older builds let a full bar push the zoom controls off the window |
 | `develop-canvas-overlay` | A click-through layer over the Develop canvas, under a held canvas tool's overlay (see [`api.develop`](stores.md#apidevelop)). A note about the open photo goes in [`CanvasNotice`](components.md#canvasnotice), which stacks with core's own (Safelight 3.2.9) |
 | `develop-canvas-beside` | Beside the Develop canvas while a photo is open; the canvas shrinks to the room left. A row with your component on the left; give its root `data-canvas-beside="above"` to stack it above the canvas instead. Size it with a flex basis, such as `flex: "0 0 50%"`. Needs Safelight 3.2.8 |
 | `develop-detail` | The Detail panel's Noise Reduction area. **Replaces** the built-in sliders |
@@ -271,12 +274,19 @@ api.layouts.saved.use();            // the same, as a React hook
 api.layouts.saved.save({ id?, name, modules }); // create or replace; returns the id
 api.layouts.saved.remove(id);
 api.layouts.saved.onChange(listener); // returns the unsubscribe
+api.layouts.saved.duplicate(id, name?); // 3.2.10: a copy beside it; returns its id
+api.layouts.saved.recordVersions(id);   // 3.2.10: note the extension versions running
+api.layouts.saved.extensionFile(id, extensionId); // 3.2.10: a kept version's release zip
+api.layouts.saved.storeExtensionFile({ sha256, zip }); // 3.2.10: keep a file's zip for later
 ```
 
 - `capture` reads the current module's arrangement as the dock shows it, or another module's as this window would load it. `show` and `shows` act on the current module only. A popped-out module keeps its own arrangement, so act from the window that shows it.
 - `shows` compares as loading `def` would show it: replaced panels are swapped, and sizes may differ by a pixel.
 - `show` under a saved layout makes `def` that layout's arrangement for the module, and the layout stays picked. Under Custom or a registered layout it is shown as Custom's, as an edit in the dock would be.
 - `saved.save` replaces a saved layout's name and all its arrangements, and keeps its extension ticks. It never takes ticks from you: which extensions a layout switches is the person's to set. Show them the control for it with `<api.components.LayoutExtensionsEditor layoutId={id} />`, the list Preferences ▸ Interface shows under the layout's Extensions button.
+- `saved.duplicate` copies everything a saved layout holds: its arrangements, its extension ticks and whether it switches them, and its extension versions (`lock`). The copy isn't picked. Needs Safelight 3.2.10.
+- A saved layout can keep the versions of the extensions it was used with (`SavedLayout.lock`, needs Safelight 3.2.10). Its mode is the person's: **Off**, **Record** (versions noted when the layout is updated) or **Lock** (noted, and brought back while the layout is open, for this computer's windows only, never touching the installed extensions). Show them the control with `<api.components.WorkspaceLockEditor layoutId={id} />`, the list Preferences ▸ Interface shows under the layout's Versions button. Call `saved.recordVersions(id)` from your own Update so the versions are noted as Preferences' ↻ notes them; it does nothing while the mode is Off. `saved.save({ name, modules, lock })` takes a `lock` only when it creates a layout, as from a layouts file: Safelight then asks before using any version in it, whatever the person's preference, and never takes a lock's `accepted` from you. Each `lock.extensions` entry holds `version`, `repo`, `sha256`, `from` (`"release"`, `"source"`, `"branch"`, `"dev"`), `name`, `minAppVersion` and `kind` (`"pixels"`, `"interface"`, `"unknown"`); only a release with a known repo and hash can be brought back.
+- To let a layouts file open where a release is gone, carry the zips: `saved.extensionFile(id, extensionId)` gives the release zip of the version layout `id` keeps (`{ id, version, sha256, zip }`, the zip in base64, one per call, at most 64 MB), and `saved.storeExtensionFile({ sha256, zip })` on import keeps one whose bytes hash to `sha256`. Nothing runs until the person switches to the workspace and agrees, and a zip from a file is never treated as its repository's: it is never official or verified, and always asks as an unreviewed install does. Needs Safelight 3.2.10.
 - An edit in the dock under a layout picks Custom. `useLayoutStore`'s `editedFrom` then holds the layout it was edited from, until another layout is picked, so a manager can show "RAW *" rather than Custom.
 
 ### Layout menu sections (`registerLayoutMenu`)

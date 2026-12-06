@@ -407,7 +407,18 @@ const devExtensions = devExtensionDirs();
 async function loadLaunchHosts() {
   const devFolder = await readDevFolder(devFolderFile());
   devExtensions.setFolder(devFolder);
-  const manifests = [...(await listPlugins()), ...(await listDevManifests(devFolder))];
+  // The versions a workspace had in use when the last session ended, under
+  // their own folder ids: their declared hosts and their own kept sockets.
+  // Seeded as live too, until the renderer says what this session uses.
+  const lastLive = await extensionStore.locked.lastLive().catch(() => []);
+  await extensionStore.locked
+    .setLive(Object.fromEntries(lastLive.map((c) => [c.manifest.id, c.folder])), "launch")
+    .catch(() => {});
+  const manifests = [
+    ...(await listPlugins()),
+    ...(await listDevManifests(devFolder)),
+    ...lastLive.map((c) => ({ ...c.manifest, id: c.folder })),
+  ];
   const allowedSockets = await readSocketGrantOrigins(path.join(userData(), SOCKET_GRANTS_FILE), manifests);
   launchHosts = [...new Set([...declaredConnectHosts(manifests), ...allowedSockets])];
 }
@@ -561,12 +572,15 @@ async function registerIpcChannels() {
     async () => sweepPluginWork({ pluginsDir: pluginsDir(), workDir: pluginWorkDir() }),
     { waitMs: 3000 },
   ).catch((e) => console.warn("[extensions] skipped the startup sweep:", e instanceof Error ? e.message : e));
+  // Kept workspace versions: only this app writes there, so no lock is needed.
+  extensionStore.locked.sweep();
   const channels = ipcChannels({
     app,
     BrowserWindow,
     shell,
     dialog,
     safeStorage,
+    net,
     appVersion,
     takeOsOpen,
     store: extensionStore,
@@ -976,7 +990,16 @@ if (!app.requestSingleInstanceLock()) {
       ALLOWED_PERMISSIONS.has(permission)
     );
     await loadLaunchHosts();
-    serveAppProtocol({ protocol, net, dist: DIST, pluginsDir, devExtensionDir: devExtensions.dirFor, csp: appCSP });
+    serveAppProtocol({
+      protocol,
+      net,
+      dist: DIST,
+      pluginsDir,
+      devExtensionDir: devExtensions.dirFor,
+      lockedDir: () => path.join(userData(), "plugins-locked"),
+      liveLockFolder: extensionStore.locked.liveFolder,
+      csp: appCSP,
+    });
     await registerIpcChannels();
     createWindow();
 

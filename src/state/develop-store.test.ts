@@ -43,6 +43,7 @@ import { closeOpenPhoto, flushPendingThumbnails, useDevelopStore } from "./devel
 import { broadcast } from "./broadcast";
 import { regenerateEditedThumbnail } from "./edited-thumbnail";
 import { useCatalogStore } from "./catalog-store";
+import { undoTakesMetadata } from "./metadata-undo";
 import { editFingerprint } from "@/catalog/edit-fingerprint";
 import { catalogStorage, setCatalogStorage } from "@/catalog/storage";
 import { writeInTurn, writePending } from "@/catalog/edit-writes";
@@ -1673,5 +1674,32 @@ describe("discrete edits", () => {
     s().updateMaskAdj(mask.id, { exposure: 1 });
     s().updateMaskBag(mask.id, { "ext.stage.amount": 5 });
     expect(s().discreteEdits).toBe(before);
+  });
+});
+
+describe("a develop change outranks an earlier metadata step for Ctrl+Z", () => {
+  // Develop's history keeps priority over the catalogue's metadata undo: once a
+  // commit, an undo or a redo lands after a rating, Ctrl+Z in Develop moves the
+  // develop history (metadata-undo.ts).
+  beforeEach(async () => {
+    await s().loadEdit(PHOTO_ID, 5000);
+    await useCatalogStore.getState().setRating(PHOTO_ID, 3);
+  });
+
+  it("gives the rating to Ctrl+Z until a develop change is made", async () => {
+    expect(undoTakesMetadata(true)).toBe(true);
+    s().setParam("exposure", 1);
+    await s().commitEdit("Exposure");
+    expect(undoTakesMetadata(s().canUndo())).toBe(false);
+  });
+
+  it("counts a develop undo and redo as develop changes", async () => {
+    s().setParam("exposure", 1);
+    await s().commitEdit("Exposure");
+    await useCatalogStore.getState().setRating(PHOTO_ID, 4);
+    expect(undoTakesMetadata(s().canUndo())).toBe(true);
+
+    s().goToHistory(0);
+    expect(undoTakesMetadata(true)).toBe(false);
   });
 });

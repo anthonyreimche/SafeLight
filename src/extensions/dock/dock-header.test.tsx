@@ -12,6 +12,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { DockHost, useDockStore } from "../dock";
 import { registerPanel, useRegistry } from "../registry";
+import { setExtensionName } from "../param-registry";
 import { registerEssentialModules } from "@/test/essential-modules.test-support";
 import { DEFAULT_SETTINGS, useSettings } from "@/state/settings-store";
 
@@ -84,6 +85,22 @@ describe("dock panel header", () => {
   it("names its gestures in a tooltip", () => {
     mount();
     expect(title("A").getAttribute("title")).toMatch(/Alt\+click/);
+  });
+
+  // The rail is 229 px wide, so a long title is cut with an ellipsis; the
+  // tooltip's first line gives it in full, with the extension it comes from.
+  it("leads its tooltip with the full title and the extension it comes from", () => {
+    setExtensionName("hk", "Hierarchical Keywording");
+    registerPanel("hk", {
+      id: "hk.tree",
+      title: "Keyword Tree",
+      component: Body,
+      defaultDock: { module: "develop", direction: "left" },
+    });
+    mount();
+    const firstLine = (name: string) => title(name).getAttribute("title")?.split("\n")[0];
+    expect(firstLine("Keyword Tree")).toBe("Keyword Tree · from Hierarchical Keywording");
+    expect(firstLine("A")).toBe("A");
   });
 
   it("gives the close button a full-size target set apart from the title", () => {

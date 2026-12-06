@@ -11,7 +11,7 @@
 // menu's measured size is stubbed here where the expected numbers are visible.
 
 import { beforeAll, describe, it, expect, afterEach, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { updateSettings } from "@/state/settings-store";
 import { popEscapeHandler, pushEscapeHandler } from "@/ui/escape-stack";
@@ -66,9 +66,47 @@ describe("ContextMenu placement", () => {
     expect([menu.style.left, menu.style.top]).toEqual(["308px", "260px"]);
   });
 
-  it("pins to the viewport origin when the menu cannot fit", () => {
+  it("caps a menu taller than the window at the window's height, less a margin, and scrolls it", () => {
     const menu = renderMenu(100, 100, 200, 900);
-    expect(menu.style.top).toBe("0px");
+    expect(menu.style.maxHeight).toBe("760px");
+    expect(menu.style.top).toBe("4px");
+    expect(menu.className).toMatch(/overflow-y-auto/);
+  });
+
+  it("caps the height in layout px under the UI-scale zoom", () => {
+    updateSettings({ uiScale: 2 });
+    const menu = renderMenu(100, 100, 200, 900);
+    expect(menu.style.maxHeight).toBe("376px");
+    expect(menu.style.top).toBe("4px");
+  });
+});
+
+// With the full extension set the Library grid's menu is taller than the window
+// (Keyframes' "Mark as keyframe" sat below its bottom edge). It scrolls inside
+// itself, and that scroll, from the wheel or from focus moving to an item out
+// of view, must not close it as a scroll of the page under it does.
+describe("ContextMenu scrolling", () => {
+  const many: ContextMenuEntry[] = Array.from({ length: 40 }, (_, i) => ({
+    label: `Item ${i + 1}`,
+    onClick: () => {},
+  }));
+
+  it("stays open while it scrolls inside itself", async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    render(<ContextMenu x={0} y={0} items={many} onClose={onClose} />);
+    const menu = screen.getByRole("menu");
+    await user.keyboard("{End}");
+    expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "Item 40" }));
+    fireEvent.scroll(menu);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("still closes when the page under it scrolls", () => {
+    const onClose = vi.fn();
+    render(<ContextMenu x={0} y={0} items={many} onClose={onClose} />);
+    fireEvent.scroll(document);
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
 

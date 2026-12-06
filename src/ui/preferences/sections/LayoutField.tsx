@@ -17,6 +17,7 @@ import {
   useUserLayouts,
 } from "@/extensions/dock";
 import { LayoutExtensionsEditor } from "@/ui/components/LayoutExtensionsEditor";
+import { WorkspaceLockEditor } from "@/ui/components/WorkspaceLockEditor";
 import { confirmDialog } from "@/ui/components/ConfirmDialog";
 import { btnCls, labelCls, useFieldVisible } from "@/ui/preferences/fields";
 
@@ -31,6 +32,7 @@ export function LayoutField() {
   const activeId = useLayoutStore((s) => s.activeId);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [extensionsId, setExtensionsId] = useState<string | null>(null);
+  const [versionsId, setVersionsId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState("");
   // Guards against committing twice when Enter (or Esc) unmounts the input and
@@ -134,7 +136,7 @@ export function LayoutField() {
                 active={activeId === l.id}
                 name={l.name}
                 onClick={() => applyDockLayout(l.id)}
-                expanded={extensionsId === l.id}
+                expanded={extensionsId === l.id || versionsId === l.id}
                 actions={
                   <>
                     <RowButton
@@ -146,6 +148,14 @@ export function LayoutField() {
                       }
                     >
                       Extensions
+                    </RowButton>
+                    <RowButton
+                      title="Choose whether this layout keeps its extensions' versions"
+                      label={`Versions for ${l.name}`}
+                      expanded={versionsId === l.id}
+                      onClick={() => setVersionsId(versionsId === l.id ? null : l.id)}
+                    >
+                      Versions
                     </RowButton>
                     <RowButton
                       title="Save the current arrangement into this layout"
@@ -172,6 +182,11 @@ export function LayoutField() {
               {extensionsId === l.id && (
                 <div className="border-t border-border-subtle">
                   <LayoutExtensionsEditor layoutId={l.id} />
+                </div>
+              )}
+              {versionsId === l.id && (
+                <div className="border-t border-border-subtle">
+                  <WorkspaceLockEditor layoutId={l.id} />
                 </div>
               )}
             </div>

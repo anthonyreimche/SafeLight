@@ -51,6 +51,24 @@ describe("Catalogue location", () => {
   });
 });
 
+describe("Project history", () => {
+  it("names its name and e-mail fields for assistive technology", () => {
+    h.native = true;
+    render(<PreviewsSection />);
+    expect(screen.getByRole("textbox", { name: "Your name" })).toBeTruthy();
+    expect(screen.getByRole("textbox", { name: "Your e-mail" })).toBeTruthy();
+  });
+
+  it("explains the name in a tooltip that names no extension", () => {
+    h.native = true;
+    render(<PreviewsSection />);
+    const name = screen.getByRole("textbox", { name: "Your name" });
+    expect(name.getAttribute("title")).toMatch(/snapshot/i);
+    expect(name.getAttribute("title")).not.toMatch(/Collab/);
+    expect(screen.queryByText(/Collab/)).toBeNull();
+  });
+});
+
 describe("Clear preview cache", () => {
   it("says it clears the cached previews of every project", () => {
     render(<PreviewsSection />);

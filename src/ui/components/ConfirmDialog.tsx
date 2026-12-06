@@ -36,10 +36,33 @@ export type AlertDialogOptions = Pick<
   "title" | "message" | "confirmLabel"
 >;
 
+/** One button of a choiceDialog, and the answer it gives. */
+export interface DialogChoice<T extends string> {
+  value: T;
+  label: string;
+  /** Paints the button in the destructive red, as confirmDialog's danger
+   *  variant does, and opens the dialogue with Cancel focused. Keep it for a
+   *  choice that destroys data. Needs Safelight 3.2.10. */
+  danger?: boolean;
+}
+
+const PLAIN_BUTTON = "rounded bg-surface-2 px-3 py-1 text-[11px] text-text-secondary hover:bg-surface-3";
+const DANGER_BUTTON = "rounded bg-danger px-3 py-1 text-[11px] font-medium text-on-danger hover:opacity-90";
+
+export interface ChoiceDialogOptions<T extends string> extends Pick<ConfirmDialogOptions, "title" | "message" | "cancelLabel"> {
+  /** The buttons after Cancel, in order; the last is the default. */
+  choices: readonly DialogChoice<T>[];
+}
+
+/** What the confirm button of a confirm or alert answers. */
+const CONFIRMED = "confirmed";
+
 interface PendingConfirm extends ConfirmDialogOptions {
   id: number;
-  kind: "confirm" | "alert";
-  resolve: (confirmed: boolean) => void;
+  kind: "confirm" | "alert" | "choice";
+  choices?: readonly DialogChoice<string>[];
+  /** Called with the answer: a choice's value, CONFIRMED, or null when dismissed. */
+  resolve: (answer: string | null) => void;
 }
 
 const useConfirmQueue = create<{ queue: PendingConfirm[] }>(() => ({ queue: [] }));
@@ -49,7 +72,29 @@ let nextId = 0;
 export function confirmDialog(options: ConfirmDialogOptions): Promise<boolean> {
   return new Promise<boolean>((resolve) => {
     useConfirmQueue.setState((s) => ({
-      queue: [...s.queue, { ...options, kind: "confirm", id: nextId++, resolve }],
+      queue: [
+        ...s.queue,
+        { ...options, kind: "confirm", id: nextId++, resolve: (answer) => resolve(answer !== null) },
+      ],
+    }));
+  });
+}
+
+/** Ask the person to pick one of several answers; null when they cancel. */
+export function choiceDialog<T extends string>(options: ChoiceDialogOptions<T>): Promise<T | null> {
+  const { choices, ...rest } = options;
+  return new Promise<T | null>((resolve) => {
+    useConfirmQueue.setState((s) => ({
+      queue: [
+        ...s.queue,
+        {
+          ...rest,
+          kind: "choice",
+          choices,
+          id: nextId++,
+          resolve: (answer) => resolve(choices.find((c) => c.value === answer)?.value ?? null),
+        },
+      ],
     }));
   });
 }
@@ -74,9 +119,9 @@ export function isDialogOpen(): boolean {
   return useConfirmQueue.getState().queue.length > 0;
 }
 
-function settle(request: PendingConfirm, confirmed: boolean): void {
+function settle(request: PendingConfirm, answer: string | null): void {
   useConfirmQueue.setState((s) => ({ queue: s.queue.filter((q) => q !== request) }));
-  request.resolve(confirmed);
+  request.resolve(answer);
 }
 
 export function ConfirmDialogHost() {
@@ -95,7 +140,7 @@ function ConfirmCard({ request }: { request: PendingConfirm }) {
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
     (cancelRef.current ?? confirmRef.current)?.focus();
-    const off = pushEscapeHandler(() => settle(request, false));
+    const off = pushEscapeHandler(() => settle(request, null));
     return () => {
       off();
       prev?.focus?.();
@@ -103,7 +148,7 @@ function ConfirmCard({ request }: { request: PendingConfirm }) {
   }, [request]);
 
   const cardRef = useRef<HTMLDivElement>(null);
-  const backdrop = useBackdropDismiss(() => settle(request, false));
+  const backdrop = useBackdropDismiss(() => settle(request, null));
   const titleId = `confirm-title-${request.id}`;
   const messageId = `confirm-message-${request.id}`;
   const isAlert = request.kind === "alert";
@@ -123,24 +168,28 @@ function ConfirmCard({ request }: { request: PendingConfirm }) {
           trapTab(e, cardRef.current);
           if (e.key === "Escape" && !e.defaultPrevented) {
             e.preventDefault();
-            settle(request, false);
+            settle(request, null);
           }
         }}
         role={isAlert ? "alertdialog" : "dialog"}
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={messageId}
-        className="sl-enter-pop w-[400px] max-w-[90%] rounded-lg border border-border bg-surface-1 shadow-(--shadow-menu)"
+        // Held to the window: a long message scrolls between the title and the
+        // buttons, which stay in view.
+        className="sl-enter-pop flex max-h-[90%] w-[400px] max-w-[90%] flex-col rounded-lg border border-border bg-surface-1 shadow-(--shadow-menu)"
       >
-        <div className="space-y-2 p-3">
+        <div className="shrink-0 px-3 pt-3 pb-2">
           <div
             id={titleId}
             className="text-[10px] uppercase tracking-widest text-text-muted"
           >
             {request.title}
           </div>
-          {/* pre-line: single newlines carry list structure (e.g. per-file
-              failure reports); blank lines still split real paragraphs. */}
+        </div>
+        {/* pre-line: single newlines carry list structure (e.g. per-file
+            failure reports); blank lines still split real paragraphs. */}
+        <div data-dialog-body className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
           <div id={messageId} className="space-y-2">
             {request.message.split(/\n{2,}/).map((paragraph, i) => (
               <p
@@ -152,26 +201,35 @@ function ConfirmCard({ request }: { request: PendingConfirm }) {
             ))}
           </div>
         </div>
-        <div className="flex justify-end gap-2 border-t border-border p-3">
+        <div className="flex shrink-0 justify-end gap-2 border-t border-border p-3">
           {!isAlert && (
             <button
-              ref={request.variant === "danger" ? cancelRef : undefined}
+              ref={request.variant === "danger" || request.choices?.some((c) => c.danger) ? cancelRef : undefined}
               className="rounded bg-surface-2 px-3 py-1 text-[11px] text-text-secondary hover:bg-surface-3"
-              onClick={() => settle(request, false)}
+              onClick={() => settle(request, null)}
             >
               {request.cancelLabel ?? "Cancel"}
             </button>
           )}
+          {request.choices?.slice(0, -1).map((choice) => (
+            <button
+              key={choice.value}
+              className={choice.danger ? DANGER_BUTTON : PLAIN_BUTTON}
+              onClick={() => settle(request, choice.value)}
+            >
+              {choice.label}
+            </button>
+          ))}
           <button
             ref={confirmRef}
             className={`rounded px-3 py-1 text-[11px] font-medium hover:opacity-90 ${
-              request.variant === "danger"
+              request.variant === "danger" || request.choices?.at(-1)?.danger
                 ? "bg-danger text-on-danger"
                 : "bg-slider-fill text-on-accent"
             }`}
-            onClick={() => settle(request, true)}
+            onClick={() => settle(request, request.choices?.at(-1)?.value ?? CONFIRMED)}
           >
-            {request.confirmLabel ?? "OK"}
+            {request.choices?.at(-1)?.label ?? request.confirmLabel ?? "OK"}
           </button>
         </div>
       </div>

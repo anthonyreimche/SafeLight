@@ -345,6 +345,7 @@ describe("more mask copies than the GPU holds", () => {
       expect(red(r, INSIDE)).toBeCloseTo(3 * plain(INSIDE), 3);
       expect(r.overflowedStages).toContain("mask-heavy.test@0");
       expect(r.overflowedStages).toHaveLength(masks.length);
+      expect(r.overflowedForSize).toEqual([]);
     });
   });
 });

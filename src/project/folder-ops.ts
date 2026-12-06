@@ -18,6 +18,7 @@ import { mapLimit, writeJSON } from "./fs";
 import type { CatalogPhoto } from "@/catalog/types";
 import { SIDECAR_SUFFIX, type PhotoSidecar } from "./sidecar";
 import { isSourceRoot } from "./library-sources";
+import { ORIGINAL_UNAVAILABLE } from "@/catalog/missing-originals";
 
 export { SIDECAR_SUFFIX };
 
@@ -126,7 +127,7 @@ async function dirExistsRel(
 }
 
 /** Walk from the project root to a relative folder, optionally creating it. */
-async function resolveDir(
+export async function resolveDir(
   rootHandle: FileSystemDirectoryHandle,
   rel: string,
   create = false,
@@ -359,12 +360,13 @@ export async function moveFolder(srcRel: string, destParentRel: string): Promise
 
 /** Move photos (by id) into folder `destRel`. Virtual copies own no file, so a
  *  copy is moved only when its master moves — carried along like renamePhoto — and
- *  a copy dragged without its master is skipped (its file stays with the master). */
+ *  a copy dragged without its master is skipped (its file stays with the master).
+ *  A photo whose original is missing stays: its path may hold another file now. */
 export async function movePhotos(ids: string[], destRel: string): Promise<void> {
   const rootHandle = root();
   if (!rootHandle || ids.length === 0) return;
   const idSet = new Set(ids);
-  const photos = useCatalogStore.getState().photos.filter((p) => idSet.has(p.id) && !p.copyOf);
+  const photos = useCatalogStore.getState().photos.filter((p) => idSet.has(p.id) && !p.copyOf && !p.missing);
   const destDir = await resolveDir(rootHandle, destRel, true);
 
   const moved = new Map<string, Relocation>();
@@ -408,6 +410,7 @@ export async function revealPhoto(
   const rootHandle = root();
   const photo = useCatalogStore.getState().photos.find((p) => p.id === id);
   if (!rootHandle || !photo) return { ok: false, reason: "The photo isn't in the open folder." };
+  if (photo.missing) return { ok: false, reason: ORIGINAL_UNAVAILABLE };
   // Prefer the file handle's own absolute path; fall back to root + relPath.
   let filePath = nativePathOf(photo.fileHandle);
   if (!filePath) {
@@ -442,6 +445,7 @@ export async function renamePhoto(
   }
   const photo = useCatalogStore.getState().photos.find((p) => p.id === id);
   if (!photo) return { ok: false, reason: "Photo not found." };
+  if (photo.missing) return { ok: false, reason: ORIGINAL_UNAVAILABLE };
   // A virtual copy owns no file — renaming would hit the master's actual file.
   // Its display name is changed via setCopyName instead (handled by the caller).
   if (photo.copyOf) {

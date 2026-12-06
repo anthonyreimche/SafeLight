@@ -29,7 +29,7 @@ import {
   type ExportPixelsOptions,
   type Sharpen,
 } from "./export-draw";
-import { created, drainErrors, ranOutOfMemory, readCaps, setSampling, type Caps } from "./gl-resources";
+import { SCRATCH_UNIT, created, drainErrors, ranOutOfMemory, readCaps, setSampling, type Caps } from "./gl-resources";
 import {
   FILL_EDGE,
   SourceCache,
@@ -73,7 +73,7 @@ import {
   probePatch,
   topDown,
 } from "./readback";
-import { isMaskInstance, maskInstances, type MaskInstances } from "./mask-stage-instances";
+import { isMaskInstance, maskInstances, stageOfCopy, type MaskInstances } from "./mask-stage-instances";
 import {
   RESULT_ARRAY_UNIFORM,
   VIEW_STAGES_UNIFORM,
@@ -92,6 +92,20 @@ import {
   type StageTextureBinding,
 } from "./stage-injection";
 import { SplitTokens } from "./split-signature";
+import { CarryTargets } from "./carry-targets";
+import {
+  CARRY_LAYERS_UNIFORM,
+  CARRY_ORIGIN_UNIFORM,
+  CARRY_SAMPLER,
+  carryLayers,
+  isLimitFailure,
+  maxCarryLayers,
+  splitLink,
+  type CarryLayout,
+  type LinkSpec,
+  type ShaderCost,
+} from "./program-chain";
+import { chainCuts, chainLayout, exitUnit, linkOfUnit, linkSpec, planChain, type ChainLayout } from "./program-links";
 import { clippingBits, toneShoulderOn } from "./variant-decisions";
 import {
   DEVELOP_SAMPLERS,
@@ -198,6 +212,42 @@ interface ProgramStages {
   built: BuiltStageInjection;
   ids: ReadonlySet<string>;
   dormant: readonly string[];
+  /** The stages `built` was built from, mask copies included, dormant ones out. */
+  stages: readonly ProcessingStageContribution[];
+  /** The same before the dormant stages were taken out, in registration order. */
+  given: readonly ProcessingStageContribution[];
+  /** The sampler budget `built` was built with (samplerBudgetFor). */
+  samplerBudget: number;
+}
+
+/** A program to build: its injection and the ids of the stages in it. */
+interface ProgramBuild {
+  built: BuiltStageInjection;
+  ids: ReadonlySet<string>;
+}
+
+/** The ids of the stages a link writes, mask copies by their stage's. */
+const linkStageIds = (spec: LinkSpec): ReadonlySet<string> => new Set([...spec.emits].map(stageOfCopy));
+
+/** A split program's layout, where its links started when last built, and
+ *  each link's injection by its tag. */
+interface ChainPlan {
+  layout: ChainLayout;
+  starts: number[] | null;
+  links: Map<string, BuiltStageInjection>;
+}
+
+/** One program of a frame drawn as a chain (program-chain.ts), and the carries
+ *  it reads at its entry and writes at its exit. */
+interface DrawLink {
+  entry: PipelineProgram;
+  carryIn?: CarryLayout;
+  carryOut?: CarryLayout;
+  /** The split exits (StageSplit.index) its text writes. */
+  splits: ReadonlySet<number>;
+  /** The units its stage textures and stage results bind at, by qualified key
+   *  and result uniform (linkUnits). */
+  units: ReadonlyMap<string, number>;
 }
 
 
@@ -207,12 +257,44 @@ export type StageDerive = (
   stages: readonly ProcessingStageContribution[],
 ) => Record<string, unknown>;
 
+// A stage result's bytes a texel (RGBA16F), and the most a shared result
+// array may take (samplerBudgetFor).
+const RESULT_LAYER_BYTES = 8;
+const RESULT_ARRAY_BYTES = 1 << 30;
+
+// A stage injection's signature as a stage set: without the mark of a set
+// built to share a result array, which version 1 never is, so a photo on the
+// other version (or at a size past RESULT_ARRAY_BYTES) changes no stage.
+const stageSetOf = (sig: string): string => sig.replace(/\|layered$/, "");
+
+// A source texture the driver refused, with the error it raised.
+class SourceUploadError extends Error {
+  readonly outOfMemory: boolean;
+  constructor(glError: number, outOfMemory: boolean) {
+    super(`Source upload failed: ${outOfMemory ? "out of GPU memory" : `GL error 0x${glError.toString(16)}`}`);
+    this.outOfMemory = outOfMemory;
+  }
+}
+
+// The prepass runner's unit pool while the frame is split: results are bound
+// per link at units the link picks (linkUnits), so the runner hands out
+// placeholders and no stage goes without for want of a unit.
+const LINKED_RESULT_UNITS: readonly number[] = Array.from({ length: 512 }, (_, i) => 1_000 + i);
+
+// The unit a layered program's result array binds at (bindResultArray: the
+// prepass pool's first).
+const PREPASS_ARRAY_UNIT = 8;
+
 // Where a develop draw lands: a framebuffer (null for the canvas) and its size.
 interface DrawTarget {
   fbo: WebGLFramebuffer | null;
   w: number;
   h: number;
+  /** Where the draw's row 0 falls in the framebuffer: a chain drawn in bands
+   *  (drawChain) draws a band into a carry of its own rows. */
+  offsetY?: number;
 }
+
 
 /** Where probe() reads: the colour the output stage receives, or the
  *  scene-linear colour the mask components compare. */
@@ -277,6 +359,43 @@ function stageTextureUnits(bindings: readonly StageTextureBinding[]): Map<string
   for (const b of bindings) {
     if (b.kind !== "photo" && b.kind !== "atlas") continue;
     units.set(b.qualifiedKey, PHOTO_TEX_UNITS[photo++] ?? next++);
+  }
+  return units;
+}
+
+/** The units a link may bind stage textures and results at: every unit but
+ *  the develop program's own (0 the source, 2 the brush atlas, 4 the detail
+ *  gain and window, 7 the carry), PHOTO_TEX_UNITS (official stages' tables)
+ *  and the first prepass unit, which a layered result array takes. */
+function linkFreeUnits(combinedUnits: number): number[] {
+  const taken = new Set([0, 2, 4, SCRATCH_UNIT, ...PHOTO_TEX_UNITS, PREPASS_ARRAY_UNIT]);
+  return Array.from({ length: combinedUnits }, (_, unit) => unit).filter((unit) => !taken.has(unit));
+}
+
+/** A link's units for the stage textures and stage results its program
+ *  samples: official stages' tables at PHOTO_TEX_UNITS as stageTextureUnits
+ *  places them, the rest one each from linkFreeUnits. A link samples at most
+ *  MAX_TEXTURE_IMAGE_UNITS, so its own share of the context's units always
+ *  holds them, where the whole set's might not. */
+function linkUnits(
+  uniforms: Readonly<Record<string, WebGLUniformLocation | null>>,
+  built: BuiltStageInjection,
+  combinedUnits: number,
+): Map<string, number> {
+  const units = new Map<string, number>();
+  const free = linkFreeUnits(combinedUnits);
+  let next = 0;
+  let photo = 0;
+  for (const tb of built.textureBindings) {
+    if (tb.kind === "coverage" || uniforms[tb.qualifiedKey] == null) continue;
+    const official = tb.kind === "photo" || tb.kind === "atlas";
+    const unit = official ? (PHOTO_TEX_UNITS[photo++] ?? free[next++]) : free[next++];
+    if (unit !== undefined) units.set(tb.qualifiedKey, unit);
+  }
+  for (const ps of built.prepass) {
+    if (uniforms[ps.resultUniform] == null) continue;
+    const unit = free[next++];
+    if (unit !== undefined) units.set(ps.resultUniform, unit);
   }
   return units;
 }
@@ -387,6 +506,18 @@ export interface WebGLRendererOpts {
    *  (viewOverlays false), float captures, probes, histogram and Upright's
    *  downscale leave them out too. Defaults to off. */
   drawsViewStages?: boolean;
+  /** The limits a develop program is held to, where they are below the GPU's
+   *  own: a stage set past them is drawn as a chain of programs. For tests,
+   *  which draw a chain where the GPU would take the set whole. */
+  programLimits?: ShaderCost;
+  /** The most rows a split program's carry holds: a taller frame is drawn in
+   *  bands. Unbounded by default, when a refused carry halves the band; for
+   *  tests, which draw in bands where the GPU would give the whole carry. */
+  maxCarryRows?: number;
+  /** The most bytes the stages' shared result array may take before each
+   *  result keeps a texture of its own (samplerBudgetFor). 1 GiB by default;
+   *  for tests, which draw small frames. */
+  resultArrayBytes?: number;
 }
 
 export class WebGLRenderer {
@@ -419,6 +550,31 @@ export class WebGLRenderer {
   // the live window.
   private redirect: Redirect | null = null;
   private uniforms: Record<string, WebGLUniformLocation | null> = {};
+  // A frame too big for one program is drawn by these in turn, the frame's own
+  // program (this.program) last; empty while the stage set builds as one
+  // (program-chain.ts). Each draw binds its program and uniforms in turn.
+  private links: DrawLink[] = [];
+  private readonly chainPlans = new WeakMap<ProgramStages, Map<string, ChainPlan>>();
+  // The program the last live frame went without while the driver builds it
+  // (drawsWhileBuilding); null when it drew with the program it needs.
+  private awaited: { p: ResolvedPipeline; variant: ShaderVariant; builds: ProgramBuild[] } | null = null;
+  private readonly carryTargets: CarryTargets;
+  // The units of the link in use while forEachLink runs (DrawLink.units).
+  private linkUnitsNow: ReadonlyMap<string, number> | null = null;
+  // The texture each stage texture and prepass result was last bound with, by
+  // uniform name: links number their units alike, and a unit holds one
+  // texture, so each link's are bound again ahead of its draw (bindLinkTextures).
+  private readonly linkTextures = new Map<string, WebGLTexture>();
+  // The limits the planner holds each link to, and whether they were given
+  // (WebGLRendererOpts.programLimits) rather than read from the GPU.
+  private readonly programLimits: ShaderCost;
+  private readonly programLimitsGiven: boolean;
+  // WebGLRendererOpts.maxCarryRows and resultArrayBytes.
+  private readonly maxCarryRows: number;
+  private readonly resultArrayBytes: number;
+  // Whether this context can draw a chain: float targets for the carry, and
+  // enough draw buffers for its layers.
+  private readonly maxDrawBuffers: number;
   // Extension-contributed stage uniforms (namespaced) and their live values.
   // Bindings are rebuilt whenever the stage set changes; values arrive via
   // setContributedParams (the develop store's generic param bag).
@@ -654,6 +810,11 @@ export class WebGLRenderer {
   // Whether the frame being drawn draws them (VIEW_STAGES_UNIFORM), which a split leaves off.
   private viewStagesOn = false;
   private allAwake = false;
+  // Process versions whose every-stage program passed the GPU's limits since
+  // the stages last changed. Version 1 keeps the full set's frozen text only
+  // while that builds; past it, its dormant stages are left out as on later
+  // versions, rather than quarantining stages the photo may use.
+  private readonly overflowedVersions = new Set<ShaderVariant["version"]>();
   private readonly awake = new Set<string>();
   // Stages a prewarm hint named together, by id: one waking wakes the rest, so
   // the program it needs is the one the hint built.
@@ -724,12 +885,19 @@ export class WebGLRenderer {
       else this.reducedPrecisionNotes.delete("developed-copy");
     });
     this.samplerBudget = caps.textureUnits - DEVELOP_SAMPLERS;
+    this.programLimits = opts?.programLimits ?? { samplers: caps.textureUnits, rows: caps.fragmentUniformVectors };
+    this.programLimitsGiven = opts?.programLimits !== undefined;
+    this.maxCarryRows = opts?.maxCarryRows ?? Infinity;
+    this.resultArrayBytes = opts?.resultArrayBytes ?? RESULT_ARRAY_BYTES;
+    this.maxDrawBuffers = gl.getParameter(gl.MAX_DRAW_BUFFERS);
+    this.carryTargets = new CarryTargets(gl);
     this.sources = new SourceCache(gl);
     this.reportStage = opts?.onStageBuild;
     this.confirmDraws(opts?.confirmedDraws ?? []);
     const builds = opts?.onStageBuild ? this.stageBuilds(opts.onStageBuild) : undefined;
     this.programs = new ProgramCache(gl, MAX_PROGRAMS, builds);
     this.readback = new Readback(gl, caps.colorBufferFloat, (vs, fs) => createProgram(gl, vs, fs, "a readback program"));
+    this.readback.drawFrame = (fbo, w, h) => this.redrawBound(fbo, w, h);
     this.prepass = new PrepassRunner(gl, caps.colorBufferFloat, {
       drawSplit: (index, srcTex, applyRetouch, target) => this.drawSplit(index, srcTex, applyRetouch, target),
       note: (path, note) => this.noteReducedPrecision(path, note),
@@ -789,6 +957,14 @@ export class WebGLRenderer {
     return this.droppedCopies.length > 0 ? [...overflowed, ...this.droppedCopies] : overflowed;
   }
 
+  /** Those of overflowedStages that went without for the frame's size: the
+   *  GPU refused a target or result layer of that size for them. The rest ran
+   *  out of texture units, or are mask copies a program couldn't hold: too
+   *  many effects at once, whatever the size. */
+  get overflowedForSize(): readonly string[] {
+    return this.prepass.refusedStages;
+  }
+
   /** The extension stages the last frame was drawn without that its params call
    *  for: those quarantined from its program, bar one whose dormantWhen holds on
    *  its params or a view-only one it doesn't draw, and overflowedStages. A
@@ -812,6 +988,12 @@ export class WebGLRenderer {
    *  another frame of the same params finishes it. */
   get prepassPending(): boolean {
     return this.prepass.copiesPutOff || this.windowPending;
+  }
+
+  /** How many programs the last frame was drawn with: 1, or the links of a
+   *  stage set past the shader's limits (program-chain.ts). */
+  get programLinks(): number {
+    return Math.max(1, this.links.length);
   }
 
   /** The stages the program in use holds, in the order it writes them, each mask
@@ -1081,13 +1263,28 @@ export class WebGLRenderer {
   ): UploadedSource {
     const gl = this.gl;
     const bound: WebGLTexture | null = gl.getParameter(gl.TEXTURE_BINDING_2D);
-    const tex = createSourceTexture(gl);
+    let tex = createSourceTexture(gl);
     // An error left by earlier work isn't this upload's.
     drainErrors(gl);
-    try {
-      const source = "kind" in image
+    const upload = (): Omit<UploadedSource, "tex" | "epoch"> =>
+      "kind" in image
         ? this.uploadLinear(image, maxEdge, isFallbackPreview, capFloat16)
         : this.uploadBitmap(image, maxEdge, isFallbackPreview);
+    try {
+      let source: Omit<UploadedSource, "tex" | "epoch">;
+      try {
+        source = upload();
+      } catch (err) {
+        // ANGLE on Direct3D 11 now and then refuses an upload with
+        // INVALID_VALUE right after a long program build, and takes it made
+        // again into a fresh texture. Out of memory stays a failure.
+        if (!(err instanceof SourceUploadError) || err.outOfMemory) throw err;
+        console.warn(`[renderer] ${err.message}; uploading it again`);
+        gl.deleteTexture(tex);
+        tex = createSourceTexture(gl);
+        drainErrors(gl);
+        source = upload();
+      }
       return { tex, ...source, epoch: ++this.sourceEpochs };
     } catch (err) {
       gl.deleteTexture(tex);
@@ -1208,8 +1405,7 @@ export class WebGLRenderer {
     const error = gl.getError();
     if (error === gl.NO_ERROR) return;
     drainErrors(gl);
-    const reason = error === gl.OUT_OF_MEMORY ? "out of GPU memory" : `GL error 0x${error.toString(16)}`;
-    throw new Error(`Source upload failed: ${reason}`);
+    throw new SourceUploadError(error, error === gl.OUT_OF_MEMORY);
   }
 
   // Draws nothing until the next source. A texture of the renderer's own is
@@ -2023,6 +2219,7 @@ export class WebGLRenderer {
     this.programs.letGoWithout(new Set(stages.map((s) => s.id)));
     this.stageSource = () => stages;
     this.allAwake = false;
+    this.overflowedVersions.clear();
     this.injectionMemo = null;
     this.patchMemo = null;
     this.keysMemo = null;
@@ -2047,6 +2244,8 @@ export class WebGLRenderer {
       if (Object.hasOwn(bag, qk)) continue;
       this.gl.deleteTexture(uploaded.tex);
       this.uploadedStageTex.delete(qk);
+      // The histogram redraws what the last frame bound, without binding again.
+      for (const [name, tex] of this.linkTextures) if (tex === uploaded.tex) this.linkTextures.delete(name);
     }
   }
 
@@ -2144,16 +2343,30 @@ export class WebGLRenderer {
 
   /** The develop program with every stage in and no mask copies, which a frame
    *  drawing every stage needs (wakeAllStages, or a renderer that doesn't skip
-   *  dormant stages): built as prepareProgramAsync builds, and like it nothing
-   *  without KHR_parallel_shader_compile. Neither the program the photo is drawn
+   *  dormant stages), or past the shader's limits the links of its chain: built
+   *  as prepareProgramAsync builds, and like it nothing without
+   *  KHR_parallel_shader_compile. Neither the program the photo is drawn
    *  with nor its dormant stages change. Chromium keeps the program it links, so
    *  a frame drawing every stage in another context, this launch or a later one,
    *  finds it there instead of building it. */
-  prepareFullProgramAsync(processVersion: number): Promise<void> {
+  async prepareFullProgramAsync(processVersion: number): Promise<void> {
     const variant = shaderVariantFor(processVersion, this.newestVersion);
     const stages = this.stagesFor(variant);
-    const built = buildStageInjection(stages, variant, this.samplerBudget);
-    return this.programs.whenBuilt(this.drawingPipeline(variant), built, variant, new Set(stages.map((s) => s.id)));
+    const budget = this.samplerBudgetFor(variant, stages);
+    const built = buildStageInjection(stages, variant, budget);
+    const p = this.drawingPipeline(variant);
+    await this.programs.whenBuilt(p, built, variant, new Set(stages.map((s) => s.id)));
+    // Past the shader's limits, the links a frame drawing every stage is split
+    // into, one at a time.
+    const failure = this.programs.failure(p, built, variant);
+    if (failure === undefined || !this.chainable(variant) || !isLimitFailure(errorText(failure))) return;
+    const layout = chainLayout(stages, variant, budget, undefined, undefined, this.maxDrawBuffers);
+    const starts = planChain(layout, this.programLimits, this.maxDrawBuffers);
+    for (let i = 0; i < starts.length && !this.gl.isContextLost(); i++) {
+      const spec = linkSpec(layout, starts, i);
+      const link = buildStageInjection(stages, variant, budget, undefined, undefined, spec);
+      await this.programs.whenBuilt(p, link, variant, linkStageIds(spec));
+    }
   }
 
   /** Build the stock develop program for a process version: the built-in transform
@@ -2390,16 +2603,20 @@ export class WebGLRenderer {
   /** Quarantine the extension stages `variant`'s program fails to build with,
    *  `failure` being how the whole set failed, and tell the owner of each. They
    *  are found by building it with fewer of them (isolateFailingStages), each
-   *  build cached like any other. False when none is to blame: it fails without
-   *  any of them, or the context was lost, which fails every build. */
+   *  build cached like any other. Only stages `frame` holds are suspects: one
+   *  left out as dormant isn't in the program that failed. False when none is
+   *  to blame: it fails without any of them, or the context was lost, which
+   *  fails every build. */
   private quarantineFailing(
     p: ResolvedPipeline,
     variant: ShaderVariant,
     exit: ProgramExit | undefined,
     failure: unknown,
     inputOf: ProcessingStageContribution | undefined,
+    frame: ProgramStages,
   ): boolean {
-    const stages = this.stagesFor(variant);
+    const given = this.stagesFor(variant);
+    const stages = given.filter((s) => frame.ids.has(s.id));
     const own = stages.filter(isBuiltInStage);
     const contributed = stages.filter((s) => !isBuiltInStage(s));
     const lost = () => this.gl.isContextLost();
@@ -2409,7 +2626,7 @@ export class WebGLRenderer {
       (subset) => {
         const set = [...own, ...subset];
         try {
-          const built = buildStageInjection(set, variant, this.samplerBudget, inputOf, stages);
+          const built = buildStageInjection(set, variant, this.samplerBudgetFor(variant, stages), inputOf, given);
           this.programs.entryFor(p, built, variant, new Set(set.map((s) => s.id)), exit);
           return null;
         } catch (err) {
@@ -2472,36 +2689,298 @@ export class WebGLRenderer {
    *  and `dropped` names them. When it can't be built at all, the extension stages
    *  it fails for are quarantined and it is built without them; it throws only when
    *  no stage is to blame. `inputOf`: the stage a "stage-input" exit stops
-   *  ahead of. */
+   *  ahead of. A set past the shader's limits is drawn by a chain of programs
+   *  where this context can draw one (`links`, the entry the last of them). */
   private developEntry(
     p: ResolvedPipeline,
     variant: ShaderVariant,
     exit: ProgramExit | undefined,
     inputOf?: ProcessingStageContribution,
-  ): { entry: PipelineProgram; stages: ProgramStages; dropped: string[] } {
+  ): { entry: PipelineProgram; stages: ProgramStages; dropped: string[]; links: DrawLink[] } {
     for (;;) {
       let stages = this.stageInjection(variant, true, undefined, inputOf);
       let failure: unknown;
-      try {
-        const entry = this.programs.entryFor(p, stages.built, variant, stages.ids, exit);
-        return { entry, stages, dropped: [] };
-      } catch (err) {
-        failure = err;
+      // With limits set below the GPU's, a set past them isn't tried whole.
+      const forced = this.programLimitsGiven && this.chainable(variant) ? this.layoutFor(stages, variant, inputOf) : null;
+      const pastLimits = forced !== null && planChain(forced, this.programLimits).length > 1;
+      if (!pastLimits) {
+        try {
+          const entry = this.programs.entryFor(p, stages.built, variant, stages.ids, exit);
+          return { entry, stages, dropped: [], links: [] };
+        } catch (err) {
+          failure = err;
+        }
+      }
+      const pastGpu = pastLimits || isLimitFailure(errorText(failure));
+      if (pastGpu && this.skipDormant && !this.leavesOutDormant(variant)) {
+        this.overflowedVersions.add(variant.version);
+        continue;
+      }
+      // Stages the frame doesn't need sleep again first: one program is cheaper
+      // to draw than a chain.
+      if (pastGpu && this.sleepUnneeded(variant)) continue;
+      if (pastGpu && this.chainable(variant)) {
+        const chain = this.chainEntry(p, variant, exit, inputOf, stages, forced ?? this.layoutFor(stages, variant, inputOf));
+        if (chain === "quarantined") continue;
+        if (chain) return { entry: chain[chain.length - 1].entry, stages, dropped: [], links: chain };
+        failure ??= new Error("the develop program can't be split within this GPU's limits");
       }
       const copies = this.maskCopies(variant);
       if (copies.sig !== "") {
         stages = this.stageInjection(variant, false, undefined, inputOf);
         try {
           const entry = this.programs.entryFor(p, stages.built, variant, stages.ids, exit);
-          return { entry, stages, dropped: [...copies.slots.keys()] };
+          return { entry, stages, dropped: [...copies.slots.keys()], links: [] };
         } catch (err) {
           failure = err;
         }
       }
       // Each pass lets stages sleep or quarantines at least one more, so this ends.
       if (this.sleepUnneeded(variant)) continue;
-      if (!this.quarantineFailing(p, variant, exit, failure, inputOf)) throw failure;
+      if (!this.quarantineFailing(p, variant, exit, failure, inputOf, stages)) throw failure;
     }
+  }
+
+  // The live view doesn't wait for the program a stage set it hasn't drawn
+  // needs (a stage woken from dormancy, most often): the driver builds it
+  // while frames are drawn with the program in use, without the new stages,
+  // and programPending says so until programBuilt() finds it done. A capture,
+  // probe or measurement, a split program and a context that can't ask the
+  // driver about a build wait as before.
+  private drawsWhileBuilding(
+    p: ResolvedPipeline,
+    variant: ShaderVariant,
+    exit: ProgramExit | undefined,
+    stages: ProgramStages,
+  ): boolean {
+    if (!this.skipDormant || !this.drawsViewStages || this.redirect || !this.program) return false;
+    if (!this.programs.asksDriver || exit !== undefined || this.programExit !== undefined) return false;
+    if (p.sig !== this.pipelineSig || variant !== this.variant) return false;
+    const builds = this.buildsFor(p, variant, stages);
+    let waiting = false;
+    for (const b of builds) {
+      if (this.programs.building(p, b.built, variant)) waiting = true;
+      else if (this.programs.hasRoom && this.programs.submit(p, b.built, variant, b.ids)) waiting = true;
+      else if (!this.programs.hasRoom) waiting = true;
+    }
+    if (!waiting) return false;
+    this.awaited = { p, variant, builds };
+    return true;
+  }
+
+  // The programs a live frame of `stages` needs that the cache doesn't hold:
+  // the one program, or, once that failed on the shader's limits, the links of
+  // its chain. Empty when the cache holds them all.
+  private buildsFor(p: ResolvedPipeline, variant: ShaderVariant, stages: ProgramStages): ProgramBuild[] {
+    const chainable = this.chainable(variant);
+    // Limits given below the GPU's are planned against, as developEntry does.
+    const forced =
+      chainable && this.programLimitsGiven && planChain(this.chainPlan(stages, variant).layout, this.programLimits).length > 1;
+    if (!forced) {
+      if (!this.programs.holds(p, stages.built, variant)) return [{ built: stages.built, ids: stages.ids }];
+      const failure = this.programs.failure(p, stages.built, variant);
+      if (!chainable || failure === undefined || !isLimitFailure(errorText(failure))) return [];
+    }
+    const plan = this.chainPlan(stages, variant);
+    const starts = plan.starts ?? planChain(plan.layout, this.programLimits, this.maxDrawBuffers);
+    const builds: ProgramBuild[] = [];
+    for (let i = 0; i < starts.length; i++) {
+      const spec = linkSpec(plan.layout, starts, i);
+      const built = this.linkInjection(plan, spec, stages, variant);
+      if (!this.programs.holds(p, built, variant)) builds.push({ built, ids: linkStageIds(spec) });
+    }
+    return builds;
+  }
+
+  // Link `spec`'s injection, made once per plan. `inputOf`: the stage the
+  // link's stage-input exit stops ahead of, when it holds one.
+  private linkInjection(
+    plan: ChainPlan,
+    spec: LinkSpec,
+    stages: ProgramStages,
+    variant: ShaderVariant,
+    inputOf?: ProcessingStageContribution,
+  ): BuiltStageInjection {
+    const key = `${spec.tag}|${inputOf ? stageKey(inputOf) : ""}`;
+    let built = plan.links.get(key);
+    if (!built) {
+      built = buildStageInjection(stages.stages, variant, stages.samplerBudget, inputOf, stages.given, spec);
+      plan.links.set(key, built);
+    }
+    return built;
+  }
+
+  /** Whether the last frame was drawn without stages whose program the driver
+   *  is still building (drawsWhileBuilding): a frame drawn once programBuilt()
+   *  says so shows them. */
+  get programPending(): boolean {
+    return this.awaited !== null;
+  }
+
+  /** Whether the program the last frame went without is built (or failed) by
+   *  now, without waiting for the driver. */
+  programBuilt(): boolean {
+    const a = this.awaited;
+    if (!a) return true;
+    this.programs.settle();
+    return !a.builds.some((b) => this.programs.building(a.p, b.built, a.variant));
+  }
+
+  /** Waits for the programs the last live frame went without, so the frame
+   *  that shows them can go ahead of other work that would hold the thread for
+   *  builds of its own (a capture's, a thumbnail's). A build that fails is
+   *  remembered for the frame that needs it. */
+  finishAwaitedPrograms(): void {
+    const a = this.awaited;
+    if (!a) return;
+    for (const b of a.builds) {
+      try {
+        this.programs.entryFor(a.p, b.built, a.variant, b.ids);
+      } catch {
+        // Remembered under its key; the next live frame meets it.
+      }
+    }
+  }
+
+  // The samplers the stages may take before their results share one array
+  // (stage-injection.ts layersResults). That array is one texture of a layer
+  // per result at the prepasses' size, which ANGLE refuses past about 1.25 GB
+  // (five layers of a 6984×4660 export). Where the frame can be split into a
+  // chain, an array that would pass RESULT_ARRAY_BYTES isn't made: each result
+  // keeps a sampler and a texture of its own, and links take the samplers.
+  private samplerBudgetFor(variant: ShaderVariant, stages: readonly ProcessingStageContribution[]): number {
+    if (!this.chainable(variant)) return this.samplerBudget;
+    const results = stages.filter((s) => (s.passes?.length ?? 0) > 0).length;
+    const { w, h } = this.prepassDims();
+    return results * w * h * RESULT_LAYER_BYTES > this.resultArrayBytes ? Infinity : this.samplerBudget;
+  }
+
+  // Whether a frame of `variant` can be drawn by a chain of programs: version 2
+  // and later (version 1's text is frozen), with float targets for the carry.
+  private chainable(variant: ShaderVariant): boolean {
+    return variant.fullInfo && this.caps.colorBufferFloat;
+  }
+
+  private layoutFor(stages: ProgramStages, variant: ShaderVariant, inputOf?: ProcessingStageContribution): ChainLayout {
+    return this.chainPlan(stages, variant, inputOf).layout;
+  }
+
+  // A split program's layout, the link starts last built and each link's
+  // injection, for the stage injection they were made from: a frame that comes
+  // back to a set makes none of them again.
+  private chainPlan(stages: ProgramStages, variant: ShaderVariant, inputOf?: ProcessingStageContribution): ChainPlan {
+    let byInput = this.chainPlans.get(stages);
+    if (!byInput) this.chainPlans.set(stages, (byInput = new Map()));
+    const key = inputOf ? stageKey(inputOf) : "";
+    let plan = byInput.get(key);
+    if (!plan) {
+      const layout = chainLayout(stages.stages, variant, stages.samplerBudget, inputOf, stages.given, this.maxDrawBuffers);
+      plan = { layout, starts: null, links: new Map() };
+      byInput.set(key, plan);
+    }
+    return plan;
+  }
+
+  /** The links that draw `stages` within the shader's limits: planned from
+   *  estimates, a link that still passes them split in two and built again.
+   *  With an exit, the links up to the one it stops in, that one built with it.
+   *  "quarantined" when a link failed for its own stages, which are then left
+   *  out; null when no chain can hold the set (a unit past the limits alone,
+   *  or a carry needing more draw buffers than the context has). */
+  private chainEntry(
+    p: ResolvedPipeline,
+    variant: ShaderVariant,
+    exit: ProgramExit | undefined,
+    inputOf: ProcessingStageContribution | undefined,
+    stages: ProgramStages,
+    layout: ChainLayout,
+  ): DrawLink[] | "quarantined" | null {
+    const plan = this.chainPlan(stages, variant, inputOf);
+    let starts = plan.starts ?? planChain(layout, this.programLimits, this.maxDrawBuffers);
+    const exitAt = exit ? exitUnit(layout, exit, inputOf) : undefined;
+    for (;;) {
+      const owner = exitAt === undefined ? starts.length - 1 : linkOfUnit(starts, exitAt);
+      const links: DrawLink[] = [];
+      let failed: { index: number; err: unknown } | null = null;
+      for (let i = 0; i <= owner; i++) {
+        const spec = linkSpec(layout, starts, i);
+        if (spec.exit && maxCarryLayers(spec.exit.carry) > this.maxDrawBuffers) return null;
+        const built = this.linkInjection(plan, spec, stages, variant, i === owner ? inputOf : undefined);
+        const ids = linkStageIds(spec);
+        // A mask measurement draws the whole source in its own texels, so every
+        // link draws so; ahead of the last its exit lies past the link's own.
+        const linkExit = i === owner || exit === "mask-source" ? exit : undefined;
+        try {
+          const entry = this.programs.entryFor(p, built, variant, ids, linkExit);
+          links.push({
+            entry,
+            ...(spec.entry ? { carryIn: spec.entry.carry } : {}),
+            ...(spec.exit ? { carryOut: spec.exit.carry } : {}),
+            splits: new Set(built.splitsWritten),
+            units: linkUnits(entry.uniforms, built, this.caps.combinedTextureUnits),
+          });
+        } catch (err) {
+          failed = { index: i, err };
+          break;
+        }
+      }
+      if (!failed) {
+        plan.starts = starts;
+        return links;
+      }
+      if (this.gl.isContextLost()) throw failed.err;
+      if (isLimitFailure(errorText(failed.err))) {
+        const next = splitLink(starts, failed.index, layout.costs, chainCuts(layout, this.maxDrawBuffers));
+        if (!next) return null;
+        starts = next;
+        continue;
+      }
+      return this.quarantineInLink(p, variant, layout, starts, failed.index, failed.err, stages) ? "quarantined" : null;
+    }
+  }
+
+  /** Quarantine the extension stages link `index` of the chain fails to build
+   *  with, found by building it with fewer of its own (isolateFailingStages).
+   *  False when none is to blame. */
+  private quarantineInLink(
+    p: ResolvedPipeline,
+    variant: ShaderVariant,
+    layout: ChainLayout,
+    starts: readonly number[],
+    index: number,
+    failure: unknown,
+    stages: ProgramStages,
+  ): boolean {
+    const spec = linkSpec(layout, starts, index);
+    const to = starts[index + 1] ?? layout.units.units.length;
+    const own = new Set(layout.units.units.slice(starts[index], to).flatMap((u) => u.stageIds.map(stageOfCopy)));
+    const candidates = this.stagesFor(variant).filter((s) => own.has(s.id) && !isBuiltInStage(s));
+    const candidateIds = new Set(candidates.map((s) => s.id));
+    const failing = isolateFailingStages(
+      candidates,
+      errorText(failure),
+      (subset) => {
+        const kept = new Set(subset.map((s) => s.id));
+        const emits = new Set(
+          [...spec.emits].filter((id) => !candidateIds.has(stageOfCopy(id)) || kept.has(stageOfCopy(id))),
+        );
+        const built = buildStageInjection(stages.stages, variant, stages.samplerBudget, undefined, stages.given, {
+          ...spec,
+          emits,
+        });
+        try {
+          this.programs.entryFor(p, built, variant, new Set([...emits].map(stageOfCopy)));
+          return null;
+        } catch (err) {
+          return errorText(err);
+        }
+      },
+      undefined,
+      () => this.gl.isContextLost(),
+    );
+    if (failing.length === 0 || this.gl.isContextLost()) return false;
+    this.quarantine(failing, variant);
+    return true;
   }
 
   /** With skipDormantStages, a program that can't be built while it holds
@@ -2511,7 +2990,7 @@ export class WebGLRenderer {
    *  draw a photo that needs only some of them, before any is quarantined.
    *  True when one did. */
   private sleepUnneeded(variant: ShaderVariant): boolean {
-    if (!this.skipDormant || !variant.fullInfo) return false;
+    if (!this.skipDormant || !this.leavesOutDormant(variant)) return false;
     const copies = this.maskCopies(variant);
     const bag = this.frameBag(copies);
     const needed = new Set<string>();
@@ -2558,32 +3037,42 @@ export class WebGLRenderer {
     const given = withCopies ? copies.stages : this.stagesFor(variant);
     const { stages, dormant } = this.withoutDormant(given, variant, this.frameBag(copies), hinted);
     const input = inputOf ? `|${stageKey(inputOf)}` : "";
-    const key = `${variantKey(variant)}|${withCopies ? copies.sig : ""}|${dormant.join(",")}${input}`;
+    const budget = this.samplerBudgetFor(variant, stages);
+    const key = `${variantKey(variant)}|${withCopies ? copies.sig : ""}|${dormant.join(",")}${input}|${budget}`;
     let built = builds.get(key);
     if (!built) {
       built = {
-        built: buildStageInjection(stages, variant, this.samplerBudget, inputOf, given),
+        built: buildStageInjection(stages, variant, budget, inputOf, given),
         ids: new Set(stages.map((s) => (isMaskInstance(s) ? s.instanceOf : s.id))),
         dormant,
+        stages,
+        given,
+        samplerBudget: budget,
       };
       builds.set(key, built);
     }
     return built;
   }
 
-  /** `stages` bar the dormant ones (skipDormantStages): on a version 2 or later
-   *  frame, each stage whose dormantWhen holds on `bag` that no frame has needed
-   *  yet. A stage this frame needs is awake from now on, and a mask copy wakes
-   *  its stage with it: the copy's block reads the stage's helpers and textures.
-   *  A renderer that doesn't draw view-only stages never needs one: their
-   *  values in its bag are the live view's. */
+  /** Whether `variant`'s frames leave dormant stages out: version 2 and later,
+   *  and version 1 once its every-stage program has passed the GPU's limits. */
+  private leavesOutDormant(variant: ShaderVariant): boolean {
+    return variant.fullInfo || this.overflowedVersions.has(variant.version);
+  }
+
+  /** `stages` bar the dormant ones (skipDormantStages): on a frame that leaves
+   *  them out (leavesOutDormant), each stage whose dormantWhen holds on `bag`
+   *  that no frame has needed yet. A stage this frame needs is awake from now
+   *  on, and a mask copy wakes its stage with it: the copy's block reads the
+   *  stage's helpers and textures. A renderer that doesn't draw view-only
+   *  stages never needs one: their values in its bag are the live view's. */
   private withoutDormant(
     stages: readonly ProcessingStageContribution[],
     variant: ShaderVariant,
     bag: Record<string, unknown>,
     hinted?: ReadonlySet<string>,
   ): { stages: readonly ProcessingStageContribution[]; dormant: string[] } {
-    if (!this.skipDormant || this.allAwake || !variant.fullInfo) return { stages, dormant: [] };
+    if (!this.skipDormant || this.allAwake || !this.leavesOutDormant(variant)) return { stages, dormant: [] };
     const asleep = new Set<string>();
     for (const s of stages) {
       if (this.awake.has(s.id)) continue;
@@ -2656,7 +3145,11 @@ export class WebGLRenderer {
     return stage && hasInput(stage) ? stage : undefined;
   }
 
-  private syncPipeline() {
+  // `live`: for a frame render() draws to the canvas, which may go without a
+  // program the driver is still building (drawsWhileBuilding). Any other sync
+  // (a capture's, a probe's) leaves that frame's wait to the next live frame.
+  private syncPipeline(live = false) {
+    if (live) this.awaited = null;
     const variant = this.params
       ? shaderVariantFor(this.params.processVersion, this.newestVersion)
       : this.variant;
@@ -2695,6 +3188,7 @@ export class WebGLRenderer {
     // starts at version 2, so a fresh renderer can already match its first frame:
     // equal signatures only mean "built" once a program exists.
     if (this.program && unchanged) return;
+    if (live && this.drawsWhileBuilding(p, variant, exit, stages)) return;
     // Bar the transform's bindings, which render() binds only where the program
     // it draws with has a location, the renderer changes only once the program is
     // in hand: a build that throws leaves it on the stage set it was drawing with,
@@ -2708,12 +3202,14 @@ export class WebGLRenderer {
     this.dormantIds = chosen.stages.dormant;
     this.programStageIds = chosen.stages.ids;
     this.programStageList = chosen.stages.built.steps.flatMap((step) => (step.kind === "stage" ? [step.stageId] : []));
-    this.programs.setCurrent(e);
+    this.programs.setCurrent(e, chosen.links.map((l) => l.entry));
+    if (this.links.length > 0 && chosen.links.length === 0) this.carryTargets.release();
+    this.links = chosen.links;
     // A stage-set change invalidates the pass programs and prepass results of
     // the stages it changed (stageSetChanged), and every split. No process
     // version changes stageSig, so a photo on the other version keeps both
     // (each kept under its version).
-    if (built.sig !== this.stageSig) {
+    if (stageSetOf(built.sig) !== stageSetOf(this.stageSig)) {
       this.splitTokens.clear();
       // A stage that left the set (its extension was turned off) takes its
       // programs and prepass targets with it.
@@ -2763,7 +3259,7 @@ export class WebGLRenderer {
     const overlays = options.viewOverlays ?? true;
     this.programs.settle();
     this.prepass.settle();
-    this.syncPipeline();
+    this.syncPipeline(!this.redirect);
     // Only a frame for the eye on the canvas draws the detail gain, an as-shown
     // capture included: a measurement or a probe reads the source's own texels.
     // A native window serving the view takes the gain's place; until its
@@ -2782,15 +3278,72 @@ export class WebGLRenderer {
     // A redirect draws into a target of its own size: sizing the canvas for it
     // would only reallocate the live frame's (and drop its detail gain's size).
     if (!this.redirect) this.resize(this.frameDetail ?? windowed);
-    const gl = this.gl;
     const p = this.params;
-    const u = this.uniforms;
 
     // The mask atlas depends on the source's aspect and the bag (coverage-kind
     // stage textures) as well as the params, and is baked once per frame here
     // however many params came since the last.
     this.updateMaskTexture(p.masks);
 
+    // Uniform values are a program's own, so a chain's are bound to each of its
+    // programs in turn (program-chain.ts). The links' textures are this frame's
+    // alone: a result the frame doesn't draw may have gone with the last photo.
+    this.linkTextures.clear();
+    this.forEachLink(() => this.bindProgramState(overlays, p));
+    const bag = this.frameBag();
+    const viewStages = overlays && this.drawsViewStages;
+
+    // The stages that patch the source (Heal's): whether any patches this frame,
+    // and what the patched copy depends on, which keys the prepass cache (e.g.
+    // denoise, which the default Colour NR keeps on): without it the patched
+    // result stays stale until an app restart clears the prepass result targets.
+    const patch = this.patchOf(bag);
+    const hasRetouch = patch.active;
+    const { w: devW, h: devH } = this.prepassDims();
+    const patched =
+      hasRetouch &&
+      this.imageWidth > 0 &&
+      this.imageHeight > 0 &&
+      this.patchedSource.bake(devW, devH, this.variant, () => this.drawPatchPass());
+    const developed = this.patchedSource.texture;
+    if (patched && developed) {
+      // Prepasses (e.g. denoise) read the PATCHED source so heal happens before
+      // detail; results are bound onto the main program for pass 2. The patched
+      // source varies with retouch/heal geometry, so fold those into the cache key,
+      // and with the process version and the copy's format, which decide what it
+      // clips: a photo on the other version must not reuse this one's result.
+      this.prepass.run(
+        this.prepassFrame(
+          developed,
+          { w: devW, h: devH },
+          `e${this.sourceEpoch}|p${patch.sig}` +
+            `|${variantKey(this.variant)}:${this.patchedSource.format}`,
+          false,
+          p,
+          viewStages,
+        ),
+      );
+      if (this.quarantineFailedPasses()) return this.render(options);
+      // Pass 2 -> develop from the patched copy (now the spot is already gone,
+      // so texture/clarity/sharpening can't invert it). Retouch off this pass.
+      this.drawOutput(developed, false);
+    } else {
+      // No retouch (or no offscreen target): single pass. The in-shader retouch
+      // is the fallback when the framebuffer can't be created.
+      const imageSize = { w: this.imageWidth, h: this.imageHeight };
+      this.prepass.run(this.prepassFrame(this.imageTexture, imageSize, `e${this.sourceEpoch}`, hasRetouch, p, viewStages));
+      if (this.quarantineFailedPasses()) return this.render(options);
+      if (windowed && windowPrepass && this.runWindow(windowed, windowPrepass)) this.frameWindow = windowed;
+      else if (windowed) this.wantsWindow = true;
+      this.drawOutput(this.imageTexture, hasRetouch);
+    }
+  }
+
+  // Everything render() binds on the program in use, bar the draw's own
+  // (drawDevelop): the frame's settings, the stage uniforms and textures.
+  private bindProgramState(overlays: boolean, p: DevelopParams): void {
+    const gl = this.gl;
+    const u = this.uniforms;
     gl.useProgram(this.developProgram());
 
     gl.activeTexture(gl.TEXTURE0);
@@ -2888,7 +3441,7 @@ export class WebGLRenderer {
     // Official stages' per-photo tables take the units the program bound them
     // at itself (PHOTO_TEX_UNITS), then the units after the stage textures.
     {
-      const units = stageTextureUnits(this.stageTextureBindings);
+      const units = this.linkUnitsNow ?? stageTextureUnits(this.stageTextureBindings);
       for (const tb of this.stageTextureBindings) {
         const unit = units.get(tb.qualifiedKey);
         const loc = u[tb.qualifiedKey];
@@ -2908,6 +3461,7 @@ export class WebGLRenderer {
                 : this.ensureStageTexture(boundStageTextureKey(tb.qualifiedKey, bag));
         gl.bindTexture(gl.TEXTURE_2D, tex);
         gl.uniform1i(loc, unit);
+        this.linkTextures.set(tb.qualifiedKey, tex);
       }
     }
 
@@ -2932,51 +3486,6 @@ export class WebGLRenderer {
     gl.uniform1i(u.uDevelopedSrc, 4);
     gl.uniform1i(u.uDetail, DETAIL_UNIT);
     gl.uniform1i(u.uWinTex, DETAIL_UNIT);
-
-    // The stages that patch the source (Heal's): whether any patches this frame,
-    // and what the patched copy depends on, which keys the prepass cache (e.g.
-    // denoise, which the default Colour NR keeps on): without it the patched
-    // result stays stale until an app restart clears the prepass result targets.
-    const patch = this.patchOf(bag);
-    const hasRetouch = patch.active;
-    const { w: devW, h: devH } = this.prepassDims();
-    const patched =
-      hasRetouch &&
-      this.imageWidth > 0 &&
-      this.imageHeight > 0 &&
-      this.patchedSource.bake(devW, devH, this.variant, () => this.drawPatchPass());
-    const developed = this.patchedSource.texture;
-    if (patched && developed) {
-      // Prepasses (e.g. denoise) read the PATCHED source so heal happens before
-      // detail; results are bound onto the main program for pass 2. The patched
-      // source varies with retouch/heal geometry, so fold those into the cache key,
-      // and with the process version and the copy's format, which decide what it
-      // clips: a photo on the other version must not reuse this one's result.
-      this.prepass.run(
-        this.prepassFrame(
-          developed,
-          { w: devW, h: devH },
-          `e${this.sourceEpoch}|p${patch.sig}` +
-            `|${variantKey(this.variant)}:${this.patchedSource.format}`,
-          false,
-          p,
-          viewStages,
-        ),
-      );
-      if (this.quarantineFailedPasses()) return this.render(options);
-      // Pass 2 -> develop from the patched copy (now the spot is already gone,
-      // so texture/clarity/sharpening can't invert it). Retouch off this pass.
-      this.drawOutput(developed, false);
-    } else {
-      // No retouch (or no offscreen target): single pass. The in-shader retouch
-      // is the fallback when the framebuffer can't be created.
-      const imageSize = { w: this.imageWidth, h: this.imageHeight };
-      this.prepass.run(this.prepassFrame(this.imageTexture, imageSize, `e${this.sourceEpoch}`, hasRetouch, p, viewStages));
-      if (this.quarantineFailedPasses()) return this.render(options);
-      if (windowed && windowPrepass && this.runWindow(windowed, windowPrepass)) this.frameWindow = windowed;
-      else if (windowed) this.wantsWindow = true;
-      this.drawOutput(this.imageTexture, hasRetouch);
-    }
   }
 
   private outputTarget(): DrawTarget {
@@ -2987,13 +3496,150 @@ export class WebGLRenderer {
   // the prepass results produced so far this frame. The main draws and the
   // split draws all go through here, so a per-draw uniform added later can't
   // reach one and miss another. `detail`: the gain a live windowed frame draws
-  // with; every other draw, a split's included, draws without.
+  // with; every other draw, a split's included, draws without. A chain draws
+  // its links up to `upTo` in turn, each but that one into the carry.
   private drawDevelop(
     srcTex: WebGLTexture,
     applyRetouch: boolean,
     target: DrawTarget,
     detail: UploadedGain | null = null,
     win: UploadedWindow | null = null,
+    upTo = this.links.length - 1,
+  ): void {
+    if (this.links.length === 0) {
+      this.drawProgram(srcTex, applyRetouch, target, detail, win);
+      return;
+    }
+    this.drawChain(upTo, target, (into) => this.drawProgram(srcTex, applyRetouch, into, detail, win));
+  }
+
+  // Draws the links up to `upTo` with `draw`, which draws the program in use
+  // into the target it is handed: each link but the last into the carry
+  // targets, which the next reads back at the same pixel.
+  //
+  // A carry of the whole target may be more than the GPU gives (a full-size
+  // export of a long chain): the frame is then drawn in bands of rows, each
+  // carried through the links on its own. The links draw a band into the
+  // carry by placing the whole target's viewport `offsetY` rows down, so every
+  // pixel computes what it would in one pass; the last draws into the
+  // target, held to the band.
+  private drawChain(upTo: number, target: DrawTarget, draw: (into: DrawTarget) => void): void {
+    const gl = this.gl;
+    const masks = this.params?.masks.length ?? 0;
+    const most = Math.max(...this.links.map((l) => (l.carryOut ? maxCarryLayers(l.carryOut) : 1)));
+    const band = this.carryBand(target, most, upTo >= 2 ? 2 : 1);
+    try {
+      for (let y0 = 0; y0 < target.h; y0 += band) {
+        const rows = Math.min(band, target.h - y0);
+        const banded = rows < target.h;
+        this.forEachLink((link, i) => {
+          if (!link || i > upTo) return;
+          let into = target;
+          if (i < upTo && link.carryOut) {
+            const layers = carryLayers(link.carryOut, masks);
+            const carry = this.carryTargets.target((i % 2) as 0 | 1, target.w, band, layers, most);
+            if (!carry) throw new Error(`the develop program's carry can't be allocated at ${target.w}×${band}`);
+            into = { fbo: carry.fbo, w: target.w, h: target.h, offsetY: -y0 };
+          }
+          gl.activeTexture(gl.TEXTURE0 + SCRATCH_UNIT);
+          const read = i > 0 ? this.carryTargets.texture(((i - 1) % 2) as 0 | 1, target.w, band) : null;
+          gl.bindTexture(gl.TEXTURE_2D_ARRAY, read);
+          if (link.carryIn) {
+            gl.uniform1i(this.uniforms[CARRY_SAMPLER], SCRATCH_UNIT);
+            gl.uniform1i(this.uniforms[CARRY_LAYERS_UNIFORM], carryLayers(link.carryIn, masks));
+            gl.uniform2i(this.uniforms[CARRY_ORIGIN_UNIFORM], 0, into === target ? y0 : 0);
+          }
+          if (banded && into === target) {
+            gl.enable(gl.SCISSOR_TEST);
+            gl.scissor(0, y0, target.w, rows);
+          }
+          this.bindLinkTextures(link);
+          draw(into);
+          gl.disable(gl.SCISSOR_TEST);
+        });
+      }
+    } finally {
+      gl.disable(gl.SCISSOR_TEST);
+      gl.activeTexture(gl.TEXTURE0 + SCRATCH_UNIT);
+      gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
+      gl.activeTexture(gl.TEXTURE0);
+    }
+  }
+
+  // Binds `link`'s stage textures and prepass results at its own units, which
+  // the links after it bound theirs at since. `only`: the names to bind.
+  private bindLinkTextures(link: DrawLink, only?: (name: string) => boolean): void {
+    const gl = this.gl;
+    for (const [name, unit] of link.units) {
+      const tex = this.linkTextures.get(name);
+      if (!tex || (only && !only(name))) continue;
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+    }
+    gl.activeTexture(gl.TEXTURE0);
+  }
+
+  // The rows a chain's carry holds at `target`'s width: every row when the GPU
+  // gives the carry arrays at that size, else half as many, and so on down to
+  // one row. Held to WebGLRendererOpts.maxCarryRows.
+  private carryBand(target: DrawTarget, layers: number, slots: 1 | 2): number {
+    let band = Math.min(target.h, this.maxCarryRows);
+    while (!this.carryTargets.reserve(target.w, band, layers, slots)) {
+      if (band <= 1) throw new Error(`the develop program's carry can't be allocated at ${target.w}×${band}`);
+      band = Math.ceil(band / 2);
+    }
+    return band;
+  }
+
+  // The histogram's and Upright's draw of what the last render() bound, into
+  // `fbo` at w×h: a chain's links in turn.
+  private redrawBound(fbo: WebGLFramebuffer, w: number, h: number): void {
+    const gl = this.gl;
+    if (this.links.length === 0) {
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+      return;
+    }
+    this.drawChain(this.links.length - 1, { fbo, w, h }, (into) => {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, into.fbo);
+      gl.viewport(0, into.offsetY ?? 0, into.w, into.h);
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+    });
+  }
+
+  // Calls `fn` with each program a frame draws with, in use while it runs: a
+  // chain's links in order, or the one program. The frame's program is in use
+  // after.
+  private forEachLink(fn: (link: DrawLink | null, index: number) => void): void {
+    if (this.links.length === 0) {
+      this.gl.useProgram(this.developProgram());
+      fn(null, 0);
+      return;
+    }
+    const program = this.program;
+    const uniforms = this.uniforms;
+    try {
+      this.links.forEach((link, i) => {
+        this.program = link.entry.program;
+        this.uniforms = link.entry.uniforms;
+        this.linkUnitsNow = link.units;
+        this.gl.useProgram(this.program);
+        fn(link, i);
+      });
+    } finally {
+      this.program = program;
+      this.uniforms = uniforms;
+      this.linkUnitsNow = null;
+      this.gl.useProgram(program);
+    }
+  }
+
+  // One draw of the program in use over `srcTex` into `target`.
+  private drawProgram(
+    srcTex: WebGLTexture,
+    applyRetouch: boolean,
+    target: DrawTarget,
+    detail: UploadedGain | null,
+    win: UploadedWindow | null,
   ): void {
     const gl = this.gl;
     const u = this.uniforms;
@@ -3003,7 +3649,7 @@ export class WebGLRenderer {
     this.bindDetail(detail);
     this.bindWindow(win);
     gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo);
-    gl.viewport(0, 0, target.w, target.h);
+    gl.viewport(0, target.offsetY ?? 0, target.w, target.h);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, srcTex);
     gl.uniform1i(u.uImage, 0);
@@ -3237,11 +3883,12 @@ export class WebGLRenderer {
   private bindFrameState(): void {
     const gl = this.gl;
     const vp = this.roi;
-    gl.useProgram(this.developProgram());
-    gl.uniform1i(this.uniforms.uRawHistogram, 0);
-    gl.uniform1i(this.uniforms.uDetailOn, 0);
-    this.withoutWindow();
-    gl.uniform4f(this.uniforms.uViewport, vp ? vp.x : 0, vp ? vp.y : 0, vp ? vp.w : 1, vp ? vp.h : 1);
+    this.forEachLink(() => {
+      gl.uniform1i(this.uniforms.uRawHistogram, 0);
+      gl.uniform1i(this.uniforms.uDetailOn, 0);
+      this.withoutWindow();
+      gl.uniform4f(this.uniforms.uViewport, vp ? vp.x : 0, vp ? vp.y : 0, vp ? vp.w : 1, vp ? vp.h : 1);
+    });
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
   }
 
@@ -3280,17 +3927,19 @@ export class WebGLRenderer {
     // GL state with the clipping/viz uniforms reset to off so the sampled frame
     // is the plain developed image, in sRGB: Auto Tone and Auto WB read it, so
     // a display profile must not reach it.
-    gl.uniform1i(this.uniforms.uShowClipping, 0);
-    gl.uniform1i(this.uniforms.uVizMask, -1);
-    gl.uniform1i(this.uniforms.uSharpenViz, 0);
-    gl.uniform1i(this.uniforms[VIEW_STAGES_UNIFORM], 0);
-    this.bindOutputSpace(false);
-    // A zoomed render leaves only the visible window bound; Auto Tone and Auto
-    // WB read this histogram, so it measures the whole picture, which the
-    // window's detail gain doesn't cover.
-    gl.uniform4f(this.uniforms.uViewport, 0, 0, 1, 1);
-    gl.uniform1i(this.uniforms.uDetailOn, 0);
-    this.withoutWindow();
+    this.forEachLink(() => {
+      gl.uniform1i(this.uniforms.uShowClipping, 0);
+      gl.uniform1i(this.uniforms.uVizMask, -1);
+      gl.uniform1i(this.uniforms.uSharpenViz, 0);
+      gl.uniform1i(this.uniforms[VIEW_STAGES_UNIFORM], 0);
+      this.bindOutputSpace(false);
+      // A zoomed render leaves only the visible window bound; Auto Tone and Auto
+      // WB read this histogram, so it measures the whole picture, which the
+      // window's detail gain doesn't cover.
+      gl.uniform4f(this.uniforms.uViewport, 0, 0, 1, 1);
+      gl.uniform1i(this.uniforms.uDetailOn, 0);
+      this.withoutWindow();
+    });
 
     const result = this.readback.histogram(extended, this.uniforms.uRawHistogram);
 
@@ -3307,32 +3956,34 @@ export class WebGLRenderer {
     // Temporarily override the geometry and viewport to the whole image,
     // unchanged, so we detect lines across the whole raw frame, not a corrected
     // or zoom-windowed view.
-    const u = this.uniforms;
     const geometry = this.geometryBindings();
-    for (const b of geometry) {
-      const loc = u[b.qualifiedKey];
-      if (loc == null) continue;
-      if (b.glslType === "mat3") gl.uniformMatrix3fv(loc, false, [1, 0, 0, 0, 1, 0, 0, 0, 1]);
-      else gl.uniform4f(loc, 0, 0, 1, 1);
-    }
-    gl.uniform4f(u.uViewport, 0, 0, 1, 1);
-    gl.uniform1i(u.uDetailOn, 0);
-    this.withoutWindow();
+    this.forEachLink(() => {
+      const u = this.uniforms;
+      for (const b of geometry) {
+        const loc = u[b.qualifiedKey];
+        if (loc == null) continue;
+        if (b.glslType === "mat3") gl.uniformMatrix3fv(loc, false, [1, 0, 0, 0, 1, 0, 0, 0, 1]);
+        else gl.uniform4f(loc, 0, 0, 1, 1);
+      }
+      gl.uniform4f(u.uViewport, 0, 0, 1, 1);
+      gl.uniform1i(u.uDetailOn, 0);
+      this.withoutWindow();
+      gl.uniform1i(u.uShowClipping, 0);
+      gl.uniform1i(u.uVizMask, -1);
+      gl.uniform1i(u.uSharpenViz, 0);
+      gl.uniform1i(u[VIEW_STAGES_UNIFORM], 0);
+      this.bindOutputSpace(false);
+    });
 
     // Re-bind the source image on unit 0 so the shader samples it correctly
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.imageTexture);
-    gl.uniform1i(u.uShowClipping, 0);
-    gl.uniform1i(u.uVizMask, -1);
-    gl.uniform1i(u.uSharpenViz, 0);
-    gl.uniform1i(u[VIEW_STAGES_UNIFORM], 0);
-    this.bindOutputSpace(false);
     // Top-down, as the Hough line detector expects.
     const data = this.readback.downscaled(w, h);
 
     // Restore the real transform and crop, then the rest of the frame's state.
     const bag = this.frameBag();
-    this.bindContributed(geometry, bag);
+    this.forEachLink(() => this.bindContributed(geometry, bag));
     this.bindFrameState();
     return { data, w, h };
   }
@@ -3388,7 +4039,7 @@ export class WebGLRenderer {
       baseCurve: this.applyBaseCurve && !this.pipelineSkipBase && !this.plainSourceWanted(bag) ? 1 : 0,
       bag,
       copySlots: this.maskCopies().slots,
-      units: this.prepassUnitPool(),
+      units: this.links.length > 0 ? LINKED_RESULT_UNITS : this.prepassUnitPool(),
       copyBudget: this.redirect ? Infinity : this.maskCopyPrepassesPerFrame,
       epoch: this.sourceEpoch,
       processVersion: this.variant.version,
@@ -3452,9 +4103,11 @@ export class WebGLRenderer {
       const loc = this.uniforms[r.resultUniform];
       if (loc == null) continue;
       const result = own.get(r.resultUniform) ?? r;
-      gl.activeTexture(gl.TEXTURE0 + r.unit);
+      const unit = this.linkUnitsNow?.get(r.resultUniform) ?? r.unit;
+      gl.activeTexture(gl.TEXTURE0 + unit);
       gl.bindTexture(gl.TEXTURE_2D, result.tex);
-      gl.uniform1i(loc, r.unit);
+      gl.uniform1i(loc, unit);
+      this.linkTextures.set(r.resultUniform, result.tex);
       const rectLoc = this.uniforms[resultRectUniform(r.resultUniform)];
       const { rect } = result;
       if (rectLoc != null) gl.uniform4f(rectLoc, rect.x, rect.y, rect.w, rect.h);
@@ -3503,23 +4156,36 @@ export class WebGLRenderer {
   // other draw sees it.
   private drawSplit(index: number, srcTex: WebGLTexture, applyRetouch: boolean, target: DrawTarget): void {
     const gl = this.gl;
-    gl.useProgram(this.developProgram());
-    gl.uniform1i(this.uniforms.uSplitAt, index);
-    // A pass input never holds a view aid: its result is kept and reused by
-    // frames that leave the aid out.
-    gl.uniform1i(this.uniforms[VIEW_STAGES_UNIFORM], 0);
+    // A chain draws up to the link that writes this split's exit.
+    const writer = this.links.findIndex((l) => l.splits.has(index));
+    const upTo = writer < 0 ? this.links.length - 1 : writer;
     // On a window run the split covers the window's crop, which it reads
     // through uWinTex; uImage stays the held source, whose UV is the photo's.
     const win = this.splitWindow;
     const rect = win?.rect ?? WHOLE_RECT;
-    gl.uniform4f(this.uniforms.uPassRect, rect.x, rect.y, rect.w, rect.h);
-    this.drawDevelop(win ? this.imageTexture : srcTex, applyRetouch, target, null, win);
-    gl.uniform1i(this.uniforms[VIEW_STAGES_UNIFORM], this.viewStagesOn ? 1 : 0);
-    gl.uniform1i(this.uniforms.uSplitAt, -1);
+    this.forEachLink(() => {
+      gl.uniform1i(this.uniforms.uSplitAt, index);
+      // A pass input never holds a view aid: its result is kept and reused by
+      // frames that leave the aid out.
+      gl.uniform1i(this.uniforms[VIEW_STAGES_UNIFORM], 0);
+      gl.uniform4f(this.uniforms.uPassRect, rect.x, rect.y, rect.w, rect.h);
+    });
+    this.drawDevelop(win ? this.imageTexture : srcTex, applyRetouch, target, null, win, upTo);
+    this.forEachLink(() => {
+      gl.uniform1i(this.uniforms[VIEW_STAGES_UNIFORM], this.viewStagesOn ? 1 : 0);
+      gl.uniform1i(this.uniforms.uSplitAt, -1);
+    });
   }
 
   // The patch pass of a retouched frame, into the framebuffer PatchedSource binds.
   private drawPatchPass(): void {
+    // A chain's first link holds the retouch the patch pass applies.
+    this.forEachLink((link, i) => {
+      if (i === 0) this.drawPatchPassOf(link);
+    });
+  }
+
+  private drawPatchPassOf(link: DrawLink | null): void {
     const gl = this.gl;
     const u = this.uniforms;
     // Break a feedback loop: bindPrepassResults (end of the previous frame) may
@@ -3528,10 +4194,13 @@ export class WebGLRenderer {
     // program is a GL feedback loop (undefined — drivers can drop the write,
     // leaving the patched source stale, so heal edits never appear when a stage
     // with an active prepass result is registered). Detach those units first.
-    for (const pu of this.prepassUnitPool()) {
+    for (const pu of this.links.length > 0 ? linkFreeUnits(this.caps.combinedTextureUnits) : this.prepassUnitPool()) {
       gl.activeTexture(gl.TEXTURE0 + pu);
       gl.bindTexture(gl.TEXTURE_2D, this.imageTexture);
     }
+    // The first link's stage textures (Heal's among them), which later links
+    // may have bound others over.
+    if (link) this.bindLinkTextures(link, (name) => this.stageTextureBindings.some((tb) => tb.qualifiedKey === name));
     // This draw comes before the frame's bindPrepassResults, and a freshly linked
     // program has every sampler on unit 0: the result array left there beside
     // uImage is two sampler types on one unit, which fails the draw.
@@ -3552,6 +4221,7 @@ export class WebGLRenderer {
     gl.deleteTexture(this.noSource);
     this.clearNativeFrame();
     this.patchedSource.dispose();
+    this.carryTargets.release();
     gl.deleteTexture(this.maskTexture);
     // Histogram targets and the sharpening and box-filter programs.
     this.readback.dispose();

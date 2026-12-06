@@ -30,6 +30,7 @@ import type {
   TopBarButtonContribution,
   WindowContribution,
   LayoutMenuContribution,
+  ParamDisplay,
 } from "./contributions";
 import type { CommandContribution } from "./commands";
 
@@ -172,4 +173,7 @@ export interface ParamDescriptor {
    *  so it is never an edit: Copy Settings and presets leave it out, and a tool
    *  that blends or copies looks should too. Needs Safelight 3.2.9. */
   computed: boolean;
+  /** UniformDeclaration.display: how the value reads to the person. Show it
+   *  with api.params.format. Needs Safelight 3.2.10. */
+  display?: ParamDisplay;
 }

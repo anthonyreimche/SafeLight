@@ -107,7 +107,7 @@ function harness(script: Script, over: Partial<CommandContext> = {}): Harness {
 const run = (h: Harness, argv: string[], stops?: Partial<Stops>) => importPhotos(h.ctx, parseArgs(["import", ...argv], importCommand), stops);
 
 const done = (over: Partial<Extract<EngineEvent, { type: "import-done" }>> = {}): EngineEvent =>
-  ({ id: 1, type: "import-done", moved: [], dropped: [], pending: 0, stopped: null, ...over });
+  ({ id: 1, type: "import-done", moved: [], missing: [], pending: 0, stopped: null, ...over });
 const plan = (newFiles: number, created = false): EngineEvent =>
   ({ id: 1, type: "import-plan", workingDir: path.join(base, ".safelight"), location: "in-folder", created, newFiles });
 const file = (relPath: string, state: "ok" | "no-preview" | "failed" = "ok"): EngineEvent =>
@@ -216,7 +216,7 @@ describe("import", () => {
       yield { id: req.id, type: "import-file", relPath: "a.jpg", photoId: "a", state: "ok" };
       stop.abort();
       expect(options.signal?.aborted).toBe(true);
-      yield { id: req.id, type: "import-done", moved: [], dropped: [], pending: 0, stopped: "interrupted" };
+      yield { id: req.id, type: "import-done", moved: [], missing: [], pending: 0, stopped: "interrupted" };
       yield { id: req.id, type: "done" };
     }, { json: true });
     const outcome = await run(h, [], { signal: stop.signal });
@@ -272,7 +272,7 @@ describe("import", () => {
       file("a.jpg"),
       file("Day 2/b.NEF", "no-preview"),
       file("c.NEF", "failed"),
-      done({ moved: [{ id: "m", from: "IMG_9.ARW", to: "Day 1/IMG_9.ARW" }], dropped: [{ id: "d", relPath: "old.jpg", edited: true }], pending: 2 }),
+      done({ moved: [{ id: "m", from: "IMG_9.ARW", to: "Day 1/IMG_9.ARW" }], missing: [{ id: "d", relPath: "old.jpg", edited: true }], pending: 2 }),
     ]), { json: true });
     const outcome = await run(h, []);
     expect(outcome.json).toEqual({
@@ -285,7 +285,7 @@ describe("import", () => {
       failed: [{ path: path.join(base, "c.NEF"), relPath: "c.NEF", error: "couldn't be read" }],
       copied: [],
       moved: [{ id: "m", from: "IMG_9.ARW", to: "Day 1/IMG_9.ARW" }],
-      dropped: [{ id: "d", relPath: "old.jpg", edited: true }],
+      missing: [{ id: "d", relPath: "old.jpg", edited: true }],
       pending: 2,
       stopped: null,
     });

@@ -170,6 +170,7 @@ describe("a library source changed on the server between opens", () => {
         relPath: p.relPath,
         rating: p.rating,
         exposure: (await opened.storage.getEditState(p.id))?.stack[0]?.params.exposure ?? null,
+        ...(p.missing ? { missing: true } : {}),
       })),
     );
     opened.storage.close();
@@ -201,7 +202,7 @@ describe("a library source changed on the server between opens", () => {
     expect(await reopen()).toEqual([{ id: before.id, relPath: "Best/Harbour.JPG", rating: 3, exposure: 3 }]);
   });
 
-  it("never gives a removed photo's record to another that takes its name", async () => {
+  it("never gives a removed photo's record to another that takes its name, and keeps the removed one marked missing", async () => {
     listing = {
       folders: [
         {
@@ -215,9 +216,17 @@ describe("a library source changed on the server between opens", () => {
       ],
     };
     const before = await firstOpen({ "Trip/IMG_0001.JPG": 5, "Trip/IMG_0001 (B).JPG": 1 });
+    const a = before.find((p) => p.relPath === "Trip/IMG_0001.JPG")!;
     const b = before.find((p) => p.relPath === "Trip/IMG_0001 (B).JPG")!;
     listing = { folders: [{ name: "Trip", key: "al1", items: [{ key: "B", name: "IMG_0001.JPG", size: 4 }] }] };
-    expect(await reopen()).toEqual([{ id: b.id, relPath: "Trip/IMG_0001.JPG", rating: 1, exposure: 1 }]);
+    const rows = await reopen();
+    expect(rows).toHaveLength(2);
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        { id: a.id, relPath: "Trip/IMG_0001.JPG", rating: 5, exposure: 5, missing: true },
+        { id: b.id, relPath: "Trip/IMG_0001.JPG", rating: 1, exposure: 1 },
+      ]),
+    );
   });
 
   it("keeps a photo in two albums as two photos, each with its own edit", async () => {

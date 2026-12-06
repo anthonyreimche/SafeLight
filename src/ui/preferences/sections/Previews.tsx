@@ -14,7 +14,7 @@ import {
   preDecodeRawsForCache,
   rebuildThumbnails,
 } from "@/modules/library/import-photos";
-import { btnCls, Field, labelCls, OptionRow, ToggleField } from "@/ui/preferences/fields";
+import { btnCls, Field, inputCls, labelCls, OptionRow, ToggleField } from "@/ui/preferences/fields";
 import type { PrefSection } from "@/ui/preferences/section-model";
 import { StoredCatalogsField } from "./StoredCatalogsField";
 
@@ -304,9 +304,70 @@ export function PreviewsSection() {
             </div>
           </Field>
           <StoredCatalogsField />
+          <ProjectHistoryFields />
         </>
       )}
     </div>
+  );
+}
+
+/** Who a project's history says made its commits, and when it commits by itself. */
+function ProjectHistoryFields() {
+  const s = useSettings();
+  return (
+    <>
+      <div className="border-t border-border-subtle pt-3">
+        <div className={labelCls}>Project history</div>
+      </div>
+      <Field label="Your name">
+        <input
+          type="text"
+          aria-label="Your name"
+          title="Recorded with each snapshot of a project's history. An extension may fill it in for you."
+          value={s.personName}
+          onChange={(e) => updateSettings({ personName: e.target.value })}
+          onBlur={(e) => updateSettings({ personName: e.target.value.trim() })}
+          spellCheck={false}
+          className={inputCls}
+        />
+      </Field>
+      <Field label="Your e-mail">
+        <input
+          type="email"
+          aria-label="Your e-mail"
+          title="Recorded beside your name in each snapshot. Optional."
+          value={s.personEmail}
+          onChange={(e) => updateSettings({ personEmail: e.target.value })}
+          onBlur={(e) => updateSettings({ personEmail: e.target.value.trim() })}
+          spellCheck={false}
+          className={inputCls}
+        />
+      </Field>
+      <ToggleField
+        label="Snapshot when a project closes"
+        hint="Keeps what changed in a project with a history when you close it or open another. If Safelight quits instead, the next open takes the snapshot."
+        checked={s.historyCommitOnClose}
+        onChange={(v) => updateSettings({ historyCommitOnClose: v })}
+      />
+      <ToggleField
+        label="Snapshot before changing many photos"
+        hint="Takes a snapshot before Paste Settings or Sync changes several photos at once, so the batch can be taken back from the history."
+        checked={s.historyCommitBeforeBatch}
+        onChange={(v) => updateSettings({ historyCommitBeforeBatch: v })}
+      />
+      <Field label="Largest extension data file kept" hint="Extension data larger than this, such as a big warp field, is left out of the history.">
+        <OptionRow
+          value={s.historyDataFileLimitMB}
+          options={[
+            { value: 2, label: "2 MB" },
+            { value: 8, label: "8 MB" },
+            { value: 32, label: "32 MB" },
+            { value: 128, label: "128 MB" },
+          ]}
+          onChange={(v) => updateSettings({ historyDataFileLimitMB: Number(v) })}
+        />
+      </Field>
+    </>
   );
 }
 
@@ -329,6 +390,11 @@ export const previewsSection: PrefSection = {
     "catalog location",
     "stored catalogs",
     "orphaned catalog",
+    "history",
+    "git",
+    "snapshot",
+    "author",
+    "your name",
   ],
   render: () => <PreviewsSection />,
 };

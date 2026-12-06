@@ -3,6 +3,13 @@
 // API itself lives in the bundle as `window.safelight`).
 const { contextBridge, ipcRenderer } = require("electron");
 
+/** A recorded extension version, as plain strings for the main process. */
+const lockedEntry = (e) => {
+  const v = e && typeof e === "object" ? e : {};
+  const str = (x) => (typeof x === "string" ? x : null);
+  return { id: str(v.id), version: str(v.version), repo: str(v.repo), sha256: str(v.sha256) };
+};
+
 // Privileged surface — raw filesystem by absolute path, running an update
 // installer (which fetches + executes a release asset), installing and removing
 // extensions (which puts code on disk that later runs), capturing the
@@ -102,6 +109,28 @@ const privileged = {
     // restores it (and returns its manifest).
     settleUpdate: (id, outcome) =>
       ipcRenderer.invoke("plugins:settle-update", String(id), String(outcome)),
+    // Versions a workspace keeps, under plugins-locked/ (never plugins/).
+    locked: {
+      install: (entry) => ipcRenderer.invoke("plugins:locked-install", lockedEntry(entry)),
+      list: () => ipcRenderer.invoke("plugins:locked-list"),
+      prune: (keep, keepZips) =>
+        ipcRenderer.invoke(
+          "plugins:locked-prune",
+          Array.isArray(keep) ? keep.map(String) : [],
+          Array.isArray(keepZips) ? keepZips.map(String) : [],
+        ),
+      accept: (folder) => ipcRenderer.invoke("plugins:locked-accept", String(folder)),
+      discard: (folder) => ipcRenderer.invoke("plugins:locked-discard", String(folder)),
+      setLive: (map, key) =>
+        ipcRenderer.invoke(
+          "plugins:locked-live",
+          Object.fromEntries(Object.entries(map && typeof map === "object" ? map : {}).map(([k, v]) => [String(k), String(v)])),
+          String(key ?? ""),
+        ),
+      zip: (entry) => ipcRenderer.invoke("plugins:locked-zip", lockedEntry(entry)),
+      storeZip: (sha256, data) =>
+        ipcRenderer.invoke("plugins:locked-store-zip", String(sha256), data instanceof Uint8Array ? data : new Uint8Array()),
+    },
   },
   // Copies of the app's settings and of what each extension declares, written
   // to userData for the command-line tool.
@@ -134,6 +163,12 @@ const privileged = {
     closeApp: (kind, module) =>
       ipcRenderer.invoke("window:closeApp", String(kind), module == null ? null : String(module)),
     focusMain: () => ipcRenderer.invoke("window:focusMain"),
+    // Sent to the main window when a module's pop-out has closed.
+    onAppClosed: (cb) => {
+      const handler = (_e, kind, module) => cb(String(kind), String(module));
+      ipcRenderer.on("window:appClosed", handler);
+      return () => ipcRenderer.removeListener("window:appClosed", handler);
+    },
   },
   // Records the dev folder so the next launch reads its manifests' declared
   // network origins like an installed extension's; resolves with the origins
@@ -156,6 +191,23 @@ const privileged = {
         timeoutMs: init && Number.isFinite(init.timeoutMs) ? Number(init.timeoutMs) : undefined,
       }),
     abort: (requestId) => ipcRenderer.invoke("net:abort", String(requestId)),
+    // Files an extension downloads once and keeps (extension-files.cjs); a
+    // download is aborted with `abort(downloadId)`.
+    fileStatus: (id, sha256, bytes) =>
+      ipcRenderer.invoke("net:fileStatus", String(id), String(sha256), Number.isFinite(bytes) ? Number(bytes) : undefined),
+    fileDownload: (id, downloadId, spec) =>
+      ipcRenderer.invoke("net:fileDownload", String(id), String(downloadId), {
+        url: String(spec && spec.url),
+        sha256: String(spec && spec.sha256),
+        bytes: spec && Number.isFinite(spec.bytes) ? Number(spec.bytes) : undefined,
+      }),
+    fileLoad: (id, sha256) => ipcRenderer.invoke("net:fileLoad", String(id), String(sha256)),
+    fileRemove: (id, sha256) => ipcRenderer.invoke("net:fileRemove", String(id), String(sha256)),
+    onFileProgress: (cb) => {
+      const handler = (_e, payload) => cb(payload);
+      ipcRenderer.on("net:fileProgress", handler);
+      return () => ipcRenderer.removeListener("net:fileProgress", handler);
+    },
     // Signing in to a web service: a one-time listener on 127.0.0.1 for the
     // browser's redirect (oauth-loopback.cjs).
     authorizeListen: (id, timeoutMs) =>
@@ -204,6 +256,52 @@ const privileged = {
       const handler = (_e, payload) => cb(payload);
       ipcRenderer.on("programs:output", handler);
       return () => ipcRenderer.removeListener("programs:output", handler);
+    },
+  },
+  // A project's history (electron/ipc/git.cjs). Privileged so core names the
+  // asking extension, and so only core can write a history or reach a remote.
+  // Each call answers { ok } or { error }; src/git/git-bridge.ts reads them,
+  // and checks what it sends: main checks it again.
+  git: {
+    open: (...args) => ipcRenderer.invoke("git:open", ...args),
+    close: (...args) => ipcRenderer.invoke("git:close", ...args),
+    info: (...args) => ipcRenderer.invoke("git:info", ...args),
+    tree: (...args) => ipcRenderer.invoke("git:tree", ...args),
+    putTexts: (...args) => ipcRenderer.invoke("git:putTexts", ...args),
+    putFiles: (...args) => ipcRenderer.invoke("git:putFiles", ...args),
+    commit: (...args) => ipcRenderer.invoke("git:commit", ...args),
+    read: (...args) => ipcRenderer.invoke("git:read", ...args),
+    readBytes: (...args) => ipcRenderer.invoke("git:readBytes", ...args),
+    log: (...args) => ipcRenderer.invoke("git:log", ...args),
+    mergeBase: (...args) => ipcRenderer.invoke("git:mergeBase", ...args),
+    resolve: (...args) => ipcRenderer.invoke("git:resolve", ...args),
+    isAncestor: (...args) => ipcRenderer.invoke("git:isAncestor", ...args),
+    branches: (...args) => ipcRenderer.invoke("git:branches", ...args),
+    createBranch: (...args) => ipcRenderer.invoke("git:createBranch", ...args),
+    switchBranch: (...args) => ipcRenderer.invoke("git:switchBranch", ...args),
+    moveBranch: (...args) => ipcRenderer.invoke("git:moveBranch", ...args),
+    renameBranch: (...args) => ipcRenderer.invoke("git:renameBranch", ...args),
+    deleteBranch: (...args) => ipcRenderer.invoke("git:deleteBranch", ...args),
+    tags: (...args) => ipcRenderer.invoke("git:tags", ...args),
+    createTag: (...args) => ipcRenderer.invoke("git:createTag", ...args),
+    deleteTag: (...args) => ipcRenderer.invoke("git:deleteTag", ...args),
+    remotes: (...args) => ipcRenderer.invoke("git:remotes", ...args),
+    addRemote: (...args) => ipcRenderer.invoke("git:addRemote", ...args),
+    removeRemote: (...args) => ipcRenderer.invoke("git:removeRemote", ...args),
+    fetch: (...args) => ipcRenderer.invoke("git:fetch", ...args),
+    push: (...args) => ipcRenderer.invoke("git:push", ...args),
+    cancel: (...args) => ipcRenderer.invoke("git:cancel", ...args),
+    pack: (...args) => ipcRenderer.invoke("git:pack", ...args),
+    unpack: (...args) => ipcRenderer.invoke("git:unpack", ...args),
+    onChanged: (cb) => {
+      const handler = (_e, payload) => cb(payload);
+      ipcRenderer.on("git:changed", handler);
+      return () => ipcRenderer.removeListener("git:changed", handler);
+    },
+    onProgress: (cb) => {
+      const handler = (_e, payload) => cb(payload);
+      ipcRenderer.on("git:progress", handler);
+      return () => ipcRenderer.removeListener("git:progress", handler);
     },
   },
   // A photo or folder the OS asked Safelight to open. Privileged: the target

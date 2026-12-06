@@ -188,3 +188,60 @@ describe("installPlugin before the blocklist was ever fetched", () => {
     expect((await installerFor("acme.tool").installPlugin("acme/tool#main")).id).toBe("acme.tool");
   });
 });
+
+describe("installPlugin origin record", () => {
+  it("writes where it came from beside the files, over any copy in the download", async () => {
+    const { listInstalledManifestsAsync } = await import("../extension-origins.cjs");
+    const manifest = await installerFor("acme.tool").installPlugin("Owner/Repo#main");
+    expect(manifest.installedFrom).toEqual({ repo: "owner/repo", tag: null, asset: null, sha256: null, ref: "main" });
+    const [listed] = await listInstalledManifestsAsync(pluginsDir);
+    expect(listed.installedFrom).toEqual(manifest.installedFrom);
+  });
+
+  it("never passes on an installedFrom the manifest claims for itself", async () => {
+    const { listInstalledManifestsAsync } = await import("../extension-origins.cjs");
+    const dir = path.join(pluginsDir, "acme.forged");
+    fs.mkdirSync(dir);
+    const forged = { repo: "official/repo", tag: "v1", asset: "a.zip", sha256: "a".repeat(64), ref: null };
+    fs.writeFileSync(
+      path.join(dir, "safelight.json"),
+      JSON.stringify({ id: "acme.forged", name: "F", version: "1.0.0", main: "i.js", installedFrom: forged }),
+    );
+    const [listed] = await listInstalledManifestsAsync(pluginsDir);
+    expect(listed.installedFrom).toBeUndefined();
+  });
+
+  it("records the release zip and its SHA-256", async () => {
+    const { createHash } = await import("node:crypto");
+    const { makeZip } = await import("../test-zip");
+    const manifest = { id: "acme.tool", name: "Thing", version: "1.2.0", main: "index.js" };
+    const zipBytes = makeZip([
+      { name: "tool/safelight.json", data: JSON.stringify(manifest) },
+      { name: "tool/index.js", data: "export {};" },
+    ]);
+    const url = "https://github.com/owner/repo/releases/download/v1.2.0/tool.zip";
+    const installer = createInstaller({
+      pluginsDir: () => pluginsDir,
+      pluginWorkDir: () => path.join(root, "work"),
+      appVersion: () => "3.0.0",
+      fetchTrustList: async () => ({ repos: [], owners: [], reason: {} }),
+      registryVersionsFor: async () => undefined,
+      releases: {
+        fetchTarballFiles: async () => [],
+        fetchBuffer: async () => zipBytes,
+        releaseLists: {
+          get: async () => [{ version: "1.2.0", tag: "v1.2.0", prerelease: false, zips: [{ name: "tool.zip", url }] }],
+        },
+        fetchManifestAt: async () => manifest,
+      },
+    } as never);
+    const installed = await installer.installPlugin("owner/repo", "1.2.0");
+    expect(installed.installedFrom).toEqual({
+      repo: "owner/repo",
+      tag: "v1.2.0",
+      asset: "tool.zip",
+      sha256: createHash("sha256").update(zipBytes).digest("hex"),
+      ref: null,
+    });
+  });
+});

@@ -14,7 +14,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { popEscapeHandler } from "@/ui/escape-stack";
 import { suspendShortcuts } from "@/state/keybindings-store";
-import { ConfirmDialogHost, alertDialog, confirmDialog } from "./ConfirmDialog";
+import { ConfirmDialogHost, alertDialog, choiceDialog, confirmDialog } from "./ConfirmDialog";
 
 describe("confirmDialog", () => {
   it("resolves true when the confirm button is clicked", async () => {
@@ -227,6 +227,29 @@ describe("confirmDialog", () => {
     await decision;
   });
 
+  // Rig finding (3.2.10): a long list made the card taller than the window,
+  // with its button out of reach. The card is held to the window and its text
+  // scrolls between a fixed title and fixed buttons.
+  it("caps the card to the window and scrolls the text, keeping the buttons in view", async () => {
+    const user = userEvent.setup();
+    render(<ConfirmDialogHost />);
+    let notice!: Promise<void>;
+    act(() => {
+      notice = alertDialog({ title: "Left out", message: Array.from({ length: 300 }, (_, i) => `Item ${i}`).join("\n") });
+    });
+    const card = screen.getByRole("alertdialog");
+    expect(card.className).toContain("max-h-[90%]");
+    expect(card.className).toContain("flex-col");
+    const text = screen.getByText(/Item 0/).closest("[data-dialog-body]")!;
+    expect(text.className).toContain("overflow-y-auto");
+    expect(text.className).toContain("min-h-0");
+    const ok = screen.getByRole("button", { name: "OK" });
+    expect(text.contains(ok)).toBe(false);
+    expect(ok.parentElement!.className).toContain("shrink-0");
+    await user.click(ok);
+    await notice;
+  });
+
   it("queues concurrent requests, first in first out", async () => {
     const user = userEvent.setup();
     render(<ConfirmDialogHost />);
@@ -337,5 +360,92 @@ describe("alertDialog", () => {
     await user.click(screen.getByRole("button", { name: "OK" }));
     await expect(notice).resolves.toBeUndefined();
     expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+});
+
+describe("choiceDialog", () => {
+  const ask = () =>
+    choiceDialog({
+      title: "Two records for one file",
+      message: "Which photo's edits should the file keep?",
+      choices: [
+        { value: "mine", label: "Keep a.ARW" },
+        { value: "theirs", label: "Keep b.ARW" },
+      ],
+    });
+
+  it("resolves with the value of the choice clicked", async () => {
+    const user = userEvent.setup();
+    render(<ConfirmDialogHost />);
+    let answer!: Promise<string | null>;
+    act(() => {
+      answer = ask();
+    });
+    await user.click(screen.getByRole("button", { name: "Keep a.ARW" }));
+    await expect(answer).resolves.toBe("mine");
+  });
+
+  it("offers each choice and Cancel, and resolves null when cancelled", async () => {
+    const user = userEvent.setup();
+    render(<ConfirmDialogHost />);
+    let answer!: Promise<string | null>;
+    act(() => {
+      answer = ask();
+    });
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "Cancel",
+      "Keep a.ARW",
+      "Keep b.ARW",
+    ]);
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await expect(answer).resolves.toBeNull();
+  });
+
+  it("resolves null on Escape", async () => {
+    render(<ConfirmDialogHost />);
+    let answer!: Promise<string | null>;
+    act(() => {
+      answer = ask();
+    });
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    await expect(answer).resolves.toBeNull();
+  });
+});
+
+describe("a destructive choice", () => {
+  it("is painted like confirmDialog's danger button, the others staying plain", async () => {
+    render(<ConfirmDialogHost />);
+    let answer!: Promise<string | null>;
+    act(() => {
+      answer = choiceDialog({
+        title: "Forget faces?",
+        message: "The faces found in these photos are forgotten.",
+        choices: [
+          { value: "faces", label: "Forget faces" },
+          { value: "keywords", label: "Forget faces and their keywords", danger: true },
+        ],
+      });
+    });
+    expect(screen.getByRole("button", { name: "Forget faces and their keywords" }).className).toContain("bg-danger");
+    expect(screen.getByRole("button", { name: "Forget faces" }).className).not.toContain("bg-danger");
+    await userEvent.setup().click(screen.getByRole("button", { name: "Cancel" }));
+    await expect(answer).resolves.toBeNull();
+  });
+
+  it("can be any of the choices", () => {
+    render(<ConfirmDialogHost />);
+    act(() => {
+      void choiceDialog({
+        title: "Delete?",
+        message: "Which?",
+        choices: [
+          { value: "files", label: "Delete files", danger: true },
+          { value: "records", label: "Remove from catalogue" },
+        ],
+      });
+    });
+    expect(screen.getByRole("button", { name: "Delete files" }).className).toContain("bg-danger");
+    expect(screen.getByRole("button", { name: "Remove from catalogue" }).className).not.toContain("bg-danger");
   });
 });

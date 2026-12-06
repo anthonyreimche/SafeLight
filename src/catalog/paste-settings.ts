@@ -17,6 +17,7 @@ import { settlePendingMetadata } from "@/modules/library/import-photos";
 import { useCatalogStore } from "@/state/catalog-store";
 import { withoutComputedParams } from "@/extensions/param-registry";
 import type { DevelopClipboard } from "@/state/develop-clipboard";
+import { historyHooks } from "@/git/hooks";
 
 const PASTE_LABEL = "Paste Settings";
 
@@ -26,6 +27,7 @@ export async function pasteSettings(
   ids: string[],
   clip: DevelopClipboard,
 ): Promise<number> {
+  await historyHooks.beforeBatch(PASTE_LABEL, ids);
   await settlePendingMetadata(ids);
   return appendStoredSnapshots(storedSnapshotTargets(ids), PASTE_LABEL, (base) => pasteLook(base, clip));
 }

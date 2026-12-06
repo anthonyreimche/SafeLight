@@ -188,6 +188,16 @@ describe("values", () => {
     expect(out.formatValue(LC_MIDTONE, 0.123456)).toBe("0.1235");
   });
 
+  it("shows an extension value as its slider does, through the uniform's display mapping", () => {
+    const detail = { ...LC_DETAIL, decimals: 0, display: { scale: 100, offset: 100 } };
+    expect(out.formatValue(detail, 1.75)).toBe("275");
+    expect(out.formatRange(detail)).toBe("0…500");
+    const amount = { ...LC_DETAIL, decimals: 0, display: { scale: 100, unit: "%" } };
+    expect(out.formatValue(amount, 0.5)).toBe("+50%");
+    expect(out.formatValue(amount, -0.5)).toBe("−50%");
+    expect(out.formatValue({ ...LC_MIDTONE, display: { unit: "px" } }, 0.5)).toBe("0.5 px");
+  });
+
   it("writes switches, choices and ids in words", () => {
     expect(out.formatValue(LC_ON, true)).toBe("on");
     expect(out.formatValue(LC_ON, false)).toBe("off");

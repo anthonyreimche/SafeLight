@@ -39,7 +39,6 @@ function memoryStorage(seed: Record<string, string> = {}) {
 const update = (over: Partial<ExtUpdateInfo> = {}): ExtUpdateInfo => ({
   latestTag: "2.0.0",
   hasUpdate: true,
-  requiresApp: null,
   failed: null,
   checkedAt: 1_700_000_000_000,
   ...over,
@@ -117,11 +116,6 @@ describe("updateNote", () => {
     expect(updateNote("1.0.0", update())).toBe("New version 2.0.0 available");
   });
 
-  it("names the Safelight version a blocked update needs, and the one running", () => {
-    const note = updateNote("1.0.0", update({ requiresApp: "3.0.0" }));
-    expect(note).toContain("Version 2.0.0 requires Safelight 3.0.0 or newer");
-    expect(note).toMatch(/you have \d+\.\d+\.\d+\.$/);
-  });
 
   it("says which version was restored after a failed start", () => {
     expect(updateNote("1.0.0", update({ failed: { version: "2.0.0", error: "boom" } }))).toBe(
@@ -249,13 +243,12 @@ describe("update-cache seed from the localStorage mirror", () => {
     expect(mod.useExtStoreUI.getState().updates["acme.tool"]).toEqual({
       latestTag: null,
       hasUpdate: true,
-      requiresApp: null,
       failed: null,
       checkedAt: 1,
     });
   });
 
-  it("restores the blocked and failed states, dropping a malformed failure", async () => {
+  it("forgets a stored update this build can't run, restores a failure, and drops a malformed one", async () => {
     const mod = await bootWith(
       JSON.stringify({
         blocked: { latestTag: "2.0.0", hasUpdate: true, requiresApp: "3.0.0", checkedAt: 1 },
@@ -269,7 +262,8 @@ describe("update-cache seed from the localStorage mirror", () => {
       }),
     );
     const { updates } = mod.useExtStoreUI.getState();
-    expect(updates.blocked.requiresApp).toBe("3.0.0");
+    expect(updates.blocked).toMatchObject({ latestTag: null, hasUpdate: false });
+    expect(updates.blocked).not.toHaveProperty("requiresApp");
     expect(updates.failed.failed).toEqual({ version: "2.0.0", error: "boom" });
     expect(updates.garbage.failed).toBeNull();
   });

@@ -103,6 +103,18 @@ describe("devtoolsExtensions", () => {
     expect(result.current[0]).toMatchObject({ id: "acme.on", running: true, enabled: true });
   });
 
+  it("lists a workspace's kept version as running, at the version that runs", async () => {
+    list.mockResolvedValue([manifest("acme.glow", "1.0.5")]);
+    running(
+      { id: "acme.glow", source: "locked", name: "Glow", version: "1.0.4" },
+      { id: "acme.kept", source: "locked", name: "Kept only", version: "2.0.0" },
+    );
+    const { result } = renderHook(() => devtoolsExtensions.use());
+    await waitFor(() => expect(result.current).toHaveLength(2));
+    expect(result.current.find((e) => e.id === "acme.glow")).toMatchObject({ version: "1.0.4", running: true });
+    expect(result.current.find((e) => e.id === "acme.kept")).toMatchObject({ version: "2.0.0", running: true });
+  });
+
   it("refreshes the manifests when the running, disabled or installed stores change", async () => {
     const { result } = renderHook(() => devtoolsExtensions.use());
     await waitFor(() => expect(list).toHaveBeenCalledTimes(1));

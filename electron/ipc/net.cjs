@@ -4,12 +4,15 @@
 // be preserved in derived versions.
 
 // The server addresses extensions may reach once the person allows them
-// (net-access.cjs). Every channel is privileged: the page's core holds the
+// (net-access.cjs), and the files they download once and keep
+// (extension-files.cjs). Every channel is privileged: the page's core holds the
 // bridge and names the asking extension itself (src/extensions/network.ts).
 
 const { createNetAccess } = require("../net-access.cjs");
+const { createExtensionFiles } = require("../extension-files.cjs");
 const { createLoopbackAuth } = require("../oauth-loopback.cjs");
 const { listDevManifests, readDevFolder } = require("../extension-origins.cjs");
+const { parseLockedKey } = require("../plugin-locked.cjs");
 
 /**
  * @param {{
@@ -24,8 +27,11 @@ const { listDevManifests, readDevFolder } = require("../extension-origins.cjs");
  *   onUninstalled?: (forget: (id: string) => Promise<void>) => void,
  * }} deps
  */
-function netChannels({ BrowserWindow, dialog, shell, userData, fileWriter, listPlugins, devFolderFile, fetchImpl, onUninstalled }) {
+function netChannels({ BrowserWindow, dialog, shell, userData, fileWriter, listPlugins, devFolderFile, fetchImpl, onUninstalled, store }) {
+  // A kept version's subject is its folder (id@version), so what it was
+  // allowed is asked again for that version and kept apart.
   const findManifest = async (id) =>
+    (parseLockedKey(id) ? ((await store?.locked?.manifestFor(id)) ?? null) : null) ??
     (await listPlugins()).find((m) => m.id === id) ??
     (await listDevManifests(await readDevFolder(devFolderFile()))).find((m) => m.id === id) ??
     null;
@@ -55,6 +61,8 @@ function netChannels({ BrowserWindow, dialog, shell, userData, fileWriter, listP
 
   const access = createNetAccess({ userData, fileWriter, findManifest, showConsent, fetchImpl });
   if (onUninstalled) onUninstalled((id) => access.forget(id));
+  const files = createExtensionFiles({ userData, access });
+  if (onUninstalled) onUninstalled((id) => files.forget(id));
   const auth = createLoopbackAuth({ openExternal: (url) => shell.openExternal(url) });
 
   return [
@@ -83,6 +91,31 @@ function netChannels({ BrowserWindow, dialog, shell, userData, fileWriter, listP
       channel: "net:abort",
       privileged: true,
       handler: (_e, requestId) => access.abort(String(requestId)),
+    },
+    {
+      channel: "net:fileStatus",
+      privileged: true,
+      handler: (_e, id, sha256, bytes) => files.status(String(id), String(sha256), bytes == null ? undefined : Number(bytes)),
+    },
+    {
+      channel: "net:fileDownload",
+      privileged: true,
+      handler: (e, id, downloadId, spec) =>
+        files.download(String(id), String(downloadId), spec ?? {}, (received, total) => {
+          const sender = e && e.sender;
+          if (sender && typeof sender.send === "function" && !sender.isDestroyed?.())
+            sender.send("net:fileProgress", { downloadId: String(downloadId), received, total });
+        }),
+    },
+    {
+      channel: "net:fileLoad",
+      privileged: true,
+      handler: (_e, id, sha256) => files.load(String(id), String(sha256)),
+    },
+    {
+      channel: "net:fileRemove",
+      privileged: true,
+      handler: (_e, id, sha256) => files.remove(String(id), String(sha256)),
     },
     {
       channel: "net:authorizeListen",

@@ -204,6 +204,49 @@ describe("a drag on the image", () => {
   });
 });
 
+// Space: a tap toggles fit and 100%; held, it pans with a drag, as Ctrl does.
+describe("the Space key", () => {
+  const space = (type: "keydown" | "keyup", repeat = false) =>
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent(type, { code: "Space", key: " ", repeat, bubbles: true }));
+    });
+  const press = { button: 0, pointerId: 1, clientX: 400, clientY: 300 };
+
+  it("toggles the zoom on a tap", () => {
+    mount();
+    space("keydown");
+    space("keyup");
+    expect(zoomSpy).toHaveBeenCalledWith(1);
+  });
+
+  it("holds the zoom while held, through key repeats", () => {
+    mount({ start: 1 });
+    space("keydown");
+    space("keydown", true);
+    space("keydown", true);
+    expect(zoomSpy).not.toHaveBeenCalled();
+  });
+
+  it("pans a zoomed view with a drag while held, and leaves the zoom as it was", () => {
+    const { frame, container } = mount({ start: 1 });
+    const canvas = container.querySelector("canvas")!;
+    const before = transformOf(canvas);
+    space("keydown");
+    fireEvent.pointerDown(frame, press);
+    fireEvent.pointerMove(frame, { ...press, clientX: 500, clientY: 350 });
+    advance(FRAME_MS);
+    fireEvent.pointerUp(frame, { ...press, clientX: 500, clientY: 350 });
+    space("keyup");
+    advance(FRAME_MS);
+
+    expect(zoomSpy).not.toHaveBeenCalled();
+    const after = transformOf(canvas);
+    expect(after.s).toBeCloseTo(before.s);
+    expect(after.x).toBeCloseTo(before.x + 100);
+    expect(after.y).toBeCloseTo(before.y + 50);
+  });
+});
+
 describe("wheel zoom", () => {
   it("zooms in from fit, anchored at the cursor", () => {
     const { frame } = mount();

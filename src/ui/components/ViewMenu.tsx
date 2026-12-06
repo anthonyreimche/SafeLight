@@ -8,7 +8,7 @@
 // (drag one into a rail to dock it). Everything listed here comes from the
 // extension registry.
 
-import { panelTitle, useRegistry } from "@/extensions/registry";
+import { panelSource, panelTitle, useRegistry } from "@/extensions/registry";
 import { allowsModule, toggleDockPanelFloating, useDockStore } from "@/extensions/dock";
 import { applyTheme, useThemeStore } from "@/extensions/themes";
 import { MenuItem, MenuLabel, MenuSeparator } from "./Menu";
@@ -23,7 +23,7 @@ export function ViewMenu() {
 
   const panelList = Object.values(panels)
     .filter((p) => !module || allowsModule(p, module))
-    .map((p) => ({ id: p.id, title: panelTitle(panels, p.id) }))
+    .map((p) => ({ id: p.id, title: panelTitle(panels, p.id), source: panelSource(panels, p.id) }))
     .sort((a, b) => a.title.localeCompare(b.title));
   const themeList = Object.values(themes).sort((a, b) =>
     a.name.localeCompare(b.name),
@@ -38,6 +38,7 @@ export function ViewMenu() {
             <MenuItem
               key={p.id}
               checked={openPanels.includes(p.id)}
+              title={p.source ? `${p.title} · from ${p.source}` : undefined}
               onClick={() => toggleDockPanelFloating(p.id)}
             >
               {p.title}

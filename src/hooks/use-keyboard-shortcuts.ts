@@ -11,6 +11,7 @@ import { useEffect } from "react";
 import { useUIStore } from "@/state/ui-store";
 import { useDevelopStore } from "@/state/develop-store";
 import { useCatalogStore } from "@/state/catalog-store";
+import { redoTakesMetadata, undoTakesMetadata } from "@/state/metadata-undo";
 import { usesSignedOutput } from "@/catalog/types";
 import { reopenClosedDockPanel, toggleDockSide, toggleDockVisibility } from "@/extensions/dock";
 import { hasModule } from "@/extensions/registry";
@@ -39,16 +40,21 @@ import { useProjectStore } from "@/project/project-store";
 import { togglePreferences } from "@/ui/preferences/preferences-store";
 import { toggleExtensions } from "@/ui/components/extensions-dialog-store";
 import { toggleReportIssue } from "@/ui/components/report-issue-store";
+import { openHelp, trackPointer } from "@/ui/help-target";
 import { popEscapeHandler } from "@/ui/escape-stack";
 import { usePickDragStore } from "@/modules/develop/pick-drag";
 import { canvasToolAction, escapeCanvasTool } from "@/modules/develop/canvas-tool";
-import { BRUSH_ACTIONS } from "@/modules/develop/brush";
-
-/** Actions only the held canvas tool acts on (canvas-tool.ts onAction). */
-const CANVAS_TOOL_ACTIONS: ReadonlySet<string> = new Set([...BRUSH_ACTIONS, "mask.delete"]);
+import { TOOL_ACTIONS, claimAction } from "@/modules/develop/action-claim";
 
 // Single-letter bindings for these are gated by the singleKeyShortcuts pref.
 const GATED = new Set(["module.library", "module.develop", "view.fullscreen"]);
+
+/** Outside Develop, the Library's undo or redo of a metadata change. Its other
+ *  keys belong to the culling handler a photo surface mounts. */
+function metadataUndoAction(e: KeyboardEvent): string | null {
+  const action = matchAction(e, ["Library"]);
+  return action === "library.undo" || action === "library.redo" ? action : null;
+}
 
 export function useKeyboardShortcuts() {
   const setActiveModule = useUIStore((s) => s.setActiveModule);
@@ -130,7 +136,7 @@ export function useKeyboardShortcuts() {
 
       const action =
         matchAction(e, ["General"]) ??
-        (inDevelop ? matchAction(e, ["Develop"]) : null);
+        (inDevelop ? matchAction(e, ["Develop"]) : metadataUndoAction(e));
       if (!action) {
         // Extension-registered shortcuts fire after built-ins. A hold action
         // runs once per press: a repeat, or a key already down as the window
@@ -156,13 +162,14 @@ export function useKeyboardShortcuts() {
       }
 
       // The canvas tool an extension holds (the heal and mask brushes) takes the
-      // actions it handles ahead of core. The brush and mask actions are only
+      // actions it handles ahead of core, then an extension's claim on them for
+      // its selection (action-claim.ts). The brush and mask actions are only
       // ever a tool's: with none to take one, the key goes through.
-      if (inDevelop && canvasToolAction(action)) {
+      if (inDevelop && (canvasToolAction(action) || claimAction(action))) {
         e.preventDefault();
         return;
       }
-      if (CANVAS_TOOL_ACTIONS.has(action)) return;
+      if (TOOL_ACTIONS.has(action)) return;
 
       const ds = useDevelopStore.getState();
       // Tool-scoped Develop actions only fire while their mode is active; when
@@ -198,6 +205,9 @@ export function useKeyboardShortcuts() {
         case "app.reportIssue":
           toggleReportIssue();
           break;
+        case "app.help":
+          void openHelp();
+          break;
         case "app.openFolder": {
           const ps = useProjectStore.getState();
           if (!ps.opening) void ps.openProjectPicker();
@@ -228,11 +238,21 @@ export function useKeyboardShortcuts() {
         case "view.fullscreen":
           document.documentElement.requestFullscreen?.();
           break;
+        // Develop's history keeps priority over the catalogue's metadata steps
+        // (the rule is in metadata-undo.ts).
         case "develop.undo":
-          ds.undo();
+          if (undoTakesMetadata(ds.canUndo())) void useCatalogStore.getState().undoMetadata();
+          else ds.undo();
           break;
         case "develop.redo":
-          ds.redo();
+          if (redoTakesMetadata(ds.canRedo())) void useCatalogStore.getState().redoMetadata();
+          else ds.redo();
+          break;
+        case "library.undo":
+          void useCatalogStore.getState().undoMetadata();
+          break;
+        case "library.redo":
+          void useCatalogStore.getState().redoMetadata();
           break;
         case "develop.reset":
           if (ds.photoId) void ds.reset();
@@ -277,11 +297,13 @@ export function useKeyboardShortcuts() {
 
     // Capture phase: shortcuts see the event before any component can
     // stopPropagation it away.
+    const stopPointer = trackPointer();
     window.addEventListener("keydown", handler, true);
     window.addEventListener("keyup", keyUp, true);
     window.addEventListener("blur", releaseAllHeldKeys);
     document.addEventListener("visibilitychange", hidden);
     return () => {
+      stopPointer();
       window.removeEventListener("keydown", handler, true);
       window.removeEventListener("keyup", keyUp, true);
       window.removeEventListener("blur", releaseAllHeldKeys);

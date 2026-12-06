@@ -15,7 +15,15 @@ import { useRegistry, moduleEntry, moduleTabs } from "../registry";
 import { getSettings } from "@/state/settings-store";
 import { isPlainObject } from "@/project/fs";
 import type { AppModule } from "@/catalog/types";
-import type { ModuleLayoutDef, SavedLayout, SavedLayoutInput } from "../types";
+import type {
+  ModuleLayoutDef,
+  SavedLayout,
+  SavedLayoutInput,
+  WorkspaceLock,
+  WorkspaceLockMode,
+} from "../types";
+import { lockForMirror, readLock } from "@/workspace/lock-model";
+import { captureWorkspaceVersions } from "@/workspace/capture";
 import type { LayoutState } from "../api/stores";
 import {
   applyLayoutExtensions,
@@ -34,6 +42,7 @@ import {
   layoutKey,
   openList,
   saveLayout,
+  savePending,
   scheduleSave,
   useDockStore,
   type FloatState,
@@ -207,7 +216,7 @@ function prunePlacement(module: AppModule, placement: DockPlacement): DockPlacem
 /** Resolve dock state for `module` under the active layout, without applying
  *  it or writing anything. `rewritesSaved` says the saved layout it read named
  *  a replaced panel, so the caller that loads it should store the swap. */
-function resolveModuleState(module: AppModule): DockPlacement & { rewritesSaved: boolean } {
+function resolveModuleState(module: AppModule): DockPlacement & { rewritesSaved: boolean; seeded: boolean } {
   const activeId = useLayoutStore.getState().activeId;
   let rails: RailState[] | null = null;
   let floating: Record<string, FloatState> = {};
@@ -240,6 +249,7 @@ function resolveModuleState(module: AppModule): DockPlacement & { rewritesSaved:
       collapsed = collapsedFlags(def.collapsed);
     }
   }
+  const seeded = !rails;
   if (!rails) {
     const seed = seedDefaults(module);
     rails = seed.rails;
@@ -251,12 +261,31 @@ function resolveModuleState(module: AppModule): DockPlacement & { rewritesSaved:
   return {
     ...prunePlacement(module, placement),
     rewritesSaved: fromSaved && placement !== resolved,
+    seeded,
   };
+}
+
+// The module whose dock shows defaults seeded from the panels registered when
+// it loaded, under the layout picked then. Extensions start one by one after the
+// dock has loaded (a relaunch straight into the Library), so until the person
+// changes something, the defaults are seeded again as their panels arrive.
+let seededFrom: { module: AppModule; activeId: string } | null = null;
+
+function showsSeededDefaults(module: AppModule): boolean {
+  const { activeId } = useLayoutStore.getState();
+  if (seededFrom?.module !== module || seededFrom.activeId !== activeId || savePending()) return false;
+  if (activeId !== CUSTOM_LAYOUT) return true;
+  try {
+    return localStorage.getItem(layoutKey(module)) === null;
+  } catch {
+    return false;
+  }
 }
 
 /** Build dock state for `module` from the active layout. */
 function loadModuleLayout(module: AppModule) {
-  const { rails, floating, zOrder, collapsed, rewritesSaved } = resolveModuleState(module);
+  const { rails, floating, zOrder, collapsed, rewritesSaved, seeded } = resolveModuleState(module);
+  seededFrom = seeded ? { module, activeId: useLayoutStore.getState().activeId } : null;
   // A saved layout that named a replaced panel is stored with the new id at
   // once, so storage settles on it.
   if (rewritesSaved) saveLayout({ module, rails, floating, zOrder, collapsed });
@@ -290,6 +319,10 @@ useRegistry.subscribe((s, prev) => {
   if (s.panels === prev.panels) return;
   const dock = useDockStore.getState();
   if (!dock.module) return;
+  if (showsSeededDefaults(dock.module)) {
+    loadModuleLayout(dock.module);
+    return;
+  }
   const next = prunePlacement(dock.module, replacePanelIds(dock, panelReplacements(s.panels)));
   if (next === dock) return;
   useDockStore.setState({
@@ -381,6 +414,16 @@ function showLayout(id: string): void {
   setActiveLayout(id);
   const m = useDockStore.getState().module;
   if (m) loadModuleLayout(m);
+  layoutPicked?.(id);
+}
+
+let layoutPicked: ((id: string) => void) | null = null;
+
+/** Called with the id each time a layout is picked in this window (not when it
+ *  follows another window's pick). The workspace lock sets it, as the dock
+ *  must not import it. */
+export function onLayoutPicked(picked: (id: string) => void): void {
+  layoutPicked = picked;
 }
 
 /** Keep the layout choice in sync across windows (like themes). */
@@ -475,6 +518,7 @@ export function updateUserLayout(id: string): void {
       modules: { ...existing.modules, ...captureCurrentLayout() },
     },
   });
+  void recordWorkspaceVersions(id);
   const ticks = existing.switchesExtensions ? existing.extensions : undefined;
   if (ticks && (enablementPending() || !layoutExtensionsMatch(ticks))) {
     void applyDockLayout(id);
@@ -541,6 +585,73 @@ export function recordActiveLayoutExtension(id: string, enabled: boolean): void 
 }
 
 onLayoutExtensionToggled(recordActiveLayoutExtension);
+
+// ── Extension versions a saved layout keeps (its lock) ─────────────────────
+
+/** The saved layout the dock shows: the one picked, or the one an edit in the
+ *  dock turned into Custom. Null under Custom or a registered preset. */
+export function workspaceShowing(): string | null {
+  const { activeId, editedFrom } = useLayoutStore.getState();
+  const layouts = useUserLayouts.getState().layouts;
+  if (moduleEntry(layouts, activeId)) return activeId;
+  if (activeId === CUSTOM_LAYOUT && editedFrom && moduleEntry(layouts, editedFrom)) return editedFrom;
+  return null;
+}
+
+/** A saved layout's lock as this profile stored it; Off when it has none. */
+export const workspaceLock = (layout: UserLayout | undefined): WorkspaceLock =>
+  readLock(layout?.lock, { trusted: true });
+
+/** Note the versions this window runs in a saved layout that keeps them. They
+ *  came from this computer, so using them later needs no first "Use these". */
+export async function recordWorkspaceVersions(id: string): Promise<void> {
+  if (workspaceLock(moduleEntry(useUserLayouts.getState().layouts, id)).mode === "off") return;
+  const extensions = await captureWorkspaceVersions();
+  const layouts = useUserLayouts.getState().layouts;
+  const existing = moduleEntry(layouts, id);
+  const { mode } = workspaceLock(existing);
+  if (!existing || mode === "off") return;
+  persistUserLayouts({
+    ...layouts,
+    [id]: { ...existing, lock: { mode, extensions, recorded: { app: __APP_VERSION__ }, accepted: true } },
+  });
+}
+
+/** Set how a saved layout keeps its extensions' versions. Turning it on while
+ *  it shows records the versions running now; another records them on its
+ *  next Update. Resolves once anything recorded is stored. */
+export function setWorkspaceLockMode(id: string, mode: WorkspaceLockMode): Promise<void> {
+  const layouts = useUserLayouts.getState().layouts;
+  const existing = moduleEntry(layouts, id);
+  const lock = workspaceLock(existing);
+  if (!existing || lock.mode === mode) return Promise.resolve();
+  persistUserLayouts({ ...layouts, [id]: { ...existing, lock: { ...lock, mode } } });
+  return lock.mode === "off" && workspaceShowing() === id ? recordWorkspaceVersions(id) : Promise.resolve();
+}
+
+/** Note that the person said "Use these" to a saved layout's lock, so its
+ *  versions are used without asking again when the preference says Always. */
+export function markWorkspaceLockAccepted(id: string): void {
+  const layouts = useUserLayouts.getState().layouts;
+  const existing = moduleEntry(layouts, id);
+  const lock = workspaceLock(existing);
+  if (!existing || lock.accepted) return;
+  persistUserLayouts({ ...layouts, [id]: { ...existing, lock: { ...lock, accepted: true } } });
+}
+
+/** A copy of a saved layout beside it: its arrangements, its extension ticks
+ *  and whether it switches them, and its lock. Not picked. Returns its id. */
+export function duplicateUserLayout(id: string, name?: string): string {
+  const layouts = useUserLayouts.getState().layouts;
+  const existing = moduleEntry(layouts, id);
+  if (!existing) throw new Error(`There is no saved layout "${id}"`);
+  const copy = newUserLayoutId(layouts);
+  persistUserLayouts({
+    ...layouts,
+    [copy]: { ...existing, id: copy, name: (typeof name === "string" && name.trim()) || existing.name },
+  });
+  return copy;
+}
 
 export function renameUserLayout(id: string, name: string): void {
   const existing = useUserLayouts.getState().layouts[id];
@@ -691,9 +802,10 @@ export function saveUserLayout(input: SavedLayoutInput): string {
   const name =
     (typeof input.name === "string" && input.name.trim()) || existing?.name || defaultLayoutName(layouts);
   const id = existing?.id ?? newUserLayoutId(layouts);
+  const lock = !existing && input.lock !== undefined ? lockForMirror(readLock(input.lock)) : undefined;
   persistUserLayouts({
     ...layouts,
-    [id]: existing ? { ...existing, name, modules } : { id, name, modules },
+    [id]: existing ? { ...existing, name, modules } : { id, name, modules, ...(lock && { lock }) },
   });
   const m = useDockStore.getState().module;
   if (existing && m && useLayoutStore.getState().activeId === id) {

@@ -271,6 +271,12 @@ export interface RetouchSpot {
   recolorG?: number;
   recolorB?: number;
   dabs?: BrushDab[]; // brush shape, when shape === "brush"
+  /** Spot-scoped extension data, keyed by qualified key ("{stageId}.{key}")
+   *  like Mask.bag: what an extension draws the spot with beyond these fields
+   *  (Heal's fill from several sources). Kept as saved, so it travels with
+   *  the spot through presets, Copy Settings and sync. Needs Safelight
+   *  3.2.10; older builds drop it when the edit is loaded or pasted. */
+  bag?: Record<string, unknown>;
 }
 
 export interface DevelopParams {

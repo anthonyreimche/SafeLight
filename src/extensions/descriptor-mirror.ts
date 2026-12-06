@@ -45,6 +45,7 @@ function describe(id: string, version: string, name: string): ExtensionDescripto
       default: d.default,
       range: d.range,
       label: d.label,
+      ...(d.display && { display: d.display }),
     })),
     panels: Object.values(registry.panels)
       .filter((p) => p.extensionId === id)

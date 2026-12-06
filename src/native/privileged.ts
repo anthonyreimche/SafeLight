@@ -20,6 +20,7 @@ import type {
   NativeCaptureBridge,
   NativeDevtoolsBridge,
   NativeFsBridge,
+  NativeGitBridge,
   NativeGpuBridge,
   NativeMirrorBridge,
   NativeNetBridge,
@@ -46,6 +47,7 @@ let mirrorBridge: NativeMirrorBridge | null = null;
 let secretsBridge: NativeSecretsBridge | null = null;
 let socketsBridge: NativeSocketsBridge | null = null;
 let programsBridge: NativeProgramsBridge | null = null;
+let gitBridge: NativeGitBridge | null = null;
 
 /** Claim the privileged bridge into module scope. Idempotent. Must run before
  *  the first extension loads — call it at the very top of renderer boot. */
@@ -66,6 +68,7 @@ export function claimPrivileged(): void {
   secretsBridge = priv?.secrets ?? null;
   socketsBridge = priv?.sockets ?? null;
   programsBridge = priv?.programs ?? null;
+  gitBridge = priv?.git ?? null;
 }
 
 /** The privileged fs bridge, or null in the plain-browser build. Lazily claims
@@ -150,4 +153,10 @@ export function privilegedSockets(): NativeSocketsBridge | null {
 export function privilegedPrograms(): NativeProgramsBridge | null {
   if (!claimed) claimPrivileged();
   return programsBridge;
+}
+
+/** A project's history (its git repository), or null outside Electron. */
+export function privilegedGit(): NativeGitBridge | null {
+  if (!claimed) claimPrivileged();
+  return gitBridge;
 }

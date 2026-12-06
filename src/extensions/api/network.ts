@@ -27,6 +27,42 @@ export interface AuthorizeOptions {
   signal?: AbortSignal;
 }
 
+/** A large file your extension needs, such as a model, pinned by its SHA-256. */
+export interface CachedFileSpec {
+  /** Where to download it: an https address whose origin your manifest declares
+   *  in `permissions.network`. A redirect may go to another declared origin. */
+  url: string;
+  /** The file's SHA-256, 64 hex digits. The file is kept and found by it. */
+  sha256: string;
+  /** The file's size in bytes, when known: a download of another size stops
+   *  as soon as that shows, and `status` counts a kept copy of another size
+   *  as missing. */
+  bytes?: number;
+  /** What to call the file in a reason shown to the person, such as "Sky
+   *  model". */
+  name: string;
+}
+
+/** A file downloaded once and kept for your extension: see
+ *  NetworkAPI.cachedFile. */
+export interface CachedFile {
+  /** Whether a copy is kept, without reading it. */
+  status(): Promise<"missing" | "ready">;
+  /** Download the file and keep it once its SHA-256 matches, unless a good copy
+   *  is kept already. `onProgress` hears the bytes received and the whole size
+   *  (0 while it isn't known). Rejects with a reason worded for the person, a
+   *  "TimeoutError" past 30 minutes, an "AbortError" when `signal` aborts, and
+   *  a "NotSupportedError" in the browser build. Calls for the same file while
+   *  one is under way join it; it stops once every caller has aborted. */
+  download(opts?: { onProgress?(received: number, total: number): void; signal?: AbortSignal }): Promise<void>;
+  /** The kept file, checked against its SHA-256 again. Rejects with a reason
+   *  worded for the person when none is kept, or when the copy was damaged: it
+   *  is removed then, so the next `download` fetches it anew. */
+  load(): Promise<ArrayBuffer>;
+  /** Remove the kept copy, if any. */
+  remove(): Promise<void>;
+}
+
 /** A server whose address the person types in (a photo server on their
  *  network, plain http or https), which no manifest can name ahead of time. The
  *  extension declares `"permissions": { "userOrigins": true }`; each address is
@@ -72,4 +108,13 @@ export interface NetworkAPI {
    *  (see AuthorizeOptions), a TypeError when the page can't be opened, and a
    *  "NotSupportedError" outside the desktop app. Needs Safelight 3.2.5. */
   authorizeInBrowser(buildUrl: (redirectUri: string) => string, options?: AuthorizeOptions): Promise<URLSearchParams>;
+  /** A large file your extension downloads once and keeps across launches and
+   *  updates, such as a model: fetched from an origin your manifest declares in
+   *  `permissions.network`, kept only when its SHA-256 matches, and checked
+   *  again on every `load`. Files are kept in Safelight's own data folder, for
+   *  your extension alone, and the `slu` engine reads the same copies.
+   *  Uninstalling your extension removes them. Throws a TypeError for a spec
+   *  that isn't https, has no 64-digit SHA-256 or no name. Needs Safelight
+   *  3.2.10. */
+  cachedFile(spec: CachedFileSpec): CachedFile;
 }

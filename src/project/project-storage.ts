@@ -15,8 +15,8 @@
 // handle, so it's agnostic to where that actually points.
 //
 // Opening a project reconciles catalog.json against a fresh disk scan: new
-// files get decoded + thumbnailed, records whose file vanished are dropped,
-// and everything else keeps its ratings/edits. Files the user removed from the
+// files get decoded + thumbnailed, records whose file vanished are kept and
+// marked missing, and everything else keeps its ratings/edits. Files the user removed from the
 // catalogue are tombstoned so they aren't re-imported while their original stays
 // on disk, until a photo is stored under that name again. Saves are debounced
 // whole-file JSON writes, one at a time (handles and blobs are never serialized).
@@ -73,6 +73,7 @@ import {
   type ChangeStamps,
   type PhotoStamps,
 } from "./change-stamps";
+import { historyHooks } from "@/git/hooks";
 import { listNames, mapLimit, readBlobIfThere, readJSON, removeEntry, writeBlob } from "./fs";
 import {
   BACKUP,
@@ -99,7 +100,7 @@ import { isSourceFile, isSourceRoot, pairSourceRecords } from "./library-sources
 import {
   LockLostError,
   ProjectLockedError,
-  type DroppedPhoto,
+  type MissingPhoto,
   type MovedPhoto,
   type StorageOpenOptions,
 } from "./storage-options";
@@ -414,6 +415,13 @@ function releaseWriterLock(lock: HeldLock): Promise<void> {
   );
 }
 
+/** Where a project's history lives (src/git), as working-dir paths. */
+export interface HistoryDirs {
+  read: string | null;
+  write: string | null;
+  readOnly: false | "read-only-open" | "read-only-folder";
+}
+
 export interface OpenedProject {
   storage: ProjectStorage;
   tree: FolderNode;
@@ -436,10 +444,10 @@ export interface OpenedProject {
   promotedFromExternal: string | null;
   /** How a catalogue that couldn't be used as saved was recovered, else null. */
   recovered: CatalogRecovery | null;
-  /** The saved photos the walk found on another path, and those it dropped as
-   *  their file is gone. */
+  /** The saved photos the walk found on another path, and those whose file it
+   *  didn't find, kept and marked missing. */
   moved: MovedPhoto[];
-  dropped: DroppedPhoto[];
+  missing: MissingPhoto[];
 }
 
 export class ProjectStorage implements CatalogStorage {
@@ -498,6 +506,11 @@ export class ProjectStorage implements CatalogStorage {
   /** The id this catalogue keeps (catalogIdOf), and the catalogue file this storage
    *  writes (catalogKey); both are known once open() has read catalog.json. */
   private catalogId = "";
+  /** Where the project's history is (src/git): the working dir to read it in, and
+   *  to write it in, or null when it can't be written. A read-only spell of a folder
+   *  with a catalogue of its own reads that folder's history and writes none, so the
+   *  spillover never starts a second one. Null paths: the browser build. */
+  private historyDirs: HistoryDirs = { read: null, write: null, readOnly: false };
   private catalog = "";
   private stopListening: (() => void) | null = null;
   /** True until open() has built this copy, or failed: its walk may still save. */
@@ -614,6 +627,7 @@ export class ProjectStorage implements CatalogStorage {
       location: storageLocation,
       externalPath,
       promotedFromExternal = null,
+      editsFallback,
     } = readOnly ? await existingWorkingDir(root) : await resolveWorkingDir(root);
     const lock = readOnly ? null : await takeWriterLock(sl, options.lock);
     // A read-only open makes nothing, and its catalogue may have no previews/ or
@@ -640,6 +654,12 @@ export class ProjectStorage implements CatalogStorage {
       storage.readOnly = true;
       rawCacheDir = readOnlyDir(rawCacheDir);
     }
+    const slDir = nativePathOf(sl);
+    storage.historyDirs = {
+      read: editsFallback?.path ?? slDir,
+      write: readOnly || editsFallback ? null : slDir,
+      readOnly: readOnly ? "read-only-open" : editsFallback ? "read-only-folder" : false,
+    };
     storage.verifyLock = options.lock ? options.lock.verifyBeforeWrite === true : false;
     if (lock) storage.holdLock(lock);
     // Follow the other windows from before catalog.json is read: which catalogue what
@@ -741,7 +761,7 @@ export class ProjectStorage implements CatalogStorage {
           promotedFromExternal,
           recovered,
           moved: [],
-          dropped: [],
+          missing: [],
         };
       }
 
@@ -960,46 +980,33 @@ export class ProjectStorage implements CatalogStorage {
         return [file ? storage.onFile(held, file) : held];
       });
 
-      // A folder the scan couldn't list hides its photos, and a cancelled open
-      // leaves the files it didn't pair unknown: those photos are not gone, so
-      // their records stay as saved (without live handles) rather than being
-      // dropped with their edits.
-      if (!finished || scan.unreadable.length > 0)
-        for (const saved of byRel.values()) {
-          const held = storage.photos.get(saved.id);
-          if (
-            held &&
-            !fileOf.has(saved.id) &&
-            (!finished || underUnreadable(saved.relPath)) &&
-            !storage.removedIds.has(saved.id)
-          )
-            masters.push(held);
-        }
-
-      // A record under a file's name that the file turned out not to be is another
-      // photo, whose own file isn't here: it stays as saved, with its edits. A library
-      // source's photo is known by its key, so one not paired is gone from the source.
+      // A saved photo whose file the walk didn't find keeps its record and its
+      // edits, without live handles. One under a folder the scan couldn't list, or
+      // left unpaired by a cancelled open, may be there still; any other is missing
+      // (moved, renamed or deleted while the app was closed, or gone from its
+      // library source), and marked so until an open finds its file at its path.
       const walkedIds = new Set(masters.map((m) => m.id));
-      if (!sourcePairs)
-        for (const saved of masterRecords) {
-          const held = storage.photos.get(saved.id);
-          if (
-            held &&
-            scanPaths.has(saved.relPath) &&
-            !fileOf.has(saved.id) &&
-            !walkedIds.has(saved.id) &&
-            !storage.removedIds.has(saved.id)
-          )
-            masters.push(held);
+      const missing: MissingPhoto[] = [];
+      for (const saved of masterRecords) {
+        const held = storage.photos.get(saved.id);
+        if (!held || walkedIds.has(held.id) || storage.removedIds.has(held.id)) continue;
+        walkedIds.add(held.id);
+        if (!finished || underUnreadable(held.relPath)) {
+          masters.push(held);
+          continue;
         }
+        const marked: CatalogPhoto = { ...held, missing: true };
+        missing.push({ id: held.id, relPath: held.relPath });
+        masters.push(marked);
+      }
 
       // Re-attach virtual copies, saved or made during the open, as this copy holds
       // them: records that share a master's source file but own no disk file of
       // their own. Each inherits its master's live handles + relPath, and is placed
       // right after the master so it stays adjacent under import-order / date
-      // sorts. A copy whose master vanished from disk is dropped (its edit history
-      // is pruned just below). copyOf points at the root master, so copies-of-copies
-      // resolve here too.
+      // sorts. A copy of a missing master is missing with it; one whose master has
+      // no record is dropped (its edit history is pruned just below). copyOf points
+      // at the root master, so copies-of-copies resolve here too.
       const mastersById = new Map(masters.map((m) => [m.id, m] as const));
       const copiesByMaster = new Map<string, CatalogPhoto[]>();
       let droppedCopy = false;
@@ -1021,6 +1028,7 @@ export class ProjectStorage implements CatalogStorage {
           fileHandle: master.fileHandle,
           thumbnailBlob: null,
           thumbnailUrl: null,
+          ...(master.missing ? { missing: true } : {}),
         };
         const arr = copiesByMaster.get(master.id);
         if (arr) arr.push(copy);
@@ -1036,17 +1044,12 @@ export class ProjectStorage implements CatalogStorage {
       }
 
       // Rebuild the photo map from the scan result so any skeletons seeded above
-      // for files that have since vanished from disk are dropped.
+      // that no record stands for any more are dropped.
       for (const id of [...storage.photos.keys()]) storage.drop(id);
       for (const p of photos) storage.show(p);
-      const dropped = savedPhotos.flatMap((r): DroppedPhoto[] =>
-        storage.photos.has(r.id) || storage.removedIds.has(r.id)
-          ? []
-          : [{ id: r.id, relPath: r.relPath }],
-      );
 
-      // Drop edit histories whose photo no longer exists (file gone, or a virtual
-      // copy whose master is gone). Surviving copies are in storage.photos, so kept.
+      // Drop edit histories whose photo no longer exists (removed, or a virtual
+      // copy whose master has no record). Surviving copies are in storage.photos.
       for (const id of [...storage.edits.keys()])
         if (!storage.photos.has(id)) storage.edits.delete(id);
 
@@ -1120,7 +1123,7 @@ export class ProjectStorage implements CatalogStorage {
         moved: [...moved].flatMap(([file, record]): MovedPhoto[] =>
           storage.photos.has(record.id) ? [{ id: record.id, from: record.relPath, to: file.path }] : [],
         ),
-        dropped,
+        missing: missing.filter(({ id }) => storage.photos.has(id)),
       };
     } catch (error) {
       storage.walking = false;
@@ -1309,6 +1312,35 @@ export class ProjectStorage implements CatalogStorage {
       console.warn(`[project] the preview of ${id} couldn't be stored:`, result.reason);
       if (this.lastThumb.get(id) === blob) this.lastThumb.delete(id);
     });
+  }
+
+  /** Where this project's history lives (see historyDirs), and its catalogue's id. */
+  history(): HistoryDirs & { catalogId: string } {
+    return { ...this.historyDirs, catalogId: this.catalogId };
+  }
+
+  /** Every record this copy holds: the photos it shows, as held, and those other
+   *  windows added since it opened, as catalog.json stores them. Each object is
+   *  replaced, never changed, when its record changes. */
+  heldRecords(): (CatalogPhoto | StoredPhoto)[] {
+    return [...this.photos.values(), ...this.unshown.values()];
+  }
+
+  /** The change stamps of a photo's record groups and of its edit. */
+  changeStampsOf(id: string): { photo: PhotoStamps | undefined; edit: ChangeStamp | undefined } {
+    return { photo: this.photoStamps.get(id), edit: this.editStamps.get(id) };
+  }
+
+  /** The names in the per-photo data folder (blobs/), "<photo>.<key>.bin". */
+  listPhotoBlobFiles(): Promise<string[]> {
+    return this.blobs.listNames();
+  }
+
+  /** Put back (or, with null, remove) one file of blobs/ by its name, as a
+   *  history holds it. */
+  putPhotoBlobFile(name: string, data: Uint8Array | null): Promise<void> {
+    if (this.readOnly) return Promise.reject(readOnlyRefusal());
+    return this.blobs.putNamed(name, data);
   }
 
   heldPhoto(id: string): CatalogPhoto | undefined {
@@ -1636,6 +1668,20 @@ export class ProjectStorage implements CatalogStorage {
    *  rest are saved this rejects naming its photo. */
   async putEditStates(editStates: EditState[]): Promise<void> {
     if (this.readOnly) throw readOnlyRefusal();
+    // A step an extension made, new to its photo's history, is told to the
+    // project's history first, which may snapshot the catalogue as it stood
+    // before a batch of them (git-service noteEditWrites). An undo or a local
+    // history move adds no step and isn't told.
+    const sourced = editStates.flatMap((state) => {
+      const step = state.stack[state.currentIndex];
+      const held = this.edits.get(state.photoId);
+      if (!step?.source || step.local || held?.stack.includes(step)) return [];
+      return [{ photoId: state.photoId, source: step.source, before: held, beforeStamp: this.editStamps.get(state.photoId) }];
+    });
+    if (sourced.length > 0) {
+      const waiting = historyHooks.editWrites(sourced);
+      if (waiting) await waiting;
+    }
     const { records, refused } = savable(
       editStates,
       "edit",

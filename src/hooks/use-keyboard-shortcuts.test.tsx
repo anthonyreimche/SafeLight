@@ -28,6 +28,7 @@ import { registerEssentialModules, unregisterEssentialModules } from "@/test/ess
 import { useDevelopStore, type DevelopState } from "@/state/develop-store";
 import { setPickDrag, usePickDragStore } from "@/modules/develop/pick-drag";
 import { setCanvasTool, useCanvasToolStore } from "@/modules/develop/canvas-tool";
+import { setActionClaim } from "@/modules/develop/action-claim";
 import { CALLBACK_FAILURE_LIMIT, forgetCallbackFailures, useCallbackFailures } from "@/extensions/guard";
 
 /** An extension's on-image tool holding the canvas, as crop mode does. */
@@ -917,6 +918,87 @@ describe("Delete with a canvas tool's part selected, next to a culling surface",
   });
 });
 
+// Masking takes Delete for the selected mask's component with no mask tool on,
+// through an action claim rather than by holding the canvas (Safelight 3.2.10).
+describe("Delete with an extension's selection claimed, no canvas tool held", () => {
+  const removePhotos = vi.fn(async (_ids: string[]): Promise<void> => {});
+
+  function claimSelection() {
+    let selected = true;
+    const onAction = vi.fn((action: string): boolean => {
+      if (action !== "mask.delete" || !selected) return false;
+      selected = false;
+      return true;
+    });
+    setActionClaim("acme.masks", { onAction, wants: (action) => action === "mask.delete" && selected });
+    return onAction;
+  }
+
+  beforeEach(() => {
+    useSettings.setState({ confirmRemovePhotos: false });
+    useCatalogStore.setState({
+      photos: [photo("a")],
+      selectedIds: new Set(["a"]),
+      activePhotoId: "a",
+      removePhotos,
+    });
+  });
+  afterEach(() => {
+    removePhotos.mockClear();
+    setActionClaim("acme.masks", null);
+    useCanvasToolStore.setState({ held: null });
+    resetStores();
+  });
+
+  it.each([
+    ["Develop's handler first", true],
+    ["the culling handler first", false],
+  ])("removes the part and never the photo in Develop: %s", (_order, developFirst) => {
+    useUIStore.setState({ activeModule: "develop" });
+    if (developFirst) render(<Harness />);
+    renderHook(() => useCullingShortcuts());
+    if (!developFirst) render(<Harness />);
+
+    for (const key of ["Delete", "Backspace"]) {
+      const onAction = claimSelection();
+      expect(fire(window, key)).toBe(true);
+      expect(onAction.mock.calls).toEqual([["mask.delete"]]);
+    }
+    expect(removePhotos).not.toHaveBeenCalled();
+    expect(useCanvasToolStore.getState().held).toBeNull();
+  });
+
+  it("removes the photo once nothing is selected", () => {
+    useUIStore.setState({ activeModule: "develop" });
+    render(<Harness />);
+    renderHook(() => useCullingShortcuts());
+    setActionClaim("acme.masks", { onAction: () => false, wants: () => false });
+    expect(fire(window, "Delete")).toBe(true);
+    expect(removePhotos).toHaveBeenCalledWith(["a"]);
+  });
+
+  it("leaves Delete to the Library while it shows", () => {
+    useUIStore.setState({ activeModule: "library" });
+    render(<Harness />);
+    renderHook(() => useCullingShortcuts());
+    const onAction = claimSelection();
+    expect(fire(window, "Delete")).toBe(true);
+    expect(onAction).not.toHaveBeenCalled();
+    expect(removePhotos).toHaveBeenCalledWith(["a"]);
+  });
+
+  it("goes to a held canvas tool first", () => {
+    useUIStore.setState({ activeModule: "develop" });
+    render(<Harness />);
+    const onAction = claimSelection();
+    const toolAction = vi.fn(() => true);
+    setCanvasTool("acme.heal", { overlay: () => null, onAction: toolAction });
+    expect(fire(window, "Delete")).toBe(true);
+    expect(toolAction).toHaveBeenCalledWith("mask.delete");
+    expect(onAction).not.toHaveBeenCalled();
+  });
+});
+
 describe("hiding one side of panels", () => {
   const SIDES = [
     ["panels.toggleLeft", "left"],
@@ -970,8 +1052,15 @@ describe("app.reportIssue", () => {
     act(() => closeReportIssue());
   });
 
-  it("ships unbound", () => {
-    expect(bound("app.reportIssue")).toBe("");
+  it("defaults to F8", () => {
+    expect(bound("app.reportIssue")).toBe("F8");
+  });
+
+  it("opens Report an issue on F8", async () => {
+    render(<Harness />);
+    expect(fire(window, "F8")).toBe(true);
+    await act(async () => {});
+    expect(useReportIssue.getState().open).toBe(true);
   });
 
   it("opens Report an issue once the user binds it", async () => {
@@ -980,5 +1069,45 @@ describe("app.reportIssue", () => {
     expect(fire(window, "Ctrl+Alt+R")).toBe(true);
     await act(async () => {});
     expect(useReportIssue.getState().open).toBe(true);
+  });
+});
+
+describe("app.help", () => {
+  afterEach(() => {
+    resetBinding("app.help");
+    vi.restoreAllMocks();
+  });
+
+  it("defaults to F1", () => {
+    expect(bound("app.help")).toBe("F1");
+  });
+
+  it("opens help on F1", async () => {
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    render(<Harness />);
+    expect(fire(window, "F1")).toBe(true);
+    await act(async () => {});
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+
+  it("stays out of a text field", () => {
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    render(<Harness />);
+    const input = document.createElement("input");
+    document.body.append(input);
+    fire(input, "F1");
+    input.remove();
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it("follows a rebinding", async () => {
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    setBinding("app.help", "Ctrl+Alt+H");
+    render(<Harness />);
+    fire(window, "F1");
+    expect(open).not.toHaveBeenCalled();
+    fire(window, "Ctrl+Alt+H");
+    await act(async () => {});
+    expect(open).toHaveBeenCalledTimes(1);
   });
 });

@@ -34,7 +34,7 @@ import { overflowNotice } from "./stage-overflow";
 import { usePickDragStore, type CanvasPoint, type FrameUv, type PickDragTool } from "./pick-drag";
 import { useCanvasToolStore } from "./canvas-tool";
 import { brushWheel } from "./brush-wheel";
-import { lendCanvasProbe } from "./canvas-probe";
+import { lendCanvasProbe, shownColour } from "./canvas-probe";
 
 interface GuardedPickDrag {
   onPress(point: CanvasPoint, uv: FrameUv | null): void;
@@ -210,10 +210,10 @@ export function DevelopCanvas({
   );
 
   // An extension's pick-drag tool (pick-drag.ts): the press, then the colour the
-  // view shows there, then the drag. Counts presses and releases: a probe
-  // answers after the press that asked, so it only starts the drag if that press
-  // is still the latest and has not been released.
-  const pickPress = useRef(0);
+  // view shows there, then the drag. A probe answers after the press that
+  // asked, so its colour is used only while that press is still the latest. A
+  // press already released by then still lands, as a press and its release.
+  const pickPress = useRef<{ released: boolean } | null>(null);
   const pickDragging = useRef(false);
   const onPickDrag = useMemo(() => {
     if (!pickDrag || !pickDragOwner || canvasTool) return null;
@@ -229,20 +229,22 @@ export function DevelopCanvas({
       width > 0 && height > 0 ? { x: bx / width, y: by / height } : null;
     return {
       onDown: async (bx: number, by: number) => {
-        const press = ++pickPress.current;
+        const press = { released: false };
+        pickPress.current = press;
         const uv = uvOf(bx, by);
         tool.onPress({ x: bx, y: by }, uv);
         if (!pickDrag.onDown) return;
         const rgb = await probeOutput(bx, by).catch(() => null);
         if (!rgb || !pickDrag.onDown || press !== pickPress.current) return;
-        pickDragging.current = true;
-        tool.onDown(rgb, { x: bx, y: by }, uv);
+        tool.onDown(shownColour(rgb), { x: bx, y: by }, uv);
+        if (press.released) tool.onUp();
+        else pickDragging.current = true;
       },
       onMove: (bx: number, by: number) => {
         if (pickDragging.current) tool.onMove({ x: bx, y: by }, uvOf(bx, by));
       },
       onUp: () => {
-        pickPress.current++;
+        if (pickPress.current) pickPress.current.released = true;
         if (!pickDragging.current) return;
         pickDragging.current = false;
         tool.onUp();

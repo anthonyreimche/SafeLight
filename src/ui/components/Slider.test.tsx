@@ -83,6 +83,7 @@ function Harness({
   step,
   min,
   max,
+  allowOverRange,
   onChange,
   onCommit,
 }: {
@@ -90,6 +91,7 @@ function Harness({
   step?: number;
   min?: number;
   max?: number;
+  allowOverRange?: boolean;
   onChange: (v: number) => void;
   onCommit: () => void;
 }) {
@@ -101,6 +103,7 @@ function Harness({
       step={step}
       min={min}
       max={max}
+      allowOverRange={allowOverRange}
       onChange={(v) => {
         setValue(v);
         onChange(v);
@@ -169,14 +172,29 @@ describe("the typed value", () => {
     expect(field().value).toBe(shown);
   });
 
-  it("keeps a value typed past the track, snapped to the step", () => {
+  it.each([
+    { typed: "150.7", stored: 100, shown: "+100" },
+    { typed: "-250", stored: -100, shown: "-100" },
+  ])("clamps $typed typed past the track to its end", ({ typed, stored, shown }) => {
     const onChange = vi.fn();
     render(<Harness initial={0} min={-100} max={100} onChange={onChange} onCommit={noop} />);
+    act(() => field().focus());
+    fireEvent.change(field(), { target: { value: typed } });
+    fireEvent.blur(field());
+    expect(onChange).toHaveBeenLastCalledWith(stored);
+    expect(field().value).toBe(shown);
+    expect(field().classList.contains("text-label-red")).toBe(false);
+  });
+
+  it("keeps a value typed past the track with allowOverRange, snapped to the step and shown red", () => {
+    const onChange = vi.fn();
+    render(<Harness initial={0} min={-100} max={100} allowOverRange onChange={onChange} onCommit={noop} />);
     act(() => field().focus());
     fireEvent.change(field(), { target: { value: "150.7" } });
     fireEvent.blur(field());
     expect(onChange).toHaveBeenLastCalledWith(151);
     expect(field().value).toBe("+151");
+    expect(field().classList.contains("text-label-red")).toBe(true);
   });
 });
 
@@ -203,7 +221,7 @@ describe("Slider under Larger text", () => {
   // Larger text raises the font of the text-[10px]/[11px] classes; widths in em
   // of that font grow with it, and stay 80/48 px (36/32 compact) at normal size.
   it.each([
-    { compact: false, label: "w-[calc(80em/11)]", value: "w-[calc(48em/11)]" },
+    { compact: false, label: "w-[max(calc(80em/11),var(--sl-slider-label-column,0px))]", value: "w-[calc(48em/11)]" },
     { compact: true, label: "w-[calc(36em/10)]", value: "w-[calc(32em/10)]" },
   ])("sizes the label column and value box from the font (compact $compact)", ({ compact, label, value }) => {
     const { container } = render(<Slider label="Smoothing diameter" {...at25} compact={compact} onChange={noop} />);

@@ -6,6 +6,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { usePickDragStore } from "@/modules/develop/pick-drag";
+import { lendCanvasProbe } from "@/modules/develop/canvas-probe";
+import { encodePerceptual } from "@/rendering/stage-space";
 import { useDevelopStore } from "@/state/develop-store";
 
 const capture = vi.hoisted(() => vi.fn());
@@ -123,6 +125,25 @@ describe("api.develop.sampleView", () => {
     capture.mockResolvedValue({ ...f.bitmap, rgba: f.rgba });
     expect(await makeScopedAPI("acme").develop.sampleView({ x: 10, y: 10 })).toEqual([0, 0, 1]);
     expect(capture.mock.calls[0][1]).toEqual({ paramBag: {} });
+  });
+});
+
+// The canvas lends a probe of the linear colour the output stage receives;
+// api.develop.probe hands over what the screen shows there.
+describe("api.develop.probe", () => {
+  it("gives the colour the view shows, sRGB and held to [0, 1]", async () => {
+    const release = lendCanvasProbe(async () => [0.18, 2, -0.1]);
+    try {
+      const rgb = await makeScopedAPI("acme").develop.probe({ x: 1, y: 1 });
+      expect(rgb?.[0]).toBeCloseTo(encodePerceptual(0.18), 6);
+      expect(rgb?.slice(1)).toEqual([1, 0]);
+    } finally {
+      release();
+    }
+  });
+
+  it("is null with no canvas to read", async () => {
+    expect(await makeScopedAPI("acme").develop.probe({ x: 1, y: 1 })).toBeNull();
   });
 });
 

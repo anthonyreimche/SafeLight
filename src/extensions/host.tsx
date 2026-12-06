@@ -92,8 +92,10 @@ import {
   applyDockLayout,
   captureModuleLayout,
   deleteUserLayout,
+  duplicateUserLayout,
   initDockLayouts,
   moduleShowsLayout,
+  recordWorkspaceVersions,
   saveUserLayout,
   showModuleLayout,
   useUserLayouts,
@@ -106,6 +108,7 @@ import { useVisiblePhotos } from "@/modules/library/photo-navigation";
 import { usePhotoActions } from "@/modules/library/photo-actions";
 import {
   FOCUS_KEYWORD_INPUT_EVENT,
+  removeFromCatalog,
   useCullingShortcuts,
 } from "@/modules/library/use-culling-shortcuts";
 import { LibraryListRow } from "@/modules/library/LibraryListRow";
@@ -189,6 +192,10 @@ import { secretsAPI } from "./secrets";
 import { socketsAPI } from "./sockets";
 import { commandsAPI } from "./commands";
 import { programsAPI } from "./programs";
+import { gitAPI } from "./git";
+import { mayUseGit } from "./git-permission";
+import { registerHistorySection } from "@/git/sections";
+import { historyHooks } from "@/git/hooks";
 import { exportPreset, importPresetFile, pickPresetFile, presetPickerAccept } from "@/modules/develop/preset-io";
 import { saveBytes, saveText } from "./api/files";
 import { presetFields, summarizePreset } from "@/modules/develop/preset-summary";
@@ -227,6 +234,7 @@ import {
 import { uiKit } from "./ui-kit";
 import { colourFieldFor, sampleCapture } from "./colour-field-host";
 import { getAllDescriptors, getParamDescriptor } from "./param-registry";
+import { formatParamValue } from "./param-display";
 import { captureTimeMs, shutterSeconds } from "@/catalog/exif";
 import {
   listAdjustments,
@@ -243,7 +251,8 @@ import {
 } from "./loader";
 import { initPinSync } from "./pins";
 import { provideScopedAPI } from "./instance";
-import { trackSubscription } from "./guard";
+import { guardCallback, trackSubscription } from "./guard";
+import { groupMetadataUndo } from "@/state/metadata-undo";
 import { ensureCoreModules, startEssentialsMigration } from "./essentials-migration";
 import { DEVTOOLS_EXTENSION_ID } from "./official-extensions";
 import { windowRole } from "@/diagnostics/environment";
@@ -259,7 +268,7 @@ import { Thumbnail } from "@/ui/components/Thumbnail";
 import { ContextMenu } from "@/ui/components/ContextMenu";
 import { ScaleStepper } from "@/ui/components/ScaleStepper";
 import { ResolutionControl } from "@/modules/export/ResolutionControl";
-import { alertDialog, confirmDialog } from "@/ui/components/ConfirmDialog";
+import { alertDialog, choiceDialog, confirmDialog } from "@/ui/components/ConfirmDialog";
 import { Dialog } from "@/ui/components/Dialog";
 import { Popover } from "@/ui/components/Popover";
 import { CanvasNotice } from "@/ui/components/CanvasNotice";
@@ -276,9 +285,11 @@ import { DevelopStage } from "@/modules/develop/DevelopStage";
 import { AssessmentToggle, ProofToggle } from "@/modules/develop/view-toggles";
 import { setPickDrag, usePickDragStore } from "@/modules/develop/pick-drag";
 import { setCanvasTool, useCanvasToolStore } from "@/modules/develop/canvas-tool";
+import { setActionClaim } from "@/modules/develop/action-claim";
+import { initShortcutTrust } from "./shortcut-trust";
 import { setAreaPick } from "@/modules/develop/AreaPickOverlay";
 import { onSourcePixels, sourcePixels } from "@/rendering/source-pixels";
-import { probeCanvas } from "@/modules/develop/canvas-probe";
+import { probeCanvas, shownColour } from "@/modules/develop/canvas-probe";
 import { autoAdjust } from "@/hooks/use-auto-adjust";
 import { autoAdjustPhoto } from "@/state/photo-auto-adjust";
 import { maxCropForTransform } from "@/rendering/crop-fit";
@@ -299,6 +310,10 @@ import { AutoButton } from "@/ui/components/AutoButton";
 import { ThumbnailBadge } from "@/ui/components/ThumbnailBadge";
 import { ShortcutField } from "@/ui/components/ShortcutField";
 import { LayoutExtensionsEditor } from "@/ui/components/LayoutExtensionsEditor";
+import { WorkspaceLockEditor } from "@/ui/components/WorkspaceLockEditor";
+import { initWorkspaceLock, pruneKeptVersions } from "@/workspace/apply";
+import { connectGitHistory } from "@/workspace/lock-api";
+import { storeWorkspaceExtensionFile, workspaceExtensionFile } from "@/workspace/archive";
 import { Slot } from "./Slot";
 import { useActivePhoto } from "@/state/use-active-photo";
 import { photoDisplayName } from "@/catalog/copy-name";
@@ -405,12 +420,16 @@ function providesStageTexture(extensionId: string, plain: string): boolean {
   return false;
 }
 
-export function makeScopedAPI(extensionId: string, extensionVersion?: string): SafelightAPI {
+export function makeScopedAPI(
+  extensionId: string,
+  extensionVersion?: string,
+  folder: string = extensionId,
+): SafelightAPI {
   return {
     version: 1,
     extensionId,
     react: React,
-    assetUrl: (path) => pluginFileUrl(location.origin, extensionId, path, extensionVersion),
+    assetUrl: (path) => pluginFileUrl(location.origin, folder, path, extensionVersion),
     registerPanel: (c) => registerPanel(extensionId, c),
     unregisterPanel: (id) => {
       if (unregisterPanel(extensionId, id)) useDevelopStore.getState().setPanelBypass(id, false);
@@ -462,6 +481,9 @@ export function makeScopedAPI(extensionId: string, extensionVersion?: string): S
     registerCursor: (c) => registerCursor(extensionId, c),
     registerLibrarySort: (c) => registerLibrarySort(extensionId, c),
     registerThumbnailBadge: (c) => registerThumbnailBadge(extensionId, c),
+    registerHistorySection: trackSubscription(extensionId, (section: Parameters<typeof registerHistorySection>[1]) =>
+      registerHistorySection(extensionId, section),
+    ),
     unregisterThumbnailBadge: (id) => unregisterThumbnailBadge(extensionId, id),
     registerGridMenuItem: (c) => registerGridMenuItem(extensionId, c),
     registerStylesheet: (c) => registerStylesheet(extensionId, c),
@@ -513,6 +535,7 @@ export function makeScopedAPI(extensionId: string, extensionVersion?: string): S
       ThumbnailBadge,
       ShortcutField,
       LayoutExtensionsEditor,
+      WorkspaceLockEditor,
       Dialog,
       Popover,
       CanvasNotice,
@@ -525,6 +548,7 @@ export function makeScopedAPI(extensionId: string, extensionVersion?: string): S
       ...uiKit,
       ColourField: colourFieldFor(extensionId),
       confirmDialog,
+      choiceDialog,
       alertDialog,
       openDialog: (component: React.ComponentType<DialogContentProps>) =>
         openExtensionDialog(extensionId, component),
@@ -558,6 +582,7 @@ export function makeScopedAPI(extensionId: string, extensionVersion?: string): S
     params: {
       list: () => Array.from(getAllDescriptors().values()),
       get: (qualifiedKey) => getParamDescriptor(qualifiedKey),
+      format: (qualifiedKey, value, options) => formatParamValue(getParamDescriptor(qualifiedKey), value, options),
     },
     dock: {
       togglePanel: toggleDockPanel,
@@ -575,6 +600,10 @@ export function makeScopedAPI(extensionId: string, extensionVersion?: string): S
         use: () => useUserLayouts(useShallow((s) => Object.values(s.layouts))),
         save: saveUserLayout,
         remove: deleteUserLayout,
+        duplicate: duplicateUserLayout,
+        recordVersions: recordWorkspaceVersions,
+        extensionFile: workspaceExtensionFile,
+        storeExtensionFile: storeWorkspaceExtensionFile,
         onChange: trackSubscription(extensionId, (listener: () => void) =>
           useUserLayouts.subscribe((s, prev) => {
             if (s.layouts !== prev.layouts) listener();
@@ -625,8 +654,9 @@ export function makeScopedAPI(extensionId: string, extensionVersion?: string): S
       sourcePixels,
       onSourcePixels: trackSubscription(extensionId, onSourcePixels),
       useCanvasToolHeld: () => useCanvasToolStore((s) => s.held?.owner === extensionId),
+      setActionClaim: (claim) => setActionClaim(extensionId, claim),
       setAreaPick: (pick) => setAreaPick(extensionId, pick),
-      probe: probeCanvas,
+      probe: (point) => probeCanvas(point).then((rgb) => rgb && shownColour(rgb)),
       sampleView: (point, paramBag = {}) => sampleCapture(point, paramBag),
       probeMaskColour: (u, v) => getRenderBridge().probe(u, v, "mask"),
       showMaskCoverage,
@@ -737,6 +767,7 @@ export function makeScopedAPI(extensionId: string, extensionVersion?: string): S
       usePhotoActions,
       selectByClick: (id, e, orderedIds) => selectByClick(useCatalogStore.getState(), id, e, orderedIds),
       useCullingShortcuts,
+      removeFromCatalog,
       requestThumbnail,
       readPreview: async (photoId) =>
         (await catalogStorage().readPreview?.(photoId, { hold: false })) ?? null,
@@ -764,6 +795,17 @@ export function makeScopedAPI(extensionId: string, extensionVersion?: string): S
         if (!Array.isArray(ids)) throw new Error("setInputProfile: ids must be an array of photo ids");
         if (token !== null && typeof token !== "string") throw new Error("setInputProfile: the token must be a string or null");
         await setInputProfiles(ids, token);
+      },
+      beforeBatch: (label, ids) =>
+        historyHooks.beforeBatch(String(label), Array.isArray(ids) ? ids.map(String) : []).catch(() => {}),
+      groupUndo: (label, run, hooks) => {
+        if (typeof label !== "string" || label.trim() === "") throw new Error("groupUndo: the label must be a non-empty string");
+        if (typeof run !== "function") throw new Error("groupUndo: run must be a function");
+        const guarded = (kind: "onUndo" | "onRedo") => {
+          const hook = hooks?.[kind];
+          return typeof hook === "function" ? guardCallback(extensionId, `undo group ${kind}`, hook, undefined, hooks) : undefined;
+        };
+        return groupMetadataUndo(label, run, { onUndo: guarded("onUndo"), onRedo: guarded("onRedo") });
       },
       stackOf: (id) => stackOf(useCatalogStore.getState().photos, id),
       editedAt,
@@ -812,10 +854,12 @@ export function makeScopedAPI(extensionId: string, extensionVersion?: string): S
       expand: expandName,
       unknownTokens,
     },
-    network: networkAPI(extensionId),
-    secrets: secretsAPI(extensionId),
-    sockets: socketsAPI(extensionId),
-    programs: programsAPI(extensionId),
+    network: networkAPI(folder),
+    // A kept version (#332) gets its own keychain entries, never those of the
+    // installed copy, whatever the file it came from claims.
+    secrets: secretsAPI(folder),
+    sockets: socketsAPI(folder),
+    programs: programsAPI(folder),
     files: { saveText, saveBytes },
     presets: {
       useImporters: usePresetImporters,
@@ -842,8 +886,22 @@ export function makeScopedAPI(extensionId: string, extensionVersion?: string): S
     accessibility: { activate: activateAccessibility, deactivate: deactivateAccessibility, useKeyboardCanvasEditing },
     titleBar: { useOverlay: useTitleBarOverlay },
     devtools: extensionId === DEVTOOLS_EXTENSION_ID ? devtoolsAPI() : undefined,
+    git: mayUseGit(extensionId) ? gitFor(extensionId) : undefined,
     variables: variableRegistry().scoped(extensionId),
     commands: commandsAPI(extensionId),
+  };
+}
+
+/** api.git for an extension, its change listener dropped when it stops. */
+function gitFor(extensionId: string): NonNullable<SafelightAPI["git"]> {
+  const git = gitAPI(extensionId);
+  return {
+    ...git,
+    onChange: trackSubscription(extensionId, (cb: () => void) =>
+      git.onChange(guardCallback(extensionId, "git onChange", cb, undefined)),
+    ),
+    onWillWriteBack: trackSubscription(extensionId, (cb: Parameters<typeof git.onWillWriteBack>[0]) => git.onWillWriteBack(cb)),
+    onDidWriteBack: trackSubscription(extensionId, (cb: Parameters<typeof git.onDidWriteBack>[0]) => git.onDidWriteBack(cb)),
   };
 }
 
@@ -865,6 +923,7 @@ export function initExtensionHost(): void {
   initSettings();
   initDisplayProfile();
   initKeybindings();
+  initShortcutTrust();
   initPresets();
   initExtSettings();
   initEnablement();
@@ -873,6 +932,8 @@ export function initExtensionHost(): void {
   initStylesheets();
   initPipelines();
   initDockLayouts();
+  initWorkspaceLock();
+  connectGitHistory();
   initStagePrewarm();
   // One window redraws the edited thumbnails a resolver change leaves stale.
   if (windowRole() === "main") watchInputProfiles();
@@ -882,6 +943,7 @@ export function initExtensionHost(): void {
   void loadExternalPlugins().then(() => {
     settleAccessibility();
     if (windowRole() === "main") void ensureCoreModules(essentials);
+    if (windowRole() === "main") void pruneKeptVersions();
     void checkAllExtensionUpdates();
   });
   // Re-discover periodically so a version bumped while the app is left open is

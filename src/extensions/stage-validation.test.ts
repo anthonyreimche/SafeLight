@@ -934,3 +934,53 @@ describe("derived uniforms", () => {
     ]);
   });
 });
+
+// computeUniforms works a stage's computed uniforms out for a stored photo a
+// render draws (an export), so it needs computed uniforms to fill.
+describe("computeUniforms", () => {
+  const k1 = { key: "k1", glslType: "float", default: 0, computed: true };
+  const amount = { key: "amount", glslType: "float", default: 0 };
+  const computeUniforms = () => ({ k1: 0.1 });
+
+  it("accepts a stage with computed uniforms, inline or in a pass", () => {
+    const clean = { error: null, readsIgnored: null, warnings: [] };
+    expect(checkStageContract(withFields({ uniforms: [k1, amount], computeUniforms }))).toEqual(clean);
+    const passes = [{ glsl: "c = c;", uniforms: [k1] }];
+    expect(checkStageContract(withFields({ uniforms: [amount], passes, computeUniforms }))).toEqual(clean);
+  });
+
+  it("refuses a computeUniforms that isn't a function", () => {
+    expect(checkStageContract(withFields({ uniforms: [k1], computeUniforms: { k1: 0.1 } })).error).toMatch(
+      /computeUniforms must be a function/,
+    );
+  });
+
+  it("ignores computeUniforms with no computed uniform to fill, with a warning", () => {
+    const check = checkStageContract(withFields({ uniforms: [amount], computeUniforms }));
+    expect(check.error).toBeNull();
+    expect(check.warnings).toEqual([
+      'stage "acme.stage": computeUniforms has no computed uniform to fill, so it is ignored',
+    ]);
+  });
+});
+
+describe("a uniform's display mapping", () => {
+  const amount = (display: unknown) => ({ key: "amount", glslType: "float", default: 0, display });
+
+  it("accepts a sound mapping without a word", () => {
+    const check = checkStageContract(withFields({ uniforms: [amount({ scale: 100, offset: 100, unit: "%", decimals: 0 })] }));
+    expect(check).toEqual({ error: null, readsIgnored: null, warnings: [] });
+  });
+
+  it("keeps the stage and warns about the fields it ignores", () => {
+    const check = checkStageContract(withFields({ uniforms: [amount({ scale: 0, offset: 100, decimals: 1.5 })] }));
+    expect(check.error).toBeNull();
+    expect(check.warnings).toEqual([
+      'stage "acme.stage": uniform "amount": display scale, decimals can\'t be used, so they are ignored',
+    ]);
+    const pass = [{ glsl: "c = c;", uniforms: [amount("percent")] }];
+    expect(checkStageContract(withFields({ passes: pass })).warnings).toEqual([
+      'stage "acme.stage": uniform "amount": display must be an object, so it is ignored',
+    ]);
+  });
+});

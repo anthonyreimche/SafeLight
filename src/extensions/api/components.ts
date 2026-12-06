@@ -48,9 +48,8 @@ export interface SliderProps {
   value: number;
   min?: number;
   max?: number;
-  /** A value typed into the box lands on the step, and may go past `min` and
-   *  `max`, which bound the track. Typed values snap from Safelight 3.2.9;
-   *  older builds pass them on as typed. */
+  /** A value typed into the box lands on the step. Typed values snap from
+   *  Safelight 3.2.9; older builds pass them on as typed. */
   step?: number;
   /** Double-clicking the track resets to this. */
   defaultValue?: number;
@@ -77,6 +76,11 @@ export interface SliderProps {
    *  wheel and keyboard. The track drops its drag hint, so `title` shows over
    *  the whole row. Needs Safelight 3.2.9. */
   disabled?: boolean;
+  /** Lets a value typed into the box go past `min` and `max`, which then bound
+   *  only the track; the box shows such a value red. Without it a typed value
+   *  is clamped to the range. Needs Safelight 3.2.10; older builds keep every
+   *  typed value. */
+  allowOverRange?: boolean;
 }
 
 /** Tonal zones across the histogram, left (dark) to right (light). */

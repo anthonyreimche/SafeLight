@@ -187,7 +187,7 @@ export async function importPhotos(ctx: CommandContext, args: ParsedArgs, stops:
     failed,
     copied,
     moved: done?.moved ?? [],
-    dropped: done?.dropped ?? [],
+    missing: done?.missing ?? [],
     pending: done?.pending ?? 0,
     stopped,
   };
@@ -199,7 +199,7 @@ export async function importPhotos(ctx: CommandContext, args: ParsedArgs, stops:
       ms: Date.now() - startedAt,
       failed: unread,
       moved: json.moved,
-      dropped: json.dropped,
+      missing: json.missing,
       pending: json.pending,
       stopped,
     }));

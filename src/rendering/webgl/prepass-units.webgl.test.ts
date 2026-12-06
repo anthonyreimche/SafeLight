@@ -129,12 +129,14 @@ describe("prepass result units", () => {
     it("runs nine, and names the stage that found none", () => {
       driver = combinedUnits(16);
       const stages = markers(10);
-      const { steps, overflowed } = draw(stages, (r) => ({
+      const { steps, overflowed, forSize } = draw(stages, (r) => ({
         steps: stepsTaken(r, takingStages(stages)),
         overflowed: r.overflowedStages,
+        forSize: r.overflowedForSize,
       }));
       expect(steps).toBe(9);
       expect(overflowed).toEqual(["marker-9.test"]);
+      expect(forSize).toEqual([]);
     });
 
     it("stops naming it once the stages ahead of it go idle", () => {

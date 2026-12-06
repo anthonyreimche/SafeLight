@@ -26,11 +26,14 @@ export function isPreview(image: DecodedImage): boolean {
   return image.kind === "bitmap" && image.fallback !== undefined;
 }
 
+/** The corner's word for a photo whose original can't be read. */
+export const ORIGINAL_UNAVAILABLE = "the original isn't available";
+
 /** Why the canvas shows a preview of the photo for good, in the words of its corner. */
 export function previewReason(fallback: Fallback | null | undefined): string | null {
   if (fallback?.unsupported) return "Safelight can't open this RAW yet";
   if (fallback?.timedOut) return "this RAW took too long to open";
-  if (fallback?.offline) return "the original isn't available";
+  if (fallback?.offline) return ORIGINAL_UNAVAILABLE;
   return null;
 }
 

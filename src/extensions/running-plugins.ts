@@ -12,7 +12,8 @@ import { create } from "zustand";
 /** One running extension: where it came from and what to call it. */
 export interface RunningInstance {
   id: string;
-  source: "builtin" | "installed" | "dev";
+  /** "locked": a version a workspace brought back for as long as it is open. */
+  source: "builtin" | "installed" | "dev" | "locked";
   name: string;
   version: string;
 }

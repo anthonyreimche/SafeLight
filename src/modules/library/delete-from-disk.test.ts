@@ -129,6 +129,16 @@ describe("deletePhotosFromDisk", () => {
     expect(r).toMatchObject({ deleted: 0, skippedCopies: 1 });
   });
 
+  // Its path may hold another file by now, which is never the photo's to trash.
+  it("trashes nothing for a photo whose original is missing, and keeps it", async () => {
+    h.photos = [fakePhoto("a", "D:/pics/a.NEF", { missing: true }), fakePhoto("b", "D:/pics/b.NEF")];
+    const r = await deletePhotosFromDisk(["a", "b"]);
+    expect(h.trash).toHaveBeenCalledTimes(1);
+    expect(h.trash).toHaveBeenCalledWith("D:/pics/b.NEF");
+    expect(h.removePhotos).toHaveBeenCalledWith(["b"]);
+    expect(r.failed).toEqual([{ filename: "a.NEF", message: "The original isn't available." }]);
+  });
+
   it("fails a photo that has no native path instead of throwing", async () => {
     h.photos = [fakePhoto("a", null)];
     const r = await deletePhotosFromDisk(["a"]);

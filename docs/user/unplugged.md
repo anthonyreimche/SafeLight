@@ -152,7 +152,7 @@ Library commands that change the catalogue are `import`, `rotate`, `keywords` (w
 
 **`ls`** answers "what is in this folder", where `photos` answers "what is in the catalogue". It reads the disk, so it can show photos that aren't imported yet. With no path it lists the folder you are in. It never starts the engine, takes no lock, and works while Safelight has the project open.
 
-- Each photo has a state: imported (the usual row), `not imported`, `removed from the catalogue` (you removed it; the file is still there), or `file missing` (a record whose file is gone, shown until the next import drops it).
+- Each photo has a state: imported (the usual row), `not imported`, `removed from the catalogue` (you removed it; the file is still there), or `file missing` (a record whose file is gone; it keeps its edits until you remove it from the catalogue, and is whole again once the file is back at its path).
 - `-r` lists subfolders' photos too. `--tree` shows folders only, nested, with counts, down to `--depth n` levels. `--grid` draws a contact sheet where the terminal can show pictures.
 - Besides the usual filters, `--new`, `--imported`, `--removed` and `--missing` pick a state. A catalogue filter such as `--rating` implies `--imported`.
 - Files Safelight doesn't read are left out of the list and counted in the summary line.
@@ -239,7 +239,7 @@ An extension can add commands of its own, such as `gmic` from the G'MIC extensio
 
 ## Importing
 
-Safelight has no import dialog: a project is a folder, and opening the folder is the import. New photos come in, photos that moved or were renamed keep their records, and records whose files are gone leave the catalogue. `safelight import` does exactly that. It isn't a second idea of import: it runs Safelight's own open in the engine, out of sight, so the records, previews and sidecars come out the same as when the app does it.
+Safelight has no import dialog: a project is a folder, and opening the folder is the import. New photos come in, photos that moved or were renamed keep their records, and records whose files are gone stay, with their edits, marked missing. `safelight import` does exactly that. It isn't a second idea of import: it runs Safelight's own open in the engine, out of sight, so the records, previews and sidecars come out the same as when the app does it.
 
 | You type | It does |
 |---|---|
@@ -249,7 +249,7 @@ Safelight has no import dialog: a project is a folder, and opening the folder is
 | `safelight import --copy ../elsewhere/IMG_1.ARW` | Copies the file into the project, then imports it. |
 | `safelight import --dry-run` | Says what it would do, from the scan alone: how many photos are new and how many have files gone. It starts no engine. |
 
-Every import also follows moved photos and drops records whose files are gone, even a partial one, so a renamed photo never keeps a stale record with its edits. The summary names the photos dropped and the ones found under a new name, and `--dry-run` shows them first.
+Every import also follows moved photos and keeps records whose files are gone, marked missing, even a partial one, so no edit is lost to a file that was only away. The summary names the missing photos and the ones found under a new name, and `--dry-run` shows them first. `forget` removes a missing photo for good.
 
 **Photos outside the project.** A file that isn't inside the project is refused (exit code 2) with the fix. `--copy` copies each one into the project's top folder, or into a folder of it with `--into <folder>`, and imports it. It never moves a file and never overwrites one. A photo's `.safelight.json` sidecar is copied with it, so its ratings and edits come along. `--into` needs `--copy`.
 
@@ -259,7 +259,7 @@ Every import also follows moved photos and drops records whose files are gone, e
 
 **What it doesn't do.** It never fills the RAW cache. That speeds up the app's own opening, and the cache `safelight` fills lives apart from the app's, so it would only cost time and disk.
 
-**Progress.** A live list of the files as they are read, a progress bar, then a summary: how many were imported, which couldn't be read, which left the catalogue and which moved. A photo imported with no preview yet counts as imported; the next import or Safelight retries the preview. Not a terminal, it prints one line per file. With `--json` it prints one document with `imported`, `failed`, `copied`, `moved` and `dropped`, and `stopped`, which is null, `"interrupted"` or `"safelight-opened"`.
+**Progress.** A live list of the files as they are read, a progress bar, then a summary: how many were imported, which couldn't be read, which are missing and which moved. A photo imported with no preview yet counts as imported; the next import or Safelight retries the preview. Not a terminal, it prints one line per file. With `--json` it prints one document with `imported`, `failed`, `copied`, `moved` and `missing`, and `stopped`, which is null, `"interrupted"` or `"safelight-opened"`.
 
 **Ctrl+C stops it cleanly.** It is the same as Stop import in the app. The files already in flight finish, the rest are skipped, the catalogue is saved and the lock is given back. The command ends with exit code 130 and says how far it got. Run `safelight import` again to carry on from there. Press Ctrl+C a second time, or wait ten seconds, and the engine is stopped at once; at most the last ten seconds of progress is lost, and those files simply count as new again.
 

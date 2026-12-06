@@ -248,6 +248,9 @@ export interface NativeWindowBridge {
   closeApp(kind: "devtools"): Promise<void>;
   /** Brings the main window forward, from a pop-out. */
   focusMain(): Promise<void>;
+  /** Calls `listener`, in the main window, after a module's pop-out window
+   *  has closed, however it closed; returns the unsubscribe. */
+  onAppClosed(listener: (kind: "module", module: string) => void): () => void;
 }
 
 /** The Developer Tools dev folder. Privileged because the folder's manifests
@@ -288,6 +291,60 @@ export interface NativePluginsBridge {
    *  no list has been written yet. Optional: absent in older Electron builds. */
   readDisabled?(): Promise<string[] | null>;
   writeDisabled?(ids: string[]): Promise<void>;
+  /** Versions a workspace keeps, under plugins-locked/. Absent before 3.2.10. */
+  locked?: NativeLockedBridge;
+}
+
+/** Where Safelight got a kept version: downloaded from `repo` ("release"), or
+ *  a zip a layouts file carried ("archive", never official or verified;
+ *  `claimed` is the repo the file named). */
+export interface LockedOrigin {
+  id: string;
+  version: string;
+  repo: string | null;
+  claimed?: string;
+  sha256: string;
+  /** Hash of the files as written, checked each time the folder is listed. */
+  files: string;
+  source: "release" | "archive";
+  /** The person agreed to run it; only such a folder starts when another
+   *  window follows or at launch. */
+  accepted?: boolean;
+}
+
+/** A kept version on disk: its folder name (`id@version`), its manifest as
+ *  written, and the origin record main wrote beside it. */
+export interface LockedCopy {
+  folder: string;
+  manifest: ExtensionManifest;
+  origin: LockedOrigin;
+}
+
+/** What main needs to fetch a recorded version again. */
+export interface LockedRequest {
+  id: string;
+  version: string;
+  repo: string | null;
+  sha256: string | null;
+}
+
+export interface NativeLockedBridge {
+  install(entry: LockedRequest): Promise<LockedCopy>;
+  list(): Promise<LockedCopy[]>;
+  /** Remove every kept version not named in `keep` (folder names), and the
+   *  zips neither they nor `keepZips` (hashes) name. */
+  prune(keep: string[], keepZips?: string[]): Promise<string[]>;
+  /** Record that the person agreed to run the kept version in `folder`. */
+  accept(folder: string): Promise<void>;
+  /** Remove a kept version the person said no to. */
+  discard(folder: string): Promise<void>;
+  /** Which kept folder serves each swapped id's bare /__plugins__/<id>/ URLs,
+   *  and, unless `key` is a history checkout's, what the next launch's
+   *  network policy takes. */
+  setLive(map: Record<string, string>, key?: string): Promise<void>;
+  zip(entry: LockedRequest): Promise<Uint8Array>;
+  /** Resolves whether the zip was new here. */
+  storeZip(sha256: string, data: Uint8Array): Promise<{ added: boolean }>;
 }
 
 /** Copies of the app's state written to userData for the command-line tool.
@@ -301,6 +358,19 @@ export interface NativeMirrorBridge {
 export type NativeNetResult =
   | { status: number; statusText: string; headers: [string, string][]; body: Uint8Array<ArrayBuffer> }
   | { error: { kind: "refused" | "timeout" | "aborted" | "too-large" | "network"; message: string } };
+
+/** How a download through NativeNetBridge.fileDownload ended. */
+export type NativeFileResult =
+  | { ok: true }
+  | { error: { kind: "refused" | "timeout" | "aborted" | "network" | "status" | "mismatch" | "too-large" | "disk"; message: string } };
+
+/** How far a download through NativeNetBridge.fileDownload has got; `total` is
+ *  0 while the size isn't known. */
+export interface NativeFileProgress {
+  downloadId: string;
+  received: number;
+  total: number;
+}
 
 /** Server addresses the person allowed an extension to reach (api.network).
  *  Privileged so core, not the page, names the asking extension. */
@@ -328,6 +398,16 @@ export interface NativeNetBridge {
     url: string,
   ): Promise<{ params: [string, string][] } | { error: { kind: "refused" | "timeout" | "aborted" | "network"; message: string } }>;
   authorizeCancel?(id: string, session: string): Promise<void>;
+  /** Files an extension downloads once and keeps under the app's data folder,
+   *  named by their SHA-256 (api.network.cachedFile). `abort(downloadId)` stops
+   *  a download. Optional: absent before Safelight 3.2.10. */
+  fileStatus?(id: string, sha256: string, bytes?: number): Promise<"missing" | "ready">;
+  fileDownload?(id: string, downloadId: string, spec: { url: string; sha256: string; bytes?: number }): Promise<NativeFileResult>;
+  /** The kept bytes once they check out again, or why there are none. */
+  fileLoad?(id: string, sha256: string): Promise<Uint8Array | { error: { kind: "missing" | "damaged"; message: string } }>;
+  fileRemove?(id: string, sha256: string): Promise<void>;
+  /** Hear every download's progress; returns the unsubscribe. */
+  onFileProgress?(cb: (progress: NativeFileProgress) => void): () => void;
 }
 
 /** Values an extension keeps encrypted by the OS keychain (api.secrets).
@@ -371,6 +451,23 @@ export interface NativeProgramsBridge {
   onOutput(cb: (event: { runId: unknown; stream: unknown; text: unknown }) => void): () => void;
 }
 
+/** What a git channel answers (electron/ipc/git.cjs): its result, or why it
+ *  failed. Read as untrusted by src/git/git-bridge.ts. */
+export type NativeGitAnswer = { ok: unknown } | { error: { code: unknown; message: unknown; detail: unknown } };
+
+/** A project's history in the main process (electron/ipc/git.cjs). Every call
+ *  names the project's working dir first. */
+export type NativeGitBridge = {
+  [K in
+    | "open" | "close" | "info" | "tree" | "putTexts" | "putFiles" | "commit" | "read" | "readBytes" | "log"
+    | "mergeBase" | "resolve" | "isAncestor" | "branches" | "createBranch" | "switchBranch" | "moveBranch"
+    | "renameBranch" | "deleteBranch" | "tags" | "createTag" | "deleteTag" | "remotes" | "addRemote"
+    | "removeRemote" | "fetch" | "push" | "cancel" | "pack" | "unpack"]: (...args: unknown[]) => Promise<NativeGitAnswer>;
+} & {
+  onChanged(cb: (event: { gitdir: unknown }) => void): () => void;
+  onProgress(cb: (event: { requestId: unknown; phase: unknown; loaded: unknown; total: unknown }) => void): () => void;
+};
+
 /** The one-shot privileged bundle returned by claimPrivileged(). */
 export interface PrivilegedBridge {
   fs: NativeFsBridge;
@@ -397,6 +494,8 @@ export interface PrivilegedBridge {
   sockets?: NativeSocketsBridge;
   /** Optional: absent in older Electron builds. */
   programs?: NativeProgramsBridge;
+  /** Optional: absent before Safelight 3.2.10. */
+  git?: NativeGitBridge;
 }
 
 declare global {
