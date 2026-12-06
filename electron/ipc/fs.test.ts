@@ -12,13 +12,11 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createAtomicWriter } from "../atomic-write.cjs";
-import { createLockRegistry } from "../lock-registry.cjs";
-import type { LockRegistry } from "../lock-registry.cjs";
 import { fsChannels } from "./fs.cjs";
 
 type Handler = (event: unknown, path: string) => Promise<{ name: string; kind: string }[]>;
 
-type Deps = { fileWriter?: object; shell?: object; locks?: LockRegistry };
+type Deps = { fileWriter?: object; shell?: object };
 
 function channel<T>(name: string, userData = "", deps: Deps = {}): T {
   const channels = fsChannels({
@@ -358,34 +356,13 @@ describe("project lock channels", () => {
 
   it("take, refresh and release <workingDir>/writer.lock", async () => {
     const dir = tempDir();
-    const e = { sender: { id: 1 } };
-    const got = await channel<Lock>("fs:lockProject")(e, dir, "slu");
+    const got = await channel<Lock>("fs:lockProject")({}, dir, "slu");
     expect(got.ok).toBe(true);
     expect(fs.existsSync(path.join(dir, "writer.lock"))).toBe(true);
-    await expect(channel<Lock>("fs:lockProject")(e, dir, "safelight")).resolves.toMatchObject({ ok: false });
+    await expect(channel<Lock>("fs:lockProject")({}, dir, "safelight")).resolves.toMatchObject({ ok: false });
     await expect(channel<(e: unknown, d: string, t: string) => Promise<boolean>>("fs:refreshProjectLock")({}, dir, got.token!)).resolves.toBe(true);
-    await channel<(e: unknown, d: string, t: string) => Promise<void>>("fs:releaseProjectLock")(e, dir, got.token!);
+    await channel<(e: unknown, d: string, t: string) => Promise<void>>("fs:releaseProjectLock")({}, dir, got.token!);
     expect(fs.existsSync(path.join(dir, "writer.lock"))).toBe(false);
-  });
-
-  it("notes the lock against the window that took it, for main to give up", async () => {
-    const dir = tempDir();
-    const locks = createLockRegistry();
-    const lock = channel<Lock>("fs:lockProject", "", { locks });
-    await lock({ sender: { id: 7 } }, dir, "safelight");
-    locks.releaseAllFor(7);
-    expect(fs.existsSync(path.join(dir, "writer.lock"))).toBe(false);
-  });
-
-  it("forgets a lock the window released itself", async () => {
-    const dir = tempDir();
-    const locks = createLockRegistry();
-    const e = { sender: { id: 7 } };
-    const got = await channel<Lock>("fs:lockProject", "", { locks })(e, dir, "safelight");
-    await channel<(e: unknown, d: string, t: string) => Promise<void>>("fs:releaseProjectLock", "", { locks })(e, dir, got.token!);
-    fs.writeFileSync(path.join(dir, "writer.lock"), JSON.stringify({ app: "slu", pid: 1, host: "x", token: "other" }));
-    locks.releaseAllSync();
-    expect(fs.existsSync(path.join(dir, "writer.lock"))).toBe(true);
   });
 });
 

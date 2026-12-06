@@ -30,7 +30,7 @@ const VERSION = /^v(\d+)\.(\d+)\.(\d+)$/;
 
 // In-app reports carry a diagnostics block full of words such as "error";
 // classify only what the reporter wrote.
-const stripDiagnostics = (s) =>
+export const stripDiagnostics = (s) =>
   s
     .replace(/<!--\s*safelight:diagnostics\s*-->[\s\S]*?(?:<!--\s*\/safelight:diagnostics\s*-->|$)/g, " ")
     .replace(/<!--[\s\S]*?-->/g, " ");

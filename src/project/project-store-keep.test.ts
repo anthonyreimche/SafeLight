@@ -18,9 +18,12 @@ const h = vi.hoisted(() => ({
   keepHere: vi.fn(),
   leaving: vi.fn(),
   choice: vi.fn(),
+  alert: vi.fn(),
+  /** The storage's lock-lost listener the store registered (onLockLost). */
+  lockLost: null as null | ((storage: object) => void),
   /** The catalogue store's selection and photos, as the real store keeps them. */
   catalog: { photos: [] as CatalogPhoto[], selectedIds: new Set<string>(), activePhotoId: null as string | null },
-  bridge: null as null | { externalCatalogDir: () => Promise<string | null> },
+  bridge: null as null | { externalCatalogDir: () => Promise<string | null>; exists: (path: string) => Promise<boolean> },
   /** What happened, in order: flushes, copies and opens. */
   events: [] as string[],
 }));
@@ -48,6 +51,10 @@ vi.mock("@/modules/library/import-photos", () => ({
 vi.mock("./project-storage", () => ({
   ProjectStorage: { open: h.open },
   onSaveStatus: () => () => {},
+  onLockLost: (listener: (storage: object) => void) => {
+    h.lockLost = listener;
+    return () => {};
+  },
   flushLeftCopies: () => {},
 }));
 vi.mock("./recent", () => ({
@@ -67,7 +74,7 @@ vi.mock("@/state/thumbnail-loader", () => ({
   thumbnailGen: () => 1,
 }));
 vi.mock("@/state/settings-store", () => ({ getSettings: () => ({ externalCatalogDir: "" }) }));
-vi.mock("@/ui/components/ConfirmDialog", () => ({ choiceDialog: h.choice }));
+vi.mock("@/ui/components/ConfirmDialog", () => ({ choiceDialog: h.choice, alertDialog: h.alert }));
 vi.mock("@/state/catalog-store", () => ({
   useCatalogStore: {
     getState: () => ({
@@ -102,6 +109,7 @@ function projectStorage(name: string) {
     heldPhoto: (_id: string): CatalogPhoto | undefined => undefined,
     mayForgetPreview: () => true,
     flush: vi.fn(async () => void h.events.push(`flush ${name}`)),
+    writeCatalogTo: vi.fn(async (dir: { path?: string }) => void h.events.push(`carry ${name} to ${dir.path}`)),
     close: () => {},
   };
 }
@@ -133,6 +141,7 @@ const shoot: FileSystemDirectoryHandle = Object.assign(Object.create(null), { na
 
 let useProjectStore: typeof import("./project-store").useProjectStore;
 let HeldElsewhere: typeof import("./storage-options").ProjectHeldElsewhereError;
+let developView: typeof import("@/modules/develop/develop-view");
 const keep = () => useProjectStore.getState().keepOnThisComputer();
 
 beforeEach(async () => {
@@ -145,13 +154,17 @@ beforeEach(async () => {
   });
   h.leaving.mockReset();
   h.choice.mockReset();
+  h.alert.mockReset();
+  h.alert.mockResolvedValue(undefined);
+  h.lockLost = null;
   h.catalog = { photos: [], selectedIds: new Set(), activePhotoId: null };
-  h.bridge = { externalCatalogDir: async () => null };
+  h.bridge = { externalCatalogDir: async () => null, exists: async () => true };
   h.events = [];
   vi.stubGlobal("window", { addEventListener: () => {}, requestIdleCallback: () => {} });
   vi.stubGlobal("requestAnimationFrame", () => 0);
   ({ useProjectStore } = await import("./project-store"));
   ({ ProjectHeldElsewhereError: HeldElsewhere } = await import("./storage-options"));
+  developView = await import("@/modules/develop/develop-view");
 });
 
 describe("keepOnThisComputer", () => {
@@ -196,6 +209,32 @@ describe("keepOnThisComputer", () => {
     expect(atPaint).toBe("b");
     expect(h.catalog.activePhotoId).toBe("b");
     expect([...h.catalog.selectedIds]).toEqual(["a", "b"]);
+  });
+
+  it("brings back the photo open in Develop at its zoom and position", async () => {
+    nextOpen("shared", "in-folder");
+    await useProjectStore.getState().openProject(shoot);
+    Object.assign(h.catalog, { selectedIds: new Set(["b"]), activePhotoId: "b" });
+    const view = { photoId: "b", zoom: 2, centre: { x: 0.25, y: 0.75 } };
+    const stop = developView.showDevelopView(() => view);
+    nextOpen("kept", "this-computer");
+
+    await keep();
+    stop();
+
+    expect(developView.heldDevelopView("b")).toEqual(view);
+    expect(developView.heldDevelopView("a")).toBeNull();
+  });
+
+  it("holds no view when Develop shows no photo", async () => {
+    nextOpen("shared", "in-folder");
+    await useProjectStore.getState().openProject(shoot);
+    Object.assign(h.catalog, { selectedIds: new Set(["b"]), activePhotoId: "b" });
+    nextOpen("kept", "this-computer");
+
+    await keep();
+
+    expect(developView.heldDevelopView("b")).toBeNull();
   });
 
   it("brings back the photo open in Develop when the copy fails too", async () => {
@@ -331,6 +370,7 @@ describe("a project Safelight on another computer has open", () => {
     await open();
 
     expect(asked().message).toMatch(/another system on this computer/);
+    expect(asked().message).not.toMatch(/computers/);
   });
 
   it("keeps a catalogue on this computer and opens the project on it", async () => {
@@ -406,5 +446,109 @@ describe("a project Safelight on another computer has open", () => {
 
     expect(h.keepHere).not.toHaveBeenCalled();
     expect(useProjectStore.getState().root).toBe(other);
+  });
+});
+
+describe("Safelight elsewhere taking over the open project's catalogue (Open anyway there)", () => {
+  const asked = () =>
+    h.choice.mock.calls[0][0] as { title: string; message: string; cancelLabel?: string; choices: { value: string; label: string }[] };
+  const openShared = async () => {
+    const storage = nextOpen("shared", "in-folder");
+    await useProjectStore.getState().openProject(shoot);
+    return storage;
+  };
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  it("tells the person, with a catalogue on this computer recommended and closing the project the other choice", async () => {
+    const shared = await openShared();
+    h.choice.mockReturnValueOnce(new Promise(() => {}));
+
+    h.lockLost!(shared);
+
+    await vi.waitFor(() => expect(h.choice).toHaveBeenCalledOnce());
+    expect(asked().message).toContain("“shoot”");
+    expect(asked().message).toMatch(/no longer saved/);
+    expect(asked().choices.map((c) => c.label)).toEqual(["Keep a catalogue on this computer"]);
+    expect(asked().cancelLabel).toBe("Close the project");
+    expect(asked().message + asked().title).not.toMatch(/Collab|WSL|lock/i);
+  });
+
+  it("keeps a catalogue on this computer that takes the changes this computer couldn't save", async () => {
+    const shared = await openShared();
+    h.choice.mockResolvedValueOnce("keep");
+    nextOpen("kept", "this-computer", "/data/shoot-abc/.safelight");
+
+    h.lockLost!(shared);
+
+    await vi.waitFor(() => expect(useProjectStore.getState().keptOnThisComputer).toBe(true));
+    expect(h.keepHere).toHaveBeenCalledWith(h.bridge, "/nas/shoot", null, null);
+    const at = (event: string) => h.events.indexOf(event);
+    expect(at("carry shared to /data/shoot-abc/.safelight")).toBeGreaterThan(at("copy"));
+    expect(at("open kept")).toBeGreaterThan(at("carry shared to /data/shoot-abc/.safelight"));
+  });
+
+  it("closes the project when asked, the shared history taking no snapshot of it", async () => {
+    const shared = await openShared();
+    await settle();
+    h.leaving.mockClear();
+    h.choice.mockResolvedValueOnce(null);
+
+    h.lockLost!(shared);
+
+    await vi.waitFor(() => expect(useProjectStore.getState().root).toBeNull());
+    await settle();
+    expect(h.leaving).toHaveBeenCalledWith(expect.anything(), { snapshot: false });
+    expect(shared.writeCatalogTo).not.toHaveBeenCalled();
+  });
+
+  it("carries nothing into a catalogue kept later for another reason", async () => {
+    await openShared();
+    nextOpen("kept", "this-computer");
+
+    await keep();
+
+    expect(h.events.some((e) => e.startsWith("carry"))).toBe(false);
+  });
+
+  it("says so and closes the project when it can't be kept on this computer", async () => {
+    h.bridge = null;
+    const shared = await openShared();
+
+    h.lockLost!(shared);
+
+    await vi.waitFor(() => expect(useProjectStore.getState().root).toBeNull());
+    expect(h.choice).not.toHaveBeenCalled();
+    expect(h.alert).toHaveBeenCalledWith(expect.objectContaining({ confirmLabel: "Close the project" }));
+  });
+
+  it("asks nothing for a catalogue the window has already left", async () => {
+    const shared = await openShared();
+    const other: FileSystemDirectoryHandle = Object.assign(Object.create(null), { name: "other", path: "/nas/other" });
+    nextOpen("other", "in-folder");
+    await useProjectStore.getState().openProject(other);
+
+    h.lockLost!(shared);
+    await settle();
+
+    expect(h.choice).not.toHaveBeenCalled();
+    expect(h.alert).not.toHaveBeenCalled();
+    expect(useProjectStore.getState().root).toBe(other);
+  });
+
+  it("does nothing more once another project was opened while it asked", async () => {
+    const shared = await openShared();
+    let answer: (value: string | null) => void = () => {};
+    h.choice.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    h.lockLost!(shared);
+    await vi.waitFor(() => expect(h.choice).toHaveBeenCalled());
+    const other: FileSystemDirectoryHandle = Object.assign(Object.create(null), { name: "other", path: "/nas/other" });
+    nextOpen("other", "in-folder");
+    await useProjectStore.getState().openProject(other);
+
+    answer(null);
+    await settle();
+
+    expect(useProjectStore.getState().root).toBe(other);
+    expect(h.keepHere).not.toHaveBeenCalled();
   });
 });

@@ -11,6 +11,7 @@ import { create } from "zustand";
 import type { CatalogPhoto } from "@/catalog/types";
 import { catalogStorage, setCatalogStorage } from "@/catalog/storage";
 import { closeOpenPhoto } from "@/state/develop-store";
+import { developView, holdDevelopView, type DevelopView } from "@/modules/develop/develop-view";
 import { verifyPermission } from "@/catalog/permissions";
 import { photoById, setLastProjectOpener, useCatalogStore } from "@/state/catalog-store";
 import { useUIStore } from "@/state/ui-store";
@@ -26,6 +27,7 @@ import { detachedModule } from "@/state/detach";
 import {
   ProjectStorage,
   flushLeftCopies,
+  onLockLost,
   onSaveStatus,
   type CatalogRecovery,
 } from "./project-storage";
@@ -41,7 +43,7 @@ import { fsErrorText } from "./fs-errors";
 import { shouldWarmDecodePool } from "./warm-decode";
 import { ReadOnlyProjectError, type WorkingDirLocation } from "./working-dir";
 import { APP_LOCK, ProjectHeldElsewhereError, type StorageLock } from "./storage-options";
-import { choiceDialog } from "@/ui/components/ConfirmDialog";
+import { alertDialog, choiceDialog } from "@/ui/components/ConfirmDialog";
 import { keepHere } from "./kept-here";
 import { SourceUnavailableError, onSourceBack, sourceOffline, sourceRefOf, stopSourceRoot } from "./library-sources";
 import { getSettings } from "@/state/settings-store";
@@ -247,8 +249,11 @@ function leaveCatalog({ snapshot = true }: { snapshot?: boolean } = {}): void {
   const saved = Promise.all([saving, committed]).then(() => {}, () => {});
   if (saving || committed) leftCatalogSaved = saved;
   // The history's snapshot of the project left follows its last writes, and
-  // holds up nothing: the next open doesn't wait for it.
-  void saved.then(() => historyHooks.leaving(storage, { snapshot }));
+  // holds up nothing: the next open doesn't wait for it. One whose catalogue
+  // Safelight elsewhere took over takes none.
+  const taken = storage === lockTakenFrom;
+  lockTakenFrom = null;
+  void saved.then(() => historyHooks.leaving(storage, { snapshot: snapshot && !taken }));
   setCatalogStorage(null);
   dropProjectNotices();
 }
@@ -287,6 +292,9 @@ let hearingSaves = false;
 function hearSaves(): void {
   if (hearingSaves) return;
   hearingSaves = true;
+  onLockLost((storage) => {
+    if (storage === catalogStorage()) void answerLockTaken(storage);
+  });
   onSaveStatus((status, storage) => {
     if (storage !== catalogStorage()) {
       const name = leftProjects.get(storage);
@@ -334,6 +342,15 @@ function restoreActiveFolder(project: string): string | null {
     }
   } catch {}
   return null;
+}
+
+/** Whether a folder on this computer is there to open. One the bridge can't
+ *  answer for counts as there: its open says otherwise. */
+async function folderThere(handle: FileSystemDirectoryHandle): Promise<boolean> {
+  const fs = nativeFs();
+  const path = nativePathOf(handle);
+  if (!fs || path === null) return true;
+  return fs.exists(path).catch(() => true);
 }
 
 /** Turn an open failure into a verbose, actionable message for the error banner.
@@ -474,25 +491,34 @@ interface ProjectState {
   refreshTree: () => Promise<void>;
 }
 
-/** The photos the window shows selected, and the one open, by id. */
+/** The photos the window shows selected, and the one open, by id, with the view
+ *  Develop shows it at. */
 interface ShownPhotos {
   selectedIds: ReadonlySet<string>;
   activePhotoId: string | null;
+  view: DevelopView | null;
 }
 
 function shownPhotos(): ShownPhotos {
   const { selectedIds, activePhotoId } = useCatalogStore.getState();
-  return { selectedIds: new Set(selectedIds), activePhotoId };
+  const view = developView();
+  return {
+    selectedIds: new Set(selectedIds),
+    activePhotoId,
+    view: view !== null && view.photoId === activePhotoId ? view : null,
+  };
 }
 
 /** Select and open `shown` again in the catalogue the window holds now, but for
- *  photos it doesn't hold. */
+ *  photos it doesn't hold, Develop showing the one open at the view it had. */
 function showAgain(shown: ShownPhotos): void {
   const { photos, setActivePhoto } = useCatalogStore.getState();
   const held = new Set(photos.map((p) => p.id));
   const selectedIds = new Set([...shown.selectedIds].filter((id) => held.has(id)));
   if (selectedIds.size > 0) useCatalogStore.setState({ selectedIds });
-  if (shown.activePhotoId !== null && held.has(shown.activePhotoId)) setActivePhoto(shown.activePhotoId);
+  if (shown.activePhotoId === null || !held.has(shown.activePhotoId)) return;
+  holdDevelopView(shown.view);
+  setActivePhoto(shown.activePhotoId);
 }
 
 /** How the next openProject opens the project again, set for it by
@@ -507,6 +533,11 @@ let openOn: { location: WorkingDirLocation; externalPath: string | null } | null
 
 /** The keepOnThisComputer run in progress. */
 let keeping: Promise<boolean> | null = null;
+
+/** The open project's storage once Safelight elsewhere took its catalogue over (Open
+ *  anyway there): it saves nothing more to it, and a catalogue kept on this computer
+ *  takes what it holds. */
+let lockTakenFrom: ProjectStorage | null = null;
 
 /** Resolves once no project is opening. */
 function untilOpened(): Promise<void> {
@@ -539,11 +570,13 @@ async function keepOpenProject(): Promise<boolean> {
   const keep = keeperOf(root);
   if (!keep) return false;
   const from = openOn.location === "in-folder" ? null : openOn.externalPath;
+  const carry = lockTakenFrom !== null && lockTakenFrom === catalogStorage() ? lockTakenFrom : null;
   let failure: unknown = null;
   reopening = {
     beforeRead: async () => {
       try {
-        await keep(from);
+        const dir = await keep(from);
+        await carry?.writeCatalogTo(nativeDirectoryHandle(dir));
       } catch (error) {
         failure = error;
       }
@@ -612,6 +645,28 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     // Asked again for the project already opening (a double click): nothing new.
     // Anything else leaves that open at once, as closing it would.
     if (get().opening && openingProject?.key === key) return;
+    // A folder that isn't there leaves the open project as it was, saying so. It
+    // counts as opening meanwhile, for a double click and for what waits on an open.
+    if (!get().opening && nativeFs() && nativePathOf(handle) !== null) {
+      const checkGen = openGen;
+      openingProject = { handle, key };
+      set({ opening: true, openingName: handle.name });
+      const there = await folderThere(handle);
+      if (checkGen !== openGen || openingProject?.key !== key) return;
+      if (!there) {
+        openingProject = null;
+        folderUnavailable = true;
+        const missing = new FolderUnavailableError(`ENOENT: no such directory, scandir '${nativePathOf(handle)}'`);
+        console.warn(`[project] “${handle.name}” isn't there to open; the open project stays`);
+        set({
+          opening: false,
+          openError: describeOpenError(missing, handle.name),
+          openErrorReadOnly: false,
+          openErrorRecentId: null,
+        });
+        return;
+      }
+    }
     leaveOpening();
     openingProject = { handle, key };
     // The project being left is saved and takes no more changes. Until the new
@@ -1046,10 +1101,10 @@ async function answerHeldElsewhere(
   const choice = await choiceDialog({
     title: "Project open elsewhere",
     message:
-      `“${handle.name}” is open in Safelight on ${where}. If both computers save its catalogue, ` +
-      `each can overwrite the other's changes. Keep a catalogue on this computer to work side by side ` +
-      `safely: the photos stay shared, and this computer keeps its own ratings, edits, history and ` +
-      `previews. Open anyway uses the shared catalogue as it is.`,
+      `“${handle.name}” is open in Safelight on ${where}. If both save its catalogue, each can ` +
+      `overwrite the other's changes. Keep a catalogue on this computer to work side by side safely: ` +
+      `the photos stay shared, and Safelight here keeps its own ratings, edits, history and previews. ` +
+      `Open anyway uses the shared catalogue as it is.`,
     choices: [
       { value: "take", label: "Open anyway" },
       { value: "keep", label: "Keep a catalogue on this computer" },
@@ -1082,6 +1137,47 @@ async function answerHeldElsewhere(
     return;
   }
   if (gen === openGen) await openProject(handle);
+}
+
+/** Tell the person Safelight elsewhere took over the open project's catalogue (Open
+ *  anyway there), which `storage` saves nothing more to, and do what they choose:
+ *  keep a catalogue on this computer, which takes the changes made here, or close
+ *  the project. */
+async function answerLockTaken(storage: ProjectStorage): Promise<void> {
+  lockTakenFrom = storage;
+  const gen = openGen;
+  const { root, name, keptOnThisComputer } = useProjectStore.getState();
+  const taken =
+    `“${name}” was opened in Safelight somewhere else, which now saves its catalogue, ` +
+    `so changes made here are no longer saved to it.`;
+  if (root === null || keptOnThisComputer || keeperOf(root) === null) {
+    await alertDialog({
+      title: "Project opened elsewhere",
+      message: `${taken} Close the project, then open it again.`,
+      confirmLabel: "Close the project",
+    });
+    if (gen === openGen) useProjectStore.getState().closeProject();
+    return;
+  }
+  const choice = await choiceDialog({
+    title: "Project opened elsewhere",
+    message:
+      `${taken} Keep a catalogue on this computer to go on working: the photos stay shared, ` +
+      `and Safelight here keeps its own ratings, edits, history and previews, with the changes ` +
+      `made here.`,
+    cancelLabel: "Close the project",
+    choices: [{ value: "keep", label: "Keep a catalogue on this computer" }],
+  });
+  if (gen !== openGen) return;
+  if (choice === null) {
+    useProjectStore.getState().closeProject();
+    return;
+  }
+  try {
+    await useProjectStore.getState().keepOnThisComputer();
+  } catch (error) {
+    console.error("[project] the catalogue couldn't be kept on this computer:", error);
+  }
 }
 
 setLastProjectOpener({

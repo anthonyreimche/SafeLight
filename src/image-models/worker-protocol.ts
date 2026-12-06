@@ -21,9 +21,10 @@ export type ModelWorkerRequest =
   | { kind: "load"; key: string; bytes: ArrayBuffer; backends: readonly ImageModelBackend[]; threads: number }
   | { kind: "run"; id: number; key: string; reading: ModelReading; rgba: Uint8ClampedArray; width: number; height: number };
 
+/** `card`, where the model may run on the graphics card: whether WebGPU found one. */
 export type ModelWorkerReply =
-  | { kind: "loaded"; key: string; backend: ImageModelBackend; ms: number }
+  | { kind: "loaded"; key: string; backend: ImageModelBackend; ms: number; card?: boolean }
   /** No backend the model may use could start it: why, per backend tried. */
-  | { kind: "unavailable"; key: string; reasons: { backend: ImageModelBackend; reason: string }[] }
+  | { kind: "unavailable"; key: string; reasons: { backend: ImageModelBackend; reason: string }[]; card?: boolean }
   | { kind: "mask"; id: number; width: number; height: number; data: Uint8Array; ms: number }
   | { kind: "error"; id: number; message: string };

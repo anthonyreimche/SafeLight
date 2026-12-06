@@ -316,6 +316,19 @@ describe("branches and merges", () => {
     await expect(git.createBranch("Print")).rejects.toMatchObject({ code: "name-taken" });
   });
 
+  it("says why a name can't start a branch before anything is made, as create would refuse it", async () => {
+    const catalogue = new Catalogue(["a"]);
+    const { git } = service(catalogue);
+    await git.init();
+    await git.createBranch("print");
+    expect(await git.branchNameProblem("web")).toBeNull();
+    expect(await git.branchNameProblem("Print")).toMatchObject({ code: "name-taken" });
+    expect(await git.branchNameProblem("a b")).toMatchObject({ code: "bad-name", message: expect.stringContaining("spaces") });
+    expect((await git.branches()).map((b) => b.name).sort()).toEqual(["main", "print"]);
+    catalogue.readOnly = "read-only-folder";
+    expect(await git.branchNameProblem("Print")).toMatchObject({ code: "name-taken" });
+  });
+
   it("merges per setting, lists conflicts with the newer side picked, and commits two parents", async () => {
     const catalogue = new Catalogue(["a", "b"]);
     const { git } = service(catalogue);

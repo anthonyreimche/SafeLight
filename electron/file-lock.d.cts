@@ -28,7 +28,7 @@ export function acquireLock(
 ): Promise<LockResult>;
 export function refreshLock(file: string, token: string): Promise<boolean>;
 export function releaseLock(file: string, token: string): Promise<boolean>;
-export function releaseLockSync(file: string, token: string): boolean;
+export function releaseHeldLocksSync(): string[];
 export function readLock(file: string): Promise<LockInfo | null>;
 export function holderPlace(heldBy: LockInfo): LockHolderPlace;
 export function holderGone(heldBy: LockInfo): boolean;

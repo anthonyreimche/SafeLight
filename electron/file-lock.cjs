@@ -56,6 +56,9 @@ async function load(file) {
   return { doc, mtimeMs: st.mtimeMs };
 }
 
+/** The locks this process took and hasn't given back, by file: their tokens. */
+const heldTokens = new Map();
+
 let machine = null;
 
 /** This system, told apart from another that answers the same host name (Windows
@@ -124,6 +127,7 @@ async function acquireLock(file, owner, { staleMs = STALE_MS, now = Date.now } =
     const body = { app: owner, pid: process.pid, host: os.hostname(), machine: thisMachine(), since: at, refreshedAt: at, token };
     try {
       await fs.promises.writeFile(file, JSON.stringify(body), { flag: "wx" });
+      heldTokens.set(file, token);
       return tookOverStale ? { ok: true, token, tookOverStale } : { ok: true, token };
     } catch (e) {
       if (!e || !HELD_CODES.has(e.code)) throw e;
@@ -184,25 +188,37 @@ async function refreshLock(file, token) {
   }
 }
 
-/** Give the lock up. Only the holder's token releases it; false when it isn't theirs. */
+/** Give the lock up. Only the holder's token releases it; false when it isn't theirs.
+ *  The lock counts as held until its file is gone, so a quit landing meanwhile
+ *  still gives it back (releaseHeldLocksSync); once the quit has, it is left alone. */
 async function releaseLock(file, token) {
+  const ours = heldTokens.get(file) === token;
   const held = await load(file);
-  if (!held || !held.doc || held.doc.token !== token) return false;
-  await fs.promises.rm(file, { force: true });
-  return true;
+  const givenBackByQuit = ours && heldTokens.get(file) !== token;
+  const mine = !!held && !!held.doc && held.doc.token === token && !givenBackByQuit;
+  if (mine) await fs.promises.rm(file, { force: true });
+  if (ours && heldTokens.get(file) === token) heldTokens.delete(file);
+  return mine;
 }
 
-/** releaseLock for a process that is about to exit, where nothing async finishes. */
-function releaseLockSync(file, token) {
-  let doc;
-  try {
-    doc = JSON.parse(fs.readFileSync(file, "utf8"));
-  } catch {
-    return false;
+/** Give back at once every lock this process still holds, for a quit that won't
+ *  wait on a promise: a window's own release, sent as its page goes, lands too
+ *  late. A lock someone else holds by now is left alone. The files given back. */
+function releaseHeldLocksSync() {
+  const released = [];
+  for (const [file, token] of heldTokens) {
+    heldTokens.delete(file);
+    let doc = null;
+    try {
+      doc = JSON.parse(fs.readFileSync(file, "utf8"));
+    } catch {
+      continue;
+    }
+    if (!doc || doc.token !== token) continue;
+    fs.rmSync(file, { force: true });
+    released.push(file);
   }
-  if (!doc || doc.token !== token) return false;
-  fs.rmSync(file, { force: true });
-  return true;
+  return released;
 }
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -241,4 +257,15 @@ async function withLock(file, owner, fn, { waitMs = 0, pollMs = 100, staleMs, re
   }
 }
 
-module.exports = { STALE_MS, REFRESH_MS, acquireLock, refreshLock, releaseLock, releaseLockSync, readLock, withLock, holderPlace, holderGone };
+module.exports = {
+  STALE_MS,
+  REFRESH_MS,
+  acquireLock,
+  refreshLock,
+  releaseLock,
+  releaseHeldLocksSync,
+  readLock,
+  withLock,
+  holderPlace,
+  holderGone,
+};

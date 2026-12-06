@@ -72,6 +72,10 @@ function createGitStore({ fs, git = require("isomorphic-git"), now = Date.now })
   const queues = new Map();
   /** gitdir → { oid, files: Map<path, oid>, dirs: Map<dir, oid> } for the last tree read. */
   const trees = new Map();
+  /** gitdir → the open marker this app wrote, so a close leaves one another app
+   *  wrote since (it took the project over) alone. */
+  const markers = new Map();
+  const markerKey = (gitdir) => path.resolve(gitdir).toLowerCase();
 
   function inTurn(gitdir, run) {
     const key = path.resolve(gitdir).toLowerCase();
@@ -155,9 +159,11 @@ function createGitStore({ fs, git = require("isomorphic-git"), now = Date.now })
       let recovered = 0;
       const left = await fsp.stat(marker).catch(() => null);
       if (left) recovered = await dropDamagedObjects(gitdir, left.mtimeMs - 2000);
+      const mark = `${now()} ${crypto.randomBytes(8).toString("hex")}`;
       await fsp
         .mkdir(path.dirname(marker), { recursive: true })
-        .then(() => fsp.writeFile(marker, String(now())))
+        .then(() => fsp.writeFile(marker, mark))
+        .then(() => markers.set(markerKey(gitdir), mark))
         .catch(() => {});
       return { ...(await headInfo(gitdir)), recovered };
     });
@@ -171,8 +177,12 @@ function createGitStore({ fs, git = require("isomorphic-git"), now = Date.now })
   /** close, at once and synchronously, for the app's quit, which can't wait. */
   function closeNow(gitdir) {
     trees.delete(gitdir);
+    const mark = markers.get(markerKey(gitdir));
+    markers.delete(markerKey(gitdir));
+    if (mark === undefined) return;
+    const marker = path.join(gitdir, MARKER);
     try {
-      nodeFs.unlinkSync(path.join(gitdir, MARKER));
+      if (nodeFs.readFileSync(marker, "utf8") === mark) nodeFs.unlinkSync(marker);
     } catch {
       // Not there, or read-only: nothing to leave.
     }
@@ -449,11 +459,25 @@ function createGitStore({ fs, git = require("isomorphic-git"), now = Date.now })
     });
   }
 
+  /** Why `name` can't start a branch, or null: what createBranch refuses. */
+  async function newBranchProblem(gitdir, name) {
+    const problem = refNameProblem(name);
+    if (problem) return { code: "bad-name", message: problem, detail: String(name) };
+    const taken = (await git.listBranches(opts(gitdir))).find((b) => sameRefName(b, name));
+    return taken ? { code: "name-taken", message: `There is a branch called ${taken} already.`, detail: taken } : null;
+  }
+
+  async function branchNameProblem(gitdir, name) {
+    return inTurn(gitdir, async () => {
+      const problem = await newBranchProblem(gitdir, name);
+      return problem && { code: problem.code, message: problem.message };
+    });
+  }
+
   async function createBranch(gitdir, name, from = "HEAD") {
     return inTurn(gitdir, async () => {
-      checkName(name);
-      const taken = (await git.listBranches(opts(gitdir))).find((b) => sameRefName(b, name));
-      if (taken) throw new GitStoreError("name-taken", `There is a branch called ${taken} already.`, taken);
+      const problem = await newBranchProblem(gitdir, name);
+      if (problem) throw new GitStoreError(problem.code, problem.message, problem.detail);
       const oid = await commitOid(gitdir, from);
       await git.writeRef({ ...opts(gitdir), ref: `refs/heads/${name}`, value: oid });
     });
@@ -703,6 +727,7 @@ function createGitStore({ fs, git = require("isomorphic-git"), now = Date.now })
     resolve: (gitdir, ref) => inTurn(gitdir, () => commitOid(gitdir, ref)),
     isAncestor: (gitdir, ancestor, oid) => inTurn(gitdir, () => (ancestor === oid ? true : git.isDescendent({ ...opts(gitdir), oid, ancestor, depth: -1 }))),
     branches,
+    branchNameProblem,
     createBranch,
     switchBranch,
     moveBranch,

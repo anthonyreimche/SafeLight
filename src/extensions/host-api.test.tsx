@@ -772,6 +772,7 @@ describe("api.git", () => {
     expect(typeof git!.onWillWriteBack).toBe("function");
     expect(typeof git!.onDidWriteBack).toBe("function");
     expect(typeof git!.head).toBe("function");
+    expect(typeof git!.branches.nameProblem).toBe("function");
     expect(makeScopedAPI("ext.plain").git).toBeUndefined();
     expect(makeScopedAPI("host").git).toBeUndefined();
     noteGitPermission({ id: "ext.history" });
@@ -782,6 +783,7 @@ describe("api.git", () => {
     noteGitPermission({ id: "ext.history", permissions: { git: true } });
     expect(await makeScopedAPI("ext.history").git!.status()).toMatchObject({ available: false });
     await expect(makeScopedAPI("ext.history").git!.commit()).rejects.toMatchObject({ code: "unavailable" });
+    await expect(makeScopedAPI("ext.history").git!.branches.nameProblem("web")).rejects.toMatchObject({ code: "unavailable" });
   });
 });
 

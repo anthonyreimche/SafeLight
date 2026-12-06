@@ -56,6 +56,7 @@ vi.mock("@/modules/library/import-photos", () => ({
 vi.mock("./project-storage", () => ({
   ProjectStorage: { open: h.open },
   onSaveStatus: () => () => {},
+  onLockLost: () => () => {},
   flushLeftCopies: () => {},
 }));
 vi.mock("./recent", () => ({

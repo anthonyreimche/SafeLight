@@ -227,6 +227,9 @@ export interface NativeGpuBridge {
   /** The develop renderer couldn't start on this launch's graphics backend
    *  however often it tried: the next launch draws in software. */
   rendererFailed(detail: string): Promise<NativeGpuBackendState | null>;
+  /** An image model asked for the graphics card and found one or not; `restart`
+   *  when the next launch starts it for the model (Vulkan on Linux). */
+  graphicsCardFound(found: boolean): Promise<{ restart: boolean }>;
   /** Keeps the change this launch is trying. */
   keepChange(): Promise<NativeGpuBackendState | null>;
   /** Goes back from the change this launch is trying, restarting Safelight. */
@@ -463,8 +466,8 @@ export type NativeGitAnswer = { ok: unknown } | { error: { code: unknown; messag
 export type NativeGitBridge = {
   [K in
     | "open" | "close" | "info" | "tree" | "putTexts" | "putFiles" | "commit" | "read" | "readBytes" | "log"
-    | "mergeBase" | "resolve" | "isAncestor" | "branches" | "createBranch" | "switchBranch" | "moveBranch"
-    | "renameBranch" | "deleteBranch" | "tags" | "createTag" | "deleteTag" | "remotes" | "addRemote"
+    | "mergeBase" | "resolve" | "isAncestor" | "branches" | "branchNameProblem" | "createBranch" | "switchBranch"
+    | "moveBranch" | "renameBranch" | "deleteBranch" | "tags" | "createTag" | "deleteTag" | "remotes" | "addRemote"
     | "removeRemote" | "fetch" | "push" | "cancel" | "pack" | "unpack"]: (...args: unknown[]) => Promise<NativeGitAnswer>;
 } & {
   onChanged(cb: (event: { gitdir: unknown }) => void): () => void;

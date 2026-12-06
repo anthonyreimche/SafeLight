@@ -122,6 +122,40 @@ describe("ModelRunner", () => {
     expect(load).toHaveBeenCalledTimes(1);
   });
 
+  it("tells Safelight whether the graphics card was found, for the next launch", async () => {
+    const found: Behaviour = (req, w) => {
+      if (req.kind === "load") w.answer({ kind: "loaded", key: req.key, backend: "webgpu", ms: 5, card: true });
+      else works(req, w);
+    };
+    const graphicsCard = vi.fn(async () => ({ restart: false }));
+    const r = new ModelRunner({ times: TIMES, threads: 1, open: () => new FakeWorker(found), graphicsCard });
+    await r.run(MODEL, vi.fn(async () => new ArrayBuffer(4)), FRAME);
+    expect(graphicsCard.mock.calls).toEqual([[true]]);
+  });
+
+  it("says to restart when the next launch starts the graphics card for the model", async () => {
+    const none: Behaviour = (req, w) => {
+      if (req.kind === "load")
+        w.answer({ kind: "unavailable", key: req.key, card: false, reasons: [{ backend: "webgpu", reason: "no graphics card could be used" }] });
+    };
+    const graphicsCard = vi.fn(async () => ({ restart: true }));
+    const r = new ModelRunner({ times: TIMES, threads: 1, open: () => new FakeWorker(none), graphicsCard });
+    await expect(r.run(MODEL, vi.fn(async () => new ArrayBuffer(4)), FRAME)).rejects.toThrow(
+      "“Subject model” needs the graphics card, which Safelight starts for it from the next launch. Restart Safelight to use it.",
+    );
+    expect(graphicsCard.mock.calls).toEqual([[false]]);
+  });
+
+  it("words a missing graphics card as before when telling Safelight fails", async () => {
+    const none: Behaviour = (req, w) => {
+      if (req.kind === "load")
+        w.answer({ kind: "unavailable", key: req.key, card: false, reasons: [{ backend: "webgpu", reason: "no graphics card could be used" }] });
+    };
+    const graphicsCard = vi.fn(async () => Promise.reject(new Error("no bridge")));
+    const r = new ModelRunner({ times: TIMES, threads: 1, open: () => new FakeWorker(none), graphicsCard });
+    await expect(r.run(MODEL, vi.fn(async () => new ArrayBuffer(4)), FRAME)).rejects.toThrow("needs a graphics card Safelight can use");
+  });
+
   it("says why the model wouldn't start on the processor", async () => {
     const none: Behaviour = (req, w) => {
       if (req.kind === "load") w.answer({ kind: "unavailable", key: req.key, reasons: [{ backend: "wasm", reason: "std::bad_alloc" }] });

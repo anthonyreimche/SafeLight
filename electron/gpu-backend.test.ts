@@ -42,6 +42,11 @@ import {
   relaunchRung,
   relaunchArgs,
   relaunchOptions,
+  startsVulkan,
+  vulkanSwitches,
+  parseWebgpuState,
+  webgpuStateAfter,
+  webgpuStateFile,
 } from "./gpu-backend.cjs";
 
 describe("angleBackends", () => {
@@ -713,5 +718,49 @@ describe("a change that doesn't work goes back to the last selection that did", 
       revertTo: "gl",
       keepBy: 25_000,
     });
+  });
+});
+
+describe("Vulkan at launch", () => {
+  const V = "3.2.10";
+
+  it("is left alone off Linux, on the Vulkan backend and in software", () => {
+    for (const [platform, backend] of [["win32", "d3d11"], ["darwin", "metal"], ["linux", "vulkan"], ["linux", SOFTWARE_BACKEND]] as const)
+      expect(startsVulkan(platform, backend, "", V)).toBe(true);
+  });
+
+  it("is left out on Linux's OpenGL backends until an image model has asked for the graphics card", () => {
+    expect(startsVulkan("linux", "gl", "", V)).toBe(false);
+    expect(startsVulkan("linux", "gles", "", V)).toBe(false);
+    expect(startsVulkan("linux", "gl", "wanted", V)).toBe(true);
+  });
+
+  it("stays out where the graphics card found none, until another app version", () => {
+    expect(startsVulkan("linux", "gl", `none ${V}`, V)).toBe(false);
+    expect(parseWebgpuState(`none ${V}\n`, V)).toBe(`none ${V}`);
+    expect(parseWebgpuState("none 3.2.9", V)).toBe("");
+    expect(parseWebgpuState("wanted\n", V)).toBe("wanted");
+    expect(parseWebgpuState("junk", V)).toBe("");
+  });
+
+  it("is left out by WebGPU on OpenGL ES, the one switch that keeps Chromium from starting it", () => {
+    expect(vulkanSwitches(true)).toEqual([]);
+    expect(vulkanSwitches(false)).toEqual([["use-webgpu-adapter", "opengles"]]);
+  });
+
+  it("is wanted after a model found no graphics card only because Vulkan was left out", () => {
+    expect(webgpuStateAfter("", { vulkan: false, found: false }, V)).toBe("wanted");
+    expect(webgpuStateAfter(`none ${V}`, { vulkan: false, found: false }, V)).toBe(`none ${V}`);
+  });
+
+  it("is kept wanted while the graphics card is found, and given up where Vulkan found none", () => {
+    expect(webgpuStateAfter("wanted", { vulkan: true, found: true }, V)).toBe("wanted");
+    expect(webgpuStateAfter("", { vulkan: false, found: true }, V)).toBe("wanted");
+    expect(webgpuStateAfter("wanted", { vulkan: true, found: false }, V)).toBe(`none ${V}`);
+  });
+
+  it("is remembered beside the backend cache", () => {
+    expect(webgpuStateFile("/home/a/.config/safelight/gpu-backend")).toBe(posix.join("/home/a/.config/safelight", "webgpu"));
+    expect(webgpuStateFile(null)).toBeNull();
   });
 });

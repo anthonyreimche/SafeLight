@@ -10,7 +10,17 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { REFRESH_MS, STALE_MS, acquireLock, holderGone, readLock, refreshLock, releaseLock, releaseLockSync, withLock } from "./file-lock.cjs";
+import {
+  REFRESH_MS,
+  STALE_MS,
+  acquireLock,
+  holderGone,
+  readLock,
+  refreshLock,
+  releaseHeldLocksSync,
+  releaseLock,
+  withLock,
+} from "./file-lock.cjs";
 
 /** The pid of a process that has already exited. */
 const deadPid = (): number => spawnSync(process.execPath, ["-e", ""]).pid;
@@ -181,20 +191,61 @@ describe("refreshLock and releaseLock", () => {
   });
 });
 
-describe("releaseLockSync", () => {
-  it("removes the lock for the holder's token only", async () => {
+describe("releaseHeldLocksSync", () => {
+  it("gives back at once every lock this process still holds", async () => {
+    const other = path.join(dir, "plugins.lock");
+    await acquireLock(file, "safelight");
+    await acquireLock(other, "safelight");
+    expect(releaseHeldLocksSync().sort()).toEqual([file, other].sort());
+    expect(fs.existsSync(file)).toBe(false);
+    expect(fs.existsSync(other)).toBe(false);
+  });
+
+  it("leaves alone a lock it gave back already and one another holder took over", async () => {
+    const released = await acquireLock(file, "safelight");
+    if (!released.ok) throw new Error("not taken");
+    await releaseLock(file, released.token);
+    const other = path.join(dir, "plugins.lock");
+    await acquireLock(other, "safelight");
+    fs.writeFileSync(other, lockOf(process.pid, os.hostname()));
+    fs.writeFileSync(file, lockOf(process.pid, os.hostname()));
+    expect(releaseHeldLocksSync()).toEqual([]);
+    expect(JSON.parse(fs.readFileSync(file, "utf8")).token).toBe("theirs");
+    expect(JSON.parse(fs.readFileSync(other, "utf8")).token).toBe("theirs");
+  });
+
+  it("gives each lock back only once", async () => {
+    await acquireLock(file, "safelight");
+    expect(releaseHeldLocksSync()).toEqual([file]);
+    expect(releaseHeldLocksSync()).toEqual([]);
+  });
+
+  it("gives back a lock whose own release is still on its way at quit", async () => {
     const got = await acquireLock(file, "safelight");
-    expect(releaseLockSync(file, "wrong")).toBe(false);
-    expect(fs.existsSync(file)).toBe(true);
-    expect(releaseLockSync(file, (got as { token: string }).token)).toBe(true);
+    if (!got.ok) throw new Error("not taken");
+    const pending = releaseLock(file, got.token);
+    expect(releaseHeldLocksSync()).toEqual([file]);
+    expect(fs.existsSync(file)).toBe(false);
+    await pending;
     expect(fs.existsSync(file)).toBe(false);
   });
 
-  it("finds nothing to do for a missing or unreadable lock", () => {
-    expect(releaseLockSync(file, "t")).toBe(false);
-    fs.writeFileSync(file, "{");
-    expect(releaseLockSync(file, "t")).toBe(false);
-    expect(fs.existsSync(file)).toBe(true);
+  it("leaves alone a lock taken after the quit gave ours back while its release was on its way", async () => {
+    const got = await acquireLock(file, "safelight");
+    if (!got.ok) throw new Error("not taken");
+    const pending = releaseLock(file, got.token);
+    releaseHeldLocksSync();
+    fs.writeFileSync(file, lockOf(process.pid, os.hostname()));
+    expect(await pending).toBe(false);
+    expect(JSON.parse(fs.readFileSync(file, "utf8")).token).toBe("theirs");
+  });
+
+  it("stops counting a lock as held once its release has finished", async () => {
+    const got = await acquireLock(file, "safelight");
+    if (!got.ok) throw new Error("not taken");
+    await releaseLock(file, got.token);
+    fs.writeFileSync(file, lockOf(process.pid, os.hostname()));
+    expect(releaseHeldLocksSync()).toEqual([]);
   });
 });
 

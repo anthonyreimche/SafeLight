@@ -39,6 +39,9 @@ export interface RunnerOptions {
   open?: () => WorkerLike;
   times?: RunnerTimes;
   threads?: number;
+  /** Tells Safelight whether a model found the graphics card; `restart` when
+   *  the next launch starts it for the model (main.cjs graphicsCardFound). */
+  graphicsCard?: (found: boolean) => Promise<{ restart: boolean }>;
 }
 
 const BACKEND_NAMES: Record<ImageModelBackend, string> = { webgpu: "graphics card", wasm: "processor" };
@@ -54,9 +57,12 @@ function openWorker(): WorkerLike {
   return new Worker(new URL("./model-worker.ts", import.meta.url), { type: "module", name: "Safelight image models" });
 }
 
-function unavailable(name: string, reasons: Extract<ModelWorkerReply, { kind: "unavailable" }>["reasons"]): Error {
+function unavailable(name: string, reasons: Extract<ModelWorkerReply, { kind: "unavailable" }>["reasons"], restart: boolean): Error {
   const detail = reasons.map((r) => r.reason).join("; ");
-  if (reasons.length > 0 && reasons.every((r) => r.backend === "webgpu"))
+  const cardOnly = reasons.length > 0 && reasons.every((r) => r.backend === "webgpu");
+  if (cardOnly && restart)
+    return new Error(`“${name}” needs the graphics card, which Safelight starts for it from the next launch. Restart Safelight to use it.`);
+  if (cardOnly)
     return new Error(`“${name}” needs a graphics card Safelight can use, and none could run it here (${detail}).`);
   const labelled = reasons.map((r) => `${BACKEND_NAMES[r.backend]}: ${r.reason}`).join("; ");
   return new Error(`“${name}” couldn't start on this computer (${labelled}).`);
@@ -72,11 +78,24 @@ export class ModelRunner {
   private readonly open: () => WorkerLike;
   private readonly times: RunnerTimes;
   private readonly threads: number;
+  private readonly graphicsCard: RunnerOptions["graphicsCard"];
 
   constructor(options: RunnerOptions = {}) {
     this.open = options.open ?? openWorker;
     this.times = options.times ?? RUNNER_TIMES;
     this.threads = options.threads ?? modelThreads();
+    this.graphicsCard = options.graphicsCard;
+  }
+
+  /** Whether a restart brings the graphics card, once Safelight has heard
+   *  whether the model found it. */
+  private async tellGraphicsCard(found: boolean | undefined): Promise<boolean> {
+    if (found === undefined || !this.graphicsCard) return false;
+    try {
+      return (await this.graphicsCard(found)).restart;
+    } catch {
+      return false;
+    }
   }
 
   private stop(): void {
@@ -124,8 +143,9 @@ export class ModelRunner {
       `“${model.name}” took too long to start.`,
       model.name,
     );
+    const restart = answer.kind === "loaded" || answer.kind === "unavailable" ? await this.tellGraphicsCard(answer.card) : false;
     if (answer.kind === "unavailable") {
-      const error = unavailable(model.name, answer.reasons);
+      const error = unavailable(model.name, answer.reasons, restart);
       this.refused.set(model.sha256, error);
       throw error;
     }

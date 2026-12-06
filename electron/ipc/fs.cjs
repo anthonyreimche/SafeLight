@@ -14,9 +14,8 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
-const { createFsBridge, notRoot, lockFile } = require("../fs-bridge.cjs");
+const { createFsBridge, notRoot } = require("../fs-bridge.cjs");
 const { createKeptFolders } = require("../kept-folders.cjs");
-const { createLockRegistry } = require("../lock-registry.cjs");
 const { createCardScanner } = require("../memory-cards.cjs");
 const { saveFileName, saveFilters } = require("../save-file.cjs");
 
@@ -29,10 +28,9 @@ const { saveFileName, saveFilters } = require("../save-file.cjs");
  *   BrowserWindow: { fromWebContents(contents: Electron.WebContents): Electron.BrowserWindow | null },
  *   app: Pick<Electron.App, "getPath">,
  *   onUninstalled?: (forget: (id: string) => Promise<void>) => void,
- *   locks?: import("../lock-registry.cjs").LockRegistry,
  * }} deps
  */
-function fsChannels({ userData, fileWriter, shell, dialog, BrowserWindow, app, onUninstalled, locks = createLockRegistry() }) {
+function fsChannels({ userData, fileWriter, shell, dialog, BrowserWindow, app, onUninstalled }) {
   const kept = createKeptFolders({
     userData,
     fileWriter,
@@ -94,26 +92,9 @@ function fsChannels({ userData, fileWriter, shell, dialog, BrowserWindow, app, o
     },
     forward("fs:move", "move"),
     forward("fs:exists", "exists"),
-    // The writer lock is also noted per window, so main can give it up when the
-    // window goes without releasing it (lock-registry.cjs).
-    {
-      channel: "fs:lockProject",
-      privileged: true,
-      handler: async (e, workingDir, owner) => {
-        const got = await bridge.lockProject(workingDir, owner);
-        if (got.ok) locks.track(e.sender.id, lockFile(workingDir), got.token);
-        return got;
-      },
-    },
+    forward("fs:lockProject", "lockProject"),
     forward("fs:refreshProjectLock", "refreshProjectLock"),
-    {
-      channel: "fs:releaseProjectLock",
-      privileged: true,
-      handler: async (e, workingDir, token) => {
-        await bridge.releaseProjectLock(workingDir, token);
-        locks.untrack(e.sender.id, lockFile(workingDir), String(token));
-      },
-    },
+    forward("fs:releaseProjectLock", "releaseProjectLock"),
     // Memory cards in the computer now, for an ingest (api.library.useMemoryCards).
     { channel: "fs:listCards", privileged: true, handler: () => cards.list() },
     {

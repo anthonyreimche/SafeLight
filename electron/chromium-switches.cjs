@@ -10,10 +10,11 @@
 
 "use strict";
 
-const { angleSwitches, graphicsCardSwitches } = require("./gpu-backend.cjs");
+const { angleSwitches, graphicsCardSwitches, vulkanSwitches } = require("./gpu-backend.cjs");
 
-/** Every switch a launch on `backend` appends, as [name, value?], in order. */
-function chromiumSwitches(backend, platform) {
+/** Every switch a launch on `backend` appends, as [name, value?], in order.
+ *  `vulkan` false leaves Chromium's Vulkan unstarted (gpu-backend.cjs startsVulkan). */
+function chromiumSwitches(backend, platform, vulkan = true) {
   return [
     ...angleSwitches(backend),
     ...graphicsCardSwitches(backend).map(([name]) => [name]),
@@ -23,6 +24,7 @@ function chromiumSwitches(backend, platform) {
           ["enable-webgl"],
           // Native Wayland rendering (no XWayland overhead); auto-detects X11 too.
           ["ozone-platform-hint", "auto"],
+          ...vulkanSwitches(vulkan),
         ]
       : []),
     // SharedArrayBuffer: Chromium only grants crossOriginIsolated on http(s)
@@ -42,21 +44,8 @@ function chromiumSwitches(backend, platform) {
     // without an explicit user action.
     ["disable-domain-reliability"],
     ["disable-component-update"],
-    // Chromium probes the Vulkan loader on every Linux launch whatever ANGLE
-    // backend was picked; under a GL one it only costs start-up time.
-    ["disable-features", `Translate,MediaRouter,OptimizationHints${platform === "linux" && backend !== "vulkan" ? ",Vulkan" : ""}`],
+    ["disable-features", "Translate,MediaRouter,OptimizationHints"],
   ];
-}
-
-/** The environment variables to add before the GPU process starts. The Vulkan
- *  loader is told to load no drivers when the backend isn't Vulkan, unless the
- *  person has set that themselves.
- *  @param {string} backend
- *  @param {string} platform
- *  @param {Record<string, string | undefined>} env */
-function linuxEnv(backend, platform, env) {
-  if (platform !== "linux" || backend === "vulkan" || env.VK_LOADER_DRIVERS_SELECT !== undefined) return {};
-  return { VK_LOADER_DRIVERS_SELECT: "none" };
 }
 
 /** Appends `switches` to app.commandLine. */
@@ -67,4 +56,4 @@ function appendSwitches(commandLine, switches) {
   }
 }
 
-module.exports = { chromiumSwitches, linuxEnv, appendSwitches };
+module.exports = { chromiumSwitches, appendSwitches };

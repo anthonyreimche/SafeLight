@@ -70,8 +70,11 @@ const {
   fallbackCache,
   relaunchRung,
   relaunchOptions,
+  webgpuStateFile,
+  startsVulkan,
+  webgpuStateAfter,
 } = require("./gpu-backend.cjs");
-const { appendSwitches, chromiumSwitches, linuxEnv } = require("./chromium-switches.cjs");
+const { appendSwitches, chromiumSwitches } = require("./chromium-switches.cjs");
 const { sweepPluginWork, retry } = require("./plugin-files.cjs");
 const { createAtomicWriter, writeAtomicSync } = require("./atomic-write.cjs");
 const { argvPaths, createRequestOrder, openTargetFor, withoutPaths } = require("./os-open.cjs");
@@ -111,8 +114,7 @@ const {
   serveAppProtocol,
 } = require("./app-protocol.cjs");
 const { createExtensionStore, pluginsLockFile } = require("./extension-store/index.cjs");
-const { withLock } = require("./file-lock.cjs");
-const { createLockRegistry } = require("./lock-registry.cjs");
+const { releaseHeldLocksSync, withLock } = require("./file-lock.cjs");
 const { ipcChannels, registerIpc } = require("./ipc/index.cjs");
 
 // `app.isPackaged` is false when Electron runs an app from a plain directory
@@ -220,10 +222,22 @@ if (relaunchIdx === null && retriesHardware(startCache, startedAt, app.getVersio
   console.warn(`[safelight] software rendering (${startCache.reason || "probe"}) is due a retry; trying ANGLE "${backend}"`);
 }
 
+// Whether Chromium may start Vulkan, which on Linux it does for WebGPU alone:
+// only once an image model has asked for the graphics card (gpu-backend.cjs).
+const webgpuFile = webgpuStateFile(backendCache.file);
+const readWebgpuState = () => {
+  if (!webgpuFile) return "";
+  try {
+    return fs.readFileSync(webgpuFile, "utf8");
+  } catch {
+    return "";
+  }
+};
+const vulkanStarts = startsVulkan(process.platform, backend, readWebgpuState(), app.getVersion());
+
 // The backend's switches, then SharedArrayBuffer, no background throttling and
 // no Chromium background network services; the slu engine appends the same.
-Object.assign(process.env, linuxEnv(backend, process.platform, process.env));
-appendSwitches(app.commandLine, chromiumSwitches(backend, process.platform));
+appendSwitches(app.commandLine, chromiumSwitches(backend, process.platform, vulkanStarts));
 
 // Persists the working backend once the app reaches ready (GPU confirmed OK),
 // keeping why a software launch is in software. Called from the instance that
@@ -317,6 +331,17 @@ const setGraphicsBackend = (choice) => {
 const rendererFailed = (detail) => {
   if (fallBack("renderer-failed", `Develop renderer couldn't start (${detail})`)) offerRestart("gpu");
   return gpuBackendState();
+};
+
+// An image model asked for the graphics card and found one or not. `restart`:
+// this launch left Vulkan out, and the next one starts it for the model.
+const graphicsCardFound = (found) => {
+  if (!webgpuFile || process.platform !== "linux") return { restart: false };
+  const next = webgpuStateAfter(readWebgpuState(), { vulkan: vulkanStarts, found }, app.getVersion());
+  try {
+    writeAtomicSync(webgpuFile, `${next}\n`);
+  } catch { /* non-fatal */ }
+  return { restart: !vulkanStarts && startsVulkan(process.platform, backend, next, app.getVersion()) };
 };
 
 // The user kept the change this launch is trying: it stays.
@@ -563,10 +588,6 @@ function handlePrivileged(channel, handler) {
 // stopped as the app quits.
 const shutdownHooks = [];
 
-// The writer locks each window holds, given up for a window that goes without
-// releasing them and for all of them as the app quits.
-const writerLocks = createLockRegistry();
-
 async function registerIpcChannels() {
   // Nothing is in flight before the first window: a previous version still in
   // the work area belongs to an update that was never settled, so it goes back.
@@ -605,12 +626,12 @@ async function registerIpcChannels() {
     setSoftwareRendering,
     setGraphicsBackend,
     rendererFailed,
+    graphicsCardFound,
     keepChange,
     revertChange,
     restartApp: restartNow,
     appWindows,
     onShutdown: (stop) => void shutdownHooks.push(stop),
-    locks: writerLocks,
   });
   registerIpc(channels, { ipcMain, handlePrivileged });
 }
@@ -906,8 +927,6 @@ if (!app.requestSingleInstanceLock()) {
   // windowOpenHandler, which opens no window. http(s) goes to the system
   // browser. Stops extensions/markdown links from hijacking a window.
   app.on("web-contents-created", (_e, contents) => {
-    const contentsId = contents.id;
-    contents.once("destroyed", () => writerLocks.releaseAllFor(contentsId));
     contents.setWindowOpenHandler(windowOpenHandler);
     contents.on("will-navigate", (event, url) => {
       if (navigationAllowed(url)) return;
@@ -1027,12 +1046,15 @@ if (!app.requestSingleInstanceLock()) {
 
   // Windows send their last catalogue flush as they close, which is after
   // before-quit, so the wait for pending writes happens here. Bounded, so a
-  // stuck disk can't keep the app from quitting.
+  // stuck disk can't keep the app from quitting. The writer locks still held
+  // go once nothing more will be written.
   let writesDrained = false;
   app.on("will-quit", async (event) => {
     for (const stop of shutdownHooks) stop();
-    writerLocks.releaseAllSync();
-    if (writesDrained || fileWriter.activePaths() === 0) return;
+    if (writesDrained || fileWriter.activePaths() === 0) {
+      releaseHeldLocksSync();
+      return;
+    }
     event.preventDefault();
     writesDrained = true;
     await Promise.race([

@@ -238,6 +238,15 @@ describe("readEngineBackend", () => {
     expect(readEngineBackend({ readFile: read({}), userData, platform: "win32", env: {} }).backend).toBe("d3d11");
     expect(readEngineBackend({ readFile: read({}), userData: "/home/a/.config/Safelight", platform: "linux", env: {} }).backend).toBe("gl");
   });
+
+  it("starts Vulkan on Linux only as the app's image models asked, as the app does", () => {
+    const home = "/home/a/.config/Safelight";
+    const linux = (files: Record<string, string>) =>
+      readEngineBackend({ readFile: read(files), userData: home, platform: "linux", env: {}, version: "3.2.10" }).vulkan;
+    expect(linux({})).toBe(false);
+    expect(linux({ [`${home}/webgpu`]: "wanted" })).toBe(true);
+    expect(readEngineBackend({ readFile: read({}), userData, platform: "win32", env: {}, version: "3.2.10" }).vulkan).toBe(true);
+  });
 });
 
 describe("readMirror", () => {
@@ -421,16 +430,6 @@ describe("run", () => {
     sockets.push(socket);
     return { fx, p, con, started, cli: wireFrom(socket) };
   }
-
-  it("keeps Chromium off the Vulkan driver on Linux when the backend isn't vulkan, as the app does", async () => {
-    const fx = fakeElectron(appUserData);
-    const listening = await listenForEngine(enginePipePath());
-    const p = fakeProcess({ SLU_USER_DATA: appUserData }, [`--slu-pipe=${listening.path}`]);
-    p.proc.platform = "linux";
-    void run({ electron: fx.electron, proc: p.proc, con: fakeConsole(), dist, preload: "/x/preload.cjs" });
-    sockets.push(await listening.connection);
-    expect(p.proc.env.VK_LOADER_DRIVERS_SELECT).toBe("none");
-  });
 
   it("moves to its own profile under the app's userData before ready, on the app's backend and switches", async () => {
     const { fx, started } = await start({});

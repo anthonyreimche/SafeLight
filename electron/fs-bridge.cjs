@@ -422,4 +422,4 @@ function createFsBridge({ userData, baseOverride, writer }) {
   };
 }
 
-module.exports = { createFsBridge, absolutePath, notRoot, lockFile };
+module.exports = { createFsBridge, absolutePath, notRoot };

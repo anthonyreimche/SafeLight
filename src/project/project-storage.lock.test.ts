@@ -27,7 +27,7 @@ vi.mock("@/state/settings-store", () => ({
   }),
 }));
 
-import { ProjectStorage, type ProjectStorageDeps } from "./project-storage";
+import { LOCK_CHECK_MS, ProjectStorage, onLockLost, type ProjectStorageDeps } from "./project-storage";
 import { ProjectHeldElsewhereError, ProjectLockedError, type StorageOpenOptions } from "./storage-options";
 import { nativeDirectoryHandle } from "./native-fs";
 
@@ -302,5 +302,109 @@ describe("the writer lock", () => {
 
     expect(refresh).toHaveBeenCalledTimes(1);
     expect(fs.existsSync(lockFile)).toBe(false);
+  });
+});
+
+describe("a writer lock Safelight on another computer took over (Open anyway there)", () => {
+  const catalogue = () => fs.readFileSync(path.join(workingDir, "catalog.json"), "utf8");
+  /** What the other computer does as it opens anyway: replaces the lock with its
+   *  own, and saves its catalogue. */
+  const takeOver = () => {
+    fs.rmSync(lockFile, { force: true });
+    fs.writeFileSync(
+      lockFile,
+      JSON.stringify({
+        app: "safelight", pid: 4321, host: "studio-mac", machine: "darwin",
+        since: Date.now(), refreshedAt: Date.now(), token: "theirs",
+      }),
+    );
+    fs.writeFileSync(
+      path.join(workingDir, "catalog.json"),
+      JSON.stringify({
+        version: 2,
+        id: "cat-1",
+        photos: [{ id: "a", relPath: "a.jpg", filename: "a.jpg", folder: "", fileSize: 1, rating: 1 }],
+        edits: [],
+      }),
+    );
+  };
+  const lost = vi.fn();
+  let stopHearing: () => void = () => {};
+
+  beforeEach(() => {
+    lost.mockReset();
+    stopHearing = onLockLost(lost);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+  });
+  afterEach(() => stopHearing());
+
+  it("is noticed within a check, which tells the window and leaves their lock alone", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    const opened = await open({ recordsOnly: true });
+    takeOver();
+
+    vi.advanceTimersByTime(LOCK_CHECK_MS);
+
+    await vi.waitFor(() => expect(lost).toHaveBeenCalledWith(opened.storage));
+    expect(lost).toHaveBeenCalledOnce();
+    expect(holder().token).toBe("theirs");
+  });
+
+  it("is checked often enough to be noticed in under a minute", () => {
+    expect(LOCK_CHECK_MS).toBeLessThanOrEqual(60_000);
+    expect(LOCK_CHECK_MS).toBeLessThan(REFRESH_MS);
+  });
+
+  it("is checked by reading it: nothing is written to a lock still this window's", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    const refresh = vi.spyOn(bridge, "refreshProjectLock");
+    await open({ recordsOnly: true });
+    const before = fs.readFileSync(lockFile, "utf8");
+
+    vi.advanceTimersByTime(LOCK_CHECK_MS * 3);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    expect(refresh).not.toHaveBeenCalled();
+    expect(fs.readFileSync(lockFile, "utf8")).toBe(before);
+    expect(lost).not.toHaveBeenCalled();
+  });
+
+  it("stops this window writing the shared catalogue at its next save, before any check", async () => {
+    const opened = await open();
+    takeOver();
+
+    await opened.storage.putPhoto({ ...opened.photos[0], rating: 5 });
+    await opened.storage.flush();
+
+    expect(catalogue()).toContain('"rating":1');
+    expect(catalogue()).not.toContain('"rating":5');
+    expect(lost).toHaveBeenCalledWith(opened.storage);
+  });
+
+  it("writes nothing more once noticed, and the window's open stays open", async () => {
+    const opened = await open();
+    takeOver();
+    await opened.storage.putPhoto({ ...opened.photos[0], rating: 5 });
+    await opened.storage.flush();
+
+    await opened.storage.putPhoto({ ...opened.photos[0], rating: 3 });
+    await expect(opened.storage.flush()).resolves.toBeUndefined();
+
+    expect(catalogue()).toContain('"rating":1');
+    expect(lost).toHaveBeenCalledOnce();
+  });
+
+  it("hands the catalogue as this window holds it to a catalogue kept on this computer", async () => {
+    const opened = await open();
+    takeOver();
+    await opened.storage.putPhoto({ ...opened.photos[0], rating: 5 });
+    await opened.storage.flush();
+    const kept = path.join(temp, "kept");
+    fs.mkdirSync(kept);
+
+    await opened.storage.writeCatalogTo(nativeDirectoryHandle(kept));
+
+    expect(fs.readFileSync(path.join(kept, "catalog.json"), "utf8")).toContain('"rating":5');
+    expect(catalogue()).not.toContain('"rating":5');
   });
 });

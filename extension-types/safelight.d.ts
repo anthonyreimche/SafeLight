@@ -5222,6 +5222,11 @@ export interface NativeGpuBridge {
     /** The develop renderer couldn't start on this launch's graphics backend
      *  however often it tried: the next launch draws in software. */
     rendererFailed(detail: string): Promise<NativeGpuBackendState | null>;
+    /** An image model asked for the graphics card and found one or not; `restart`
+     *  when the next launch starts it for the model (Vulkan on Linux). */
+    graphicsCardFound(found: boolean): Promise<{
+        restart: boolean;
+    }>;
     /** Keeps the change this launch is trying. */
     keepChange(): Promise<NativeGpuBackendState | null>;
     /** Goes back from the change this launch is trying, restarting Safelight. */
@@ -5499,7 +5504,7 @@ export type NativeGitAnswer = {
 /** A project's history in the main process (electron/ipc/git.cjs). Every call
  *  names the project's working dir first. */
 export type NativeGitBridge = {
-    [K in "open" | "close" | "info" | "tree" | "putTexts" | "putFiles" | "commit" | "read" | "readBytes" | "log" | "mergeBase" | "resolve" | "isAncestor" | "branches" | "createBranch" | "switchBranch" | "moveBranch" | "renameBranch" | "deleteBranch" | "tags" | "createTag" | "deleteTag" | "remotes" | "addRemote" | "removeRemote" | "fetch" | "push" | "cancel" | "pack" | "unpack"]: (...args: unknown[]) => Promise<NativeGitAnswer>;
+    [K in "open" | "close" | "info" | "tree" | "putTexts" | "putFiles" | "commit" | "read" | "readBytes" | "log" | "mergeBase" | "resolve" | "isAncestor" | "branches" | "branchNameProblem" | "createBranch" | "switchBranch" | "moveBranch" | "renameBranch" | "deleteBranch" | "tags" | "createTag" | "deleteTag" | "remotes" | "addRemote" | "removeRemote" | "fetch" | "push" | "cancel" | "pack" | "unpack"]: (...args: unknown[]) => Promise<NativeGitAnswer>;
 } & {
     onChanged(cb: (event: {
         gitdir: unknown;
@@ -6444,6 +6449,14 @@ export interface GitPack {
  *  - "not-yet": not in this build. */
 export type GitErrorCode = "unavailable" | "no-project" | "not-initialized" | "not-open" | "read-only-folder" | "read-only-open" | "main-window-only" | "author-needed" | "not-found" | "name-taken" | "bad-name" | "bad-path" | "moved" | "too-new" | "too-large" | "damaged" | "auth-required" | "remote-refused" | "remote-rejected" | "remote-unsupported" | "network" | "cancelled" | "not-yet";
 
+/** Why a name can't start a branch: the code branches.create would reject
+ *  with, and core's reason in words ("A name can't hold spaces...", "There is a
+ *  branch called Warm already."). */
+export interface GitNameProblem {
+    code: "bad-name" | "name-taken";
+    message: string;
+}
+
 /** What every api.git call rejects with: an Error whose `code` says why, and
  *  `detail` names what it failed on (a remote's address, a ref). */
 export type GitErrorLike = Error & {
@@ -6503,6 +6516,11 @@ export interface GitAPI {
             current: boolean;
         }[]>;
         create(name: string, from?: GitRef): Promise<void>;
+        /** Why create would refuse `name`, or null when it would take it: git's
+         *  and the file system's rules, and a branch already named so, case
+         *  aside. Asks before anything is made, so an extension can refuse a name
+         *  before it commits or switches. Needs Safelight 3.2.10. */
+        nameProblem(name: string): Promise<GitNameProblem | null>;
         /** Commit first if needed, move HEAD, write the branch's state back. */
         switch(name: string): Promise<GitWriteResult>;
         rename(from: string, to: string): Promise<void>;

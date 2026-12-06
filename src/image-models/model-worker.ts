@@ -59,10 +59,12 @@ async function load(request: Extract<ModelWorkerRequest, { kind: "load" }>): Pro
   let upcast: Uint8Array | null = null;
   const full = () => (upcast ??= upcastFloat16(new Uint8Array(request.bytes)));
   const reasons: { backend: ImageModelBackend; reason: string }[] = [];
+  let found: { card?: boolean } = {};
   for (const backend of request.backends) {
     try {
       if (backend === "webgpu") {
         const card = await graphicsCard();
+        found = { card: typeof card !== "string" };
         if (typeof card === "string") {
           reasons.push({ backend, reason: card });
           continue;
@@ -72,13 +74,13 @@ async function load(request: Extract<ModelWorkerRequest, { kind: "load" }>): Pro
       } else {
         sessions.set(request.key, await ort.InferenceSession.create(full(), { ...SESSION, executionProviders: ["wasm"] }));
       }
-      reply({ kind: "loaded", key: request.key, backend, ms: Math.round(performance.now() - started) });
+      reply({ kind: "loaded", key: request.key, backend, ms: Math.round(performance.now() - started), ...found });
       return;
     } catch (e) {
       reasons.push({ backend, reason: reasonOf(e) });
     }
   }
-  reply({ kind: "unavailable", key: request.key, reasons });
+  reply({ kind: "unavailable", key: request.key, reasons, ...found });
 }
 
 /** The first plane of an output tensor. The model runs in full floats, so its

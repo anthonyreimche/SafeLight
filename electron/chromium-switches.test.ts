@@ -8,19 +8,17 @@
 // are the switches main.cjs appended, in its order, before they moved here.
 
 import { describe, expect, it, vi } from "vitest";
-import { appendSwitches, chromiumSwitches, linuxEnv } from "./chromium-switches.cjs";
+import { appendSwitches, chromiumSwitches } from "./chromium-switches.cjs";
 
-const common = (disabled: string) => [
+const COMMON = [
   ["enable-features", "CanvasOopRasterization,SharedArrayBuffer"],
   ["disable-renderer-backgrounding"],
   ["disable-background-timer-throttling"],
   ["disable-backgrounding-occluded-windows"],
   ["disable-domain-reliability"],
   ["disable-component-update"],
-  ["disable-features", disabled],
+  ["disable-features", "Translate,MediaRouter,OptimizationHints"],
 ];
-const COMMON = common("Translate,MediaRouter,OptimizationHints");
-const NO_VULKAN = common("Translate,MediaRouter,OptimizationHints,Vulkan");
 const CARD = [["force_high_performance_gpu"], ["enable-gpu-rasterization"], ["enable-zero-copy"]];
 const SOFTWARE = [
   ["use-gl", "angle"],
@@ -40,30 +38,29 @@ describe("chromiumSwitches", () => {
     ["darwin", "metal", [["ignore-gpu-blocklist"], ...CARD, ...COMMON]],
     ["darwin", "gl", [["use-angle", "gl"], ["ignore-gpu-blocklist"], ...CARD, ...COMMON]],
     ["darwin", "swiftshader", [...SOFTWARE, ...COMMON]],
-    ["linux", "gl", [["use-angle", "gl"], ["ignore-gpu-blocklist"], ...CARD, ...LINUX, ...NO_VULKAN]],
-    ["linux", "gles", [["use-angle", "gles"], ["ignore-gpu-blocklist"], ...CARD, ...LINUX, ...NO_VULKAN]],
+    ["linux", "gl", [["use-angle", "gl"], ["ignore-gpu-blocklist"], ...CARD, ...LINUX, ...COMMON]],
+    ["linux", "gles", [["use-angle", "gles"], ["ignore-gpu-blocklist"], ...CARD, ...LINUX, ...COMMON]],
     ["linux", "vulkan", [["use-angle", "vulkan"], ["ignore-gpu-blocklist"], ...CARD, ...LINUX, ...COMMON]],
-    ["linux", "swiftshader", [...SOFTWARE, ...LINUX, ...NO_VULKAN]],
+    ["linux", "swiftshader", [...SOFTWARE, ...LINUX, ...COMMON]],
   ])("on %s with %s gives the switches main.cjs always appended", (platform, backend, expected) => {
     expect(chromiumSwitches(backend, platform)).toEqual(expected);
   });
 });
 
-describe("linuxEnv", () => {
-  it.each(["gl", "gles", "swiftshader"])("stops the Vulkan loader probing under the %s backend on Linux", (backend) => {
-    expect(linuxEnv(backend, "linux", {})).toEqual({ VK_LOADER_DRIVERS_SELECT: "none" });
+describe("chromiumSwitches without Vulkan", () => {
+  it("adds WebGPU on OpenGL ES after the Linux switches when the launch leaves Vulkan out", () => {
+    expect(chromiumSwitches("gl", "linux", false)).toEqual([
+      ["use-angle", "gl"],
+      ["ignore-gpu-blocklist"],
+      ...CARD,
+      ...LINUX,
+      ["use-webgpu-adapter", "opengles"],
+      ...COMMON,
+    ]);
   });
 
-  it("leaves the Vulkan backend alone", () => {
-    expect(linuxEnv("vulkan", "linux", {})).toEqual({});
-  });
-
-  it.each(["win32", "darwin"])("adds nothing on %s", (platform) => {
-    expect(linuxEnv("gl", platform, {})).toEqual({});
-  });
-
-  it("keeps a value the person set", () => {
-    expect(linuxEnv("gl", "linux", { VK_LOADER_DRIVERS_SELECT: "*intel*" })).toEqual({});
+  it("adds nothing when Vulkan starts, as before", () => {
+    expect(chromiumSwitches("gl", "linux", true)).toEqual(chromiumSwitches("gl", "linux"));
   });
 });
 

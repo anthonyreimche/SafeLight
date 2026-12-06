@@ -15,6 +15,7 @@ import { catalogStorage } from "@/catalog/storage";
 import { KEPT_MASKS_KEY, MASK_EDGE } from "@/image-models/kept-masks";
 import { createPhotoMasks, type ModelFrame, type Owner } from "@/image-models/photo-masks";
 import { ModelRunner } from "@/image-models/runner";
+import { privilegedGpu } from "@/native/privileged";
 import { shapeMaskOffThread } from "@/image-models/shape-client";
 import type { CheckedModel } from "@/image-models/spec";
 import type { FloatFrame } from "@/rendering/float-frame";
@@ -71,12 +72,17 @@ const fileOf = (owner: Owner, model: Pick<CheckedModel, "url" | "sha256" | "byte
 
 let runner: ModelRunner | null = null;
 
+/** Main hears whether a model found the graphics card, which decides whether
+ *  later launches start Vulkan on Linux. Off the desktop app nothing listens. */
+const tellGraphicsCard = async (found: boolean): Promise<{ restart: boolean }> =>
+  (await privilegedGpu()?.graphicsCardFound(found)) ?? { restart: false };
+
 const masks = createPhotoMasks({
   photo: (id) => useCatalogStore.getState().photos.find((p) => p.id === id),
   frame: photoFrame,
   fileStatus: (owner, model) => fileOf(owner, model).status(),
   loadFile: (owner, model) => fileOf(owner, model).load(),
-  run: (model, load, frame) => (runner ??= new ModelRunner()).run(model, load, frame),
+  run: (model, load, frame) => (runner ??= new ModelRunner({ graphicsCard: tellGraphicsCard })).run(model, load, frame),
   readKept: (photoId) => getPhotoData(KEPT_MASKS_KEY, photoId),
   writeKept: (photoId, bytes) => putPhotoData(KEPT_MASKS_KEY, bytes, photoId),
   refresh: (owner) => refreshMaskCoverageOf(owner.id),
