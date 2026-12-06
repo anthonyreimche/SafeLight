@@ -30,6 +30,8 @@ import {
   panelTitle,
 } from "../registry";
 import { panelIsPreviewable } from "@/modules/develop/panel-bypass";
+import { usePanelSwitch } from "@/modules/develop/panel-switch";
+import { PanelSwitchBody, PanelSwitchButton } from "@/modules/develop/PanelSwitchControls";
 import { releasePickDragExcept } from "@/modules/develop/pick-drag";
 import { SliderLabelColumn } from "@/ui/components/SliderLabelColumn";
 import { getSettings, useSettings } from "@/state/settings-store";
@@ -102,11 +104,28 @@ const PanelBody = memo(function PanelBody({ id }: { id: string }) {
   return (
     <DockPanelTitleCtx.Provider value={reg.title}>
       <SliderLabelColumn>
-        <C />
+        {reg.switch ? (
+          <SwitchedBody key={boundaryKey(id, reg.switch)} id={id}>
+            <C />
+          </SwitchedBody>
+        ) : (
+          <C />
+        )}
       </SliderLabelColumn>
     </DockPanelTitleCtx.Provider>
   );
 });
+
+/** The panel's body, governed by its own switch (PanelContribution.switch). */
+function SwitchedBody({ id, children }: { id: string; children: ReactNode }) {
+  return <PanelSwitchBody panelSwitch={usePanelSwitch(id)}>{children}</PanelSwitchBody>;
+}
+
+/** The panel's own on/off switch, drawn where Panel Switches draws its own,
+ *  which leaves these panels out. */
+function HeaderSwitch({ id, title }: { id: string; title: string }) {
+  return <PanelSwitchButton panelSwitch={usePanelSwitch(id)} title={title} />;
+}
 
 function PinIcon() {
   return (
@@ -159,6 +178,7 @@ function PanelHeader({ id }: { id: string }) {
   const module = useRegistry((s) => s.panels[id]?.defaultDock?.module);
   const extensionId = useRegistry((s) => s.panels[id]?.extensionId ?? "");
   const previewable = useRegistry((s) => panelIsPreviewable(id, s));
+  const ownSwitch = useRegistry((s) => s.panels[id]?.switch);
   const collapsed = useDockStore((s) => !!s.collapsed[id]);
   const clickHint = useSettings((s) => s.soloPanels)
     ? "Click to collapse, or expand and collapse the others · Alt+click to collapse or expand on its own"
@@ -223,10 +243,22 @@ function PanelHeader({ id }: { id: string }) {
               module={module}
               extensionId={extensionId}
               previewable={previewable}
+              hasSwitch={!!ownSwitch}
             />
           </ErrorBoundary>
         </span>
       ))}
+      {ownSwitch && (
+        <span data-extension={extensionId} className="flex items-center leading-none">
+          <ErrorBoundary
+            key={boundaryKey(id, ownSwitch)}
+            what={`Panel "${id}" switch`}
+            className="truncate text-[11px] text-danger"
+          >
+            <HeaderSwitch id={id} title={title} />
+          </ErrorBoundary>
+        </span>
+      )}
       {/* Not a <button>: the header starts its collapse-or-drag gesture on any
           press outside a button, and the title is most of the header. */}
       <span

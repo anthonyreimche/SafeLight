@@ -51,6 +51,8 @@ import type {
   HistogramProps,
   MaskScopeProps,
   PanelProps,
+  PanelSwitchBodyProps,
+  PanelSwitchButtonProps,
   PhotoListRowProps,
   ScaleStepperProps,
   SliderProps,
@@ -70,6 +72,7 @@ import type {
   LiveFloatCaptureOptions,
   MaskPanelEntry,
   MaskParamScope,
+  PanelSwitchProps,
   ParamScope,
   PhotoGeometry,
   WhiteBalanceModel,
@@ -390,6 +393,17 @@ export interface SafelightAPI {
      *  (PanelContribution.mask) drawn inside reads and writes that mask through
      *  useMaskScope / useParamScope. Needs Safelight 3.2.0. */
     MaskScope: (props: MaskScopeProps) => JSX.Element | null;
+    /** A panel's own on/off switch (PanelContribution.switch) as core draws
+     *  it in the panel's dock header: put it in the `right` of a mask
+     *  sub-panel's card Section, with `api.develop.usePanelSwitch(panelId)`,
+     *  so it looks the same on the card. Draws nothing for null. Needs
+     *  Safelight 3.2.10. */
+    PanelSwitchButton: (props: PanelSwitchButtonProps) => JSX.Element | null;
+    /** The body a panel's own switch governs, as the dock governs it: left
+     *  out, or greyed out and out of reach, while the switch is off or held,
+     *  as Preferences ▸ Interface ▸ Switched-off effects says. With null it
+     *  shows its children as they are. Needs Safelight 3.2.10. */
+    PanelSwitchBody: (props: PanelSwitchBodyProps) => JSX.Element | null;
     /** The virtualized grid the Library draws its cells with: fixed-size
      *  cells, only the visible rows mounted, `scrollToIndex` kept in view.
      *  `direction: "horizontal"` makes it a strip that scrolls across, such as
@@ -552,6 +566,12 @@ export interface SafelightAPI {
      *  `pick: { paramBag }` samples a capture with that bag, to leave your own
      *  effect out of the sample. Needs Safelight 3.2.8. */
     ColourField(props: import("@/ui/components/ColourField").ColourFieldProps): import("react").JSX.Element;
+    /** Colour tracks for a Slider's `trackBackground` or NodeCurveEditor's
+     *  `axisGradient`, drawn as core's own colour bars draw them: `hue()`,
+     *  `saturation(hue)`, `lightness(hue)`, each through your own colour model
+     *  if you pass `toRgb` (as ColourField takes it), and `sample`, `stops`
+     *  and `bands` for a track no single model draws. Needs Safelight 3.2.10. */
+    gradients: import("@/ui/track-gradients").TrackGradients;
   };
   /** React DOM's `createPortal`, from the app's copy, for a tooltip or popover
    *  that must escape its panel's clipping. Extension bundles can't import
@@ -1330,6 +1350,12 @@ export interface SafelightAPI {
     /** React hook: the panels that can be added to a mask, in their order.
      *  Needs Safelight 3.2.0. */
     useMaskPanels(): MaskPanelEntry[];
+    /** React hook: panel `panelId`'s own on/off switch
+     *  (PanelContribution.switch) in the scope it is drawn in, a mask's inside
+     *  a MaskScope, or null for a panel without one. Hand it to
+     *  components.PanelSwitchButton and components.PanelSwitchBody, as the
+     *  Masking panel does on each sub-panel's card. Needs Safelight 3.2.10. */
+    usePanelSwitch(panelId: string): PanelSwitchProps | null;
     /** React hook: whether the open photo is stored with an older process
      *  version than the current one ("Update processing" applies), where an
      *  extension's values in a mask don't run. Needs Safelight 3.2.0. */

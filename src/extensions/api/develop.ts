@@ -163,6 +163,18 @@ export interface MaskPanelEntry {
   extensionParams: boolean;
 }
 
+/** A panel's own switch (PanelContribution.switch) as the kit Section takes
+ *  it (api.develop.usePanelSwitch). */
+export interface PanelSwitchProps {
+  /** Whether the param says the effect is on. */
+  enabled: boolean;
+  /** Writes the param, with the switch's `patch`, as one undo step named
+   *  "<title> on" or "<title> off". */
+  onEnabledChange: (on: boolean) => void;
+  /** The panel's reason the effect can't apply here; the switch is held off. */
+  switchDisabled?: string;
+}
+
 /** Core's auto adjustments (api.develop.autoAdjust). */
 export interface AutoAdjust {
   whiteBalance: () => Promise<void>;

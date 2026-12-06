@@ -216,6 +216,11 @@ html.sl-focus-ring .sl-slider-wrap:has(input:focus-visible) {
 .sl-slider-thumb {
   display: none;
 }
+/* A gradient track has no filled bar, so its knob (also .sl-slider-marker)
+   shows the value. */
+.sl-slider-thumb.sl-slider-marker {
+  display: block;
+}
 
 /* Windows High Contrast / forced-colors mode: the OS replaces our palette, so
    get out of the way and just guarantee focus + structure stay visible using the

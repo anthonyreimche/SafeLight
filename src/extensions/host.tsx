@@ -144,10 +144,13 @@ import { brushTipThumbnail } from "@/modules/develop/brush-tip-thumbnail";
 import { HandleDot, HandleLine, HandleRing } from "@/modules/develop/OverlayHandles";
 import { createWheelSteps } from "@/ui/wheel-steps";
 import { frameLocalPoint } from "@/ui/frame-point";
+import { trackGradients } from "@/ui/track-gradients";
 import { pluginFileUrl } from "./plugin-url";
 import { inputProfileOwner, invalidateInputProfiles, registerInputProfiles } from "@/catalog/input-profiles";
 import { setInputProfiles, watchInputProfiles } from "@/state/input-profile-redraw";
 import { useMaskPanels } from "@/modules/develop/mask-panels";
+import { usePanelSwitch } from "@/modules/develop/panel-switch";
+import { PanelSwitchBody, PanelSwitchButton } from "@/modules/develop/PanelSwitchControls";
 import {
   exportPhotos,
   exportStatus,
@@ -523,6 +526,8 @@ export function makeScopedAPI(
       ResolutionControl,
       Slot,
       MaskScope: MaskScopeProvider,
+      PanelSwitchButton,
+      PanelSwitchBody,
       VirtualGrid,
       DevelopCanvas: DevelopStage,
       ZoomControls,
@@ -549,6 +554,7 @@ export function makeScopedAPI(
     ui: {
       ...uiKit,
       ColourField: colourFieldFor(extensionId),
+      gradients: trackGradients,
       confirmDialog,
       choiceDialog,
       alertDialog,
@@ -695,6 +701,7 @@ export function makeScopedAPI(
         ),
       prewarmStages: () => prewarmExtension(extensionId),
       useMaskPanels,
+      usePanelSwitch,
       useOlderProcessing: () => useDevelopStore((s) => usesOlderProcessing(s.params)),
       autoAdjust: {
         whiteBalance: () => commitsAs(extensionId, autoAdjust.whiteBalance),

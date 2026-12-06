@@ -38,18 +38,47 @@ describe("Slider styling hooks", () => {
     expect(thumb.getAttribute("aria-hidden")).toBe("true");
   });
 
-  it("renders the marker instead of the thumb on a gradient track", () => {
-    const { container } = render(
-      <Slider
-        label="Hue"
-        {...at25}
-        trackBackground="linear-gradient(to right, red, blue)"
-        onChange={noop}
-      />,
-    );
-    expect(container.querySelector(".sl-slider-track")).not.toBeNull();
-    expect(container.querySelector<HTMLElement>(".sl-slider-marker")?.style.left).toBe("62.5%");
-    expect(container.querySelector(".sl-slider-thumb")).toBeNull();
+  describe("on a gradient track", () => {
+    const gradient = "linear-gradient(to right, red, blue)";
+    const plain = () => render(<Slider label="Hue" {...at25} onChange={noop} />).container;
+    const coloured = () => render(<Slider label="Hue" {...at25} trackBackground={gradient} onChange={noop} />).container;
+    const classes = (el: Element | null) => [...(el?.classList ?? [])].sort();
+
+    it("draws the gradient in place of the fill, on the plain slider's track", () => {
+      const c = coloured();
+      const track = c.querySelector<HTMLElement>(".sl-slider-track")!;
+      expect(track.style.background).toContain("linear-gradient");
+      expect(c.querySelector(".sl-slider-fill")).toBeNull();
+      const plainTrack = classes(plain().querySelector(".sl-slider-track")).filter((k) => k !== "bg-surface-3");
+      expect(classes(track)).toEqual(plainTrack);
+    });
+
+    it("shows the value with the plain slider's thumb, in the marker's legible face", () => {
+      const c = coloured();
+      const thumbs = c.querySelectorAll<HTMLElement>(".sl-slider-thumb");
+      expect(thumbs).toHaveLength(1);
+      const thumb = thumbs[0];
+      expect(thumb.style.left).toBe("62.5%");
+      expect(thumb.getAttribute("aria-hidden")).toBe("true");
+      expect(thumb.classList).toContain("sl-slider-marker");
+      const plainThumb = classes(plain().querySelector(".sl-slider-thumb"));
+      expect(classes(thumb)).toEqual(expect.arrayContaining(plainThumb));
+      expect(thumb.className).toMatch(/\bbg-white\b/);
+      expect(thumb.className).toMatch(/\bring-black\/40\b/);
+    });
+
+    it("keeps the plain slider's row, hit area, drag hint and value field", () => {
+      const a = plain();
+      const b = coloured();
+      expect(classes(b.querySelector(".sl-slider-wrap"))).toEqual(classes(a.querySelector(".sl-slider-wrap")));
+      const rangeA = a.querySelector<HTMLInputElement>('input[type="range"]')!;
+      const rangeB = b.querySelector<HTMLInputElement>('input[type="range"]')!;
+      expect(rangeB.className).toBe(rangeA.className);
+      expect(rangeB.title).toBe(rangeA.title);
+      expect(b.querySelector<HTMLInputElement>("input.sl-slider-value")!.className).toBe(
+        a.querySelector<HTMLInputElement>("input.sl-slider-value")!.className,
+      );
+    });
   });
 
   it("omits the value field with hideValue", () => {

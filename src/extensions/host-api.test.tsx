@@ -38,6 +38,7 @@ import { ScaleStepper } from "@/ui/components/ScaleStepper";
 import { ResolutionControl } from "@/modules/export/ResolutionControl";
 import { choiceDialog, confirmDialog } from "@/ui/components/ConfirmDialog";
 import { Popover } from "@/ui/components/Popover";
+import { trackGradients } from "@/ui/track-gradients";
 import { CanvasNotice } from "@/ui/components/CanvasNotice";
 import { NodeCurveEditor } from "@/ui/components/NodeCurveEditor";
 import { buildMaskCurveLUT, buildMaskCurveLUTFloat, makeCurveEvaluator } from "@/rendering/curve";
@@ -372,6 +373,12 @@ describe("api.ui.notify", () => {
     expect(useNotifications.getState().notices[0].message).toBe("Merged twice.");
     unregisterExtension("ext.notices");
     expect(useNotifications.getState().notices).toEqual([]);
+  });
+});
+
+describe("api.ui.gradients", () => {
+  it("hands over core's slider-track gradients", () => {
+    expect(makeScopedAPI("ext.tracks").ui.gradients).toBe(trackGradients);
   });
 });
 

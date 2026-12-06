@@ -311,6 +311,24 @@ function knownOwnsBag(extensionId: string, c: PanelContribution): PanelContribut
   return keys;
 }
 
+/** `switch` when it names a param and its hooks are functions; anything else is
+ *  dropped with a warning, leaving the panel without a switch of core's. */
+function knownSwitch(extensionId: string, c: PanelContribution): PanelContribution["switch"] {
+  const sw: unknown = c.switch;
+  if (sw === undefined) return undefined;
+  const fine =
+    isPlainObject(sw) &&
+    typeof sw.param === "string" &&
+    sw.param !== "" &&
+    (sw.patch === undefined || typeof sw.patch === "function") &&
+    (sw.useDisabled === undefined || typeof sw.useDisabled === "function");
+  if (fine) return c.switch;
+  console.warn(
+    `[extensions] ${extensionId}: panel "${c.id}" switch needs a param key and, if given, patch and useDisabled functions; ignored`,
+  );
+  return undefined;
+}
+
 /** `modules` with the entries that aren't strings left out, with a warning. A
  *  list that isn't one, or names no module, is ignored: the panel is allowed
  *  everywhere rather than shut out of every module. */
@@ -406,6 +424,7 @@ const KINDS: { [K in IdKind]: KindSpec<K> } = {
             owns: knownOwns(extensionId, c),
             ownsBag: knownOwnsBag(extensionId, c),
             modules: knownModules(extensionId, c),
+            switch: knownSwitch(extensionId, c),
           }
         : null,
   },

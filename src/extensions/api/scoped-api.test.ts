@@ -26,6 +26,7 @@ import type { DevFolderControls } from "../devtools/DevFolderControls";
 import type { saveBytes, saveText } from "./files";
 import type { Panel } from "@/ui/components/Panel";
 import type { Slider } from "@/ui/components/Slider";
+import type { TrackGradients } from "@/ui/track-gradients";
 import type { Histogram } from "@/ui/components/Histogram";
 import type { CurveEditor } from "@/ui/components/CurveEditor";
 import type { Thumbnail } from "@/ui/components/Thumbnail";
@@ -56,6 +57,7 @@ import type { AssessmentToggle, ProofToggle } from "@/modules/develop/view-toggl
 import type { CanvasTool as RealCanvasTool } from "@/modules/develop/canvas-tool";
 import type { AreaPick as RealAreaPick } from "@/modules/develop/area-pick";
 import type { MaskPanelEntry as RealMaskPanelEntry } from "@/modules/develop/mask-panels";
+import type { PanelSwitchProps as RealPanelSwitchProps } from "@/modules/develop/panel-switch";
 import type { PresetField as RealPresetField, summarizePreset } from "@/modules/develop/preset-summary";
 import type { exportPreset, importPresetFile, pickPresetFile, presetPickerAccept } from "@/modules/develop/preset-io";
 import type {
@@ -135,7 +137,8 @@ describe("SafelightAPI public shapes", () => {
     same<API["components"]["ProcessingUpdateControl"], typeof ProcessingUpdateControl>();
     same<API["components"]["ProofToggle"], typeof ProofToggle>();
     same<API["components"]["AssessmentToggle"], typeof AssessmentToggle>();
-    same<Omit<API["ui"], "confirmDialog" | "choiceDialog" | "alertDialog" | "openDialog" | "onEscape" | "notify" | "ColourField">, typeof uiKit>();
+    same<Omit<API["ui"], "confirmDialog" | "choiceDialog" | "alertDialog" | "openDialog" | "onEscape" | "notify" | "ColourField" | "gradients">, typeof uiKit>();
+    same<API["ui"]["gradients"], TrackGradients>();
     same<API["components"]["Dialog"], typeof Dialog>();
     same<API["components"]["Popover"], typeof Popover>();
     same<API["components"]["CanvasNotice"], typeof CanvasNotice>();
@@ -179,6 +182,7 @@ describe("SafelightAPI public shapes", () => {
     same<FirstParam<Dev["setAreaPick"]>, RealAreaPick | null>();
     same<Awaited<ReturnOf<Dev["readDevelopedPixels"]>>, RealDevelopedPixels | null>();
     same<ReturnOf<Dev["useMaskPanels"]>, RealMaskPanelEntry[]>();
+    same<ReturnOf<Dev["usePanelSwitch"]>, RealPanelSwitchProps | null>();
     same<Omit<Dev["autoAdjust"], "forPhoto">, typeof autoAdjust>();
     same<Dev["autoAdjust"]["forPhoto"], typeof autoAdjustPhoto>();
     same<Dev["whiteBalance"], typeof WHITE_BALANCE_MODEL>();

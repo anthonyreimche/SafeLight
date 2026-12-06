@@ -19,6 +19,7 @@ import { PickerIcon } from "./PickerIcon";
 import { SLIDER_LABEL_WIDTH } from "./Slider";
 import { useLabelColumnStyle } from "./SliderLabelColumn";
 import { cssRgb, fromHex, hslToRgb, rgbToHsl, toHex, type Hsl, type Rgb } from "@/ui/colour-field-math";
+import { trackGradients } from "@/ui/track-gradients";
 
 /** The channels a field has: always hue, saturation and lightness when given. */
 export interface ColourValue {
@@ -61,9 +62,6 @@ export interface ColourFieldHost {
   owner: string;
   sample(point: CanvasPoint, paramBag: Record<string, unknown>): Promise<Rgb | null>;
 }
-
-const HUE_STOPS = Array.from({ length: 13 }, (_, i) => i * 30);
-const LIGHT_STOPS = Array.from({ length: 11 }, (_, i) => i * 10);
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
@@ -226,7 +224,7 @@ export function ColourField({ host, ...props }: ColourFieldProps & { host: Colou
     commit();
   };
 
-  const hueGradient = `linear-gradient(to right, ${HUE_STOPS.map((h) => cssRgb(toRgb(h, s, l))).join(", ")})`;
+  const hueGradient = trackGradients.hue({ saturation: s, lightness: l, toRgb });
 
   return (
     <div className="sl-colour-field flex flex-col gap-1.5">
@@ -310,7 +308,7 @@ export function ColourField({ host, ...props }: ColourFieldProps & { host: Colou
               aria-valuenow={l}
               className={BAR}
               style={{
-                background: `linear-gradient(to right, ${LIGHT_STOPS.map((v) => cssRgb(toRgb(hue, s, v))).join(", ")})`,
+                background: trackGradients.lightness(hue, { saturation: s, toRgb }),
               }}
               {...lightBar}
               onKeyDown={stepKeys((d) => value(hue, s, clamp(l + d.x + d.y, 0, 100)))}

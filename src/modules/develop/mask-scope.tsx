@@ -105,6 +105,12 @@ export function useMaskScope(): MaskParamScope {
   return scope;
 }
 
+/** The mask the surrounding sub-panel edits, or null outside the Masking
+ *  panel's Adjust tab. */
+export function useScopeMaskId(): string | null {
+  return useContext(MaskScopeContext)?.maskId ?? null;
+}
+
 /** The scope a panel component edits: the mask's inside the Masking panel's
  *  Adjust tab, the photo's anywhere else. Lets one component be both a panel's
  *  `component` and its `mask.component`. */

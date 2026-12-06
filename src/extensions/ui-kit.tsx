@@ -741,7 +741,8 @@ export function Section({
   const [openState, setOpenState] = useState(defaultOpen);
   const offControls = useSettings((s) => s.offEffectControls);
   const open = !collapsible || (openProp ?? openState);
-  const off = enabled === false;
+  // A held switch (the effect doesn't apply here) counts as off whatever the setting says.
+  const off = enabled === false || (enabled !== undefined && switchDisabled !== undefined);
   const toggle = () => {
     const next = !open;
     if (openProp === undefined) setOpenState(next);

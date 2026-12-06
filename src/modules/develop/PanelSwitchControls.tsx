@@ -1,0 +1,86 @@
+// Safelight — founded and principally authored by Anthony Reimche.
+// Copyright (C) 2026 Anthony Reimche. Licensed under the GNU GPL v3 with an
+// attribution-preservation term (GPL v3 §7b) — see LICENSE. This notice must
+// be preserved in derived versions.
+
+// A panel's own on/off switch (PanelContribution.switch) as drawn: the power
+// button in its dock header and on its card in a mask, and the body it
+// governs. One look in both places; usePanelSwitch supplies the state.
+
+import type { PanelSwitchBodyProps, PanelSwitchButtonProps } from "@/extensions/api/components";
+import { Button } from "@/extensions/ui-kit";
+import { useSettings } from "@/state/settings-store";
+
+const ICON = {
+  width: 13,
+  height: 13,
+  viewBox: "0 0 24 24",
+  fill: "none",
+  stroke: "currentColor",
+  strokeWidth: 2,
+  strokeLinecap: "round",
+  strokeLinejoin: "round",
+  "aria-hidden": true,
+} as const;
+
+function PowerIcon() {
+  return (
+    <svg {...ICON}>
+      <path d="M12 2v10" />
+      <path d="M18.4 6.6a9 9 0 1 1-12.77.04" />
+    </svg>
+  );
+}
+
+function PowerOffIcon() {
+  return (
+    <svg {...ICON}>
+      <path d="M18.36 6.64A9 9 0 0 1 20.77 15" />
+      <path d="M6.16 6.16a9 9 0 1 0 12.68 12.68" />
+      <path d="M12 2v4" />
+      <path d="m2 2 20 20" />
+    </svg>
+  );
+}
+
+const isOff = (panelSwitch: PanelSwitchBodyProps["panelSwitch"]): boolean =>
+  !!panelSwitch && (!panelSwitch.enabled || panelSwitch.switchDisabled !== undefined);
+
+/** The power button, as Panel Switches draws its own. Off, it takes the
+ *  brighter text colour so a switched-off panel stands out. */
+export function PanelSwitchButton({ panelSwitch, title }: PanelSwitchButtonProps) {
+  if (!panelSwitch) return null;
+  const held = panelSwitch.switchDisabled !== undefined;
+  const on = !isOff(panelSwitch);
+  return (
+    <Button
+      variant="header"
+      size="icon"
+      role="switch"
+      aria-checked={on}
+      aria-label={title}
+      title={panelSwitch.switchDisabled ?? `Turn ${title} on or off`}
+      disabled={held}
+      onClick={() => panelSwitch.onEnabledChange(!on)}
+      style={on ? undefined : { color: "var(--color-text-primary)" }}
+    >
+      {on ? <PowerIcon /> : <PowerOffIcon />}
+    </Button>
+  );
+}
+
+/** The body while the switch is off: left out, or greyed out and out of reach,
+ *  as Preferences ▸ Interface ▸ Switched-off effects says. It stays in one
+ *  wrapper whichever state it's in, so greying it out or bringing it back
+ *  doesn't remount the extension's controls. */
+export function PanelSwitchBody({ panelSwitch, children }: PanelSwitchBodyProps) {
+  const offControls = useSettings((s) => s.offEffectControls);
+  if (!panelSwitch) return <>{children}</>;
+  const off = isOff(panelSwitch);
+  if (off && offControls === "hide") return null;
+  return (
+    <div inert={off} className={off ? "h-full opacity-45" : "h-full"}>
+      {children}
+    </div>
+  );
+}

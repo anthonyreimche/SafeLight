@@ -114,6 +114,34 @@ export interface PanelContribution {
    *  Masking panel's "+ Adjust" menu and each mask that adds it renders its own
    *  instance of `mask.component`. */
   mask?: MaskPanelContribution;
+  /** The effect's one on/off switch. Core draws it in the panel's dock header
+   *  and in the header of the panel's card in a mask (scoped to that mask),
+   *  writes `param` as one undo step named "<title> on" or "<title> off",
+   *  and while it is off tucks the panel's body away or greys it out, as
+   *  Preferences ▸ Interface ▸ Switched-off effects says; the header stays.
+   *  Leave your own Enabled toggle out of the panel. Header accessories are
+   *  told the panel has it (PanelHeaderContext.hasSwitch). Entries that aren't
+   *  the right kind are dropped at registration, with a warning. Needs
+   *  Safelight 3.2.10; older builds ignore it. */
+  switch?: PanelSwitchContribution;
+}
+
+/** PanelContribution.switch: the param that turns a panel's effect on. */
+export interface PanelSwitchContribution {
+  /** The qualified param ("<stageId>.<key>") that turns the effect on: a
+   *  boolean, or a number read as on from 0.5 up and written as 1 or 0. A
+   *  scope that stores none reads the param's registered default. */
+  param: string;
+  /** The other values that go with the switch, written in the same step,
+   *  e.g. values worked out from the edit that only exist while it is on.
+   *  `params` is the scope's stored values (the photo's bag, or the mask's)
+   *  with the switch already flipped; an undefined value clears its key. */
+  patch?: (on: boolean, params: Readonly<Record<string, unknown>>) => Record<string, unknown>;
+  /** React hook, called as the switch draws (it may use other hooks): a
+   *  reason the effect can't apply here, e.g. "Works on RAW photos only",
+   *  holds the switch off with the reason as its tooltip and treats the
+   *  effect as off; undefined leaves it free. */
+  useDisabled?: () => string | undefined;
 }
 
 /** Per-mask instance of a panel: a compact variant rendered inside the Masking
@@ -1804,6 +1832,10 @@ export interface PanelHeaderContext {
    *  panels with no image effect (Histogram, Edit, Presets), so a preview eye can
    *  hide itself there. */
   previewable: boolean;
+  /** True when core draws the panel's own on/off switch in its header
+   *  (PanelContribution.switch), so an accessory offering an on/off of its own
+   *  can leave that panel out. Needs Safelight 3.2.10. */
+  hasSwitch: boolean;
 }
 
 /** A control rendered in EVERY panel's dock header (to the left of the title),

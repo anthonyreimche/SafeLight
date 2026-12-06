@@ -28,9 +28,9 @@ interface SliderProps {
   defaultValue?: number; // double-clicking the track resets to this
   hideValue?: boolean; // hide the editable numeric field
   compact?: boolean; // narrow label + value, for tight columns (e.g. colour wheels)
-  // CSS background for the track (e.g. a hue/lightness gradient). When set, the
-  // filled bar is replaced by a thumb marker so the gradient stays visible —
-  // the Lightroom-style coloured HSL tracks. Plain sliders ignore this.
+  // CSS background for the track (e.g. a hue/lightness gradient, see
+  // track-gradients.ts). It takes the filled bar's place on the same track, and
+  // the knob shows the value so the gradient stays visible.
   trackBackground?: string;
   onChange: (value: number) => void;
   onCommit?: () => void;
@@ -411,36 +411,30 @@ const SliderView = memo(function SliderView({
         ref={wrapRef}
         className="sl-slider-wrap relative flex h-4 min-w-0 flex-1 select-none items-center rounded"
       >
-        {trackBackground ? (
-          // Coloured track: the gradient IS the bar; a marker shows the value so
-          // the whole hue/tone ramp stays readable (Lightroom-style HSL tracks).
-          <>
+        {/* A gradient takes the fill's place on the same track, so the whole
+            hue or tone ramp stays readable. */}
+        <div
+          className={`sl-slider-track h-1.5 w-full overflow-hidden rounded-full ${trackBackground ? "" : "bg-surface-3"}`}
+          style={trackBackground ? { background: trackBackground } : undefined}
+        >
+          {!trackBackground && (
             <div
-              className="sl-slider-track h-1.5 w-full rounded-full ring-1 ring-inset ring-black/15"
-              style={{ background: trackBackground }}
+              className="sl-slider-fill h-full rounded-full bg-slider-fill"
+              style={{ width: `${pct}%`, transition: glide ? `width ${GLIDE}` : undefined }}
             />
-            <div
-              className="sl-slider-marker pointer-events-none absolute top-1/2 h-3.5 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow ring-1 ring-black/40"
-              style={{ left: `${pct}%`, transition: glide ? `left ${GLIDE}` : undefined }}
-            />
-          </>
-        ) : (
-          <>
-            <div className="sl-slider-track h-1.5 w-full overflow-hidden rounded-full bg-surface-3">
-              <div
-                className="sl-slider-fill h-full rounded-full bg-slider-fill"
-                style={{ width: `${pct}%`, transition: glide ? `width ${GLIDE}` : undefined }}
-              />
-            </div>
-            {/* The knob exists only for extension stylesheets to show and shape;
-                index.css hides it, so the filled bar alone marks the value. */}
-            <span
-              aria-hidden="true"
-              className="sl-slider-thumb pointer-events-none absolute top-1/2 -translate-x-1/2 -translate-y-1/2"
-              style={{ left: `${pct}%`, transition: glide ? `left ${GLIDE}` : undefined }}
-            />
-          </>
-        )}
+          )}
+        </div>
+        {/* On a plain track the knob exists only for extension stylesheets to
+            show and shape; index.css hides it, so the filled bar alone marks the
+            value. A gradient track has no fill, so there it shows, in the face
+            of ColourField's markers, legible on any colour. */}
+        <span
+          aria-hidden="true"
+          className={`sl-slider-thumb pointer-events-none absolute top-1/2 -translate-x-1/2 -translate-y-1/2 ${
+            trackBackground ? "sl-slider-marker h-3.5 w-1 rounded-full bg-white shadow ring-1 ring-black/40" : ""
+          }`}
+          style={{ left: `${pct}%`, transition: glide ? `left ${GLIDE}` : undefined }}
+        />
         <input
           id={sliderId}
           type="range"

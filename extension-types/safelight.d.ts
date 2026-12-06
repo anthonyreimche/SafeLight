@@ -537,6 +537,34 @@ export interface PanelContribution {
      *  Masking panel's "+ Adjust" menu and each mask that adds it renders its own
      *  instance of `mask.component`. */
     mask?: MaskPanelContribution;
+    /** The effect's one on/off switch. Core draws it in the panel's dock header
+     *  and in the header of the panel's card in a mask (scoped to that mask),
+     *  writes `param` as one undo step named "<title> on" or "<title> off",
+     *  and while it is off tucks the panel's body away or greys it out, as
+     *  Preferences ▸ Interface ▸ Switched-off effects says; the header stays.
+     *  Leave your own Enabled toggle out of the panel. Header accessories are
+     *  told the panel has it (PanelHeaderContext.hasSwitch). Entries that aren't
+     *  the right kind are dropped at registration, with a warning. Needs
+     *  Safelight 3.2.10; older builds ignore it. */
+    switch?: PanelSwitchContribution;
+}
+
+/** PanelContribution.switch: the param that turns a panel's effect on. */
+export interface PanelSwitchContribution {
+    /** The qualified param ("<stageId>.<key>") that turns the effect on: a
+     *  boolean, or a number read as on from 0.5 up and written as 1 or 0. A
+     *  scope that stores none reads the param's registered default. */
+    param: string;
+    /** The other values that go with the switch, written in the same step,
+     *  e.g. values worked out from the edit that only exist while it is on.
+     *  `params` is the scope's stored values (the photo's bag, or the mask's)
+     *  with the switch already flipped; an undefined value clears its key. */
+    patch?: (on: boolean, params: Readonly<Record<string, unknown>>) => Record<string, unknown>;
+    /** React hook, called as the switch draws (it may use other hooks): a
+     *  reason the effect can't apply here, e.g. "Works on RAW photos only",
+     *  holds the switch off with the reason as its tooltip and treats the
+     *  effect as off; undefined leaves it free. */
+    useDisabled?: () => string | undefined;
 }
 
 /** Per-mask instance of a panel: a compact variant rendered inside the Masking
@@ -2102,6 +2130,10 @@ export interface PanelHeaderContext {
      *  panels with no image effect (Histogram, Edit, Presets), so a preview eye can
      *  hide itself there. */
     previewable: boolean;
+    /** True when core draws the panel's own on/off switch in its header
+     *  (PanelContribution.switch), so an accessory offering an on/off of its own
+     *  can leave that panel out. Needs Safelight 3.2.10. */
+    hasSwitch: boolean;
 }
 
 /** A control rendered in EVERY panel's dock header (to the left of the title),
@@ -2388,6 +2420,17 @@ export interface SafelightAPI {
          *  (PanelContribution.mask) drawn inside reads and writes that mask through
          *  useMaskScope / useParamScope. Needs Safelight 3.2.0. */
         MaskScope: (props: MaskScopeProps) => JSX.Element | null;
+        /** A panel's own on/off switch (PanelContribution.switch) as core draws
+         *  it in the panel's dock header: put it in the `right` of a mask
+         *  sub-panel's card Section, with `api.develop.usePanelSwitch(panelId)`,
+         *  so it looks the same on the card. Draws nothing for null. Needs
+         *  Safelight 3.2.10. */
+        PanelSwitchButton: (props: PanelSwitchButtonProps) => JSX.Element | null;
+        /** The body a panel's own switch governs, as the dock governs it: left
+         *  out, or greyed out and out of reach, while the switch is off or held,
+         *  as Preferences ▸ Interface ▸ Switched-off effects says. With null it
+         *  shows its children as they are. Needs Safelight 3.2.10. */
+        PanelSwitchBody: (props: PanelSwitchBodyProps) => JSX.Element | null;
         /** The virtualized grid the Library draws its cells with: fixed-size
          *  cells, only the visible rows mounted, `scrollToIndex` kept in view.
          *  `direction: "horizontal"` makes it a strip that scrolls across, such as
@@ -2546,6 +2589,12 @@ export interface SafelightAPI {
          *  `pick: { paramBag }` samples a capture with that bag, to leave your own
          *  effect out of the sample. Needs Safelight 3.2.8. */
         ColourField(props: ColourFieldProps): import("react").JSX.Element;
+        /** Colour tracks for a Slider's `trackBackground` or NodeCurveEditor's
+         *  `axisGradient`, drawn as core's own colour bars draw them: `hue()`,
+         *  `saturation(hue)`, `lightness(hue)`, each through your own colour model
+         *  if you pass `toRgb` (as ColourField takes it), and `sample`, `stops`
+         *  and `bands` for a track no single model draws. Needs Safelight 3.2.10. */
+        gradients: TrackGradients;
     };
     /** React DOM's `createPortal`, from the app's copy, for a tooltip or popover
      *  that must escape its panel's clipping. Extension bundles can't import
@@ -3320,6 +3369,12 @@ export interface SafelightAPI {
         /** React hook: the panels that can be added to a mask, in their order.
          *  Needs Safelight 3.2.0. */
         useMaskPanels(): MaskPanelEntry[];
+        /** React hook: panel `panelId`'s own on/off switch
+         *  (PanelContribution.switch) in the scope it is drawn in, a mask's inside
+         *  a MaskScope, or null for a panel without one. Hand it to
+         *  components.PanelSwitchButton and components.PanelSwitchBody, as the
+         *  Masking panel does on each sub-panel's card. Needs Safelight 3.2.10. */
+        usePanelSwitch(panelId: string): PanelSwitchProps | null;
         /** React hook: whether the open photo is stored with an older process
          *  version than the current one ("Update processing" applies), where an
          *  extension's values in a mask don't run. Needs Safelight 3.2.0. */
@@ -7232,8 +7287,10 @@ export interface SliderProps {
     hideValue?: boolean;
     /** Narrow label and value, for tight columns. */
     compact?: boolean;
-    /** CSS background for the track (e.g. a hue gradient), drawn with a thumb
-     *  marker instead of the filled bar. */
+    /** CSS background for the track (e.g. a hue gradient from
+     *  `api.ui.gradients`), drawn in place of the filled bar, with the knob
+     *  showing the value. From Safelight 3.2.10 it sits on the plain slider's own
+     *  track, with its knob. */
     trackBackground?: string;
     onChange: (value: number) => void;
     onCommit?: () => void;
@@ -7337,6 +7394,19 @@ export interface SlotProps {
 
 export interface MaskScopeProps {
     maskId: string;
+    children: ReactNode;
+}
+
+export interface PanelSwitchButtonProps {
+    /** What api.develop.usePanelSwitch gives; null draws nothing. */
+    panelSwitch: PanelSwitchProps | null;
+    /** The panel's title: the switch's name and tooltip. */
+    title: string;
+}
+
+export interface PanelSwitchBodyProps {
+    /** What api.develop.usePanelSwitch gives; null shows the body as it is. */
+    panelSwitch: PanelSwitchProps | null;
     children: ReactNode;
 }
 
@@ -8486,6 +8556,73 @@ export interface ColourFieldProps {
     title?: string;
 }
 
+// src/ui/track-gradients.ts
+
+/** An extension's colour model: hue in degrees, saturation and lightness in
+ *  percent, to display sRGB 0 to 1. ColourField takes the same function. */
+export type TrackColourModel = (hue: number, saturation: number, lightness: number) => Rgb;
+
+export interface HueTrackOptions {
+    /** Percent, 0 to 100. Default 100. */
+    saturation?: number;
+    /** Percent, 0 to 100. Default 50. */
+    lightness?: number;
+    /** The hue at the track's left end, in degrees. Default 0. */
+    from?: number;
+    /** The hue at the track's right end, in degrees. Default 360. */
+    to?: number;
+    /** How many colours the track is drawn from, ends included. Default 13. */
+    stops?: number;
+    /** Default: HSL. */
+    toRgb?: TrackColourModel;
+}
+
+export interface SaturationTrackOptions {
+    /** Percent, 0 to 100. Default 50. */
+    lightness?: number;
+    /** The colour at the left end in place of the model's saturation 0, such
+     *  as a dark grey; the track blends from it to the full hue. */
+    neutral?: Rgb;
+    /** How many colours the track is drawn from, ends included. Default 11. */
+    stops?: number;
+    /** Default: HSL. */
+    toRgb?: TrackColourModel;
+}
+
+export interface LightnessTrackOptions {
+    /** Percent, 0 to 100. Default 100. */
+    saturation?: number;
+    /** How many colours the track is drawn from, ends included. Default 11. */
+    stops?: number;
+    /** Default: HSL. */
+    toRgb?: TrackColourModel;
+}
+
+/** A colour on a track: evenly spaced among its neighbours, or `at` a place
+ *  along it, 0 to 1. */
+export type TrackStop = Rgb | {
+    colour: Rgb;
+    at: number;
+};
+
+/** CSS `linear-gradient`s for slider tracks, drawn as core's own colour bars
+ *  draw them. Needs Safelight 3.2.10. */
+export interface TrackGradients {
+    /** The hue wheel, left to right, at one saturation and lightness. */
+    hue(options?: HueTrackOptions): string;
+    /** One hue from no saturation to full. `hue` in degrees. */
+    saturation(hue: number, options?: SaturationTrackOptions): string;
+    /** One hue from black, through the colour, to white. `hue` in degrees. */
+    lightness(hue: number, options?: LightnessTrackOptions): string;
+    /** `colour(t)` for t from 0 at the left to 1 at the right, at `stops`
+     *  evenly spaced places (default 13), for a track a single model can't draw. */
+    sample(colour: (t: number) => Rgb, stops?: number): string;
+    /** The colours given, left to right. */
+    stops(colours: readonly TrackStop[]): string;
+    /** Each colour a hard-edged band of equal width, left to right. */
+    bands(colours: readonly Rgb[]): string;
+}
+
 // src/state/presets-store.ts
 
 export interface Preset {
@@ -8926,6 +9063,18 @@ export interface MaskPanelEntry {
     /** Whether it owns an extension's params, which run in the mask only at
      *  the current processing. */
     extensionParams: boolean;
+}
+
+/** A panel's own switch (PanelContribution.switch) as the kit Section takes
+ *  it (api.develop.usePanelSwitch). */
+export interface PanelSwitchProps {
+    /** Whether the param says the effect is on. */
+    enabled: boolean;
+    /** Writes the param, with the switch's `patch`, as one undo step named
+     *  "<title> on" or "<title> off". */
+    onEnabledChange: (on: boolean) => void;
+    /** The panel's reason the effect can't apply here; the switch is held off. */
+    switchDisabled?: string;
 }
 
 /** Core's auto adjustments (api.develop.autoAdjust). */

@@ -37,7 +37,7 @@ interface SliderProps {
   icon?: string;           // slider icon id, e.g. "core.exposure"
   hideValue?: boolean;     // hide the numeric field
   compact?: boolean;       // narrow label and value columns
-  trackBackground?: string; // CSS gradient track, with a marker
+  trackBackground?: string; // CSS gradient in place of the fill, e.g. api.ui.gradients.hue()
   onModifierPreview?: (active: boolean) => void; // Alt/Ctrl mid-drag
   onAuto?: () => void;     // 3.2.5: Shift+double-click sets this value automatically
   title?: string;          // 3.2.9: tooltip for the label and value
@@ -55,6 +55,7 @@ Notes:
 - The label column and value field are sized from their own text, so under **Larger text** they widen with it and a long label or value keeps fitting. At the normal size they're 80 and 48 px (36 and 32 px `compact`). Needs Safelight 3.2.9.
 - A label stays on one line. In a dock panel every slider's label column is as wide as the panel's longest label, never narrower than the normal width, so the tracks line up; a label longer than half the row is cut with an ellipsis and its tooltip gives it in full (with `title` after it). Outside a panel the column keeps the normal width. `compact` sliders keep their own narrow column. Needs Safelight 3.2.10; older builds wrap a long label onto two lines.
 - `title` covers the whole row, so there's no need for a wrapper `div` to carry it. The track keeps its own tooltip, the drag gestures, which shows over the track instead. Needs Safelight 3.2.9.
+- `trackBackground` paints the track with a gradient in place of the filled bar, and the knob shows the value in the white face of `ColourField`'s markers, which reads on any colour. Build the gradient with [`api.ui.gradients`](#track-gradients) rather than writing your own. From Safelight 3.2.10 a gradient slider is the plain slider with only its fill changed: the same track height and corners, row, hit area, focus ring, value field and gestures, and the same `.sl-slider-thumb` knob that a stylesheet shapes. Older builds draw a thin outlined bar with a marker of its own.
 - `disabled` dims the slider as a disabled `Button` is dimmed. The track and the value field are disabled, so the pointer, Shift+wheel and the keyboard can't change the value. The track drops its drag-gesture tooltip, so `title` shows over the whole row and can say why the slider is off. Use it rather than `pointer-events: none` and an opacity on a wrapper, which leave the slider in the tab order and hide the tooltip. Needs Safelight 3.2.9.
 
 ## `Histogram`
@@ -191,6 +192,19 @@ Whether a saved layout keeps its extensions' versions, and the versions it recor
 ## `MaskScope`
 
 Binds its children to one mask (3.2.0): `<MaskScope maskId={id}>`. A mask sub-panel's component (`PanelContribution.mask`) drawn inside reads and writes that mask through `useMaskScope` and `useParamScope`. A masking panel draws each of a mask's sub-panels inside one; `api.develop.useMaskPanels` lists them.
+
+## `PanelSwitchButton` and `PanelSwitchBody`
+
+A panel's own on/off switch (`PanelContribution.switch`) as core draws it in the panel's dock header (3.2.10): a power button, and the body it governs. A masking panel uses them on each sub-panel's card so the switch looks and works the same there:
+
+```tsx
+const panelSwitch = api.develop.usePanelSwitch(def.id); // inside the mask's MaskScope
+<Section title={def.title} right={<>{remove}<PanelSwitchButton panelSwitch={panelSwitch} title={def.title} /></>}>
+  <PanelSwitchBody panelSwitch={panelSwitch}><Body /></PanelSwitchBody>
+</Section>
+```
+
+While the switch is off or held, `PanelSwitchBody` leaves its children out or greys them out of reach, as **Preferences ▸ Interface ▸ Switched-off effects** says. With `panelSwitch` null the button draws nothing and the body shows as it is.
 
 ## `Thumbnail`
 
@@ -330,7 +344,7 @@ Themed controls that match Preferences. Controlled inputs take `value` and an `o
 | `PickerButton` | `title` (what this tool's pick does), `active`, `onClick`, `size?` (`sm` default or `md`), `busy?`, `disabled?` | The eyedropper button for a tool that marks or reads a colour from the photo: core's icon and the label "Picker", so every tool names it alike. It is a Button, lit and announced as pressed while `active`; the tooltip is yours. `busy` steps dots after the label while the pick waits for something, such as its first sample. Needs Safelight 3.2.10. |
 | `ColourSwatches` | `items` (`{ id, label, colour }[]`), `value` (the chosen `id`), `onChange(id)`, `size?` (`sm` default), `disabled?`, `ariaLabel?` | A row of colour dots for picking the colour a mixer edits. The chosen one takes the active Button's look and says it is pressed; each is a button named and titled by its `label`, `colour` is any CSS colour, and the row names itself to a screen reader with `ariaLabel`. Needs Safelight 3.2.10. |
 | `Field` | `label?`, `hint?`, `children`, `title?` | Label, control and hint, stacked. `title` is the tooltip over the whole field; a control inside with its own title shows that one instead (3.2.9). |
-| `Section` | `title`, `right?`, `children`, `titleTip?`, `collapsible?`, `defaultOpen?`, `open?`, `onOpenChange?`, `enabled?`, `onEnabledChange?`, `switchDisabled?` | Uppercase header over its children. `titleTip` is the tooltip over the header title, not over `right`. `collapsible` makes the header a button that folds the body away, with a marker before the title as a dock panel's header has; the body unmounts while folded, and `right` sits beside the button, so using it never folds the section. It starts open unless `defaultOpen` is false, and doesn't remember its state: to keep it, hold it in `open` and save what `onOpenChange` asks for. For an effect that can be switched off, pass `enabled` and `onEnabledChange`: core draws the effect's on/off switch at the end of the header, after `right`, with its own tooltip, and calls `onEnabledChange` with the state it asks for. While `enabled` is false the body follows **Preferences ▸ Interface ▸ Switched-off effects**: left out so only the header shows (the default), or greyed out and out of reach of the pointer, wheel and keyboard. `switchDisabled` holds the switch off with that text as its tooltip, for an effect that doesn't apply here, such as a RAW-only effect on a JPEG. `enabled` alone, without the switch, is for an effect turned off another way, such as a mode named Off that sits outside the section: then the whole section, header too, is left out or greyed out. Left undefined, the body always shows. It works the same in a mask sub-panel. `enabled`, `onEnabledChange` and `switchDisabled` need Safelight 3.2.10; the rest but `title`, `right` and `children` need 3.2.9. |
+| `Section` | `title`, `right?`, `children`, `titleTip?`, `collapsible?`, `defaultOpen?`, `open?`, `onOpenChange?`, `enabled?`, `onEnabledChange?`, `switchDisabled?` | Uppercase header over its children. `titleTip` is the tooltip over the header title, not over `right`. `collapsible` makes the header a button that folds the body away, with a marker before the title as a dock panel's header has; the body unmounts while folded, and `right` sits beside the button, so using it never folds the section. It starts open unless `defaultOpen` is false, and doesn't remember its state: to keep it, hold it in `open` and save what `onOpenChange` asks for. For an effect that can be switched off, pass `enabled` and `onEnabledChange`: core draws the effect's on/off switch at the end of the header, after `right`, with its own tooltip, and calls `onEnabledChange` with the state it asks for. While `enabled` is false the body follows **Preferences ▸ Interface ▸ Switched-off effects**: left out so only the header shows (the default), or greyed out and out of reach of the pointer, wheel and keyboard. `switchDisabled` holds the switch off with that text as its tooltip, for an effect that doesn't apply here, such as a RAW-only effect on a JPEG. `enabled` alone, without the switch, is for an effect turned off another way, such as a mode named Off that sits outside the section: then the whole section, header too, is left out or greyed out. Left undefined, the body always shows. It works the same in a mask sub-panel. For a switch that turns the whole panel's effect on and off, declare it on the panel instead ([`PanelContribution.switch`](ui-shell.md#the-effects-onoff-switch-panelcontributionswitch)): core draws it in the panel's header as a power button (`PanelSwitchButton`), so the panel doesn't repeat its title in a section; keep `Section`'s slide switch for on/off switches inside a panel, such as one per correction. `enabled`, `onEnabledChange` and `switchDisabled` need Safelight 3.2.10; the rest but `title`, `right` and `children` need 3.2.9. |
 | `Card` | `children`, `className?` | Bordered, raised container. |
 | `Badge` | `children`, `color?`, `tone?` (`neutral`, `accent`), `onRemove?`, `removeLabel?` | Small pill; `color` sets its background, with white text. A `tone` or `onRemove` makes it a chip, such as a keyword, drawn in the look the user picks in **Preferences ▸ Interface ▸ Chip style**: the keyword chip, 10px on a 4px corner and tinted with the accent in the `accent` tone, or the compact pill, the 9px grey pill a plain Badge is, in every tone. Use `accent` for a choice that's on, such as a keyword in a filter; a chip's tone defaults to `neutral`. `onRemove` adds an ✕ after the text, named and titled by `removeLabel`, by default "Remove" and the badge's text; give your own when the text alone doesn't say what goes, as in "Remove Sunset from keyword filter". Both grow with **Larger text**. `tone`, `onRemove` and `removeLabel` need Safelight 3.2.9. |
 | `Text` | `children`, `tone?` (`primary`, `secondary`, `muted`, `danger`, `warning`, `success`), `size?` (`2xs`, `xs`, `sm`), `mono?`, `truncate?`, `selectable?`, `role?` (`status`, `alert`), `title?` | Small text at core's sizes, 9, 10 and 11px, which **Larger text** raises to 11, 12 and 13px. Defaults `primary`, `sm`. `mono` uses the code font, `truncate` keeps one line with an ellipsis, and `selectable` turns selection back on inside a container that turns it off. Use it rather than an inline `fontSize`, which stays small under Larger text. Needs Safelight 3.2.9. |
@@ -345,6 +359,7 @@ Themed controls that match Preferences. Controlled inputs take `value` and an `o
 | `useResolvedTokens()` / `resolveTokens(el?)` | — | The theme tokens as values a `<canvas>` takes: see [Tokens for a canvas](#tokens-for-a-canvas). Needs Safelight 3.2.9. |
 | `Stack` / `Row` | `gap?` (px, default 8), `style?`; `Row`: `align?`, `justify?`, `wrap?` | Vertical / horizontal flex. |
 | `ColourField` | `label`, `hue`, `saturation?`, `lightness?`, `onChange`, `onCommit?`, `toRgb?`, `fromRgb?`, `pick?`, `title?` | A colour: see [Colour field](#colour-field). Needs Safelight 3.2.8. |
+| `gradients` | `hue()`, `saturation(hue)`, `lightness(hue)`, `sample`, `stops`, `bands` | CSS gradients for a slider's colour track: see [Track gradients](#track-gradients). Needs Safelight 3.2.10. |
 
 ```js
 const { Button, Field, Select, Stack } = api.ui;
@@ -450,6 +465,26 @@ h(ColourField, {
   onChange: (c) => scope.setParams({ "my-ext.tint.hue": c.hue, "my-ext.tint.saturation": c.saturation }),
   onCommit: () => scope.commit("Tint"),
 });
+```
+
+### Track gradients
+
+`api.ui.gradients` builds the CSS gradient for a `Slider`'s `trackBackground` or a `NodeCurveEditor`'s `axisGradient`, drawn as core's own colour bars draw them. Colours are display sRGB, 0 to 1, as `ColourField`'s `toRgb` returns them; pass your `toRgb` and the track shows the colours your model makes, as your `ColourField` does. Needs Safelight 3.2.10.
+
+| Function | Track |
+|---|---|
+| `hue({ saturation?, lightness?, from?, to?, stops?, toRgb? })` | The hue wheel at one saturation (default 100) and lightness (default 50), from `from` to `to` degrees (default 0 to 360), drawn from 13 colours |
+| `saturation(hue, { lightness?, neutral?, stops?, toRgb? })` | One hue (degrees) from saturation 0 to 100, from 11 colours. `neutral` puts a colour of your own, such as a dark grey, at the left end, blending to the full hue |
+| `lightness(hue, { saturation?, stops?, toRgb? })` | One hue from black, through the colour, to white, from 11 colours |
+| `sample(colour, stops?)` | `colour(t)` for t from 0 at the left to 1 at the right, at `stops` evenly spaced places (default 13): a track no single model draws |
+| `stops(colours)` | The colours given, evenly spaced, or each `{ colour, at }` at a place from 0 to 1 |
+| `bands(colours)` | Each colour a hard-edged band of equal width |
+
+```js
+const { gradients } = api.ui;
+h(Slider, { label: "Hue", value: p.hue, min: 0, max: 360, trackBackground: gradients.hue(), ...rest });
+h(Slider, { label: "Saturation", value: p.saturation, min: 0, max: 100,
+  trackBackground: gradients.saturation(p.hue, { neutral: [0.2, 0.2, 0.2] }), ...rest });
 ```
 
 ## `api.ui` dialogues
@@ -771,8 +806,8 @@ Themes recolour, stylesheets reshape. A [`StylesheetContribution`](contributions
 | `.sl-slider-wrap` | Develop `Slider` track area (relative, 16 px) |
 | `.sl-slider-label`, `.sl-slider-value` | Its label and numeric field |
 | `.sl-slider-track`, `.sl-slider-fill` | Track bar and filled part |
-| `.sl-slider-thumb` | Knob at `left: <pct>%`. **Hidden by default**: set `display: block`, size and shape |
-| `.sl-slider-marker` | Value marker on gradient (HSL) tracks |
+| `.sl-slider-thumb` | Knob at `left: <pct>%`. **Hidden by default** on a plain track: set `display: block`, size and shape |
+| `.sl-slider-marker` | The knob on a gradient track (also `.sl-slider-thumb` from 3.2.10), shown by default |
 | `.sl-slider` | Native `<input type="range">` (style its `::-webkit-slider-thumb` / `::-moz-range-thumb`) |
 | `input[type="checkbox"]`, `input[type="text"]`, `input[inputmode="decimal"]`, `input[type="number"]`, `textarea` | Native fields |
 | `.sl-floating-panel` | A dock panel floated over the workspace (3.2.2) |

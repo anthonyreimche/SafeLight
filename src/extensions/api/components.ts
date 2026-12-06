@@ -26,6 +26,7 @@ import type {
 import type { HistogramData } from "@/rendering/histogram";
 import type { NoticeTone } from "@/state/notification-store";
 import type { SlotName } from "./contributions";
+import type { PanelSwitchProps } from "./develop";
 import type { ClippingMask } from "./stores";
 
 // ── api.components ───────────────────────────────────────────────────────────
@@ -57,8 +58,10 @@ export interface SliderProps {
   hideValue?: boolean;
   /** Narrow label and value, for tight columns. */
   compact?: boolean;
-  /** CSS background for the track (e.g. a hue gradient), drawn with a thumb
-   *  marker instead of the filled bar. */
+  /** CSS background for the track (e.g. a hue gradient from
+   *  `api.ui.gradients`), drawn in place of the filled bar, with the knob
+   *  showing the value. From Safelight 3.2.10 it sits on the plain slider's own
+   *  track, with its knob. */
   trackBackground?: string;
   onChange: (value: number) => void;
   onCommit?: () => void;
@@ -167,6 +170,19 @@ export interface SlotProps {
 
 export interface MaskScopeProps {
   maskId: string;
+  children: ReactNode;
+}
+
+export interface PanelSwitchButtonProps {
+  /** What api.develop.usePanelSwitch gives; null draws nothing. */
+  panelSwitch: PanelSwitchProps | null;
+  /** The panel's title: the switch's name and tooltip. */
+  title: string;
+}
+
+export interface PanelSwitchBodyProps {
+  /** What api.develop.usePanelSwitch gives; null shows the body as it is. */
+  panelSwitch: PanelSwitchProps | null;
   children: ReactNode;
 }
 

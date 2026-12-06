@@ -143,6 +143,16 @@ describe("Section with an on/off switch", () => {
     expect(onEnabledChange).not.toHaveBeenCalled();
   });
 
+  it("shows a held switch as off and the effect as off, even if its setting says on", () => {
+    render(
+      <Section title="Retinex" enabled onEnabledChange={() => {}} switchDisabled="Works on RAW photos only">
+        <Button>Strength</Button>
+      </Section>,
+    );
+    expect(screen.getByRole("switch").getAttribute("aria-checked")).toBe("false");
+    expect(body()).toBeNull();
+  });
+
   it("keeps today's section when enabled is left out", () => {
     const { container } = render(<Effect />);
     expect(screen.queryByRole("switch")).toBeNull();

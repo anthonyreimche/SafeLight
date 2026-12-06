@@ -215,6 +215,7 @@ maskInputKey(): Promise<string | null>; // 3.2.8: key of the colour the open pho
 registerInputProfiles(resolver: InputProfileResolver): void; // 3.2.3: { resolve(photo, file) }
 invalidateInputProfiles(): void;                   // 3.2.3
 useMaskPanels(): MaskPanelEntry[];                 // 3.2.0: { id, title, owns, component, extensionParams }
+usePanelSwitch(panelId: string): PanelSwitchProps | null; // 3.2.10: { enabled, onEnabledChange, switchDisabled? }
 useOlderProcessing(): boolean;                     // 3.2.0
 autoAdjust: { whiteBalance(); whiteBalanceAt(point); tone() }; // 3.2.0, each a Promise<void>
 autoAdjust.forPhoto(photoId, { tone?, whiteBalance?, params?, paramBag? }): Promise<{ exposure?; contrast?; highlights?; shadows?; whites?; blacks?; temperature?; tint? } | null>; // 3.2.9
@@ -280,6 +281,7 @@ interface InputTransform {
 
   A code `c` is read at `p = c / 255 * (n - 1)`, interpolated linearly between the samples around it. Every sample and matrix entry must be finite.
 - `useMaskPanels` lists the panels that can be added to a mask (`PanelContribution.mask`), in their `order` then by title. `extensionParams` is true for one that owns an extension's params, which run inside the mask only at the current processing. Draw one inside `components.MaskScope`; the develop store's `seedMaskPanelValues` and `clearMaskPanelValues` set or clear its values when it is added or removed.
+- `usePanelSwitch(panelId)` (3.2.10) is a panel's own on/off switch (`PanelContribution.switch`) in the scope it runs in: a mask's inside `components.MaskScope`, the photo's elsewhere. Hand it to `components.PanelSwitchButton` in a mask sub-panel card's header and `components.PanelSwitchBody` around its body, so it looks and works as in the dock; null for a panel without one. See [UI Shell](ui-shell.md#the-effects-onoff-switch-panelcontributionswitch).
 - `probe` reads the colour the canvas shows at a point in its pixels (sRGB, 0 to 1) from the live frame, or `null` with no frame. Before Safelight 3.2.10 it gave the linear colour instead.
 - `sampleView` is what `ColourField`'s eyedropper reads, for a picker of your own on `setPickDrag`: call it from `onPress` with the point. It captures the view with `paramBag` merged over the photo's, and over each mask's copy of a stage the bag names, so `{ "{stageId}.on": 0 }` leaves your own effect out, and returns the average of the 5×5 pixels around the point (sRGB, 0 to 1). It is `null` off the frame, without a renderer, or when another photo opened before the capture landed.
 - `autoAdjust` runs core's Auto White Balance, the white-balance eyedropper at a canvas point, or Auto Tone to convergence, then commits one undo step. Each needs the frame's histogram (`useDevelopStore` `histogram`) and does nothing without one, and only one runs at a time. Pair `whiteBalanceAt` with `setPickDrag`: call it from `onPress` with the point.
