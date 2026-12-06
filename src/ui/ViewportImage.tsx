@@ -70,6 +70,9 @@ interface ViewportImageProps {
   // Zoom a fresh photo (resetKey change) opens at. null = fit (default); a number
   // = that scale (1 = 100%). Lets the Develop loupe honour the user's preference.
   initialZoom?: number | null;
+  // The image point, 0–1 across and down, a fresh photo opened at a zoom shows at
+  // the frame's centre. null or absent, the image's centre.
+  initialCentre?: { x: number; y: number } | null;
   // When provided, the viewport renders this overlay on top, given the displayed
   // image rect in frame coordinates. By default an overlay forces a static fit
   // (crop), but see overlayZoomable.
@@ -169,6 +172,7 @@ function ViewportImageView({
   status,
   resetKey,
   initialZoom = null,
+  initialCentre = null,
   overlay,
   overlayKey,
   overlayZoomable,
@@ -216,6 +220,9 @@ function ViewportImageView({
   const viewSeenRef = useRef<{ view: View; image: { w: number; h: number } } | null>(null);
   const rescaleRef = useRef<{ from: number; to: number } | null>(null);
   const openedZoomRef = useRef<number | null | undefined>(undefined);
+  // The image point a fresh photo opened at a zoom is to show at the frame's centre,
+  // until the frame and the image are known.
+  const centreRef = useRef<{ x: number; y: number } | null>(null);
   // A pan drag in progress: where it started, and the offset waiting for its frame.
   const downRef = useRef<{
     x: number;
@@ -234,9 +241,11 @@ function ViewportImageView({
     animRef.current = null;
     rescaleRef.current = null;
     openedZoomRef.current = initialZoom;
+    centreRef.current = initialZoom == null ? null : (initialCentre ?? { x: 0.5, y: 0.5 });
     if (zoom !== initialZoom) snapRef.current = true;
     onZoomChange(initialZoom);
-    // onZoomChange is a stable setter; zoom and initialZoom are read at reset time only.
+    // onZoomChange is a stable setter; zoom, initialZoom and initialCentre are read at
+    // reset time only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resetKey]);
 
@@ -366,7 +375,8 @@ function ViewportImageView({
 
   // A zoom change eases from the view drawn last; pans, resizes and a locked fit
   // move the target alone, which the view drawn follows at once (or mid-ease).
-  if (zoomSeenRef.current !== zoom) {
+  const zoomChanged = zoomSeenRef.current !== zoom;
+  if (zoomChanged) {
     zoomSeenRef.current = zoom;
     if (zoom !== openedZoomRef.current) openedZoomRef.current = undefined;
     const from = drawnRef.current;
@@ -442,6 +452,23 @@ function ViewportImageView({
       { w: frame.w, h: frame.h },
     );
   }, [onLayout, hasImage, placed.x, placed.y, placed.w, placed.h, drawn.x, drawn.y, drawn.scale, logicalW, logicalH, frame.w, frame.h]);
+
+  // A fresh photo opened at a zoom shows its image point at the frame's centre once
+  // the frame and the image are known, unless the view is locked to fit by then; a
+  // recentre on this render's zoom change would undo it.
+  useLayoutEffect(() => {
+    const centre = centreRef.current;
+    if (!centre || !hasImage || zoom == null) return;
+    centreRef.current = null;
+    if (staticFit) return;
+    setOffset(
+      clampOffset(
+        { x: frame.w / 2 - centre.x * logicalW * zoom, y: frame.h / 2 - centre.y * logicalH * zoom },
+        zoom,
+      ),
+    );
+    if (zoomChanged) skipRecenterRef.current = true;
+  });
 
   // Recenter on external zoom changes (status-bar buttons). Cursor-anchored
   // zooms set the offset themselves and skip this via the ref.

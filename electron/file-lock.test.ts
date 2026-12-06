@@ -10,7 +10,17 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { REFRESH_MS, STALE_MS, acquireLock, readLock, refreshLock, releaseLock, withLock } from "./file-lock.cjs";
+import {
+  REFRESH_MS,
+  STALE_MS,
+  acquireLock,
+  holderGone,
+  readLock,
+  refreshLock,
+  releaseHeldLocksSync,
+  releaseLock,
+  withLock,
+} from "./file-lock.cjs";
 
 /** The pid of a process that has already exited. */
 const deadPid = (): number => spawnSync(process.execPath, ["-e", ""]).pid;
@@ -106,9 +116,28 @@ describe("acquireLock", () => {
     expect((await acquireLock(file, "slu")).ok).toBe(false);
   });
 
+  it("judges by age alone a lock from another system that shares this host name", async () => {
+    fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(lockOf(deadPid(), os.hostname())), machine: "another-system" }));
+    expect((await acquireLock(file, "slu")).ok).toBe(false);
+  });
+
+  it("takes over at once a lock it recorded on this system whose holder has exited", async () => {
+    const got = await acquireLock(file, "safelight");
+    expect(got.ok).toBe(true);
+    const body = JSON.parse(fs.readFileSync(file, "utf8")) as { machine?: unknown };
+    expect(typeof body.machine).toBe("string");
+    fs.writeFileSync(file, JSON.stringify({ ...body, pid: deadPid() }));
+    expect(await acquireLock(file, "slu")).toMatchObject({ ok: true, tookOverStale: { app: "safelight" } });
+  });
+
   it("judges a lock from another machine by its age alone", async () => {
     fs.writeFileSync(file, lockOf(deadPid(), `${os.hostname()}-elsewhere`));
     expect((await acquireLock(file, "slu")).ok).toBe(false);
+  });
+
+  it("carries the system its holder recorded", async () => {
+    fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(lockOf(process.pid, os.hostname())), machine: "linux:abc" }));
+    await expect(readLock(file)).resolves.toMatchObject({ machine: "linux:abc" });
   });
 
   it("is refreshed well inside the time another machine waits before taking it over", () => {
@@ -162,6 +191,64 @@ describe("refreshLock and releaseLock", () => {
   });
 });
 
+describe("releaseHeldLocksSync", () => {
+  it("gives back at once every lock this process still holds", async () => {
+    const other = path.join(dir, "plugins.lock");
+    await acquireLock(file, "safelight");
+    await acquireLock(other, "safelight");
+    expect(releaseHeldLocksSync().sort()).toEqual([file, other].sort());
+    expect(fs.existsSync(file)).toBe(false);
+    expect(fs.existsSync(other)).toBe(false);
+  });
+
+  it("leaves alone a lock it gave back already and one another holder took over", async () => {
+    const released = await acquireLock(file, "safelight");
+    if (!released.ok) throw new Error("not taken");
+    await releaseLock(file, released.token);
+    const other = path.join(dir, "plugins.lock");
+    await acquireLock(other, "safelight");
+    fs.writeFileSync(other, lockOf(process.pid, os.hostname()));
+    fs.writeFileSync(file, lockOf(process.pid, os.hostname()));
+    expect(releaseHeldLocksSync()).toEqual([]);
+    expect(JSON.parse(fs.readFileSync(file, "utf8")).token).toBe("theirs");
+    expect(JSON.parse(fs.readFileSync(other, "utf8")).token).toBe("theirs");
+  });
+
+  it("gives each lock back only once", async () => {
+    await acquireLock(file, "safelight");
+    expect(releaseHeldLocksSync()).toEqual([file]);
+    expect(releaseHeldLocksSync()).toEqual([]);
+  });
+
+  it("gives back a lock whose own release is still on its way at quit", async () => {
+    const got = await acquireLock(file, "safelight");
+    if (!got.ok) throw new Error("not taken");
+    const pending = releaseLock(file, got.token);
+    expect(releaseHeldLocksSync()).toEqual([file]);
+    expect(fs.existsSync(file)).toBe(false);
+    await pending;
+    expect(fs.existsSync(file)).toBe(false);
+  });
+
+  it("leaves alone a lock taken after the quit gave ours back while its release was on its way", async () => {
+    const got = await acquireLock(file, "safelight");
+    if (!got.ok) throw new Error("not taken");
+    const pending = releaseLock(file, got.token);
+    releaseHeldLocksSync();
+    fs.writeFileSync(file, lockOf(process.pid, os.hostname()));
+    expect(await pending).toBe(false);
+    expect(JSON.parse(fs.readFileSync(file, "utf8")).token).toBe("theirs");
+  });
+
+  it("stops counting a lock as held once its release has finished", async () => {
+    const got = await acquireLock(file, "safelight");
+    if (!got.ok) throw new Error("not taken");
+    await releaseLock(file, got.token);
+    fs.writeFileSync(file, lockOf(process.pid, os.hostname()));
+    expect(releaseHeldLocksSync()).toEqual([]);
+  });
+});
+
 describe("withLock", () => {
   it("holds the lock while it runs and lets go after, even when it throws", async () => {
     await expect(
@@ -185,5 +272,46 @@ describe("withLock", () => {
       code: "ELOCKED",
       heldBy: { app: "safelight" },
     });
+  });
+});
+
+describe("where a lock's holder runs", () => {
+  const heldAt = async (lock: object) => {
+    fs.writeFileSync(file, JSON.stringify(lock));
+    const got = await acquireLock(file, "safelight");
+    return got.ok ? null : got.holder;
+  };
+  const fresh = { app: "safelight", pid: process.pid, since: Date.now(), refreshedAt: Date.now(), token: "theirs" };
+
+  it("is this system for a lock taken here", async () => {
+    expect((await acquireLock(file, "safelight")).ok).toBe(true);
+    const again = await acquireLock(file, "safelight");
+    expect(again).toMatchObject({ ok: false, holder: "this-system" });
+  });
+
+  it("is this system for a lock from before systems were recorded, by its host name", async () => {
+    expect(await heldAt({ ...fresh, host: os.hostname() })).toBe("this-system");
+  });
+
+  it("is another system on this computer when the host name matches and the system doesn't", async () => {
+    expect(await heldAt({ ...fresh, host: os.hostname(), machine: "linux:another-distribution" })).toBe("other-system");
+  });
+
+  it("is another computer when the host name differs", async () => {
+    expect(await heldAt({ ...fresh, host: `${os.hostname()}-studio`, machine: "darwin" })).toBe("other-computer");
+  });
+
+  it("is unknown for a lock whose body can't be read", async () => {
+    fs.writeFileSync(file, "{half");
+    const got = await acquireLock(file, "safelight");
+    expect(got).toMatchObject({ ok: false, holder: "unknown" });
+  });
+
+  it("decides whether a holder that answers no pid here has exited", () => {
+    const gone = { app: "slu" as const, pid: deadPid(), host: os.hostname(), since: 0, refreshedAt: 0 };
+    expect(holderGone(gone)).toBe(true);
+    expect(holderGone({ ...gone, machine: "linux:another-distribution" })).toBe(false);
+    expect(holderGone({ ...gone, pid: process.pid })).toBe(false);
+    expect(holderGone({ ...gone, host: `${os.hostname()}-studio` })).toBe(false);
   });
 });

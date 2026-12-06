@@ -394,6 +394,14 @@ describe("origins the manifest declares", () => {
     await expect(access.has("ext.google", "http://lh3.googleusercontent.com/x")).resolves.toBe(false);
   });
 
+  it("are told apart from an address the person allowed, for a kept file's claim", async () => {
+    const { access } = rig({ manifests: [google, { id: "ext.lan", name: "LAN", permissions: { userOrigins: true } }] });
+    await access.request(null, "ext.lan", "https://oauth2.googleapis.com");
+    await expect(access.declaredUrl("ext.google", "https://lh3.googleusercontent.com/m.onnx")).resolves.toBe(true);
+    await expect(access.declaredUrl("ext.lan", "https://oauth2.googleapis.com/m.onnx")).resolves.toBe(false);
+    await expect(access.declaredUrl("ext.google", "not a url")).resolves.toBe(false);
+  });
+
   it("are the extension's own: another extension still has to ask", async () => {
     const { access, fetchImpl } = rig({ manifests: [google, { id: "ext.other", name: "Other" }] });
     const res = await access.fetch("ext.other", "r1", "https://oauth2.googleapis.com/token", {});

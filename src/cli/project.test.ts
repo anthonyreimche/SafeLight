@@ -73,6 +73,16 @@ describe("find", () => {
     expect((await service.find(shoot))?.workingDir).toBe(external);
   });
 
+  it("takes the catalogue this computer keeps over the folder's own", async () => {
+    const shoot = join(base, "nas-shoot");
+    catalogue(join(shoot, ".safelight"));
+    const tag = createHash("sha1").update(resolve(shoot)).digest("hex").slice(0, 8);
+    const kept = join(userData, "external-catalogs", `nas-shoot-${tag}`, ".safelight");
+    catalogue(kept);
+    writeFileSync(join(kept, ".kept-here"), resolve(shoot));
+    expect(await service.find(join(shoot, "a.ARW"))).toEqual({ root: shoot, workingDir: kept, location: "external" });
+  });
+
   it("is null when no catalogue holds the path", async () => {
     mkdirSync(join(base, "bare"));
     expect(await service.find(join(base, "bare", "a.ARW"))).toBeNull();

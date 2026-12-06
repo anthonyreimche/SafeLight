@@ -724,7 +724,8 @@ For a large file your extension needs but shouldn't ship in its zip, such as a s
 - `load` checks the SHA-256 again on every read. A copy that no longer matches is removed and `load` rejects, so the next `download` fetches it anew. Read the file once per session and keep the `ArrayBuffer` (or the model built from it) rather than loading it per photo.
 - `status` says whether a copy is kept, without reading it: use it to label a button **Download** or **Detect**.
 - Failures reject with a reason worded for the person that names `name` ("“Sky model” couldn't be downloaded: the server answered 404."); show it with `api.ui.notify`. A disk that refuses the file (full, or held by another program past a few retries) gives a reason that says so. An abort rejects with an `AbortError`, a download past 30 minutes with a `TimeoutError`. The spec is checked when you call `cachedFile`: one that isn't `https://`, has no 64-digit SHA-256 or no name throws a `TypeError`.
-- Files are kept in Safelight's own data folder for your extension alone, across launches and updates, and the `slu` engine reads the same copies, so an export from the command line finds the model the app downloaded. Uninstalling your extension stops its downloads and removes them; `remove` removes one sooner. A partial file a crash leaves behind is cleared before your next download.
+- Files are kept in Safelight's own data folder across launches and updates, and the `slu` engine reads the same copies, so an export from the command line finds the model the app downloaded. A file is kept once, by its SHA-256, however many extensions name it (3.2.10; each kept its own copy before): your `download` of a file another extension downloaded claims that copy without a request, and `status` and `load` count it as yours when your `url` is the address it was downloaded from and your manifest declares its origin. Uninstalling your extension stops its downloads and removes the files no other installed extension uses; `remove` lets go of one sooner, and from then on `status` and `load` don't count it as yours until you `download` it again. A partial file a crash leaves behind is cleared before the next download.
+- A version of your extension that a workspace keeps (3.2.10) has files of its own, apart from the installed version's: its claims are its own, so the file stays kept while either uses it. Uninstalling the extension lets go of its kept versions' claims too (3.2.10; before, a kept version's `download` was refused).
 - In the browser build nothing is kept: `status` answers `"missing"`, and `download` and `load` reject with a `NotSupportedError`.
 
 ```ts
@@ -736,6 +737,71 @@ const model = api.network.cachedFile({
 });
 if ((await model.status()) === "missing") await model.download({ onProgress: (got, all) => setProgress(all ? got / all : 0) });
 const session = await ort.InferenceSession.create(await model.load());
+```
+
+## `api.imageModels` (3.2.10)
+
+```ts
+registerMaskKind(kind: ModelMaskKind): () => void;
+photoMask(photoId: string, model: ImageModelSpec, options?: { signal?: AbortSignal }): Promise<ImageModelMask | null>;
+shapeMask(mask: { width; height; data: Uint8Array }, shape: { edge?; feather?; invert? }, options?: { signal?: AbortSignal }): Promise<Uint8Array>;
+
+interface ImageModelSpec extends CachedFileSpec {   // url, sha256, bytes?, name
+  inputSize: number;                                // the square the model reads, 64 to 2048
+  mean: [number, number, number];                   // per channel, on values 0 to 1
+  std: [number, number, number];
+  activation: "sigmoid" | "linear" | "stretch";
+  backends?: ("webgpu" | "wasm")[];                 // tried in order; both by default
+}
+interface ImageModelMask { width: number; height: number; data: Uint8Array; final: boolean }
+interface ModelMaskKind {
+  name: string; label: string; icon?: string;
+  model: ImageModelSpec;
+  finds: string;                                    // "subject": "Finding the subject", …
+  invert?: boolean;                                 // everything but what the model finds
+}
+```
+
+A segmentation model (one RGB image in, a plane saying how much of each pixel belongs to what it finds out) run by Safelight on the person's computer, for a mask component or anything else that needs to know where the subject or the sky is. Safelight reads the photo, runs the model, keeps the answer, and shares it with every extension that names the same file, so two extensions asking for the same photo run it once. Needs Safelight 3.2.10.
+
+- The file is your extension's `api.network.cachedFile` (the same `url`, `sha256`, `bytes` and `name`): declare its origin in `permissions.network` and offer the download yourself, with `status()` to label the button. Safelight never downloads it for you.
+- `photoMask` answers one byte a pixel over the whole uncropped source, row 0 at source v 0, at most 2048 px on its long edge: a mask component's coverage as it is. It is made from the colour the mask components compare, the open photo's live frame or a render of any other photo at its current edit, so an export or a batch gets it too.
+- A mask is made once per model file and photo source: a virtual copy shares its original's, and a replaced file or a rotation makes it again. It is kept in the photo's own data, so reopening or exporting the photo, or opening the project on a computer without the model, never runs the model again.
+- It resolves null when nothing is kept and your copy of the file isn't downloaded, and for a photo the catalogue doesn't hold. When any extension's download of the file finishes, Safelight asks your mask component kinds for coverage again.
+- A mask found while Develop still shows the camera preview has `final: false`. It isn't kept, and once the photo's own source arrives Safelight asks your mask component kinds for coverage again.
+- The model's first output plane is read through `activation` ("sigmoid" for logits, "linear" for an answer already 0 to 1, "stretch" to stretch it from its least to its most), put back over the photo at up to 1024 px, and its edges pulled onto the photo's with a colour guided filter.
+- A photo holds the masks of a few models at a time, the newest; another one makes the oldest again when asked for.
+- The model runs in a worker of Safelight's own, started the first time any extension asks and ended after a minute without work, holding one model at a time, on the graphics card (WebGPU) or the processor (WebAssembly) in the order `backends` names. A model kept in half floats (half the download) is run in full floats, since half floats can overflow on some photos and answer nothing. For the card, Safelight also rewrites the model in memory so the card runs it whole: a Sum becomes a chain of Adds, and a Split or Concat wider than the card's shaders take becomes a tree of smaller ones. A model whose answer for a photo isn't numbers is reported as a failure, never drawn as nothing found. The processor gives a model at most 4 GB: name `["webgpu"]` alone for a model that needs more, so a computer without a usable card gets the reason at once rather than after a failed run.
+- Failures reject with a reason worded for the person that names the model (“Fine-edge subject model” needs a graphics card Safelight can use…); show it in your panel. A model no backend could start isn't tried again until Safelight restarts. An abort rejects with an `AbortError`, and the run goes on for whoever asks next. A bad spec rejects with a `TypeError` naming the field.
+- `shapeMask` draws a mask with Edge and Feather (those **AI Select** offers), in a pool of workers of their own, kept between calls, so a slider never waits behind a model: `invert` first (the complement, as a background is the subject's), then `edge` from -100 to 100 moves the outline by up to 1.5 % of the long edge, then `feather` from 0 to 100 blurs it by up to 1 %. It returns a new array.
+
+### A mask component kind in one call
+
+`registerMaskKind` is the whole of a model-backed mask component: Masking lists the kind and makes it at once from its menus (there is nothing to place); its panel has **Edge** (-100 to 100, from 0) and **Feather** (0 to 100, from 10), the same as **AI Select**'s, each an undo step named by your `label` ("Select Subject Edge"); the first time it offers **Download model**, whose tooltip gives the size, names every installed kind that shares the file ("for Select Subject and Select Background alike") and says where the model runs; then it shows the download's progress, says while the model looks at the open photo ("Finding the subject"), when it found nothing clear ("No clear subject found in this photo."), and why it couldn't run, until dismissed. The mask is `photoMask`'s, so every kind naming the same file shares one run per photo and the photo keeps it; `invert` covers its complement. Your kinds naming one model share one panel state and one download. It returns the way to take the kind back, and the kind goes when your extension stops too. A model or `finds` that is wrong throws a `TypeError`; a name or label Masking can't use is refused with a console warning, as by `api.develop.registerMaskComponentKind`. Needs Safelight 3.2.10.
+
+```ts
+const MODEL = { url, sha256, bytes, name: "Fine-edge subject model", inputSize: 1024,
+  mean: [0.485, 0.456, 0.406], std: [0.229, 0.224, 0.225], activation: "sigmoid", backends: ["webgpu"] } as const;
+let stop = () => {};
+export function activate(api) {
+  stop = api.imageModels.registerMaskKind({ name: "subject", label: "Select Subject", icon: "◉", model: MODEL, finds: "subject" });
+}
+export function deactivate() {
+  stop();
+}
+```
+
+For anything else, ask for the mask yourself:
+
+```ts
+api.develop.registerMaskComponentKind({
+  name: "sky", label: "Sky glow", create: () => ({ edge: 0, feather: 10 }),
+  coverage: async ({ photoId, values, signal }) => {
+    const mask = await api.imageModels.photoMask(photoId, SKY, { signal });
+    if (!mask) return null;
+    return { ...mask, data: await api.imageModels.shapeMask(mask, { edge: Number(values.edge), feather: Number(values.feather) }, { signal }) };
+  },
+});
 ```
 
 ## `api.secrets` (3.2.5)

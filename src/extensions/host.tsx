@@ -213,6 +213,7 @@ import {
 } from "@/state/accessibility";
 import { useTitleBarOverlay } from "@/ui/window-chrome";
 import { readAppVersion, readWebGLInfo } from "@/diagnostics/environment";
+import { imageModelsAPI } from "./image-models";
 import { initDevFolder, teardownDevFolder } from "./devtools/dev-folder";
 import { DevFolderControls } from "./devtools/DevFolderControls";
 import { devtoolsExtensions } from "./devtools/extension-status";
@@ -828,6 +829,9 @@ export function makeScopedAPI(
       reveal: revealNativePath,
       trashPhotos: confirmAndDeleteFromDisk,
       canTrashPhotos: diskTrashAvailable,
+      keepOnThisComputer: () => useProjectStore.getState().keepOnThisComputer(),
+      isKeptOnThisComputer: () => useProjectStore.getState().keptOnThisComputer,
+      useKeptOnThisComputer: () => useProjectStore((s) => s.keptOnThisComputer),
     },
     library: {
       importFiles,
@@ -855,6 +859,7 @@ export function makeScopedAPI(
       unknownTokens,
     },
     network: networkAPI(folder),
+    imageModels: imageModelsAPI(extensionId, folder),
     // A kept version (#332) gets its own keychain entries, never those of the
     // installed copy, whatever the file it came from claims.
     secrets: secretsAPI(folder),

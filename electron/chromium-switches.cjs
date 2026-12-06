@@ -10,10 +10,11 @@
 
 "use strict";
 
-const { angleSwitches, graphicsCardSwitches } = require("./gpu-backend.cjs");
+const { angleSwitches, graphicsCardSwitches, vulkanSwitches } = require("./gpu-backend.cjs");
 
-/** Every switch a launch on `backend` appends, as [name, value?], in order. */
-function chromiumSwitches(backend, platform) {
+/** Every switch a launch on `backend` appends, as [name, value?], in order.
+ *  `vulkan` false leaves Chromium's Vulkan unstarted (gpu-backend.cjs startsVulkan). */
+function chromiumSwitches(backend, platform, vulkan = true) {
   return [
     ...angleSwitches(backend),
     ...graphicsCardSwitches(backend).map(([name]) => [name]),
@@ -23,6 +24,7 @@ function chromiumSwitches(backend, platform) {
           ["enable-webgl"],
           // Native Wayland rendering (no XWayland overhead); auto-detects X11 too.
           ["ozone-platform-hint", "auto"],
+          ...vulkanSwitches(vulkan),
         ]
       : []),
     // SharedArrayBuffer: Chromium only grants crossOriginIsolated on http(s)

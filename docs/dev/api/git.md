@@ -62,6 +62,7 @@ Every call that fails rejects with a `GitErrorLike`: an `Error` that has a `code
 | `readWorkspace(ref)` | Returns the workspace a commit was made with. |
 | `checkout({ ref, photoIds? })` | Writes a commit's state back (see [Writing back](#writing-back)). HEAD stays where it is. |
 | `branches.list/create/switch/rename/remove` | Manages branches. `switch` commits first, moves HEAD, then writes the branch's state back. |
+| `branches.nameProblem(name)` | Says why `create` would refuse a name, as a `GitNameProblem` (`code` `"bad-name"` or `"name-taken"`, and core's reason in `message`), or null when it would take it. Nothing is made, so you can turn a name down before you commit or switch. Needs Safelight 3.2.10. |
 | `merge(ref)`, `resolve(picks)` | Merges another branch in, or takes a different side of a conflict (see [Merging](#merging)). |
 | `tags.list/create/remove` | Manages tags. A tag with a message is annotated. |
 | `remotes.list/add/remove/fetch/push/pull` | Works with https remotes (see [Remotes](#remotes)). |

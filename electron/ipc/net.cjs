@@ -90,12 +90,13 @@ function netChannels({ BrowserWindow, dialog, shell, userData, fileWriter, listP
     {
       channel: "net:abort",
       privileged: true,
-      handler: (_e, requestId) => access.abort(String(requestId)),
+      handler: (_e, requestId) => files.abort(String(requestId)),
     },
     {
       channel: "net:fileStatus",
       privileged: true,
-      handler: (_e, id, sha256, bytes) => files.status(String(id), String(sha256), bytes == null ? undefined : Number(bytes)),
+      handler: (_e, id, sha256, bytes, url) =>
+        files.status(String(id), String(sha256), bytes == null ? undefined : Number(bytes), url == null ? undefined : String(url)),
     },
     {
       channel: "net:fileDownload",
@@ -110,7 +111,7 @@ function netChannels({ BrowserWindow, dialog, shell, userData, fileWriter, listP
     {
       channel: "net:fileLoad",
       privileged: true,
-      handler: (_e, id, sha256) => files.load(String(id), String(sha256)),
+      handler: (_e, id, sha256, url) => files.load(String(id), String(sha256), url == null ? undefined : String(url)),
     },
     {
       channel: "net:fileRemove",

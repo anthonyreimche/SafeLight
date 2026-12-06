@@ -25,7 +25,7 @@ import type { CatalogPhoto, EditState, StoredPhoto } from "@/catalog/types";
 import { freshParams, NEUTRAL_TEMPERATURE_K } from "@/catalog/types";
 import type { ChangeStamp, PhotoStamps } from "@/project/change-stamps";
 import type { HistoryDirs } from "@/project/project-storage";
-import type { GitAutoReason } from "@/extensions/api/git";
+import type { GitAutoReason, GitNameProblem } from "@/extensions/api/git";
 import { safeName } from "@/project/fs";
 import { GitError, type GitBridge } from "./git-bridge";
 import { blobOid, contentText, PhotoMirror } from "./mirror";
@@ -1036,6 +1036,13 @@ export class GitService {
     const dir = this.readDir(this.storageOf());
     await this.initialized(dir);
     return this.bridge().call("branches", dir);
+  }
+
+  /** Why createBranch would refuse `name`, asked before anything is made. */
+  async branchNameProblem(name: string): Promise<GitNameProblem | null> {
+    const dir = this.readDir(this.storageOf());
+    await this.initialized(dir);
+    return this.bridge().call("branchNameProblem", dir, name);
   }
 
   createBranch = (name: string, from?: string) => this.refWrite<void>("createBranch", name, from ?? "HEAD");

@@ -31,6 +31,8 @@
 //      would get a fresh, empty in-folder .safelight and the catalogue the user
 //      built up while it was read-only would be silently orphaned.
 //   4. Otherwise create the in-folder .safelight; on read-only, redirect.
+// Before all of these, a folder this computer keeps its own catalogue for opens that
+// one (kept-here.ts): a shared folder whose .safelight other computers write.
 //
 // Read-only round-trip (rule 1's fallback): when a folder that owns an in-folder
 // catalogue is opened read-only, writes go to a separate catalogue. We avoid stranding
@@ -86,9 +88,12 @@ import { bindSourceCache, isSourceRoot, sourceRefOf } from "./library-sources";
 import { isNativeFS, nativeDirectoryHandle, nativeFs, nativePathOf } from "./native-fs";
 import { ACCESS_DENIED } from "./scan";
 import { judgeVolume } from "./volume-print";
+import { keptWorkingDir } from "./kept-here";
+import { catalogVariantDir, separateCatalogs } from "./separate-catalogs";
 
-/** "source": a library source's catalogue, which always lives in the app's data. */
-export type WorkingDirLocation = "in-folder" | "external" | "source";
+/** "source": a library source's catalogue, which always lives in the app's data.
+ *  "this-computer": a folder this computer keeps its own catalogue for (kept-here.ts). */
+export type WorkingDirLocation = "in-folder" | "external" | "source" | "this-computer";
 
 export interface WorkingDir {
   /** The .safelight directory handle (writeable) — the catalogue's working dir. */
@@ -262,44 +267,6 @@ const bytesEqual = (a: Uint8Array, b: Uint8Array): boolean => {
   for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
   return true;
 };
-
-/** How many separate catalogues an older bridge, which can't list them, is asked
- *  for at one source path. */
-const MOST_CATALOGS_PER_PATH = 99;
-
-/** The separate catalogue `variant` of `rootPath` under `base` (null: the default):
- *  made with `create`, else only if it holds a catalogue. */
-const catalogDir = (fs: Bridge, rootPath: string, base: string | null, create: boolean, variant: number) =>
-  variant === 1
-    ? fs.externalCatalogDir!(rootPath, base, create)
-    : fs.externalCatalogDir!(rootPath, base, create, variant);
-
-/** The separate catalogues of `rootPath` under `base` that hold a catalogue, in order:
- *  every one, though one before it was deleted in the Stored-catalogues manager. */
-async function separateCatalogs(
-  fs: Bridge,
-  rootPath: string,
-  base: string | null,
-): Promise<{ variant: number; dir: string }[]> {
-  const kept: { variant: number; dir: string }[] = [];
-  if (typeof fs.externalCatalogVariants === "function") {
-    for (const variant of await fs.externalCatalogVariants(rootPath, base)) {
-      const dir = await catalogDir(fs, rootPath, base, false, variant);
-      if (dir) kept.push({ variant, dir });
-    }
-    return kept;
-  }
-  // An older bridge: up to the first missing one. One that has no further
-  // catalogues hands the first one back.
-  const seen = new Set<string>();
-  for (let variant = 1; variant <= MOST_CATALOGS_PER_PATH; variant++) {
-    const dir = await catalogDir(fs, rootPath, base, false, variant);
-    if (!dir || seen.has(dir)) break;
-    seen.add(dir);
-    kept.push({ variant, dir });
-  }
-  return kept;
-}
 
 const clearSpilloverPointer = async (fs: Bridge, rootPath: string): Promise<void> => {
   if (typeof fs.clearSpilloverPointer === "function")
@@ -559,9 +526,16 @@ export async function resolveWorkingDir(
     if (undecided !== null) return at(undecided);
     if (!allowCreate) return null;
     const next = Math.max(0, ...kept.map((k) => k.variant)) + 1;
-    const dir = await catalogDir(fs!, rootPath!, base, true, next);
+    const dir = await catalogVariantDir(fs!, rootPath!, base, true, next);
     return dir ? at(dir) : null;
   };
+
+  // 0. A folder this computer keeps its own catalogue for opens that one, whatever
+  //    its own .safelight holds: other computers may be writing that.
+  if (canRedirect) {
+    const kept = await keptWorkingDir(fs!, rootPath!, base);
+    if (kept) return { sl: nativeDirectoryHandle(kept), location: "this-computer", externalPath: kept };
+  }
 
   // 1. A folder that already owns an in-folder catalogue is canonical — even in
   //    "external" mode, so the setting never orphans data the user built here.

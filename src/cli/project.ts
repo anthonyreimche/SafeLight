@@ -14,6 +14,7 @@ import type { NativeFsBridge } from "@/extensions/api/native-bridge";
 import type { OpenedProject, ProjectStorage, ProjectStorageDeps } from "@/project/project-storage";
 import { ProjectLockedError, type StorageOpenOptions } from "@/project/storage-options";
 import { catalogueBase } from "./node-fs";
+import { keptWorkingDir } from "@/project/kept-here";
 import {
   CliError,
   type CliEnv,
@@ -134,6 +135,8 @@ export function createProjectService(env: CliEnv, bridge: NativeFsBridge): Proje
 
   /** The project whose folder is `dir`, when it holds a catalogue. */
   const projectAt = async (dir: string): Promise<ProjectRef | null> => {
+    const kept = await keptWorkingDir(bridge, dir, catalogBase());
+    if (kept !== null) return { root: dir, workingDir: kept, location: "external" };
     const inFolder = path.join(dir, ".safelight");
     if (await bridge.exists(path.join(inFolder, CATALOG_FILE))) {
       return { root: dir, workingDir: inFolder, location: "in-folder" };

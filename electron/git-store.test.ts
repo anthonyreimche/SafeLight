@@ -160,6 +160,17 @@ describe("branches and tags", () => {
     await store.deleteBranch(gitdir, "trip-2");
   });
 
+  it("says why a name can't start a branch, by the rules a create keeps, without making one", async () => {
+    await store.open(gitdir, { create: true });
+    await commitTexts({ "photos/ab/p1.json": "one\n" });
+    await store.createBranch(gitdir, "Trip");
+    expect(await store.branchNameProblem(gitdir, "trip-2")).toBeNull();
+    expect(await store.branchNameProblem(gitdir, "trip")).toEqual({ code: "name-taken", message: "There is a branch called Trip already." });
+    for (const bad of ["con", "a b", "x/../y", ""])
+      expect(await store.branchNameProblem(gitdir, bad)).toEqual({ code: "bad-name", message: refNameProblem(bad) });
+    expect((await store.branches(gitdir)).map((b) => b.name).sort()).toEqual(["Trip", "main"]);
+  });
+
   it("follows a renamed current branch", async () => {
     await store.open(gitdir, { create: true });
     await commitTexts({ "photos/ab/p1.json": "one\n" });
@@ -292,6 +303,31 @@ describe("opening and closing", () => {
     expect((await fsp.stat(path.join(gitdir, "safelight", "open"))).isFile()).toBe(true);
     store.closeNow(gitdir);
     await expect(fsp.stat(path.join(gitdir, "safelight", "open"))).rejects.toThrow();
+  });
+
+  describe("when another app has opened the history since", () => {
+    const marker = () => path.join(gitdir, "safelight", "open");
+    const other = createGitStore({ fs, now: () => 1_733_270_400_000 });
+
+    afterEach(() => other.closeNow(gitdir));
+
+    it("leaves that app's marker on close and closeNow", async () => {
+      await store.open(gitdir, { create: true });
+      await other.open(gitdir);
+      await store.close(gitdir);
+      expect((await fsp.stat(marker())).isFile()).toBe(true);
+      store.closeNow(gitdir);
+      expect((await fsp.stat(marker())).isFile()).toBe(true);
+    });
+
+    it("still removes its own marker once the other app has closed", async () => {
+      await other.open(gitdir, { create: true });
+      await store.open(gitdir);
+      await other.close(gitdir);
+      expect((await fsp.stat(marker())).isFile()).toBe(true);
+      await store.close(gitdir);
+      await expect(fsp.stat(marker())).rejects.toThrow();
+    });
   });
 });
 

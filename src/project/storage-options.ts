@@ -8,7 +8,13 @@
 // replace the other's whole catalog.json.
 
 export type LockOwner = "safelight" | "slu";
-export interface LockInfo { app: LockOwner; pid: number; host: string; since: number; refreshedAt: number }
+/** Who holds a writer lock. `machine` is the system it was taken on, absent from
+ *  locks written before 3.2.10. */
+export interface LockInfo { app: LockOwner; pid: number; host: string; machine?: string; since: number; refreshedAt: number }
+/** Where a lock's holder runs: this system, another system that answers this
+ *  computer's host name (Windows and a Linux system running on it do), another
+ *  computer, or unknown when the lock names no host. */
+export type LockHolderPlace = "this-system" | "other-system" | "other-computer" | "unknown";
 
 export interface StorageOpenOptions {
   /** Read catalog.json only; skip the folder walk and import. */
@@ -18,9 +24,18 @@ export interface StorageOpenOptions {
   /** Default when omitted: { owner: "safelight", whenHeld: "wait-then-take", waitMs: 3000 }.
    *  `verifyBeforeWrite` proves the lock is still this storage's before each
    *  catalog.json write: once another writer has taken it over, nothing more is
-   *  written, the walk stops, and the open or the next flush rejects with LockLostError. */
+   *  written, the walk stops, and the open or the next flush rejects with LockLostError.
+   *  With "wait-then-take", a lock the same owner holds on this system (its own
+   *  earlier copy) is taken at once, and one it holds on another system or computer
+   *  stops the open with ProjectHeldElsewhereError unless `takeFromElsewhere`. */
   lock?:
-    | { owner: LockOwner; whenHeld: "wait-then-take" | "fail"; waitMs: number; verifyBeforeWrite?: boolean }
+    | {
+        owner: LockOwner;
+        whenHeld: "wait-then-take" | "fail";
+        waitMs: number;
+        verifyBeforeWrite?: boolean;
+        takeFromElsewhere?: boolean;
+      }
     | false;
   /** Import only the new files named here, by path from the project root (folders
    *  with their own files, or every file under them when `recursive`; "" is the
@@ -31,6 +46,13 @@ export interface StorageOpenOptions {
    *  only in the main window. */
   keepBackup?: boolean;
 }
+
+/** The writer lock an open takes, as StorageOpenOptions.lock says. */
+export type StorageLock = Exclude<StorageOpenOptions["lock"], false | undefined>;
+
+/** The app's lock when an open names none: `slu` holds it only while a command
+ *  writes, so the app waits a few seconds for it, then takes it. */
+export const APP_LOCK: StorageLock = { owner: "safelight", whenHeld: "wait-then-take", waitMs: 3000 };
 
 /** A photo record the open walk put on the path its file was found at. */
 export interface MovedPhoto { id: string; from: string; to: string }
@@ -52,5 +74,18 @@ export class ProjectLockedError extends Error {
   constructor(heldBy: LockInfo) {
     super(`project held by ${heldBy.app}`);
     this.heldBy = heldBy;
+  }
+}
+
+/** The same owner holds the catalogue's writer lock on another system or computer,
+ *  and has refreshed it lately: it is open there. `externalPath` is the separate
+ *  catalogue it holds, or null for the folder's own. */
+export class ProjectHeldElsewhereError extends ProjectLockedError {
+  readonly holder: "other-system" | "other-computer";
+  readonly externalPath: string | null;
+  constructor(heldBy: LockInfo, holder: "other-system" | "other-computer", externalPath: string | null) {
+    super(heldBy);
+    this.holder = holder;
+    this.externalPath = externalPath;
   }
 }

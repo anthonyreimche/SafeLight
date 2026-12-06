@@ -3673,6 +3673,25 @@ export interface SafelightAPI {
         /** Whether trashPhotos can run here: false in the browser build. Needs
          *  Safelight 3.2.9. */
         canTrashPhotos(): boolean;
+        /** Keep the open project's catalogue, project history and previews in this
+         *  computer's own data instead of the folder's `.safelight`, for a folder
+         *  several computers open at once (a shared drive, a folder a sync tool
+         *  keeps), so each computer writes only its own and only the photos are
+         *  shared. The catalogue open now is saved, copied with its history into
+         *  this computer's data, and the project opened again on the copy; the
+         *  folder's `.safelight` is only read, never changed, and this computer
+         *  writes nothing there again. Resolves true once it is kept (already, or
+         *  now); false with no project open, or in the browser build. Rejects when
+         *  the copy fails, with the project open again as it was. A call made while
+         *  a project opens waits for it; calls made while one runs share it. It
+         *  can't be undone from here. A library source's catalogue is always kept
+         *  here. Needs Safelight 3.2.10. */
+        keepOnThisComputer(): Promise<boolean>;
+        /** Whether the open project's catalogue is kept on this computer. Needs
+         *  Safelight 3.2.10. */
+        isKeptOnThisComputer(): boolean;
+        /** isKeptOnThisComputer as a React hook. Needs Safelight 3.2.10. */
+        useKeptOnThisComputer(): boolean;
     };
     /** Bring files into the open project from outside it (a tether, a watch
      *  folder, a download), and open photos kept elsewhere as a project of their
@@ -3849,6 +3868,11 @@ export interface SafelightAPI {
      *  a model once and keep it (`cachedFile`, Safelight 3.2.10): see
      *  NetworkAPI. */
     network: NetworkAPI;
+    /** Run a model that finds something in a photo (a subject, the sky) on the
+     *  person's computer, once per photo for every extension that names the
+     *  same file, and draw its mask with Edge and Feather: see ImageModelsAPI.
+     *  Needs Safelight 3.2.10; absent on older builds. */
+    imageModels: ImageModelsAPI;
     /** Keep a sign-in token or a key encrypted by the OS keychain: see
      *  SecretsAPI. Needs Safelight 3.2.5. */
     secrets: SecretsAPI;
@@ -4830,6 +4854,11 @@ export interface ProjectState {
     storageNotice: string | null;
     /** Why the last catalogue save failed, while saves keep failing; null = saved. */
     saveError: string | null;
+    /** Whether the open project's catalogue is kept on this computer. Needs
+     *  Safelight 3.2.10. */
+    keptOnThisComputer: boolean;
+    /** `api.project.keepOnThisComputer`. Needs Safelight 3.2.10. */
+    keepOnThisComputer: () => Promise<boolean>;
     dismissOpenError: () => void;
     dismissStorageNotice: () => void;
     /** Folder picker → open as project. Must run within a user gesture. */
@@ -4998,7 +5027,8 @@ export interface NativeFsBridge {
     releaseProjectLock?(workingDir: string, token: string): Promise<void>;
 }
 
-/** The answer to NativeFsBridge.lockProject. */
+/** The answer to NativeFsBridge.lockProject. `holder` says where the one holding
+ *  it runs. */
 export type ProjectLockResult = {
     ok: true;
     token: string;
@@ -5006,6 +5036,7 @@ export type ProjectLockResult = {
 } | {
     ok: false;
     heldBy: LockInfo;
+    holder: LockHolderPlace;
 };
 
 /** In-app updater. Privileged: install() fetches and runs a release installer
@@ -5089,6 +5120,11 @@ export interface NativeGpuBridge {
     /** The develop renderer couldn't start on this launch's graphics backend
      *  however often it tried: the next launch draws in software. */
     rendererFailed(detail: string): Promise<NativeGpuBackendState | null>;
+    /** An image model asked for the graphics card and found one or not; `restart`
+     *  when the next launch starts it for the model (Vulkan on Linux). */
+    graphicsCardFound(found: boolean): Promise<{
+        restart: boolean;
+    }>;
     /** Keeps the change this launch is trying. */
     keepChange(): Promise<NativeGpuBackendState | null>;
     /** Goes back from the change this launch is trying, restarting Safelight. */
@@ -5281,17 +5317,19 @@ export interface NativeNetBridge {
         };
     }>;
     authorizeCancel?(id: string, session: string): Promise<void>;
-    /** Files an extension downloads once and keeps under the app's data folder,
-     *  named by their SHA-256 (api.network.cachedFile). `abort(downloadId)` stops
-     *  a download. Optional: absent before Safelight 3.2.10. */
-    fileStatus?(id: string, sha256: string, bytes?: number): Promise<"missing" | "ready">;
+    /** Files extensions download once and keep under the app's data folder,
+     *  named by their SHA-256 and shared by every extension that uses them
+     *  (api.network.cachedFile). `abort(downloadId)` stops a download. `url` (from
+     *  3.2.10) lets an extension whose manifest declares its origin use a copy
+     *  another extension downloaded. Optional: absent before Safelight 3.2.10. */
+    fileStatus?(id: string, sha256: string, bytes?: number, url?: string): Promise<"missing" | "ready">;
     fileDownload?(id: string, downloadId: string, spec: {
         url: string;
         sha256: string;
         bytes?: number;
     }): Promise<NativeFileResult>;
     /** The kept bytes once they check out again, or why there are none. */
-    fileLoad?(id: string, sha256: string): Promise<Uint8Array | {
+    fileLoad?(id: string, sha256: string, url?: string): Promise<Uint8Array | {
         error: {
             kind: "missing" | "damaged";
             message: string;
@@ -5364,7 +5402,7 @@ export type NativeGitAnswer = {
 /** A project's history in the main process (electron/ipc/git.cjs). Every call
  *  names the project's working dir first. */
 export type NativeGitBridge = {
-    [K in "open" | "close" | "info" | "tree" | "putTexts" | "putFiles" | "commit" | "read" | "readBytes" | "log" | "mergeBase" | "resolve" | "isAncestor" | "branches" | "createBranch" | "switchBranch" | "moveBranch" | "renameBranch" | "deleteBranch" | "tags" | "createTag" | "deleteTag" | "remotes" | "addRemote" | "removeRemote" | "fetch" | "push" | "cancel" | "pack" | "unpack"]: (...args: unknown[]) => Promise<NativeGitAnswer>;
+    [K in "open" | "close" | "info" | "tree" | "putTexts" | "putFiles" | "commit" | "read" | "readBytes" | "log" | "mergeBase" | "resolve" | "isAncestor" | "branches" | "branchNameProblem" | "createBranch" | "switchBranch" | "moveBranch" | "renameBranch" | "deleteBranch" | "tags" | "createTag" | "deleteTag" | "remotes" | "addRemote" | "removeRemote" | "fetch" | "push" | "cancel" | "pack" | "unpack"]: (...args: unknown[]) => Promise<NativeGitAnswer>;
 } & {
     onChanged(cb: (event: {
         gitdir: unknown;
@@ -5662,7 +5700,9 @@ export interface CachedFileSpec {
 /** A file downloaded once and kept for your extension: see
  *  NetworkAPI.cachedFile. */
 export interface CachedFile {
-    /** Whether a copy is kept, without reading it. */
+    /** Whether a copy is kept for you, without reading it: one you downloaded,
+     *  or (3.2.10) one another extension downloaded from this same `url`, since
+     *  your manifest declares its origin, unless you removed it since. */
     status(): Promise<"missing" | "ready">;
     /** Download the file and keep it once its SHA-256 matches, unless a good copy
      *  is kept already. `onProgress` hears the bytes received and the whole size
@@ -5678,7 +5718,8 @@ export interface CachedFile {
      *  worded for the person when none is kept, or when the copy was damaged: it
      *  is removed then, so the next `download` fetches it anew. */
     load(): Promise<ArrayBuffer>;
-    /** Remove the kept copy, if any. */
+    /** Let go of the kept copy: it is removed once no other extension uses it
+     *  (3.2.10), and isn't yours again until you `download` it. */
     remove(): Promise<void>;
 }
 
@@ -5730,9 +5771,11 @@ export interface NetworkAPI {
     /** A large file your extension downloads once and keeps across launches and
      *  updates, such as a model: fetched from an origin your manifest declares in
      *  `permissions.network`, kept only when its SHA-256 matches, and checked
-     *  again on every `load`. Files are kept in Safelight's own data folder, for
-     *  your extension alone, and the `slu` engine reads the same copies.
-     *  Uninstalling your extension removes them. Throws a TypeError for a spec
+     *  again on every `load`. Files are kept in Safelight's own data folder, and
+     *  the `slu` engine reads the same copies. From 3.2.10 a file is kept once,
+     *  by its SHA-256, for every extension that names it, and a version a
+     *  workspace keeps has its own claims on it. Uninstalling your extension
+     *  removes the files no other extension uses. Throws a TypeError for a spec
      *  that isn't https, has no 64-digit SHA-256 or no name. Needs Safelight
      *  3.2.10. */
     cachedFile(spec: CachedFileSpec): CachedFile;
@@ -6303,6 +6346,14 @@ export interface GitPack {
  *  - "not-yet": not in this build. */
 export type GitErrorCode = "unavailable" | "no-project" | "not-initialized" | "not-open" | "read-only-folder" | "read-only-open" | "main-window-only" | "author-needed" | "not-found" | "name-taken" | "bad-name" | "bad-path" | "moved" | "too-new" | "too-large" | "damaged" | "auth-required" | "remote-refused" | "remote-rejected" | "remote-unsupported" | "network" | "cancelled" | "not-yet";
 
+/** Why a name can't start a branch: the code branches.create would reject
+ *  with, and core's reason in words ("A name can't hold spaces...", "There is a
+ *  branch called Warm already."). */
+export interface GitNameProblem {
+    code: "bad-name" | "name-taken";
+    message: string;
+}
+
 /** What every api.git call rejects with: an Error whose `code` says why, and
  *  `detail` names what it failed on (a remote's address, a ref). */
 export type GitErrorLike = Error & {
@@ -6362,6 +6413,11 @@ export interface GitAPI {
             current: boolean;
         }[]>;
         create(name: string, from?: GitRef): Promise<void>;
+        /** Why create would refuse `name`, or null when it would take it: git's
+         *  and the file system's rules, and a branch already named so, case
+         *  aside. Asks before anything is made, so an extension can refuse a name
+         *  before it commits or switches. Needs Safelight 3.2.10. */
+        nameProblem(name: string): Promise<GitNameProblem | null>;
         /** Commit first if needed, move HEAD, write the branch's state back. */
         switch(name: string): Promise<GitWriteResult>;
         rename(from: string, to: string): Promise<void>;
@@ -6437,6 +6493,128 @@ export interface GitAPI {
     onDidWriteBack(cb: (e: GitWriteBackEvent & {
         ok: boolean;
     }) => void | Promise<void>): () => void;
+}
+
+// src/extensions/api/image-models.ts
+
+/** Where a model may run: on the graphics card ("webgpu") or the processor
+ *  ("wasm"). */
+export type ImageModelBackend = "webgpu" | "wasm";
+
+/** A segmentation model: an ONNX file with one image input (1 × 3 × size ×
+ *  size, RGB planes) whose first output plane says, per pixel, how much
+ *  belongs to what it finds. The file is your extension's cached file
+ *  (`api.network.cachedFile` with the same url, sha256 and name), downloaded
+ *  when the person asks. */
+export interface ImageModelSpec extends CachedFileSpec {
+    /** The square the model reads, in pixels, 64 to 2048: the whole photo is
+     *  stretched to it. */
+    inputSize: number;
+    /** Per channel (red, green, blue), on values 0 to 1: each is read as
+     *  (value - mean) / std. ImageNet's are [0.485, 0.456, 0.406] and
+     *  [0.229, 0.224, 0.225]. */
+    mean: readonly [number, number, number];
+    std: readonly [number, number, number];
+    /** How the output becomes 0 to 1: "sigmoid" for logits, "linear" for an
+     *  answer already 0 to 1 (clipped), "stretch" for one stretched so its least
+     *  is 0 and its most 1. */
+    activation: "sigmoid" | "linear" | "stretch";
+    /** Where it may run, tried in order; ["webgpu", "wasm"] when left out. The
+     *  processor's memory for a model is 4 GB: a model that needs more names
+     *  "webgpu" alone. */
+    backends?: readonly ImageModelBackend[];
+}
+
+/** What a model found in a photo: one byte a pixel over the whole uncropped
+ *  source, row 0 at source v 0, at most 2048 px on its long edge, as a mask
+ *  component's coverage is. */
+export interface ImageModelMask {
+    width: number;
+    height: number;
+    data: Uint8Array;
+    /** False while it was found in the camera preview, before the RAW decoded:
+     *  it isn't kept, and once the photo's own source arrives Safelight asks your
+     *  mask component kinds for coverage again. */
+    final: boolean;
+}
+
+/** How a mask is drawn: `invert` first (the complement, as a background is
+ *  the subject's), then `edge` from -100 (shrink) to 100 (grow) moves its
+ *  outline by up to 1.5 % of the long edge, then `feather` from 0 to 100
+ *  softens it by up to 1 %: the Edge and Feather every model-backed mask
+ *  component offers. */
+export interface MaskShape {
+    edge?: number;
+    feather?: number;
+    invert?: boolean;
+}
+
+/** A mask component kind drawn from what a model finds (`registerMaskKind`). */
+export interface ModelMaskKind {
+    /** The kind's name among yours: lower-case letters, digits and dashes. */
+    name: string;
+    /** As Masking lists it; the panel's undo steps start with it too
+     *  ("Select Subject Edge"). */
+    label: string;
+    /** A short glyph for Masking's menus. */
+    icon?: string;
+    /** The model (see ImageModelSpec): its file is your cached file, so
+     *  declare its origin in `permissions.network`. */
+    model: ImageModelSpec;
+    /** What the model finds, one or two lower-case words the panel names it by:
+     *  "subject" reads "Finding the subject", "No clear subject found in this
+     *  photo." and "Downloading the subject model". */
+    finds: string;
+    /** Cover everything but what the model finds, as a background is the
+     *  subject's complement. */
+    invert?: boolean;
+}
+
+/** Models that find things in photos, run on the person's computer.
+ *  Needs Safelight 3.2.10. */
+export interface ImageModelsAPI {
+    /** Register a mask component kind drawn from what `kind.model` finds, in
+     *  one call: Masking lists it and makes it at once from its menus (there is
+     *  nothing to place), with Edge (-100 to 100, from 0) and Feather (0 to 100,
+     *  from 10) in its panel, each an undo step. The first time, the panel
+     *  offers the model's download (its tooltip gives the size, names every
+     *  installed kind that shares the file, and says where it runs); it then
+     *  says while the model looks at the open photo, when it found nothing
+     *  clear, and why it couldn't run, until dismissed. The mask is
+     *  `photoMask`'s, kept with the photo, so every kind naming the same file
+     *  shares one run per photo; it is drawn with `shapeMask`. Your kinds that
+     *  name one model share one panel state and download. Returns the way to
+     *  take the kind back; it goes when your extension stops too. Throws a
+     *  TypeError for a model or `finds` that is wrong; a name or label Masking
+     *  can't use is refused with a console warning, as by
+     *  `api.develop.registerMaskComponentKind`. */
+    registerMaskKind(kind: ModelMaskKind): () => void;
+    /** What `model` finds in photo `photoId`. It is found once per model and
+     *  photo source (a virtual copy shares its original's; a replaced file or a
+     *  rotation is another source) and shared by every extension that names
+     *  the same file, then kept with the photo, so reopening, exporting or
+     *  another computer without the model never runs it again. The photo is
+     *  read as mask components compare it: the open photo's live frame, any
+     *  other photo rendered at its current edit. Null when nothing is kept and
+     *  your copy of the model isn't downloaded (offer the download then), or
+     *  for a photo the catalogue doesn't hold. Rejects with a reason worded for
+     *  the person when the model can't run here, and with an "AbortError" when
+     *  `signal` aborts; the model's run goes on for whoever asks next. Each call
+     *  hands over a copy. When any extension's download of the file finishes,
+     *  Safelight asks your mask component kinds for coverage again. */
+    photoMask(photoId: string, model: ImageModelSpec, options?: {
+        signal?: AbortSignal;
+    }): Promise<ImageModelMask | null>;
+    /** `mask` drawn with `shape` (see MaskShape), in a worker of its own, so a
+     *  slider's release never waits behind a model. A new array; rejects with an
+     *  "AbortError" when `signal` aborts. */
+    shapeMask(mask: {
+        width: number;
+        height: number;
+        data: Uint8Array;
+    }, shape: MaskShape, options?: {
+        signal?: AbortSignal;
+    }): Promise<Uint8Array>;
 }
 
 // src/catalog/develop-params.ts
@@ -9691,13 +9869,21 @@ export interface DevtoolsRender {
 
 export type LockOwner = "safelight" | "slu";
 
+/** Who holds a writer lock. `machine` is the system it was taken on, absent from
+ *  locks written before 3.2.10. */
 export interface LockInfo {
     app: LockOwner;
     pid: number;
     host: string;
+    machine?: string;
     since: number;
     refreshedAt: number;
 }
+
+/** Where a lock's holder runs: this system, another system that answers this
+ *  computer's host name (Windows and a Linux system running on it do), another
+ *  computer, or unknown when the lock names no host. */
+export type LockHolderPlace = "this-system" | "other-system" | "other-computer" | "unknown";
 
 // src/state/shared-settings.ts
 

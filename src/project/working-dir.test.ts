@@ -1279,3 +1279,43 @@ describe("resolveWorkingDir with another card at the same mount point", () => {
     expect(b.externalCatalogDir).not.toHaveBeenCalledWith("/card", null, true, 2);
   });
 });
+
+describe("resolveWorkingDir with a folder kept on this computer", () => {
+  const KEPT = "/data/card-abc/.safelight";
+  const keptBridge = (files: Record<string, string>, base: string | null = null) =>
+    nativeBridge({
+      inFolderCatalog: true,
+      files: { [`${KEPT}/catalog.json`]: '{"v":"kept"}', ...files },
+      ext: async (_p, b, create) => (b === base && (create || files[`${KEPT}/.kept-here`] !== undefined) ? KEPT : null),
+    });
+
+  it("opens the catalogue kept here, not the folder's own", async () => {
+    keptBridge({ [`${KEPT}/.kept-here`]: "/card" });
+    const root = rootReturning(writeableSl());
+
+    const wd = await resolveWorkingDir(root);
+
+    expect(wd).toMatchObject({ location: "this-computer", externalPath: KEPT });
+    expect(root.getDirectoryHandle).not.toHaveBeenCalled();
+  });
+
+  it("never folds a read-only spell's catalogue into the folder's once it is kept here", async () => {
+    const b = keptBridge(
+      { [`${KEPT}/.kept-here`]: "/card", [`${KEPT}/.seeded`]: "/card" },
+    );
+    b._pointers.set("/card", KEPT);
+
+    await resolveWorkingDir(rootReturning(writeableSl()));
+
+    expect(b._text("/card/.safelight/catalog.json")).toBe('{"v":"in-folder"}');
+  });
+
+  it("opens the folder's own catalogue when nothing is kept here", async () => {
+    const sl = writeableSl();
+    nativeBridge({ inFolderCatalog: true, ext: async () => null });
+
+    const wd = await resolveWorkingDir(rootReturning(sl));
+
+    expect(wd.location).toBe("in-folder");
+  });
+});

@@ -35,6 +35,7 @@ import { usePickDragStore, type CanvasPoint, type FrameUv, type PickDragTool } f
 import { useCanvasToolStore } from "./canvas-tool";
 import { brushWheel } from "./brush-wheel";
 import { lendCanvasProbe, shownColour } from "./canvas-probe";
+import { heldDevelopView, holdDevelopView, showDevelopView, type DevelopView } from "./develop-view";
 
 interface GuardedPickDrag {
   onPress(point: CanvasPoint, uv: FrameUv | null): void;
@@ -131,13 +132,16 @@ export function DevelopCanvas({
   const [overlayRect, setOverlayRect] = useState<OverlayRect | null>(null);
   const [overlayImageRect, setOverlayImageRect] = useState<OverlayRect | null>(null);
   const [overlayNonce, setOverlayNonce] = useState(0);
-  // Where the pixels last showed, in the viewport's own CSS px, and its size.
-  const layoutRef = useRef<{ visible: OverlayRect; frame: { w: number; h: number } } | null>(null);
+  // Where the pixels last showed and where the whole image sits, in the viewport's
+  // own CSS px, and its size.
+  const layoutRef = useRef<{ visible: OverlayRect; image: OverlayRect; frame: { w: number; h: number } } | null>(
+    null,
+  );
   const sameRect = (a: OverlayRect | null, r: OverlayRect) =>
     !!a && a.x === r.x && a.y === r.y && a.w === r.w && a.h === r.h;
   const handleLayout = useCallback(
     (r: OverlayRect, image: OverlayRect, frame: { w: number; h: number }) => {
-      layoutRef.current = { visible: r, frame };
+      layoutRef.current = { visible: r, image, frame };
       setOverlayRect((prev) => (sameRect(prev, r) ? prev : r));
       setOverlayImageRect((prev) => (sameRect(prev, image) ? prev : image));
       setOverlayNonce((n) => n + 1);
@@ -177,6 +181,27 @@ export function DevelopCanvas({
   }, []);
 
   const openZoom = useSettings((s) => s.developOpenZoom);
+  // The view held for this photo over a reopen of the project, which it opens at.
+  const [heldView] = useState(() => heldDevelopView(photo.id));
+  useEffect(() => holdDevelopView(null), []);
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
+  useEffect(
+    () =>
+      showDevelopView((): DevelopView => {
+        const shown = zoomRef.current;
+        const image = layoutRef.current?.image;
+        const frame = layoutRef.current?.frame;
+        if (shown === null || !image || !frame || image.w <= 0 || image.h <= 0)
+          return { photoId: photo.id, zoom: shown, centre: null };
+        return {
+          photoId: photo.id,
+          zoom: shown,
+          centre: { x: (frame.w / 2 - image.x) / image.w, y: (frame.h / 2 - image.y) / image.h },
+        };
+      }),
+    [photo.id],
+  );
   const maxZoom = useSettings((s) => s.developMaxZoom);
   // Dynamic mode measures the zoom in the photo's own pixels (the decoded frame's size
   // over the source's) only where native detail can reach them; elsewhere 100% would
@@ -407,7 +432,8 @@ export function DevelopCanvas({
       assessBorder={assessBorderPct / 100}
       status={shownStatus}
       resetKey={photo.id}
-      initialZoom={openZoom === "100" ? 1 : null}
+      initialZoom={heldView ? heldView.zoom : openZoom === "100" ? 1 : null}
+      initialCentre={heldView?.centre}
       maxZoom={maxZoom}
       overlayKey={canvasToolKey}
       overlayZoomable={!!canvasTool?.zoomable}

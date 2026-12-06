@@ -195,6 +195,7 @@ function gitChannels({ BrowserWindow, dialog, net, safeStorage, userData, fileWr
     channel("resolve", (e, dir, ref) => open().resolve(gitdirOf(e, dir), String(ref))),
     channel("isAncestor", (e, dir, a, b) => open().isAncestor(gitdirOf(e, dir), String(a), String(b))),
     channel("branches", (e, dir) => open().branches(gitdirOf(e, dir))),
+    channel("branchNameProblem", (e, dir, name) => open().branchNameProblem(gitdirOf(e, dir), String(name))),
     channel("createBranch", async (e, dir, name, from) => {
       const gitdir = gitdirOf(e, dir);
       await open().createBranch(gitdir, String(name), from == null ? "HEAD" : String(from));

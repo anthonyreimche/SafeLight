@@ -316,6 +316,19 @@ describe("branches and merges", () => {
     await expect(git.createBranch("Print")).rejects.toMatchObject({ code: "name-taken" });
   });
 
+  it("says why a name can't start a branch before anything is made, as create would refuse it", async () => {
+    const catalogue = new Catalogue(["a"]);
+    const { git } = service(catalogue);
+    await git.init();
+    await git.createBranch("print");
+    expect(await git.branchNameProblem("web")).toBeNull();
+    expect(await git.branchNameProblem("Print")).toMatchObject({ code: "name-taken" });
+    expect(await git.branchNameProblem("a b")).toMatchObject({ code: "bad-name", message: expect.stringContaining("spaces") });
+    expect((await git.branches()).map((b) => b.name).sort()).toEqual(["main", "print"]);
+    catalogue.readOnly = "read-only-folder";
+    expect(await git.branchNameProblem("Print")).toMatchObject({ code: "name-taken" });
+  });
+
   it("merges per setting, lists conflicts with the newer side picked, and commits two parents", async () => {
     const catalogue = new Catalogue(["a", "b"]);
     const { git } = service(catalogue);
@@ -549,6 +562,21 @@ describe("automatic commits", () => {
     catalogue.set("a", { rating: 4 });
     await git.commit("By hand");
     expect((await git.log({ limit: 1 }))[0].auto).toBeUndefined();
+  });
+
+  it("aren't made by a leaving asked for none, which still closes the history as a normal close does", async () => {
+    const catalogue = new Catalogue(["a"]);
+    const { git } = service(catalogue);
+    const start = await git.init();
+    const marker = path.join(dir, "git", "safelight", "open");
+    const there = () => fsp.stat(marker).then(() => true, () => false);
+    expect(await there()).toBe(true);
+    catalogue.set("a", { rating: 3 });
+
+    await git.leaving(catalogue, { commit: false });
+
+    expect(await there()).toBe(false);
+    expect((await git.log({ limit: 1 }))[0].oid).toBe(start.oid);
   });
 
   it("are written with the trailer git tools read", () => {

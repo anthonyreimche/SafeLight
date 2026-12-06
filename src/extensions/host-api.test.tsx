@@ -445,6 +445,25 @@ describe("api.project", () => {
   it("gives no handle for an arbitrary path", () => {
     expect(Object.keys(api().project)).not.toContain("directoryHandle");
   });
+
+  it("keeps the open project's catalogue on this computer through the project store", async () => {
+    const keepOnThisComputer = vi.fn(async () => true);
+    useProjectStore.setState({ keepOnThisComputer, keptOnThisComputer: false });
+
+    expect(await api().project.keepOnThisComputer()).toBe(true);
+    expect(keepOnThisComputer).toHaveBeenCalledOnce();
+    expect(api().project.isKeptOnThisComputer()).toBe(false);
+    act(() => useProjectStore.setState({ keptOnThisComputer: true }));
+    expect(api().project.isKeptOnThisComputer()).toBe(true);
+  });
+
+  it("tells a component whether the open project's catalogue is kept here", () => {
+    useProjectStore.setState({ keptOnThisComputer: false });
+    const { result } = renderHook(() => api().project.useKeptOnThisComputer());
+    expect(result.current).toBe(false);
+    act(() => useProjectStore.setState({ keptOnThisComputer: true }));
+    expect(result.current).toBe(true);
+  });
 });
 
 describe("api.library's EXIF readings", () => {
@@ -738,6 +757,7 @@ describe("api.git", () => {
     expect(typeof git!.onWillWriteBack).toBe("function");
     expect(typeof git!.onDidWriteBack).toBe("function");
     expect(typeof git!.head).toBe("function");
+    expect(typeof git!.branches.nameProblem).toBe("function");
     expect(makeScopedAPI("ext.plain").git).toBeUndefined();
     expect(makeScopedAPI("host").git).toBeUndefined();
     noteGitPermission({ id: "ext.history" });
@@ -748,6 +768,7 @@ describe("api.git", () => {
     noteGitPermission({ id: "ext.history", permissions: { git: true } });
     expect(await makeScopedAPI("ext.history").git!.status()).toMatchObject({ available: false });
     await expect(makeScopedAPI("ext.history").git!.commit()).rejects.toMatchObject({ code: "unavailable" });
+    await expect(makeScopedAPI("ext.history").git!.branches.nameProblem("web")).rejects.toMatchObject({ code: "unavailable" });
   });
 });
 

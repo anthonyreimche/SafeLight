@@ -222,4 +222,9 @@ describe("heldLock", () => {
     lock({ app: "slu", pid: 2 ** 22 + 12345, host: hostname(), since: now, refreshedAt: now, token: "t" });
     expect(await heldLock(path.join(base, ".safelight"))).toBeNull();
   });
+
+  it("keeps a lock from another system that shares this host name, whose pid means nothing here", async () => {
+    lock({ app: "safelight", pid: 2 ** 22 + 12345, host: hostname(), machine: "linux:another-distribution", since: now, refreshedAt: now, token: "t" });
+    expect(await heldLock(path.join(base, ".safelight"))).toMatchObject({ app: "safelight" });
+  });
 });

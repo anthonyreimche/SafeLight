@@ -82,11 +82,13 @@ const zoomSpy = vi.fn<(zoom: number | null) => void>();
 
 function Host({
   start = null,
+  centre,
   locked = false,
   resetKey,
   maxZoom,
 }: {
   start?: number | null;
+  centre?: { x: number; y: number } | null;
   locked?: boolean;
   resetKey?: string;
   maxZoom?: number;
@@ -107,6 +109,7 @@ function Host({
       }}
       resetKey={resetKey}
       initialZoom={start}
+      initialCentre={centre}
       overlay={locked ? () => <div /> : undefined}
       maxZoom={maxZoom}
     />
@@ -442,6 +445,27 @@ describe("zoom easing", () => {
 
     advance(200);
     expect(canvas.style.transform).toBe("translate(-400px, -300px) scale(1)");
+  });
+
+  it("opens a photo at the zoom and centre it is handed, that image point at the frame's centre", () => {
+    const view = render(<Host start={2} centre={{ x: 0.25, y: 0.75 }} />);
+    advance(200);
+
+    expect(transformOf(view.container.querySelector("canvas")!)).toEqual({ x: -400, y: -1500, s: 2 });
+  });
+
+  it("opens a photo centred when handed a zoom without a centre", () => {
+    const view = render(<Host start={2} />);
+    advance(200);
+
+    expect(transformOf(view.container.querySelector("canvas")!)).toEqual({ x: -1200, y: -900, s: 2 });
+  });
+
+  it("keeps the centre it was handed inside the image", () => {
+    const view = render(<Host start={2} centre={{ x: 0, y: 1 }} />);
+    advance(200);
+
+    expect(transformOf(view.container.querySelector("canvas")!)).toEqual({ x: 0, y: -1800, s: 2 });
   });
 
   it("opens a new photo at its zoom without easing", () => {
