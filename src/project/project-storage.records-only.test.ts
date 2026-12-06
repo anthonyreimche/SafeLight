@@ -218,6 +218,23 @@ describe("a read-only open", () => {
     expect(snapshot(temp)).toEqual(before);
   });
 
+  it("reads the catalogue this computer keeps for the folder, not the folder's own", async () => {
+    seedProject(path.join(project, ".safelight"));
+    const kept = await h.fs!.externalCatalogDir!(project, null, true);
+    fs.writeFileSync(path.join(kept!, "catalog.json"), JSON.stringify({ version: 2, id: "kept", photos: [record("a", "a.jpg")], edits: [], removed: [] }));
+    fs.writeFileSync(path.join(kept!, ".kept-here"), project);
+    const before = snapshot(temp);
+
+    const opened = await open(deps(), { recordsOnly: true, readOnly: true });
+
+    expect(opened.storageLocation).toBe("this-computer");
+    expect(opened.externalPath).toBe(kept);
+    expect(opened.photos.map((p) => p.id)).toEqual(["a"]);
+    opened.storage.close();
+    await opened.storage.released();
+    expect(snapshot(temp)).toEqual(before);
+  });
+
   it("reads a catalogue with a damaged entry without keeping a copy aside", async () => {
     const slDir = path.join(project, ".safelight");
     seedProject(slDir);

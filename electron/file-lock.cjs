@@ -23,7 +23,7 @@ const REFRESH_MS = 5 * 60_000;
 // deleted is still being let go of.
 const HELD_CODES = new Set(["EEXIST", "EPERM", "EACCES"]);
 
-/** @typedef {{ app: "safelight" | "slu", pid: number, host: string, since: number, refreshedAt: number }} LockInfo */
+/** @typedef {{ app: "safelight" | "slu", pid: number, host: string, machine?: string, since: number, refreshedAt: number }} LockInfo */
 
 /** The holder's details, without the token that would let a reader release it. */
 function infoOf(doc, mtimeMs) {
@@ -32,6 +32,7 @@ function infoOf(doc, mtimeMs) {
     app: doc && doc.app === "slu" ? "slu" : "safelight",
     pid: num(doc && doc.pid, 0),
     host: doc && typeof doc.host === "string" ? doc.host : "",
+    ...(doc && typeof doc.machine === "string" ? { machine: doc.machine } : {}),
     since: num(doc && doc.since, mtimeMs),
     refreshedAt: num(doc && doc.refreshedAt, mtimeMs),
   };
@@ -55,10 +56,42 @@ async function load(file) {
   return { doc, mtimeMs: st.mtimeMs };
 }
 
-/** Whether the holder has exited. Only a process on this machine can be asked; a
- *  pid from another one means nothing here. */
+let machine = null;
+
+/** This system, told apart from another that answers the same host name (Windows
+ *  and each WSL distribution on it do): the platform, and on Linux its machine id. */
+function thisMachine() {
+  if (machine === null) {
+    let id = "";
+    if (process.platform === "linux") {
+      try {
+        id = fs.readFileSync("/etc/machine-id", "utf8").trim();
+      } catch {
+        /* none recorded */
+      }
+    }
+    machine = id ? `${process.platform}:${id}` : process.platform;
+  }
+  return machine;
+}
+
+/** Where the holder of a lock runs: on this system ("this-system"), on another
+ *  system that answers this computer's host name ("other-system"), on another
+ *  computer, or "unknown" when the lock names no host. A lock written before
+ *  `machine` was recorded is judged by its host alone.
+ *  @param {LockInfo} heldBy
+ *  @returns {"this-system" | "other-system" | "other-computer" | "unknown"} */
+function holderPlace(heldBy) {
+  if (!heldBy.host) return "unknown";
+  if (heldBy.host !== os.hostname()) return "other-computer";
+  return heldBy.machine === undefined || heldBy.machine === thisMachine() ? "this-system" : "other-system";
+}
+
+/** Whether the holder has exited. Only a process on this system can be asked; a
+ *  pid from another one means nothing here.
+ *  @param {LockInfo} heldBy */
 function holderGone(heldBy) {
-  if (heldBy.host !== os.hostname() || !(heldBy.pid > 0)) return false;
+  if (holderPlace(heldBy) !== "this-system" || !(heldBy.pid > 0)) return false;
   try {
     process.kill(heldBy.pid, 0);
     return false;
@@ -76,8 +109,8 @@ async function readLock(file) {
 /**
  * Take the lock. `{ ok: true, token }` on success, with `tookOverStale` when it
  * replaced a lock nobody had refreshed for `staleMs`, or whose holder on this machine
- * had exited; `{ ok: false, heldBy }` when
- * someone else holds it.
+ * had exited; `{ ok: false, heldBy, holder }` when someone else holds it, `holder`
+ * saying where they run (holderPlace).
  * @param {string} file
  * @param {"safelight" | "slu"} owner
  * @param {{ staleMs?: number, now?: () => number }} [options]
@@ -88,7 +121,7 @@ async function acquireLock(file, owner, { staleMs = STALE_MS, now = Date.now } =
   for (let attempt = 0; attempt < 3; attempt++) {
     const token = crypto.randomBytes(16).toString("hex");
     const at = now();
-    const body = { app: owner, pid: process.pid, host: os.hostname(), since: at, refreshedAt: at, token };
+    const body = { app: owner, pid: process.pid, host: os.hostname(), machine: thisMachine(), since: at, refreshedAt: at, token };
     try {
       await fs.promises.writeFile(file, JSON.stringify(body), { flag: "wx" });
       return tookOverStale ? { ok: true, token, tookOverStale } : { ok: true, token };
@@ -98,7 +131,7 @@ async function acquireLock(file, owner, { staleMs = STALE_MS, now = Date.now } =
     const held = await load(file);
     if (!held) continue;
     const heldBy = infoOf(held.doc, held.mtimeMs);
-    if (now() - held.mtimeMs <= staleMs && !holderGone(heldBy)) return { ok: false, heldBy };
+    if (now() - held.mtimeMs <= staleMs && !holderGone(heldBy)) return { ok: false, heldBy, holder: holderPlace(heldBy) };
     // Two acquirers can both find it stale, and the other may already have put a
     // fresh lock in its place. The file is moved aside and checked before it is
     // deleted: a fresh one goes back, and the exclusive create above settles which
@@ -117,7 +150,8 @@ async function acquireLock(file, owner, { staleMs = STALE_MS, now = Date.now } =
     await fs.promises.rm(aside, { force: true });
   }
   // A lock being deleted can't be read either; it counts as held, holder unknown.
-  return { ok: false, heldBy: (await readLock(file)) ?? infoOf(null, now()) };
+  const heldBy = (await readLock(file)) ?? infoOf(null, now());
+  return { ok: false, heldBy, holder: holderPlace(heldBy) };
 }
 
 /** Touch the lock so it isn't taken as stale. False when the token isn't the holder's.
@@ -158,6 +192,19 @@ async function releaseLock(file, token) {
   return true;
 }
 
+/** releaseLock for a process that is about to exit, where nothing async finishes. */
+function releaseLockSync(file, token) {
+  let doc;
+  try {
+    doc = JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch {
+    return false;
+  }
+  if (!doc || doc.token !== token) return false;
+  fs.rmSync(file, { force: true });
+  return true;
+}
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
@@ -194,4 +241,4 @@ async function withLock(file, owner, fn, { waitMs = 0, pollMs = 100, staleMs, re
   }
 }
 
-module.exports = { STALE_MS, REFRESH_MS, acquireLock, refreshLock, releaseLock, readLock, withLock };
+module.exports = { STALE_MS, REFRESH_MS, acquireLock, refreshLock, releaseLock, releaseLockSync, readLock, withLock, holderPlace, holderGone };

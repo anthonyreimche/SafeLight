@@ -15,7 +15,7 @@
 // asked for again. A variant goes to the render worker only when a frame there
 // needs it; an export's renderer in the window reads it where it is held.
 
-import type { StageTextureData } from "@/extensions/types";
+import type { StageTextureData, StageVariantUse } from "@/extensions/types";
 import { onStagesReleased, useRegistry } from "@/extensions/registry";
 import { variantTextureKey } from "../webgl/stage-texture-variant";
 import {
@@ -30,14 +30,24 @@ import {
 /** Makes `variant`. `signal` aborts once nothing needs it any more (a variant
  *  the live view passed by in a drag, with no frame waiting for it): work not
  *  started yet can be skipped, and whatever it resolves with then is let go.
- *  `bag` is the param bag of the frame that first asked for the variant. */
+ *  `bag` is the param bag of the frame that first asked for the variant, and
+ *  `use` says whether that is an export's copy. */
 export type StageTextureProvide = (
   variant: string,
   signal: AbortSignal,
   bag: Readonly<Record<string, unknown>>,
+  use: StageVariantUse,
 ) => Promise<StageTextureData | null>;
 
-type Named = [key: string, plainKey: string, variant: string, bag: Readonly<Record<string, unknown>>];
+type Named = [key: string, plainKey: string, variant: string, bag: Readonly<Record<string, unknown>>, use: StageVariantUse];
+
+/** What an export's copy of a variant is named by: the variant's name with
+ *  this after it (exportStageVariants), which no name of 64 characters has
+ *  room for. */
+const EXPORT_COPY = "--export";
+
+const OTHER_FRAME: StageVariantUse = { export: false };
+const EXPORT_FRAME: StageVariantUse = { export: true };
 
 /** A frame's hold on the variants it draws with: they stay until it lets go. */
 export interface StageVariantLease {
@@ -62,6 +72,8 @@ export const STAGE_VARIANT_TIMEOUT_MS = 30_000;
 interface Provider {
   extensionId: string;
   provide: StageTextureProvide;
+  /** Whether exports are made their own copy of each variant. */
+  exportCopies: boolean;
   /** Its stage's name, for the reasons given once the stage is gone. */
   name: string;
 }
@@ -120,15 +132,31 @@ function ownerAmong(key: string, ids: readonly string[]): string {
   return owner;
 }
 
-/** The provided variants `bag` names: [variant key, plain key, variant, bag]. */
+/** The provided variants `bag` names: [variant key, plain key, variant, bag,
+ *  use], an export's copy as the variant it is a copy of. */
 function namedIn(bag: Readonly<Record<string, unknown>>): Named[] {
   if (providers.size === 0) return [];
   const out: Named[] = [];
-  for (const plainKey of providers.keys()) {
+  for (const [plainKey, provider] of providers) {
     const name = bag[plainKey];
     if (typeof name !== "string") continue;
     const key = variantTextureKey(plainKey, name);
-    if (key) out.push([key, plainKey, name, bag]);
+    if (!key) continue;
+    const copyOf = provider.exportCopies && name.endsWith(EXPORT_COPY) ? name.slice(0, -EXPORT_COPY.length) : null;
+    out.push(copyOf ? [key, plainKey, copyOf, bag, EXPORT_FRAME] : [key, plainKey, name, bag, OTHER_FRAME]);
+  }
+  return out;
+}
+
+/** What an export's frame of `bag` names instead, for each variant whose
+ *  provider makes exports their own copy: the names to lay over the bag. */
+export function exportStageVariants(bag: Readonly<Record<string, unknown>>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [plainKey, provider] of providers) {
+    const name = bag[plainKey];
+    if (!provider.exportCopies || typeof name !== "string" || !variantTextureKey(plainKey, name)) continue;
+    const copy = `${name}${EXPORT_COPY}`;
+    if (variantTextureKey(plainKey, copy)) out[plainKey] = copy;
   }
   return out;
 }
@@ -156,7 +184,7 @@ function post(keys: readonly string[]): boolean {
   return any;
 }
 
-function ask(key: string, plainKey: string, variant: string, bag: Readonly<Record<string, unknown>>): Promise<Outcome> {
+function ask(key: string, plainKey: string, variant: string, bag: Readonly<Record<string, unknown>>, use: StageVariantUse): Promise<Outcome> {
   // One set directly (api.setStageTexture) is drawn as it was set.
   if (holds(key) || absent.has(key) || Object.hasOwn(getStageTextures(), key)) return Promise.resolve({ ok: true });
   const running = inflight.get(key);
@@ -179,7 +207,7 @@ function ask(key: string, plainKey: string, variant: string, bag: Readonly<Recor
     STAGE_VARIANT_TIMEOUT_MS,
   );
   inflight.set(key, request);
-  provider.provide(variant, request.abort.signal, bag).then(
+  provider.provide(variant, request.abort.signal, bag, use).then(
     (made) => {
       if (inflight.get(key) !== request) return;
       if (!made) {
@@ -259,9 +287,9 @@ export function needStageVariants(
       pin(keys, -1);
     },
   });
-  const one = async ([key, plainKey, variant, asking]: Named): Promise<string | null> => {
+  const one = async ([key, plainKey, variant, asking, use]: Named): Promise<string | null> => {
     for (;;) {
-      const outcome = await ask(key, plainKey, variant, asking);
+      const outcome = await ask(key, plainKey, variant, asking, use);
       if ("stale" in outcome) continue;
       return outcome.ok ? null : outcome.reason;
     }
@@ -302,10 +330,10 @@ export function noteLiveStageBag(bag: Readonly<Record<string, unknown>>, own?: R
   dropUnneeded();
   if (post(liveKeys)) redrawStages();
   const now = Date.now();
-  for (const [key, plainKey, variant, asking] of named) {
+  for (const [key, plainKey, variant, asking, use] of named) {
     if (holds(key) || absent.has(key) || inflight.has(key)) continue;
     if (now - (failedAt.get(key) ?? -Infinity) < LIVE_RETRY_MS) continue;
-    void ask(key, plainKey, variant, asking).then((outcome) => {
+    void ask(key, plainKey, variant, asking, use).then((outcome) => {
       if ("ok" in outcome && !outcome.ok) {
         failedAt.set(key, Date.now());
         console.warn(`[extensions] ${outcome.reason}`);
@@ -348,9 +376,14 @@ export function stageTextureProviderOwner(plainKey: string): string | undefined 
 
 /** Make the variants of stage texture `plainKey` on demand with `provide`, or
  *  stop (null). The caller has checked the extension may. */
-export function setStageTextureProvider(plainKey: string, extensionId: string, provide: StageTextureProvide | null): void {
+export function setStageTextureProvider(
+  plainKey: string,
+  extensionId: string,
+  provide: StageTextureProvide | null,
+  options?: { exportCopies?: boolean },
+): void {
   if (provide) {
-    providers.set(plainKey, { extensionId, provide, name: stageName(plainKey) });
+    providers.set(plainKey, { extensionId, provide, exportCopies: options?.exportCopies === true, name: stageName(plainKey) });
     retired.delete(plainKey);
   } else {
     const gone = providers.get(plainKey);
@@ -370,8 +403,11 @@ export function dropStageTextureVariants(plainKey: string, variant?: string): vo
   const only = variant === undefined ? null : variantTextureKey(plainKey, variant);
   if (variant !== undefined && !only) return;
   const shown = liveKeys.filter((key) => (only ? key === only : key.startsWith(`${plainKey}#`)) && holds(key));
-  if (only) forgetVariant(only);
-  else forgetKey(plainKey);
+  if (only) {
+    forgetVariant(only);
+    const copy = variantTextureKey(plainKey, `${variant}${EXPORT_COPY}`);
+    if (copy) forgetVariant(copy);
+  } else forgetKey(plainKey);
   if (liveKeys.some((key) => key.startsWith(`${plainKey}#`))) noteLiveStageBag(liveBag, liveOwnBag);
   // The view drew with what was dropped: one its provider can't make again, or
   // says there is none of now, is drawn without rather than left on screen.

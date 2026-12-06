@@ -107,6 +107,7 @@ describe("normaliseReleases", () => {
       publishedAt: "2026-10-01T00:00:00Z",
       notes: "Notes for v1.10.0",
       htmlUrl: `https://github.com/${REPO}/releases/tag/v1.10.0`,
+      assetNames: [],
       zips: [],
     });
   });
@@ -145,6 +146,14 @@ describe("normaliseReleases", () => {
       { name: "b.ZIP", url: dl("v1.0.0", "b.ZIP") },
       { name: "d.zip", url: dl("v1.0.0", "d.zip") },
     ]);
+  });
+
+  it("keeps every asset's file name, for choosing an installer", () => {
+    const [r] = normaliseReleases(
+      [gh("v1.0.0", { assets: [{ name: "app.dmg" }, { name: "a.zip", browser_download_url: dl("v1.0.0", "a.zip") }, {}] })],
+      REPO,
+    );
+    expect(r.assetNames).toEqual(["app.dmg", "a.zip"]);
   });
 
   it("keeps a zip asset's published SHA-256 digest", () => {
@@ -546,6 +555,11 @@ describe("rateLimitMessage", () => {
     expect(
       rateLimitMessage(403, headers({ "x-ratelimit-remaining": "0", "x-ratelimit-reset": reset }), REPO),
     ).toMatch(/^GitHub's limit for requests without sign-in is reached; try again after .+\.$/);
+  });
+
+  it("uses retry-after for a limit with no reset header, never 'a minute'", () => {
+    const msg = rateLimitMessage(429, headers({ "retry-after": "300" }), REPO);
+    expect(msg).toMatch(/^GitHub is limiting requests right now; try again after .+\.$/);
   });
 
   it("names the status otherwise", () => {

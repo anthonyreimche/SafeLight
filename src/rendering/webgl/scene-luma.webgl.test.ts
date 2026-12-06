@@ -214,3 +214,40 @@ describe("slSceneLuma on a bright spot", () => {
     });
   }
 });
+
+// slShoulderGain in a stage ahead of the transform: lin * slShoulderGain is the
+// colour slSceneLuma measures, the default shoulder taken back off.
+const UNSHOULDER: ProcessingStageContribution = {
+  id: "test.unshoulder",
+  name: "Unshoulder",
+  phase: "tone-map",
+  glsl: `#if SL_PROCESS_VERSION >= 2
+  lin *= slShoulderGain;
+#endif
+  lin /= ${SCALE}.0;`,
+  uniforms: [],
+};
+
+describe("slShoulderGain", () => {
+  const read = (value: number, over: Partial<DevelopParams>, pipeline = LINEAR_PROBE_PIPELINE): number => {
+    const image = floatImage(16, 16, () => [value, value, value]);
+    return pixelAt(captured([UNSHOULDER], pipeline, image, over), 8, 8)[0] * SCALE;
+  };
+
+  it("takes a tone-map stage's colour back to the scene before the core shoulder on version 2", () => {
+    expect(read(2, V2)).toBeCloseTo(2, 2);
+    expect(read(2, { ...V2, exposure: 1 })).toBeCloseTo(4, 2);
+    expect(read(0.5, V2)).toBeCloseTo(0.5, 3);
+  });
+
+  it("is 1 under a transform with its own roll-off", () => {
+    expect(read(2, V2, OWN_SHOULDER)).toBeCloseTo(2, 2);
+  });
+
+  it("leaves a version 1 photo shouldered behind its guard, with or without Basic", () => {
+    const v = read(2, V1);
+    expect(v).toBeGreaterThan(0.85);
+    expect(v).toBeLessThan(1);
+    expect(rendererBuildError({ stages: [UNSHOULDER], pipeline: LINEAR_PROBE_PIPELINE })).toBeNull();
+  });
+});

@@ -105,10 +105,6 @@ function createSearch({ net, userData, fileWriter, registry, cachedThumbnail }) 
       if (hit) return withFreshThumbs(hit.items); // network hiccup — serve last-good rather than fail
       throw e;
     }
-    if (res.status === 403 || res.status === 429) {
-      if (hit) return withFreshThumbs(hit.items); // rate-limited — stale results beat an error
-      throw new Error("GitHub rate limit reached — try again in a minute.");
-    }
     if (!res.ok) {
       if (hit) return withFreshThumbs(hit.items);
       throw new Error(`GitHub search failed (${res.status})`);

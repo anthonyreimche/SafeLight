@@ -92,6 +92,7 @@ import type {
 } from "@/project/folder-ops";
 import type { nativePathOf, pickDirectoryHandle, revealNativePath } from "@/project/native-fs";
 import type { folderHolds } from "@/project/fs";
+import type { BlendModeInfo as RealBlendModeInfo } from "@/rendering/blend-modes";
 import type {
   CapturePoint as RealCapturePoint,
   FloatCaptureOptions as RealFloatCaptureOptions,
@@ -173,6 +174,7 @@ describe("SafelightAPI public shapes", () => {
     same<Parameters<Dev["renderPhotoFloatFrame"]>[2], RealFloatCaptureOptions | undefined>();
     same<Awaited<ReturnOf<Dev["captureFloatFrame"]>>, RealFloatFrame | null>();
     same<Dev["capturePoints"], readonly RealCapturePoint[]>();
+    same<Dev["blendModes"], readonly RealBlendModeInfo[]>();
     same<FirstParam<Dev["setCanvasTool"]>, RealCanvasTool | null>();
     same<FirstParam<Dev["setAreaPick"]>, RealAreaPick | null>();
     same<Awaited<ReturnOf<Dev["readDevelopedPixels"]>>, RealDevelopedPixels | null>();

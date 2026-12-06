@@ -205,6 +205,14 @@ export const useExtStoreUI = create<ExtStoreUI>((set) => ({
     }),
 }));
 
+/** An IPC rejection's own message, without Electron's "Error invoking remote
+ *  method '…': Error: " wrapper. */
+const ipcMessage = (e: unknown): string =>
+  (e instanceof Error ? e.message : String(e)).replace(
+    /^Error invoking remote method '[^']+': (?:Error: )?/,
+    "",
+  );
+
 /** Fetch and cache normalized repo metadata for "owner/repo". No-op without the
  *  native github bridge (plain-browser / older Electron). */
 export async function loadRepoMeta(fullName: string): Promise<void> {
@@ -224,7 +232,7 @@ export async function loadRepoMeta(fullName: string): Promise<void> {
     useExtStoreUI.setState((s) => ({
       meta: {
         ...s.meta,
-        [fullName]: { status: "error", error: e instanceof Error ? e.message : String(e) },
+        [fullName]: { status: "error", error: ipcMessage(e) },
       },
     }));
   }
@@ -248,19 +256,12 @@ export async function loadReadme(fullName: string, branch?: string): Promise<voi
     useExtStoreUI.setState((s) => ({
       readme: {
         ...s.readme,
-        [fullName]: { status: "error", error: e instanceof Error ? e.message : String(e) },
+        [fullName]: { status: "error", error: ipcMessage(e) },
       },
     }));
   }
 }
 
-/** An IPC rejection's own message, without Electron's "Error invoking remote
- *  method '…': Error: " wrapper. */
-const ipcMessage = (e: unknown): string =>
-  (e instanceof Error ? e.message : String(e)).replace(
-    /^Error invoking remote method '[^']+': (?:Error: )?/,
-    "",
-  );
 
 /** Fetch and cache "owner/repo"'s releases ([] for a repo that publishes from
  *  its branch). `force` asks GitHub again instead of the main process's cache.

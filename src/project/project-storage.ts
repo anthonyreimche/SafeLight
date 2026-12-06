@@ -96,9 +96,12 @@ import { scanProject, type FolderNode, type ScannedFile } from "./scan";
 import { judgeVolume, recordVolume } from "./volume-print";
 import { adoptSidecar, SIDECAR_SUFFIX, type PhotoSidecar } from "./sidecar";
 import { resolveWorkingDir, type WorkingDir, type WorkingDirLocation } from "./working-dir";
+import { keptWorkingDir } from "./kept-here";
 import { isSourceFile, isSourceRoot, pairSourceRecords } from "./library-sources";
 import {
+  APP_LOCK,
   LockLostError,
+  ProjectHeldElsewhereError,
   ProjectLockedError,
   type MissingPhoto,
   type MovedPhoto,
@@ -307,7 +310,8 @@ function readOnlyDir(dir: FileSystemDirectoryHandle): FileSystemDirectoryHandle 
   });
 }
 
-/** Where a read-only open finds the catalogue of `root`, making nothing: the
+/** Where a read-only open finds the catalogue of `root`, making nothing: the one
+ *  this computer keeps for it (kept-here.ts), else the
  *  folder's own .safelight when it holds catalog.json, else the separate catalogue
  *  resolveWorkingDir would take of those already made (the first the folder shows
  *  to be its own, else the first it shows nothing of either way). Edits from a
@@ -316,11 +320,13 @@ async function existingWorkingDir(root: FileSystemDirectoryHandle): Promise<Work
   const fs = nativeFs();
   const rootPath = nativePathOf(root);
   if (!fs || rootPath === null || isSourceRoot(root)) throw new NoCatalogError(root.name);
+  const base = getSettings().externalCatalogDir.trim() || null;
+  const kept = await keptWorkingDir(fs, rootPath, base);
+  if (kept) return { sl: nativeDirectoryHandle(kept), location: "this-computer", externalPath: kept };
   const inFolder = `${rootPath.replace(/[/\\]+$/, "")}/.safelight`;
   if (await fs.exists(`${inFolder}/catalog.json`))
     return { sl: nativeDirectoryHandle(inFolder), location: "in-folder", externalPath: null };
   if (fs.externalCatalogDir) {
-    const base = getSettings().externalCatalogDir.trim() || null;
     const variants = fs.externalCatalogVariants
       ? await fs.externalCatalogVariants(rootPath, base)
       : [1];
@@ -347,14 +353,6 @@ async function existingWorkingDir(root: FileSystemDirectoryHandle): Promise<Work
  *  together. */
 const LOCK_POLL_MS = 200;
 const LOCK_REFRESH_MS = 5 * 60_000;
-/** The app's lock when an open names none: `slu` holds it only while a command
- *  writes, so the app waits a few seconds for it, then takes it. */
-const APP_LOCK: Exclude<StorageOpenOptions["lock"], false | undefined> = {
-  owner: "safelight",
-  whenHeld: "wait-then-take",
-  waitMs: 3000,
-};
-
 interface HeldLock {
   workingDir: string;
   token: string;
@@ -362,16 +360,18 @@ interface HeldLock {
 
 /** Take the writer lock on the working dir `sl` as `wanted` says (storage-options),
  *  or none (null): for a pop-out window, whose main window holds it; for a bridge
- *  without locks; or when it can't be taken and the open wasn't asked to fail. */
+ *  without locks; or when it can't be taken and the open wasn't asked to fail.
+ *  `externalPath` is the separate catalogue `sl` is, or null for the folder's own. */
 async function takeWriterLock(
   sl: FileSystemDirectoryHandle,
   wanted: StorageOpenOptions["lock"],
+  externalPath: string | null,
 ): Promise<HeldLock | null> {
   if (wanted === false || (wanted === undefined && !isMainWindow())) return null;
   const fs = nativeFs();
   const workingDir = nativePathOf(sl);
   if (!fs?.lockProject || workingDir === null) return null;
-  const { owner, whenHeld, waitMs } = wanted ?? APP_LOCK;
+  const { owner, whenHeld, waitMs, takeFromElsewhere = false } = wanted ?? APP_LOCK;
   const deadline = Date.now() + waitMs;
   try {
     for (;;) {
@@ -381,10 +381,17 @@ async function takeWriterLock(
         if (left) console.warn(`[project] took over the writer lock ${left.app} (pid ${left.pid}) left`);
         return { workingDir, token: got.token };
       }
-      const { heldBy } = got;
-      // The app's own earlier copy of this catalogue (the window reloaded, or opened
-      // the project again) is let go of at once, as before there was a lock.
+      const { heldBy, holder } = got;
+      // Held by the same owner: on this system it is the app's own earlier copy of
+      // this catalogue (the window reloaded, or opened the project again), let go of
+      // at once as before there was a lock. On another system or computer it is open
+      // there, and taking it would let both write one catalog.json: the open stops,
+      // so the person can choose, unless they chose to take it.
       const ours = whenHeld === "wait-then-take" && heldBy.app === owner;
+      if (ours && (holder === "other-system" || holder === "other-computer")) {
+        if (!takeFromElsewhere) throw new ProjectHeldElsewhereError(heldBy, holder, externalPath);
+        console.warn(`[project] taking the writer lock over from ${heldBy.app} on ${heldBy.host} (pid ${heldBy.pid}), as chosen`);
+      }
       if (!ours && Date.now() < deadline) {
         const wait = Math.min(LOCK_POLL_MS, deadline - Date.now());
         await new Promise((resolve) => setTimeout(resolve, wait));
@@ -401,7 +408,7 @@ async function takeWriterLock(
       return { workingDir, token: taken.token };
     }
   } catch (error) {
-    if (whenHeld === "fail") throw error;
+    if (whenHeld === "fail" || error instanceof ProjectHeldElsewhereError) throw error;
     console.warn("[project] the catalogue opens without its writer lock:", error);
     return null;
   }
@@ -629,7 +636,9 @@ export class ProjectStorage implements CatalogStorage {
       promotedFromExternal = null,
       editsFallback,
     } = readOnly ? await existingWorkingDir(root) : await resolveWorkingDir(root);
-    const lock = readOnly ? null : await takeWriterLock(sl, options.lock);
+    const lock = readOnly
+      ? null
+      : await takeWriterLock(sl, options.lock, storageLocation === "in-folder" ? null : (externalPath ?? null));
     // A read-only open makes nothing, and its catalogue may have no previews/ or
     // raw/: each is built from its path, there or not, and reads under a missing
     // one find nothing. A read-only catalogue is always a desktop folder.

@@ -12,6 +12,7 @@
 
 const path = require("node:path");
 const { withLock } = require("../file-lock.cjs");
+const { createGitHubGate } = require("../github-limit.cjs");
 const { createTrustList } = require("./trust.cjs");
 const { createRegistryIndex, createKitsIndex } = require("./registry.cjs");
 const { createThumbnails } = require("./thumbnails.cjs");
@@ -54,25 +55,28 @@ function pluginsLocker({ lockFile, owner = "safelight", waitMs = INSTALL_WAIT_MS
  * }} deps
  */
 function createExtensionStore({ net, userData, fileWriter, appVersion, pluginsDir, pluginWorkDir, lockOwner }) {
+  const github = createGitHubGate({ net });
   const trust = createTrustList({ net, userData, fileWriter });
   const registry = createRegistryIndex({ net, userData, fileWriter });
   const thumbnails = createThumbnails({ net, userData, fileWriter });
   const releases = createReleases({
-    net,
+    net: github,
     userData,
     fileWriter,
     registryVersionsFor: registry.registryVersionsFor,
     appVersion,
   });
   const { searchExtensions } = createSearch({
-    net,
+    net: github,
     userData,
     fileWriter,
     registry,
     cachedThumbnail: thumbnails.cachedThumbnail,
   });
   const { fetchRepoMeta, fetchReadme } = createRepoInfo({
-    net,
+    net: github,
+    userData,
+    fileWriter,
     fetchOgImage: thumbnails.fetchOgImage,
   });
   const { installPlugin, settleUpdate, uninstallPlugin } = createInstaller({

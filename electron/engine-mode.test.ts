@@ -422,6 +422,16 @@ describe("run", () => {
     return { fx, p, con, started, cli: wireFrom(socket) };
   }
 
+  it("keeps Chromium off the Vulkan driver on Linux when the backend isn't vulkan, as the app does", async () => {
+    const fx = fakeElectron(appUserData);
+    const listening = await listenForEngine(enginePipePath());
+    const p = fakeProcess({ SLU_USER_DATA: appUserData }, [`--slu-pipe=${listening.path}`]);
+    p.proc.platform = "linux";
+    void run({ electron: fx.electron, proc: p.proc, con: fakeConsole(), dist, preload: "/x/preload.cjs" });
+    sockets.push(await listening.connection);
+    expect(p.proc.env.VK_LOADER_DRIVERS_SELECT).toBe("none");
+  });
+
   it("moves to its own profile under the app's userData before ready, on the app's backend and switches", async () => {
     const { fx, started } = await start({});
     expect(fx.app.getPath).toHaveBeenCalledWith("userData");

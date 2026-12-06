@@ -1206,6 +1206,25 @@ export interface StageTextureData {
     version: number;
 }
 
+/** Which frame a stage texture provider is making a variant for
+ *  (api.setStageTextureProvider). Needs Safelight 3.2.10. */
+export interface StageVariantUse {
+    /** An export's frame, asked for apart from every other frame's when the
+     *  provider was set with `exportCopies`; false otherwise. */
+    export: boolean;
+}
+
+/** How a stage texture provider is asked (api.setStageTextureProvider). */
+export interface StageTextureProviderOptions {
+    /** Make exports their own copy of each variant: an export's frame asks for
+     *  it with `use.export` true, and it is held apart from the copy the live
+     *  view, thumbnails and headless renders draw, which is asked for with it
+     *  false. For a variant that is costly at an export's size and enough at
+     *  the screen's, such as another photo drawn whole. Dropping a variant drops
+     *  both. Needs Safelight 3.2.10. */
+    exportCopies?: boolean;
+}
+
 /** Fixed processing phases. The order is set in stage-order.ts, and
  *  stage-injection.ts decides where each phase's GLSL goes.
  *  "geometry" runs first and is special: its GLSL operates on the mutable
@@ -1226,6 +1245,8 @@ export interface StageTextureData {
  *  "scene-linear" and "tone-map" run on `lin` after the core linear edits.
  *  Under a display transform that sets `skipToneShoulder` they also receive
  *  the headroom above 1.0 that the core shoulder otherwise compresses.
+ *  Elsewhere their inline glsl puts it back with `lin * slShoulderGain` (see
+ *  ProcessingStageContribution.glsl).
  *
  *  "display-adjust", "effects" and "output-encode" run on the display-encoded
  *  `c`, in that order: after Sharpening and the masks' display adjustments,
@@ -1296,6 +1317,8 @@ declare const MASKABLE_PHASES: readonly ProcessingPhase[];
  *    vec3 baselineTone(vec3);  // the baseline tone the first read lays over a RAW
  *    vec3 slUntone(vec3);      // baselineTone undone, its headroom above 1 and its line
  *                              // below 0 included. Needs Safelight 3.2.9
+ *    vec3 slBlend(int mode, vec3 cb, vec3 cs); // a blend mode, as the inline glsl
+ *                              // has it. Needs Safelight 3.2.10
  *    uniform vec4 uPassRect;   // the part of the photo the pass covers, in source UV:
  *                              // x, y, width, height; (0, 0, 1, 1) but in a zoomed view's
  *                              // native window (windowSafe). Needs Safelight 3.2.9
@@ -1377,9 +1400,22 @@ export interface StagePass {
      *  that frame. The stage's reach is the sum over its passes, and the zoomed
      *  view cuts that many more native pixels around what it shows. Default 0.
      *  Needs Safelight 3.2.9; older builds ignore it. */
-    reach?: number | {
-        key: string;
-    };
+    reach?: number | PassReachKey;
+}
+
+/** A pass's reach (StagePass.reach) held by a uniform. */
+export interface PassReachKey {
+    /** The uniform whose value this frame is the pass's whole reach. */
+    key: string;
+    /** What the value counts in. "pixels" (the default): native pixels.
+     *  "longEdge": shares of the photo's native long edge, for a reach that
+     *  grows with the photo, as a blur measured against its size does; 0.01 is
+     *  1% of the edge. Core measures it against each photo it draws, rounds it
+     *  up to whole pixels and adds a pixel for each draw the pass takes, for the
+     *  filtered reads between texels. `deriveUniforms` then needs no photo size,
+     *  which it is never handed. Needs Safelight 3.2.10; older builds read the
+     *  value as pixels. */
+    unit?: "pixels" | "longEdge";
 }
 
 /** The values a processing stage receives and hands back (see
@@ -1439,7 +1475,8 @@ export interface BrushTipContribution {
     group?: string;
     /** The brush settings the tip was made for, which a painter loads when the
      *  tip is picked. Core keeps them, clamped into range, and stamps nothing by
-     *  them: the painter lays the dabs. Needs Safelight 3.2.5. */
+     *  them: the painter lays the dabs, with api.develop.brush.tipDabs from
+     *  Safelight 3.2.10. Needs Safelight 3.2.5. */
     brush?: BrushTipSettings;
 }
 
@@ -1549,6 +1586,19 @@ export interface ProcessingStageContribution {
      *    vec3 slUntone(vec3);             // baselineTone undone, its headroom above 1 and
      *                                     // its line below 0 included. Needs
      *                                     // Safelight 3.2.9
+     *    vec3 slBlend(int mode, vec3 cb, vec3 cs); // blend mode `mode` (its number in
+     *                                     // api.develop.blendModes) of `cs` over `cb`,
+     *                                     // both display-encoded in [0, 1]: B(Cb, Cs) of
+     *                                     // the W3C modes, to mix in by your opacity.
+     *                                     // Passes may call it too. Needs Safelight 3.2.10
+     *  The inline glsl of a "scene-linear" or "tone-map" stage may also read:
+     *    float slShoulderGain;            // the pixel's luminance before the core shoulder
+     *                                     // over its luminance after it: 1.0 where no
+     *                                     // shoulder runs. `lin * slShoulderGain` is the
+     *                                     // colour with the headroom back, as slSceneLuma
+     *                                     // has it. Version 2 photos on: read it inside
+     *                                     // `#if SL_PROCESS_VERSION >= 2`. Needs
+     *                                     // Safelight 3.2.10
      *  A "decode" stage that works on the decode itself takes
      *  `uApplyBaseCurve ? slUntone(lin) : lin` and hands its change back through
      *  baselineTone the same way. */
@@ -1738,7 +1788,10 @@ export interface ProcessingStageContribution {
      *  It runs in the window wherever a frame's bag is made: the live view,
      *  captures and probes, thumbnails, exports and headless renders, and once
      *  for each mask copy with the mask's values. Keep it a quick, pure function
-     *  of `values`: it runs again only when they change. A throw gives every
+     *  of `values`: it runs again only when they change, and its results are
+     *  shared by every photo with the same values, so it is handed no photo
+     *  size (a pass reach that grows with the photo counts in PassReachKey
+     *  `unit: "longEdge"`). A throw gives every
      *  derived uniform its default for that frame, and after a few the
      *  extension's row says it is off. Needs Safelight 3.2.9. */
     deriveUniforms?(values: Readonly<Record<string, UniformValue>>): Record<string, UniformValue>;
@@ -2162,8 +2215,14 @@ export interface SafelightAPI {
      *  (read-only), so a variant can be made from values that live in the bag. A
      *  variant is still made once per name: name it by content when you read the
      *  bag. A provider taking only (variant, signal) works as before. The bag
-     *  argument needs Safelight 3.2.8. */
-    setStageTextureProvider(stageId: string, key: string, provide: ((variant: string, signal: AbortSignal, bag: Readonly<Record<string, unknown>>) => Promise<StageTextureData | null>) | null): void;
+     *  argument needs Safelight 3.2.8.
+     *
+     *  With `options.exportCopies`, an export's frame asks for its own copy of
+     *  each variant, `use.export` true, held apart from the one every other
+     *  frame draws (`use.export` false): make the live view's quickly at the
+     *  screen's size and the export's at full size. `use` and `options` need
+     *  Safelight 3.2.10. */
+    setStageTextureProvider(stageId: string, key: string, provide: ((variant: string, signal: AbortSignal, bag: Readonly<Record<string, unknown>>, use: StageVariantUse) => Promise<StageTextureData | null>) | null, options?: StageTextureProviderOptions): void;
     /** Let go of a variant made by setStageTextureProvider (every variant of the
      *  key when `variant` is left out), so it is asked for again when next
      *  needed: what it was made from changed or is gone. Needs Safelight 3.2.4. */
@@ -2825,6 +2884,13 @@ export interface SafelightAPI {
          *  `api.develop.capturePoints?.includes("stage-input")`. Needs Safelight
          *  3.2.9; on older builds it is undefined. */
         readonly capturePoints: readonly CapturePoint[];
+        /** The blend modes, as a panel lists them: Normal, Multiply, Screen and the
+         *  rest of the sixteen W3C Compositing and Blending modes, each with its
+         *  `id` and its `label` in the interface. A mode's number is its index here,
+         *  the number a stage's glsl hands `vec3 slBlend(int mode, vec3 cb, vec3
+         *  cs)` (ProcessingStageContribution.glsl) and the number to store in an
+         *  edit: the order never changes. Needs Safelight 3.2.10. */
+        readonly blendModes: readonly BlendModeInfo[];
         /** A patch of the live frame at the frame's own pixels: the view's whole
          *  frame at fit (at most the Develop render resolution, the pixels Develop's
          *  zoom counts), over the region the view shows, whatever the view is zoomed
@@ -2862,9 +2928,18 @@ export interface SafelightAPI {
          *  off for a frame you only look at. Needs Safelight 3.0.1; earlier builds
          *  ignore the option and return the JPEG. A lossless frame is null where only
          *  the grid's camera preview could stand in for the photo: that is another
-         *  source, so no frame is better than a wrong one. */
+         *  source, so no frame is better than a wrong one.
+         *  `maxEdge` draws the frame at that long edge in pixels instead of the
+         *  small measuring size, up to the photo's own size (pass Infinity for all
+         *  of it) and the GPU's largest texture, never upscaled: another photo
+         *  drawn into an export at the export's size, say. The source is held at
+         *  that size, apart from the measuring one, so a large frame costs a decode
+         *  at that size the first time and the memory of holding it. Anything but
+         *  a positive number draws the small frame. Needs Safelight 3.2.10; older
+         *  builds ignore it and draw the small frame. */
         renderPhotoFrame(photoId: string, params: DevelopParams, paramBag?: Record<string, unknown>, options?: {
             lossless?: boolean;
+            maxEdge?: number;
         }): Promise<ImageBitmap | null>;
         /** renderPhotoFrame's frame as floats: captureFloatFrame's FloatFrame, with
          *  the same `point` and `space`, converted on the GPU as captureFloatFrame's
@@ -3111,7 +3186,12 @@ export interface SafelightAPI {
          *  the last, measured on screen (x scaled by the photo's aspect, so the
          *  spacing is round), and a Shift+click line in equal steps past its start,
          *  as a stroke of its own. Pass `spacing`, a share of the radius, for a tip
-         *  with its own. */
+         *  with its own.
+         *
+         *  `tipSpacing` and `tipDabs` lay a brush tip's stroke by its
+         *  BrushTipSettings (needs Safelight 3.2.10): its spacing for the two
+         *  above, and each dab's scatter, count, size, angle and flow jitter and
+         *  turn along the stroke. */
         brush: {
             defaults: Readonly<BrushSettings>;
             actions: readonly string[];
@@ -3129,6 +3209,22 @@ export interface SafelightAPI {
              *  `tip`, if `dab` names one, which the stroke's other dabs inherit.
              *  Needs Safelight 3.2.9. */
             lineDabs: typeof lineDabs;
+            /** A tip's spacing for shouldStamp and lineDabs: its `spacing`, a share
+             *  of the diameter, as a share of the radius; undefined for the round
+             *  brush (`tip` undefined) or a tip without one, which keep the official
+             *  spacing. Needs Safelight 3.2.10. */
+            tipSpacing: typeof tipSpacing;
+            /** The dabs `tip` lays for one dab of its stroke: `count` of them, each
+             *  scattered across the stroke, shrunk, turned and thinned at random as
+             *  its settings say, turned by its `angle` and, when it `followStroke`s,
+             *  along `heading` (the stroke's movement into the dab, source UV; zero
+             *  on its first). The first keeps the dab's `strokeStart` and `tip`. A
+             *  setting left out does nothing. `random` gives numbers in [0, 1), four
+             *  a dab in a fixed order: pass a seeded source and the same stroke lays
+             *  the same dabs. With `tip` undefined, the round brush, the dab comes
+             *  back as it is. For a Shift+click line, pass each of lineDabs' dabs
+             *  with the line's heading. Needs Safelight 3.2.10. */
+            tipDabs: typeof tipDabs;
         };
         /** The official brush ring, for a canvas tool's overlay: the brush's edge
          *  and its feathered core at `at` (overlay layout px, from framePoint; or
@@ -3673,6 +3769,25 @@ export interface SafelightAPI {
         /** Whether trashPhotos can run here: false in the browser build. Needs
          *  Safelight 3.2.9. */
         canTrashPhotos(): boolean;
+        /** Keep the open project's catalogue, project history and previews in this
+         *  computer's own data instead of the folder's `.safelight`, for a folder
+         *  several computers open at once (a shared drive, a folder a sync tool
+         *  keeps), so each computer writes only its own and only the photos are
+         *  shared. The catalogue open now is saved, copied with its history into
+         *  this computer's data, and the project opened again on the copy; the
+         *  folder's `.safelight` is only read, never changed, and this computer
+         *  writes nothing there again. Resolves true once it is kept (already, or
+         *  now); false with no project open, or in the browser build. Rejects when
+         *  the copy fails, with the project open again as it was. A call made while
+         *  a project opens waits for it; calls made while one runs share it. It
+         *  can't be undone from here. A library source's catalogue is always kept
+         *  here. Needs Safelight 3.2.10. */
+        keepOnThisComputer(): Promise<boolean>;
+        /** Whether the open project's catalogue is kept on this computer. Needs
+         *  Safelight 3.2.10. */
+        isKeptOnThisComputer(): boolean;
+        /** isKeptOnThisComputer as a React hook. Needs Safelight 3.2.10. */
+        useKeptOnThisComputer(): boolean;
     };
     /** Bring files into the open project from outside it (a tether, a watch
      *  folder, a download), and open photos kept elsewhere as a project of their
@@ -3849,6 +3964,11 @@ export interface SafelightAPI {
      *  a model once and keep it (`cachedFile`, Safelight 3.2.10): see
      *  NetworkAPI. */
     network: NetworkAPI;
+    /** Run a model that finds something in a photo (a subject, the sky) on the
+     *  person's computer, once per photo for every extension that names the
+     *  same file, and draw its mask with Edge and Feather: see ImageModelsAPI.
+     *  Needs Safelight 3.2.10; absent on older builds. */
+    imageModels: ImageModelsAPI;
     /** Keep a sign-in token or a key encrypted by the OS keychain: see
      *  SecretsAPI. Needs Safelight 3.2.5. */
     secrets: SecretsAPI;
@@ -4360,8 +4480,12 @@ export interface DevelopState {
      *  one undoable edit. The photo keeps its own process version. */
     applyPreset: (params: DevelopParams, paramBag?: Record<string, unknown>) => Promise<void>;
     /** Set (or clear with null) the render-only preview params, optionally with a
-     *  preset's bag. No history write, no broadcast. */
-    setPreviewParams: (params: Partial<DevelopParams> | null, paramBag?: Record<string, unknown> | null) => void;
+     *  preset's bag. No history write, no broadcast. With `{ exact: true }` the bag
+     *  replaces the live one instead of layering over it and the params keep their
+     *  own process version, so a past edit shows as stepping to it would (3.2.10). */
+    setPreviewParams: (params: Partial<DevelopParams> | null, paramBag?: Record<string, unknown> | null, options?: {
+        exact?: boolean;
+    }) => void;
     commitEdit: (label: string) => Promise<void>;
     /** Reset just the given top-level param keys to their defaults (temperature
      *  falls back to the photo's as-shot WB), as one undoable edit. */
@@ -4830,6 +4954,11 @@ export interface ProjectState {
     storageNotice: string | null;
     /** Why the last catalogue save failed, while saves keep failing; null = saved. */
     saveError: string | null;
+    /** Whether the open project's catalogue is kept on this computer. Needs
+     *  Safelight 3.2.10. */
+    keptOnThisComputer: boolean;
+    /** `api.project.keepOnThisComputer`. Needs Safelight 3.2.10. */
+    keepOnThisComputer: () => Promise<boolean>;
     dismissOpenError: () => void;
     dismissStorageNotice: () => void;
     /** Folder picker → open as project. Must run within a user gesture. */
@@ -4998,7 +5127,8 @@ export interface NativeFsBridge {
     releaseProjectLock?(workingDir: string, token: string): Promise<void>;
 }
 
-/** The answer to NativeFsBridge.lockProject. */
+/** The answer to NativeFsBridge.lockProject. `holder` says where the one holding
+ *  it runs. */
 export type ProjectLockResult = {
     ok: true;
     token: string;
@@ -5006,6 +5136,7 @@ export type ProjectLockResult = {
 } | {
     ok: false;
     heldBy: LockInfo;
+    holder: LockHolderPlace;
 };
 
 /** In-app updater. Privileged: install() fetches and runs a release installer
@@ -5281,17 +5412,19 @@ export interface NativeNetBridge {
         };
     }>;
     authorizeCancel?(id: string, session: string): Promise<void>;
-    /** Files an extension downloads once and keeps under the app's data folder,
-     *  named by their SHA-256 (api.network.cachedFile). `abort(downloadId)` stops
-     *  a download. Optional: absent before Safelight 3.2.10. */
-    fileStatus?(id: string, sha256: string, bytes?: number): Promise<"missing" | "ready">;
+    /** Files extensions download once and keep under the app's data folder,
+     *  named by their SHA-256 and shared by every extension that uses them
+     *  (api.network.cachedFile). `abort(downloadId)` stops a download. `url` (from
+     *  3.2.10) lets an extension whose manifest declares its origin use a copy
+     *  another extension downloaded. Optional: absent before Safelight 3.2.10. */
+    fileStatus?(id: string, sha256: string, bytes?: number, url?: string): Promise<"missing" | "ready">;
     fileDownload?(id: string, downloadId: string, spec: {
         url: string;
         sha256: string;
         bytes?: number;
     }): Promise<NativeFileResult>;
     /** The kept bytes once they check out again, or why there are none. */
-    fileLoad?(id: string, sha256: string): Promise<Uint8Array | {
+    fileLoad?(id: string, sha256: string, url?: string): Promise<Uint8Array | {
         error: {
             kind: "missing" | "damaged";
             message: string;
@@ -5428,8 +5561,9 @@ declare global {
             appVersion(): Promise<string>;
             /** GitHub Releases API proxy — runs in the main process to bypass the renderer CSP. */
             releases: {
-                /** Fetch releases for `owner/repo`. Returns the raw GitHub API array. */
-                fetch(repo: string): Promise<{
+                /** Fetch releases for `owner/repo`. Returns the raw GitHub API array,
+                 *  from a list up to six hours old unless `fresh` asks GitHub again. */
+                fetch(repo: string, fresh?: boolean): Promise<{
                     tag_name: string;
                     html_url: string;
                     body: string | null;
@@ -5662,7 +5796,9 @@ export interface CachedFileSpec {
 /** A file downloaded once and kept for your extension: see
  *  NetworkAPI.cachedFile. */
 export interface CachedFile {
-    /** Whether a copy is kept, without reading it. */
+    /** Whether a copy is kept for you, without reading it: one you downloaded,
+     *  or (3.2.10) one another extension downloaded from this same `url`, since
+     *  your manifest declares its origin, unless you removed it since. */
     status(): Promise<"missing" | "ready">;
     /** Download the file and keep it once its SHA-256 matches, unless a good copy
      *  is kept already. `onProgress` hears the bytes received and the whole size
@@ -5678,7 +5814,8 @@ export interface CachedFile {
      *  worded for the person when none is kept, or when the copy was damaged: it
      *  is removed then, so the next `download` fetches it anew. */
     load(): Promise<ArrayBuffer>;
-    /** Remove the kept copy, if any. */
+    /** Let go of the kept copy: it is removed once no other extension uses it
+     *  (3.2.10), and isn't yours again until you `download` it. */
     remove(): Promise<void>;
 }
 
@@ -5730,9 +5867,11 @@ export interface NetworkAPI {
     /** A large file your extension downloads once and keeps across launches and
      *  updates, such as a model: fetched from an origin your manifest declares in
      *  `permissions.network`, kept only when its SHA-256 matches, and checked
-     *  again on every `load`. Files are kept in Safelight's own data folder, for
-     *  your extension alone, and the `slu` engine reads the same copies.
-     *  Uninstalling your extension removes them. Throws a TypeError for a spec
+     *  again on every `load`. Files are kept in Safelight's own data folder, and
+     *  the `slu` engine reads the same copies. From 3.2.10 a file is kept once,
+     *  by its SHA-256, for every extension that names it, and a version a
+     *  workspace keeps has its own claims on it. Uninstalling your extension
+     *  removes the files no other extension uses. Throws a TypeError for a spec
      *  that isn't https, has no 64-digit SHA-256 or no name. Needs Safelight
      *  3.2.10. */
     cachedFile(spec: CachedFileSpec): CachedFile;
@@ -6437,6 +6576,128 @@ export interface GitAPI {
     onDidWriteBack(cb: (e: GitWriteBackEvent & {
         ok: boolean;
     }) => void | Promise<void>): () => void;
+}
+
+// src/extensions/api/image-models.ts
+
+/** Where a model may run: on the graphics card ("webgpu") or the processor
+ *  ("wasm"). */
+export type ImageModelBackend = "webgpu" | "wasm";
+
+/** A segmentation model: an ONNX file with one image input (1 × 3 × size ×
+ *  size, RGB planes) whose first output plane says, per pixel, how much
+ *  belongs to what it finds. The file is your extension's cached file
+ *  (`api.network.cachedFile` with the same url, sha256 and name), downloaded
+ *  when the person asks. */
+export interface ImageModelSpec extends CachedFileSpec {
+    /** The square the model reads, in pixels, 64 to 2048: the whole photo is
+     *  stretched to it. */
+    inputSize: number;
+    /** Per channel (red, green, blue), on values 0 to 1: each is read as
+     *  (value - mean) / std. ImageNet's are [0.485, 0.456, 0.406] and
+     *  [0.229, 0.224, 0.225]. */
+    mean: readonly [number, number, number];
+    std: readonly [number, number, number];
+    /** How the output becomes 0 to 1: "sigmoid" for logits, "linear" for an
+     *  answer already 0 to 1 (clipped), "stretch" for one stretched so its least
+     *  is 0 and its most 1. */
+    activation: "sigmoid" | "linear" | "stretch";
+    /** Where it may run, tried in order; ["webgpu", "wasm"] when left out. The
+     *  processor's memory for a model is 4 GB: a model that needs more names
+     *  "webgpu" alone. */
+    backends?: readonly ImageModelBackend[];
+}
+
+/** What a model found in a photo: one byte a pixel over the whole uncropped
+ *  source, row 0 at source v 0, at most 2048 px on its long edge, as a mask
+ *  component's coverage is. */
+export interface ImageModelMask {
+    width: number;
+    height: number;
+    data: Uint8Array;
+    /** False while it was found in the camera preview, before the RAW decoded:
+     *  it isn't kept, and once the photo's own source arrives Safelight asks your
+     *  mask component kinds for coverage again. */
+    final: boolean;
+}
+
+/** How a mask is drawn: `invert` first (the complement, as a background is
+ *  the subject's), then `edge` from -100 (shrink) to 100 (grow) moves its
+ *  outline by up to 1.5 % of the long edge, then `feather` from 0 to 100
+ *  softens it by up to 1 %: the Edge and Feather every model-backed mask
+ *  component offers. */
+export interface MaskShape {
+    edge?: number;
+    feather?: number;
+    invert?: boolean;
+}
+
+/** A mask component kind drawn from what a model finds (`registerMaskKind`). */
+export interface ModelMaskKind {
+    /** The kind's name among yours: lower-case letters, digits and dashes. */
+    name: string;
+    /** As Masking lists it; the panel's undo steps start with it too
+     *  ("Select Subject Edge"). */
+    label: string;
+    /** A short glyph for Masking's menus. */
+    icon?: string;
+    /** The model (see ImageModelSpec): its file is your cached file, so
+     *  declare its origin in `permissions.network`. */
+    model: ImageModelSpec;
+    /** What the model finds, one or two lower-case words the panel names it by:
+     *  "subject" reads "Finding the subject", "No clear subject found in this
+     *  photo." and "Downloading the subject model". */
+    finds: string;
+    /** Cover everything but what the model finds, as a background is the
+     *  subject's complement. */
+    invert?: boolean;
+}
+
+/** Models that find things in photos, run on the person's computer.
+ *  Needs Safelight 3.2.10. */
+export interface ImageModelsAPI {
+    /** Register a mask component kind drawn from what `kind.model` finds, in
+     *  one call: Masking lists it and makes it at once from its menus (there is
+     *  nothing to place), with Edge (-100 to 100, from 0) and Feather (0 to 100,
+     *  from 10) in its panel, each an undo step. The first time, the panel
+     *  offers the model's download (its tooltip gives the size, names every
+     *  installed kind that shares the file, and says where it runs); it then
+     *  says while the model looks at the open photo, when it found nothing
+     *  clear, and why it couldn't run, until dismissed. The mask is
+     *  `photoMask`'s, kept with the photo, so every kind naming the same file
+     *  shares one run per photo; it is drawn with `shapeMask`. Your kinds that
+     *  name one model share one panel state and download. Returns the way to
+     *  take the kind back; it goes when your extension stops too. Throws a
+     *  TypeError for a model or `finds` that is wrong; a name or label Masking
+     *  can't use is refused with a console warning, as by
+     *  `api.develop.registerMaskComponentKind`. */
+    registerMaskKind(kind: ModelMaskKind): () => void;
+    /** What `model` finds in photo `photoId`. It is found once per model and
+     *  photo source (a virtual copy shares its original's; a replaced file or a
+     *  rotation is another source) and shared by every extension that names
+     *  the same file, then kept with the photo, so reopening, exporting or
+     *  another computer without the model never runs it again. The photo is
+     *  read as mask components compare it: the open photo's live frame, any
+     *  other photo rendered at its current edit. Null when nothing is kept and
+     *  your copy of the model isn't downloaded (offer the download then), or
+     *  for a photo the catalogue doesn't hold. Rejects with a reason worded for
+     *  the person when the model can't run here, and with an "AbortError" when
+     *  `signal` aborts; the model's run goes on for whoever asks next. Each call
+     *  hands over a copy. When any extension's download of the file finishes,
+     *  Safelight asks your mask component kinds for coverage again. */
+    photoMask(photoId: string, model: ImageModelSpec, options?: {
+        signal?: AbortSignal;
+    }): Promise<ImageModelMask | null>;
+    /** `mask` drawn with `shape` (see MaskShape), in a worker of its own, so a
+     *  slider's release never waits behind a model. A new array; rejects with an
+     *  "AbortError" when `signal` aborts. */
+    shapeMask(mask: {
+        width: number;
+        height: number;
+        data: Uint8Array;
+    }, shape: MaskShape, options?: {
+        signal?: AbortSignal;
+    }): Promise<Uint8Array>;
 }
 
 // src/catalog/develop-params.ts
@@ -7223,6 +7484,29 @@ export interface SegmentedControlProps {
     disabled?: boolean;
 }
 
+export interface ColourSwatch {
+    id: string;
+    /** The swatch's tooltip and the name a screen reader gives it. */
+    label: string;
+    /** Any CSS colour. */
+    colour: string;
+}
+
+/** A row of colour dots, one chosen, for picking the colour a mixer edits.
+ *  Needs Safelight 3.2.10. */
+export interface ColourSwatchesProps {
+    items: ColourSwatch[];
+    /** The `id` of the chosen swatch. */
+    value: string;
+    onChange: (id: string) => void;
+    size?: "sm" | "md";
+    /** Every swatch dimmed and out of reach of the pointer and keyboard; their
+     *  tooltips still show. */
+    disabled?: boolean;
+    /** Names the row as a group to a screen reader. */
+    ariaLabel?: string;
+}
+
 export interface FieldProps {
     label?: ReactNode;
     hint?: ReactNode;
@@ -7590,6 +7874,8 @@ export interface UIKit {
      *  covers. Needs Safelight 3.2.9. */
     Checkbox: (props: CheckboxProps) => JSX.Element;
     SegmentedControl: (props: SegmentedControlProps) => JSX.Element;
+    /** A row of colour swatches, one chosen. Needs Safelight 3.2.10. */
+    ColourSwatches: (props: ColourSwatchesProps) => JSX.Element;
     Field: (props: FieldProps) => JSX.Element;
     Section: (props: SectionProps) => JSX.Element;
     Card: (props: CardProps) => JSX.Element;
@@ -8763,6 +9049,18 @@ export interface HistorySource {
     name: string;
 }
 
+// src/rendering/blend-modes.ts
+
+export type BlendModeId = "normal" | "multiply" | "screen" | "overlay" | "darken" | "lighten" | "colorDodge" | "colorBurn" | "hardLight" | "softLight" | "difference" | "exclusion" | "hue" | "saturation" | "color" | "luminosity";
+
+/** A blend mode as a panel lists it. Its number is its index in
+ *  api.develop.blendModes (BLEND_MODES). */
+export interface BlendModeInfo {
+    readonly id: BlendModeId;
+    /** Its name in the interface, such as "Colour Dodge". */
+    readonly label: string;
+}
+
 // src/rendering/region-capture.ts
 
 /** A patch asked for: its centre, 0 to 1 across the frame the view shows (x
@@ -8974,6 +9272,28 @@ declare function shouldStamp(last: BrushPoint | null, cur: BrushPoint, size: num
  *  as its own stroke. The first dab carries `strokeStart` and the `tip`, if
  *  `dab` names one, which the stroke's other dabs inherit. */
 declare function lineDabs<D extends BrushDabStyle>(from: BrushPoint, to: BrushPoint, dab: D, aspect: number, spacing?: number): (Omit<D, "tip"> & BrushPoint & Pick<BrushDab, "strokeStart" | "tip">)[];
+
+/** The spacing a tip lays its stroke at, for shouldStamp and lineDabs: its
+ *  `spacing`, a share of the diameter, as a share of the radius. Undefined for
+ *  the round brush or a tip without one, which keep the official spacing. */
+declare function tipSpacing(tip: BrushTipSettings | undefined): number | undefined;
+
+/** A dab tipDabs lays: `dab` turned, with its flow and, on the first, its
+ *  stroke start and tip. */
+export type TipDab<D extends BrushDab> = Omit<D, "strokeStart" | "tip"> & Pick<BrushDab, "strokeStart" | "tip" | "flow" | "angle">;
+
+/** The dabs a tip lays for one dab of its stroke, as its settings say:
+ *  `count` of them, each scattered across the stroke, shrunk, turned and
+ *  thinned at random. `heading` is the stroke's movement into the dab in
+ *  source UV (zero on its first dab, which heads along x), and `aspect` the
+ *  photo's width over its height, so the scatter and turn are measured on
+ *  screen. Each dab is turned by the tip's `angle`, the heading when it
+ *  `followStroke`s, and its jitter; the first keeps `dab`'s `strokeStart` and
+ *  `tip`, which the others inherit. A setting left out does nothing (one dab,
+ *  unturned). `random` gives numbers in [0, 1), four a dab in a fixed order,
+ *  so a seeded source lays the same dabs every time. The round brush (`tip`
+ *  undefined) lays `dab` as it is and draws none. */
+declare function tipDabs<D extends BrushDab>(dab: D, tip: BrushTipSettings | undefined, heading: BrushPoint, aspect: number, random: () => number): TipDab<D>[];
 
 // src/modules/develop/BrushCursor.ts
 
@@ -9691,13 +10011,21 @@ export interface DevtoolsRender {
 
 export type LockOwner = "safelight" | "slu";
 
+/** Who holds a writer lock. `machine` is the system it was taken on, absent from
+ *  locks written before 3.2.10. */
 export interface LockInfo {
     app: LockOwner;
     pid: number;
     host: string;
+    machine?: string;
     since: number;
     refreshedAt: number;
 }
+
+/** Where a lock's holder runs: this system, another system that answers this
+ *  computer's host name (Windows and a Linux system running on it do), another
+ *  computer, or unknown when the lock names no host. */
+export type LockHolderPlace = "this-system" | "other-system" | "other-computer" | "unknown";
 
 // src/state/shared-settings.ts
 

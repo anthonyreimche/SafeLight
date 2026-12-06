@@ -280,6 +280,9 @@ describe("GPU backend fallback", () => {
   // The slu engine starts Chromium with the same switches (engine-mode.cjs).
   it("appends every Chromium switch through chromium-switches.cjs", () => {
     expect(MAIN).toMatch(/appendSwitches\(app\.commandLine, chromiumSwitches\(backend, process\.platform\)\);/);
+    expect(MAIN).toMatch(
+      /Object\.assign\(process\.env, linuxEnv\(backend, process\.platform, process\.env\)\);\s*appendSwitches\(/,
+    );
     expect(MAIN).not.toMatch(/appendSwitch\(/);
   });
 
@@ -1025,6 +1028,12 @@ describe("program channels", () => {
   it("listens for a program's output on the privileged surface only", () => {
     expect(privilegedSurface).toMatch(/ipcRenderer\.on\("programs:output"/);
     expect(publicSurface).not.toMatch(/programs:/);
+  });
+
+  it("gives up the writer locks when a window is destroyed and as the app quits, before the write drain", () => {
+    expect(MAIN).toMatch(/contents\.once\("destroyed", \(\) => writerLocks\.releaseAllFor\(contentsId\)\)/);
+    expect(MAIN).toMatch(/writerLocks\.releaseAllSync\(\);\s*if \(writesDrained \|\| fileWriter\.activePaths\(\) === 0\) return;/);
+    expect(MAIN).toMatch(/locks: writerLocks,/);
   });
 
   it("stops what is running as the app quits, and as the engine stops", () => {

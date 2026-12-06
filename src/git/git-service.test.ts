@@ -551,6 +551,21 @@ describe("automatic commits", () => {
     expect((await git.log({ limit: 1 }))[0].auto).toBeUndefined();
   });
 
+  it("aren't made by a leaving asked for none, which still closes the history as a normal close does", async () => {
+    const catalogue = new Catalogue(["a"]);
+    const { git } = service(catalogue);
+    const start = await git.init();
+    const marker = path.join(dir, "git", "safelight", "open");
+    const there = () => fsp.stat(marker).then(() => true, () => false);
+    expect(await there()).toBe(true);
+    catalogue.set("a", { rating: 3 });
+
+    await git.leaving(catalogue, { commit: false });
+
+    expect(await there()).toBe(false);
+    expect((await git.log({ limit: 1 }))[0].oid).toBe(start.oid);
+  });
+
   it("are written with the trailer git tools read", () => {
     expect(readAutoTrailer("Before Sync\n\nSafelight-Auto: before-batch")).toEqual({ message: "Before Sync", auto: "before-batch" });
     expect(readAutoTrailer("Safelight-Auto: closed")).toEqual({ message: "Safelight-Auto: closed" });

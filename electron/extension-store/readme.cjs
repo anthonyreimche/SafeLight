@@ -7,26 +7,64 @@
 // main process to bypass the renderer CSP, and returns a normalized subset so
 // the raw GitHub payload (or its many embedded URLs) never reaches the renderer.
 
+const fs = require("node:fs");
+const path = require("node:path");
 const { validRepo } = require("../window-policy.cjs");
 const { readTextWithin } = require("../registry-entry.cjs");
 
 const MAX_README_BYTES = 1024 * 1024;
+const META_TTL_MS = 24 * 60 * 60 * 1000;
+const META_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 
 /**
  * @param {{
  *   net: { fetch: typeof fetch },
+ *   userData: () => string,
+ *   fileWriter: { write(file: string, data: string): Promise<void> },
  *   fetchOgImage: (repo: string) => Promise<string>,
+ *   now?: () => number,
  * }} deps
  */
-function createRepoInfo({ net, fetchOgImage }) {
+function createRepoInfo({ net, userData, fileWriter, fetchOgImage, now = Date.now }) {
+  // A repo's metadata moves slowly, so each is kept on disk for a day: opening
+  // a detail page costs at most one GitHub request per repo per day, and an
+  // expired copy still answers when GitHub can't.
+  const metaFile = () => path.join(userData(), "repo-meta.json");
+  let entries = null;
+  const cached = () => {
+    if (entries) return entries;
+    entries = {};
+    try {
+      const raw = JSON.parse(fs.readFileSync(metaFile(), "utf8"));
+      for (const [k, e] of Object.entries(raw))
+        if (e && typeof e.at === "number" && e.meta && typeof e.meta === "object") entries[k] = e;
+    } catch {}
+    return entries;
+  };
+
   async function fetchRepoMeta(repo) {
     if (!validRepo(repo)) throw new Error("Bad repository");
+    const key = repo.toLowerCase();
+    const hit = cached()[key];
+    if (hit && now() - hit.at < META_TTL_MS) return hit.meta;
+    try {
+      const meta = await fetchRepoMetaLive(repo);
+      const map = cached();
+      map[key] = { at: now(), meta };
+      for (const [k, e] of Object.entries(map)) if (now() - e.at >= META_MAX_AGE_MS) delete map[k];
+      fileWriter.write(metaFile(), JSON.stringify(map)).catch(() => {});
+      return meta;
+    } catch (e) {
+      if (hit) return hit.meta;
+      throw e;
+    }
+  }
+
+  async function fetchRepoMetaLive(repo) {
     const res = await net.fetch(`https://api.github.com/repos/${repo}`, {
       headers: { Accept: "application/vnd.github+json", "User-Agent": "Safelight" },
       signal: AbortSignal.timeout(10000),
     });
-    if (res.status === 403 || res.status === 429)
-      throw new Error("GitHub rate limit reached — try again in a minute.");
     if (!res.ok) throw new Error(`GitHub API error: ${res.status}`);
     const r = await res.json();
     return {

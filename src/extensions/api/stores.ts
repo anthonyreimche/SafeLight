@@ -98,10 +98,13 @@ export interface DevelopState {
     paramBag?: Record<string, unknown>,
   ) => Promise<void>;
   /** Set (or clear with null) the render-only preview params, optionally with a
-   *  preset's bag. No history write, no broadcast. */
+   *  preset's bag. No history write, no broadcast. With `{ exact: true }` the bag
+   *  replaces the live one instead of layering over it and the params keep their
+   *  own process version, so a past edit shows as stepping to it would (3.2.10). */
   setPreviewParams: (
     params: Partial<DevelopParams> | null,
     paramBag?: Record<string, unknown> | null,
+    options?: { exact?: boolean },
   ) => void;
   commitEdit: (label: string) => Promise<void>;
   /** Reset just the given top-level param keys to their defaults (temperature
@@ -623,6 +626,11 @@ export interface ProjectState {
   storageNotice: string | null;
   /** Why the last catalogue save failed, while saves keep failing; null = saved. */
   saveError: string | null;
+  /** Whether the open project's catalogue is kept on this computer. Needs
+   *  Safelight 3.2.10. */
+  keptOnThisComputer: boolean;
+  /** `api.project.keepOnThisComputer`. Needs Safelight 3.2.10. */
+  keepOnThisComputer: () => Promise<boolean>;
   dismissOpenError: () => void;
   dismissStorageNotice: () => void;
 

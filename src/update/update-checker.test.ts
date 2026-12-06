@@ -73,7 +73,7 @@ function memoryStorage(seed: Record<string, string> = {}) {
 /** Only the slice of the Electron bridge update-checker.ts reaches for. */
 interface UpdateBridge {
   appVersion?: () => Promise<string>;
-  releases?: { fetch: (repo: string) => Promise<unknown> };
+  releases?: { fetch: (repo: string, fresh?: boolean) => Promise<unknown> };
 }
 
 const windowOpen = vi.fn();
@@ -600,6 +600,16 @@ describe("checkForUpdateNow", () => {
 
     expect(fromStaleArg).toEqual(fromCorrectArg);
     expect(fromStaleArg).toMatchObject({ kind: "update-available", currentVersion: "1.0.0" });
+  });
+
+  it("asks GitHub afresh, while the startup check may answer from the cache", async () => {
+    const fetch = vi.fn((_repo: string, _fresh?: boolean) => Promise.resolve([release({ tag_name: "v1.1.0" })]));
+    stubNative({ appVersion: () => Promise.resolve("1.0.0"), releases: { fetch } });
+
+    await checkForUpdateNow("1.0.0");
+    await checkForUpdate();
+
+    expect(fetch.mock.calls.map((call) => call[1])).toEqual([true, false]);
   });
 });
 

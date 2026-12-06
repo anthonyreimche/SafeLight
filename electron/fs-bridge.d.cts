@@ -57,3 +57,4 @@ export function createFsBridge(deps: {
 
 export function absolutePath(p: string): string;
 export function notRoot(p: string): string;
+export function lockFile(workingDir: string): string;

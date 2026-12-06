@@ -27,6 +27,7 @@ import { V1_VARIANT, V2_VARIANT, V3_VARIANT, type ShaderVariant } from "./shader
 import { PHASES, buildStageInjection, stageSignature } from "./stage-injection";
 import { essentialStages } from "./essential-stages.fixtures";
 import { LOCAL_TONE_GLSL } from "../local-tone";
+import { SL_BLEND_GLSL } from "../blend-modes";
 
 const AMOUNT: UniformDeclaration = { key: "amount", glslType: "float", default: 0 };
 const PASS: StagePass = { glsl: "c = readPrev(vUv);", helpers: "float passWeight() { return 1.0; }" };
@@ -595,6 +596,23 @@ describe("a kept pass", () => {
 
   it("compiles as it would without it", () => {
     expect(stageOf(true).passes.map((p) => p.fragmentSource)).toEqual(stageOf().passes.map((p) => p.fragmentSource));
+  });
+});
+
+// A keyed reach reaches the runner as the bag entry it binds from, and one in
+// shares of the long edge says so, for window-view.ts to measure per photo.
+describe("a keyed reach", () => {
+  const total = { key: "total", glslType: "float" as const, default: 0 };
+  const reachOf = (reach: StagePass["reach"]) =>
+    buildStageInjection([flagged({ uniforms: [total], passes: [{ glsl: "c *= 2.0;", reach }] })]).prepass[0].passes[0].reach;
+
+  it("carries the key and its default, in pixels unless it says otherwise", () => {
+    expect(reachOf({ key: "total" })).toEqual({ qualifiedKey: "acme.flagged.total", fallback: 0 });
+    expect(reachOf({ key: "total", unit: "pixels" })).toEqual({ qualifiedKey: "acme.flagged.total", fallback: 0 });
+  });
+
+  it("marks a reach in shares of the long edge", () => {
+    expect(reachOf({ key: "total", unit: "longEdge" })).toEqual({ qualifiedKey: "acme.flagged.total", fallback: 0, longEdge: true });
   });
 });
 
@@ -1319,6 +1337,37 @@ describe("slUntone", () => {
     const [plain, untoned] = prepass[0].passes.map((p) => p.fragmentSource);
     expect(plain).not.toContain("slUntone");
     expect(untoned).toContain("vec3 slUntone(vec3 y) {");
+  });
+});
+
+// slBlend is core's blend modes (blend-modes.ts) for an extension's stage: a
+// layer, a composite. Like slUntone it is declared only where a stage names it.
+describe("slBlend", () => {
+  const blending = flagged({ phase: "effects", glsl: "c = slBlend(2, c, vec3(0.5));" });
+
+  it("is declared once for the develop program where stages name it", () => {
+    const { injection } = buildStageInjection([blending, flagged({ id: "acme.second", phase: "effects", glsl: "c = slBlend(1, c, c);" })]);
+    expect(injection.helpers.split("vec3 slBlend(int mode, vec3 cb, vec3 cs) {")).toHaveLength(2);
+    expect(injection.helpers).toContain(SL_BLEND_GLSL.trim());
+  });
+
+  it("is declared for a stage helper that names it", () => {
+    const helped = flagged({ phase: "effects", glsl: "c = layered(c);", helpers: "vec3 layered(vec3 v) { return slBlend(3, v, vec3(0.2)); }" });
+    expect(buildStageInjection([helped]).injection.helpers).toContain("vec3 slBlend(int mode, vec3 cb, vec3 cs) {");
+  });
+
+  it("is left out where no stage names it, the version 1 text among them", () => {
+    expect(buildStageInjection([STAGE], V1_VARIANT).injection.helpers).not.toContain("slBlend");
+    expect(buildStageInjection([flagged({ glsl: "// slBlend in a comment\nlin *= 1.0;" })]).injection.helpers).not.toContain("vec3 slBlend(");
+  });
+
+  it("is declared in a pass that names it, and in no other", () => {
+    const { prepass } = buildStageInjection([
+      flagged({ passes: [{ glsl: "c = readPrev(vUv);" }, { glsl: "c = slBlend(1, c, vec3(0.5));" }] }),
+    ]);
+    const [plain, blended] = prepass[0].passes.map((p) => p.fragmentSource);
+    expect(plain).not.toContain("slBlend");
+    expect(blended).toContain("vec3 slBlend(int mode, vec3 cb, vec3 cs) {");
   });
 });
 

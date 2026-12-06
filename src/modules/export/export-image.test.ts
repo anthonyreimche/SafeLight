@@ -198,6 +198,8 @@ const h = vi.hoisted(() => {
     stageTextures: {} as Record<string, unknown>,
     /** needStageVariants: what a frame of a bag waits for, or null for nothing. */
     needVariants: (_bag: Record<string, unknown>): Promise<{ failure: string | null; release(): void }> | null => null,
+    /** exportStageVariants: the names an export's frame of a bag draws instead. */
+    exportVariants: (_bag: Readonly<Record<string, unknown>>): Record<string, string> => ({}),
     /** The 8-bit encode steps, in order: "canvasToBlob:<type>", "embedColorProfile". */
     encodes: [] as string[],
     /** The crop every photo's geometry reports, or null for the edit's own. */
@@ -272,6 +274,7 @@ vi.mock("@/rendering/webgl/renderer", () => ({ WebGLRenderer: h.FakeRenderer }))
 vi.mock("@/rendering/render-bridge", () => ({
   getStageTextures: () => h.stageTextures,
   needStageVariants: (bag: Record<string, unknown>) => h.needVariants(bag),
+  exportStageVariants: (bag: Readonly<Record<string, unknown>>) => h.exportVariants(bag),
 }));
 const blameLostContext = vi.hoisted(() => vi.fn((): string[] => []));
 vi.mock("@/rendering/gpu-crash-guard", async (importOriginal) => ({
@@ -479,6 +482,7 @@ beforeEach(() => {
   h.FakeRenderer.driverBuildMs = 0;
   h.stageTextures = {};
   h.needVariants = () => null;
+  h.exportVariants = () => ({});
   blameLostContext.mockClear();
   h.cropRegion = null;
   h.embedFails = false;
@@ -833,6 +837,22 @@ describe("a rendered batch", () => {
     const [renderer] = h.FakeRenderer.instances;
     expect(renderer.drawnTextures).toEqual([["own.stage.tex#v1"]]);
     expect(events).toEqual(["released after 1 draws"]);
+  });
+
+  // Composite #348: the live view's copy of another photo is screen-sized; an
+  // export draws the full-size copy its provider makes exports.
+  it("waits for and draws an export's own copy of a variant whose provider makes exports one", async () => {
+    h.bags.set("a", { "own.stage.tex": "v1" });
+    h.exportVariants = (bag): Record<string, string> => (bag["own.stage.tex"] === "v1" ? { "own.stage.tex": "v1--export" } : {});
+    const asked: unknown[] = [];
+    h.needVariants = (bag) => {
+      asked.push(bag["own.stage.tex"]);
+      h.stageTextures["own.stage.tex#v1--export"] = { width: 1 };
+      return Promise.resolve({ failure: null, release: () => undefined });
+    };
+    await exportPhotos([photo("a")], FOLDER, undefined, folder);
+    expect(asked).toEqual(["v1--export"]);
+    expect(h.FakeRenderer.instances[0].drawnTextures).toEqual([["own.stage.tex#v1--export"]]);
   });
 
   // SafeLight #278: a texture of one photo's own (a fitted lookup, a warp

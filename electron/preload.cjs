@@ -193,15 +193,22 @@ const privileged = {
     abort: (requestId) => ipcRenderer.invoke("net:abort", String(requestId)),
     // Files an extension downloads once and keeps (extension-files.cjs); a
     // download is aborted with `abort(downloadId)`.
-    fileStatus: (id, sha256, bytes) =>
-      ipcRenderer.invoke("net:fileStatus", String(id), String(sha256), Number.isFinite(bytes) ? Number(bytes) : undefined),
+    fileStatus: (id, sha256, bytes, url) =>
+      ipcRenderer.invoke(
+        "net:fileStatus",
+        String(id),
+        String(sha256),
+        Number.isFinite(bytes) ? Number(bytes) : undefined,
+        typeof url === "string" ? url : undefined,
+      ),
     fileDownload: (id, downloadId, spec) =>
       ipcRenderer.invoke("net:fileDownload", String(id), String(downloadId), {
         url: String(spec && spec.url),
         sha256: String(spec && spec.sha256),
         bytes: spec && Number.isFinite(spec.bytes) ? Number(spec.bytes) : undefined,
       }),
-    fileLoad: (id, sha256) => ipcRenderer.invoke("net:fileLoad", String(id), String(sha256)),
+    fileLoad: (id, sha256, url) =>
+      ipcRenderer.invoke("net:fileLoad", String(id), String(sha256), typeof url === "string" ? url : undefined),
     fileRemove: (id, sha256) => ipcRenderer.invoke("net:fileRemove", String(id), String(sha256)),
     onFileProgress: (cb) => {
       const handler = (_e, payload) => cb(payload);
@@ -385,7 +392,7 @@ contextBridge.exposeInMainWorld("safelightNative", {
     return privileged;
   },
   releases: {
-    fetch: (repo) => ipcRenderer.invoke("releases:fetch", String(repo)),
+    fetch: (repo, fresh) => ipcRenderer.invoke("releases:fetch", String(repo), fresh === true),
   },
   // GitHub repo metadata + README for the Extensions store detail view.
   github: {

@@ -63,6 +63,7 @@ export {
 export {
   STAGE_VARIANT_TIMEOUT_MS,
   dropStageTextureVariants,
+  exportStageVariants,
   needStageVariants,
   noteLiveStageBag,
   prepareStageVariant,

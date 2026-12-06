@@ -792,6 +792,25 @@ export interface StageTextureData {
   version: number;
 }
 
+/** Which frame a stage texture provider is making a variant for
+ *  (api.setStageTextureProvider). Needs Safelight 3.2.10. */
+export interface StageVariantUse {
+  /** An export's frame, asked for apart from every other frame's when the
+   *  provider was set with `exportCopies`; false otherwise. */
+  export: boolean;
+}
+
+/** How a stage texture provider is asked (api.setStageTextureProvider). */
+export interface StageTextureProviderOptions {
+  /** Make exports their own copy of each variant: an export's frame asks for
+   *  it with `use.export` true, and it is held apart from the copy the live
+   *  view, thumbnails and headless renders draw, which is asked for with it
+   *  false. For a variant that is costly at an export's size and enough at
+   *  the screen's, such as another photo drawn whole. Dropping a variant drops
+   *  both. Needs Safelight 3.2.10. */
+  exportCopies?: boolean;
+}
+
 /** Fixed processing phases. The order is set in stage-order.ts, and
  *  stage-injection.ts decides where each phase's GLSL goes.
  *  "geometry" runs first and is special: its GLSL operates on the mutable
@@ -812,6 +831,8 @@ export interface StageTextureData {
  *  "scene-linear" and "tone-map" run on `lin` after the core linear edits.
  *  Under a display transform that sets `skipToneShoulder` they also receive
  *  the headroom above 1.0 that the core shoulder otherwise compresses.
+ *  Elsewhere their inline glsl puts it back with `lin * slShoulderGain` (see
+ *  ProcessingStageContribution.glsl).
  *
  *  "display-adjust", "effects" and "output-encode" run on the display-encoded
  *  `c`, in that order: after Sharpening and the masks' display adjustments,
@@ -905,6 +926,8 @@ export const MASKABLE_PHASES: readonly ProcessingPhase[] = [
  *    vec3 baselineTone(vec3);  // the baseline tone the first read lays over a RAW
  *    vec3 slUntone(vec3);      // baselineTone undone, its headroom above 1 and its line
  *                              // below 0 included. Needs Safelight 3.2.9
+ *    vec3 slBlend(int mode, vec3 cb, vec3 cs); // a blend mode, as the inline glsl
+ *                              // has it. Needs Safelight 3.2.10
  *    uniform vec4 uPassRect;   // the part of the photo the pass covers, in source UV:
  *                              // x, y, width, height; (0, 0, 1, 1) but in a zoomed view's
  *                              // native window (windowSafe). Needs Safelight 3.2.9
@@ -986,7 +1009,22 @@ export interface StagePass {
    *  that frame. The stage's reach is the sum over its passes, and the zoomed
    *  view cuts that many more native pixels around what it shows. Default 0.
    *  Needs Safelight 3.2.9; older builds ignore it. */
-  reach?: number | { key: string };
+  reach?: number | PassReachKey;
+}
+
+/** A pass's reach (StagePass.reach) held by a uniform. */
+export interface PassReachKey {
+  /** The uniform whose value this frame is the pass's whole reach. */
+  key: string;
+  /** What the value counts in. "pixels" (the default): native pixels.
+   *  "longEdge": shares of the photo's native long edge, for a reach that
+   *  grows with the photo, as a blur measured against its size does; 0.01 is
+   *  1% of the edge. Core measures it against each photo it draws, rounds it
+   *  up to whole pixels and adds a pixel for each draw the pass takes, for the
+   *  filtered reads between texels. `deriveUniforms` then needs no photo size,
+   *  which it is never handed. Needs Safelight 3.2.10; older builds read the
+   *  value as pixels. */
+  unit?: "pixels" | "longEdge";
 }
 
 /** The values a processing stage receives and hands back (see
@@ -1055,7 +1093,8 @@ export interface BrushTipContribution {
   group?: string;
   /** The brush settings the tip was made for, which a painter loads when the
    *  tip is picked. Core keeps them, clamped into range, and stamps nothing by
-   *  them: the painter lays the dabs. Needs Safelight 3.2.5. */
+   *  them: the painter lays the dabs, with api.develop.brush.tipDabs from
+   *  Safelight 3.2.10. Needs Safelight 3.2.5. */
   brush?: BrushTipSettings;
 }
 
@@ -1164,6 +1203,19 @@ export interface ProcessingStageContribution {
    *    vec3 slUntone(vec3);             // baselineTone undone, its headroom above 1 and
    *                                     // its line below 0 included. Needs
    *                                     // Safelight 3.2.9
+   *    vec3 slBlend(int mode, vec3 cb, vec3 cs); // blend mode `mode` (its number in
+   *                                     // api.develop.blendModes) of `cs` over `cb`,
+   *                                     // both display-encoded in [0, 1]: B(Cb, Cs) of
+   *                                     // the W3C modes, to mix in by your opacity.
+   *                                     // Passes may call it too. Needs Safelight 3.2.10
+   *  The inline glsl of a "scene-linear" or "tone-map" stage may also read:
+   *    float slShoulderGain;            // the pixel's luminance before the core shoulder
+   *                                     // over its luminance after it: 1.0 where no
+   *                                     // shoulder runs. `lin * slShoulderGain` is the
+   *                                     // colour with the headroom back, as slSceneLuma
+   *                                     // has it. Version 2 photos on: read it inside
+   *                                     // `#if SL_PROCESS_VERSION >= 2`. Needs
+   *                                     // Safelight 3.2.10
    *  A "decode" stage that works on the decode itself takes
    *  `uApplyBaseCurve ? slUntone(lin) : lin` and hands its change back through
    *  baselineTone the same way. */
@@ -1373,7 +1425,10 @@ export interface ProcessingStageContribution {
    *  It runs in the window wherever a frame's bag is made: the live view,
    *  captures and probes, thumbnails, exports and headless renders, and once
    *  for each mask copy with the mask's values. Keep it a quick, pure function
-   *  of `values`: it runs again only when they change. A throw gives every
+   *  of `values`: it runs again only when they change, and its results are
+   *  shared by every photo with the same values, so it is handed no photo
+   *  size (a pass reach that grows with the photo counts in PassReachKey
+   *  `unit: "longEdge"`). A throw gives every
    *  derived uniform its default for that frame, and after a few the
    *  extension's row says it is off. Needs Safelight 3.2.9. */
   deriveUniforms?(values: Readonly<Record<string, UniformValue>>): Record<string, UniformValue>;

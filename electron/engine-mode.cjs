@@ -47,7 +47,7 @@ const {
   gpuLadder,
   parseBackendCache,
 } = require("./gpu-backend.cjs");
-const { appendSwitches, chromiumSwitches } = require("./chromium-switches.cjs");
+const { appendSwitches, chromiumSwitches, linuxEnv } = require("./chromium-switches.cjs");
 const { buildCSP, galleryOriginsFrom, registerAppScheme, serveAppProtocol } = require("./app-protocol.cjs");
 const { guardPrivileged, isEngineUrl } = require("./window-policy.cjs");
 const { createAtomicWriter } = require("./atomic-write.cjs");
@@ -276,6 +276,7 @@ function run({
   const readFile = (file) => fs.readFileSync(file, "utf8");
 
   const gpu = readEngineBackend({ readFile, userData: appUserData, platform: proc.platform, env: proc.env });
+  Object.assign(proc.env, linuxEnv(gpu.backend, proc.platform, proc.env));
   appendSwitches(app.commandLine, chromiumSwitches(gpu.backend, proc.platform));
   registerAppScheme(protocol);
   app.dock?.hide();

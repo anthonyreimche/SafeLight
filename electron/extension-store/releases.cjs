@@ -215,22 +215,21 @@ function createReleases({ net, userData, fileWriter, registryVersionsFor, appVer
     maxAgeMs: 30 * 24 * 60 * 60 * 1000,
   });
 
-  async function fetchReleases(repo) {
+  // The release list in GitHub's own field names, for Safelight's update check.
+  // It shares the release-list cache, so the startup check within its six-hour
+  // freshness costs no request; `fresh` (a check the person asked for) asks GitHub.
+  async function fetchReleases(repo, { fresh = false } = {}) {
     if (!validRepo(repo)) throw new Error("Bad repository");
-    // Called from the main process so net.fetch is not subject to the renderer
-    // CSP (connect-src 'self') that would block https:// requests.
-    const res = await net.fetch(
-      `https://api.github.com/repos/${repo}/releases?per_page=20`,
-      {
-        headers: {
-          Accept: "application/vnd.github+json",
-          "User-Agent": "Safelight",
-        },
-        signal: AbortSignal.timeout(10000),
-      }
-    );
-    if (!res.ok) throw new Error(`GitHub API error: ${res.status}`);
-    return res.json();
+    const list = await releaseLists.get(repo, { force: fresh });
+    return list.map((r) => ({
+      tag_name: r.tag,
+      html_url: r.htmlUrl,
+      body: r.notes,
+      draft: false,
+      prerelease: r.prerelease,
+      published_at: r.publishedAt,
+      assets: (r.assetNames ?? []).map((name) => ({ name })),
+    }));
   }
 
   // The newest version a repo publishes, with its minAppVersion, for the update

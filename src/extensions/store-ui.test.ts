@@ -270,6 +270,21 @@ describe("update-cache seed from the localStorage mirror", () => {
 });
 
 describe("loadRepoMeta", () => {
+  it("records a failure without Electron's remote-method wrapper, for details and README alike", async () => {
+    const wrapped = () =>
+      Promise.reject(
+        new Error("Error invoking remote method 'github:repoMeta': Error: GitHub's limit for requests without sign-in is reached; try again after 01:14."),
+      );
+    stubGithub({ repoMeta: wrapped, readme: wrapped });
+
+    await loadRepoMeta("acme/tool");
+    await loadReadme("acme/tool");
+
+    const limit = "GitHub's limit for requests without sign-in is reached; try again after 01:14.";
+    expect(useExtStoreUI.getState().meta["acme/tool"]).toEqual({ status: "error", error: limit });
+    expect(useExtStoreUI.getState().readme["acme/tool"]).toEqual({ status: "error", error: limit });
+  });
+
   it("does nothing without the github bridge", async () => {
     stubGithub();
     await loadRepoMeta("acme/tool");

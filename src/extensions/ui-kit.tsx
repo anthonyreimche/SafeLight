@@ -43,6 +43,7 @@ import { useSettings } from "@/state/settings-store";
 import type { NoticeTone } from "@/state/notification-store";
 import type {
   BadgeProps,
+  ColourSwatchesProps,
   ButtonProps,
   ButtonSize,
   ButtonVariant,
@@ -649,6 +650,41 @@ export function SegmentedControl({ value, onChange, options, size = "md", disabl
   );
 }
 
+/** A row of colour dots in the pressed Button's look for the chosen one. Each
+ *  swatch is a Button, so size, focus and the dimmed state are the kit's. */
+// A swatch is a Button's look without its side padding, which would squeeze the
+// dot in a narrow column, and with a border either way, so picking one doesn't
+// shift the row.
+const SWATCH_SIZE: Record<"sm" | "md", string> = {
+  sm: "px-0 py-1 text-[10px]",
+  md: "px-0 py-1.5 text-[11px]",
+};
+
+export function ColourSwatches({ items, value, onChange, size = "sm", disabled = false, ariaLabel }: ColourSwatchesProps) {
+  return (
+    <div role="group" aria-label={ariaLabel} className="flex min-w-0 gap-1">
+      {items.map((item) => {
+        const active = item.id === value;
+        const look = active ? `${BTN_ACTIVE} border border-transparent` : BTN_VARIANT.secondary;
+        return (
+          <button
+            key={item.id}
+            type="button"
+            aria-pressed={active}
+            disabled={disabled}
+            title={item.label}
+            aria-label={item.label}
+            className={`${BTN_BASE} ${SWATCH_SIZE[size]} ${look} min-w-0 flex-1 basis-0`}
+            onClick={() => onChange(item.id)}
+          >
+            <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: item.colour }} />
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 // ── Layout & containers ───────────────────────────────────────────────────────
 
 export interface FieldProps {
@@ -1243,6 +1279,7 @@ export const uiKit = {
   Toggle,
   Checkbox,
   SegmentedControl,
+  ColourSwatches,
   Field,
   Section,
   Card,

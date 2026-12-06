@@ -543,6 +543,15 @@ describe("a pass's reach", () => {
     ).toBeNull();
   });
 
+  it.each(["pixels", "longEdge", undefined])("accepts a keyed reach in %s", (unit) => {
+    expect(checkStageContract(withFields({ uniforms: [total], passes: [{ glsl: "", reach: { key: "total", unit } }] })).error).toBeNull();
+  });
+
+  it.each(["inches", 1, null])("refuses a keyed reach in %o", (unit) => {
+    const stage = withFields({ uniforms: [total], passes: [{ glsl: "", reach: { key: "total", unit } }] });
+    expect(checkStageContract(stage).error).toMatch(/passes\[0\]\.reach\.unit must be "pixels" or "longEdge"/);
+  });
+
   it("refuses a key the stage doesn't declare", () => {
     const stage = withFields({ uniforms: [total], passes: [{ glsl: "", reach: { key: "other" } }] });
     expect(checkStageContract(stage).error).toMatch(/passes\[0\]\.reach\.key must name a uniform the stage declares/);

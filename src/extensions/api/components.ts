@@ -343,6 +343,29 @@ export interface SegmentedControlProps {
   disabled?: boolean;
 }
 
+export interface ColourSwatch {
+  id: string;
+  /** The swatch's tooltip and the name a screen reader gives it. */
+  label: string;
+  /** Any CSS colour. */
+  colour: string;
+}
+
+/** A row of colour dots, one chosen, for picking the colour a mixer edits.
+ *  Needs Safelight 3.2.10. */
+export interface ColourSwatchesProps {
+  items: ColourSwatch[];
+  /** The `id` of the chosen swatch. */
+  value: string;
+  onChange: (id: string) => void;
+  size?: "sm" | "md";
+  /** Every swatch dimmed and out of reach of the pointer and keyboard; their
+   *  tooltips still show. */
+  disabled?: boolean;
+  /** Names the row as a group to a screen reader. */
+  ariaLabel?: string;
+}
+
 export interface FieldProps {
   label?: ReactNode;
   hint?: ReactNode;
@@ -709,6 +732,8 @@ export interface UIKit {
    *  covers. Needs Safelight 3.2.9. */
   Checkbox: (props: CheckboxProps) => JSX.Element;
   SegmentedControl: (props: SegmentedControlProps) => JSX.Element;
+  /** A row of colour swatches, one chosen. Needs Safelight 3.2.10. */
+  ColourSwatches: (props: ColourSwatchesProps) => JSX.Element;
   Field: (props: FieldProps) => JSX.Element;
   Section: (props: SectionProps) => JSX.Element;
   Card: (props: CardProps) => JSX.Element;

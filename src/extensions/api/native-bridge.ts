@@ -3,7 +3,7 @@
 // attribution-preservation term (GPL v3 §7b) — see LICENSE. This notice must
 // be preserved in derived versions.
 
-import type { LockOwner, LockInfo } from "@/project/storage-options";
+import type { LockOwner, LockInfo, LockHolderPlace } from "@/project/storage-options";
 import type { ExtensionDescriptors, SharedSettings } from "@/state/shared-settings";
 import type { SafelightAPI } from "./scoped-api";
 import type { NativeOpenTarget } from "./stores";
@@ -143,10 +143,11 @@ export interface NativeFsBridge {
   releaseProjectLock?(workingDir: string, token: string): Promise<void>;
 }
 
-/** The answer to NativeFsBridge.lockProject. */
+/** The answer to NativeFsBridge.lockProject. `holder` says where the one holding
+ *  it runs. */
 export type ProjectLockResult =
   | { ok: true; token: string; tookOverStale?: LockInfo }
-  | { ok: false; heldBy: LockInfo };
+  | { ok: false; heldBy: LockInfo; holder: LockHolderPlace };
 
 /** In-app updater. Privileged: install() fetches and runs a release installer
  *  (arbitrary code execution), so it's claimed at boot rather than exposed. */
@@ -398,13 +399,15 @@ export interface NativeNetBridge {
     url: string,
   ): Promise<{ params: [string, string][] } | { error: { kind: "refused" | "timeout" | "aborted" | "network"; message: string } }>;
   authorizeCancel?(id: string, session: string): Promise<void>;
-  /** Files an extension downloads once and keeps under the app's data folder,
-   *  named by their SHA-256 (api.network.cachedFile). `abort(downloadId)` stops
-   *  a download. Optional: absent before Safelight 3.2.10. */
-  fileStatus?(id: string, sha256: string, bytes?: number): Promise<"missing" | "ready">;
+  /** Files extensions download once and keep under the app's data folder,
+   *  named by their SHA-256 and shared by every extension that uses them
+   *  (api.network.cachedFile). `abort(downloadId)` stops a download. `url` (from
+   *  3.2.10) lets an extension whose manifest declares its origin use a copy
+   *  another extension downloaded. Optional: absent before Safelight 3.2.10. */
+  fileStatus?(id: string, sha256: string, bytes?: number, url?: string): Promise<"missing" | "ready">;
   fileDownload?(id: string, downloadId: string, spec: { url: string; sha256: string; bytes?: number }): Promise<NativeFileResult>;
   /** The kept bytes once they check out again, or why there are none. */
-  fileLoad?(id: string, sha256: string): Promise<Uint8Array | { error: { kind: "missing" | "damaged"; message: string } }>;
+  fileLoad?(id: string, sha256: string, url?: string): Promise<Uint8Array | { error: { kind: "missing" | "damaged"; message: string } }>;
   fileRemove?(id: string, sha256: string): Promise<void>;
   /** Hear every download's progress; returns the unsubscribe. */
   onFileProgress?(cb: (progress: NativeFileProgress) => void): () => void;
@@ -513,8 +516,9 @@ declare global {
       appVersion(): Promise<string>;
       /** GitHub Releases API proxy — runs in the main process to bypass the renderer CSP. */
       releases: {
-        /** Fetch releases for `owner/repo`. Returns the raw GitHub API array. */
-        fetch(repo: string): Promise<{ tag_name: string; html_url: string; body: string | null; draft: boolean }[]>;
+        /** Fetch releases for `owner/repo`. Returns the raw GitHub API array,
+         *  from a list up to six hours old unless `fresh` asks GitHub again. */
+        fetch(repo: string, fresh?: boolean): Promise<{ tag_name: string; html_url: string; body: string | null; draft: boolean }[]>;
       };
       /** GitHub repo metadata + README proxy for the Extensions store detail view.
        *  Optional: absent in the plain-browser build and older Electron builds. */

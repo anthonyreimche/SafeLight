@@ -20,7 +20,7 @@ import { stageOfCopy } from "@/rendering/webgl/mask-stage-instances";
 import { recordStageFailure } from "@/rendering/render-bridge/stage-failures";
 import { embedColorProfile, buildIccProfile, type ColorSpaceId } from "@/rendering/color-space";
 import type { Sharpen } from "@/rendering/webgl/export-draw";
-import { getStageTextures, needStageVariants } from "@/rendering/render-bridge";
+import { exportStageVariants, getStageTextures, needStageVariants } from "@/rendering/render-bridge";
 import { frameStageBag, windowFrameBag } from "@/rendering/stage-bag";
 import { windowDerived } from "@/rendering/window-derive";
 import { resolveDefaultPipeline, resolvePipelineFor, setPhotoParams } from "@/extensions/pipelines";
@@ -971,9 +971,14 @@ async function renderOne(
   processorSettings: ProcessorSettings,
   draw: DrawOptions = {},
 ): Promise<RenderOneResult> {
-  const { bagPatch, signal } = draw;
+  const { signal } = draw;
   signal?.throwIfAborted();
   const { saved } = prepared;
+  const asked = draw.bagPatch ? { ...saved.paramBag, ...draw.bagPatch } : saved.paramBag;
+  // A provider that makes exports their own copy of a variant (one drawn
+  // larger than the live view's) has it named here, for the frame and the draw.
+  const copies = exportStageVariants(frameStageBag(saved.params, asked, photo.id));
+  const bagPatch = Object.keys(copies).length > 0 ? { ...draw.bagPatch, ...copies } : draw.bagPatch;
   const bag = bagPatch ? { ...saved.paramBag, ...bagPatch } : saved.paramBag;
   // The batch renderer keeps the stages it was built with, so one turned off
   // since fails the photo rather than drawing without its texture.
@@ -985,7 +990,7 @@ async function renderOne(
       return { blob: null, width: 0, height: 0, degradedTo8Bit: false, reducedPrecision: false, failure: lease.failure };
     // Handed again so the GPU copies of variants let go of since are freed.
     if (lease) renderer.setStageTextures(getStageTextures());
-    return await drawOne(renderer, canvas, photo, prepared, settings, processorSettings, draw);
+    return await drawOne(renderer, canvas, photo, prepared, settings, processorSettings, { ...draw, bagPatch });
   } finally {
     lease?.release();
   }

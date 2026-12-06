@@ -209,6 +209,12 @@ function createNetAccess({
 
   const reachable = async (id, origin) => granted(id, origin) || (await declared(id, origin));
 
+  /** Whether extension `id`'s own manifest declares the origin of `url`. */
+  async function declaredUrl(id, url) {
+    const origin = originOf(url);
+    return !!origin && (await declared(id, origin));
+  }
+
   async function declares(id) {
     const manifest = await findManifest(String(id));
     return manifest && manifest.permissions && manifest.permissions.userOrigins === true ? manifest : null;
@@ -340,7 +346,7 @@ function createNetAccess({
     running.get(String(requestId))?.abort();
   }
 
-  return { request, has, revoke, forget, fetch: send, exchange, abort, maxBodyBytes };
+  return { request, has, revoke, forget, fetch: send, exchange, abort, declaredUrl, maxBodyBytes };
 }
 
 module.exports = { createNetAccess, originOf, declaredOriginMatches };

@@ -34,6 +34,8 @@ import type {
   SliderIconContribution,
   SlotContribution,
   StageTextureData,
+  StageTextureProviderOptions,
+  StageVariantUse,
   StylesheetContribution,
   ThemeContribution,
   ThumbnailBadgeContribution,
@@ -124,6 +126,7 @@ import type { PanelEdit, PanelsSwitchedOff } from "@/modules/develop/panel-bypas
 import type { SharedVariablesAPI } from "./variables";
 import type { CommandsAPI } from "./commands";
 import type { NetworkAPI } from "./network";
+import type { ImageModelsAPI } from "./image-models";
 import type { SocketsAPI } from "./sockets";
 import type { ProgramsAPI } from "./programs";
 import type { GitAPI } from "./git";
@@ -202,13 +205,25 @@ export interface SafelightAPI {
    *  (read-only), so a variant can be made from values that live in the bag. A
    *  variant is still made once per name: name it by content when you read the
    *  bag. A provider taking only (variant, signal) works as before. The bag
-   *  argument needs Safelight 3.2.8. */
+   *  argument needs Safelight 3.2.8.
+   *
+   *  With `options.exportCopies`, an export's frame asks for its own copy of
+   *  each variant, `use.export` true, held apart from the one every other
+   *  frame draws (`use.export` false): make the live view's quickly at the
+   *  screen's size and the export's at full size. `use` and `options` need
+   *  Safelight 3.2.10. */
   setStageTextureProvider(
     stageId: string,
     key: string,
     provide:
-      | ((variant: string, signal: AbortSignal, bag: Readonly<Record<string, unknown>>) => Promise<StageTextureData | null>)
+      | ((
+          variant: string,
+          signal: AbortSignal,
+          bag: Readonly<Record<string, unknown>>,
+          use: StageVariantUse,
+        ) => Promise<StageTextureData | null>)
       | null,
+    options?: StageTextureProviderOptions,
   ): void;
   /** Let go of a variant made by setStageTextureProvider (every variant of the
    *  key when `variant` is left out), so it is asked for again when next
@@ -872,6 +887,13 @@ export interface SafelightAPI {
      *  `api.develop.capturePoints?.includes("stage-input")`. Needs Safelight
      *  3.2.9; on older builds it is undefined. */
     readonly capturePoints: readonly CapturePoint[];
+    /** The blend modes, as a panel lists them: Normal, Multiply, Screen and the
+     *  rest of the sixteen W3C Compositing and Blending modes, each with its
+     *  `id` and its `label` in the interface. A mode's number is its index here,
+     *  the number a stage's glsl hands `vec3 slBlend(int mode, vec3 cb, vec3
+     *  cs)` (ProcessingStageContribution.glsl) and the number to store in an
+     *  edit: the order never changes. Needs Safelight 3.2.10. */
+    readonly blendModes: readonly import("@/rendering/blend-modes").BlendModeInfo[];
     /** A patch of the live frame at the frame's own pixels: the view's whole
      *  frame at fit (at most the Develop render resolution, the pixels Develop's
      *  zoom counts), over the region the view shows, whatever the view is zoomed
@@ -911,12 +933,20 @@ export interface SafelightAPI {
      *  off for a frame you only look at. Needs Safelight 3.0.1; earlier builds
      *  ignore the option and return the JPEG. A lossless frame is null where only
      *  the grid's camera preview could stand in for the photo: that is another
-     *  source, so no frame is better than a wrong one. */
+     *  source, so no frame is better than a wrong one.
+     *  `maxEdge` draws the frame at that long edge in pixels instead of the
+     *  small measuring size, up to the photo's own size (pass Infinity for all
+     *  of it) and the GPU's largest texture, never upscaled: another photo
+     *  drawn into an export at the export's size, say. The source is held at
+     *  that size, apart from the measuring one, so a large frame costs a decode
+     *  at that size the first time and the memory of holding it. Anything but
+     *  a positive number draws the small frame. Needs Safelight 3.2.10; older
+     *  builds ignore it and draw the small frame. */
     renderPhotoFrame(
       photoId: string,
       params: import("@/catalog/types").DevelopParams,
       paramBag?: Record<string, unknown>,
-      options?: { lossless?: boolean },
+      options?: { lossless?: boolean; maxEdge?: number },
     ): Promise<ImageBitmap | null>;
     /** renderPhotoFrame's frame as floats: captureFloatFrame's FloatFrame, with
      *  the same `point` and `space`, converted on the GPU as captureFloatFrame's
@@ -1169,7 +1199,12 @@ export interface SafelightAPI {
      *  the last, measured on screen (x scaled by the photo's aspect, so the
      *  spacing is round), and a Shift+click line in equal steps past its start,
      *  as a stroke of its own. Pass `spacing`, a share of the radius, for a tip
-     *  with its own. */
+     *  with its own.
+     *
+     *  `tipSpacing` and `tipDabs` lay a brush tip's stroke by its
+     *  BrushTipSettings (needs Safelight 3.2.10): its spacing for the two
+     *  above, and each dab's scatter, count, size, angle and flow jitter and
+     *  turn along the stroke. */
     brush: {
       defaults: Readonly<import("@/modules/develop/brush").BrushSettings>;
       actions: readonly string[];
@@ -1187,6 +1222,22 @@ export interface SafelightAPI {
        *  `tip`, if `dab` names one, which the stroke's other dabs inherit.
        *  Needs Safelight 3.2.9. */
       lineDabs: typeof import("@/modules/develop/brush").lineDabs;
+      /** A tip's spacing for shouldStamp and lineDabs: its `spacing`, a share
+       *  of the diameter, as a share of the radius; undefined for the round
+       *  brush (`tip` undefined) or a tip without one, which keep the official
+       *  spacing. Needs Safelight 3.2.10. */
+      tipSpacing: typeof import("@/modules/develop/brush").tipSpacing;
+      /** The dabs `tip` lays for one dab of its stroke: `count` of them, each
+       *  scattered across the stroke, shrunk, turned and thinned at random as
+       *  its settings say, turned by its `angle` and, when it `followStroke`s,
+       *  along `heading` (the stroke's movement into the dab, source UV; zero
+       *  on its first). The first keeps the dab's `strokeStart` and `tip`. A
+       *  setting left out does nothing. `random` gives numbers in [0, 1), four
+       *  a dab in a fixed order: pass a seeded source and the same stroke lays
+       *  the same dabs. With `tip` undefined, the round brush, the dab comes
+       *  back as it is. For a Shift+click line, pass each of lineDabs' dabs
+       *  with the line's heading. Needs Safelight 3.2.10. */
+      tipDabs: typeof import("@/modules/develop/brush").tipDabs;
     };
     /** The official brush ring, for a canvas tool's overlay: the brush's edge
      *  and its feathered core at `at` (overlay layout px, from framePoint; or
@@ -1749,6 +1800,25 @@ export interface SafelightAPI {
     /** Whether trashPhotos can run here: false in the browser build. Needs
      *  Safelight 3.2.9. */
     canTrashPhotos(): boolean;
+    /** Keep the open project's catalogue, project history and previews in this
+     *  computer's own data instead of the folder's `.safelight`, for a folder
+     *  several computers open at once (a shared drive, a folder a sync tool
+     *  keeps), so each computer writes only its own and only the photos are
+     *  shared. The catalogue open now is saved, copied with its history into
+     *  this computer's data, and the project opened again on the copy; the
+     *  folder's `.safelight` is only read, never changed, and this computer
+     *  writes nothing there again. Resolves true once it is kept (already, or
+     *  now); false with no project open, or in the browser build. Rejects when
+     *  the copy fails, with the project open again as it was. A call made while
+     *  a project opens waits for it; calls made while one runs share it. It
+     *  can't be undone from here. A library source's catalogue is always kept
+     *  here. Needs Safelight 3.2.10. */
+    keepOnThisComputer(): Promise<boolean>;
+    /** Whether the open project's catalogue is kept on this computer. Needs
+     *  Safelight 3.2.10. */
+    isKeptOnThisComputer(): boolean;
+    /** isKeptOnThisComputer as a React hook. Needs Safelight 3.2.10. */
+    useKeptOnThisComputer(): boolean;
   };
   /** Bring files into the open project from outside it (a tether, a watch
    *  folder, a download), and open photos kept elsewhere as a project of their
@@ -1910,6 +1980,11 @@ export interface SafelightAPI {
    *  a model once and keep it (`cachedFile`, Safelight 3.2.10): see
    *  NetworkAPI. */
   network: NetworkAPI;
+  /** Run a model that finds something in a photo (a subject, the sky) on the
+   *  person's computer, once per photo for every extension that names the
+   *  same file, and draw its mask with Edge and Feather: see ImageModelsAPI.
+   *  Needs Safelight 3.2.10; absent on older builds. */
+  imageModels: ImageModelsAPI;
   /** Keep a sign-in token or a key encrypted by the OS keychain: see
    *  SecretsAPI. Needs Safelight 3.2.5. */
   secrets: SecretsAPI;

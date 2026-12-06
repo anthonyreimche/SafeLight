@@ -46,7 +46,9 @@ export interface CachedFileSpec {
 /** A file downloaded once and kept for your extension: see
  *  NetworkAPI.cachedFile. */
 export interface CachedFile {
-  /** Whether a copy is kept, without reading it. */
+  /** Whether a copy is kept for you, without reading it: one you downloaded,
+   *  or (3.2.10) one another extension downloaded from this same `url`, since
+   *  your manifest declares its origin, unless you removed it since. */
   status(): Promise<"missing" | "ready">;
   /** Download the file and keep it once its SHA-256 matches, unless a good copy
    *  is kept already. `onProgress` hears the bytes received and the whole size
@@ -59,7 +61,8 @@ export interface CachedFile {
    *  worded for the person when none is kept, or when the copy was damaged: it
    *  is removed then, so the next `download` fetches it anew. */
   load(): Promise<ArrayBuffer>;
-  /** Remove the kept copy, if any. */
+  /** Let go of the kept copy: it is removed once no other extension uses it
+   *  (3.2.10), and isn't yours again until you `download` it. */
   remove(): Promise<void>;
 }
 
@@ -111,9 +114,11 @@ export interface NetworkAPI {
   /** A large file your extension downloads once and keeps across launches and
    *  updates, such as a model: fetched from an origin your manifest declares in
    *  `permissions.network`, kept only when its SHA-256 matches, and checked
-   *  again on every `load`. Files are kept in Safelight's own data folder, for
-   *  your extension alone, and the `slu` engine reads the same copies.
-   *  Uninstalling your extension removes them. Throws a TypeError for a spec
+   *  again on every `load`. Files are kept in Safelight's own data folder, and
+   *  the `slu` engine reads the same copies. From 3.2.10 a file is kept once,
+   *  by its SHA-256, for every extension that names it, and a version a
+   *  workspace keeps has its own claims on it. Uninstalling your extension
+   *  removes the files no other extension uses. Throws a TypeError for a spec
    *  that isn't https, has no 64-digit SHA-256 or no name. Needs Safelight
    *  3.2.10. */
   cachedFile(spec: CachedFileSpec): CachedFile;

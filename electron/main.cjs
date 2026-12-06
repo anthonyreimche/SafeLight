@@ -71,7 +71,7 @@ const {
   relaunchRung,
   relaunchOptions,
 } = require("./gpu-backend.cjs");
-const { appendSwitches, chromiumSwitches } = require("./chromium-switches.cjs");
+const { appendSwitches, chromiumSwitches, linuxEnv } = require("./chromium-switches.cjs");
 const { sweepPluginWork, retry } = require("./plugin-files.cjs");
 const { createAtomicWriter, writeAtomicSync } = require("./atomic-write.cjs");
 const { argvPaths, createRequestOrder, openTargetFor, withoutPaths } = require("./os-open.cjs");
@@ -112,6 +112,7 @@ const {
 } = require("./app-protocol.cjs");
 const { createExtensionStore, pluginsLockFile } = require("./extension-store/index.cjs");
 const { withLock } = require("./file-lock.cjs");
+const { createLockRegistry } = require("./lock-registry.cjs");
 const { ipcChannels, registerIpc } = require("./ipc/index.cjs");
 
 // `app.isPackaged` is false when Electron runs an app from a plain directory
@@ -221,6 +222,7 @@ if (relaunchIdx === null && retriesHardware(startCache, startedAt, app.getVersio
 
 // The backend's switches, then SharedArrayBuffer, no background throttling and
 // no Chromium background network services; the slu engine appends the same.
+Object.assign(process.env, linuxEnv(backend, process.platform, process.env));
 appendSwitches(app.commandLine, chromiumSwitches(backend, process.platform));
 
 // Persists the working backend once the app reaches ready (GPU confirmed OK),
@@ -561,6 +563,10 @@ function handlePrivileged(channel, handler) {
 // stopped as the app quits.
 const shutdownHooks = [];
 
+// The writer locks each window holds, given up for a window that goes without
+// releasing them and for all of them as the app quits.
+const writerLocks = createLockRegistry();
+
 async function registerIpcChannels() {
   // Nothing is in flight before the first window: a previous version still in
   // the work area belongs to an update that was never settled, so it goes back.
@@ -604,6 +610,7 @@ async function registerIpcChannels() {
     restartApp: restartNow,
     appWindows,
     onShutdown: (stop) => void shutdownHooks.push(stop),
+    locks: writerLocks,
   });
   registerIpc(channels, { ipcMain, handlePrivileged });
 }
@@ -899,6 +906,8 @@ if (!app.requestSingleInstanceLock()) {
   // windowOpenHandler, which opens no window. http(s) goes to the system
   // browser. Stops extensions/markdown links from hijacking a window.
   app.on("web-contents-created", (_e, contents) => {
+    const contentsId = contents.id;
+    contents.once("destroyed", () => writerLocks.releaseAllFor(contentsId));
     contents.setWindowOpenHandler(windowOpenHandler);
     contents.on("will-navigate", (event, url) => {
       if (navigationAllowed(url)) return;
@@ -1022,6 +1031,7 @@ if (!app.requestSingleInstanceLock()) {
   let writesDrained = false;
   app.on("will-quit", async (event) => {
     for (const stop of shutdownHooks) stop();
+    writerLocks.releaseAllSync();
     if (writesDrained || fileWriter.activePaths() === 0) return;
     event.preventDefault();
     writesDrained = true;

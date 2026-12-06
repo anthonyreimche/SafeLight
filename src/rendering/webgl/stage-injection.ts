@@ -17,6 +17,7 @@ import type {
 } from "@/extensions/types";
 import { MAX_PASS_DRAWS, declaredUniforms, dormancyIgnored } from "@/extensions/stage-validation";
 import { BASELINE_TONE_GLSL, SL_UNTONE_GLSL } from "../baseline-tone";
+import { SL_BLEND_GLSL } from "../blend-modes";
 import {
   STAGE_SPACE_GLSL,
   fromSpaceExpr,
@@ -447,8 +448,9 @@ export interface PrepassPass {
   keep?: true;
   /** StagePass.reach: native pixels one draw moves information by, or the bag
    *  entry holding the pass's whole reach this frame, with its uniform's
-   *  default for a bag that leaves it out; absent for 0. */
-  reach?: number | { qualifiedKey: string; fallback?: number };
+   *  default for a bag that leaves it out, and `longEdge` when it counts in
+   *  shares of the photo's native long edge; absent for 0. */
+  reach?: number | { qualifiedKey: string; fallback?: number; longEdge?: true };
 }
 
 /** Where a split stops the develop program. "decode": among the decode and
@@ -610,7 +612,8 @@ function buildPassPrograms(
     (readsSource ? sourceSampler + `vec3 readSource(vec2 uv) { return ${sourceRead(space, `texture(${SOURCE_IMAGE_UNIFORM}, uv).rgb`)}; }` : "") +
     (fetchesInput ? (readsSource ? "\n" : sourceSampler) + fetchInputGlsl(space) : "") +
     (readsDecoded ? (readsSource || fetchesInput ? "\n" : sourceSampler) + readDecodedGlsl(space) : "") +
-    (/\bslUntone\b/.test(named) ? SL_UNTONE_GLSL : "");
+    (/\bslUntone\b/.test(named) ? SL_UNTONE_GLSL : "") +
+    (/\bslBlend\b/.test(named) ? SL_BLEND_GLSL : "");
   const sourceUv = /\bsourceUv\b/.test(named);
   const passRect =
     (sourceUv || /\buPassRect\b/.test(named) ? `\n${PASS_RECT_DECL}` : "") + (sourceUv ? `\n${SOURCE_UV_GLSL}` : "");
@@ -1125,9 +1128,14 @@ function withResultSampler<S extends ProcessingStageContribution>(s: S, ownerId:
 const readsResult4 = (s: ProcessingStageContribution): boolean =>
   /\bstageResult4\b/.test(withoutComments([s.glsl, ...(s.produces ?? []).map((v) => v.producer ?? "")].join("\n")));
 
-/** Whether a stage's develop-program glsl calls slUntone. */
-const namesUntone = (s: ProcessingStageContribution): boolean =>
-  /\bslUntone\b/.test(withoutComments([s.glsl, s.helpers ?? "", ...(s.produces ?? []).map((v) => v.producer ?? "")].join("\n")));
+/** Whether a stage's develop-program glsl calls the helper `name` matches,
+ *  one core declares only where a stage names it. */
+const names =
+  (name: RegExp) =>
+  (s: ProcessingStageContribution): boolean =>
+    name.test(withoutComments([s.glsl, s.helpers ?? "", ...(s.produces ?? []).map((v) => v.producer ?? "")].join("\n")));
+const namesUntone = names(/\bslUntone\b/);
+const namesBlend = names(/\bslBlend\b/);
 
 /** A stage's copy for one mask (mask-stage-instances.ts): the stage's block
  *  under the copy's own uniforms, run where the mask covers and blended in by
@@ -1277,7 +1285,13 @@ function passReach(s: ProcessingStageContribution, p: StagePass): Pick<PrepassPa
   const qualifiedKey = derivedKeysOf(s)?.has(reach.key) ? derivedKey(s.id, reach.key) : `${s.id}.${reach.key}`;
   const declared = [...s.uniforms, ...(p.uniforms ?? [])].find((u) => u.key === reach.key)?.default;
   const fallback = typeof declared === "number" && Number.isFinite(declared) ? declared : undefined;
-  return { reach: fallback === undefined ? { qualifiedKey } : { qualifiedKey, fallback } };
+  return {
+    reach: {
+      qualifiedKey,
+      ...(fallback === undefined ? {} : { fallback }),
+      ...(reach.unit === "longEdge" ? { longEdge: true as const } : {}),
+    },
+  };
 }
 
 /** Prepass-bearing stages: expose the prepass result to the inline glsl as
@@ -1593,6 +1607,7 @@ export function buildStageInjection(
       helpers: [
         ...later.helpers,
         ...(emitted.some(namesUntone) ? [SL_UNTONE_GLSL] : []),
+        ...(emitted.some(namesBlend) ? [SL_BLEND_GLSL] : []),
         ...isvDeclarations(ordered),
         ...declared.helpers,
       ].join("\n\n"),

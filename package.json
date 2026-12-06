@@ -85,6 +85,7 @@
       "electron/extension-store/thumbnails.cjs",
       "electron/extension-store/trust.cjs",
       "electron/file-lock.cjs",
+      "electron/lock-registry.cjs",
       "electron/file-range.cjs",
       "electron/fs-bridge.cjs",
       "electron/git-credentials-window.cjs",
@@ -92,6 +93,7 @@
       "electron/git-paths.cjs",
       "electron/git-remotes.cjs",
       "electron/git-store.cjs",
+      "electron/github-limit.cjs",
       "electron/gpu-backend.cjs",
       "electron/ipc/diagnostics.cjs",
       "electron/ipc/extensions.cjs",
@@ -391,6 +393,7 @@
   "dependencies": {
     "isomorphic-git": "1.45.1",
     "libheif-js": "1.23.5",
+    "onnxruntime-web": "1.31.1",
     "utif2": "^4.1.0"
   }
 }

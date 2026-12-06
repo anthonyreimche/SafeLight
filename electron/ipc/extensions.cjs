@@ -49,7 +49,7 @@ function extensionChannels({ store, listPlugins, installReleaseOnce, updateHost,
     {
       channel: "releases:fetch",
       privileged: false,
-      handler: (_e, repo) => store.fetchReleases(String(repo)),
+      handler: (_e, repo, fresh) => store.fetchReleases(String(repo), { fresh: fresh === true }),
     },
     {
       channel: "github:repoMeta",

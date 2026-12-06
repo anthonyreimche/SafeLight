@@ -11,7 +11,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import zlib from "node:zlib";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createReleases, untar } from "./releases.cjs";
 import { createRepoInfo } from "./readme.cjs";
 import { createSearch } from "./search.cjs";
@@ -52,6 +52,8 @@ function paxRecord(key: string, value: string) {
     length = String(length).length + Buffer.byteLength(body);
   return `${length}${body}`;
 }
+
+const noCache = { userData: () => os.tmpdir(), fileWriter: { write: async () => {} } };
 
 type FakeFetch = (url: string, init?: RequestInit) => Promise<Response>;
 
@@ -212,6 +214,7 @@ describe("store fetch timeouts", () => {
 
   it("fetchRepoMeta passes a timeout signal", async () => {
     const info = createRepoInfo({
+      ...noCache,
       net: { fetch: recording(() => Response.json({ full_name: "o/r" })) },
       fetchOgImage: async () => "",
     });
@@ -221,6 +224,7 @@ describe("store fetch timeouts", () => {
 
   it("fetchReadme passes a timeout signal on every attempt", async () => {
     const info = createRepoInfo({
+      ...noCache,
       net: { fetch: recording(() => new Response("", { status: 404 })) },
       fetchOgImage: async () => "",
     });
@@ -242,6 +246,136 @@ describe("store fetch timeouts", () => {
   });
 });
 
+describe("fetchReleases", () => {
+  let root: string;
+  beforeEach(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), "safelight-store-"));
+  });
+  afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  const store = (fetch: FakeFetch) =>
+    createReleases({
+      net: { fetch },
+      userData: () => root,
+      fileWriter: { write: async (file: string, data: string) => fs.writeFileSync(file, data) },
+      registryVersionsFor: async () => undefined,
+      appVersion: () => "3.2.10",
+    });
+  const payload = [
+    {
+      tag_name: "v3.2.10",
+      html_url: "https://github.com/o/r/releases/tag/v3.2.10",
+      body: "Notes",
+      draft: false,
+      prerelease: false,
+      published_at: "2026-12-01T00:00:00Z",
+      assets: [{ name: "Safelight.dmg" }],
+    },
+  ];
+
+  it("asks GitHub once, then answers from the shared release-list cache", async () => {
+    const fetch = vi.fn(async () => Response.json(payload));
+    const releases = store(fetch);
+    const first = await releases.fetchReleases("o/r");
+    const second = await releases.fetchReleases("o/r");
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(second).toEqual(first);
+    expect(first).toEqual([
+      {
+        tag_name: "v3.2.10",
+        html_url: "https://github.com/o/r/releases/tag/v3.2.10",
+        body: "Notes",
+        draft: false,
+        prerelease: false,
+        published_at: "2026-12-01T00:00:00Z",
+        assets: [{ name: "Safelight.dmg" }],
+      },
+    ]);
+  });
+
+  it("asks GitHub again when the caller wants a fresh list", async () => {
+    const fetch = vi.fn(async () => Response.json(payload));
+    const releases = store(fetch);
+    await releases.fetchReleases("o/r");
+    await releases.fetchReleases("o/r", { fresh: true });
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("shares the list with the version picker", async () => {
+    const fetch = vi.fn(async () => Response.json(payload));
+    const releases = store(fetch);
+    await releases.fetchReleases("o/r");
+    await releases.fetchReleasesForStore("o/r", false);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("reuses the list after a restart", async () => {
+    await store(async () => Response.json(payload)).fetchReleases("o/r");
+    const fetch = vi.fn(async () => Response.json([]));
+    await store(fetch).fetchReleases("o/r");
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("repo metadata cache", () => {
+  let root: string;
+  let now: number;
+  beforeEach(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), "safelight-store-"));
+    now = Date.UTC(2026, 11, 5);
+  });
+  afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  const repoJson = { full_name: "o/r", stargazers_count: 4, html_url: "https://github.com/o/r" };
+  const info = (fetch: FakeFetch) =>
+    createRepoInfo({
+      net: { fetch },
+      userData: () => root,
+      fileWriter: { write: async (file: string, data: string) => fs.writeFileSync(file, data) },
+      fetchOgImage: async () => "og",
+      now: () => now,
+    });
+
+  it("costs one call a day per repo, across restarts", async () => {
+    const fetch = vi.fn(async () => Response.json(repoJson));
+    const first = await info(fetch).fetchRepoMeta("o/r");
+    expect(first.stars).toBe(4);
+    now += 23 * 3600_000;
+    await expect(info(fetch).fetchRepoMeta("O/R")).resolves.toEqual(first);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    now += 2 * 3600_000;
+    await info(fetch).fetchRepoMeta("o/r");
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("serves the stale copy when GitHub's limit is reached", async () => {
+    const meta = info(async () => Response.json(repoJson));
+    const first = await meta.fetchRepoMeta("o/r");
+    now += 3 * 24 * 3600_000;
+    const limited = info(async () => {
+      throw new Error("GitHub's limit for requests without sign-in is reached; try again after 4:10 p.m.");
+    });
+    await expect(limited.fetchRepoMeta("o/r")).resolves.toEqual(first);
+  });
+
+  it("passes the limit message on when nothing is cached", async () => {
+    const limited = info(async () => {
+      throw new Error("GitHub's limit for requests without sign-in is reached; try again after 4:10 p.m.");
+    });
+    await expect(limited.fetchRepoMeta("o/r")).rejects.toThrow(/try again after/);
+  });
+
+  it("doesn't keep a failed lookup", async () => {
+    const fetch = vi
+      .fn<FakeFetch>()
+      .mockResolvedValueOnce(new Response("", { status: 500 }))
+      .mockResolvedValueOnce(Response.json(repoJson));
+    const meta = info(fetch);
+    await expect(meta.fetchRepoMeta("o/r")).rejects.toThrow("500");
+    await expect(meta.fetchRepoMeta("o/r")).resolves.toHaveProperty("stars", 4);
+  });
+});
+
 describe("author-controlled text bodies", () => {
   const endless = () =>
     new Response(
@@ -256,13 +390,13 @@ describe("author-controlled text bodies", () => {
 
   it("treats a README past 1 MiB as no README", async () => {
     for (const body of [oversize, endless]) {
-      const info = createRepoInfo({ net: { fetch: async () => body() }, fetchOgImage: async () => "" });
+      const info = createRepoInfo({ ...noCache, net: { fetch: async () => body() }, fetchOgImage: async () => "" });
       await expect(info.fetchReadme("o/r", "main")).resolves.toBeNull();
     }
   });
 
   it("still returns a README that fits", async () => {
-    const info = createRepoInfo({ net: { fetch: async () => new Response("# hi") }, fetchOgImage: async () => "" });
+    const info = createRepoInfo({ ...noCache, net: { fetch: async () => new Response("# hi") }, fetchOgImage: async () => "" });
     await expect(info.fetchReadme("o/r", "main")).resolves.toBe("# hi");
   });
 
@@ -294,7 +428,7 @@ describe("oversize remote text", () => {
     );
 
   it("treats an endless README as no README", async () => {
-    const info = createRepoInfo({ net: { fetch: async () => endless() }, fetchOgImage: async () => "" });
+    const info = createRepoInfo({ ...noCache, net: { fetch: async () => endless() }, fetchOgImage: async () => "" });
     await expect(info.fetchReadme("o/r", "main")).resolves.toBeNull();
   });
 

@@ -42,8 +42,21 @@ function chromiumSwitches(backend, platform) {
     // without an explicit user action.
     ["disable-domain-reliability"],
     ["disable-component-update"],
-    ["disable-features", "Translate,MediaRouter,OptimizationHints"],
+    // Chromium probes the Vulkan loader on every Linux launch whatever ANGLE
+    // backend was picked; under a GL one it only costs start-up time.
+    ["disable-features", `Translate,MediaRouter,OptimizationHints${platform === "linux" && backend !== "vulkan" ? ",Vulkan" : ""}`],
   ];
+}
+
+/** The environment variables to add before the GPU process starts. The Vulkan
+ *  loader is told to load no drivers when the backend isn't Vulkan, unless the
+ *  person has set that themselves.
+ *  @param {string} backend
+ *  @param {string} platform
+ *  @param {Record<string, string | undefined>} env */
+function linuxEnv(backend, platform, env) {
+  if (platform !== "linux" || backend === "vulkan" || env.VK_LOADER_DRIVERS_SELECT !== undefined) return {};
+  return { VK_LOADER_DRIVERS_SELECT: "none" };
 }
 
 /** Appends `switches` to app.commandLine. */
@@ -54,4 +67,4 @@ function appendSwitches(commandLine, switches) {
   }
 }
 
-module.exports = { chromiumSwitches, appendSwitches };
+module.exports = { chromiumSwitches, linuxEnv, appendSwitches };

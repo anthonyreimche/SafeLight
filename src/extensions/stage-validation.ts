@@ -214,7 +214,9 @@ function passReachError(c: ProcessingStageContribution): string | null {
     const { reach, uniforms } = pass;
     if (reach === undefined) continue;
     if (typeof reach === "object" && reach !== null) {
-      const { key } = reach as Record<string, unknown>;
+      const { key, unit } = reach as Record<string, unknown>;
+      if (unit !== undefined && unit !== "pixels" && unit !== "longEdge")
+        return `passes[${index}].reach.unit must be "pixels" or "longEdge", got ${formatValue(unit)}`;
       const own = Array.isArray(uniforms) ? (uniforms as UniformDeclaration[]) : [];
       const declared = [...inline, ...own].find((u) => u.key === key);
       if (typeof key !== "string" || !declared)

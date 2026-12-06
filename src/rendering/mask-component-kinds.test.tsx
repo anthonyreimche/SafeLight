@@ -17,6 +17,7 @@ import {
   maskComponentKinds,
   maskRasterChannels,
   refreshMaskCoverage,
+  refreshMaskCoverageOf,
   registerMaskComponentKind,
   subscribeMaskComponentKinds,
   unregisterMaskComponentKind,
@@ -126,6 +127,23 @@ describe("generations and listeners", () => {
     const g = maskComponentKind("acme.fuzzy.pick")?.generation ?? NaN;
     registerMaskComponentKind("acme.fuzzy", kind("pick"));
     expect(maskComponentKind("acme.fuzzy.pick")?.generation).toBeGreaterThan(g);
+  });
+
+  it("refreshes every kind of one owner at once, and no other's, notifying once", () => {
+    registerMaskComponentKind("acme.fuzzy", kind("subject"));
+    registerMaskComponentKind("acme.fuzzy", kind("background"));
+    registerMaskComponentKind("other.fuzzy", kind("subject"));
+    const before = maskComponentKinds().map((k) => k.generation);
+    const listener = vi.fn();
+    const off = subscribeMaskComponentKinds(listener);
+    refreshMaskCoverageOf("acme.fuzzy");
+    off();
+    const after = maskComponentKinds().map((k) => k.generation);
+    expect(after[0]).toBeGreaterThan(before[0]);
+    expect(after[1]).toBeGreaterThan(before[1]);
+    expect(after[2]).toBe(before[2]);
+    expect(listener).toHaveBeenCalledTimes(1);
+    refreshMaskCoverageOf("nobody");
   });
 
   it("does not refresh a kind its caller does not own", () => {

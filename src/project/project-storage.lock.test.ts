@@ -28,7 +28,7 @@ vi.mock("@/state/settings-store", () => ({
 }));
 
 import { ProjectStorage, type ProjectStorageDeps } from "./project-storage";
-import { ProjectLockedError, type StorageOpenOptions } from "./storage-options";
+import { ProjectHeldElsewhereError, ProjectLockedError, type StorageOpenOptions } from "./storage-options";
 import { nativeDirectoryHandle } from "./native-fs";
 
 class FakeChannel {
@@ -209,6 +209,67 @@ describe("the writer lock", () => {
     opened.storage.close();
     await opened.storage.released();
     expect(fs.existsSync(lockFile)).toBe(false);
+  });
+
+  describe("held by Safelight on another computer", () => {
+    const elsewhere = (over: object = {}) =>
+      fs.writeFileSync(
+        lockFile,
+        JSON.stringify({
+          app: "safelight", pid: 4321, host: "studio-mac", machine: "darwin",
+          since: Date.now(), refreshedAt: Date.now(), token: "theirs", ...over,
+        }),
+      );
+
+    it("isn't taken: the open stops at once, saying who holds it", async () => {
+      elsewhere();
+
+      const started = Date.now();
+      const failed = open();
+
+      await expect(failed).rejects.toBeInstanceOf(ProjectHeldElsewhereError);
+      await expect(failed).rejects.toMatchObject({ heldBy: { host: "studio-mac" }, holder: "other-computer", externalPath: null });
+      expect(Date.now() - started).toBeLessThan(1000);
+      expect(holder().token).toBe("theirs");
+    });
+
+    it("isn't taken from another system on this computer that answers the same host name", async () => {
+      elsewhere({ host: os.hostname(), machine: "linux:another-distribution", pid: process.pid });
+
+      await expect(open()).rejects.toMatchObject({ holder: "other-system" });
+      expect(holder().token).toBe("theirs");
+    });
+
+    it("is taken when the person chose to open anyway, and the take is logged with the computer's name", async () => {
+      elsewhere();
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+      await open({ lock: { owner: "safelight", whenHeld: "wait-then-take", waitMs: 3000, takeFromElsewhere: true } });
+
+      expect(holder().app).toBe("safelight");
+      expect(holder().token).not.toBe("theirs");
+      expect(warn).toHaveBeenCalledWith(expect.stringMatching(/studio-mac/));
+    });
+
+    it("is taken over as before once nobody has refreshed it for a while", async () => {
+      elsewhere({ refreshedAt: Date.now() - STALE_MS - 60_000 });
+      const old = new Date(Date.now() - STALE_MS - 60_000);
+      fs.utimesSync(lockFile, old, old);
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+
+      await open();
+
+      expect(holder().token).not.toBe("theirs");
+    });
+
+    it("fails `slu` as before", async () => {
+      elsewhere();
+
+      const failed = open({ recordsOnly: true, lock: { owner: "slu", whenHeld: "fail", waitMs: 0 } });
+
+      await expect(failed).rejects.toBeInstanceOf(ProjectLockedError);
+      await expect(failed).rejects.not.toBeInstanceOf(ProjectHeldElsewhereError);
+    });
   });
 
   it("isn't taken by a pop-out window, nor by a bridge without it", async () => {

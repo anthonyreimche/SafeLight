@@ -123,10 +123,13 @@ export interface DevelopState extends ViewSlice, MaskSlice {
   /** Set (or clear with null) the render-only preview params, optionally with a
    *  preset's contributed param bag (previewed by merging over the live bag). No
    *  history write, no broadcast — purely local to the Develop canvas. The
-   *  preview is at the open photo's process version, whatever `params` carries. */
+   *  preview is at the open photo's process version, whatever `params` carries.
+   *  With `{ exact: true }` the bag replaces the live one instead of layering over
+   *  it, so a past step previews as it was. Any history move or commit clears it. */
   setPreviewParams: (
     params: Partial<DevelopParams> | null,
     paramBag?: Record<string, unknown> | null,
+    options?: { exact?: boolean },
   ) => void;
   commitEdit: (label: string) => Promise<void>;
   /** Reset just the given top-level param keys to their defaults (temperature
@@ -177,10 +180,13 @@ function moveHistory(
 ): void {
   const { photoId, history, historyIndex, asShotTemperature, editError } = get();
   const offset = newIndex - historyIndex;
-  if (editError || !Number.isInteger(newIndex) || offset === 0 || newIndex < 0 || newIndex > history.length - 1) return;
+  if (editError || !Number.isInteger(newIndex) || offset === 0 || newIndex < 0 || newIndex > history.length - 1) {
+    if (get().previewParams) set({ previewParams: null, previewParamBag: null });
+    return;
+  }
   const look = lookOf(history[newIndex], get());
   noteDiscreteChange();
-  set({ historyIndex: newIndex, ...look, discreteEdits: get().discreteEdits + 1 });
+  set({ historyIndex: newIndex, ...look, previewParams: null, previewParamBag: null, discreteEdits: get().discreteEdits + 1 });
   noteDevelopChange();
   broadcast({ type: "edit-update", payload: { photoId } });
   if (!photoId) return;
@@ -217,6 +223,8 @@ function moveHistory(
         history: base.stack,
         historyIndex: steppable ? index : base.index,
         ...look,
+        previewParams: null,
+        previewParamBag: null,
         discreteEdits: get().discreteEdits + 1,
       });
       broadcast({ type: "edit-update", payload: { photoId } });
@@ -579,7 +587,7 @@ async function commitStoredEdit(
 
   // History shows the step at once; the write below builds on the catalogue.
   const newHistory = [...history.slice(0, historyIndex + 1), snapshot];
-  set({ history: newHistory, historyIndex: newHistory.length - 1 });
+  set({ history: newHistory, historyIndex: newHistory.length - 1, previewParams: null, previewParamBag: null });
   noteDevelopChange();
 
   const committed = await writeInTurn(photoId, async (latest) => {
@@ -875,18 +883,25 @@ export const useDevelopStore = create<DevelopState>()((set, get, store) => ({
     await get().commitEdit("Preset");
   },
 
-  setPreviewParams(params, paramBag) {
+  setPreviewParams(params, paramBag, options) {
     set((s) => ({
-      previewParams: params
-        ? normalizeParams({ ...params, processVersion: s.params.processVersion })
-        : null,
+      previewParams: !params
+        ? null
+        : options?.exact
+          ? normalizeParams(params)
+          : normalizeParams({ ...params, processVersion: s.params.processVersion }),
       // Pair the bag with the param preview: merge the preset's contributed
       // params over the live bag (so untouched extension settings stay), and
       // clear it whenever the param preview clears.
-      previewParamBag:
-        params && paramBag
-          ? { ...s.paramBag, ...withoutComputedParams(normalizeParamBag(paramBag)) }
-          : null,
+      // An exact preview replaces the bag, as stepping to a step does: only the
+      // computed values, which belong to the photo, stay.
+      previewParamBag: !params
+        ? null
+        : options?.exact
+          ? { ...computedParamsOf(s.paramBag), ...normalizeParamBag(paramBag ?? {}) }
+          : paramBag
+            ? { ...s.paramBag, ...withoutComputedParams(normalizeParamBag(paramBag)) }
+            : null,
     }));
   },
 

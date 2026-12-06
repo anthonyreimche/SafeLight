@@ -14,6 +14,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import { createPortal } from "react-dom";
+import { BLEND_MODES } from "@/rendering/blend-modes";
 import { makeScopedAPI } from "./host";
 import { noteGitPermission } from "./git-permission";
 import type { SafelightAPI } from "./types";
@@ -70,7 +71,7 @@ import { devtoolsRender } from "@/rendering/render-bridge/devtools-render";
 import { useRunningPlugins } from "./running-plugins";
 import { readAppVersion, readWebGLInfo } from "@/diagnostics/environment";
 import { inputProfileOwner, inputProfileRevision } from "@/catalog/input-profiles";
-import { BRUSH_ACTIONS, BRUSH_DEFAULTS, lineDabs, shouldStamp, stepBrush } from "@/modules/develop/brush";
+import { BRUSH_ACTIONS, BRUSH_DEFAULTS, lineDabs, shouldStamp, stepBrush, tipDabs, tipSpacing } from "@/modules/develop/brush";
 import { BrushCursor } from "@/modules/develop/BrushCursor";
 import { BrushControls } from "@/modules/develop/BrushControls";
 import { BrushMaskTint } from "@/modules/develop/BrushMaskTint";
@@ -254,6 +255,8 @@ describe("api.develop's official brush", () => {
     const develop = api().develop;
     expect(develop.brush.shouldStamp).toBe(shouldStamp);
     expect(develop.brush.lineDabs).toBe(lineDabs);
+    expect(develop.brush.tipDabs).toBe(tipDabs);
+    expect(develop.brush.tipSpacing).toBe(tipSpacing);
     expect(develop.BrushMaskTint).toBe(BrushMaskTint);
     expect(develop.BrushControls).toBe(BrushControls);
     expect(develop.BrushTipPicker).toBe(BrushTipPicker);
@@ -312,6 +315,18 @@ describe("api.develop.passes", () => {
     expect(passes.bilateralGrid).toBe(bilateralGrid);
     expect(passes.bilateralGridDraws).toBe(bilateralGridDraws);
     expect(Object.isFrozen(passes)).toBe(true);
+  });
+});
+
+// Extensions that blend (a layer, a composite) list core's modes, whose order
+// is the number slBlend and their stored edits take.
+describe("api.develop.blendModes", () => {
+  it("is core's list, frozen", () => {
+    const { blendModes } = api().develop;
+    expect(blendModes).toBe(BLEND_MODES);
+    expect(blendModes.map((m) => m.label).slice(0, 3)).toEqual(["Normal", "Multiply", "Screen"]);
+    expect(Object.isFrozen(blendModes)).toBe(true);
+    expect(blendModes.every((m) => Object.isFrozen(m))).toBe(true);
   });
 });
 
@@ -444,6 +459,25 @@ describe("api.project", () => {
 
   it("gives no handle for an arbitrary path", () => {
     expect(Object.keys(api().project)).not.toContain("directoryHandle");
+  });
+
+  it("keeps the open project's catalogue on this computer through the project store", async () => {
+    const keepOnThisComputer = vi.fn(async () => true);
+    useProjectStore.setState({ keepOnThisComputer, keptOnThisComputer: false });
+
+    expect(await api().project.keepOnThisComputer()).toBe(true);
+    expect(keepOnThisComputer).toHaveBeenCalledOnce();
+    expect(api().project.isKeptOnThisComputer()).toBe(false);
+    act(() => useProjectStore.setState({ keptOnThisComputer: true }));
+    expect(api().project.isKeptOnThisComputer()).toBe(true);
+  });
+
+  it("tells a component whether the open project's catalogue is kept here", () => {
+    useProjectStore.setState({ keptOnThisComputer: false });
+    const { result } = renderHook(() => api().project.useKeptOnThisComputer());
+    expect(result.current).toBe(false);
+    act(() => useProjectStore.setState({ keptOnThisComputer: true }));
+    expect(result.current).toBe(true);
   });
 });
 

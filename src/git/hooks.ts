@@ -23,7 +23,9 @@ export interface EditWriteNote {
 
 export interface HistoryHooks {
   opened(): void;
-  leaving(storage: CatalogStorage): Promise<void>;
+  /** The project whose storage this was has been left. Without `snapshot` the
+   *  history takes none of it, and is only closed. */
+  leaving(storage: CatalogStorage, options: { snapshot: boolean }): Promise<void>;
   beforeBatch(label: string, ids: readonly string[]): Promise<void>;
   /** Edits an extension's steps are about to be stored: the history may take
    *  its snapshot first. A promise holds the write until it resolves. */
