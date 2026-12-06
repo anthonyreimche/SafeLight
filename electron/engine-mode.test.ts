@@ -432,6 +432,16 @@ describe("run", () => {
     return { fx, p, con, started, cli: wireFrom(socket) };
   }
 
+  it("on Linux leaves Vulkan off for WebGPU when nothing asked for it, whatever system runs the test", async () => {
+    const fx = fakeElectron(appUserData);
+    const listening = await listenForEngine(enginePipePath());
+    const p = fakeProcess({ SLU_USER_DATA: appUserData }, [`--slu-pipe=${listening.path}`]);
+    p.proc.platform = "linux";
+    void run({ electron: fx.electron, proc: p.proc, con: fakeConsole(), dist, preload: "/x/preload.cjs" });
+    sockets.push(await listening.connection);
+    expect(fx.switches).toContainEqual(["use-webgpu-adapter", "opengles"]);
+  });
+
   it("moves to its own profile under the app's userData before ready, on the app's backend and switches", async () => {
     const { fx, started } = await start({});
     expect(fx.app.getPath).toHaveBeenCalledWith("userData");
