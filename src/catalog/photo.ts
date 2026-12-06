@@ -221,6 +221,10 @@ export interface EditSnapshot {
    *  shows `source`'s values as they stood after its step at index `to` of
    *  the history, or before its first step when `to` is null. */
   local?: { to: number | null };
+  /** Set on a step that turned panel `panelId`'s own switch
+   *  (PanelContribution.switch) on or off: it reads as its label alone, whatever
+   *  else the switch set with it. Needs Safelight 3.2.10. */
+  panelSwitch?: { panelId: string; on: boolean };
 }
 
 /** dateEdited: when the photo's edit last changed (catalog/edit-times), the

@@ -415,6 +415,13 @@ export interface EditSnapshot {
     local?: {
         to: number | null;
     };
+    /** Set on a step that turned panel `panelId`'s own switch
+     *  (PanelContribution.switch) on or off: it reads as its label alone, whatever
+     *  else the switch set with it. Needs Safelight 3.2.10. */
+    panelSwitch?: {
+        panelId: string;
+        on: boolean;
+    };
 }
 
 /** dateEdited: when the photo's edit last changed (catalog/edit-times), the
@@ -3350,8 +3357,23 @@ export interface SafelightAPI {
         /** A ring of `radius` px around `at` to drag, such as how far a control
          *  point reaches, drawn as HandleLine is. Only the ring takes a press,
          *  6 px either side of it, so a dot inside a small ring keeps its own;
-         *  its cursor is "crop-resize-ew" by default. Needs Safelight 3.2.9. */
+         *  its cursor is "crop-resize-ew" by default. Needs Safelight 3.2.9.
+         *  From 3.2.10 a line or ring can be `dashed`, a line's grab can reach
+         *  `grab` px either side, a dot can show a `swatch` colour or a `glyph`
+         *  ("remove", "split"), and any handle given a `label` takes the keyboard
+         *  focus and `onKeyDown`, read out as a button or, with `role="slider"`,
+         *  a slider saying `valueText`. */
         HandleRing: typeof HandleRing;
+        /** An outline through `points` on the photo, drawn as HandleLine is:
+         *  `closed` for a box or a triangle, `filled` for a small marker (filled
+         *  with the mark, dimmed as a dot is until lit), `dashed` for a guide.
+         *  With `onPointerDown` it takes a press along its outline, or anywhere on
+         *  it when filled. Needs Safelight 3.2.10. */
+        HandleShape: typeof HandleShape;
+        /** A few words on the photo at `at`, in the handles' colours (the theme's
+         *  text colour haloed in its base surface), centred unless `anchor` says;
+         *  a mark only, the pointer passes through. Needs Safelight 3.2.10. */
+        HandleLabel: typeof HandleLabel;
         /** Whole steps from wheel events, for a value that moves a step a notch:
          *  `push` each wheel event and move by what it returns, positive for a
          *  scroll up. A mouse notch is a step whatever the display scale makes of
@@ -9600,8 +9622,9 @@ declare function brushTipThumbnail(tip: BrushTipContribution, edge?: number): st
 // src/modules/develop/OverlayHandles.ts
 
 /** The events a handle's grab passes on. With `onPointerDown` it takes the
- *  pointer; without it the handle is only a mark. Needs Safelight 3.2.9. */
-export type OverlayHandleEvents = Pick<DOMAttributes<SVGElement>, "onPointerDown" | "onPointerMove" | "onPointerUp" | "onPointerCancel" | "onLostPointerCapture" | "onPointerEnter" | "onPointerLeave" | "onClick" | "onDoubleClick" | "onContextMenu">;
+ *  pointer; without it the handle is only a mark. Needs Safelight 3.2.9;
+ *  `onKeyDown`, `onFocus` and `onBlur` need 3.2.10 and a `label`. */
+export type OverlayHandleEvents = Pick<DOMAttributes<SVGElement>, "onKeyDown" | "onFocus" | "onBlur" | "onPointerDown" | "onPointerMove" | "onPointerUp" | "onPointerCancel" | "onLostPointerCapture" | "onPointerEnter" | "onPointerLeave" | "onClick" | "onDoubleClick" | "onContextMenu">;
 
 /** What HandleDot, HandleLine and HandleRing share. Needs Safelight 3.2.9. */
 export interface OverlayHandleProps extends OverlayHandleEvents {
@@ -9616,15 +9639,39 @@ export interface OverlayHandleProps extends OverlayHandleEvents {
     cursor?: string;
     /** Tooltip over the grab. */
     title?: string;
+    /** The handle's name for the keyboard and screen readers, such as "Light 2":
+     *  with it the grab takes the focus, by Tab or `focus()` in your
+     *  `onPointerDown`, so `onKeyDown` reaches it. Needs Safelight 3.2.10. */
+    label?: string;
+    /** How a labelled grab is read out: a "button" by default, or a "slider"
+     *  for a handle that sets a value, its arrow keys reaching `onKeyDown`.
+     *  Needs Safelight 3.2.10. */
+    role?: "button" | "slider";
+    /** A slider's value as it is read out, such as "40 %, 60 %". Needs
+     *  Safelight 3.2.10. */
+    valueText?: string;
 }
 
 export interface HandleDotProps extends OverlayHandleProps {
     at: OverlayPoint;
+    /** A colour the dot shows, such as a light's: it fills the dot, ringed in
+     *  the mark. Needs Safelight 3.2.10. */
+    swatch?: string;
+    /** In place of the dot, on a halo disc: "remove", a cross, for a handle
+     *  whose click takes something away; "split", a two-headed arrow, for the
+     *  knob of a divider dragged sideways. Needs Safelight 3.2.10. */
+    glyph?: "remove" | "split";
 }
 
 export interface HandleLineProps extends OverlayHandleProps {
     from: OverlayPoint;
     to: OverlayPoint;
+    /** Drawn dashed, for a guide rather than something to drag. Needs
+     *  Safelight 3.2.10. */
+    dashed?: boolean;
+    /** How far either side of the line a press takes it, in px: HANDLE_GRAB
+     *  (10) by default. Needs Safelight 3.2.10. */
+    grab?: number;
 }
 
 export interface HandleRingProps extends OverlayHandleProps {
@@ -9632,16 +9679,48 @@ export interface HandleRingProps extends OverlayHandleProps {
     at: OverlayPoint;
     /** In px. */
     radius: number;
+    /** Drawn dashed, for a reach shown rather than dragged. Needs Safelight
+     *  3.2.10. */
+    dashed?: boolean;
+}
+
+/** Needs Safelight 3.2.10. */
+export interface HandleShapeProps extends OverlayHandleProps {
+    /** The outline's corners in order; fewer than two draw nothing. */
+    points: readonly OverlayPoint[];
+    /** Joined back to the first point, as a box or a triangle is. */
+    closed?: boolean;
+    /** Filled with the mark, dimmed as a dot is until lit, such as a small
+     *  marker; otherwise only outlined, as a line is. */
+    filled?: boolean;
+    /** Drawn dashed, for a guide rather than something to drag. */
+    dashed?: boolean;
+}
+
+/** Needs Safelight 3.2.10. */
+export interface HandleLabelProps {
+    /** Where the text sits: its baseline, at its middle unless `anchor` says. */
+    at: OverlayPoint;
+    text: string;
+    anchor?: "start" | "middle" | "end";
 }
 
 /** A point to drag, such as a control point or a line's end. */
-declare function HandleDot({ at, ...props }: HandleDotProps): import("react").JSX.Element;
+declare function HandleDot({ at, swatch, glyph, ...props }: HandleDotProps): import("react").JSX.Element;
 
 /** A line to drag, such as a graduated filter's, or one drawn as a guide. */
-declare function HandleLine({ from, to, ...props }: HandleLineProps): import("react").JSX.Element;
+declare function HandleLine({ from, to, dashed, grab: reach, ...props }: HandleLineProps): import("react").JSX.Element;
 
 /** A ring around a point to drag, such as how far a control point reaches. */
-declare function HandleRing({ at, radius, ...props }: HandleRingProps): import("react").JSX.Element;
+declare function HandleRing({ at, radius, dashed, ...props }: HandleRingProps): import("react").JSX.Element;
+
+/** An outline through points, such as a box drawn on the photo or a small
+ *  marker beside a handle. */
+declare function HandleShape({ points, closed, filled, dashed, ...props }: HandleShapeProps): import("react").JSX.Element | null;
+
+/** A few words on the photo, such as what a press there will do, in the
+ *  handles' colours; a mark only, taking no pointer. */
+declare function HandleLabel({ at, text, anchor }: HandleLabelProps): import("react").JSX.Element;
 
 // src/ui/wheel-steps.ts
 

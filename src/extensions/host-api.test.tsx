@@ -78,7 +78,7 @@ import { BrushControls } from "@/modules/develop/BrushControls";
 import { BrushMaskTint } from "@/modules/develop/BrushMaskTint";
 import { BrushTipPicker } from "@/modules/develop/BrushTipPicker";
 import { brushTipThumbnail } from "@/modules/develop/brush-tip-thumbnail";
-import { HandleDot, HandleLine, HandleRing } from "@/modules/develop/OverlayHandles";
+import { HandleDot, HandleLabel, HandleLine, HandleRing, HandleShape } from "@/modules/develop/OverlayHandles";
 import { useCanvasToolStore } from "@/modules/develop/canvas-tool";
 import { captureTimeMs, shutterSeconds } from "@/catalog/exif";
 import { PHOTO_DRAG } from "@/modules/library/photo-drag";
@@ -280,6 +280,8 @@ describe("api.develop's overlay helpers", () => {
     expect(develop.HandleDot).toBe(HandleDot);
     expect(develop.HandleLine).toBe(HandleLine);
     expect(develop.HandleRing).toBe(HandleRing);
+    expect(develop.HandleShape).toBe(HandleShape);
+    expect(develop.HandleLabel).toBe(HandleLabel);
   });
 
   it("counts wheel steps, a run of them each", () => {

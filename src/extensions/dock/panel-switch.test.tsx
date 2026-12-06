@@ -143,6 +143,17 @@ describe("a panel's own switch in its dock header", () => {
     expect(steps().map((s) => s.label)).toEqual(["Glow on", "Glow off"]);
   });
 
+  it("marks the flip's step as the panel's switch, so History reads it by its label alone", () => {
+    glow();
+    mount();
+    fireEvent.click(headerSwitch());
+    fireEvent.click(headerSwitch());
+    expect(steps().map((s) => s.panelSwitch)).toEqual([
+      { panelId: "acme.glow", on: true },
+      { panelId: "acme.glow", on: false },
+    ]);
+  });
+
   it("tells the panel of each flip once its step is in History, with the photo's scope", () => {
     const flips: [boolean, string | null, string[]][] = [];
     glow({
@@ -171,6 +182,7 @@ describe("a panel's own switch in its dock header", () => {
     });
     expect(useDevelopStore.getState().paramBag["acme.glow.level"]).toBe(3);
     expect(steps().at(-1)).toMatchObject({ label: "Glow: level", source: "acme" });
+    expect(steps().at(-1)?.panelSwitch).toBeUndefined();
   });
 
   it("writes a number param as 1 or 0", () => {
@@ -348,6 +360,7 @@ describe("a panel's own switch on its card in a mask", () => {
     expect(useDevelopStore.getState().params.masks[0].bag).toEqual({ "acme.glow.on": true });
     expect(useDevelopStore.getState().paramBag).toEqual({ "acme.glow.on": true });
     expect(steps().map((s) => s.label)).toEqual(["Glow on"]);
+    expect(steps()[0].panelSwitch).toEqual({ panelId: "acme.glow", on: true });
     expect(amount()).toBeTruthy();
   });
 

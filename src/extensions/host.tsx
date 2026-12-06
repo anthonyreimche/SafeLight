@@ -141,7 +141,7 @@ import { BrushControls } from "@/modules/develop/BrushControls";
 import { BrushMaskTint } from "@/modules/develop/BrushMaskTint";
 import { BrushTipPicker } from "@/modules/develop/BrushTipPicker";
 import { brushTipThumbnail } from "@/modules/develop/brush-tip-thumbnail";
-import { HandleDot, HandleLine, HandleRing } from "@/modules/develop/OverlayHandles";
+import { HandleDot, HandleLabel, HandleLine, HandleRing, HandleShape } from "@/modules/develop/OverlayHandles";
 import { createWheelSteps } from "@/ui/wheel-steps";
 import { frameLocalPoint } from "@/ui/frame-point";
 import { trackGradients } from "@/ui/track-gradients";
@@ -689,6 +689,8 @@ export function makeScopedAPI(
       HandleDot,
       HandleLine,
       HandleRing,
+      HandleShape,
+      HandleLabel,
       createWheelSteps,
       framePoint: (el, clientX, clientY) => frameLocalPoint(el.getBoundingClientRect(), clientX, clientY),
       registerInputProfiles: (resolver) => registerInputProfiles(extensionId, resolver),

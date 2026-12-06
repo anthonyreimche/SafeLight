@@ -1319,8 +1319,23 @@ export interface SafelightAPI {
     /** A ring of `radius` px around `at` to drag, such as how far a control
      *  point reaches, drawn as HandleLine is. Only the ring takes a press,
      *  6 px either side of it, so a dot inside a small ring keeps its own;
-     *  its cursor is "crop-resize-ew" by default. Needs Safelight 3.2.9. */
+     *  its cursor is "crop-resize-ew" by default. Needs Safelight 3.2.9.
+     *  From 3.2.10 a line or ring can be `dashed`, a line's grab can reach
+     *  `grab` px either side, a dot can show a `swatch` colour or a `glyph`
+     *  ("remove", "split"), and any handle given a `label` takes the keyboard
+     *  focus and `onKeyDown`, read out as a button or, with `role="slider"`,
+     *  a slider saying `valueText`. */
     HandleRing: typeof import("@/modules/develop/OverlayHandles").HandleRing;
+    /** An outline through `points` on the photo, drawn as HandleLine is:
+     *  `closed` for a box or a triangle, `filled` for a small marker (filled
+     *  with the mark, dimmed as a dot is until lit), `dashed` for a guide.
+     *  With `onPointerDown` it takes a press along its outline, or anywhere on
+     *  it when filled. Needs Safelight 3.2.10. */
+    HandleShape: typeof import("@/modules/develop/OverlayHandles").HandleShape;
+    /** A few words on the photo at `at`, in the handles' colours (the theme's
+     *  text colour haloed in its base surface), centred unless `anchor` says;
+     *  a mark only, the pointer passes through. Needs Safelight 3.2.10. */
+    HandleLabel: typeof import("@/modules/develop/OverlayHandles").HandleLabel;
     /** Whole steps from wheel events, for a value that moves a step a notch:
      *  `push` each wheel event and move by what it returns, positive for a
      *  scroll up. A mouse notch is a step whatever the display scale makes of

@@ -548,9 +548,30 @@ export function commitSource(): string | undefined {
   return committingFor;
 }
 
+// The panel switch a commit flips while commitsSwitch runs.
+let switching: EditSnapshot["panelSwitch"];
+
+/** Run `run` with the step it commits marked as `flip`, a panel's own switch
+ *  turned on or off. */
+export function commitsSwitch<T>(flip: NonNullable<EditSnapshot["panelSwitch"]>, run: () => T): T {
+  const outer = switching;
+  switching = flip;
+  try {
+    return run();
+  } finally {
+    switching = outer;
+  }
+}
+
 /** Who a step was made for: `source` on every step an extension commits, with
- *  `local` on its local undo, redo or jump. */
-type StepStamp = Pick<EditSnapshot, "source" | "local">;
+ *  `local` on its local undo, redo or jump, and what it was: `panelSwitch` on a
+ *  panel's switch flipped. */
+type StepStamp = Pick<EditSnapshot, "source" | "local" | "panelSwitch">;
+
+const startedStamp = (): StepStamp => ({
+  ...(committingFor !== undefined && { source: committingFor }),
+  ...(switching && { panelSwitch: switching }),
+});
 
 /** Commit the live params as a history step and store them in `target`, or in the
  *  catalogue open now, when that is still the one open as the write lands. */
@@ -559,7 +580,7 @@ async function commitStoredEdit(
   set: (p: Partial<DevelopState>) => void,
   label: string,
   target?: CatalogStorage,
-  stamp: StepStamp = committingFor ? { source: committingFor } : {},
+  stamp: StepStamp = startedStamp(),
 ): Promise<void> {
   const { photoId, params, paramBag, history, historyIndex, asShotTemperature, editError } = get();
   if (!photoId || editError) return;

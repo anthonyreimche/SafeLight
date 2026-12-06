@@ -12,7 +12,7 @@ import type { ComponentType } from "react";
 import { getParamDescriptor } from "@/extensions/param-registry";
 import { panelTitle, useRegistry } from "@/extensions/registry";
 import type { PanelSwitchContribution } from "@/extensions/types";
-import { commitsAs, useDevelopStore } from "@/state/develop-store";
+import { commitsAs, commitsSwitch, useDevelopStore } from "@/state/develop-store";
 import { photoParamScope, useOptionalMaskScope, type ParamScope } from "./mask-scope";
 
 /** A panel's switch as the kit Section takes it. */
@@ -48,7 +48,14 @@ const valueIn = (stored: unknown, key: string): unknown => stored ?? getParamDes
 const keyIn = (sw: PanelSwitchContribution, maskId: string | null): string =>
   maskId === null ? sw.param : (sw.maskParam ?? sw.param);
 
-function flip(sw: PanelSwitchContribution, extensionId: string, title: string, scope: ParamScope, on: boolean) {
+function flip(
+  panelId: string,
+  sw: PanelSwitchContribution,
+  extensionId: string,
+  title: string,
+  scope: ParamScope,
+  on: boolean,
+) {
   const { maskId } = scope;
   const params = storedParams(maskId);
   const key = keyIn(sw, maskId);
@@ -57,7 +64,8 @@ function flip(sw: PanelSwitchContribution, extensionId: string, title: string, s
   const s = useDevelopStore.getState();
   if (maskId === null) s.setDynParams(patch);
   else s.updateMaskBag(maskId, patch);
-  void commitsAs(extensionId, () => s.commitEdit(`${title} ${on ? "on" : "off"}`));
+  const label = `${title} ${on ? "on" : "off"}`;
+  void commitsSwitch({ panelId, on }, () => commitsAs(extensionId, () => s.commitEdit(label)));
   sw.onFlip?.(on, { ...scope, commit: (label) => commitsAs(extensionId, () => scope.commit(label)) });
 }
 
@@ -79,7 +87,7 @@ export function usePanelSwitch(panelId: string): PanelSwitchProps | null {
   if (!sw || extensionId === undefined) return null;
   return {
     enabled: switchIsOn(valueIn(stored, keyIn(sw, maskId))),
-    onEnabledChange: (on) => flip(sw, extensionId, title, scope, on),
+    onEnabledChange: (on) => flip(panelId, sw, extensionId, title, scope, on),
     ...(reason !== undefined && { switchDisabled: reason }),
     ...(sw.offBody && { offBody: sw.offBody }),
   };
