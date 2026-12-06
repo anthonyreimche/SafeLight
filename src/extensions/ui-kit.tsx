@@ -736,6 +736,7 @@ export function Section({
   onOpenChange,
   enabled,
   onEnabledChange,
+  switchDisabled,
 }: SectionProps) {
   const [openState, setOpenState] = useState(defaultOpen);
   const offControls = useSettings((s) => s.offEffectControls);
@@ -752,12 +753,19 @@ export function Section({
       checked={!off}
       onChange={onEnabledChange}
       ariaLabel={name ?? undefined}
-      title={name ? `Turn ${name} on or off` : "Turn this effect on or off"}
+      title={switchDisabled ?? (name ? `Turn ${name} on or off` : "Turn this effect on or off")}
+      disabled={switchDisabled !== undefined}
     />
   );
+  // Off with no switch of its own (a mode such as Off turned the effect off),
+  // the whole section goes, header too, or is greyed out whole.
+  const wholeOff = off && !onEnabledChange;
+  if (wholeOff && offControls === "hide") return null;
   // The body stays in one wrapper whichever state it's in, so greying it out
   // or bringing it back doesn't remount the extension's controls.
-  const body =
+  const body = wholeOff ? (
+    children
+  ) :
     enabled === undefined ? (
       children
     ) : off && offControls === "hide" ? null : (
@@ -766,7 +774,7 @@ export function Section({
       </div>
     );
   return (
-    <div className="flex flex-col gap-2">
+    <div inert={wholeOff} className={`flex flex-col gap-2 ${wholeOff ? "opacity-45" : ""}`}>
       <div className="flex items-center justify-between">
         {collapsible ? (
           <button

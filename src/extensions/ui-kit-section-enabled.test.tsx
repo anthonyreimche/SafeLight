@@ -21,7 +21,7 @@ import { registerStageParams, unregisterStageParams } from "@/extensions/param-r
 import { MaskScopeProvider, useParamScope } from "@/modules/develop/mask-scope";
 import { useDevelopStore } from "@/state/develop-store";
 import { resetSettings, updateSettings, useSettings } from "@/state/settings-store";
-import { Section } from "./ui-kit";
+import { Button, Section } from "./ui-kit";
 
 class SilentChannel {
   postMessage(): void {}
@@ -113,11 +113,34 @@ describe("Section with an on/off switch", () => {
     expect(screen.queryByText("Strength")).toBeNull();
   });
 
-  it("lets enabled alone govern the body, with no switch drawn", () => {
+  it("lets enabled alone govern the whole section, header too, with no switch drawn", () => {
     render(<Effect enabled={false} />);
     expect(screen.queryByRole("switch")).toBeNull();
-    expect(screen.getByText("Retinex")).toBeTruthy();
+    expect(screen.queryByText("Retinex")).toBeNull();
     expect(body()).toBeNull();
+  });
+
+  it("greys the whole section, header too, when enabled alone is off in dim mode", () => {
+    updateSettings({ offEffectControls: "dim" });
+    render(<Effect enabled={false} />);
+    const section = screen.getByText("Retinex").closest("[inert]");
+    expect(section).not.toBeNull();
+    expect(section?.className).toContain("opacity-45");
+    expect(section?.contains(screen.getByText("Strength"))).toBe(true);
+  });
+
+  it("can hold its switch off where the effect doesn't apply, saying why", () => {
+    const onEnabledChange = vi.fn();
+    render(
+      <Section title="Retinex" enabled={false} onEnabledChange={onEnabledChange} switchDisabled="Works on RAW photos only">
+        <Button>Strength</Button>
+      </Section>,
+    );
+    const toggle = screen.getByRole("switch");
+    expect(toggle.hasAttribute("disabled") || toggle.getAttribute("aria-disabled") === "true").toBe(true);
+    expect(toggle.closest("[title='Works on RAW photos only']")).not.toBeNull();
+    fireEvent.click(toggle);
+    expect(onEnabledChange).not.toHaveBeenCalled();
   });
 
   it("keeps today's section when enabled is left out", () => {
