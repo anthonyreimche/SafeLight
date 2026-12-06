@@ -21,6 +21,7 @@ import { enginePipePath, listenForEngine } from "../src/cli/engine-pipe";
 import { WireDecoder, encodeWire as protocolEncodeWire } from "../src/engine/protocol";
 import { SHARED_SETTINGS_FILE } from "../src/state/shared-settings";
 import { chromiumSwitches } from "./chromium-switches.cjs";
+import { startsVulkan } from "./gpu-backend.cjs";
 import {
   ENGINE_PAGE,
   createRelay,
@@ -436,7 +437,9 @@ describe("run", () => {
     expect(fx.app.getPath).toHaveBeenCalledWith("userData");
     expect(fx.app.setPath).toHaveBeenCalledWith("userData", join(appUserData, "engine"));
     expect(fx.app.setPath).toHaveBeenCalledWith("sessionData", join(appUserData, "engine"));
-    expect(fx.switches).toEqual(chromiumSwitches(CHOSEN, process.platform));
+    // No WebGPU state file: on Linux the engine leaves Vulkan off, as the app does.
+    const vulkan = startsVulkan(process.platform, CHOSEN, "", "3.3.0");
+    expect(fx.switches).toEqual(chromiumSwitches(CHOSEN, process.platform, vulkan));
     expect(fx.app.requestSingleInstanceLock).not.toHaveBeenCalled();
     expect(fx.app.dock.hide).toHaveBeenCalled();
     expect(fx.windows).toEqual([]);
