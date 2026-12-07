@@ -32,6 +32,7 @@ import { catalogStorage, type CatalogStorage } from "@/catalog/storage";
 import { useCatalogStore } from "./catalog-store";
 import { isStoredPreview, standsForPhoto } from "./fallback-rules";
 import { frameCropFor, framedPreviewEdit, wantedPreviewEdit, wholeFrame } from "./framed-preview";
+import { renderBag } from "./render-look";
 
 // Cap for the thumb renderer's resident source — small enough to stay cheap, with
 // headroom above thumbMaxEdge (max 960) so a tight crop still resolves.
@@ -163,31 +164,12 @@ async function refreshStored(
   }
 }
 
-/** renderAndStore, once the stage texture variants made on demand that the
- *  frame's bag names (its photo's own per-photo variants among them) are held,
- *  and held across every source it tries: the grid keeps its preview, and
- *  nothing is decoded, when one can't be had. */
+/** renderAndStore, with the bag the edit draws as a render outside Develop
+ *  draws it (render-look.ts), once the stage texture variants made on demand
+ *  that the frame's bag names (its photo's own per-photo variants among them)
+ *  are held, and held across every source it tries: the grid keeps its
+ *  preview, and nothing is decoded, when one can't be had. */
 async function run(
-  photoId: string,
-  params: DevelopParams,
-  asShotTemperature: number,
-  paramBag?: Record<string, unknown>,
-  leaving?: LeftPhoto,
-): Promise<void> {
-  const needed = needStageVariants(frameStageBag(params, paramBag ?? {}, photoId), { worker: true });
-  const lease = needed && (await needed);
-  try {
-    if (lease?.failure) {
-      console.warn(`[render] ${lease.failure}`);
-      return;
-    }
-    await renderAndStore(photoId, params, asShotTemperature, paramBag, leaving);
-  } finally {
-    lease?.release();
-  }
-}
-
-async function renderAndStore(
   photoId: string,
   params: DevelopParams,
   asShotTemperature: number,
@@ -196,6 +178,31 @@ async function renderAndStore(
 ): Promise<void> {
   const photo = leaving?.photo ?? useCatalogStore.getState().photos.find((p) => p.id === photoId);
   if (!photo) return;
+  const drawnBag = await renderBag(photo, paramBag ?? {});
+  const needed = needStageVariants(frameStageBag(params, drawnBag, photoId), { worker: true });
+  const lease = needed && (await needed);
+  try {
+    if (lease?.failure) {
+      console.warn(`[render] ${lease.failure}`);
+      return;
+    }
+    await renderAndStore(photo, params, asShotTemperature, paramBag, drawnBag, leaving);
+  } finally {
+    lease?.release();
+  }
+}
+
+/** Draws `photo`'s preview with `drawnBag` and stores it, named by the edit
+ *  of `params` and `paramBag`. */
+async function renderAndStore(
+  photo: CatalogPhoto,
+  params: DevelopParams,
+  asShotTemperature: number,
+  paramBag: Record<string, unknown> | undefined,
+  drawnBag: Record<string, unknown>,
+  leaving?: LeftPhoto,
+): Promise<void> {
+  const photoId = photo.id;
   // The project this render belongs to: one opened meanwhile takes none of it.
   const storage = leaving?.storage ?? catalogStorage();
 
@@ -209,7 +216,7 @@ async function renderAndStore(
   // The thumb renderer draws a bag it is handed in place of its own, so it is the
   // whole bag the edit draws with, as Develop draws it; an edit without one draws
   // its params alone, never the bag another photo left in the renderer.
-  const bag = frameStageBag(params, paramBag ?? {}, photoId);
+  const bag = frameStageBag(params, drawnBag, photoId);
   // Preferences ▸ Library ▸ Cropped photos: the whole frame, with the crop marked
   // over it in the grid (framed-preview.ts). The preview is named by the edit it
   // shows either way, and by the crop it marks.

@@ -13,6 +13,7 @@
 // renderer.webgl.test.ts.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AMOUNT, TWICE, derivedStage } from "@/state/render-look.fixtures";
 import type { DecodedImage } from "@/catalog/load-image";
 import type { CatalogPhoto, DevelopParams } from "@/catalog/types";
 import { CURRENT_PROCESS_VERSION, LEGACY_PROCESS_VERSION, normalizeParams } from "@/catalog/types";
@@ -198,6 +199,8 @@ const h = vi.hoisted(() => {
     stageTextures: {} as Record<string, unknown>,
     /** needStageVariants: what a frame of a bag waits for, or null for nothing. */
     needVariants: (_bag: Record<string, unknown>): Promise<{ failure: string | null; release(): void }> | null => null,
+    /** exportStageVariants: the names an export's frame of a bag draws instead. */
+    exportVariants: (_bag: Readonly<Record<string, unknown>>): Record<string, string> => ({}),
     /** The 8-bit encode steps, in order: "canvasToBlob:<type>", "embedColorProfile". */
     encodes: [] as string[],
     /** The crop every photo's geometry reports, or null for the edit's own. */
@@ -272,6 +275,7 @@ vi.mock("@/rendering/webgl/renderer", () => ({ WebGLRenderer: h.FakeRenderer }))
 vi.mock("@/rendering/render-bridge", () => ({
   getStageTextures: () => h.stageTextures,
   needStageVariants: (bag: Record<string, unknown>) => h.needVariants(bag),
+  exportStageVariants: (bag: Readonly<Record<string, unknown>>) => h.exportVariants(bag),
 }));
 const blameLostContext = vi.hoisted(() => vi.fn((): string[] => []));
 vi.mock("@/rendering/gpu-crash-guard", async (importOriginal) => ({
@@ -479,6 +483,7 @@ beforeEach(() => {
   h.FakeRenderer.driverBuildMs = 0;
   h.stageTextures = {};
   h.needVariants = () => null;
+  h.exportVariants = () => ({});
   blameLostContext.mockClear();
   h.cropRegion = null;
   h.embedFails = false;
@@ -833,6 +838,22 @@ describe("a rendered batch", () => {
     const [renderer] = h.FakeRenderer.instances;
     expect(renderer.drawnTextures).toEqual([["own.stage.tex#v1"]]);
     expect(events).toEqual(["released after 1 draws"]);
+  });
+
+  // Composite #348: the live view's copy of another photo is screen-sized; an
+  // export draws the full-size copy its provider makes exports.
+  it("waits for and draws an export's own copy of a variant whose provider makes exports one", async () => {
+    h.bags.set("a", { "own.stage.tex": "v1" });
+    h.exportVariants = (bag): Record<string, string> => (bag["own.stage.tex"] === "v1" ? { "own.stage.tex": "v1--export" } : {});
+    const asked: unknown[] = [];
+    h.needVariants = (bag) => {
+      asked.push(bag["own.stage.tex"]);
+      h.stageTextures["own.stage.tex#v1--export"] = { width: 1 };
+      return Promise.resolve({ failure: null, release: () => undefined });
+    };
+    await exportPhotos([photo("a")], FOLDER, undefined, folder);
+    expect(asked).toEqual(["v1--export"]);
+    expect(h.FakeRenderer.instances[0].drawnTextures).toEqual([["own.stage.tex#v1--export"]]);
   });
 
   // SafeLight #278: a texture of one photo's own (a fitted lookup, a warp
@@ -3277,6 +3298,19 @@ describe("computed values in an export", () => {
     h.stages["acme.lens"] = lens();
     await renderPhotosToBlobs([photo("b")], SETTINGS);
     expect(h.samplesAsked).toEqual([undefined]);
+  });
+
+  it("draws a pasted photo the value worked out from a user value, and the open photo the same one from Develop", async () => {
+    let asked = 0;
+    h.stages["acme.tone.curve"] = derivedStage(() => void asked++);
+    h.bags.set("a", { [AMOUNT]: 0.3 });
+    h.bags.set("b", { [AMOUNT]: 0.3 });
+    h.openComputed.set("a", { [TWICE]: 0.6 });
+    await exportPhotos([photo("a"), photo("b")], SETTINGS);
+    const [, drawnA, drawnB] = h.FakeRenderer.instances[0].contributed;
+    expect(drawnB).toMatchObject({ [AMOUNT]: 0.3, [TWICE]: 0.6 });
+    expect(drawnA).toMatchObject({ [AMOUNT]: 0.3, [TWICE]: 0.6 });
+    expect(asked).toBe(1);
   });
 });
 

@@ -82,6 +82,8 @@ import { essentialStages } from "@/rendering/webgl/essential-stages.fixtures";
 import { registerProcessingStage, unregisterExtension } from "@/extensions/registry";
 import { useSettings } from "./settings-store";
 import { framedPreviewEdit, previewFrameCrop } from "./framed-preview";
+import { useDevelopStore } from "./develop-store";
+import { AMOUNT, DERIVED_EXT, TWICE, derivedStage } from "./render-look.fixtures";
 
 const PHOTO_ID = "photo-1";
 const THUMB_MAX_EDGE = 640;
@@ -953,5 +955,48 @@ describe("a cropped photo's preview", () => {
     refreshStoredThumbnails([PHOTO_ID]);
     await vi.waitFor(() => expect(written).toHaveLength(1));
     expect(previewFrameCrop(written[0].previewEdit)).toEqual(crop);
+  });
+});
+
+// Copy Settings and presets leave computed values out, so a pasted photo's
+// stored bag lacks them, or holds its old ones: its grid preview draws the
+// values its stages work out for it, as an export does, and is still named by
+// the edit stored. The photo open in Develop draws the values Develop holds.
+describe("computed values in the grid preview", () => {
+  const PASTED = { [AMOUNT]: 0.3 };
+  const INITIAL = useDevelopStore.getState();
+  let asked: number;
+
+  beforeEach(() => {
+    asked = 0;
+    useDevelopStore.setState(INITIAL, true);
+    registerProcessingStage(DERIVED_EXT, derivedStage(() => void asked++));
+    bridge.renderThumbnailFromSource.mockResolvedValue(rendered);
+  });
+
+  afterEach(() => unregisterExtension(DERIVED_EXT));
+
+  it("draws a pasted photo's preview with the value worked out from its stored bag", async () => {
+    savedEdits.set(PHOTO_ID, {
+      photoId: PHOTO_ID,
+      currentIndex: 0,
+      stack: [{ timestamp: 1, label: "Paste Settings", params: params(1), paramBag: PASTED }],
+    });
+    refreshStoredThumbnails([PHOTO_ID]);
+    await vi.waitFor(() => expect(written).toHaveLength(1));
+
+    const opts = bridge.renderThumbnailFromSource.mock.calls[0][0];
+    expect(opts.contributedParams).toMatchObject({ [AMOUNT]: 0.3, [TWICE]: 0.6 });
+    expect(written[0].previewEdit).toBe(editFingerprint(params(1), PASTED));
+  });
+
+  it("draws the open photo's commit with the values Develop holds, the same ones, without asking", async () => {
+    const live = { ...PASTED, [TWICE]: 0.6 };
+    useDevelopStore.setState({ photoId: PHOTO_ID, paramBag: live });
+    regenerateEditedThumbnail(PHOTO_ID, params(1), 5000, live);
+    await settle();
+
+    expect(bridge.renderThumbnailFromSource.mock.calls[0][0].contributedParams).toMatchObject({ [TWICE]: 0.6 });
+    expect(asked).toBe(0);
   });
 });

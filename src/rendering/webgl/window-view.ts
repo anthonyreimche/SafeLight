@@ -27,13 +27,17 @@ export const WINDOW_MAX_PIXELS = 12_000_000;
 type ReachingPass = Pick<PrepassPass, "iterations" | "drawCount" | "reach">;
 
 /** Native pixels the draws a stage takes on a frame drawn from `bag` can move
- *  information by: over its passes, each one's draws times its reach, or for a
- *  keyed reach, the bag's value for the pass's whole reach, its uniform's
- *  default where the bag leaves it out. Null when a pass that draws has a keyed
- *  reach that comes to no finite number of 0 or more. */
+ *  information by, on a photo `longEdge` native pixels on its long side: over
+ *  its passes, each one's draws times its reach, or for a keyed reach, the
+ *  bag's value for the pass's whole reach, its uniform's default where the
+ *  bag leaves it out. A keyed reach in shares of the long edge is that share
+ *  of `longEdge` rounded up, and a pixel for each draw. Null when a pass that
+ *  draws has a keyed reach that comes to no finite number of 0 or more, or one
+ *  in shares of a long edge that isn't a positive finite number. */
 export function stageReach(
   stage: { readonly passes: readonly ReachingPass[] },
   bag: Readonly<Record<string, unknown>>,
+  longEdge: number,
 ): number | null {
   let reach = 0;
   for (const pass of stage.passes) {
@@ -46,7 +50,12 @@ export function stageReach(
     }
     const total = own.qualifiedKey in bag ? bag[own.qualifiedKey] : own.fallback;
     if (typeof total !== "number" || !Number.isFinite(total) || total < 0) return null;
-    reach += total;
+    if (!own.longEdge) {
+      reach += total;
+      continue;
+    }
+    if (!Number.isFinite(longEdge) || longEdge <= 0) return null;
+    reach += Math.ceil(total * longEdge) + draws;
   }
   return reach;
 }
@@ -62,17 +71,19 @@ export function windowRunnable(stages: readonly WindowStage[], atWork: readonly 
   return stages.every((s, i) => !atWork[i] || s.windowSafe === true);
 }
 
-/** How far the stages at work reach together, in native pixels; null when
- *  one of them doesn't know its reach this frame (stageReach). */
+/** How far the stages at work reach together, in native pixels, on a photo
+ *  `longEdge` native pixels on its long side; null when one of them doesn't
+ *  know its reach this frame (stageReach). */
 export function windowReach(
   stages: readonly WindowStage[],
   atWork: readonly boolean[],
   bag: Readonly<Record<string, unknown>>,
+  longEdge: number,
 ): number | null {
   let reach = 0;
   for (let i = 0; i < stages.length; i++) {
     if (!atWork[i]) continue;
-    const own = stageReach(stages[i], bag);
+    const own = stageReach(stages[i], bag, longEdge);
     if (own === null) return null;
     reach += own;
   }

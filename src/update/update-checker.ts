@@ -113,12 +113,12 @@ function isRelease(v: unknown): v is GHRelease {
 /** Fetch recent releases from GitHub.
  *  Routes through the Electron main-process IPC bridge when available so the
  *  renderer CSP (connect-src 'self') does not block the request. */
-async function fetchReleases(): Promise<FetchOutcome> {
+async function fetchReleases(fresh: boolean): Promise<FetchOutcome> {
   try {
     const native = window.safelightNative;
     let data: unknown;
     if (native?.releases) {
-      data = await native.releases.fetch(REPO);
+      data = await native.releases.fetch(REPO, fresh);
     } else {
       const resp = await fetch(API_URL, {
         headers: { Accept: "application/vnd.github+json" },
@@ -169,9 +169,10 @@ async function resolveCurrentVersion(): Promise<string> {
 /** Core check — returns a full `CheckResult` describing every step. */
 export async function checkForUpdateFull(
   channel: UpdateChannel = "stable",
+  fresh = false,
 ): Promise<CheckResult> {
   const [outcome, currentVersion] = await Promise.all([
-    fetchReleases(),
+    fetchReleases(fresh),
     resolveCurrentVersion(),
   ]);
 
@@ -218,7 +219,7 @@ export async function checkForUpdateFull(
  * / downgrade UI. Rejects with why when the list can't be fetched or read.
  */
 export async function fetchAllReleases(): Promise<ReleaseEntry[]> {
-  const outcome = await fetchReleases();
+  const outcome = await fetchReleases(false);
   if (!outcome.ok) throw new Error(outcome.detail);
   return outcome.releases
     .filter((r) => !r.draft && isSemver(r.tag_name))
@@ -284,5 +285,5 @@ export async function checkForUpdateNow(
   _ignored: string,
   channel: UpdateChannel = "stable",
 ): Promise<CheckResult> {
-  return checkForUpdateFull(channel);
+  return checkForUpdateFull(channel, true);
 }

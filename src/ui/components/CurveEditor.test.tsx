@@ -127,6 +127,24 @@ describe("CurveEditor help", () => {
   });
 });
 
+describe("CurveEditor channels", () => {
+  it("are a radio group the arrows move through, showing each channel's curve", () => {
+    const { canvas } = setup(IDENTITY);
+    const rgb = screen.getByRole("radio", { name: "RGB" });
+    expect(screen.getByRole("radiogroup", { name: "Curve channel" })).toBeTruthy();
+    expect(rgb.getAttribute("aria-checked")).toBe("true");
+    rgb.focus();
+    fireEvent.keyDown(rgb, { key: "ArrowRight" });
+    const red = screen.getByRole("radio", { name: "R" });
+    expect(document.activeElement).toBe(red);
+    expect(red.getAttribute("aria-checked")).toBe("true");
+    expect(canvas.getAttribute("aria-label")).toMatch(/^Tone curve, R channel/);
+    fireEvent.keyDown(red, { key: "End" });
+    expect(screen.getByRole("radio", { name: "B" }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getAllByRole("radio").map((r) => r.tabIndex)).toEqual([-1, -1, -1, 0]);
+  });
+});
+
 describe("CurveEditor end points", () => {
   const drag = (
     user: ReturnType<typeof userEvent.setup>,

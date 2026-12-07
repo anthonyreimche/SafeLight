@@ -69,6 +69,7 @@ interface PanelContribution {
   ownsBag?: readonly string[];  // the bag keys it hides (3.2.6)
   headerAccessory?: ComponentType; // a control left of the title
   mask?: MaskPanelContribution;    // per-mask variant, see below
+  switch?: PanelSwitchContribution; // the effect's on/off, see below (3.2.10)
 }
 ```
 
@@ -92,6 +93,40 @@ Notes:
 `api.unregisterPanel(id)` (3.2.6) removes a panel you registered, such as a filter's panel when the filter is uninstalled. The panel goes the way a disabled extension's does: saved layouts keep its id, so registering it again puts it back where it was, and meanwhile the dock shows the panel's spot as disabled or not installed, if it was open. Close it first with `api.dock.togglePanel(id)` if it shouldn't show there. A held preview-off eye on it lets go. Another extension's id is refused with a warning.
 
 To replace a stock panel, register your own and ask users to disable the built-in one in the Extensions dialogue.
+
+### The effect's on/off switch (`PanelContribution.switch`)
+
+An effect panel that can be turned on and off names the param that does it, and core draws its one switch in the panel's dock header, where Panel Switches draws its own. Leave your own Enabled toggle out of the panel.
+
+```typescript
+interface PanelSwitchContribution {
+  param: string;              // "<stageId>.<key>": a boolean, or a number (on from 0.5, written as 1 or 0)
+  maskParam?: string;         // the key it flips inside a mask, if not `param`
+  patch?: (on: boolean, params: Readonly<Record<string, unknown>>) => Record<string, unknown>;
+  useDisabled?: () => string | undefined; // React hook: a reason holds the switch off
+  offBody?: ComponentType;    // shown in place of the body while off
+  onFlip?: (on: boolean, scope: ParamScope) => void; // after each flip's step
+}
+
+host.registerPanel({
+  id: "retinex.panel",
+  title: "Retinex",
+  component: RetinexPanel,
+  switch: { param: "retinex.msr.on", patch: (on, params) => derivedPatch(readParams(params)) },
+});
+```
+
+- A flip writes `param` in the scope it is drawn in as one undo step named "<title> on" or "<title> off", made in your extension's name. A photo or mask that stores no value reads the param's registered default.
+- `patch` returns the other values that go with the switch, written in the same step: values worked out from the edit that only exist while it is on, say. `params` is the scope's stored values with the switch already flipped; an undefined value clears its key.
+- `maskParam` is the key the switch flips in a mask, for an effect whose mask copy is turned on by another param than the photo's (a filter and its local copy, say). Without it the switch flips `param` there too.
+- `offBody` is shown in place of your body while the switch is off, whatever Switched-off effects says, and stays usable: controls that set the effect up and turn it on in their own step, say. It draws in the body's scope, a mask's on its card.
+- `onFlip` is called after each flip, once its step is in History, with the scope it flipped in: the photo's, or the mask's on its card (`scope.maskId` says which). Its commits are made in your extension's name. Use it for what a flip should also do outside the edit, such as putting an on-image line up when the effect switches on.
+- `useDisabled` runs as a hook each time the switch draws. Return a reason the effect can't apply to this photo, such as "Works on RAW photos only", and the switch is held off with the reason as its tooltip, and the effect is treated as off.
+- While the switch is off, your panel's body is left out, so only the header shows, or greyed out and out of reach, as the person picks in **Preferences ▸ Interface ▸ Switched-off effects**. Your component unmounts while it is left out.
+- A panel with a `mask` gets the same switch on its card in a mask, scoped to that mask's values: the Masking panel hands `api.develop.usePanelSwitch(panelId)` to `components.PanelSwitchButton` in its card's header and `components.PanelSwitchBody` around the body ([components](components.md#panelswitchbutton-and-panelswitchbody)). That hook gives `{ enabled, onEnabledChange, switchDisabled }` in the scope it runs in, or null for a panel without a switch.
+- Header accessories are told with `PanelHeaderContext.hasSwitch`, so one offering an on/off of its own can leave the panel out.
+- For on/off switches inside a panel, such as one per correction, use `Section`'s `enabled` and `onEnabledChange` ([components](components.md)).
+- Entries that aren't the right kind are dropped at registration, with a warning. Needs Safelight 3.2.10; older builds ignore it, so raise `minAppVersion` when you take your own toggle out.
 
 ### Per-mask panels (`PanelContribution.mask`)
 
@@ -154,10 +189,11 @@ interface PanelHeaderContext { // props, once per panel
   module?: ModuleId;          // the panel's default module, if known
   extensionId: string;        // "host" / "core.*" for built-ins
   previewable: boolean;       // the panel has an image effect
+  hasSwitch: boolean;         // core draws the panel's own on/off (3.2.10)
 }
 ```
 
-Return `null` to skip a panel, and handle your own pointer events. `previewable` is false for Histogram, Edit, Presets and other panels with no image effect.
+Return `null` to skip a panel, and handle your own pointer events. `previewable` is false for Histogram, Edit, Presets and other panels with no image effect. `hasSwitch` is true for a panel with its own switch (`PanelContribution.switch`): leave an on/off of your own out there.
 
 ## Slots (`registerSlot`)
 

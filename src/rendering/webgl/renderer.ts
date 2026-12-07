@@ -1774,7 +1774,7 @@ export class WebGLRenderer {
     // A stage that failed on a window stays failed there, and the window would draw without it.
     const onWindow = this.windowRunner.stagesAtWork(frame);
     if (atWork.some((on, i) => on && !onWindow[i])) return null;
-    const reach = windowReach(stages, atWork, bag);
+    const reach = windowReach(stages, atWork, bag, Math.max(held.width, held.height));
     if (reach === null) return null;
     return { stages: stages.filter((_, i) => atWork[i]), reach };
   }

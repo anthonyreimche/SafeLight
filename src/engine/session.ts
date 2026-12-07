@@ -38,6 +38,7 @@ import { frameStageBag } from "@/rendering/stage-bag";
 import { useCatalogStore } from "@/state/catalog-store";
 import { useDevelopStore } from "@/state/develop-store";
 import { showsEdit, standsForPhoto } from "@/state/fallback-rules";
+import { heldSource, withValues, workedOutValues } from "@/state/render-look";
 import { getSettings } from "@/state/settings-store";
 import type { CommandRunContext } from "@/extensions/api/commands";
 import { MAX_SAVE_TRIES, readOnlyFolder, saveExtension, saveName, saveRefusal } from "@/extensions/command-rules";
@@ -606,7 +607,11 @@ export class EngineSession {
     await useDevelopStore.getState().loadEdit(photo.id, photo.exif.colorTemperature);
     const { params, paramBag, asShotTemperature } = useDevelopStore.getState();
     const drawn = applyPanelBypass(params, NO_BYPASS);
-    const bag = frameStageBag(drawn, bypassParamBag(paramBag, NO_BYPASS), photo.id);
+    // The only frame drawn of the photo: it can't wait for the computed values
+    // its extensions work out once it is open, so it draws those its stages
+    // work out for it (render-look.ts), not the ones stored.
+    const shown = withValues(paramBag, await workedOutValues(photo, paramBag, heldSource(photo)));
+    const bag = frameStageBag(drawn, bypassParamBag(shown, NO_BYPASS), photo.id);
     // The variants made on demand that the frame draws with (the photo's own
     // per-photo textures among them) are had first, as an export's are.
     const needed = needStageVariants(bag, { worker: true });

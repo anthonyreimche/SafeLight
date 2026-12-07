@@ -23,6 +23,10 @@ type Answer = Awaited<ReturnType<NonNullable<ProcessingStageContribution["comput
 /** What a render draws a photo from, as computeUniforms is told of it. */
 export type ComputeSource = Pick<ComputeUniformsInput, "sourceSize" | "readSourceSample">;
 
+/** How long a render waits for a stage's computeUniforms before drawing the
+ *  photo's stored values for it. */
+export const COMPUTE_UNIFORMS_TIMEOUT_MS = 30_000;
+
 const warned = new WeakSet<Stage>();
 // What a call that threw answers: guardCallback has logged it already.
 const THREW = Symbol("threw");
@@ -83,18 +87,28 @@ async function answerOf(stage: Stage, input: ComputeUniformsInput): Promise<Answ
     THREW,
     stage,
   );
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<Answer | typeof THREW>((resolve) => {
+    timer = setTimeout(() => {
+      warnOnce(stage, `took too long (over ${COMPUTE_UNIFORMS_TIMEOUT_MS / 1000} s)`);
+      resolve(THREW);
+    }, COMPUTE_UNIFORMS_TIMEOUT_MS);
+  });
   try {
-    return await call(input);
+    return await Promise.race<Answer | typeof THREW>([call(input), late]);
   } catch (e) {
     console.error(`[extensions] ${extensionId}: stage "${stage.id}" computeUniforms rejected:`, e);
     return THREW;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
 /** The computed uniforms of every stage in `stages` with a computeUniforms, as
  *  it works them out for `photo` from its stored `bag` and `source`, under the
- *  qualified keys the bag holds them by. A stage that answers nothing, or
- *  fails, adds none, so the photo's stored ones stand. */
+ *  qualified keys the bag holds them by. A stage that answers nothing, fails,
+ *  or takes longer than COMPUTE_UNIFORMS_TIMEOUT_MS adds none, so the photo's
+ *  stored ones stand. */
 export async function computedUniformEntries(
   stages: readonly Stage[],
   photo: CatalogPhoto,

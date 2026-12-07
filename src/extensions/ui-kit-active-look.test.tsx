@@ -90,18 +90,18 @@ describe("a SegmentedControl too wide for its panel", () => {
     const { container } = render(<SegmentedControl value="off" options={options} onChange={noop} />);
     const control = container.querySelector<HTMLElement>(".sl-segmented");
     expect(has(control!, "min-w-0 flex-wrap gap-px bg-border")).toBe(true);
-    const guided = screen.getByRole("button", { name: "Guided" });
+    const guided = screen.getByRole("radio", { name: "Guided" });
     expect(guided.className).not.toContain("border-l");
   });
 
   it("still lets one option wider than the whole panel shrink with an ellipsis", () => {
     render(<SegmentedControl value="off" options={options} onChange={noop} />);
-    expect(has(screen.getByRole("button", { name: "Guided" }), "min-w-0 truncate")).toBe(true);
+    expect(has(screen.getByRole("radio", { name: "Guided" }), "min-w-0 truncate")).toBe(true);
   });
 
   it("shows a text label in full as the option's tooltip", () => {
     render(<SegmentedControl value="off" options={options} onChange={noop} />);
-    expect(screen.getByRole("button", { name: "Guided" }).getAttribute("title")).toBe("Guided");
+    expect(screen.getByRole("radio", { name: "Guided" }).getAttribute("title")).toBe("Guided");
   });
 
   it("keeps an option's own tooltip", () => {
@@ -112,7 +112,7 @@ describe("a SegmentedControl too wide for its panel", () => {
         onChange={noop}
       />,
     );
-    expect(screen.getByRole("button", { name: "Guided" }).getAttribute("title")).toBe(
+    expect(screen.getByRole("radio", { name: "Guided" }).getAttribute("title")).toBe(
       "Draw the lines that should be straight",
     );
   });

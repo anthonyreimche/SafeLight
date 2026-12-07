@@ -25,6 +25,7 @@ import {
 } from "./ext-settings";
 import type { SettingsField } from "./types";
 import { Select } from "@/ui/components/Select";
+import { Slider } from "@/ui/components/Slider";
 import { Switch } from "@/ui/components/Switch";
 import { usePrefFilter, usePrefHit } from "@/ui/preferences/fields";
 import { inputCls, labelCls } from "@/ui/field-styles";
@@ -154,30 +155,17 @@ function FieldRow({
   if (field.type === "number") {
     const value = getExtSetting(extensionId, field.key, field.default);
     const differs = value !== field.default;
-    const min = field.min ?? 0;
-    const max = field.max ?? 100;
-    const pct = ((value - min) / (max - min || 1)) * 100;
     return (
       <Row differs={differs}>
-        <div className="flex items-center justify-between">
-          <span className="inline-flex items-center gap-1.5">
-            <span className={labelCls}>{label}</span>
-            {differs && <ResetButton onReset={reset} />}
-          </span>
-          <span className="text-[11px] text-text-primary">{value}</span>
-        </div>
-        <input
-          type="range"
-          min={min}
-          max={max}
-          step={field.step ?? 1}
+        <Slider
+          label={field.label}
+          labelNode={label}
           value={value}
-          aria-label={field.label}
-          onChange={(e) => set(Number(e.target.value))}
-          className="sl-slider mt-2 w-full"
-          style={{
-            background: `linear-gradient(to right, var(--color-slider-fill) ${pct}%, var(--color-surface-3) ${pct}%)`,
-          }}
+          min={field.min ?? 0}
+          max={field.max ?? 100}
+          step={field.step ?? 1}
+          defaultValue={field.default}
+          onChange={set}
         />
         <Hint text={field.hint} query={query} />
       </Row>

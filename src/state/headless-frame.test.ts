@@ -31,10 +31,12 @@ const h = vi.hoisted(() => ({
   photos: [] as CatalogPhoto[],
   /** The keys uploaded to the thumb renderer's source cache. */
   resident: new Set<string>(),
+  /** Each source upload, and the edge it was held at. */
+  uploads: [] as { key: string; maxEdge?: number }[],
   decoded: null as DecodedImage | null,
   decodes: 0,
   /** Loads the photo: by default `decoded`, counting a decode each time. */
-  load: null as ((opts?: { background?: boolean; targetEdge?: number }) => DecodedImage | null) | null,
+  load: null as ((opts?: { background?: boolean; targetEdge?: number; minEdge?: number }) => DecodedImage | null) | null,
   asyncRenders: 0,
   /** The as-shot temperature each render from the resident source was given. */
   sourceTemperatures: [] as number[],
@@ -55,7 +57,10 @@ vi.mock("@/rendering/render-bridge", () => ({
   getRenderBridge: () => ({
     ready: Promise.resolve(),
     pipelineFloat: h.pipelineFloat,
-    uploadSource: (_target: string, key: string) => void h.resident.add(key),
+    uploadSource: (_target: string, key: string, _image: unknown, maxEdge?: number) => {
+      h.resident.add(key);
+      h.uploads.push({ key, maxEdge });
+    },
     renderThumbnailFromSource: async (opts: { key: string; asShotTemperature: number }) => {
       h.requests.push({ call: "source", request: opts });
       if (!h.resident.has(opts.key)) return null;
@@ -76,7 +81,7 @@ vi.mock("@/rendering/render-bridge", () => ({
   }),
 }));
 vi.mock("@/catalog/load-image", () => ({
-  loadPhotoImage: async (_photo: CatalogPhoto, opts?: { background?: boolean; targetEdge?: number }) => {
+  loadPhotoImage: async (_photo: CatalogPhoto, opts?: { background?: boolean; targetEdge?: number; minEdge?: number }) => {
     if (h.load) return h.load(opts);
     h.decodes++;
     return h.decoded;
@@ -88,6 +93,8 @@ vi.mock("./catalog-store", () => ({
 }));
 
 import { renderPhotoFloatFrame, renderPhotoFrame } from "./headless-frame";
+import { useDevelopStore } from "./develop-store";
+import { AMOUNT, DERIVED_EXT, TWICE, derivedStage } from "./render-look.fixtures";
 
 const ID = "x";
 const KEY = `${ID}:0`;
@@ -104,6 +111,7 @@ const measure = () => renderPhotoFrame(ID, normalizeParams({ exposure: 1 }));
 beforeEach(() => {
   h.photos = [fixture(ID)];
   h.resident.clear();
+  h.uploads = [];
   h.decoded = null;
   h.decodes = 0;
   h.load = null;
@@ -527,5 +535,126 @@ describe("a float frame of a photo", () => {
 
     expect(h.requests[0].request.contributedParams).toEqual({ ...bag, ...denoiseBag(params) });
     expect(h.requests[0].request.float).toEqual(FLOAT);
+  });
+});
+
+// An extension that draws one photo into another (a composite) needs the other
+// photo at the size the frame it lands in is drawn at, an export's full size
+// among them. `maxEdge` asks for that size; without it a frame stays the small
+// measuring frame it always was.
+describe("a frame at the size asked for", () => {
+  const params = normalizeParams({ exposure: 1 });
+  const full = (): DecodedImage => ({ kind: "float", data: new Float32Array(4), width: 2, height: 2 });
+
+  it("stays 640 px from the 1280 px source without a size", async () => {
+    h.decoded = full();
+
+    await measure();
+
+    expect(h.uploads).toEqual([{ key: KEY, maxEdge: 1280 }]);
+    for (const { request } of h.requests) expect(request).toMatchObject({ maxEdge: 640 });
+  });
+
+  it("draws at the edge asked for from a source held at that edge, apart from the measuring one", async () => {
+    const asked: ({ background?: boolean; targetEdge?: number } | undefined)[] = [];
+    h.photos = [{ ...fixture(ID), filename: "IMG_1.JPG" }];
+    h.load = (opts) => {
+      asked.push(opts);
+      return full();
+    };
+
+    await expect(renderPhotoFrame(ID, params, undefined, { maxEdge: 4000 })).resolves.toBe(frame);
+
+    expect(asked).toEqual([{ background: true, targetEdge: 4000 }]);
+    expect(h.uploads).toEqual([{ key: `${KEY}@4000`, maxEdge: 4000 }]);
+    expect(h.requests.map(({ request }) => [request.key, request.maxEdge])).toEqual([
+      [`${KEY}@4000`, 4000],
+      [`${KEY}@4000`, 4000],
+    ]);
+  });
+
+  it("asks a RAW's load for a source at least as large as the edge asked for, past a smaller cached preview", async () => {
+    const asked: ({ background?: boolean; minEdge?: number } | undefined)[] = [];
+    h.photos = [{ ...fixture(ID), filename: "DSC01318.ARW" }];
+    h.load = (opts) => {
+      asked.push(opts);
+      return full();
+    };
+
+    await renderPhotoFrame(ID, params, undefined, { maxEdge: 5011 });
+    await renderPhotoFrame(ID, params, undefined, { maxEdge: Infinity });
+
+    expect(asked).toEqual([
+      { background: true, minEdge: 5011 },
+      { background: true, minEdge: Infinity },
+    ]);
+  });
+
+  it("reuses the measuring source for an edge it already covers", async () => {
+    h.resident.add(KEY);
+
+    await renderPhotoFrame(ID, params, undefined, { maxEdge: 1000.7 });
+
+    expect(h.requests).toEqual([{ call: "source", request: expect.objectContaining({ key: KEY, maxEdge: 1000 }) }]);
+    expect(h.decodes).toBe(0);
+  });
+
+  it("draws the photo at its own full size for Infinity, from a whole decode", async () => {
+    const asked: ({ background?: boolean; targetEdge?: number } | undefined)[] = [];
+    h.photos = [{ ...fixture(ID), filename: "IMG_1.JPG" }];
+    h.load = (opts) => {
+      asked.push(opts);
+      return full();
+    };
+
+    await renderPhotoFrame(ID, params, undefined, { maxEdge: Infinity, lossless: true });
+
+    expect(asked).toEqual([{ background: true }]);
+    expect(h.uploads).toEqual([{ key: `${KEY}@full`, maxEdge: Infinity }]);
+    for (const { request } of h.requests) expect(request).toMatchObject({ maxEdge: Infinity, lossless: true });
+  });
+
+  it.each([0, -5, Number.NaN, "big"])("treats a maxEdge of %s as no size at all", async (maxEdge) => {
+    h.resident.add(KEY);
+
+    await renderPhotoFrame(ID, params, undefined, { maxEdge: maxEdge as number });
+
+    expect(h.requests).toEqual([{ call: "source", request: expect.objectContaining({ key: KEY, maxEdge: 640 }) }]);
+  });
+});
+
+// A frame of a photo that isn't open in Develop draws the computed values its
+// stages work out from the bag it is handed, which a pasted photo's lacks; the
+// photo open in Develop draws those Develop holds, the same ones.
+describe("computed values in a measured frame", () => {
+  const PASTED = { [AMOUNT]: 0.3 };
+  const INITIAL = useDevelopStore.getState();
+  const drawnBag = () => h.requests[0].request.contributedParams;
+  let asked: number;
+
+  beforeEach(() => {
+    asked = 0;
+    useDevelopStore.setState(INITIAL, true);
+    registerProcessingStage(DERIVED_EXT, derivedStage(() => void asked++));
+    h.resident.add(KEY);
+  });
+
+  afterEach(() => unregisterExtension(DERIVED_EXT));
+
+  it("draws the value worked out for a pasted photo's bag", async () => {
+    await renderPhotoFrame(ID, normalizeParams({}), PASTED);
+    expect(drawnBag()).toMatchObject({ [AMOUNT]: 0.3, [TWICE]: 0.6 });
+  });
+
+  it("draws it in a float frame too", async () => {
+    await renderPhotoFloatFrame(ID, normalizeParams({}), { paramBag: PASTED });
+    expect(drawnBag()).toMatchObject({ [TWICE]: 0.6 });
+  });
+
+  it("draws the open photo's values from Develop, the same ones, without asking", async () => {
+    useDevelopStore.setState({ photoId: ID, paramBag: { ...PASTED, [TWICE]: 0.6 } });
+    await renderPhotoFrame(ID, normalizeParams({}), PASTED);
+    expect(drawnBag()).toMatchObject({ [TWICE]: 0.6 });
+    expect(asked).toBe(0);
   });
 });

@@ -437,6 +437,82 @@ describe("Develop arrow keys and rotate next to a culling surface", () => {
     expect(active()).toBe("a");
   });
 
+  it("moves a focused colour bar's value with the arrows, not the photo", () => {
+    function HueBar() {
+      const [hue, setHue] = useState(180);
+      return (
+        <div
+          role="slider"
+          tabIndex={0}
+          aria-label="Hue"
+          aria-valuenow={hue}
+          onKeyDown={(e) => {
+            if (e.key === "ArrowRight") setHue((h) => h + 1);
+            if (e.key === "ArrowLeft") setHue((h) => h - 1);
+          }}
+        />
+      );
+    }
+    render(<HueBar />);
+    const bar = screen.getByRole("slider", { name: "Hue" });
+    fireEvent.keyDown(bar, { key: "ArrowRight" });
+    fireEvent.keyDown(bar, { key: "ArrowRight" });
+    fireEvent.keyDown(bar, { key: "ArrowLeft" });
+    expect(bar.getAttribute("aria-valuenow")).toBe("181");
+    expect(active()).toBe("a");
+  });
+
+  it.each([
+    ["a slider", <div key="c" role="slider" tabIndex={0} aria-label="Control" aria-valuenow={0} />],
+    ["a spinbutton", <div key="c" role="spinbutton" tabIndex={0} aria-label="Control" aria-valuenow={0} />],
+    [
+      "an option",
+      <div key="c" role="listbox">
+        <div role="option" tabIndex={0} aria-label="Control" aria-selected />
+      </div>,
+    ],
+    [
+      "a tab",
+      <div key="c" role="tablist">
+        <button type="button" role="tab" aria-label="Control" aria-selected />
+      </div>,
+    ],
+    [
+      "a radio",
+      <div key="c" role="radiogroup">
+        <div role="radio" tabIndex={0} aria-label="Control" aria-checked />
+      </div>,
+    ],
+  ])("leaves ←/→ to %s and keeps the photo", (_name, control) => {
+    useCatalogStore.setState({ activePhotoId: "b", selectedIds: new Set(["b"]) });
+    render(control);
+    const target = screen.getByLabelText("Control");
+    expect(fire(target, "ArrowRight")).toBe(false);
+    expect(fire(target, "ArrowLeft")).toBe(false);
+    expect(active()).toBe("b");
+  });
+
+  it.each([
+    ["the page", () => document.body],
+    [
+      "a plain button",
+      () => {
+        render(<button type="button">Auto</button>);
+        return screen.getByRole("button", { name: "Auto" });
+      },
+    ],
+    [
+      "a focused canvas",
+      () => {
+        render(<canvas aria-label="Photo" tabIndex={0} />);
+        return screen.getByLabelText("Photo");
+      },
+    ],
+  ])("still steps the photo with → from %s", (_name, target) => {
+    expect(fire(target(), "ArrowRight")).toBe(true);
+    expect(active()).toBe("b");
+  });
+
   it("leaves Option+[ to a text field on a Mac, where it types a quote", () => {
     Object.defineProperty(window, "safelightNative", { value: { platform: "darwin" }, configurable: true });
     try {

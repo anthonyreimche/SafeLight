@@ -64,22 +64,22 @@ describe("Preferences ▸ Performance on integrated graphics", () => {
     const user = userEvent.setup();
     showPerformance();
     for (const label of ["2560 px", "3072 px", "4096 px", "6144 px", "8192 px"]) {
-      expect(screen.getByRole("button", { name: label, pressed: false })).toBeTruthy();
+      expect(screen.getByRole("radio", { name: label, checked: false })).toBeTruthy();
     }
-    await user.click(screen.getByRole("button", { name: "3072 px" }));
+    await user.click(screen.getByRole("radio", { name: "3072 px" }));
     expect(useSettings.getState().developMaxEdge).toBe(3072);
   });
 
   it("starts on Dynamic, choosing a size turns it off and choosing it again turns it back on", async () => {
     const user = userEvent.setup();
     showPerformance();
-    expect(screen.getByRole("button", { name: "Dynamic", pressed: true })).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "3072 px" }));
+    expect(screen.getByRole("radio", { name: "Dynamic", checked: true })).toBeTruthy();
+    await user.click(screen.getByRole("radio", { name: "3072 px" }));
     expect(useSettings.getState()).toMatchObject({ developDynamicDetail: false, developMaxEdge: 3072 });
-    await user.click(screen.getByRole("button", { name: "Dynamic" }));
+    await user.click(screen.getByRole("radio", { name: "Dynamic" }));
     expect(useSettings.getState()).toMatchObject({ developDynamicDetail: true, developMaxEdge: 4096 });
-    expect(screen.getByRole("button", { name: "Dynamic", pressed: true })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "4096 px", pressed: false })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "Dynamic", checked: true })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "4096 px", checked: false })).toBeTruthy();
   });
 
   it("turns Dynamic off with the integrated graphics button", async () => {

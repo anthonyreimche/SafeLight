@@ -21,6 +21,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CatalogPhoto } from "@/catalog/types";
 import { CURRENT_PROCESS_VERSION, LEGACY_PROCESS_VERSION, normalizeParams } from "@/catalog/types";
 import { denoiseBag } from "./webgl/builtin-denoise";
+import { AMOUNT, DERIVED_EXT, TWICE, derivedStage } from "@/state/render-look.fixtures";
 
 const h = vi.hoisted(() => {
   class FakeRenderer {
@@ -356,6 +357,19 @@ describe("renderPhotoHistogram's stage bag", () => {
     expect(h.FakeRenderer.instances[0].contributed).toEqual([
       { "own.stage.x": 1, ...denoiseBag(NR), "derived:pipeline:t.x": true },
     ]);
+  });
+
+  // A pasted photo's stored bag lacks the computed values Copy Settings leaves out.
+  it("draws the computed values the stages work out for the photo", async () => {
+    // The registry the module was loaded with: each test loads it afresh.
+    const { registerProcessingStage, unregisterExtension } = await import("@/extensions/registry");
+    registerProcessingStage(DERIVED_EXT, derivedStage());
+    try {
+      await renderPhotoHistogram(photo(), NR, { [AMOUNT]: 0.3 });
+    } finally {
+      unregisterExtension(DERIVED_EXT);
+    }
+    expect(h.FakeRenderer.instances[0].contributed).toEqual([{ [AMOUNT]: 0.3, [TWICE]: 0.6, ...denoiseBag(NR) }]);
   });
 
   // The renderer is shared: one photo's bag must not linger into the next.

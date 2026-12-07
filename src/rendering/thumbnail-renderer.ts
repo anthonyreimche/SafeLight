@@ -11,6 +11,7 @@ import { computeHistogram, type HistogramData } from "@/rendering/histogram";
 import { resolvePipelineFor, setPhotoParams } from "@/extensions/pipelines";
 import { useRegistry } from "@/extensions/registry";
 import { getSettings } from "@/state/settings-store";
+import { renderBag } from "@/state/render-look";
 import { getStageTextures, needStageVariants } from "./render-bridge";
 import { frameStageBag, windowFrameBag } from "./stage-bag";
 import { WebGLRenderer } from "./webgl/renderer";
@@ -168,6 +169,8 @@ async function histogramOf(
 ): Promise<HistogramData | null> {
   const ctx = await getHistCtx(params);
   if (!ctx) return null;
+  // The bag as a render outside Develop draws it (render-look.ts).
+  const bag = await renderBag(photo, paramBag);
 
   let image: DecodedImage | null = null;
   if (photo.thumbnailBlob) {
@@ -198,7 +201,7 @@ async function histogramOf(
     // Whole and by reference, as an export's renderer takes them: stages that
     // sample a texture draw black without it.
     ctx.renderer.setStageTextures(getStageTextures());
-    ctx.renderer.setContributedParams(windowFrameBag(params, paramBag, photo.id));
+    ctx.renderer.setContributedParams(windowFrameBag(params, bag, photo.id));
     setPhotoParams(ctx.renderer, params);
     // The program for this photo's display transform and version, unless an earlier
     // photo built it. Left to render(), a build failure would throw out of this async

@@ -3,7 +3,7 @@
 // attribution-preservation term (GPL v3 §7b) — see LICENSE. This notice must
 // be preserved in derived versions.
 
-import { updateSettings, useSettings } from "@/state/settings-store";
+import { DEFAULT_SETTINGS, updateSettings, useSettings } from "@/state/settings-store";
 import { COLOR_SPACES } from "@/rendering/color-space";
 import { ResolutionControl } from "@/modules/export/ResolutionControl";
 import { Select } from "@/ui/components/Select";
@@ -64,10 +64,10 @@ export function ExportSection() {
       <SliderField
         label="Default quality"
         value={s.exportQuality}
+        defaultValue={DEFAULT_SETTINGS.exportQuality}
         min={10}
         max={100}
         step={1}
-        format={(v) => String(v)}
         onChange={(v) => updateSettings({ exportQuality: v })}
       />
       <Field label="Default resolution">

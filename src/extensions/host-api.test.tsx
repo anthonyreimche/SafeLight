@@ -14,6 +14,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import { createPortal } from "react-dom";
+import { BLEND_MODES } from "@/rendering/blend-modes";
 import { makeScopedAPI } from "./host";
 import { noteGitPermission } from "./git-permission";
 import type { SafelightAPI } from "./types";
@@ -37,8 +38,14 @@ import { ScaleStepper } from "@/ui/components/ScaleStepper";
 import { ResolutionControl } from "@/modules/export/ResolutionControl";
 import { choiceDialog, confirmDialog } from "@/ui/components/ConfirmDialog";
 import { Popover } from "@/ui/components/Popover";
+import { trackGradients } from "@/ui/track-gradients";
 import { CanvasNotice } from "@/ui/components/CanvasNotice";
 import { NodeCurveEditor } from "@/ui/components/NodeCurveEditor";
+import { BandCurveEditor } from "@/ui/components/BandCurveEditor";
+import { MarkerStrip } from "@/ui/components/MarkerStrip";
+import { ColourWheel } from "@/ui/components/ColourWheel";
+import { ColourPlane } from "@/ui/components/ColourPlane";
+import { Tabs } from "@/ui/components/Tabs";
 import { buildMaskCurveLUT, buildMaskCurveLUTFloat, makeCurveEvaluator } from "@/rendering/curve";
 import { isDefaultToneCurves } from "@/catalog/types";
 import { atrousCascade, atrousDrawCount, bilateralGrid, bilateralGridDraws } from "@/rendering/webgl/pass-helpers";
@@ -70,13 +77,13 @@ import { devtoolsRender } from "@/rendering/render-bridge/devtools-render";
 import { useRunningPlugins } from "./running-plugins";
 import { readAppVersion, readWebGLInfo } from "@/diagnostics/environment";
 import { inputProfileOwner, inputProfileRevision } from "@/catalog/input-profiles";
-import { BRUSH_ACTIONS, BRUSH_DEFAULTS, lineDabs, shouldStamp, stepBrush } from "@/modules/develop/brush";
+import { BRUSH_ACTIONS, BRUSH_DEFAULTS, lineDabs, shouldStamp, stepBrush, tipDabs, tipSpacing } from "@/modules/develop/brush";
 import { BrushCursor } from "@/modules/develop/BrushCursor";
 import { BrushControls } from "@/modules/develop/BrushControls";
 import { BrushMaskTint } from "@/modules/develop/BrushMaskTint";
 import { BrushTipPicker } from "@/modules/develop/BrushTipPicker";
 import { brushTipThumbnail } from "@/modules/develop/brush-tip-thumbnail";
-import { HandleDot, HandleLine, HandleRing } from "@/modules/develop/OverlayHandles";
+import { HandleDot, HandleLabel, HandleLine, HandleRing, HandleShape } from "@/modules/develop/OverlayHandles";
 import { useCanvasToolStore } from "@/modules/develop/canvas-tool";
 import { captureTimeMs, shutterSeconds } from "@/catalog/exif";
 import { PHOTO_DRAG } from "@/modules/library/photo-drag";
@@ -175,6 +182,10 @@ describe("core components and stores for the panels", () => {
     });
   });
 
+  it("names the colour labels as the Library's label menu does", () => {
+    expect(api().ui.labelNames).toEqual({ red: "Red", yellow: "Yellow", green: "Green", blue: "Blue", purple: "Purple" });
+  });
+
   it("hands over the Preferences field primitives", () => {
     expect(api().preferences.fields).toEqual({ Field, ToggleField, OptionRow, useFieldVisible });
   });
@@ -254,6 +265,8 @@ describe("api.develop's official brush", () => {
     const develop = api().develop;
     expect(develop.brush.shouldStamp).toBe(shouldStamp);
     expect(develop.brush.lineDabs).toBe(lineDabs);
+    expect(develop.brush.tipDabs).toBe(tipDabs);
+    expect(develop.brush.tipSpacing).toBe(tipSpacing);
     expect(develop.BrushMaskTint).toBe(BrushMaskTint);
     expect(develop.BrushControls).toBe(BrushControls);
     expect(develop.BrushTipPicker).toBe(BrushTipPicker);
@@ -276,6 +289,8 @@ describe("api.develop's overlay helpers", () => {
     expect(develop.HandleDot).toBe(HandleDot);
     expect(develop.HandleLine).toBe(HandleLine);
     expect(develop.HandleRing).toBe(HandleRing);
+    expect(develop.HandleShape).toBe(HandleShape);
+    expect(develop.HandleLabel).toBe(HandleLabel);
   });
 
   it("counts wheel steps, a run of them each", () => {
@@ -291,6 +306,10 @@ describe("api.develop's overlay helpers", () => {
 describe("api's node curves", () => {
   it("hands over the node-curve editor", () => {
     expect(api().components.NodeCurveEditor).toBe(NodeCurveEditor);
+  });
+
+  it("hands over the band-curve editor", () => {
+    expect(api().components.BandCurveEditor).toBe(BandCurveEditor);
   });
 
   it("hands over core's curve maths, frozen", () => {
@@ -312,6 +331,18 @@ describe("api.develop.passes", () => {
     expect(passes.bilateralGrid).toBe(bilateralGrid);
     expect(passes.bilateralGridDraws).toBe(bilateralGridDraws);
     expect(Object.isFrozen(passes)).toBe(true);
+  });
+});
+
+// Extensions that blend (a layer, a composite) list core's modes, whose order
+// is the number slBlend and their stored edits take.
+describe("api.develop.blendModes", () => {
+  it("is core's list, frozen", () => {
+    const { blendModes } = api().develop;
+    expect(blendModes).toBe(BLEND_MODES);
+    expect(blendModes.map((m) => m.label).slice(0, 3)).toEqual(["Normal", "Multiply", "Screen"]);
+    expect(Object.isFrozen(blendModes)).toBe(true);
+    expect(blendModes.every((m) => Object.isFrozen(m))).toBe(true);
   });
 });
 
@@ -357,6 +388,26 @@ describe("api.ui.notify", () => {
     expect(useNotifications.getState().notices[0].message).toBe("Merged twice.");
     unregisterExtension("ext.notices");
     expect(useNotifications.getState().notices).toEqual([]);
+  });
+});
+
+describe("api's marker strip and tabs", () => {
+  it("hands over core's marker strip and tab strip", () => {
+    expect(api().components.MarkerStrip).toBe(MarkerStrip);
+    expect(api().ui.Tabs).toBe(Tabs);
+  });
+});
+
+describe("api's colour wheel and colour plane", () => {
+  it("hands over core's colour wheel and colour plane", () => {
+    expect(api().components.ColourWheel).toBe(ColourWheel);
+    expect(api().components.ColourPlane).toBe(ColourPlane);
+  });
+});
+
+describe("api.ui.gradients", () => {
+  it("hands over core's slider-track gradients", () => {
+    expect(makeScopedAPI("ext.tracks").ui.gradients).toBe(trackGradients);
   });
 });
 
@@ -444,6 +495,25 @@ describe("api.project", () => {
 
   it("gives no handle for an arbitrary path", () => {
     expect(Object.keys(api().project)).not.toContain("directoryHandle");
+  });
+
+  it("keeps the open project's catalogue on this computer through the project store", async () => {
+    const keepOnThisComputer = vi.fn(async () => true);
+    useProjectStore.setState({ keepOnThisComputer, keptOnThisComputer: false });
+
+    expect(await api().project.keepOnThisComputer()).toBe(true);
+    expect(keepOnThisComputer).toHaveBeenCalledOnce();
+    expect(api().project.isKeptOnThisComputer()).toBe(false);
+    act(() => useProjectStore.setState({ keptOnThisComputer: true }));
+    expect(api().project.isKeptOnThisComputer()).toBe(true);
+  });
+
+  it("tells a component whether the open project's catalogue is kept here", () => {
+    useProjectStore.setState({ keptOnThisComputer: false });
+    const { result } = renderHook(() => api().project.useKeptOnThisComputer());
+    expect(result.current).toBe(false);
+    act(() => useProjectStore.setState({ keptOnThisComputer: true }));
+    expect(result.current).toBe(true);
   });
 });
 
@@ -738,6 +808,7 @@ describe("api.git", () => {
     expect(typeof git!.onWillWriteBack).toBe("function");
     expect(typeof git!.onDidWriteBack).toBe("function");
     expect(typeof git!.head).toBe("function");
+    expect(typeof git!.branches.nameProblem).toBe("function");
     expect(makeScopedAPI("ext.plain").git).toBeUndefined();
     expect(makeScopedAPI("host").git).toBeUndefined();
     noteGitPermission({ id: "ext.history" });
@@ -748,6 +819,7 @@ describe("api.git", () => {
     noteGitPermission({ id: "ext.history", permissions: { git: true } });
     expect(await makeScopedAPI("ext.history").git!.status()).toMatchObject({ available: false });
     await expect(makeScopedAPI("ext.history").git!.commit()).rejects.toMatchObject({ code: "unavailable" });
+    await expect(makeScopedAPI("ext.history").git!.branches.nameProblem("web")).rejects.toMatchObject({ code: "unavailable" });
   });
 });
 

@@ -33,6 +33,7 @@ vi.mock("@/modules/library/import-photos", () => ({
 vi.mock("./project-storage", () => ({
   ProjectStorage: { open: h.open },
   onSaveStatus: () => () => {},
+  onLockLost: () => () => {},
 }));
 vi.mock("./recent", () => ({
   addRecentProject: async () => {},

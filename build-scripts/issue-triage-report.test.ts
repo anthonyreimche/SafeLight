@@ -3,22 +3,17 @@
 // attribution-preservation term (GPL v3 §7b) — see LICENSE. This notice must
 // be preserved in derived versions.
 
-// The triage workflow labels issues by keywords; Report an issue fills the
-// body with diagnostics full of them (error, electron, window…). The workflow
-// strips the marked diagnostics block first. This checks that the line in the
-// YAML actually removes what renderReport produces.
+// Triage sorts issues by keywords; Report an issue fills the body with
+// diagnostics full of them (error, electron, window, crash…). Triage strips the
+// marked diagnostics block first. This checks it removes what renderReport
+// produces, and that the workflow sorts with that module.
 
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { classify, stripDiagnostics } from "./issue-triage.mjs";
 import { DIAG_END, renderReport } from "@/diagnostics/report-markdown";
 
-const yaml = readFileSync(new URL("../../.github/workflows/triage.yml", import.meta.url), "utf8");
-
-function loadStrip(): (s: string) => string {
-  const line = yaml.split(/\r?\n/).find((l) => l.trim().startsWith("const stripDiagnostics ="));
-  if (!line) throw new Error("triage.yml has no stripDiagnostics line");
-  return new Function(`${line.trim()}\nreturn stripDiagnostics;`)() as (s: string) => string;
-}
+const yaml = readFileSync(new URL("../.github/workflows/triage.yml", import.meta.url), "utf8");
 
 const body = renderReport({
   title: "t",
@@ -32,19 +27,26 @@ const body = renderReport({
   pasteKey: "Ctrl+V",
 });
 
-describe("triage.yml", () => {
+describe("issue triage", () => {
   it("strips the diagnostics block before matching keywords", () => {
-    const stripped = loadStrip()(body);
+    const stripped = stripDiagnostics(body);
     expect(stripped).toContain("Sliders stop moving.");
     expect(stripped).not.toMatch(/electron|window|error|raw|crash|panel/i);
   });
 
   it("strips to the end when the closing marker was deleted", () => {
-    const stripped = loadStrip()(body.replace(DIAG_END, ""));
+    const stripped = stripDiagnostics(body.replace(DIAG_END, ""));
     expect(stripped).not.toMatch(/electron|error/i);
   });
 
-  it("matches keywords on the stripped body", () => {
-    expect(yaml).toMatch(/const text = `\$\{issue\.title\}\\n\$\{stripDiagnostics\(issue\.body \|\| ''\)\}`/);
+  it("sorts an in-app report on what the reporter wrote, not its diagnostics", () => {
+    const sorted = classify({ title: "Sliders stop moving", body });
+    expect(sorted.areas).toEqual([]);
+    expect(sorted.priority).not.toBe("urgent");
+  });
+
+  it("is what the workflow sorts with", () => {
+    expect(yaml).toContain("build-scripts/issue-triage.mjs");
+    expect(yaml).toMatch(/const \{ plan \} = await import\(/);
   });
 });

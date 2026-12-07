@@ -11,7 +11,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { DEFAULT_SETTINGS, updateSettings } from "@/state/settings-store";
 import { ZoomControls } from "./ZoomControls";
 
-const names = () => screen.getAllByRole("button").map((b) => b.textContent);
+const names = () => screen.getAllByRole("radio").map((b) => b.textContent);
 
 afterEach(() => {
   updateSettings({
@@ -48,9 +48,9 @@ describe("ZoomControls", () => {
     updateSettings({ developZoomStops: [1, 8] });
     const onChange = vi.fn();
     render(<ZoomControls zoom={8} onChange={onChange} />);
-    const eight = screen.getByRole("button", { name: "800%" });
-    expect(eight.getAttribute("aria-pressed")).toBe("true");
-    fireEvent.click(screen.getByRole("button", { name: "100%" }));
+    const eight = screen.getByRole("radio", { name: "800%" });
+    expect(eight.getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(screen.getByRole("radio", { name: "100%" }));
     expect(onChange).toHaveBeenLastCalledWith(1);
   });
 });

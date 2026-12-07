@@ -543,6 +543,15 @@ describe("a pass's reach", () => {
     ).toBeNull();
   });
 
+  it.each(["pixels", "longEdge", undefined])("accepts a keyed reach in %s", (unit) => {
+    expect(checkStageContract(withFields({ uniforms: [total], passes: [{ glsl: "", reach: { key: "total", unit } }] })).error).toBeNull();
+  });
+
+  it.each(["inches", 1, null])("refuses a keyed reach in %o", (unit) => {
+    const stage = withFields({ uniforms: [total], passes: [{ glsl: "", reach: { key: "total", unit } }] });
+    expect(checkStageContract(stage).error).toMatch(/passes\[0\]\.reach\.unit must be "pixels" or "longEdge"/);
+  });
+
   it("refuses a key the stage doesn't declare", () => {
     const stage = withFields({ uniforms: [total], passes: [{ glsl: "", reach: { key: "other" } }] });
     expect(checkStageContract(stage).error).toMatch(/passes\[0\]\.reach\.key must name a uniform the stage declares/);
@@ -970,6 +979,16 @@ describe("a uniform's display mapping", () => {
   it("accepts a sound mapping without a word", () => {
     const check = checkStageContract(withFields({ uniforms: [amount({ scale: 100, offset: 100, unit: "%", decimals: 0 })] }));
     expect(check).toEqual({ error: null, readsIgnored: null, warnings: [] });
+  });
+
+  it("accepts option names, and warns about a list that names nothing", () => {
+    const named = checkStageContract(withFields({ uniforms: [amount({ options: ["Off", "Colour", "B&W"] })] }));
+    expect(named).toEqual({ error: null, readsIgnored: null, warnings: [] });
+    const valued = checkStageContract(withFields({ uniforms: [amount({ options: [{ value: -1, label: "None" }] })] }));
+    expect(valued).toEqual({ error: null, readsIgnored: null, warnings: [] });
+    expect(checkStageContract(withFields({ uniforms: [amount({ options: ["Off", 2] })] })).warnings).toEqual([
+      'stage "acme.stage": uniform "amount": display options can\'t be used, so they are ignored',
+    ]);
   });
 
   it("keeps the stage and warns about the fields it ignores", () => {

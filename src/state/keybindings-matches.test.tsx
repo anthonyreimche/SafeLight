@@ -93,6 +93,18 @@ describe("matchesAction", () => {
     expect(matchesAction(down({ key: "\\", code: "Backslash" }, row), ID)).toBe(true);
   });
 
+  it("leaves a key a focused control's role moves with to it, unless the control hands its keys to the app", () => {
+    setBinding(ID, "End");
+    const slider = document.body.appendChild(document.createElement("div"));
+    slider.setAttribute("role", "slider");
+    expect(matchesAction(down({ key: "End", code: "End" }, slider), ID)).toBe(false);
+    expect(matchesAction(down({ key: "End", code: "End" }), ID)).toBe(true);
+    const cell = document.body.appendChild(document.createElement("div"));
+    cell.setAttribute("role", "option");
+    cell.dataset.appKeys = "";
+    expect(matchesAction(down({ key: "End", code: "End" }, cell), ID)).toBe(true);
+  });
+
   it("matches undo on a dropdown or canvas that keeps only its bare keys", () => {
     const trigger = document.body.appendChild(document.createElement("button"));
     trigger.dataset.keyboardCapture = "";

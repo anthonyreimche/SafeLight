@@ -62,3 +62,11 @@ export function setPickDrag(owner: string, tool: PickDragTool | null): void {
     usePickDragStore.setState({ held: { owner, tool } });
   } else if (usePickDragStore.getState().held?.owner === owner) usePickDragStore.setState({ held: null });
 }
+
+/** Let the held tool go unless `extensionId` holds it. A press in another
+ *  extension's panel ends the tool, so a later press on the image, meant for
+ *  that panel's work, can't change the panel that armed it. */
+export function releasePickDragExcept(extensionId: string): void {
+  const held = usePickDragStore.getState().held;
+  if (held && held.owner !== extensionId) usePickDragStore.setState({ held: null });
+}

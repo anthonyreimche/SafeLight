@@ -13,6 +13,7 @@ import type {
   AppModule,
   CatalogPhoto,
   ColorLabel,
+  CommitOptions,
   CurvePoint,
   DevelopParams,
   EditSnapshot,
@@ -98,12 +99,18 @@ export interface DevelopState {
     paramBag?: Record<string, unknown>,
   ) => Promise<void>;
   /** Set (or clear with null) the render-only preview params, optionally with a
-   *  preset's bag. No history write, no broadcast. */
+   *  preset's bag. No history write, no broadcast. With `{ exact: true }` the bag
+   *  replaces the live one instead of layering over it and the params keep their
+   *  own process version, so a past edit shows as stepping to it would (3.2.10). */
   setPreviewParams: (
     params: Partial<DevelopParams> | null,
     paramBag?: Record<string, unknown> | null,
+    options?: { exact?: boolean },
   ) => void;
-  commitEdit: (label: string) => Promise<void>;
+  /** Commit the live params as a history step named `label`. Give
+   *  `options.detail` when the step sets several values at once or an array,
+   *  so History can say what it did ("Near 20% · Far 60%"); 3.2.10. */
+  commitEdit: (label: string, options?: CommitOptions) => Promise<void>;
   /** Reset just the given top-level param keys to their defaults (temperature
    *  falls back to the photo's as-shot WB), as one undoable edit. */
   resetParams: (keys: (keyof DevelopParams)[], label: string) => Promise<void>;
@@ -425,6 +432,12 @@ export interface AppSettings {
   windowDim: number;
   /** Clicking a slider jumps its value to the cursor. */
   sliderJumpToCursor: boolean;
+  /** Decorative colour in controls is drawn: a Slider's colour track, a
+   *  NodeCurveEditor's axis strip, a MarkerStrip's band. Off (the default)
+   *  draws them plain. Colour pickers always show colour. Read it before
+   *  painting decorative colour of your own, such as a hue field behind a
+   *  curve. Needs Safelight 3.2.10. */
+  colourInControls: boolean;
   /** The plain wheel over a closed dropdown picks the previous or next option;
    *  off, only Shift+wheel does. */
   dropdownWheelSelect: boolean;
@@ -443,6 +456,10 @@ export interface AppSettings {
   /** Floating dock panels can be given a height by their bottom edge and
    *  corner. Needs Safelight 3.2.8. */
   floatPanelHeight: boolean;
+  /** What `Section` does with its body while its `enabled` is false:
+   *  "hide", the default, or "dim", greyed out and out of reach. Preferences ▸
+   *  Interface ▸ Switched-off effects. Needs Safelight 3.2.10. */
+  offEffectControls: "hide" | "dim";
 
   // Accessibility
   highContrast: boolean;
@@ -623,6 +640,11 @@ export interface ProjectState {
   storageNotice: string | null;
   /** Why the last catalogue save failed, while saves keep failing; null = saved. */
   saveError: string | null;
+  /** Whether the open project's catalogue is kept on this computer. Needs
+   *  Safelight 3.2.10. */
+  keptOnThisComputer: boolean;
+  /** `api.project.keepOnThisComputer`. Needs Safelight 3.2.10. */
+  keepOnThisComputer: () => Promise<boolean>;
   dismissOpenError: () => void;
   dismissStorageNotice: () => void;
 

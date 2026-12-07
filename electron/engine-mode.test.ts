@@ -21,6 +21,7 @@ import { enginePipePath, listenForEngine } from "../src/cli/engine-pipe";
 import { WireDecoder, encodeWire as protocolEncodeWire } from "../src/engine/protocol";
 import { SHARED_SETTINGS_FILE } from "../src/state/shared-settings";
 import { chromiumSwitches } from "./chromium-switches.cjs";
+import { startsVulkan } from "./gpu-backend.cjs";
 import {
   ENGINE_PAGE,
   createRelay,
@@ -238,6 +239,15 @@ describe("readEngineBackend", () => {
     expect(readEngineBackend({ readFile: read({}), userData, platform: "win32", env: {} }).backend).toBe("d3d11");
     expect(readEngineBackend({ readFile: read({}), userData: "/home/a/.config/Safelight", platform: "linux", env: {} }).backend).toBe("gl");
   });
+
+  it("starts Vulkan on Linux only as the app's image models asked, as the app does", () => {
+    const home = "/home/a/.config/Safelight";
+    const linux = (files: Record<string, string>) =>
+      readEngineBackend({ readFile: read(files), userData: home, platform: "linux", env: {}, version: "3.2.10" }).vulkan;
+    expect(linux({})).toBe(false);
+    expect(linux({ [`${home}/webgpu`]: "wanted" })).toBe(true);
+    expect(readEngineBackend({ readFile: read({}), userData, platform: "win32", env: {}, version: "3.2.10" }).vulkan).toBe(true);
+  });
 });
 
 describe("readMirror", () => {
@@ -422,12 +432,24 @@ describe("run", () => {
     return { fx, p, con, started, cli: wireFrom(socket) };
   }
 
+  it("on Linux leaves Vulkan off for WebGPU when nothing asked for it, whatever system runs the test", async () => {
+    const fx = fakeElectron(appUserData);
+    const listening = await listenForEngine(enginePipePath());
+    const p = fakeProcess({ SLU_USER_DATA: appUserData }, [`--slu-pipe=${listening.path}`]);
+    p.proc.platform = "linux";
+    void run({ electron: fx.electron, proc: p.proc, con: fakeConsole(), dist, preload: "/x/preload.cjs" });
+    sockets.push(await listening.connection);
+    expect(fx.switches).toContainEqual(["use-webgpu-adapter", "opengles"]);
+  });
+
   it("moves to its own profile under the app's userData before ready, on the app's backend and switches", async () => {
     const { fx, started } = await start({});
     expect(fx.app.getPath).toHaveBeenCalledWith("userData");
     expect(fx.app.setPath).toHaveBeenCalledWith("userData", join(appUserData, "engine"));
     expect(fx.app.setPath).toHaveBeenCalledWith("sessionData", join(appUserData, "engine"));
-    expect(fx.switches).toEqual(chromiumSwitches(CHOSEN, process.platform));
+    // No WebGPU state file: on Linux the engine leaves Vulkan off, as the app does.
+    const vulkan = startsVulkan(process.platform, CHOSEN, "", "3.3.0");
+    expect(fx.switches).toEqual(chromiumSwitches(CHOSEN, process.platform, vulkan));
     expect(fx.app.requestSingleInstanceLock).not.toHaveBeenCalled();
     expect(fx.app.dock.hide).toHaveBeenCalled();
     expect(fx.windows).toEqual([]);

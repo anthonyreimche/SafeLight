@@ -10,7 +10,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { ColourField, type ColourFieldHost, type ColourFieldProps, type ColourValue } from "./ColourField";
+import { Slider } from "./Slider";
 import { usePickDragStore } from "@/modules/develop/pick-drag";
+import { resetSettings } from "@/state/settings-store";
 import { popEscapeHandler } from "@/ui/escape-stack";
 
 const host = (sample: ColourFieldHost["sample"] = async () => null): ColourFieldHost => ({ owner: "ext.test", sample });
@@ -90,21 +92,78 @@ describe("ColourField", () => {
     expect(onCommit).toHaveBeenCalledTimes(3);
   });
 
+  it("draws the area and hue bar in full colour whatever the colour chosen, so a grey or white still shows every hue", () => {
+    const background = (props: Partial<ColourFieldProps>, name: string) => {
+      const view = setup(props);
+      fireEvent.click(screen.getByRole("button", { name: "Colour" }));
+      const el = screen.getByRole("slider", { name });
+      const shown = name.endsWith("saturation") ? el.style.background : el.closest(".sl-slider-wrap")!.querySelector<HTMLElement>(".sl-slider-track")!.style.background;
+      view.unmount();
+      return shown;
+    };
+    const area = "Colour hue and saturation";
+    const full = background({ hue: 0, saturation: 100, lightness: 50 }, area);
+    expect(background({ hue: 0, saturation: 0, lightness: 50 }, area)).toBe(full);
+    expect(background({ hue: 0, saturation: 0, lightness: 100 }, area)).toBe(full);
+    expect(background({ hue: 0, saturation: undefined, lightness: 100 }, "Colour hue")).toBe(
+      background({ hue: 0, saturation: undefined, lightness: 50 }, "Colour hue"),
+    );
+  });
+
   it("is a hue bar when the field has no saturation", () => {
-    const { onChange } = setup({ saturation: undefined });
+    const { onChange, onCommit } = setup({ saturation: undefined });
     open();
     expect(screen.queryByRole("slider", { name: "Colour hue and saturation" })).toBeNull();
-    const bar = sized(screen.getByRole("slider", { name: "Colour hue" }));
-    fireEvent.pointerDown(bar, { clientX: 110, clientY: 99, pointerId: 1, button: 0 });
+    const bar = screen.getByRole("slider", { name: "Colour hue" });
+    fireEvent.change(bar, { target: { value: "180" } });
     expect(onChange).toHaveBeenLastCalledWith({ hue: 180 });
+    fireEvent.keyUp(bar, { key: "ArrowRight" });
+    expect(onCommit).toHaveBeenCalledTimes(1);
   });
 
   it("adds a lightness bar when the field has lightness", () => {
     const { onChange } = setup({ hue: 0, saturation: 100, lightness: 50 });
     open();
-    const bar = sized(screen.getByRole("slider", { name: "Colour lightness" }));
-    fireEvent.pointerDown(bar, { clientX: 160, clientY: 25, pointerId: 1, button: 0 });
+    fireEvent.change(screen.getByRole("slider", { name: "Colour lightness" }), { target: { value: "75" } });
     expect(onChange).toHaveBeenLastCalledWith({ hue: 0, saturation: 100, lightness: 75 });
+  });
+
+  it("rings the area's value in the theme's text colour edged in its base surface, never a colour of its own", () => {
+    setup({ hue: 0, saturation: 100 });
+    open();
+    const ring = screen.getByRole("slider", { name: "Colour hue and saturation" }).querySelector(".sl-colour-marker")!;
+    expect(ring.className).toMatch(/\bborder-text-primary\b/);
+    expect(ring.className).toMatch(/\bring-surface-0\b/);
+    expect(ring.className).not.toMatch(/white|black|#|rgb/);
+  });
+
+  describe("its bars", () => {
+    const classes = (el: Element | null) => [...(el?.classList ?? [])].sort();
+    afterEach(resetSettings);
+
+    it("are core Sliders with no label or value field, so they measure and style as every slider", () => {
+      setup({ hue: 90, saturation: undefined, lightness: 25 });
+      open();
+      const plain = render(<Slider label="" ariaLabel="Plain" value={0} hideValue onChange={() => {}} />).container;
+      for (const name of ["Colour hue", "Colour lightness"]) {
+        const bar = screen.getByRole("slider", { name });
+        expect(bar.getAttribute("type")).toBe("range");
+        const wrap = bar.closest(".sl-slider-wrap")!;
+        expect(classes(wrap)).toEqual(classes(plain.querySelector(".sl-slider-wrap")));
+        expect(classes(wrap.parentElement)).toEqual(classes(plain.querySelector(".sl-slider-wrap")!.parentElement));
+        expect(wrap.parentElement!.querySelector(".sl-slider-value, label")).toBeNull();
+      }
+    });
+
+    it("keep their colour with Colour in controls off, since the colour is the value chosen", () => {
+      setup({ hue: 90, saturation: undefined, lightness: 25 });
+      open();
+      for (const name of ["Colour hue", "Colour lightness"]) {
+        const wrap = screen.getByRole("slider", { name }).closest(".sl-slider-wrap")!;
+        expect(wrap.querySelector<HTMLElement>(".sl-slider-track")!.style.background).toContain("linear-gradient");
+        expect(wrap.querySelector<HTMLElement>(".sl-slider-veil")!.style.marginLeft).toBe("25%");
+      }
+    });
   });
 
   it("takes a hex colour through the extension's mapping", () => {

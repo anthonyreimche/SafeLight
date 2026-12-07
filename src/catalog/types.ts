@@ -18,6 +18,7 @@ export type {
   ExifData,
   EditState,
   EditSnapshot,
+  CommitOptions,
   SortField,
   SortDirection,
   ViewMode,

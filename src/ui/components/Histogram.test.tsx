@@ -61,11 +61,25 @@ afterEach(() => {
 });
 
 describe("histogram mode buttons", () => {
-  it("expose their pressed state", () => {
+  it("are a channel radio group, with Clip a toggle beside it", () => {
     render(<Histogram data={data} onToggleClipping={() => {}} showClipping={0} />);
-    expect(screen.getByRole("button", { name: "Lum" }).getAttribute("aria-pressed")).toBe("true");
-    expect(screen.getByRole("button", { name: "RGB" }).getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByRole("radiogroup", { name: "Histogram channel" })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "Lum" }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByRole("radio", { name: "RGB" }).getAttribute("aria-checked")).toBe("false");
     expect(screen.getByRole("button", { name: "Clip" }).getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("move with the arrows, choosing, and leave Clip out of the group", () => {
+    render(<Histogram data={data} onToggleClipping={() => {}} showClipping={0} />);
+    const lum = screen.getByRole("radio", { name: "Lum" });
+    lum.focus();
+    fireEvent.keyDown(lum, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(screen.getByRole("radio", { name: "RGB" }));
+    expect(screen.getByRole("radio", { name: "RGB" }).getAttribute("aria-checked")).toBe("true");
+    fireEvent.keyDown(document.activeElement as Element, { key: "End" });
+    expect(document.activeElement).toBe(screen.getByRole("radio", { name: "B" }));
+    fireEvent.keyDown(document.activeElement as Element, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(lum);
   });
 
   it("show the clip button as pressed while the overlay is on", () => {
@@ -75,14 +89,15 @@ describe("histogram mode buttons", () => {
 
   it("have at least a 24px hit area", () => {
     render(<Histogram data={data} onToggleClipping={() => {}} />);
-    for (const name of ["Lum", "RGB", "R", "G", "B", "Clip"]) {
-      expect(screen.getByRole("button", { name }).className).toContain("min-h-6");
+    for (const name of ["Lum", "RGB", "R", "G", "B"]) {
+      expect(screen.getByRole("radio", { name }).className).toContain("min-h-6");
     }
+    expect(screen.getByRole("button", { name: "Clip" }).className).toContain("min-h-6");
   });
 
   it("colour their active state with theme tokens, not hex", () => {
     render(<Histogram data={data} onToggleClipping={() => {}} showClipping={3} />);
-    expect(screen.getByRole("button", { name: "Lum" }).style.color).toBe("var(--color-text-secondary)");
+    expect(screen.getByRole("radio", { name: "Lum" }).style.color).toBe("var(--color-text-secondary)");
     expect(screen.getByRole("button", { name: "Clip" }).style.color).toBe("var(--color-danger)");
   });
 });

@@ -27,8 +27,8 @@ describe("Develop zoom preferences", () => {
   it("sets the maximum zoom", () => {
     render(<PerformanceSection />);
     const max = within(field("Maximum zoom"));
-    expect(max.getByRole("button", { name: "800%" }).getAttribute("aria-pressed")).toBe("true");
-    fireEvent.click(max.getByRole("button", { name: "1600%" }));
+    expect(max.getByRole("radio", { name: "800%" }).getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(max.getByRole("radio", { name: "1600%" }));
     expect(getSettings().developMaxZoom).toBe(16);
   });
 

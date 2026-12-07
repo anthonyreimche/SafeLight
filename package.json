@@ -114,6 +114,7 @@
       "electron/plugin-files.cjs",
       "electron/plugin-locked.cjs",
       "electron/plugin-releases.cjs",
+      "electron/github-limit.cjs",
       "electron/program-access.cjs",
       "electron/registry-cache.cjs",
       "electron/registry-entry.cjs",
@@ -391,6 +392,7 @@
   "dependencies": {
     "isomorphic-git": "1.45.1",
     "libheif-js": "1.23.5",
+    "onnxruntime-web": "1.31.1",
     "utif2": "^4.1.0"
   }
 }

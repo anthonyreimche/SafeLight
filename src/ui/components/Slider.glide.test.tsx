@@ -9,6 +9,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { useDevelopStore } from "@/state/develop-store";
+import { resetSettings, updateSettings } from "@/state/settings-store";
 import { noteDiscreteChange } from "@/ui/motion";
 import { Slider } from "./Slider";
 
@@ -17,7 +18,10 @@ beforeEach(() => {
   // Far enough back that no earlier test's note counts as recent.
   noteDiscreteChange(Number.NEGATIVE_INFINITY);
 });
-afterEach(() => useDevelopStore.setState({ photoId: null }));
+afterEach(() => {
+  useDevelopStore.setState({ photoId: null });
+  resetSettings();
+});
 
 const fill = (container: HTMLElement) =>
   container.querySelector<HTMLElement>(".sl-slider-fill")!;
@@ -45,11 +49,14 @@ describe("Slider glide", () => {
   });
 
   it("glides a coloured track's marker after a discrete change", () => {
+    updateSettings({ colourInControls: true });
     const { container, rerender } = render(element(10, { trackBackground: "red" }));
     noteDiscreteChange();
     rerender(element(40, { trackBackground: "red" }));
     const marker = container.querySelector<HTMLElement>(".sl-slider-marker")!;
     expect(marker.style.transition).toContain("left");
+    const veil = container.querySelector<HTMLElement>(".sl-slider-veil")!;
+    expect(veil.style.transition).toContain("margin-left");
   });
 
   it("does not glide a live write", () => {
@@ -111,6 +118,7 @@ describe("Slider glide", () => {
     const { container } = render(element(10));
     expect(fill(container).style.transition).toBe("");
     expect(thumb(container).style.transition).toBe("");
+    updateSettings({ colourInControls: true });
     const coloured = render(element(10, { trackBackground: "red" })).container;
     expect(coloured.querySelector<HTMLElement>(".sl-slider-marker")!.style.transition).toBe("");
   });

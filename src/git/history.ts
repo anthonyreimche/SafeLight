@@ -129,11 +129,12 @@ export async function historyBeforeBatch(label: string, ids: readonly string[]):
   await history.beforeBatch(label, ids).catch(() => {});
 }
 
-/** The project whose storage this was has been left. */
-export function historyLeaving(storage: CatalogStorage): Promise<void> {
+/** The project whose storage this was has been left: its history is closed, after
+ *  a snapshot if the person wants one and `snapshot` allows it. */
+export function historyLeaving(storage: CatalogStorage, { snapshot }: { snapshot: boolean }): Promise<void> {
   const left = historyStorage(storage);
   if (!left || !gitBridge()) return Promise.resolve();
-  return history.leaving(left, { commit: getSettings().historyCommitOnClose }).catch(() => {});
+  return history.leaving(left, { commit: snapshot && getSettings().historyCommitOnClose }).catch(() => {});
 }
 
 const CATCH_UP_AFTER_MS = 15_000;

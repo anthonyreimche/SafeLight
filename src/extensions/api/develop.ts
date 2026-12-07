@@ -8,6 +8,7 @@
 
 import type { ComponentType } from "react";
 import type {
+  CommitOptions,
   CropRect,
   DevelopParams,
   HSLAdjustments,
@@ -33,8 +34,9 @@ export interface ParamScope {
   getParams(): Readonly<Record<string, unknown>>;
   /** Writes several params in one update; an undefined value clears its key. */
   setParams(patch: Record<string, unknown>): void;
-  /** End the gesture: one undo step with this label. */
-  commit(label: string): void;
+  /** End the gesture: one undo step with this label. `options.detail` says
+   *  what it did when it set several values at once or an array (3.2.10). */
+  commit(label: string, options?: CommitOptions): void;
 }
 
 export interface MaskParamScope extends ParamScope {
@@ -161,6 +163,21 @@ export interface MaskPanelEntry {
   /** Whether it owns an extension's params, which run in the mask only at
    *  the current processing. */
   extensionParams: boolean;
+}
+
+/** A panel's own switch (PanelContribution.switch) as the kit Section takes
+ *  it (api.develop.usePanelSwitch). */
+export interface PanelSwitchProps {
+  /** Whether the param says the effect is on. */
+  enabled: boolean;
+  /** Writes the param, with the switch's `patch`, as one undo step named
+   *  "<title> on" or "<title> off". */
+  onEnabledChange: (on: boolean) => void;
+  /** The panel's reason the effect can't apply here; the switch is held off. */
+  switchDisabled?: string;
+  /** What the panel shows in place of its body while the switch is off
+   *  (PanelSwitchContribution.offBody). */
+  offBody?: ComponentType;
 }
 
 /** Core's auto adjustments (api.develop.autoAdjust). */

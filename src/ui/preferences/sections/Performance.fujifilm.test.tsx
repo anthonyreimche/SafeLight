@@ -24,8 +24,8 @@ describe("Fujifilm RAW decoding preference", () => {
   it("starts on Best and switches to Faster", () => {
     render(<PerformanceSection />);
     const decode = within(field("Fujifilm RAW decoding"));
-    expect(decode.getByRole("button", { name: "Best" }).getAttribute("aria-pressed")).toBe("true");
-    fireEvent.click(decode.getByRole("button", { name: "Faster" }));
+    expect(decode.getByRole("radio", { name: "Best" }).getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(decode.getByRole("radio", { name: "Faster" }));
     expect(getSettings().fujifilmRawDecode).toBe("faster");
   });
 });

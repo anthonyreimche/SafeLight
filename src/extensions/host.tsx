@@ -135,19 +135,22 @@ import {
   unregisterMaskComponentKind,
   useMaskComponentKinds,
 } from "@/rendering/mask-component-kinds";
-import { BRUSH_ACTIONS, BRUSH_DEFAULTS, lineDabs, shouldStamp, stepBrush } from "@/modules/develop/brush";
+import { BRUSH_ACTIONS, BRUSH_DEFAULTS, lineDabs, shouldStamp, stepBrush, tipDabs, tipSpacing } from "@/modules/develop/brush";
 import { BrushCursor } from "@/modules/develop/BrushCursor";
 import { BrushControls } from "@/modules/develop/BrushControls";
 import { BrushMaskTint } from "@/modules/develop/BrushMaskTint";
 import { BrushTipPicker } from "@/modules/develop/BrushTipPicker";
 import { brushTipThumbnail } from "@/modules/develop/brush-tip-thumbnail";
-import { HandleDot, HandleLine, HandleRing } from "@/modules/develop/OverlayHandles";
+import { HandleDot, HandleLabel, HandleLine, HandleRing, HandleShape } from "@/modules/develop/OverlayHandles";
 import { createWheelSteps } from "@/ui/wheel-steps";
 import { frameLocalPoint } from "@/ui/frame-point";
+import { trackGradients } from "@/ui/track-gradients";
 import { pluginFileUrl } from "./plugin-url";
 import { inputProfileOwner, invalidateInputProfiles, registerInputProfiles } from "@/catalog/input-profiles";
 import { setInputProfiles, watchInputProfiles } from "@/state/input-profile-redraw";
 import { useMaskPanels } from "@/modules/develop/mask-panels";
+import { usePanelSwitch } from "@/modules/develop/panel-switch";
+import { PanelSwitchBody, PanelSwitchButton } from "@/modules/develop/PanelSwitchControls";
 import {
   exportPhotos,
   exportStatus,
@@ -202,6 +205,7 @@ import { presetFields, summarizePreset } from "@/modules/develop/preset-summary"
 import { loadSavedEdit } from "@/catalog/edit-params";
 import { normalizeParams, usesOlderProcessing } from "@/catalog/types";
 import { renderPhotoHistogram } from "@/rendering/thumbnail-renderer";
+import { BLEND_MODES } from "@/rendering/blend-modes";
 import { CAPTURE_POINTS } from "@/rendering/float-frame";
 import { onBroadcast } from "@/state/broadcast";
 import {
@@ -213,6 +217,7 @@ import {
 } from "@/state/accessibility";
 import { useTitleBarOverlay } from "@/ui/window-chrome";
 import { readAppVersion, readWebGLInfo } from "@/diagnostics/environment";
+import { imageModelsAPI } from "./image-models";
 import { initDevFolder, teardownDevFolder } from "./devtools/dev-folder";
 import { DevFolderControls } from "./devtools/DevFolderControls";
 import { devtoolsExtensions } from "./devtools/extension-status";
@@ -263,6 +268,10 @@ import { Slider } from "@/ui/components/Slider";
 import { Histogram } from "@/ui/components/Histogram";
 import { CurveEditor } from "@/ui/components/CurveEditor";
 import { NodeCurveEditor } from "@/ui/components/NodeCurveEditor";
+import { BandCurveEditor } from "@/ui/components/BandCurveEditor";
+import { MarkerStrip } from "@/ui/components/MarkerStrip";
+import { ColourWheel } from "@/ui/components/ColourWheel";
+import { ColourPlane } from "@/ui/components/ColourPlane";
 import { Rating } from "@/ui/components/Rating";
 import { Thumbnail } from "@/ui/components/Thumbnail";
 import { ContextMenu } from "@/ui/components/ContextMenu";
@@ -450,10 +459,10 @@ export function makeScopedAPI(
       }
       if (mayWriteStageTexture(extensionId, qualifiedKey, tex === null)) setStageTexture(qualifiedKey, tex);
     },
-    setStageTextureProvider: (stageId, key, provide) => {
+    setStageTextureProvider: (stageId, key, provide, options) => {
       const plain = `${stageId}.${key}`;
       if (provide ? mayWriteStageTexture(extensionId, plain, false) : providesStageTexture(extensionId, plain))
-        setStageTextureProvider(plain, extensionId, provide);
+        setStageTextureProvider(plain, extensionId, provide, options);
     },
     dropStageTextureVariants: (stageId, key, variant) => {
       const plain = `${stageId}.${key}`;
@@ -510,9 +519,13 @@ export function makeScopedAPI(
     components: {
       Panel,
       Slider,
+      MarkerStrip,
       Histogram,
       CurveEditor,
       NodeCurveEditor,
+      BandCurveEditor,
+      ColourWheel,
+      ColourPlane,
       Rating,
       Thumbnail,
       PhotoListRow: LibraryListRow,
@@ -521,6 +534,8 @@ export function makeScopedAPI(
       ResolutionControl,
       Slot,
       MaskScope: MaskScopeProvider,
+      PanelSwitchButton,
+      PanelSwitchBody,
       VirtualGrid,
       DevelopCanvas: DevelopStage,
       ZoomControls,
@@ -547,6 +562,7 @@ export function makeScopedAPI(
     ui: {
       ...uiKit,
       ColourField: colourFieldFor(extensionId),
+      gradients: trackGradients,
       confirmDialog,
       choiceDialog,
       alertDialog,
@@ -634,6 +650,7 @@ export function makeScopedAPI(
       captureFrame: captureDevelopFrame,
       captureFloatFrame: captureDevelopFloatFrame,
       capturePoints: CAPTURE_POINTS,
+      blendModes: BLEND_MODES,
       captureRegion: captureDevelopRegion,
       renderPhotoFrame: renderDevelopPhotoFrame,
       renderPhotoFloatFrame: renderDevelopPhotoFloatFrame,
@@ -671,7 +688,7 @@ export function makeScopedAPI(
       refreshMaskCoverage: (name) => refreshMaskCoverage(extensionId, name),
       maskRasterChannels,
       maskInputKey: developMaskInputKey,
-      brush: { defaults: BRUSH_DEFAULTS, actions: BRUSH_ACTIONS, step: stepBrush, shouldStamp, lineDabs },
+      brush: { defaults: BRUSH_DEFAULTS, actions: BRUSH_ACTIONS, step: stepBrush, shouldStamp, lineDabs, tipSpacing, tipDabs },
       BrushCursor,
       BrushMaskTint,
       BrushControls,
@@ -680,6 +697,8 @@ export function makeScopedAPI(
       HandleDot,
       HandleLine,
       HandleRing,
+      HandleShape,
+      HandleLabel,
       createWheelSteps,
       framePoint: (el, clientX, clientY) => frameLocalPoint(el.getBoundingClientRect(), clientX, clientY),
       registerInputProfiles: (resolver) => registerInputProfiles(extensionId, resolver),
@@ -692,6 +711,7 @@ export function makeScopedAPI(
         ),
       prewarmStages: () => prewarmExtension(extensionId),
       useMaskPanels,
+      usePanelSwitch,
       useOlderProcessing: () => useDevelopStore((s) => usesOlderProcessing(s.params)),
       autoAdjust: {
         whiteBalance: () => commitsAs(extensionId, autoAdjust.whiteBalance),
@@ -828,6 +848,9 @@ export function makeScopedAPI(
       reveal: revealNativePath,
       trashPhotos: confirmAndDeleteFromDisk,
       canTrashPhotos: diskTrashAvailable,
+      keepOnThisComputer: () => useProjectStore.getState().keepOnThisComputer(),
+      isKeptOnThisComputer: () => useProjectStore.getState().keptOnThisComputer,
+      useKeptOnThisComputer: () => useProjectStore((s) => s.keptOnThisComputer),
     },
     library: {
       importFiles,
@@ -855,6 +878,7 @@ export function makeScopedAPI(
       unknownTokens,
     },
     network: networkAPI(folder),
+    imageModels: imageModelsAPI(extensionId, folder),
     // A kept version (#332) gets its own keychain entries, never those of the
     // installed copy, whatever the file it came from claims.
     secrets: secretsAPI(folder),

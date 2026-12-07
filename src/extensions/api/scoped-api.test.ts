@@ -26,6 +26,7 @@ import type { DevFolderControls } from "../devtools/DevFolderControls";
 import type { saveBytes, saveText } from "./files";
 import type { Panel } from "@/ui/components/Panel";
 import type { Slider } from "@/ui/components/Slider";
+import type { TrackGradients } from "@/ui/track-gradients";
 import type { Histogram } from "@/ui/components/Histogram";
 import type { CurveEditor } from "@/ui/components/CurveEditor";
 import type { Thumbnail } from "@/ui/components/Thumbnail";
@@ -36,6 +37,10 @@ import type { Dialog } from "@/ui/components/Dialog";
 import type { Popover } from "@/ui/components/Popover";
 import type { CanvasNotice } from "@/ui/components/CanvasNotice";
 import type { NodeCurveEditor } from "@/ui/components/NodeCurveEditor";
+import type { BandCurveEditor } from "@/ui/components/BandCurveEditor";
+import type { MarkerStrip } from "@/ui/components/MarkerStrip";
+import type { ColourWheel } from "@/ui/components/ColourWheel";
+import type { ColourPlane } from "@/ui/components/ColourPlane";
 import type { CURVE_MATHS } from "../curve-maths";
 import type { STAGE_PASSES } from "../stage-passes";
 import type { MenuItem, MenuLabel, MenuNameField, MenuSeparator } from "@/ui/components/Menu";
@@ -56,6 +61,7 @@ import type { AssessmentToggle, ProofToggle } from "@/modules/develop/view-toggl
 import type { CanvasTool as RealCanvasTool } from "@/modules/develop/canvas-tool";
 import type { AreaPick as RealAreaPick } from "@/modules/develop/area-pick";
 import type { MaskPanelEntry as RealMaskPanelEntry } from "@/modules/develop/mask-panels";
+import type { PanelSwitchProps as RealPanelSwitchProps } from "@/modules/develop/panel-switch";
 import type { PresetField as RealPresetField, summarizePreset } from "@/modules/develop/preset-summary";
 import type { exportPreset, importPresetFile, pickPresetFile, presetPickerAccept } from "@/modules/develop/preset-io";
 import type {
@@ -92,6 +98,7 @@ import type {
 } from "@/project/folder-ops";
 import type { nativePathOf, pickDirectoryHandle, revealNativePath } from "@/project/native-fs";
 import type { folderHolds } from "@/project/fs";
+import type { BlendModeInfo as RealBlendModeInfo } from "@/rendering/blend-modes";
 import type {
   CapturePoint as RealCapturePoint,
   FloatCaptureOptions as RealFloatCaptureOptions,
@@ -134,11 +141,16 @@ describe("SafelightAPI public shapes", () => {
     same<API["components"]["ProcessingUpdateControl"], typeof ProcessingUpdateControl>();
     same<API["components"]["ProofToggle"], typeof ProofToggle>();
     same<API["components"]["AssessmentToggle"], typeof AssessmentToggle>();
-    same<Omit<API["ui"], "confirmDialog" | "choiceDialog" | "alertDialog" | "openDialog" | "onEscape" | "notify" | "ColourField">, typeof uiKit>();
+    same<Omit<API["ui"], "confirmDialog" | "choiceDialog" | "alertDialog" | "openDialog" | "onEscape" | "notify" | "ColourField" | "gradients">, typeof uiKit>();
+    same<API["ui"]["gradients"], TrackGradients>();
     same<API["components"]["Dialog"], typeof Dialog>();
     same<API["components"]["Popover"], typeof Popover>();
     same<API["components"]["CanvasNotice"], typeof CanvasNotice>();
     same<API["components"]["NodeCurveEditor"], typeof NodeCurveEditor>();
+    same<API["components"]["BandCurveEditor"], typeof BandCurveEditor>();
+    same<API["components"]["MarkerStrip"], typeof MarkerStrip>();
+    same<API["components"]["ColourWheel"], typeof ColourWheel>();
+    same<API["components"]["ColourPlane"], typeof ColourPlane>();
     same<API["components"]["MenuItem"], typeof MenuItem>();
     same<API["components"]["MenuLabel"], typeof MenuLabel>();
     same<API["components"]["MenuSeparator"], typeof MenuSeparator>();
@@ -173,10 +185,12 @@ describe("SafelightAPI public shapes", () => {
     same<Parameters<Dev["renderPhotoFloatFrame"]>[2], RealFloatCaptureOptions | undefined>();
     same<Awaited<ReturnOf<Dev["captureFloatFrame"]>>, RealFloatFrame | null>();
     same<Dev["capturePoints"], readonly RealCapturePoint[]>();
+    same<Dev["blendModes"], readonly RealBlendModeInfo[]>();
     same<FirstParam<Dev["setCanvasTool"]>, RealCanvasTool | null>();
     same<FirstParam<Dev["setAreaPick"]>, RealAreaPick | null>();
     same<Awaited<ReturnOf<Dev["readDevelopedPixels"]>>, RealDevelopedPixels | null>();
     same<ReturnOf<Dev["useMaskPanels"]>, RealMaskPanelEntry[]>();
+    same<ReturnOf<Dev["usePanelSwitch"]>, RealPanelSwitchProps | null>();
     same<Omit<Dev["autoAdjust"], "forPhoto">, typeof autoAdjust>();
     same<Dev["autoAdjust"]["forPhoto"], typeof autoAdjustPhoto>();
     same<Dev["whiteBalance"], typeof WHITE_BALANCE_MODEL>();

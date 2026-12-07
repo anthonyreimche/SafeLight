@@ -17,6 +17,7 @@ import {
 } from "@/extensions/registry";
 import { registerComputedParams, registerStageParams, unregisterExtensionParams } from "@/extensions/param-registry";
 import { DEFAULT_PIPELINE, usePipelineStore } from "@/extensions/pipelines";
+import { pasteLook } from "@/catalog/paste-look";
 import { applyPanelBypass, bypassParamBag, panelIsPreviewable, switchPanelsOff } from "./panel-bypass";
 
 const panel = (id: string, extensionId: string, owns?: RegisteredPanel["owns"]): RegisteredPanel => ({
@@ -279,7 +280,65 @@ describe("switchPanelsOff", () => {
     const state = withPanels(panel("my-ext.glow-panel", "my-ext"));
     const paramBag = { "my-ext.glow.amount": 5, "my-ext.glow.level": 0.4 };
     const { edit, taken } = switchPanelsOff({ params: edited, paramBag }, ["my-ext.glow-panel"], AS_SHOT, state);
-    expect(edit.paramBag).toEqual({ "my-ext.glow.level": 0.4 });
+    expect(edit.paramBag).toEqual({ "my-ext.glow.amount": 0, "my-ext.glow.level": 0.4 });
     expect(taken.paramBag).toEqual({ "my-ext.glow.amount": 5 });
+  });
+
+  // A bag holds a setting at its default by leaving it out, and a paste lays
+  // the copied bag over the target's: a switch that only dropped the values
+  // would leave a target's own on. Off is a setting like any other, so the
+  // stage's declared settings are written at their defaults; values it
+  // declares no default for are taken out.
+  it("writes the panel's settings at their defaults, so a paste carries it off", () => {
+    registerStageParams("my-ext.blur", "Blur", "my-ext", [
+      { key: "amount", glslType: "float", default: 0 },
+      { key: "near", glslType: "float", default: 1 },
+    ]);
+    const blur = { id: "my-ext.blur", extensionId: "my-ext" } as RegisteredProcessingStage;
+    const state = { ...withPanels(panel("my-ext.blur-panel", "my-ext")), processingStages: { [blur.id]: blur } };
+    const on = { "my-ext.blur.amount": 50, "my-ext.blur.near": 0.8, "my-ext.blur.method": "simple" };
+    const { edit, taken } = switchPanelsOff({ params: edited, paramBag: on }, ["my-ext.blur-panel"], AS_SHOT, state);
+    expect(edit.paramBag).toEqual({ "my-ext.blur.amount": 0, "my-ext.blur.near": 1 });
+    expect(taken.paramBag).toEqual(on);
+    const target = { params: edited, paramBag: { ...on, "my-ext.blur.near": 0.5 } };
+    expect(pasteLook(target, { params: {}, paramBag: edit.paramBag }).paramBag["my-ext.blur.amount"]).toBe(0);
+  });
+
+  it("takes nothing from settings already written at their defaults", () => {
+    registerStageParams("my-ext.blur", "Blur", "my-ext", [{ key: "amount", glslType: "float", default: 0 }]);
+    const state = withPanels(panel("my-ext.blur-panel", "my-ext"));
+    const off = { params: edited, paramBag: { "my-ext.blur.amount": 0 } };
+    const { edit, taken } = switchPanelsOff(off, ["my-ext.blur-panel"], AS_SHOT, state);
+    expect(taken).toEqual({ params: {}, paramBag: {} });
+    expect(edit.paramBag).toBe(off.paramBag);
+  });
+});
+
+// #366: Panel Switches reads a panel as on only when its own settings move away
+// from their defaults. Another extension's values never do that; the panel's
+// own control does, by design.
+describe("switchPanelsOff after a panel was switched off", () => {
+  const AS_SHOT = 5200;
+  const nothing = { params: {}, paramBag: {} };
+
+  it("takes nothing from HSL when only Relight's values change", () => {
+    registerStageParams("relight.light", "Relight", "relight", [{ key: "strength", glslType: "float", default: 0 }]);
+    const state = withPanels(panel("core.hsl", "hsl", ["hsl"]), panel("relight.panel", "relight"));
+    const off = { params: DEFAULT_DEVELOP_PARAMS, paramBag: { "relight.light.strength": 0.6 } };
+    expect(switchPanelsOff(off, ["core.hsl"], AS_SHOT, state).taken).toEqual(nothing);
+    unregisterExtensionParams("relight");
+  });
+
+  it("takes Saturation Curve's values once its own curve is dragged", () => {
+    registerStageParams("saturation-curve.curve", "Saturation Curve", "saturation-curve", [
+      { key: "lift", glslType: "float", default: 0 },
+    ]);
+    const state = withPanels(panel("saturation-curve.panel", "saturation-curve"));
+    const dragged = { params: DEFAULT_DEVELOP_PARAMS, paramBag: { "saturation-curve.curve.lift": 0.2 } };
+    expect(switchPanelsOff(dragged, ["saturation-curve.panel"], AS_SHOT, state).taken).toEqual({
+      params: {},
+      paramBag: { "saturation-curve.curve.lift": 0.2 },
+    });
+    unregisterExtensionParams("saturation-curve");
   });
 });

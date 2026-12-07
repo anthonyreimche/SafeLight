@@ -10,6 +10,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { registerProcessingStage, unregisterExtension } from "./registry";
 import {
+  exportStageVariants,
   flushStageTextures,
   getStageTextures,
   needStageVariants,
@@ -21,7 +22,9 @@ import {
 import { unwireBridge, wireBridge } from "@/rendering/render-bridge/wiring";
 import { forgetExtension } from "./extension-kinds";
 import { makeScopedAPI } from "./host";
-import type { ProcessingStageContribution, StageTextureData } from "./types";
+import type { ProcessingStageContribution, StageTextureData, StageVariantUse } from "./types";
+import { DEFAULT_DEVELOP_PARAMS } from "@/catalog/types";
+import { frameStageBag } from "@/rendering/stage-bag";
 
 const KEY = "acme.calib.table";
 const tex = (): StageTextureData => ({ data: new Uint8Array([0, 0, 0, 255]), width: 1, height: 1, format: "rgba8", version: 1 });
@@ -89,7 +92,7 @@ describe("stage texture variants made on demand", () => {
     const failures = await Promise.all([frame(bagFor("v1")), frame(bagFor("v1")), frame(bagFor("v1"))]);
     expect(failures).toEqual([null, null, null]);
     expect(provide).toHaveBeenCalledTimes(1);
-    expect(provide).toHaveBeenCalledWith("v1", expect.anything(), expect.anything());
+    expect(provide).toHaveBeenCalledWith("v1", expect.anything(), expect.anything(), { export: false });
     expect(held()).toEqual([`${KEY}#v1`]);
     await frame(bagFor("v1"));
     expect(provide).toHaveBeenCalledTimes(1);
@@ -275,7 +278,7 @@ describe("stage texture variants made on demand", () => {
     const provide = vi.fn(async () => tex());
     makeScopedAPI("acme").setStageTextureProvider("acme.calib", "table", provide);
     await tick();
-    expect(provide).toHaveBeenCalledWith("v1", expect.anything(), expect.anything());
+    expect(provide).toHaveBeenCalledWith("v1", expect.anything(), expect.anything(), { export: false });
     expect(held()).toEqual([`${KEY}#v1`]);
   });
 
@@ -287,7 +290,7 @@ describe("stage texture variants made on demand", () => {
     const again = vi.fn(async () => tex());
     api.setStageTextureProvider("acme.calib", "table", again);
     await tick();
-    expect(again).toHaveBeenCalledWith("v1", expect.anything(), expect.anything());
+    expect(again).toHaveBeenCalledWith("v1", expect.anything(), expect.anything(), { export: false });
     expect(held()).toEqual([`${KEY}#v1`]);
   });
 
@@ -396,7 +399,7 @@ describe("stage texture variants made on demand", () => {
     await frame(bagFor("old"));
     noteLiveStageBag(bagFor("old"), bagFor("new"));
     await tick();
-    expect(provide).toHaveBeenLastCalledWith("new", expect.anything(), expect.anything());
+    expect(provide).toHaveBeenLastCalledWith("new", expect.anything(), expect.anything(), { export: false });
     expect(held()).toEqual([`${KEY}#new`, `${KEY}#old`]);
     expect(await frame(bagFor("other"))).toMatch(/can't hold/);
   });
@@ -448,10 +451,85 @@ describe("stage texture variants made on demand", () => {
     expect(bagOf("new")).toEqual(own);
   });
 
+  // Composite #348: the live view and thumbnails draw a source photo at about
+  // screen size, made quickly; an export needs it at full size.
+  describe("a provider that makes exports their own copy", () => {
+    type Provide = (variant: string, signal: AbortSignal, bag: Readonly<Record<string, unknown>>, use: StageVariantUse) => Promise<StageTextureData | null>;
+
+    it("asks for an export's copy apart from the one other frames draw, and holds both", async () => {
+      const provide = vi.fn<Provide>(async () => tex());
+      makeScopedAPI("acme").setStageTextureProvider("acme.calib", "table", provide, { exportCopies: true });
+      expect(await frame(bagFor("v1"))).toBeNull();
+      const exported = { ...bagFor("v1"), ...exportStageVariants(bagFor("v1")) };
+      expect(exported[KEY]).not.toBe("v1");
+      expect(await frame(exported)).toBeNull();
+      expect(provide.mock.calls.map((c) => [c[0], c[3]])).toEqual([
+        ["v1", { export: false }],
+        ["v1", { export: true }],
+      ]);
+      expect(held()).toEqual([`${KEY}#v1`, `${KEY}#${String(exported[KEY])}`].sort());
+      expect(await frame(exported)).toBeNull();
+      expect(provide).toHaveBeenCalledTimes(2);
+    });
+
+    it("lets go of a variant's export copy with it", async () => {
+      const provide = vi.fn<Provide>(async () => tex());
+      const api = makeScopedAPI("acme");
+      api.setStageTextureProvider("acme.calib", "table", provide, { exportCopies: true });
+      await frame({ ...bagFor("v1"), ...exportStageVariants(bagFor("v1")) });
+      expect(held()).toHaveLength(1);
+      api.dropStageTextureVariants("acme.calib", "table", "v1");
+      expect(held()).toEqual([]);
+    });
+
+    it("names no copy for a provider that doesn't ask for them, and tells it no frame is an export's", async () => {
+      const provide = vi.fn<Provide>(async () => tex());
+      makeScopedAPI("acme").setStageTextureProvider("acme.calib", "table", provide);
+      expect(exportStageVariants(bagFor("v1"))).toEqual({});
+      await frame(bagFor("v1"));
+      expect(provide.mock.calls[0][3]).toEqual({ export: false });
+    });
+
+    it("names no copy for a name with no room for one, or a bag that names none", () => {
+      makeScopedAPI("acme").setStageTextureProvider("acme.calib", "table", vi.fn<Provide>(async () => tex()), { exportCopies: true });
+      expect(exportStageVariants(bagFor("x".repeat(64)))).toEqual({});
+      expect(exportStageVariants({})).toEqual({});
+    });
+  });
+
   it("still calls a provider that takes only the variant and the signal", async () => {
     const provide = vi.fn(async (_variant: string, _signal: AbortSignal) => tex());
     makeScopedAPI("acme").setStageTextureProvider("acme.calib", "table", provide);
     expect(await frame(bagFor("v1"))).toBeNull();
     expect(held()).toEqual([`${KEY}#v1`]);
+  });
+});
+
+// Lens Blur makes a photo's depth from a frame of that photo at its defaults
+// (renderPhotoFrame), with the blur at rest. That frame must not wait on the
+// very variant being made: it would wait on itself until the provider is given
+// up on, and every thumbnail and export of the photo with it.
+describe("a per-photo variant whose provider draws its own photo", () => {
+  const PHOTO = "3f2b6c1e-8d4a-4f5b-9c0e-1a2b3c4d5e6f";
+  const blur: ProcessingStageContribution = {
+    id: "acme.blur",
+    name: "Blur",
+    phase: "scene-linear",
+    glsl: "",
+    uniforms: [{ key: "amount", glslType: "float", default: 0 }],
+    textures: [{ key: "depth", kind: "dynamic", format: "rgba8", perPhoto: true }],
+    dormantWhen: { amount: 0 },
+  };
+
+  it("draws that frame without waiting, and the photo's frame gets its variant", async () => {
+    registerProcessingStage("acme", blur);
+    let drawnAtDefaults: Promise<unknown> | null | undefined;
+    makeScopedAPI("acme").setStageTextureProvider("acme.blur", "depth", async (photoId: string) => {
+      drawnAtDefaults = needStageVariants(frameStageBag(DEFAULT_DEVELOP_PARAMS, {}, photoId));
+      return tex();
+    });
+    expect(await frame(frameStageBag(DEFAULT_DEVELOP_PARAMS, { "acme.blur.amount": 50 }, PHOTO))).toBeNull();
+    expect(drawnAtDefaults).toBeNull();
+    expect(held()).toEqual([`acme.blur.depth#${PHOTO}`]);
   });
 });

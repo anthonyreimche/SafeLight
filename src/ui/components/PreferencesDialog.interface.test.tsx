@@ -53,8 +53,8 @@ describe("Preferences ▸ Interface", () => {
   it("picks a canvas surround shade from the shared swatches", async () => {
     const user = userEvent.setup();
     showInterface();
-    const shades = screen.getByRole("group", { name: "Canvas surround shade" });
-    await user.click(within(shades).getByRole("button", { name: "White" }));
+    const shades = screen.getByRole("radiogroup", { name: "Canvas surround shade" });
+    await user.click(within(shades).getByRole("radio", { name: "White" }));
     expect(useSettings.getState().canvasSurround).toBe("#ffffff");
   });
 

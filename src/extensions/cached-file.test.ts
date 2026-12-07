@@ -15,6 +15,7 @@ const h = vi.hoisted(() => ({ net: null as NativeNetBridge | null }));
 vi.mock("@/native/privileged", () => ({ privilegedNet: () => h.net }));
 
 import { networkAPI } from "./network";
+import { onCachedFileReady } from "./cached-file";
 
 const SHA = "7ce5e6dd5ca4496bab5b995dc14b6c5218d48f75c0abbb5c90093473614c033f";
 const SPEC = { url: "https://huggingface.co/m/resolve/abc/model.onnx", sha256: SHA, bytes: 10, name: "Sky model" };
@@ -56,17 +57,30 @@ describe("api.network.cachedFile", () => {
     expect(() => api.cachedFile({ ...SPEC, sha256: SHA.toUpperCase() })).not.toThrow();
   });
 
-  it("names the extension it belongs to, with the hash in lower case", async () => {
+  it("names the extension it belongs to, with the hash in lower case and the address, so a copy another extension downloaded from a declared origin counts", async () => {
     const { net } = bridge();
     const file = networkAPI("ai-select").cachedFile({ ...SPEC, sha256: SHA.toUpperCase() });
     await expect(file.status()).resolves.toBe("missing");
     await file.download();
     await file.load();
     await file.remove();
-    expect(net.fileStatus).toHaveBeenCalledWith("ai-select", SHA, 10);
+    expect(net.fileStatus).toHaveBeenCalledWith("ai-select", SHA, 10, SPEC.url);
     expect(net.fileDownload).toHaveBeenCalledWith("ai-select", expect.any(String), { url: SPEC.url, sha256: SHA, bytes: 10 });
-    expect(net.fileLoad).toHaveBeenCalledWith("ai-select", SHA);
+    expect(net.fileLoad).toHaveBeenCalledWith("ai-select", SHA, SPEC.url);
     expect(net.fileRemove).toHaveBeenCalledWith("ai-select", SHA);
+  });
+
+  it("tells core when a download finishes, by the file's hash, and not when it fails", async () => {
+    const heard: string[] = [];
+    const off = onCachedFileReady((sha) => heard.push(sha));
+    bridge();
+    await networkAPI("ai-select").cachedFile(SPEC).download();
+    bridge({ download: async () => ({ error: { kind: "status", message: "the server answered 404" } }) });
+    await expect(networkAPI("ai-select").cachedFile({ ...SPEC, sha256: "b".repeat(64) }).download()).rejects.toThrow();
+    off();
+    bridge();
+    await networkAPI("ai-select").cachedFile(SPEC).download();
+    expect(heard).toEqual([SHA]);
   });
 
   it("hands back the kept bytes as an ArrayBuffer of their own", async () => {

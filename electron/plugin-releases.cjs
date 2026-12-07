@@ -14,6 +14,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const { validRepo } = require("./window-policy.cjs");
 const { validManifest } = require("./extension-origins.cjs");
+const { limitMessage } = require("./github-limit.cjs");
 
 // ── Versions ─────────────────────────────────────────────────────────────────
 // A mirror of src/update/semver.ts (main can't import TypeScript);
@@ -84,6 +85,7 @@ const isPrerelease = (tag) => parsePrerelease(tag) !== null;
 
 const NOTES_CAP = 20 * 1024;
 const ZIP_CAP = 3;
+const ASSET_NAMES_CAP = 50;
 
 /** A download a release of `repo` may install from: the repo's own release
  *  assets on github.com, nothing else. WHATWG keeps %2f and %5c encoded, so an
@@ -136,6 +138,9 @@ function normaliseReleases(payload, repo) {
       publishedAt: typeof r.published_at === "string" ? r.published_at : "",
       notes: capNotes(typeof r.body === "string" ? r.body : ""),
       htmlUrl: typeof r.html_url === "string" ? r.html_url : "",
+      assetNames: (Array.isArray(r.assets) ? r.assets : [])
+        .flatMap((a) => (a && typeof a.name === "string" ? [a.name] : []))
+        .slice(0, ASSET_NAMES_CAP),
       zips: (Array.isArray(r.assets) ? r.assets : [])
         .filter(
           (a) =>
@@ -415,17 +420,7 @@ async function runnableSource(repo, latest, releaseList, appVersion, manifestAt)
 /** The error for a failed release-list request, naming when GitHub's limit for
  *  unsigned requests resets. */
 function rateLimitMessage(status, headers, repo) {
-  if ((status === 403 || status === 429) && headers.get("x-ratelimit-remaining") === "0") {
-    const reset = Number(headers.get("x-ratelimit-reset"));
-    const at =
-      reset > 0
-        ? new Date(reset * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-        : null;
-    return at
-      ? `GitHub's limit for requests without sign-in is reached; try again after ${at}.`
-      : "GitHub's limit for requests without sign-in is reached; try again later.";
-  }
-  return `Couldn't read ${repo}'s releases from GitHub (${status}).`;
+  return limitMessage(status, headers) ?? `Couldn't read ${repo}'s releases from GitHub (${status}).`;
 }
 
 // ── Files and checks ─────────────────────────────────────────────────────────

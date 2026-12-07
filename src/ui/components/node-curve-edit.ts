@@ -75,6 +75,20 @@ export function flattenNode<N extends CurvePoint>(nodes: readonly N[], index: nu
   return nodes.map((n, k) => (k === index ? { ...n, y: baseline ?? n.x } : n));
 }
 
+/** Node `index`, the first or the last, put back in its corner: (0, 0) for
+ *  the first, (1, 1) for the last. */
+export function cornerNode<N extends CurvePoint>(nodes: readonly N[], index: number): N[] {
+  const v = index === 0 ? 0 : 1;
+  return nodes.map((n, k) => (k === index ? { ...n, x: v, y: v } : n));
+}
+
+/** Whether a node at x would sit within `gap` of a neighbour, or at it. */
+export function crowded(nodes: readonly CurvePoint[], x: number, gap: number): boolean {
+  let i = nodes.findIndex((n) => n.x > x);
+  if (i === -1) i = nodes.length;
+  return (i > 0 && x - nodes[i - 1].x <= gap) || (i < nodes.length && nodes[i].x - x <= gap);
+}
+
 /** The node nearest the pointer at (px, py) within `radius`, measured in the
  *  pixels `toPx` maps a node to; -1 for none. */
 export function nearestNode(

@@ -58,6 +58,7 @@ export function gitAPI(extensionId: string): GitAPI {
     branches: {
       list: () => history.branches(),
       create: (name, from) => changed(history.createBranch(name, from)),
+      nameProblem: (name) => history.branchNameProblem(String(name)),
       switch: (name) => changed(history.switchBranch(name)),
       rename: (from, to) => changed(history.renameBranch(from, to)),
       remove: (name) => changed(history.removeBranch(name)),

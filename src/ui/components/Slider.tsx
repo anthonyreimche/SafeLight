@@ -3,7 +3,7 @@
 // attribution-preservation term (GPL v3 §7b) — see LICENSE. This notice must
 // be preserved in derived versions.
 
-import { memo, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { memo, type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useRegistry } from "@/extensions/registry";
 import { useShallow } from "zustand/react/shallow";
 import { useSettings } from "@/state/settings-store";
@@ -15,6 +15,9 @@ import { useLabelColumn, useLabelColumnStyle } from "./SliderLabelColumn";
 
 interface SliderProps {
   label: string;
+  /** What the label shows in place of its text, such as a search highlight.
+   *  The accessible name stays `label`. */
+  labelNode?: ReactNode;
   /** Accessible name when `label` is intentionally empty (e.g. compact colour-
    *  wheel / grid-size sliders that show no visible label). */
   ariaLabel?: string;
@@ -28,10 +31,13 @@ interface SliderProps {
   defaultValue?: number; // double-clicking the track resets to this
   hideValue?: boolean; // hide the editable numeric field
   compact?: boolean; // narrow label + value, for tight columns (e.g. colour wheels)
-  // CSS background for the track (e.g. a hue/lightness gradient). When set, the
-  // filled bar is replaced by a thumb marker so the gradient stays visible —
-  // the Lightroom-style coloured HSL tracks. Plain sliders ignore this.
+  // CSS background for the track (e.g. a hue/lightness gradient, see
+  // track-gradients.ts), drawn only with Preferences ▸ Interface ▸ Colour in
+  // slider tracks on. Then it takes the filled bar's place on the same track.
   trackBackground?: string;
+  // Core's colour pickers: the track's colour is the value being chosen, so it
+  // shows whatever that preference says.
+  colourIsValue?: boolean;
   onChange: (value: number) => void;
   onCommit?: () => void;
   // Fired with `true` when a drag is held with Alt or Ctrl down (and `false`
@@ -82,9 +88,17 @@ const GLIDE = `${MOTION_FAST_MS}ms ${EASE_OUT}`;
 // up to half the row; past that a label is cut and its tooltip gives it in full.
 // ColourField lines its label up with the same column.
 export const SLIDER_LABEL_WIDTH = "w-[max(calc(80em/11),var(--sl-slider-label-column,0px))]";
-const SLIDER_VALUE_WIDTH = "w-[calc(48em/11)]";
+export const SLIDER_VALUE_WIDTH = "w-[calc(48em/11)]";
 const COMPACT_LABEL_WIDTH = "w-[calc(36em/10)]";
 const COMPACT_VALUE_WIDTH = "w-[calc(32em/10)]";
+
+// The track and knob an input-styling stylesheet reshapes. A colour track's
+// veil covers it from the value on, its left margin set to the value, so the
+// ramp up to the value reads as the filled bar.
+const SLIDER_TRACK = "sl-slider-track h-1.5 w-full overflow-hidden rounded-full";
+const SLIDER_VEIL = "sl-slider-veil h-full";
+const SLIDER_THUMB = "sl-slider-thumb pointer-events-none absolute top-1/2 -translate-x-1/2 -translate-y-1/2";
+const GRADIENT_THUMB = `${SLIDER_THUMB} sl-slider-marker`;
 
 // A gesture belongs to the photo open in Develop when it began. Develop commits
 // a photo's uncommitted change as it moves to the next one, so a gesture still
@@ -98,6 +112,7 @@ const openPhoto = () => useDevelopStore.getState().photoId;
 const SliderView = memo(function SliderView({
   hasAuto,
   label,
+  labelNode,
   ariaLabel,
   icon,
   value,
@@ -108,6 +123,7 @@ const SliderView = memo(function SliderView({
   hideValue = false,
   compact = false,
   trackBackground,
+  colourIsValue = false,
   title,
   disabled = false,
   allowOverRange = false,
@@ -121,9 +137,14 @@ const SliderView = memo(function SliderView({
   );
   // Opt-in: a click snaps the value to the cursor instead of grabbing the
   // current value (see onPointerDown). Off keeps the default relative drag.
-  const { jumpToCursor, largerText } = useSettings(
-    useShallow((s) => ({ jumpToCursor: s.sliderJumpToCursor, largerText: s.largerText })),
+  const { jumpToCursor, largerText, colourTracks } = useSettings(
+    useShallow((s) => ({
+      jumpToCursor: s.sliderJumpToCursor,
+      largerText: s.largerText,
+      colourTracks: s.colourInControls,
+    })),
   );
+  const colour = colourIsValue || colourTracks ? trackBackground : undefined;
   const fontsVersion = useFontsVersion();
   const sliderId = useId();
   const labelRef = useRef<HTMLLabelElement>(null);
@@ -399,9 +420,9 @@ const SliderView = memo(function SliderView({
           htmlFor={sliderId}
           title={labelCut ? (title ? `${label}\n${title}` : label) : undefined}
           style={sharesColumn ? columnStyle : undefined}
-          className={`sl-slider-label ${compact ? COMPACT_LABEL_WIDTH : SLIDER_LABEL_WIDTH} max-w-[50%] shrink-0 truncate ${compact ? "text-[10px]" : "text-[11px]"} text-text-secondary`}
+          className={`sl-slider-label ${compact ? COMPACT_LABEL_WIDTH : SLIDER_LABEL_WIDTH} max-w-[50%] shrink-0 truncate ${compact ? "text-[10px]" : "text-[11px]"} leading-4 text-text-secondary`}
         >
-          {label}
+          {labelNode ?? label}
         </label>
       )}
       {/* sl-slider-wrap shows a focus ring (index.css) when the range input —
@@ -411,36 +432,31 @@ const SliderView = memo(function SliderView({
         ref={wrapRef}
         className="sl-slider-wrap relative flex h-4 min-w-0 flex-1 select-none items-center rounded"
       >
-        {trackBackground ? (
-          // Coloured track: the gradient IS the bar; a marker shows the value so
-          // the whole hue/tone ramp stays readable (Lightroom-style HSL tracks).
-          <>
+        {/* A colour takes the fill's place on the same track: the ramp up to
+            the value is the filled bar, and the veil dims it past there. */}
+        <div
+          className={colour ? SLIDER_TRACK : `${SLIDER_TRACK} bg-surface-3`}
+          style={colour ? { background: colour } : undefined}
+        >
+          {colour ? (
             <div
-              className="sl-slider-track h-1.5 w-full rounded-full ring-1 ring-inset ring-black/15"
-              style={{ background: trackBackground }}
+              className={SLIDER_VEIL}
+              style={{ marginLeft: `${pct}%`, transition: glide ? `margin-left ${GLIDE}` : undefined }}
             />
+          ) : (
             <div
-              className="sl-slider-marker pointer-events-none absolute top-1/2 h-3.5 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow ring-1 ring-black/40"
-              style={{ left: `${pct}%`, transition: glide ? `left ${GLIDE}` : undefined }}
+              className="sl-slider-fill h-full rounded-full bg-slider-fill"
+              style={{ width: `${pct}%`, transition: glide ? `width ${GLIDE}` : undefined }}
             />
-          </>
-        ) : (
-          <>
-            <div className="sl-slider-track h-1.5 w-full overflow-hidden rounded-full bg-surface-3">
-              <div
-                className="sl-slider-fill h-full rounded-full bg-slider-fill"
-                style={{ width: `${pct}%`, transition: glide ? `width ${GLIDE}` : undefined }}
-              />
-            </div>
-            {/* The knob exists only for extension stylesheets to show and shape;
-                index.css hides it, so the filled bar alone marks the value. */}
-            <span
-              aria-hidden="true"
-              className="sl-slider-thumb pointer-events-none absolute top-1/2 -translate-x-1/2 -translate-y-1/2"
-              style={{ left: `${pct}%`, transition: glide ? `left ${GLIDE}` : undefined }}
-            />
-          </>
-        )}
+          )}
+        </div>
+        {/* The knob exists only for extension stylesheets to show and shape;
+            index.css hides it, so the filled bar alone marks the value. */}
+        <span
+          aria-hidden="true"
+          className={colour ? GRADIENT_THUMB : SLIDER_THUMB}
+          style={{ left: `${pct}%`, transition: glide ? `left ${GLIDE}` : undefined }}
+        />
         <input
           id={sliderId}
           type="range"
@@ -512,7 +528,7 @@ const SliderView = memo(function SliderView({
             typedFromRef.current = null;
             onCommit?.();
           }}
-          className={`sl-slider-value ${compact ? COMPACT_VALUE_WIDTH : SLIDER_VALUE_WIDTH} shrink-0 rounded bg-transparent px-1 text-right ${compact ? "text-[10px]" : "text-[11px]"} tabular-nums outline-none focus:bg-surface-2 ${
+          className={`sl-slider-value ${compact ? COMPACT_VALUE_WIDTH : SLIDER_VALUE_WIDTH} shrink-0 rounded bg-transparent px-1 text-right ${compact ? "text-[10px]" : "text-[11px]"} leading-4 tabular-nums outline-none focus:bg-surface-2 ${
             outOfRange
               ? "text-label-red"
               : "text-text-secondary focus:text-text-primary"

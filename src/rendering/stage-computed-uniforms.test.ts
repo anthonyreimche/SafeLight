@@ -15,7 +15,7 @@ import type { ComputeUniformsInput, ProcessingStageContribution } from "@/extens
 import { encodeHalf } from "@/raw/half-float";
 import { registerProcessingStage, unregisterExtension } from "@/extensions/registry";
 import { stagesForWorker } from "./render-bridge/wiring";
-import { computedUniformEntries, decodedSource } from "./stage-computed-uniforms";
+import { COMPUTE_UNIFORMS_TIMEOUT_MS, computedUniformEntries, decodedSource } from "./stage-computed-uniforms";
 import type { SourceSample } from "./source-sample";
 
 type Stage = ProcessingStageContribution & { extensionId?: string };
@@ -121,6 +121,23 @@ describe("computedUniformEntries", () => {
     const entries = await computedUniformEntries([throws, rejects, fine], PHOTO, {}, SOURCE);
     expect(entries).toEqual({ "acme.fine.k1": 2 });
     expect(error).toHaveBeenCalled();
+  });
+
+  // Every render of a stored photo (thumbnail, export, histogram) waits for
+  // these answers: one that never comes must not hold up the others' effects.
+  it("stops waiting for a stage that never answers, leaving its stored values, and keeps the others'", async () => {
+    vi.useFakeTimers();
+    try {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const hangs: Stage = { ...lens(() => new Promise(() => undefined)), id: "acme.hangs" };
+      const fine: Stage = { ...lens(() => ({ k1: 2 })), id: "acme.fine" };
+      const entries = computedUniformEntries([hangs, fine], PHOTO, {}, SOURCE);
+      await vi.advanceTimersByTimeAsync(COMPUTE_UNIFORMS_TIMEOUT_MS);
+      expect(await entries).toEqual({ "acme.fine.k1": 2 });
+      expect(warn.mock.calls.flat().join(" ")).toMatch(/acme\.hangs.*too long/);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

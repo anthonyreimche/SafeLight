@@ -216,6 +216,76 @@ html.sl-focus-ring .sl-slider-wrap:has(input:focus-visible) {
 .sl-slider-thumb {
   display: none;
 }
+/* A gradient track's filled bar: the ramp at full strength up to the value,
+   veiled past it in the plain track's colour, so the rest of the ramp still
+   reads faintly. */
+.sl-slider-veil {
+  background: var(--color-surface-3);
+  opacity: 0.75;
+}
+/* A colour track's knob is also .sl-slider-marker. It is the plain slider's
+   knob, sized and shaped only by a knob style, and edged in the theme's base
+   surface so it reads on any colour. :where() keeps the face at no
+   specificity, so an input-styling sheet's knob rules always replace it. */
+:where(.sl-slider-marker) {
+  background: var(--color-text-primary);
+  box-shadow: 0 0 0 1px var(--color-surface-0);
+}
+/* A colour wheel's or colour plane's puck wears the marker's colours, round,
+   since it moves both ways. A knob style still reshapes it. A toned point
+   means its brightness (a shadow or highlight tint), so its face stays light
+   or dark in every theme, outranking a knob style's colour but not its shape. */
+:where(.sl-colour-wheel-puck) {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.sl-colour-wheel-puck[data-tone="light"] {
+  background: #e6e6e6;
+  box-shadow: 0 0 0 1px #1a1a1a;
+}
+.sl-colour-wheel-puck[data-tone="dark"] {
+  background: #1a1a1a;
+  box-shadow: 0 0 0 1px #e6e6e6;
+}
+.sl-colour-wheel-puck[data-picked] {
+  scale: 1.4;
+}
+
+/* MarkerStrip: markers on a graph, in the curve editors' colours (the
+   fallbacks are CurveEditor's PALETTE_DEFAULTS), never a slider's knob. The
+   quarter lines sit behind the backdrop; each handle is a line across the
+   graph with a grip under it, both lit while the pointer would take it, while
+   it is dragged and while it has the keyboard focus. */
+.sl-marker-strip-graph {
+  background-image: linear-gradient(to right, var(--curve-grid, #2a2a2a) 1px, transparent 1px);
+  background-size: 25% 100%;
+}
+.sl-marker-strip-handle::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 6px;
+  left: 4px;
+  width: 1px;
+  background: var(--curve-ring, #9c9c9c);
+}
+.sl-marker-strip-handle::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 9px;
+  height: 6px;
+  background: var(--curve-point, #f0f0f0);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+.sl-marker-strip-handle[data-hot]::before,
+.sl-marker-strip-handle[data-hot]::after,
+.sl-marker-strip-handle:focus-visible::before,
+.sl-marker-strip-handle:focus-visible::after {
+  background: var(--curve-ring-focused, #ffffff);
+}
 
 /* Windows High Contrast / forced-colors mode: the OS replaces our palette, so
    get out of the way and just guarantee focus + structure stay visible using the
@@ -380,8 +450,8 @@ html.sl-title-headings .uppercase {
 
 /* Preferences ▸ Accessibility ▸ Larger controls. Grow interactive controls to a
    ≥24px hit target (WCAG 2.2 SC 2.5.8) for pointer/motor accessibility. Opt-in
-   because larger targets can loosen dense toolbars. Range/checkbox/radio keep
-   their native sizing (the range track is grown separately). */
+   because larger targets can loosen dense toolbars. Checkbox and radio keep
+   their native sizing; the slider is sized below. */
 html.sl-large-targets button,
 html.sl-large-targets [role="button"] {
   min-height: 1.6rem;
@@ -393,7 +463,12 @@ html.sl-large-targets
   input:not([type="range"]):not([type="checkbox"]):not([type="radio"]) {
   min-height: 1.9rem;
 }
-html.sl-large-targets .sl-slider {
+/* Every slider is the one Slider: its hit area grows as tall as its value
+   field does, and its track thickens, past any input style's thickness. */
+html.sl-large-targets .sl-slider-wrap {
+  height: 1.9rem;
+}
+html.sl-large-targets .sl-slider-track {
   height: 10px;
 }
 
@@ -412,41 +487,6 @@ html.sl-opaque .bg-accent\/70 {
 html.sl-opaque .bg-slider-fill\/30,
 html.sl-opaque .bg-slider-fill\/40 {
   background-color: var(--color-slider-fill) !important;
-}
-
-/* Grey, colorless range slider: rounded track + filled portion, no handle. */
-.sl-slider {
-  -webkit-appearance: none;
-  appearance: none;
-  height: 6px;
-  border-radius: 9999px;
-  background: var(--color-surface-3);
-  cursor: pointer;
-  outline: none;
-}
-
-/* Thumb is hidden (transparent) but kept grabbable so dragging still works;
-   the filled gradient on the track shows the value. */
-.sl-slider::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 16px;
-  height: 16px;
-  background: transparent;
-  border: none;
-}
-
-.sl-slider::-moz-range-thumb {
-  width: 16px;
-  height: 16px;
-  background: transparent;
-  border: none;
-}
-
-.sl-slider::-moz-range-track {
-  height: 6px;
-  border-radius: 9999px;
-  background: var(--color-surface-3);
 }
 
 /* A develop-canvas-beside contribution can ask to sit above the canvas

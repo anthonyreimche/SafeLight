@@ -16,7 +16,8 @@ import type { CatalogPhoto } from "@/catalog/types";
 import { DEFAULT_DEVELOP_PARAMS } from "@/catalog/types";
 import { useDevelopOverlay } from "@/extensions/develop-host";
 import { CALLBACK_FAILURE_LIMIT, forgetCallbackFailures, useCallbackFailures } from "@/extensions/guard";
-import { registerProcessingStage, registerSlot, unregisterExtension } from "@/extensions/registry";
+import { registerPanel, registerProcessingStage, registerSlot, unregisterExtension } from "@/extensions/registry";
+import { DockHost } from "@/extensions/dock";
 import type { RenderBridge } from "@/rendering/render-bridge";
 import { essentialStages } from "@/rendering/webgl/essential-stages.fixtures";
 import { useDevelopStore } from "@/state/develop-store";
@@ -24,7 +25,9 @@ import { useSettings } from "@/state/settings-store";
 import { useDevicePixelRatio } from "@/ui/use-device-pixel-ratio";
 import { setCanvasTool, useCanvasToolStore } from "./canvas-tool";
 import { DevelopCanvas } from "./DevelopCanvas";
-import { setPickDrag } from "./pick-drag";
+import { developView, heldDevelopView, holdDevelopView } from "./develop-view";
+import { switchPanelsOff } from "./panel-bypass";
+import { setPickDrag, usePickDragStore } from "./pick-drag";
 import { shownColour } from "./canvas-probe";
 
 vi.mock("libraw-wasm", () => ({ default: class {} }));
@@ -454,6 +457,66 @@ describe("DevelopCanvas's pick-drag tool", () => {
   });
 });
 
+// #366: HSL switched off by Panel Switches, its Target left armed. Working in
+// Relight's panel lets the Target go, so a drag on the photo for Relight's
+// lights writes nothing to HSL and it stays off.
+describe("DevelopCanvas's pick-drag tool once another extension's panel is used", () => {
+  const OFF_KEY = "panel-switches.off.core.hsl";
+  const RelightPanel = () => (
+    <button type="button" aria-label="Add light">
+      +
+    </button>
+  );
+
+  beforeEach(() => {
+    probe.mockReset();
+    probe.mockResolvedValue([0.1, 0.7, 0.1]);
+    registerPanel("relight", {
+      id: "relight.panel",
+      title: "Relight",
+      component: RelightPanel,
+      defaultDock: { module: "develop", direction: "right" },
+    });
+    useDevelopStore.setState({ paramBag: { [OFF_KEY]: { params: { hsl: DEFAULT_DEVELOP_PARAMS.hsl }, paramBag: {} } } });
+  });
+
+  afterEach(() => {
+    usePickDragStore.setState({ held: null });
+    unregisterExtension("relight");
+  });
+
+  it("never reaches the armed tool, so HSL stays off", async () => {
+    const onMove = vi.fn((_: unknown) => {
+      const { hsl } = useDevelopStore.getState().params;
+      useDevelopStore.getState().setParam("hsl", { ...hsl, saturation: { ...hsl.saturation, red: 40 } });
+    });
+    render(
+      <DockHost module="develop">
+        <DevelopCanvas photo={PHOTO} zoom={null} onZoomChange={() => {}} />
+      </DockHost>,
+    );
+    act(() => setPickDrag("hsl", { onDown: () => {}, onMove, onUp: () => {} }));
+
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Add light" }));
+    const frame = document.querySelector("canvas")!.parentElement!;
+    await act(async () => {
+      fireEvent.pointerDown(frame, { pointerId: 1, button: 0, clientX: 300, clientY: 400 });
+    });
+    await act(async () => {
+      fireEvent.pointerMove(frame, { pointerId: 1, clientX: 600, clientY: 400 });
+    });
+    await act(async () => {
+      fireEvent.pointerUp(frame, { pointerId: 1, button: 0, clientX: 600, clientY: 400 });
+    });
+
+    expect(onMove).not.toHaveBeenCalled();
+    const { params, paramBag } = useDevelopStore.getState();
+    expect(params.hsl).toEqual(DEFAULT_DEVELOP_PARAMS.hsl);
+    expect(switchPanelsOff({ params, paramBag }, ["core.hsl"], 5000).taken).toEqual({ params: {}, paramBag: {} });
+    expect(paramBag[OFF_KEY]).toBeDefined();
+  });
+});
+
 // A RAW's full decode takes seconds after its preview shows, and a stage's program can
 // take as long to build: a thin bar along the top of the frame says the picture is
 // still coming, once the wait has lasted long enough to matter.
@@ -522,5 +585,50 @@ describe("DevelopCanvas's canvas tool overlay", () => {
     act(() => setCanvasTool("acme.tool", { overlay: ToolOverlay }));
     render(<DevelopCanvas photo={PHOTO} zoom={null} onZoomChange={() => {}} />);
     expect(layer()?.className).not.toContain("sl-enter-fade");
+  });
+});
+
+// Keeping a catalogue on this computer opens the project again, and with it the photo
+// open in Develop: it comes back at the zoom and position it showed.
+describe("DevelopCanvas's view held over a reopen", () => {
+  function Zoomed({ start }: { start: number | null }) {
+    const [zoom, setZoom] = useState<number | null>(start);
+    return <DevelopCanvas photo={PHOTO} zoom={zoom} onZoomChange={setZoom} />;
+  }
+
+  afterEach(() => holdDevelopView(null));
+
+  it("reports a fitted view without a centre", () => {
+    render(<Zoomed start={null} />);
+
+    expect(developView()).toEqual({ photoId: "p", zoom: null, centre: null });
+  });
+
+  it("reports nothing once the canvas is gone", () => {
+    const view = render(<Zoomed start={null} />);
+    view.unmount();
+
+    expect(developView()).toBeNull();
+  });
+
+  it("opens the photo at the view held for it, which is then let go", () => {
+    holdDevelopView({ photoId: "p", zoom: 2, centre: { x: 0.3, y: 0.4 } });
+
+    render(<Zoomed start={null} />);
+
+    const view = developView();
+    expect(view?.zoom).toBe(2);
+    expect(view?.centre?.x).toBeCloseTo(0.3, 3);
+    expect(view?.centre?.y).toBeCloseTo(0.4, 3);
+    expect(heldDevelopView("p")).toBeNull();
+  });
+
+  it("lets a view held for another photo go unused", () => {
+    holdDevelopView({ photoId: "q", zoom: 2, centre: { x: 0.3, y: 0.4 } });
+
+    render(<Zoomed start={null} />);
+
+    expect(developView()?.zoom).toBeNull();
+    expect(heldDevelopView("q")).toBeNull();
   });
 });

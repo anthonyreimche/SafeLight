@@ -1,14 +1,13 @@
 # SafeLight GitHub Automation
 
-Four workflows turn issues into a prioritized to-do list and turn tags into installers.
+These workflows sort new issues onto the project board and turn tags into installers.
 
 ## What runs when
 
 | Workflow | File | Trigger | Does |
 |---|---|---|---|
 | Sync Labels | `sync-labels.yml` | manual, or edit to `labels.json` | Creates/updates the label set |
-| Triage Issues | `triage.yml` | issue opened/edited/reopened | Adds type/area/priority labels (plus `extension` for `Extension:`-titled issues), assigns a milestone |
-| Project Board | `project.yml` | issue/PR opened/labeled | Adds it to your board, sets the Priority field |
+| Triage Issues | `triage.yml` | issue opened/reopened, or by hand for one issue | Labels it, puts bugs in the next release, and sets the board's Status, Priority and Size |
 | Release | `release.yml` | push a `v*` tag | Builds Win/mac/Linux installers, attaches to a Release |
 
 ## One-time setup
@@ -18,9 +17,10 @@ Actions tab → **Sync Labels** → *Run workflow*. (Also runs whenever you edit
 
 ### 2. Create the Project board (the to-do list)
 1. Your profile → **Projects** → **New project** → *Board* template.
-2. Add a field named exactly **Priority** (type: *Single select*) with options whose names contain
-   `Critical`, `High`, `Medium`, `Low` (e.g. "🔴 Critical"). The triage labels map onto these by name.
-3. Copy the board URL, e.g. `https://github.com/users/anthonyreimche/projects/3`.
+2. Give it single-select fields **Status** (New, Backlog, Ready, In progress, Done), **Priority**
+   (Expedite, Urgent, High, Medium, Low) and **Size** (Patch, Revision, Version, Extension). Triage
+   matches options by name.
+3. Copy the board URL: `https://github.com/users/anthonyreimche/projects/4`.
 
 ### 3. Wire the board to the repo
 - **Repo → Settings → Secrets and variables → Actions → Variables**: add `PROJECT_URL` = your board URL.
@@ -28,25 +28,31 @@ Actions tab → **Sync Labels** → *Run workflow*. (Also runs whenever you edit
   (Settings → Developer settings → Tokens (classic)) with scopes **`repo`** and **`project`**.
   GitHub's built-in `GITHUB_TOKEN` can't write to user-level Projects, which is why this PAT is needed.
 
-If `PROJECT_URL` is absent the board job simply no-ops — labels and releases still work.
+Without them the board step is skipped: labels and milestones still work.
 
 ## Daily flow
 
-1. Someone opens an issue → it's auto-labeled, prioritized, milestoned, and dropped on the board.
-2. You open the board, sort by Priority, and work the top of the list.
-3. Merge the PR (linking the issue with `Closes #123` auto-closes + removes it from the active list).
-4. Cut a release: `git tag v1.0.6 && git push origin v1.0.6` → installers appear on the Releases page.
+1. Someone opens an issue. Triage labels it and sorts it (rules and tests: `build-scripts/issue-triage.mjs`):
+   - **Bugs and anything urgent** go to the board's **Ready** column, placed by urgency, in the **next release**.
+   - **Requests** wait in **Backlog** with no release.
+2. You and Claude work the Ready column top down. Set an issue to **In progress** when you start it and close it when it's done.
+3. Close the release's milestone to tag and build it (`milestone-release.yml`).
 
-## Priority → milestone buckets
+## How an issue is sorted
 
-| Priority label | Milestone |
-|---|---|
-| critical / high | 🚀 Next Release |
-| medium | 📋 Backlog |
-| low | 💤 Someday |
+| What the issue says | Priority label | Board Priority | Status | Milestone |
+|---|---|---|---|---|
+| data loss, corrupt, security, won't open/start | critical | Expedite | Ready | next release |
+| crash, freeze, regression, broken, not working | urgent | Urgent | Ready | next release |
+| other bug words (wrong, error, comes back, resets…) | high | High | Ready | next release |
+| a request | medium | Medium | Backlog | none |
+| minor, cosmetic, nice to have, someday | low | Low | Backlog | none |
 
-Milestones are created automatically on first use. The triage job only moves an issue
-between these three buckets, so a milestone you set by hand (e.g. `v1.1`) is left alone.
+**Next release** is the release after the one being worked on: the lowest open `vX.Y.Z` milestone that hasn't shipped, plus one patch. While `v3.2.10` is open, new bugs go to `v3.2.11`, and the milestone is created if missing. With no version open, it's the latest release plus one.
+
+**Size:** Extension for extension proposals (titles starting `Extension:` or `#Extension:`), Version for big reworks (redesign, rewrite, language support…), Patch for bugs, speed, docs and builds, Revision otherwise.
+
+What you've set by hand stays: a `priority:` label, a `vX.Y.Z` milestone, or a board Status other than New. To re-sort one issue, run **Actions ▸ Triage Issues ▸ Run workflow** with its number. Older issues on the 📋 Backlog / 💤 Someday milestones lose them when they're re-sorted into Backlog.
 
 ## Code signing (optional)
 
@@ -57,8 +63,9 @@ an Apple Developer ID plus `APPLE_ID` / `APPLE_APP_SPECIFIC_PASSWORD` / `APPLE_T
 
 ## Tuning the heuristics
 
-Keyword lists live inline in `triage.yml` (`has(...)` calls). Add words to a bucket to change
-how titles/bodies are classified. Label names/colors live in `.github/labels.json`.
+The keyword lists live in `build-scripts/issue-triage.mjs`, with tests beside it in
+`issue-triage.test.ts`: add a case there before changing a list. Label names and colours live in
+`.github/labels.json`.
 
-Extension proposals are tagged `extension` automatically when the issue title starts with
-`Extension:` — that label is what the [Roadmap](../ROADMAP.md) filters on.
+Extension proposals (titles starting `Extension:` or `#Extension:`) get the `extension` label, which
+the [Roadmap](../ROADMAP.md) filters on.

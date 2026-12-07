@@ -11,6 +11,7 @@ import { useSettings } from "@/state/settings-store";
 import { parseDecimal } from "@/ui/parse-decimal";
 import type { CurvePoint, ToneCurveChannel, ToneCurves } from "@/catalog/types";
 import { channelHex } from "./channel-colors";
+import { radioGroupKeyDown, radioTabIndex } from "@/ui/radio-group";
 
 const PAD = 8;
 const HIT_RADIUS = 11;
@@ -334,12 +335,15 @@ export function CurveEditor({
 
   return (
     <>
-      <div className="mb-2 flex rounded bg-surface-2" role="group" aria-label="Curve channel">
-        {CHANNELS.map((c) => (
+      <div className="mb-2 flex rounded bg-surface-2" role="radiogroup" aria-label="Curve channel" onKeyDown={radioGroupKeyDown}>
+        {CHANNELS.map((c, i) => (
           <button
             key={c.key}
+            type="button"
+            role="radio"
             onClick={() => setChannel(c.key)}
-            aria-pressed={channel === c.key}
+            aria-checked={channel === c.key}
+            tabIndex={radioTabIndex(channel === c.key, i, true)}
             className={`flex-1 py-1 text-[10px] font-medium uppercase tracking-wider first:rounded-l last:rounded-r ${
               channel === c.key
                 ? "bg-surface-3"

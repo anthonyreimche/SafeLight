@@ -12,6 +12,10 @@ import { derivedUniformEntries } from "./stage-derived-uniforms";
 import { denoiseBag } from "./webgl/builtin-denoise";
 import { simpleHash } from "./webgl/hash";
 import { maskComponentKind, maskComponentKinds, maskRasterChannels, type RegisteredMaskComponentKind } from "./mask-component-kinds";
+import { isMaskableStage, maskCopiesOf } from "./webgl/mask-stage-instances";
+import { isDormant } from "./webgl/stage-coverage";
+import { dormantRule } from "./webgl/stage-injection";
+import type { ProcessingStageContribution } from "@/extensions/types";
 
 /** The stage bag a frame of `params` draws with: `paramBag`, the photo's own stage
  *  entries, under the entries Safelight's built-in stages take from `params` (the
@@ -26,9 +30,10 @@ export function frameStageBag(
   paramBag: Record<string, unknown>,
   photoId?: string,
 ): Record<string, unknown> {
-  const bag = { ...photoVariants(params, photoId), ...maskRasterNames(params, photoId), ...paramBag, ...denoiseBag(params) };
-  const derived = derivedUniformEntries(Object.values(useRegistry.getState().processingStages), params.masks, bag);
-  return Object.keys(derived).length === 0 ? bag : { ...bag, ...derived };
+  const own = { ...maskRasterNames(params, photoId), ...paramBag, ...denoiseBag(params) };
+  const derived = derivedUniformEntries(Object.values(useRegistry.getState().processingStages), params.masks, own);
+  const bag = Object.keys(derived).length === 0 ? own : { ...own, ...derived };
+  return { ...photoVariants(params, bag, photoId), ...bag };
 }
 
 /** Masking's raster of the extension mask components (#287), one channel each. */
@@ -105,16 +110,31 @@ function maskRasterNames(params: DevelopParams, photoId: string | undefined): Re
   return name ? { [MASK_RASTERS_KEY]: name } : {};
 }
 
+/** Whether a frame of `params` with `bag` leaves `stage` dormant
+ *  (ProcessingStageContribution.dormantWhen), the masks' copies of it with it. */
+function restsIn(stage: ProcessingStageContribution, params: DevelopParams, bag: Record<string, unknown>): boolean {
+  const rule = dormantRule(stage);
+  if (rule === null || !isDormant(rule, bag)) return false;
+  return !isMaskableStage(stage) || maskCopiesOf(stage, params.masks).length === 0;
+}
+
 /** The variant each per-photo stage texture (TextureRequirement.perPhoto)
- *  draws for photo `photoId`: the one filed under its id. A stage that belongs
- *  to a transform the photo doesn't render with names none, so the frame never
- *  waits on its provider. */
-function photoVariants(params: DevelopParams, photoId: string | undefined): Record<string, string> {
+ *  draws for photo `photoId`: the one filed under its id. A stage the frame
+ *  doesn't draw names none, so the frame never waits on its provider: one that
+ *  belongs to a transform the photo doesn't render with, or one `bag` leaves
+ *  dormant (a provider drawing its own photo at the defaults to make the
+ *  variant would wait on itself). */
+function photoVariants(
+  params: DevelopParams,
+  bag: Record<string, unknown>,
+  photoId: string | undefined,
+): Record<string, string> {
   const named: Record<string, string> = {};
   if (photoId === undefined) return named;
   const transform = effectivePipelineId(params.displayTransform);
   for (const stage of Object.values(useRegistry.getState().processingStages)) {
     if (stage.transform !== undefined && stage.transform !== transform) continue;
+    if (restsIn(stage, params, bag)) continue;
     for (const t of stage.textures ?? []) {
       const key = `${stage.id}.${t.key}`;
       if (t.perPhoto === true && variantTextureKey(key, photoId)) named[key] = photoId;

@@ -831,6 +831,66 @@ describe("registerProcessingStage: Safelight's own stage ids", () => {
     expect(collectPresetStages({ "acme.look.table": [1, 2] })[0].changed).toBe(true);
   });
 
+  // A data key the stage only reads on the CPU can still be described, so
+  // History, readouts and `slu` show it as its control does.
+  it("describes a dataKey declared with a type, a default and a display, as a param that isn't bound", () => {
+    setExtensionName("acme", "Acme");
+    registerProcessingStage("acme", {
+      ...plain("acme.look"),
+      uniforms: [{ key: "amount", glslType: "float", default: 0 }],
+      dataKeys: [
+        "table",
+        { key: "anchor", glslType: "int", default: 1, label: "Anchor", display: { options: ["White patch", "Middle grey"] } },
+        { key: "acme.look.smoothness", glslType: "float", default: 0.5, range: { min: 0, max: 1 }, display: { scale: 100, unit: "%" } },
+      ],
+    });
+    expect(getParamDescriptor("acme.look.anchor")).toMatchObject({
+      localKey: "anchor",
+      stageName: "Stage",
+      extensionId: "acme",
+      extensionName: "Acme",
+      glslType: "int",
+      default: 1,
+      label: "Anchor",
+      display: { options: ["White patch", "Middle grey"] },
+    });
+    expect(getParamDescriptor("acme.look.smoothness")).toMatchObject({ default: 0.5, display: { scale: 100, unit: "%" } });
+    expect(getParamDescriptor("acme.look.table")).toBeUndefined();
+    const [stage] = collectPresetStages({});
+    expect(stage.paramKeys).toEqual(["acme.look.amount", "acme.look.anchor", "acme.look.smoothness", "acme.look.table"]);
+    expect(collectPresetStages({ "acme.look.anchor": 1 })[0].changed).toBe(false);
+    expect(collectPresetStages({ "acme.look.anchor": 0 })[0].changed).toBe(true);
+  });
+
+  it("keeps a uniform's own description for a dataKey that is also the uniform", () => {
+    registerProcessingStage("acme", {
+      ...plain("acme.look"),
+      uniforms: [{ key: "amount", glslType: "float", default: 0, label: "Amount" }],
+      dataKeys: [{ key: "amount", glslType: "int", default: 3, label: "Other" }],
+    });
+    expect(getParamDescriptor("acme.look.amount")).toMatchObject({ glslType: "float", default: 0, label: "Amount" });
+    expect(collectPresetStages({})[0].paramKeys).toEqual(["acme.look.amount"]);
+  });
+
+  it("keeps a dataKey whose description core can't use as a plain one, with a warning", () => {
+    const warn = quiet("warn");
+    const odd: unknown = [
+      { key: "lut", glslType: "vec3", default: [0, 0, 0] },
+      { key: "mode", glslType: "int", default: "a" },
+      { glslType: "float", default: 0 },
+    ];
+    registerProcessingStage("acme", { ...plain("acme.look"), dataKeys: odd as ProcessingStageContribution["dataKeys"] });
+    expect(registered()["acme.look"]).toBeDefined();
+    expect(getParamDescriptor("acme.look.lut")).toBeUndefined();
+    expect(getParamDescriptor("acme.look.mode")).toBeUndefined();
+    expect(collectPresetStages({})[0].paramKeys).toEqual(["acme.look.lut", "acme.look.mode"]);
+    expect(warn.mock.calls.map(([m]) => String(m))).toEqual([
+      '[extensions] acme: stage "acme.look": dataKeys entry "lut" needs a glslType of float, int or bool and a default of that type, so it is a plain data key',
+      '[extensions] acme: stage "acme.look": dataKeys entry "mode" needs a glslType of float, int or bool and a default of that type, so it is a plain data key',
+      '[extensions] acme: stage "acme.look": a dataKeys entry has no key, so it is ignored',
+    ]);
+  });
+
   it("lists a stage that has only dataKeys, and one with none still needs a param", () => {
     registerProcessingStage("acme", { ...plain("acme.data"), dataKeys: ["table"] });
     registerProcessingStage("acme", plain("acme.bare"));

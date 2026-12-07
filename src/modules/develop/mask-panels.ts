@@ -3,7 +3,7 @@
 // attribution-preservation term (GPL v3 §7b) — see LICENSE. This notice must
 // be preserved in derived versions.
 
-import { useMemo } from "react";
+import { createElement, useMemo } from "react";
 import type { ComponentType } from "react";
 import { panelTitle, useRegistry, type RegisteredPanel } from "@/extensions/registry";
 import { isMaskBagKey } from "@/state/develop-slices/mask-slice";
@@ -24,6 +24,21 @@ export interface MaskPanelEntry {
   extensionParams: boolean;
 }
 
+// Each sub-panel draws inside a part marked as its extension's, so a press in it
+// counts as one in that extension's panel, not Masking's (DockHost). One wrapper
+// per component, so a re-listing doesn't remount the sub-panels.
+const marked = new WeakMap<ComponentType, ComponentType>();
+function markedAs(extensionId: string, Body: ComponentType): ComponentType {
+  let Marked = marked.get(Body);
+  if (!Marked) {
+    Marked = function MaskSubPanel() {
+      return createElement("div", { "data-extension": extensionId, style: { display: "contents" } }, createElement(Body));
+    };
+    marked.set(Body, Marked);
+  }
+  return Marked;
+}
+
 /** The registered mask sub-panels, in their `order` (100 without one), then
  *  by title. */
 export function maskPanelEntries(panels: Record<string, RegisteredPanel>): MaskPanelEntry[] {
@@ -33,7 +48,7 @@ export function maskPanelEntries(panels: Record<string, RegisteredPanel>): MaskP
       id: panel.id,
       title: panelTitle(panels, panel.id),
       owns: mask.owns,
-      component: mask.component,
+      component: markedAs(panel.extensionId, mask.component),
       extensionParams: mask.owns.some(isMaskBagKey),
       order: mask.order ?? 100,
     }))

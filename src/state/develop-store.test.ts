@@ -1294,6 +1294,7 @@ describe("reset", () => {
     expect(params()).toEqual(freshParams(3200));
     expect(s().paramBag).toEqual({});
     expect(labels()).toEqual(["Original", "Exposure", "Reset"]);
+    expect(s().history.at(-1)?.detail).toBe("All settings");
     expect(s().canUndo()).toBe(true);
   });
 });
@@ -1362,6 +1363,61 @@ describe("setPreviewParams", () => {
     s().setDynParam("a.stage.k", 1);
     s().setPreviewParams(normalizeParams({ exposure: 3 }));
     expect(s().previewParamBag).toBeNull();
+  });
+
+  it("replaces the bag wholesale with { exact: true }, keeping only the computed values", () => {
+    s().setDynParam("a.stage.k", 1);
+    s().setDynParam("c.stage.k", 2);
+    s().setPreviewParams(normalizeParams({ exposure: 3 }), { "b.stage.k": 2 }, { exact: true });
+    expect(s().previewParams?.exposure).toBe(3);
+    expect(s().previewParamBag).toEqual({ "b.stage.k": 2 });
+    expect(s().paramBag).toEqual({ "a.stage.k": 1, "c.stage.k": 2 });
+  });
+
+  it("previews an empty bag exactly when { exact: true } carries none", () => {
+    s().setDynParam("a.stage.k", 1);
+    s().setPreviewParams(normalizeParams({ exposure: 3 }), undefined, { exact: true });
+    expect(s().previewParamBag).toEqual({});
+  });
+
+  it("clears both with null even when exact", () => {
+    s().setPreviewParams(normalizeParams({ exposure: 3 }), { "b.stage.k": 2 }, { exact: true });
+    s().setPreviewParams(null, null, { exact: true });
+    expect(s().previewParams).toBeNull();
+    expect(s().previewParamBag).toBeNull();
+  });
+
+  it("is cleared by a history move, undo and a commit", async () => {
+    s().setParam("exposure", 1);
+    await s().commitEdit("Exposure");
+    s().setPreviewParams(normalizeParams({ exposure: 3 }), {}, { exact: true });
+    s().goToHistory(0);
+    expect(s().previewParams).toBeNull();
+    expect(s().previewParamBag).toBeNull();
+
+    s().setPreviewParams(normalizeParams({ exposure: 3 }));
+    s().redo();
+    expect(s().previewParams).toBeNull();
+
+    s().setParam("exposure", 2);
+    s().setPreviewParams(normalizeParams({ exposure: 3 }));
+    await s().commitEdit("Exposure");
+    expect(s().previewParams).toBeNull();
+    expect(s().previewParamBag).toBeNull();
+  });
+
+  it("is cleared by an undo with nowhere to go", () => {
+    s().setPreviewParams(normalizeParams({ exposure: 3 }), {}, { exact: true });
+    s().undo();
+    expect(s().previewParams).toBeNull();
+    expect(s().previewParamBag).toBeNull();
+  });
+
+  it("keeps a step's own process version when exact, as stepping to it does", () => {
+    s().setPreviewParams(normalizeParams({ exposure: 3, processVersion: LEGACY_PROCESS_VERSION }), {}, { exact: true });
+    expect(s().previewParams?.processVersion).toBe(LEGACY_PROCESS_VERSION);
+    s().setPreviewParams(normalizeParams({ exposure: 3, processVersion: LEGACY_PROCESS_VERSION }));
+    expect(s().previewParams?.processVersion).toBe(s().params.processVersion);
   });
 });
 

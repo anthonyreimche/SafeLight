@@ -7,6 +7,7 @@
 
 import type { ComponentType } from "react";
 import type { BrushDab, CatalogPhoto, ModuleId } from "@/catalog/types";
+import type { ParamScope } from "./develop";
 
 export type { ModuleId };
 
@@ -114,6 +115,49 @@ export interface PanelContribution {
    *  Masking panel's "+ Adjust" menu and each mask that adds it renders its own
    *  instance of `mask.component`. */
   mask?: MaskPanelContribution;
+  /** The effect's one on/off switch. Core draws it in the panel's dock header
+   *  and in the header of the panel's card in a mask (scoped to that mask),
+   *  writes `param` as one undo step named "<title> on" or "<title> off",
+   *  and while it is off tucks the panel's body away or greys it out, as
+   *  Preferences ▸ Interface ▸ Switched-off effects says; the header stays.
+   *  Leave your own Enabled toggle out of the panel. Header accessories are
+   *  told the panel has it (PanelHeaderContext.hasSwitch). Entries that aren't
+   *  the right kind are dropped at registration, with a warning. Needs
+   *  Safelight 3.2.10; older builds ignore it. */
+  switch?: PanelSwitchContribution;
+}
+
+/** PanelContribution.switch: the param that turns a panel's effect on. */
+export interface PanelSwitchContribution {
+  /** The qualified param ("<stageId>.<key>") that turns the effect on: a
+   *  boolean, or a number read as on from 0.5 up and written as 1 or 0. A
+   *  scope that stores none reads the param's registered default. */
+  param: string;
+  /** The key the switch flips inside a mask, where the mask's copy of the
+   *  effect is turned on by another param than the photo's. Defaults to
+   *  `param`. Needs Safelight 3.2.10. */
+  maskParam?: string;
+  /** The other values that go with the switch, written in the same step,
+   *  e.g. values worked out from the edit that only exist while it is on.
+   *  `params` is the scope's stored values (the photo's bag, or the mask's)
+   *  with the switch already flipped; an undefined value clears its key. */
+  patch?: (on: boolean, params: Readonly<Record<string, unknown>>) => Record<string, unknown>;
+  /** React hook, called as the switch draws (it may use other hooks): a
+   *  reason the effect can't apply here, e.g. "Works on RAW photos only",
+   *  holds the switch off with the reason as its tooltip and treats the
+   *  effect as off; undefined leaves it free. */
+  useDisabled?: () => string | undefined;
+  /** What the panel shows in place of its body while the switch is off,
+   *  whatever Switched-off effects says: controls that stay usable then,
+   *  such as one that turns the effect on by setting it up. It draws in the
+   *  same scope as the body (a mask's on its card). Needs Safelight 3.2.10. */
+  offBody?: ComponentType;
+  /** Called after each flip of the switch, once its step is in History,
+   *  with the scope it flipped in (the photo's, or the mask's on its card;
+   *  `maskId` says which), whose commits are made in your extension's name:
+   *  for what a flip should also do outside the edit, such as putting an
+   *  on-image line up. Needs Safelight 3.2.10. */
+  onFlip?: (on: boolean, scope: ParamScope) => void;
 }
 
 /** Per-mask instance of a panel: a compact variant rendered inside the Masking
@@ -669,6 +713,22 @@ export interface UniformDeclaration {
   display?: ParamDisplay;
 }
 
+/** A dataKeys entry that holds one number or switch, described as a uniform
+ *  is: it rides the photo's bag and is one of the stage's params (api.params,
+ *  presets, Copy Settings, History, `slu`), but core never hands it to the
+ *  shader; the stage reads it in deriveUniforms or its own code. An entry
+ *  without a usable glslType and default is a plain data key. Needs Safelight
+ *  3.2.10; older builds ignore an entry that isn't a string. */
+export interface DataKeyDeclaration {
+  /** Relative to the stage, or qualified `{stageId}.{key}`. */
+  key: string;
+  glslType: "float" | "int" | "bool";
+  default: number | boolean;
+  range?: { min: number; max: number; step?: number };
+  label?: string;
+  display?: ParamDisplay;
+}
+
 /** A stored value as its slider shows it: shown = stored × scale + offset.
  *  A stored 0.25 with `{ scale: 100, offset: 100 }` shows as 125. Plain data,
  *  so it survives a descriptor's trip to `slu`. Needs Safelight 3.2.10. */
@@ -683,6 +743,21 @@ export interface ParamDisplay {
   /** The most decimals shown; trailing zeros are dropped. Default: those of
    *  the range's step as shown, else 2. */
   decimals?: number;
+  /** Names for a value that picks one of a few choices: `options[n]` names a
+   *  stored n, counting from 0, so `["Off", "Colour", "B&W"]` shows a stored 1
+   *  as "Colour". For stored values that don't run 0, 1, 2…, such as a -1 for
+   *  none or versions 5 to 9, give each its own: `[{ value: -1, label: "None" },
+   *  { value: 5, label: "V5" }]` (3.2.10). A value no option names shows as a
+   *  number, and so does a change (`ParamFormatOptions.change`): show the value
+   *  after it instead. */
+  options?: string[] | ParamOption[];
+}
+
+/** A whole stored value and the name it shows as (ParamDisplay.options). Each
+ *  value once. Needs Safelight 3.2.10. */
+export interface ParamOption {
+  value: number;
+  label: string;
 }
 
 /** api.params.format's options. Needs Safelight 3.2.10. */
@@ -767,7 +842,9 @@ export interface TextureRequirement {
    *  the photo's id (api.setStageTexture's `variant`, or a provider's), unless
    *  the photo's bag names another. A photo whose variant has no data draws
    *  the texture with none, never another photo's. Ids that aren't variant
-   *  names name none. Needs Safelight 3.2.7. */
+   *  names name none. A frame that leaves the stage dormant (dormantWhen),
+   *  masks included, names none and waits for no provider (3.2.10). Needs
+   *  Safelight 3.2.7. */
   perPhoto?: boolean;
   width?: number;
   height?: number;
@@ -792,6 +869,25 @@ export interface StageTextureData {
   version: number;
 }
 
+/** Which frame a stage texture provider is making a variant for
+ *  (api.setStageTextureProvider). Needs Safelight 3.2.10. */
+export interface StageVariantUse {
+  /** An export's frame, asked for apart from every other frame's when the
+   *  provider was set with `exportCopies`; false otherwise. */
+  export: boolean;
+}
+
+/** How a stage texture provider is asked (api.setStageTextureProvider). */
+export interface StageTextureProviderOptions {
+  /** Make exports their own copy of each variant: an export's frame asks for
+   *  it with `use.export` true, and it is held apart from the copy the live
+   *  view, thumbnails and headless renders draw, which is asked for with it
+   *  false. For a variant that is costly at an export's size and enough at
+   *  the screen's, such as another photo drawn whole. Dropping a variant drops
+   *  both. Needs Safelight 3.2.10. */
+  exportCopies?: boolean;
+}
+
 /** Fixed processing phases. The order is set in stage-order.ts, and
  *  stage-injection.ts decides where each phase's GLSL goes.
  *  "geometry" runs first and is special: its GLSL operates on the mutable
@@ -812,6 +908,8 @@ export interface StageTextureData {
  *  "scene-linear" and "tone-map" run on `lin` after the core linear edits.
  *  Under a display transform that sets `skipToneShoulder` they also receive
  *  the headroom above 1.0 that the core shoulder otherwise compresses.
+ *  Elsewhere their inline glsl puts it back with `lin * slShoulderGain` (see
+ *  ProcessingStageContribution.glsl).
  *
  *  "display-adjust", "effects" and "output-encode" run on the display-encoded
  *  `c`, in that order: after Sharpening and the masks' display adjustments,
@@ -905,6 +1003,8 @@ export const MASKABLE_PHASES: readonly ProcessingPhase[] = [
  *    vec3 baselineTone(vec3);  // the baseline tone the first read lays over a RAW
  *    vec3 slUntone(vec3);      // baselineTone undone, its headroom above 1 and its line
  *                              // below 0 included. Needs Safelight 3.2.9
+ *    vec3 slBlend(int mode, vec3 cb, vec3 cs); // a blend mode, as the inline glsl
+ *                              // has it. Needs Safelight 3.2.10
  *    uniform vec4 uPassRect;   // the part of the photo the pass covers, in source UV:
  *                              // x, y, width, height; (0, 0, 1, 1) but in a zoomed view's
  *                              // native window (windowSafe). Needs Safelight 3.2.9
@@ -986,7 +1086,22 @@ export interface StagePass {
    *  that frame. The stage's reach is the sum over its passes, and the zoomed
    *  view cuts that many more native pixels around what it shows. Default 0.
    *  Needs Safelight 3.2.9; older builds ignore it. */
-  reach?: number | { key: string };
+  reach?: number | PassReachKey;
+}
+
+/** A pass's reach (StagePass.reach) held by a uniform. */
+export interface PassReachKey {
+  /** The uniform whose value this frame is the pass's whole reach. */
+  key: string;
+  /** What the value counts in. "pixels" (the default): native pixels.
+   *  "longEdge": shares of the photo's native long edge, for a reach that
+   *  grows with the photo, as a blur measured against its size does; 0.01 is
+   *  1% of the edge. Core measures it against each photo it draws, rounds it
+   *  up to whole pixels and adds a pixel for each draw the pass takes, for the
+   *  filtered reads between texels. `deriveUniforms` then needs no photo size,
+   *  which it is never handed. Needs Safelight 3.2.10; older builds read the
+   *  value as pixels. */
+  unit?: "pixels" | "longEdge";
 }
 
 /** The values a processing stage receives and hands back (see
@@ -1055,7 +1170,8 @@ export interface BrushTipContribution {
   group?: string;
   /** The brush settings the tip was made for, which a painter loads when the
    *  tip is picked. Core keeps them, clamped into range, and stamps nothing by
-   *  them: the painter lays the dabs. Needs Safelight 3.2.5. */
+   *  them: the painter lays the dabs, with api.develop.brush.tipDabs from
+   *  Safelight 3.2.10. Needs Safelight 3.2.5. */
   brush?: BrushTipSettings;
 }
 
@@ -1164,6 +1280,19 @@ export interface ProcessingStageContribution {
    *    vec3 slUntone(vec3);             // baselineTone undone, its headroom above 1 and
    *                                     // its line below 0 included. Needs
    *                                     // Safelight 3.2.9
+   *    vec3 slBlend(int mode, vec3 cb, vec3 cs); // blend mode `mode` (its number in
+   *                                     // api.develop.blendModes) of `cs` over `cb`,
+   *                                     // both display-encoded in [0, 1]: B(Cb, Cs) of
+   *                                     // the W3C modes, to mix in by your opacity.
+   *                                     // Passes may call it too. Needs Safelight 3.2.10
+   *  The inline glsl of a "scene-linear" or "tone-map" stage may also read:
+   *    float slShoulderGain;            // the pixel's luminance before the core shoulder
+   *                                     // over its luminance after it: 1.0 where no
+   *                                     // shoulder runs. `lin * slShoulderGain` is the
+   *                                     // colour with the headroom back, as slSceneLuma
+   *                                     // has it. Version 2 photos on: read it inside
+   *                                     // `#if SL_PROCESS_VERSION >= 2`. Needs
+   *                                     // Safelight 3.2.10
    *  A "decode" stage that works on the decode itself takes
    *  `uApplyBaseCurve ? slUntone(lin) : lin` and hands its change back through
    *  baselineTone the same way. */
@@ -1308,8 +1437,10 @@ export interface ProcessingStageContribution {
    *  change. Paste and the whole-bag paths already keep unknown keys. Needs
    *  Safelight 3.2.8. A key that is also one of the stage's uniforms, inline
    *  or in a pass, is that param: listed once, and a change only off its
-   *  default (Needs Safelight 3.2.9). */
-  dataKeys?: string[];
+   *  default (Needs Safelight 3.2.9). A key given as a DataKeyDeclaration is
+   *  described as a uniform is, so History, readouts and `slu` name it and
+   *  show it in its control's units (3.2.10). */
+  dataKeys?: (string | DataKeyDeclaration)[];
 
   /** Opt into full-information values. Omitted, a stage before the display
    *  transform gets `lin` as linear Rec.709 (signed, unclamped; from the
@@ -1373,27 +1504,34 @@ export interface ProcessingStageContribution {
    *  It runs in the window wherever a frame's bag is made: the live view,
    *  captures and probes, thumbnails, exports and headless renders, and once
    *  for each mask copy with the mask's values. Keep it a quick, pure function
-   *  of `values`: it runs again only when they change. A throw gives every
+   *  of `values`: it runs again only when they change, and its results are
+   *  shared by every photo with the same values, so it is handed no photo
+   *  size (a pass reach that grows with the photo counts in PassReachKey
+   *  `unit: "longEdge"`). A throw gives every
    *  derived uniform its default for that frame, and after a few the
    *  extension's row says it is off. Needs Safelight 3.2.9. */
   deriveUniforms?(values: Readonly<Record<string, UniformValue>>): Record<string, UniformValue>;
 
   /** Works out the stage's `computed` uniforms (UniformDeclaration.computed)
-   *  for a photo rendered from its stored edit while it isn't open in Develop:
-   *  an export, a batch export or `api.export.renderPhotos`. Such a photo holds
-   *  only what was stored when it was last open, so one never opened has none,
-   *  and one pasted onto holds its old ones. Return the values by uniform key,
-   *  inline or in a pass, as you would write them for the open photo; return
-   *  null to draw what the photo has stored. Keys that aren't the stage's
-   *  computed uniforms, and values that don't fit their type, are dropped with
-   *  a warning, as is everything after a throw or a rejection.
+   *  for a photo rendered outside Develop. It runs for every such render:
+   *  grid thumbnails, the Library histogram, exports, batch exports and
+   *  `api.export.renderPhotos`, `api.develop.renderPhotoFrame` and
+   *  `renderPhotoFloatFrame` frames, and `slu` frames. Such a photo holds only
+   *  what was stored when it was last open, so one never opened has none, and
+   *  one pasted onto or given a preset holds its old ones. Return the values by
+   *  uniform key, inline or in a pass, as you would write them for the open
+   *  photo; return null to draw what the photo has stored. Keys that aren't the
+   *  stage's computed uniforms, and values that don't fit their type, are
+   *  dropped with a warning, as is everything after a throw or a rejection,
+   *  or an answer later than 30 s.
    *
-   *  It runs once per photo per render, after the photo is decoded. Every stage
+   *  It runs once per photo per render, before the photo is drawn. Every stage
    *  of a render is handed the same `input` for a photo, so stages that share a
    *  result (one lens profile behind several stages) can keep it, keyed by the
-   *  input. Nothing it returns is stored, and the photo open in Develop draws
-   *  the values its extension works out there instead. Needs Safelight 3.2.10;
-   *  older builds ignore it. */
+   *  input. A render it begins of the same photo draws the bag it is handed
+   *  without asking again. Nothing it returns is stored, and the photo open in
+   *  Develop draws the values its extension works out there instead, except in
+   *  an `slu` frame. Needs Safelight 3.2.10; older builds ignore it. */
   computeUniforms?(
     input: ComputeUniformsInput,
   ): Record<string, UniformValue> | null | undefined | Promise<Record<string, UniformValue> | null | undefined>;
@@ -1402,16 +1540,19 @@ export interface ProcessingStageContribution {
 /** What a stage's computeUniforms is handed for one photo. Needs Safelight 3.2.10. */
 export interface ComputeUniformsInput {
   photo: import("@/catalog/types").CatalogPhoto;
-  /** The photo's stored bag, at its history cursor: your own keys (a mode,
-   *  a picked profile) among it. */
+  /** The bag the render draws: the photo's stored bag at its history cursor,
+   *  or the one handed to `renderPhotoFrame`, your own keys (a mode, a picked
+   *  profile) among it. */
   paramBag: Readonly<Record<string, unknown>>;
   /** The decoded photo's size in pixels, as Develop's `sourceSize.fullWidth`
-   *  and `fullHeight` give it for the open photo. */
+   *  and `fullHeight` give it for the open photo; the photo's size as the
+   *  catalogue holds it for a render drawn from a source it already holds. */
   sourceSize: { width: number; height: number };
   /** The native-resolution centre of the decode, as `api.develop.readSourceSample`
    *  answers for the open photo, or null where the render has none (a non-RAW
    *  photo, a camera preview drawn in the RAW's place). Read once per photo,
-   *  however many stages ask. */
+   *  however many stages ask; a render that holds no decode reads one only
+   *  when this is called. */
   readSourceSample(): Promise<import("@/rendering/source-sample").SourceSample | null>;
 }
 
@@ -1749,6 +1890,10 @@ export interface PanelHeaderContext {
    *  panels with no image effect (Histogram, Edit, Presets), so a preview eye can
    *  hide itself there. */
   previewable: boolean;
+  /** True when core draws the panel's own on/off switch in its header
+   *  (PanelContribution.switch), so an accessory offering an on/off of its own
+   *  can leave that panel out. Needs Safelight 3.2.10. */
+  hasSwitch: boolean;
 }
 
 /** A control rendered in EVERY panel's dock header (to the left of the title),

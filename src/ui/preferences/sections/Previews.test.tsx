@@ -7,13 +7,15 @@
 // the cache was cleared, and otherwise says how much was left behind.
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 
 const h = vi.hoisted(() => ({
   clear: (): Promise<{ failed: number }> => Promise.resolve({ failed: 0 }),
   native: false,
   /** What Rebuild thumbnails left to the grid to read again from a source. */
   refetched: 0,
+  /** Whether the open project's catalogue is kept on this computer. */
+  kept: false,
 }));
 
 vi.mock("@/raw/raw-cache", () => ({ clearRawCache: () => h.clear() }));
@@ -30,17 +32,29 @@ vi.mock("@/modules/library/import-photos", () => ({
     return { refetched: h.refetched };
   },
 }));
-vi.mock("@/project/project-store", () => ({ projectPassSignal: () => undefined }));
+vi.mock("@/project/project-store", () => ({
+  projectPassSignal: () => undefined,
+  useProjectStore: (select: (state: { keptOnThisComputer: boolean }) => unknown) =>
+    select({ keptOnThisComputer: h.kept }),
+}));
 vi.mock("./StoredCatalogsField", () => ({ StoredCatalogsField: () => null }));
 
 const { PreviewsSection } = await import("./Previews");
 
 const clickClear = () => fireEvent.click(screen.getByText("Clear preview cache"));
 
+/** The field whose label is `label`: the label and what it holds. */
+function fieldOf(label: string): HTMLElement {
+  const field = screen.getByText(label).parentElement;
+  if (!field) throw new Error(`No field labelled ${label}`);
+  return field;
+}
+
 beforeEach(() => {
   h.clear = () => Promise.resolve({ failed: 0 });
   h.native = false;
   h.refetched = 0;
+  h.kept = false;
 });
 
 describe("Catalogue location", () => {
@@ -48,6 +62,42 @@ describe("Catalogue location", () => {
     h.native = true;
     render(<PreviewsSection />);
     expect(screen.getByText(/Existing catalogues stay where they are/)).toBeTruthy();
+  });
+});
+
+describe("A project kept on this computer", () => {
+  it("says so, and why in a tooltip that names no extension", () => {
+    h.native = true;
+    h.kept = true;
+    render(<PreviewsSection />);
+    const line = screen.getByText("This project's catalogue is kept on this computer");
+    expect(line.getAttribute("title")).toMatch(/other computers/i);
+    expect(line.getAttribute("title")).not.toMatch(/Collab/);
+  });
+
+  it("says nothing for a project whose catalogue is in its folder", () => {
+    h.native = true;
+    render(<PreviewsSection />);
+    expect(screen.queryByText(/kept on this computer/)).toBeNull();
+  });
+
+  it("shows it as the catalogue location, with the choice for new folders apart", () => {
+    h.native = true;
+    h.kept = true;
+    render(<PreviewsSection />);
+    const location = fieldOf("Catalogue location");
+    expect(location.textContent).toContain("This project's catalogue is kept on this computer");
+    expect(within(location).queryByRole("radio", { checked: true })).toBeNull();
+    expect(within(fieldOf("Catalogue location for new folders")).getByRole("radio", { checked: true }).textContent).toBe(
+      "In photo folder",
+    );
+  });
+
+  it("shows the choice itself as the catalogue location for a project that isn't kept", () => {
+    h.native = true;
+    render(<PreviewsSection />);
+    expect(within(fieldOf("Catalogue location")).getByRole("radio", { checked: true }).textContent).toBe("In photo folder");
+    expect(screen.queryByText("Catalogue location for new folders")).toBeNull();
   });
 });
 

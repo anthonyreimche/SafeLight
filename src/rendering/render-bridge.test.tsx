@@ -4406,7 +4406,7 @@ describe("a headless frame naming a variant made on demand", () => {
     makeScopedAPI("acme").setStageTextureProvider("acme.calib", "table", provide);
     void bridge.capture(normalizeParams({}), { paramBag: { "acme.calib.table": "v2" } });
     await vi.waitFor(() => expect(sent(worker)).toEqual(["textures acme.calib.table#v2", "capture"]));
-    expect(provide).toHaveBeenCalledWith("v2", expect.anything(), expect.objectContaining({ "acme.calib.table": "v2" }));
+    expect(provide).toHaveBeenCalledWith("v2", expect.anything(), expect.objectContaining({ "acme.calib.table": "v2" }), { export: false });
   });
 
   it("keeps the variants a worker frame draws with until the worker answers it", async () => {

@@ -1,109 +1,197 @@
 name: Triage Issues
 
-# Auto-tags, prioritizes, and assigns a milestone to issues using keyword heuristics.
-# Runs on every new or edited issue. Idempotent — safe to re-run.
+# Sorts each new issue the moment it's opened (rules and tests in
+# build-scripts/issue-triage.mjs):
+#   - labels: type, area, priority (critical/urgent/high/medium/low), extension;
+#   - milestone: bugs and anything urgent go to the next release (the one after
+#     the release being worked on, so while v3.2.10 is open they land in
+#     v3.2.11, created if missing); requests get no milestone;
+#   - project board: Status Ready (bugs, urgent) or Backlog (requests), Priority
+#     (Expedite, Urgent, High, Medium, Low) and Size (Patch, Revision, Version,
+#     Extension), and a Ready item is placed in the column by urgency.
+# A priority label, a release milestone or a board Status someone already set is
+# never changed. Run it by hand (Actions ▸ Triage Issues ▸ Run workflow) to
+# re-sort one issue.
+#
+# The board needs the repo variable PROJECT_URL and the secret ADD_TO_PROJECT_PAT
+# (see .github/AUTOMATION.md); without them labels and milestones still work.
 
 on:
   issues:
-    types: [opened, edited, reopened]
+    types: [opened, reopened]
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: Issue number to re-sort
+        required: true
 
 permissions:
+  contents: read
   issues: write
+
+concurrency:
+  group: triage-${{ github.event.issue.number || inputs.issue }}
 
 jobs:
   triage:
     runs-on: ubuntu-latest
+    env:
+      HAS_PROJECT_TOKEN: ${{ secrets.ADD_TO_PROJECT_PAT != '' }}
     steps:
-      - name: Classify and label
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: build-scripts/issue-triage.mjs
+          sparse-checkout-cone-mode: false
+
+      - name: Labels and milestone
+        id: plan
         uses: actions/github-script@v7
         with:
           script: |
+            const { plan } = await import(`${process.env.GITHUB_WORKSPACE}/build-scripts/issue-triage.mjs`);
             const { owner, repo } = context.repo;
-            const issue = context.payload.issue;
+            const issue = context.payload.issue
+              ?? (await github.rest.issues.get({ owner, repo, issue_number: Number(context.payload.inputs.issue) })).data;
+            if (issue.pull_request) return;
             const number = issue.number;
-            // In-app reports carry a diagnostics block (versions, logs) full of
-            // keywords; label only on what the reporter wrote.
-            const stripDiagnostics = (s) => s.replace(/<!--\s*safelight:diagnostics\s*-->[\s\S]*?(?:<!--\s*\/safelight:diagnostics\s*-->|$)/g, ' ').replace(/<!--[\s\S]*?-->/g, ' ');
-            const text = `${issue.title}\n${stripDiagnostics(issue.body || '')}`.toLowerCase();
-            const has = (...words) => words.some(w => {
-              const re = new RegExp('\\b' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i');
-              return re.test(text);
+
+            const milestones = await github.paginate(github.rest.issues.listMilestones, { owner, repo, state: "open", per_page: 100 });
+            let latestRelease = null;
+            try {
+              latestRelease = (await github.rest.repos.getLatestRelease({ owner, repo })).data.tag_name;
+            } catch (e) {
+              if (e.status !== 404) throw e;
+            }
+
+            const p = plan({
+              issue: {
+                title: issue.title,
+                body: issue.body ?? "",
+                labels: (issue.labels ?? []).map((l) => (typeof l === "string" ? l : l.name)),
+                milestone: issue.milestone?.title ?? null,
+              },
+              milestones,
+              latestRelease,
             });
 
-            // --- Type (first match wins, but performance/build can co-apply) ---
-            const typeLabels = new Set();
-            if (has('crash', 'broken', 'error', 'fails', 'fail', 'freeze', 'hang', 'bug', 'regression', 'incorrect', 'does not work', 'not working'))
-              typeLabels.add('type: bug');
-            if (has('slow', 'lag', 'performance', 'perf', 'memory leak', 'leak', 'fps', 'stutter', 'too long', 'optimi'))
-              typeLabels.add('type: performance');
-            if (has('build', 'installer', 'package', 'electron-builder', 'ci', 'ci/', 'ci:', 'release', 'nsis', 'dmg', 'appimage', '.deb', 'sign'))
-              typeLabels.add('type: build');
-            if (has('readme', 'docs', 'documentation', 'typo', 'wording', 'comment'))
-              typeLabels.add('type: docs');
-            if (has('feature', 'add support', 'would like', 'request', 'please add', 'ability to', 'support for', 'new'))
-              typeLabels.add('type: feature');
-            if (typeLabels.size === 0) {
-              typeLabels.add('type: enhancement');
-              typeLabels.add('status: triage');
-            }
+            if (p.labels.add.length) await github.rest.issues.addLabels({ owner, repo, issue_number: number, labels: p.labels.add });
+            core.info(`labels added: ${p.labels.add.join(", ") || "none"}`);
 
-            // --- Area ---
-            const areaLabels = new Set();
-            if (has('raw', 'nef', 'cr2', 'cr3', 'crw', 'arw', 'dng', 'orf', 'raf', 'rw2', 'libraw', 'demosaic', 'white balance', 'tiff'))
-              areaLabels.add('area: raw');
-            if (has('ui', 'panel', 'layout', 'button', 'theme', 'dark mode', 'slider', 'menu bar', 'dockview', 'thumbnail', 'cursor'))
-              areaLabels.add('area: ui');
-            if (has('electron', 'window', 'native', 'file handle', 'filesystem', 'tray', 'menu', 'shortcut', 'ipc'))
-              areaLabels.add('area: electron');
-
-            // --- Priority (highest match wins) ---
-            let priority = 'priority: medium';
-            if (has('critical', 'crash', 'data loss', 'corrupt', 'cannot open', "can't open", 'blocker', 'urgent', 'security'))
-              priority = 'priority: critical';
-            else if (has('important', 'high priority', 'asap', 'broken', 'regression', 'leak'))
-              priority = 'priority: high';
-            else if (has('minor', 'nice to have', 'someday', 'low priority', 'cosmetic', 'typo', 'eventually'))
-              priority = 'priority: low';
-
-            // --- Extension proposals (title convention: "Extension: <name>") ---
-            const isExtension = /^\s*extension\s*:/i.test(issue.title || '');
-
-            const desired = [...typeLabels, ...areaLabels, priority];
-            if (isExtension) desired.push('extension');
-
-            // Remove any existing priority labels we are about to replace, keep others.
-            const current = (issue.labels || []).map(l => (typeof l === 'string' ? l : l.name));
-            const toRemove = current.filter(
-              n => n.startsWith('priority: ') && n !== priority
-            );
-            for (const name of toRemove) {
-              try { await github.rest.issues.removeLabel({ owner, repo, issue_number: number, name }); }
-              catch (e) { if (e.status !== 404) throw e; }
-            }
-
-            await github.rest.issues.addLabels({ owner, repo, issue_number: number, labels: desired });
-            core.info(`labels: ${desired.join(', ')}`);
-
-            // --- Milestone planning by priority bucket ---
-            const bucket = {
-              'priority: critical': '🚀 Next Release',
-              'priority: high': '🚀 Next Release',
-              'priority: medium': '📋 Backlog',
-              'priority: low': '💤 Someday',
-            }[priority];
-
-            const milestones = await github.paginate(github.rest.issues.listMilestones, {
-              owner, repo, state: 'open', per_page: 100,
-            });
-            let ms = milestones.find(m => m.title === bucket);
-            if (!ms) {
-              ms = (await github.rest.issues.createMilestone({ owner, repo, title: bucket })).data;
-              core.info(`created milestone: ${bucket}`);
-            }
-            // Only set if unset or pointing at a different priority bucket.
-            const bucketTitles = ['🚀 Next Release', '📋 Backlog', '💤 Someday'];
-            const currentMs = issue.milestone && issue.milestone.title;
-            if (!currentMs || bucketTitles.includes(currentMs)) {
+            if (p.milestone?.set) {
+              let ms = milestones.find((m) => m.title === p.milestone.set);
+              if (!ms) ms = (await github.rest.issues.createMilestone({ owner, repo, title: p.milestone.set })).data;
               await github.rest.issues.update({ owner, repo, issue_number: number, milestone: ms.number });
-              core.info(`milestone: ${bucket}`);
+              core.info(`milestone: ${p.milestone.set}`);
+            } else if (p.milestone?.clear) {
+              await github.rest.issues.update({ owner, repo, issue_number: number, milestone: null });
+              core.info("milestone cleared");
             }
+
+            core.setOutput("board", JSON.stringify(p.board));
+            core.setOutput("node", issue.node_id);
+
+      - name: Project board
+        if: ${{ steps.plan.outputs.node != '' && vars.PROJECT_URL != '' && env.HAS_PROJECT_TOKEN == 'true' }}
+        uses: actions/github-script@v7
+        env:
+          BOARD: ${{ steps.plan.outputs.board }}
+          NODE: ${{ steps.plan.outputs.node }}
+          PROJECT_URL: ${{ vars.PROJECT_URL }}
+        with:
+          github-token: ${{ secrets.ADD_TO_PROJECT_PAT }}
+          script: |
+            const { placeAfter } = await import(`${process.env.GITHUB_WORKSPACE}/build-scripts/issue-triage.mjs`);
+            const board = JSON.parse(process.env.BOARD);
+            const m = /github\.com\/(users|orgs)\/([^/]+)\/projects\/(\d+)/.exec(process.env.PROJECT_URL);
+            if (!m) { core.setFailed(`PROJECT_URL isn't a project URL: ${process.env.PROJECT_URL}`); return; }
+            const [, kind, login, num] = m;
+            const ownerField = kind === "orgs" ? "organization" : "user";
+
+            const fieldsQuery = `
+              query($login: String!, $num: Int!) {
+                ${ownerField}(login: $login) {
+                  projectV2(number: $num) {
+                    id
+                    fields(first: 50) { nodes { ... on ProjectV2SingleSelectField { id name options { id name } } } }
+                  }
+                }
+              }`;
+            const project = (await github.graphql(fieldsQuery, { login, num: Number(num) }))[ownerField].projectV2;
+            const field = (name) => project.fields.nodes.find((f) => f?.name === name);
+
+            const added = await github.graphql(
+              `mutation($p: ID!, $c: ID!) { addProjectV2ItemById(input: { projectId: $p, contentId: $c }) { item { id } } }`,
+              { p: project.id, c: process.env.NODE },
+            );
+            const itemId = added.addProjectV2ItemById.item.id;
+
+            // The board's own "item added" workflow sets Status to New; let it run
+            // first so this sort isn't overwritten.
+            await new Promise((r) => setTimeout(r, 20000));
+
+            const valuesQuery = `
+              query($id: ID!) {
+                node(id: $id) {
+                  ... on ProjectV2Item {
+                    fieldValues(first: 30) {
+                      nodes { ... on ProjectV2ItemFieldSingleSelectValue { name field { ... on ProjectV2SingleSelectField { name } } } }
+                    }
+                  }
+                }
+              }`;
+            const values = (await github.graphql(valuesQuery, { id: itemId })).node.fieldValues.nodes;
+            const valueOf = (name) => values.find((v) => v?.field?.name === name)?.name ?? null;
+
+            const set = async (name, option) => {
+              const f = field(name);
+              const opt = f?.options.find((o) => o.name.toLowerCase() === option.toLowerCase());
+              if (!opt) { core.warning(`board has no ${name} option "${option}"`); return false; }
+              await github.graphql(
+                `mutation($p: ID!, $i: ID!, $f: ID!, $o: String!) {
+                  updateProjectV2ItemFieldValue(input: { projectId: $p, itemId: $i, fieldId: $f, value: { singleSelectOptionId: $o } }) { projectV2Item { id } }
+                }`,
+                { p: project.id, i: itemId, f: f.id, o: opt.id },
+              );
+              core.info(`${name}: ${opt.name}`);
+              return true;
+            };
+
+            const status = valueOf("Status");
+            const sorting = status === null || status === "New";
+            if (sorting) await set("Status", board.status);
+            if (!valueOf("Priority")) await set("Priority", board.priority);
+            if (!valueOf("Size")) await set("Size", board.size);
+            if (!sorting) { core.info(`Status already ${status}; left as it is`); return; }
+
+            // Keep the column in order of urgency.
+            const items = [];
+            let cursor = null;
+            do {
+              const page = await github.graphql(
+                `query($p: ID!, $after: String) {
+                  node(id: $p) {
+                    ... on ProjectV2 {
+                      items(first: 100, after: $after) {
+                        pageInfo { hasNextPage endCursor }
+                        nodes {
+                          id
+                          status: fieldValueByName(name: "Status") { ... on ProjectV2ItemFieldSingleSelectValue { name } }
+                          priority: fieldValueByName(name: "Priority") { ... on ProjectV2ItemFieldSingleSelectValue { name } }
+                        }
+                      }
+                    }
+                  }
+                }`,
+                { p: project.id, after: cursor },
+              );
+              const conn = page.node.items;
+              for (const n of conn.nodes) if (n.id !== itemId) items.push({ id: n.id, status: n.status?.name ?? null, priority: n.priority?.name ?? null });
+              cursor = conn.pageInfo.hasNextPage ? conn.pageInfo.endCursor : null;
+            } while (cursor);
+
+            const afterId = placeAfter(items, board.status, board.priority);
+            await github.graphql(
+              `mutation($p: ID!, $i: ID!, $a: ID) { updateProjectV2ItemPosition(input: { projectId: $p, itemId: $i, afterId: $a }) { clientMutationId } }`,
+              { p: project.id, i: itemId, a: afterId },
+            );
+            core.info(afterId ? `placed after ${afterId}` : "placed at the top");

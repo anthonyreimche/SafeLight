@@ -224,6 +224,24 @@ describe("selected row style", () => {
   });
 });
 
+// Preferences ▸ Interface ▸ Switched-off effects: what a Section with an off
+// switch does with its controls.
+describe("switched-off effect controls", () => {
+  it("hides them by default", async () => {
+    const { getSettings, DEFAULT_SETTINGS } = await boot();
+    expect(DEFAULT_SETTINGS.offEffectControls).toBe("hide");
+    expect(getSettings().offEffectControls).toBe("hide");
+  });
+
+  it("keeps a choice offered and drops any other", async () => {
+    expect((await boot(JSON.stringify({ offEffectControls: "dim" }))).getSettings().offEffectControls).toBe("dim");
+    for (const junk of ["grey", "", 1, null, true]) {
+      const { getSettings } = await boot(JSON.stringify({ offEffectControls: junk }));
+      expect(getSettings().offEffectControls).toBe("hide");
+    }
+  });
+});
+
 // Preferences ▸ Interface ▸ Highlight the top suggestion: whether Enter takes a
 // suggestion list's first entry before an arrow key is pressed.
 describe("highlight the top suggestion", () => {

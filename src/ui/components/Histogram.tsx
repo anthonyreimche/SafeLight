@@ -12,6 +12,7 @@ import { useSettings } from "@/state/settings-store";
 import { MOTION_MS } from "@/ui/motion";
 import { reducedMotion } from "@/ui/reduced-motion";
 import { useDevicePixelRatio } from "@/ui/use-device-pixel-ratio";
+import { radioGroupKeyDown, radioTabIndex } from "@/ui/radio-group";
 
 type Mode = "luma" | "rgb" | "red" | "green" | "blue";
 
@@ -356,21 +357,26 @@ export function Histogram({
         />
       </div>
       <div className="mt-1.5 flex gap-1">
-        {MODES.map((m) => (
-          <button
-            key={m.key}
-            onClick={() => { setMode(m.key); writeHistMode(m.key); }}
-            aria-pressed={mode === m.key}
-            className={`min-h-6 flex-1 rounded py-0.5 text-[9px] font-medium uppercase tracking-wider ${
-              mode === m.key
-                ? "bg-surface-3"
-                : "text-text-muted hover:text-text-secondary"
-            }`}
-            style={mode === m.key ? { color: m.active } : undefined}
-          >
-            {m.label}
-          </button>
-        ))}
+        <div role="radiogroup" aria-label="Histogram channel" onKeyDown={radioGroupKeyDown} className="contents">
+          {MODES.map((m, i) => (
+            <button
+              key={m.key}
+              type="button"
+              role="radio"
+              onClick={() => { setMode(m.key); writeHistMode(m.key); }}
+              aria-checked={mode === m.key}
+              tabIndex={radioTabIndex(mode === m.key, i, true)}
+              className={`min-h-6 flex-1 rounded py-0.5 text-[9px] font-medium uppercase tracking-wider ${
+                mode === m.key
+                  ? "bg-surface-3"
+                  : "text-text-muted hover:text-text-secondary"
+              }`}
+              style={mode === m.key ? { color: m.active } : undefined}
+            >
+              {m.label}
+            </button>
+          ))}
+        </div>
         {onToggleClipping && (
           <button
             onClick={onToggleClipping}

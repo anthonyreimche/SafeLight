@@ -159,12 +159,13 @@ export function readDevelopSourceSample(): Promise<SourceSample | null> {
  *  so it measures the requested photo even when another (or none) is open —
  *  e.g. batch Auto Tone / Auto WB over a Library selection. Null if it can't
  *  render. `options.lossless` returns the frame exactly as the pipeline wrote it
- *  (PNG, not JPEG) for a frame that carries data. */
+ *  (PNG, not JPEG) for a frame that carries data; `options.maxEdge` draws it at
+ *  that long edge, up to the photo's full size, rather than small. */
 export function renderDevelopPhotoFrame(
   photoId: string,
   params: DevelopParams,
   paramBag?: Record<string, unknown>,
-  options?: { lossless?: boolean },
+  options?: { lossless?: boolean; maxEdge?: number },
 ): Promise<ImageBitmap | null> {
   return renderPhotoFrame(photoId, params, paramBag, options);
 }

@@ -32,6 +32,7 @@ const DEVTOOLS_MODES = new Set(["right", "bottom", "undocked", "detach"]);
  *   setSoftwareRendering: (on: boolean) => unknown,
  *   setGraphicsBackend: (choice: string | null) => unknown,
  *   rendererFailed: (detail: string) => unknown,
+ *   graphicsCardFound: (found: boolean) => { restart: boolean },
  *   keepChange: () => unknown,
  *   revertChange: () => unknown,
  *   restartApp: () => void,
@@ -49,6 +50,7 @@ function diagnosticsChannels({
   setSoftwareRendering,
   setGraphicsBackend,
   rendererFailed,
+  graphicsCardFound,
   keepChange,
   revertChange,
   restartApp,
@@ -142,6 +144,13 @@ function diagnosticsChannels({
       channel: "gpu:rendererFailed",
       privileged: true,
       handler: (_e, detail) => rendererFailed(String(detail).slice(0, 500)),
+    },
+    // An image model asked for the graphics card (WebGPU) and found one or not,
+    // which decides whether later launches start Vulkan on Linux.
+    {
+      channel: "gpu:graphicsCardFound",
+      privileged: true,
+      handler: (_e, found) => graphicsCardFound(found === true),
     },
     // The bar on the first window of a changed backend: keep it, or go back now.
     {

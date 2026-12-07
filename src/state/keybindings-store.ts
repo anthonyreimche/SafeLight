@@ -538,15 +538,68 @@ export function inNativeDialog(t: EventTarget | null): boolean {
 
 /** True when the element the key is aimed at, or one around it, keeps the key
  *  for itself: its data-own-keys attribute lists combos in the shortcut
- *  grammar, space-separated ("F2", "Delete Ctrl+D"). The app's shortcuts leave
- *  those keys to it, as data-own-escape does Esc, so a list row's F2 renames
- *  the row rather than the photo. */
+ *  grammar, space-separated ("F2", "Delete Ctrl+D"), or its ARIA role moves
+ *  with the key (roleOwnsKey). The app's shortcuts leave those keys to it, as
+ *  data-own-escape does Esc, so a list row's F2 renames the row rather than
+ *  the photo and a focused slider's arrows step the slider. */
 export function ownsKey(e: KeyboardEvent): boolean {
   if (!(e.target instanceof Element)) return false;
+  if (roleOwnsKey(e, e.target)) return true;
   const owner = e.target.closest<HTMLElement>("[data-own-keys]");
   if (!owner) return false;
   const owned = (owner.dataset.ownKeys ?? "").split(/\s+/);
   return comboCandidates(e).some((c) => owned.includes(c));
+}
+
+const STEP_KEYS = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"];
+const PAGE_KEYS = [...STEP_KEYS, "PageUp", "PageDown"];
+
+/** The keys each ARIA role's keyboard pattern moves with, for the widget and
+ *  the items inside it alike. A toolbar's arrows are optional in the pattern
+ *  and core's bars don't take them, so a toolbar claims none. */
+const ROLE_KEYS: Readonly<Record<string, readonly string[]>> = {
+  slider: PAGE_KEYS,
+  spinbutton: PAGE_KEYS,
+  scrollbar: PAGE_KEYS,
+  listbox: PAGE_KEYS,
+  option: PAGE_KEYS,
+  grid: PAGE_KEYS,
+  treegrid: PAGE_KEYS,
+  gridcell: PAGE_KEYS,
+  tree: PAGE_KEYS,
+  treeitem: PAGE_KEYS,
+  tablist: STEP_KEYS,
+  tab: STEP_KEYS,
+  radiogroup: STEP_KEYS,
+  radio: STEP_KEYS,
+  menubar: STEP_KEYS,
+  menu: STEP_KEYS,
+  menuitem: STEP_KEYS,
+  menuitemcheckbox: STEP_KEYS,
+  menuitemradio: STEP_KEYS,
+  combobox: STEP_KEYS,
+};
+
+const NATIVE_ROLES: Readonly<Record<string, string>> = { range: "slider", radio: "radio" };
+
+const WIDGET_SELECTOR = [
+  ...Object.keys(ROLE_KEYS).map((role) => `[role="${role}"]`),
+  ...Object.keys(NATIVE_ROLES).map((type) => `input[type="${type}"]`),
+].join(",");
+
+/** True when the key, without Ctrl or Cmd, is one the focused widget's role
+ *  moves with: a slider's arrows, Home, End and Page keys, a tab strip's
+ *  arrows. The nearest widget around the target decides. Its Ctrl and Cmd
+ *  combos stay the app's unless it lists them in data-own-keys. A widget whose
+ *  keys are the app's own shortcuts marks itself data-app-keys: a photo cell,
+ *  whose arrows are the culling keys moving the active photo. */
+function roleOwnsKey(e: KeyboardEvent, target: Element): boolean {
+  if (e.ctrlKey || e.metaKey) return false;
+  const widget = target.closest<HTMLElement>(WIDGET_SELECTOR);
+  if (!widget || widget.dataset.appKeys != null) return false;
+  const role =
+    widget instanceof HTMLInputElement ? NATIVE_ROLES[widget.type] : widget.getAttribute("role")?.trim().split(/\s+/)[0];
+  return role !== undefined && (ROLE_KEYS[role]?.includes(e.key) ?? false);
 }
 
 /** True when the key is Tab or Shift+Tab on a control in the tab order that

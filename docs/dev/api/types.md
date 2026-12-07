@@ -124,12 +124,15 @@ interface EditSnapshot {
   label: string;               // history entry name, e.g. "Brush mask"
   params: DevelopParams;
   paramBag?: Record<string, unknown>; // extension params by qualified key
+  source?: string;             // 3.2.8: the extension that made the step
+  panelSwitch?: { panelId: string; on: boolean }; // 3.2.10: a panel's own switch flipped
+  detail?: string;             // 3.2.10: what the step did, as its commit said
 }
 ```
 
 Notes:
 
-- `commitEdit(label)` in the develop store adds an entry only if the edit changed. A no-op commit adds nothing, keeps redo, and fires no `onEditCommit`.
+- `commitEdit(label, { detail })` in the develop store adds an entry only if the edit changed; `detail` (3.2.10) is kept on it, see [useDevelopStore](stores.md#usedevelopstore). A no-op commit adds nothing, keeps redo, and fires no `onEditCommit`.
 - Read and write whole stacks with [`api.catalog.getEditState` / `putEditState`](stores.md#apicatalog). Writing the photo open in Develop reloads it there.
 - Observe commits with a [catalogue hook](contributions.md#cataloghookscontribution)'s `onEditCommit`.
 

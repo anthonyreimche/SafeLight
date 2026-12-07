@@ -77,6 +77,11 @@ export type ChipStyle = (typeof CHIP_STYLES)[number];
 export const SELECTED_ROW_STYLES = ["accent", "neutral"] as const;
 export type SelectedRowStyle = (typeof SELECTED_ROW_STYLES)[number];
 
+/** What a switched-off effect's Section does with its controls: hides them, or
+ *  greys them out of reach. */
+export const OFF_EFFECT_CONTROLS = ["hide", "dim"] as const;
+export type OffEffectControls = (typeof OFF_EFFECT_CONTROLS)[number];
+
 /** Per-theme custom UI colour overrides: theme id → (CSS custom property → hex).
  *  Layered over the active theme (and over high contrast) by the accessibility
  *  extension; absent keys fall back to the theme's own value. */
@@ -163,6 +168,13 @@ export interface AppSettings {
    *  as a drag from there. Off (the default) keeps the relative drag-to-adjust
    *  model: a click grabs the current value and only movement changes it. */
   sliderJumpToCursor: boolean;
+  /** Decorative colour in controls is drawn: a Slider's colour track, a
+   *  NodeCurveEditor's axis strip and a MarkerStrip's band. Off (the default)
+   *  draws them plain, to keep colour in the interface from pulling the eye
+   *  off the photo. Colour pickers always show colour (the colour is the value
+   *  chosen), and colours that are the information, such as histograms and
+   *  per-channel curves, are never touched. */
+  colourInControls: boolean;
   /** The plain wheel over a closed dropdown picks the previous or next option.
    *  Off (the default) leaves the wheel to scroll the panel, and only
    *  Shift+wheel changes the dropdown. */
@@ -189,6 +201,10 @@ export interface AppSettings {
    *  up to the workspace's. Off (the default), a floating panel takes its
    *  natural height and any height it was given waits for the setting. */
   floatPanelHeight: boolean;
+  /** What api.ui.Section does with its body while the effect it switches is
+   *  off: "hide" (the default) leaves only the header and its switch; "dim"
+   *  keeps the controls in view, greyed out and out of reach. */
+  offEffectControls: OffEffectControls;
 
   // ── Accessibility ──────────────────────────────────────────────────────
   // All off/neutral by default: the themes ship as designed, and a user who
@@ -457,12 +473,14 @@ export const DEFAULT_SETTINGS: AppSettings = {
   assessBorderPct: 4.5,
   windowDim: 0.6,
   sliderJumpToCursor: false,
+  colourInControls: false,
   dropdownWheelSelect: false,
   highlightTopSuggestion: true,
   autoSaveCollapsedPanels: true,
   soloPanels: false,
   pinnedPanels: [],
   floatPanelHeight: false,
+  offEffectControls: "hide",
   highContrast: false,
   strongFocus: false,
   colorVisionFilter: "none",
@@ -585,6 +603,7 @@ function validSetting(key: keyof AppSettings, value: unknown): unknown {
   if (key === "workspaceLockSwap") return WORKSPACE_LOCK_SWAPS.find((c) => c === value);
   if (key === "workspaceLockScope") return WORKSPACE_LOCK_SCOPES.find((c) => c === value);
   if (key === "selectedRowStyle") return SELECTED_ROW_STYLES.find((c) => c === value);
+  if (key === "offEffectControls") return OFF_EFFECT_CONTROLS.find((c) => c === value);
   if (key === "developZoomStops") {
     return Array.isArray(value)
       ? DEVELOP_ZOOM_STOPS.filter((stop) => value.includes(stop))

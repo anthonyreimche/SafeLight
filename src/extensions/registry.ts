@@ -49,7 +49,7 @@ import {
 } from "./param-registry";
 import { isBuiltinExtension } from "./core-extension";
 import { officialExtension } from "./official-extensions";
-import { checkStageContract, declaredUniforms } from "./stage-validation";
+import { checkStageContract, dataKeyOf, declaredUniforms, describedDataKeys } from "./stage-validation";
 import { rawNameClash } from "@/rendering/webgl/raw-names";
 import { isBuiltInStage, writesRawNames } from "@/rendering/webgl/builtin-stage";
 import { pipelineContractError } from "./pipeline-validation";
@@ -311,6 +311,31 @@ function knownOwnsBag(extensionId: string, c: PanelContribution): PanelContribut
   return keys;
 }
 
+/** A React component: a function, or what memo and forwardRef return. */
+const isComponent = (value: unknown): boolean =>
+  typeof value === "function" || (isPlainObject(value) && "$$typeof" in value);
+
+/** `switch` when it names a param and its hooks are functions; anything else is
+ *  dropped with a warning, leaving the panel without a switch of core's. */
+function knownSwitch(extensionId: string, c: PanelContribution): PanelContribution["switch"] {
+  const sw: unknown = c.switch;
+  if (sw === undefined) return undefined;
+  const fine =
+    isPlainObject(sw) &&
+    typeof sw.param === "string" &&
+    sw.param !== "" &&
+    (sw.maskParam === undefined || (typeof sw.maskParam === "string" && sw.maskParam !== "")) &&
+    (sw.patch === undefined || typeof sw.patch === "function") &&
+    (sw.useDisabled === undefined || typeof sw.useDisabled === "function") &&
+    (sw.onFlip === undefined || typeof sw.onFlip === "function") &&
+    (sw.offBody === undefined || isComponent(sw.offBody));
+  if (fine) return c.switch;
+  console.warn(
+    `[extensions] ${extensionId}: panel "${c.id}" switch needs a param key and, if given, a mask key, patch, useDisabled and onFlip functions and an offBody component; ignored`,
+  );
+  return undefined;
+}
+
 /** `modules` with the entries that aren't strings left out, with a warning. A
  *  list that isn't one, or names no module, is ignored: the panel is allowed
  *  everywhere rather than shut out of every module. */
@@ -384,13 +409,14 @@ const derivesValues = (c: ProcessingStageContribution, extensionId: string): boo
   typeof c.derive === "function" && writesRawNames({ id: c.id, extensionId });
 
 // A pass uniform binds the bag's "{stageId}.{key}" as an inline one does, so
-// both are params; a key declared more than once is described by its first
-// declaration, the stage's own before its passes'.
+// both are params, and so is a described data key, which no uniform binds; a
+// key declared more than once is described by its first declaration, the
+// stage's own before its passes', a uniform before a data key.
 function storedUniforms(stage: ProcessingStageContribution): UniformDeclaration[] {
   const declared = declaredUniforms(stage);
   const derived = new Set(declared.filter((u) => u.derived === true).map((u) => u.key));
   const byKey = new Map<string, UniformDeclaration>();
-  for (const u of declared) {
+  for (const u of [...declared, ...describedDataKeys(stage)]) {
     if (!derived.has(u.key) && !byKey.has(u.key)) byKey.set(u.key, u);
   }
   return [...byKey.values()];
@@ -406,6 +432,7 @@ const KINDS: { [K in IdKind]: KindSpec<K> } = {
             owns: knownOwns(extensionId, c),
             ownsBag: knownOwnsBag(extensionId, c),
             modules: knownModules(extensionId, c),
+            switch: knownSwitch(extensionId, c),
           }
         : null,
   },
@@ -1237,8 +1264,9 @@ export function collectPresetStages(
     const described = new Set(descs.map((d) => d.qualifiedKey));
     // A dataKey that is also a param is the param: it has a default to judge it by.
     const dataKeys = (Array.isArray(stage.dataKeys) ? stage.dataKeys : [])
-      .filter((k): k is string => typeof k === "string" && k !== "")
-      .map((k) => (k.startsWith(`${stage.id}.`) ? k : `${stage.id}.${k}`))
+      .map((entry) => dataKeyOf(stage, entry))
+      .filter((k): k is string => k !== null)
+      .map((k) => `${stage.id}.${k}`)
       .filter((k) => !described.has(k));
     if (descs.length === 0 && dataKeys.length === 0) continue; // no savable params
     out.push({

@@ -34,7 +34,7 @@ const showInterface = () => {
   act(() => openPreferences("Interface"));
 };
 
-const pressed = (name: string) => screen.getByRole("button", { name }).getAttribute("aria-pressed");
+const pressed = (name: string) => screen.getByRole("radio", { name }).getAttribute("aria-checked");
 
 describe("Preferences ▸ Interface ▸ Chip style", () => {
   it("marks the keyword chip while nothing is chosen", () => {
@@ -46,12 +46,12 @@ describe("Preferences ▸ Interface ▸ Chip style", () => {
   it("switches every chip to the compact pill and back", async () => {
     const user = userEvent.setup();
     showInterface();
-    await user.click(screen.getByRole("button", { name: "Compact pill" }));
+    await user.click(screen.getByRole("radio", { name: "Compact pill" }));
     expect(useSettings.getState().chipStyle).toBe("pill");
     expect(document.documentElement.classList.contains("sl-chip-pill")).toBe(true);
     expect(pressed("Compact pill")).toBe("true");
 
-    await user.click(screen.getByRole("button", { name: "Keyword chip" }));
+    await user.click(screen.getByRole("radio", { name: "Keyword chip" }));
     expect(useSettings.getState().chipStyle).toBe("chip");
     expect(document.documentElement.classList.contains("sl-chip-pill")).toBe(false);
   });

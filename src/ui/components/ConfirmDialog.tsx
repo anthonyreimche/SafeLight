@@ -46,8 +46,14 @@ export interface DialogChoice<T extends string> {
   danger?: boolean;
 }
 
-const PLAIN_BUTTON = "rounded bg-surface-2 px-3 py-1 text-[11px] text-text-secondary hover:bg-surface-3";
-const DANGER_BUTTON = "rounded bg-danger px-3 py-1 text-[11px] font-medium text-on-danger hover:opacity-90";
+// Each label stays on one line; buttons that don't fit beside each other wrap to
+// a row of their own instead.
+const BUTTON = "whitespace-nowrap rounded px-3 py-1 text-[11px]";
+const PLAIN_BUTTON = `${BUTTON} bg-surface-2 text-text-secondary hover:bg-surface-3`;
+const DANGER_BUTTON = `${BUTTON} bg-danger font-medium text-on-danger hover:opacity-90`;
+/** A card of three buttons or more is wider, so they fit on one row. */
+const CARD_WIDTH = "w-[400px]";
+const WIDE_CARD_WIDTH = "w-[460px]";
 
 export interface ChoiceDialogOptions<T extends string> extends Pick<ConfirmDialogOptions, "title" | "message" | "cancelLabel"> {
   /** The buttons after Cancel, in order; the last is the default. */
@@ -152,6 +158,7 @@ function ConfirmCard({ request }: { request: PendingConfirm }) {
   const titleId = `confirm-title-${request.id}`;
   const messageId = `confirm-message-${request.id}`;
   const isAlert = request.kind === "alert";
+  const buttons = (isAlert ? 0 : 1) + (request.choices?.length ?? 1);
   return (
     // z above ModalWindow's z-[100] backdrop: confirms may open over the
     // Extensions/Preferences windows.
@@ -177,7 +184,7 @@ function ConfirmCard({ request }: { request: PendingConfirm }) {
         aria-describedby={messageId}
         // Held to the window: a long message scrolls between the title and the
         // buttons, which stay in view.
-        className="sl-enter-pop flex max-h-[90%] w-[400px] max-w-[90%] flex-col rounded-lg border border-border bg-surface-1 shadow-(--shadow-menu)"
+        className={`sl-enter-pop flex max-h-[90%] ${buttons > 2 ? WIDE_CARD_WIDTH : CARD_WIDTH} max-w-[90%] flex-col rounded-lg border border-border bg-surface-1 shadow-(--shadow-menu)`}
       >
         <div className="shrink-0 px-3 pt-3 pb-2">
           <div
@@ -201,11 +208,11 @@ function ConfirmCard({ request }: { request: PendingConfirm }) {
             ))}
           </div>
         </div>
-        <div className="flex shrink-0 justify-end gap-2 border-t border-border p-3">
+        <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-border p-3">
           {!isAlert && (
             <button
               ref={request.variant === "danger" || request.choices?.some((c) => c.danger) ? cancelRef : undefined}
-              className="rounded bg-surface-2 px-3 py-1 text-[11px] text-text-secondary hover:bg-surface-3"
+              className={PLAIN_BUTTON}
               onClick={() => settle(request, null)}
             >
               {request.cancelLabel ?? "Cancel"}
@@ -222,11 +229,11 @@ function ConfirmCard({ request }: { request: PendingConfirm }) {
           ))}
           <button
             ref={confirmRef}
-            className={`rounded px-3 py-1 text-[11px] font-medium hover:opacity-90 ${
+            className={
               request.variant === "danger" || request.choices?.at(-1)?.danger
-                ? "bg-danger text-on-danger"
-                : "bg-slider-fill text-on-accent"
-            }`}
+                ? DANGER_BUTTON
+                : `${BUTTON} bg-slider-fill font-medium text-on-accent hover:opacity-90`
+            }
             onClick={() => settle(request, request.choices?.at(-1)?.value ?? CONFIRMED)}
           >
             {request.choices?.at(-1)?.label ?? request.confirmLabel ?? "OK"}

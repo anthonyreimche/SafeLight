@@ -7,7 +7,8 @@ import { useEffect, type KeyboardEvent, type RefObject } from "react";
 
 /** Keyboard and screen-reader semantics for a photo cell or row. The active photo
  *  is the grid's one tab stop; Enter opens it. Arrow keys stay with the global
- *  shortcuts, which move the active photo, so a cell that becomes active takes DOM
+ *  shortcuts (`data-app-keys`, over the option role's own claim on them), which
+ *  move the active photo, so a cell that becomes active takes DOM
  *  focus when an option in its own listbox held it — focus never jumps in from
  *  outside, nor across to another surface (grid and filmstrip) showing the photo. */
 export function usePhotoOption(
@@ -32,6 +33,7 @@ export function usePhotoOption(
     role: "option",
     "aria-selected": selected,
     tabIndex: active ? 0 : -1,
+    "data-app-keys": "",
     onKeyDown: (e: KeyboardEvent) => {
       if (e.key !== "Enter" || !onOpen) return;
       e.preventDefault();

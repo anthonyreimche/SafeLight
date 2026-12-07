@@ -138,8 +138,8 @@ function handleCullingKey(e: KeyboardEvent): void {
   if (isDialogOpen()) return;
 
   // Shortcuts take priority except over typing into a text field (Ctrl/Cmd
-  // combos still fire there, and a focused slider or checkbox never blocks
-  // anything) and over a key the focused element owns, as a list row's F2.
+  // combos still fire there) and over a key the focused element owns: a list
+  // row's F2, a focused slider's or tab strip's arrows.
   if (typesIntoField(e) || ownsKey(e)) return;
 
   // Ctrl/Cmd+A selects every photo currently shown (active folder + filters),
@@ -280,9 +280,6 @@ function handleCullingKey(e: KeyboardEvent): void {
   }
 
   if (action === "photo.prev" || action === "photo.next") {
-    // A focused slider owns its own arrow keys (isEditableTarget lets range
-    // inputs through so Ctrl+Z still undoes after a drag).
-    if (e.target instanceof HTMLInputElement && e.target.type === "range") return;
     e.preventDefault();
     moveActivePhoto(action === "photo.prev" ? -1 : 1);
   }

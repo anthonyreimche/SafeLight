@@ -8,10 +8,12 @@ import { applyTheme, useThemeStore } from "@/extensions/themes";
 import { detachedModule } from "@/state/detach";
 import { openSetup } from "@/modules/welcome/setup/setup-store";
 import {
+  DEFAULT_SETTINGS,
   updateSettings,
   useSettings,
   UI_FONT_PRESETS,
   type ChipStyle,
+  type OffEffectControls,
   type SelectedRowStyle,
 } from "@/state/settings-store";
 import { CanvasSurroundSwatches } from "@/ui/components/CanvasSurroundSwatches";
@@ -38,6 +40,7 @@ export function InterfaceSection() {
   const assessBorderPct = useSettings((s) => s.assessBorderPct);
   const windowDim = useSettings((s) => s.windowDim);
   const sliderJumpToCursor = useSettings((s) => s.sliderJumpToCursor);
+  const colourInControls = useSettings((s) => s.colourInControls);
   const dropdownWheelSelect = useSettings((s) => s.dropdownWheelSelect);
   const highlightTopSuggestion = useSettings((s) => s.highlightTopSuggestion);
   const restoreLastProject = useSettings((s) => s.restoreLastProject);
@@ -77,6 +80,7 @@ export function InterfaceSection() {
         checked={floatPanelHeight}
         onChange={(v) => updateSettings({ floatPanelHeight: v })}
       />
+      <OffEffectControlsField />
       <Field label="Interface scale">
         <ScaleStepper
           value={uiScale}
@@ -87,22 +91,24 @@ export function InterfaceSection() {
       <CanvasSurroundField />
       <SliderField
         label="Colour assessment border"
+        title="Percent"
         value={assessBorderPct}
+        defaultValue={DEFAULT_SETTINGS.assessBorderPct}
         min={1}
         max={12}
         step={0.5}
-        format={(v) => `${v}%`}
         onChange={(v) => updateSettings({ assessBorderPct: v })}
       />
       <div>
         <SliderField
           label="Background dimming"
-          value={windowDim}
+          title="Percent"
+          value={Math.round(windowDim * 100)}
+          defaultValue={Math.round(DEFAULT_SETTINGS.windowDim * 100)}
           min={0}
-          max={0.8}
-          step={0.05}
-          format={(v) => `${Math.round(v * 100)}%`}
-          onChange={(v) => updateSettings({ windowDim: v })}
+          max={80}
+          step={5}
+          onChange={(v) => updateSettings({ windowDim: v / 100 })}
         />
         {useFieldVisible("Background dimming") && (
           <p className="mt-1 text-[10px] leading-relaxed text-text-muted">
@@ -117,6 +123,12 @@ export function InterfaceSection() {
         hint="Clicking anywhere on a slider snaps its value to the cursor, then drags from there. Off keeps the default: a click grabs the current value and only dragging changes it. Hold Shift while dragging for fine control either way."
         checked={sliderJumpToCursor}
         onChange={(v) => updateSettings({ sliderJumpToCursor: v })}
+      />
+      <ToggleField
+        label="Colour in controls"
+        title="Controls for a hue, a saturation or another colour show that colour: along a slider's track, a curve's axis and a marker strip's band. Off keeps the default: they are plain grey, so colour in the panels doesn't pull the eye from the photo. Colour pickers always show colour, and colours that are the information, such as histograms and red, green and blue curves, stay."
+        checked={colourInControls}
+        onChange={(v) => updateSettings({ colourInControls: v })}
       />
       <ToggleField
         label="Scroll to change dropdowns"
@@ -216,6 +228,35 @@ function FontField() {
   );
 }
 
+const OFF_EFFECT_OPTIONS: { value: OffEffectControls; label: string; title: string }[] = [
+  {
+    value: "hide",
+    label: "Hide controls",
+    title: "An effect that's switched off shows only its header and switch, so its controls take no room until you switch it on.",
+  },
+  {
+    value: "dim",
+    label: "Grey out controls",
+    title: "An effect that's switched off keeps its controls in view, greyed out and out of reach, until you switch it on.",
+  },
+];
+
+function OffEffectControlsField() {
+  const offEffectControls = useSettings((s) => s.offEffectControls);
+  return (
+    <Field
+      label="Switched-off effects"
+      hint="What a panel shows of an effect you switched off with its own switch, such as Retinex's."
+    >
+      <OptionRow
+        value={offEffectControls}
+        options={OFF_EFFECT_OPTIONS}
+        onChange={(v) => updateSettings({ offEffectControls: v })}
+      />
+    </Field>
+  );
+}
+
 const CHIP_STYLE_OPTIONS: { value: ChipStyle; label: string }[] = [
   { value: "chip", label: "Keyword chip" },
   { value: "pill", label: "Compact pill" },
@@ -262,6 +303,6 @@ export const interfaceSection: PrefSection = {
   id: "Interface",
   label: "Interface",
   group: "General",
-  keywords: ["surround", "background", "grey", "gray", "neutral", "assessment", "proof", "mat", "border", "dim", "darken", "window", "preferences", "modal", "slider", "jump", "cursor", "click", "drag", "dropdown", "scroll", "wheel", "suggestion", "autocomplete", "complete", "enter", "solo", "accordion", "collapse", "expand", "panel", "chip", "pill", "tag", "keyword", "selected", "selection", "row", "list", "highlight"],
+  keywords: ["surround", "background", "grey", "gray", "neutral", "assessment", "proof", "mat", "border", "dim", "darken", "window", "preferences", "modal", "slider", "jump", "cursor", "click", "drag", "dropdown", "scroll", "wheel", "suggestion", "autocomplete", "complete", "enter", "solo", "accordion", "collapse", "expand", "panel", "chip", "pill", "tag", "keyword", "selected", "selection", "row", "list", "highlight", "effect", "switched", "off", "disabled", "hide", "grey", "gray", "dim"],
   render: () => <InterfaceSection />,
 };

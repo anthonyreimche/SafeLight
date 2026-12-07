@@ -70,6 +70,9 @@ const {
   fallbackCache,
   relaunchRung,
   relaunchOptions,
+  webgpuStateFile,
+  startsVulkan,
+  webgpuStateAfter,
 } = require("./gpu-backend.cjs");
 const { appendSwitches, chromiumSwitches } = require("./chromium-switches.cjs");
 const { sweepPluginWork, retry } = require("./plugin-files.cjs");
@@ -111,7 +114,7 @@ const {
   serveAppProtocol,
 } = require("./app-protocol.cjs");
 const { createExtensionStore, pluginsLockFile } = require("./extension-store/index.cjs");
-const { withLock } = require("./file-lock.cjs");
+const { releaseHeldLocksSync, withLock } = require("./file-lock.cjs");
 const { ipcChannels, registerIpc } = require("./ipc/index.cjs");
 
 // `app.isPackaged` is false when Electron runs an app from a plain directory
@@ -219,9 +222,22 @@ if (relaunchIdx === null && retriesHardware(startCache, startedAt, app.getVersio
   console.warn(`[safelight] software rendering (${startCache.reason || "probe"}) is due a retry; trying ANGLE "${backend}"`);
 }
 
+// Whether Chromium may start Vulkan, which on Linux it does for WebGPU alone:
+// only once an image model has asked for the graphics card (gpu-backend.cjs).
+const webgpuFile = webgpuStateFile(backendCache.file);
+const readWebgpuState = () => {
+  if (!webgpuFile) return "";
+  try {
+    return fs.readFileSync(webgpuFile, "utf8");
+  } catch {
+    return "";
+  }
+};
+const vulkanStarts = startsVulkan(process.platform, backend, readWebgpuState(), app.getVersion());
+
 // The backend's switches, then SharedArrayBuffer, no background throttling and
 // no Chromium background network services; the slu engine appends the same.
-appendSwitches(app.commandLine, chromiumSwitches(backend, process.platform));
+appendSwitches(app.commandLine, chromiumSwitches(backend, process.platform, vulkanStarts));
 
 // Persists the working backend once the app reaches ready (GPU confirmed OK),
 // keeping why a software launch is in software. Called from the instance that
@@ -315,6 +331,17 @@ const setGraphicsBackend = (choice) => {
 const rendererFailed = (detail) => {
   if (fallBack("renderer-failed", `Develop renderer couldn't start (${detail})`)) offerRestart("gpu");
   return gpuBackendState();
+};
+
+// An image model asked for the graphics card and found one or not. `restart`:
+// this launch left Vulkan out, and the next one starts it for the model.
+const graphicsCardFound = (found) => {
+  if (!webgpuFile || process.platform !== "linux") return { restart: false };
+  const next = webgpuStateAfter(readWebgpuState(), { vulkan: vulkanStarts, found }, app.getVersion());
+  try {
+    writeAtomicSync(webgpuFile, `${next}\n`);
+  } catch { /* non-fatal */ }
+  return { restart: !vulkanStarts && startsVulkan(process.platform, backend, next, app.getVersion()) };
 };
 
 // The user kept the change this launch is trying: it stays.
@@ -599,6 +626,7 @@ async function registerIpcChannels() {
     setSoftwareRendering,
     setGraphicsBackend,
     rendererFailed,
+    graphicsCardFound,
     keepChange,
     revertChange,
     restartApp: restartNow,
@@ -1018,11 +1046,15 @@ if (!app.requestSingleInstanceLock()) {
 
   // Windows send their last catalogue flush as they close, which is after
   // before-quit, so the wait for pending writes happens here. Bounded, so a
-  // stuck disk can't keep the app from quitting.
+  // stuck disk can't keep the app from quitting. The writer locks still held
+  // go once nothing more will be written.
   let writesDrained = false;
   app.on("will-quit", async (event) => {
     for (const stop of shutdownHooks) stop();
-    if (writesDrained || fileWriter.activePaths() === 0) return;
+    if (writesDrained || fileWriter.activePaths() === 0) {
+      releaseHeldLocksSync();
+      return;
+    }
     event.preventDefault();
     writesDrained = true;
     await Promise.race([

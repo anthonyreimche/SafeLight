@@ -198,6 +198,13 @@ describe("values", () => {
     expect(out.formatValue({ ...LC_MIDTONE, display: { unit: "px" } }, 0.5)).toBe("0.5 px");
   });
 
+  it("names an extension value by its declared option", () => {
+    const stock = { ...LC_DETAIL, min: undefined, max: undefined, decimals: 0, display: { options: ["Off", "Colour", "B&W"] } };
+    expect(out.formatValue(stock, 1)).toBe("Colour");
+    expect(out.formatValue(stock, 2)).toBe("B&W");
+    expect(out.formatValue(stock, 3)).toBe("3");
+  });
+
   it("writes switches, choices and ids in words", () => {
     expect(out.formatValue(LC_ON, true)).toBe("on");
     expect(out.formatValue(LC_ON, false)).toBe("off");

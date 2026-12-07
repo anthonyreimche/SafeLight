@@ -16,6 +16,8 @@ import { useCatalogStore } from "@/state/catalog-store";
 import type { EngineEvent, ProjectWire } from "./protocol";
 import type { PortMessage, RequestOut } from "./rpc";
 import { EngineSession, READ_RECORDS, exportSettingsFor, type SessionDeps } from "./session";
+import { registerProcessingStage, unregisterExtension } from "@/extensions/registry";
+import { AMOUNT, DERIVED_EXT, TWICE, derivedStage } from "@/state/render-look.fixtures";
 
 const variants = vi.hoisted(() => ({
   need: (_bag: Record<string, unknown>, _needs?: { worker?: boolean }): Promise<{ failure: string | null; release(): void }> | null =>
@@ -318,6 +320,25 @@ describe("a preview", () => {
 
     await expect(engine.preview({ ...req, photoId: "a" }, recordingOut().out)).rejects.toMatchObject({ code: "decode" });
     await expect(engine.preview({ ...req, photoId: "zz" }, recordingOut().out)).rejects.toMatchObject({ code: "project" });
+  });
+});
+
+// A pasted photo's stored bag lacks the computed values Copy Settings leaves
+// out. The engine's frame is the only one it draws, so it draws the values the
+// stages work out for the photo, not those stored.
+describe("computed values in a preview", () => {
+  afterEach(() => unregisterExtension(DERIVED_EXT));
+
+  it("draws the value worked out from the photo's stored bag", async () => {
+    registerProcessingStage(DERIVED_EXT, derivedStage());
+    const project = fakeProject([photo("a")], [editOf("a", { exposure: 1 }, { [AMOUNT]: 0.3, [TWICE]: 0.1 })]);
+    const { bridge, called } = fakeBridge();
+    const engine = session({ openProject: project.openProject, bridge: () => bridge });
+
+    await engine.preview({ id: 1, type: "preview", project: PROJECT, photoId: "a", width: 40, height: 20, encoding: "png" }, recordingOut().out);
+
+    expect(called("setContributedParams")[0][0]).toMatchObject({ [AMOUNT]: 0.3, [TWICE]: 0.6 });
+    expect(project.wrote()).toBe(0);
   });
 });
 

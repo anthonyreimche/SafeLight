@@ -26,16 +26,16 @@ const movePointer = (from: Element, to: Element) => {
 };
 
 describe("List", () => {
-  it("is a named ordered list of its rows", () => {
+  it("is a named grid of its rows, an ordered list underneath", () => {
     render(
       <List ariaLabel="Snapshots">
         <ListRow label="Before" />
         <ListRow label="After" />
       </List>,
     );
-    const list = screen.getByRole("list", { name: "Snapshots" });
+    const list = screen.getByRole("grid", { name: "Snapshots" });
     expect(list.tagName).toBe("OL");
-    expect(within(list).getAllByRole("listitem")).toHaveLength(2);
+    expect(within(list).getAllByRole("row").map((row) => row.tagName)).toEqual(["LI", "LI"]);
   });
 
   it("calls onBackgroundClick for a click on its own space, gaps included, and never on a row", async () => {
@@ -56,9 +56,9 @@ describe("List", () => {
     await user.dblClick(screen.getByRole("button", { name: /Local/ }));
     expect(onBackgroundClick).not.toHaveBeenCalled();
 
-    await user.click(screen.getByRole("list", { name: "Masks" }));
+    await user.click(screen.getByRole("grid", { name: "Masks" }));
     expect(onBackgroundClick).toHaveBeenCalledOnce();
-    await user.click(screen.getByRole("list", { name: "Local" }));
+    await user.click(screen.getByRole("rowgroup", { name: "Local" }));
     expect(onBackgroundClick).toHaveBeenCalledTimes(2);
   });
 
@@ -77,8 +77,8 @@ describe("List", () => {
         </ListGroup>
       </List>,
     );
-    await user.click(screen.getByRole("list", { name: "Inner" }));
-    await user.click(screen.getByRole("list", { name: "Brushes" }));
+    await user.click(screen.getByRole("grid", { name: "Inner" }));
+    await user.click(screen.getByRole("rowgroup", { name: "Brushes" }));
     expect(onInner).toHaveBeenCalledTimes(2);
     expect(onOuter).not.toHaveBeenCalled();
   });
@@ -467,7 +467,7 @@ describe("ListGroup", () => {
     const header = screen.getByRole("button", { name: /Portraits/ });
     expect(header.getAttribute("aria-expanded")).toBe("true");
     expect(header.textContent).toContain("2");
-    expect(screen.getByRole("list", { name: "Portraits" })).toBeTruthy();
+    expect(screen.getByRole("rowgroup", { name: "Portraits" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Soft" })).toBeTruthy();
 
     await user.click(header);
@@ -498,6 +498,59 @@ describe("ListGroup", () => {
 
   it("names its rows' list after a title given as an element", () => {
     render(group({ title: <span data-folder="portraits">Portraits</span> }));
-    expect(screen.getByRole("list", { name: "Portraits" })).toBeTruthy();
+    expect(screen.getByRole("rowgroup", { name: "Portraits" })).toBeTruthy();
+  });
+});
+
+describe("ListRow's second line and nesting", () => {
+  it("puts a subtitle under the label inside the main button, in small muted text that wraps", () => {
+    render(
+      <List>
+        <ListRow label="Map" detail="failed" subtitle="Its stage would not compile" />
+      </List>,
+    );
+    const main = screen.getByRole("button", { name: /^Map/ });
+    const subtitle = within(main).getByText("Its stage would not compile");
+    expect(subtitle.classList).toContain("text-text-muted");
+    expect(subtitle.classList).toContain("break-words");
+    expect(subtitle.classList).not.toContain("truncate");
+    expect(within(main).getByText("Map").closest("[data-row-line]")?.contains(within(main).getByText("failed"))).toBe(true);
+  });
+
+  it("keeps a row without a subtitle on one line, as before", () => {
+    render(
+      <List>
+        <ListRow label="Map" detail="ok" />
+      </List>,
+    );
+    const main = screen.getByRole("button", { name: /^Map/ });
+    expect(main.querySelector("[data-row-line]")).toBeNull();
+    expect(main.classList).toContain("items-center");
+  });
+
+  it("holds a leading swatch or icon in a shared slot, and nothing without one", () => {
+    render(
+      <List>
+        <ListRow label="Dot" leading={<span data-testid="dot" />} />
+        <ListRow label="Plain" />
+      </List>,
+    );
+    const slot = screen.getByTestId("dot").parentElement!;
+    expect(slot.classList).toContain("sl-list-row-leading");
+    expect(slot.style.minWidth).toBe("12px");
+    expect(rowOf("Plain").querySelector(".sl-list-row-leading")).toBeNull();
+  });
+
+  it("insets a nested row by its depth, a leading slot and its gap a level", () => {
+    render(
+      <List>
+        <ListRow label="Map" />
+        <ListRow label="Map overlay" indent={1} />
+        <ListRow label="Map pins" indent={2} />
+      </List>,
+    );
+    expect(rowOf("Map").style.paddingInlineStart).toBe("");
+    expect(rowOf("Map overlay").style.paddingInlineStart).toBe("20px");
+    expect(rowOf("Map pins").style.paddingInlineStart).toBe("40px");
   });
 });

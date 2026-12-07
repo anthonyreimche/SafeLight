@@ -3,7 +3,7 @@
 // attribution-preservation term (GPL v3 §7b) — see LICENSE. This notice must
 // be preserved in derived versions.
 
-import { updateSettings, useSettings, type ThumbnailCrop } from "@/state/settings-store";
+import { DEFAULT_SETTINGS, updateSettings, useSettings, type ThumbnailCrop } from "@/state/settings-store";
 import { useCatalogStore } from "@/state/catalog-store";
 import { refreshStoredThumbnails } from "@/state/edited-thumbnail";
 import { useUIStore } from "@/state/ui-store";
@@ -38,11 +38,12 @@ export function LibrarySection() {
     <div className="flex flex-col gap-4">
       <SliderField
         label="Default grid size"
+        title="Pixels"
         value={s.defaultGridSize}
+        defaultValue={DEFAULT_SETTINGS.defaultGridSize}
         min={120}
         max={360}
         step={10}
-        format={(v) => `${v} px`}
         onChange={(v) => {
           updateSettings({ defaultGridSize: v });
           useUIStore.getState().setGridSize(v); // apply live

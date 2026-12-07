@@ -11,6 +11,7 @@
 // BrushDab's is; the rest run 0 to 1.
 
 import type { BrushDab } from "@/catalog/types";
+import type { BrushTipSettings } from "@/extensions/api/contributions";
 
 export interface BrushSettings {
   size: number;
@@ -129,6 +130,71 @@ export function lineDabs<D extends BrushDabStyle>(
     const f = i / steps;
     const at = { x: from.x + (to.x - from.x) * f, y: from.y + (to.y - from.y) * f };
     dabs.push(i === 1 ? { ...rest, ...at, strokeStart: true, ...(tip === undefined ? {} : { tip }) } : { ...rest, ...at });
+  }
+  return dabs;
+}
+
+/** The spacing a tip lays its stroke at, for shouldStamp and lineDabs: its
+ *  `spacing`, a share of the diameter, as a share of the radius. Undefined for
+ *  the round brush or a tip without one, which keep the official spacing. */
+export function tipSpacing(tip: BrushTipSettings | undefined): number | undefined {
+  return tip?.spacing === undefined ? undefined : tip.spacing * 2;
+}
+
+/** A dab tipDabs lays: `dab` turned, with its flow and, on the first, its
+ *  stroke start and tip. */
+export type TipDab<D extends BrushDab> = Omit<D, "strokeStart" | "tip"> & Pick<BrushDab, "strokeStart" | "tip" | "flow" | "angle">;
+
+/** Smallest a size-jittered dab gets, as a share of its brush's radius. */
+const MIN_JITTERED_RADIUS = 0.02;
+
+/** The most dabs a tip lays a step: BrushTipSettings.count's top. */
+const MAX_TIP_COUNT = 16;
+
+/** The dabs a tip lays for one dab of its stroke, as its settings say:
+ *  `count` of them, each scattered across the stroke, shrunk, turned and
+ *  thinned at random. `heading` is the stroke's movement into the dab in
+ *  source UV (zero on its first dab, which heads along x), and `aspect` the
+ *  photo's width over its height, so the scatter and turn are measured on
+ *  screen. Each dab is turned by the tip's `angle`, the heading when it
+ *  `followStroke`s, and its jitter; the first keeps `dab`'s `strokeStart` and
+ *  `tip`, which the others inherit. A setting left out does nothing (one dab,
+ *  unturned). `random` gives numbers in [0, 1), four a dab in a fixed order,
+ *  so a seeded source lays the same dabs every time. The round brush (`tip`
+ *  undefined) lays `dab` as it is and draws none. */
+export function tipDabs<D extends BrushDab>(
+  dab: D,
+  tip: BrushTipSettings | undefined,
+  heading: BrushPoint,
+  aspect: number,
+  random: () => number,
+): TipDab<D>[] {
+  if (!tip) return [dab];
+  const { strokeStart, tip: tipId, ...rest } = dab;
+  const dx = heading.x * aspect;
+  const dy = heading.y;
+  const length = Math.hypot(dx, dy);
+  const ux = length > 0 ? dx / length : 1;
+  const uy = length > 0 ? dy / length : 0;
+  const turn = (tip.angle ?? 0) + (tip.followStroke ? Math.atan2(uy, ux) : 0);
+  const diameter = dab.radius * 2;
+  const count = tip.count !== undefined && Number.isFinite(tip.count) ? Math.min(MAX_TIP_COUNT, Math.max(1, Math.round(tip.count))) : 1;
+  const dabs: TipDab<D>[] = [];
+  for (let i = 0; i < count; i++) {
+    const across = (tip.scatter ?? 0) * diameter * (2 * random() - 1);
+    const sizeR = random();
+    const angleR = random();
+    const flowR = random();
+    dabs.push({
+      ...rest,
+      x: dab.x + (-uy * across) / aspect,
+      y: dab.y + ux * across,
+      radius: Math.max(dab.radius * MIN_JITTERED_RADIUS, dab.radius * (1 - (tip.sizeJitter ?? 0) * sizeR)),
+      flow: (dab.flow ?? 1) * (1 - (tip.flowJitter ?? 0) * flowR),
+      angle: turn + (tip.angleJitter ?? 0) * Math.PI * (2 * angleR - 1),
+      ...(i === 0 && strokeStart !== undefined ? { strokeStart } : {}),
+      ...(i === 0 && tipId !== undefined ? { tip: tipId } : {}),
+    });
   }
   return dabs;
 }

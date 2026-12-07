@@ -12,10 +12,11 @@
   { "name": "area: ui", "color": "c5def5", "description": "User interface, panels, layout, theme" },
   { "name": "area: electron", "color": "bfd4f2", "description": "Electron shell, windows, menus, FS" },
 
-  { "name": "priority: critical", "color": "b60205", "description": "Crash, data loss, or blocker — fix now" },
-  { "name": "priority: high", "color": "d93f0b", "description": "Important, address soon" },
-  { "name": "priority: medium", "color": "fbca04", "description": "Normal priority (default)" },
-  { "name": "priority: low", "color": "0e8a16", "description": "Nice to have, no rush" },
+  { "name": "priority: critical", "color": "b60205", "description": "Data loss, security, or won't open: fix now (board: Expedite)" },
+  { "name": "priority: urgent", "color": "e4572e", "description": "Crash, regression, or broken: next release (board: Urgent)" },
+  { "name": "priority: high", "color": "d93f0b", "description": "Bug: next release (board: High)" },
+  { "name": "priority: medium", "color": "fbca04", "description": "Request: waits in the Backlog (board: Medium)" },
+  { "name": "priority: low", "color": "0e8a16", "description": "Nice to have: Backlog (board: Low)" },
 
   { "name": "status: triage", "color": "ededed", "description": "Awaiting auto-classification or review" }
 ]

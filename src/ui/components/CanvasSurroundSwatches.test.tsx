@@ -16,8 +16,8 @@ import {
 import { CanvasSurroundSwatches } from "./CanvasSurroundSwatches";
 
 const shades = () =>
-  within(screen.getByRole("group", { name: "Canvas surround shade" })).getAllByRole(
-    "button",
+  within(screen.getByRole("radiogroup", { name: "Canvas surround shade" })).getAllByRole(
+    "radio",
   );
 
 describe("CanvasSurroundSwatches", () => {
@@ -28,11 +28,11 @@ describe("CanvasSurroundSwatches", () => {
     expect(shades().map((b) => b.getAttribute("aria-label"))).toEqual(
       CANVAS_SURROUND_SHADES.map((s) => s.label),
     );
-    const active = screen.getByRole("button", { name: "Middle grey" });
-    expect(active.getAttribute("aria-pressed")).toBe("true");
+    const active = screen.getByRole("radio", { name: "Middle grey" });
+    expect(active.getAttribute("aria-checked")).toBe("true");
     expect(active.textContent).toBe("✓");
-    const other = screen.getByRole("button", { name: "Black" });
-    expect(other.getAttribute("aria-pressed")).toBe("false");
+    const other = screen.getByRole("radio", { name: "Black" });
+    expect(other.getAttribute("aria-checked")).toBe("false");
     expect(other.textContent).toBe("");
   });
 
@@ -42,7 +42,7 @@ describe("CanvasSurroundSwatches", () => {
     render(
       <CanvasSurroundSwatches value={DEFAULT_CANVAS_SURROUND} enabled onChange={onChange} />,
     );
-    await user.click(screen.getByRole("button", { name: "White" }));
+    await user.click(screen.getByRole("radio", { name: "White" }));
     expect(onChange).toHaveBeenCalledWith("#ffffff");
   });
 

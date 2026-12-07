@@ -183,8 +183,10 @@ function takeParam<K extends keyof DevelopParams>(
 
 // The edit with `panelIds` switched off for good, by the rules the preview-off
 // eye draws with, except that temperature goes back to the photo's as shot as
-// the panel's reset does, and an extension's computed values stay: they are the
-// photo's, not settings.
+// the panel's reset does, an extension's computed values stay (they are the
+// photo's, not settings), and a declared stage setting is written at its
+// default rather than dropped, so a paste of the edit carries the switch off
+// over a target's own values.
 export function switchPanelsOff(
   edit: PanelEdit,
   panelIds: readonly string[],
@@ -212,9 +214,19 @@ export function switchPanelsOff(
   let paramBag = edit.paramBag;
   if (kept !== edit.paramBag) {
     paramBag = {};
+    const descriptors = getAllDescriptors();
     for (const [key, value] of Object.entries(edit.paramBag)) {
-      if (key in kept || isComputedParam(key)) paramBag[key] = value;
-      else taken.paramBag[key] = value;
+      if (key in kept || isComputedParam(key)) {
+        paramBag[key] = value;
+        continue;
+      }
+      const declared = descriptors.get(key);
+      if (declared && same(value, declared.default)) {
+        paramBag[key] = value;
+        continue;
+      }
+      taken.paramBag[key] = value;
+      if (declared) paramBag[key] = structuredClone(declared.default);
     }
     if (Object.keys(taken.paramBag).length === 0) paramBag = edit.paramBag;
   }

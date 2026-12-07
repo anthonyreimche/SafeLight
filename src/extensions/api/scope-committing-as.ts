@@ -8,12 +8,16 @@
 
 import { useMemo } from "react";
 import { commitsAs } from "@/state/develop-store";
+import type { CommitOptions } from "@/catalog/types";
 import type { ParamScope } from "@/modules/develop/mask-scope";
 
 /** React hook: `scope` with its commit made for `extensionId`. */
 export function scopeCommittingAs<S extends ParamScope>(extensionId: string, scope: S): S {
   return useMemo(
-    () => ({ ...scope, commit: (label: string) => commitsAs(extensionId, () => scope.commit(label)) }),
+    () => ({
+      ...scope,
+      commit: (label: string, options?: CommitOptions) => commitsAs(extensionId, () => scope.commit(label, options)),
+    }),
     [extensionId, scope],
   );
 }

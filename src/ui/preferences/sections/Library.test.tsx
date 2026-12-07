@@ -38,19 +38,19 @@ afterEach(() => {
 describe("Cropped photos", () => {
   it("shows the crop's result by default", () => {
     render(<LibrarySection />);
-    expect(screen.getByRole("button", { name: "Show the crop" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("radio", { name: "Show the crop" }).getAttribute("aria-checked")).toBe("true");
   });
 
   it("switches to the whole frame and redraws the previews of edited photos", () => {
     render(<LibrarySection />);
-    fireEvent.click(screen.getByRole("button", { name: "Show the whole frame" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Show the whole frame" }));
     expect(getSettings().thumbnailCrop).toBe("frame");
     expect(refresh).toHaveBeenCalledWith(["edited"]);
   });
 
   it("redraws nothing when the choice is the one already made", () => {
     render(<LibrarySection />);
-    fireEvent.click(screen.getByRole("button", { name: "Show the crop" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Show the crop" }));
     expect(refresh).not.toHaveBeenCalled();
   });
 

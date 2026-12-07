@@ -98,7 +98,7 @@ describe("SegmentedControl disabled", () => {
 
   it("disables every option and dims the group, keeping the option tooltips", () => {
     const { container } = render(<SegmentedControl {...props} />);
-    const buttons = screen.getAllByRole("button") as HTMLButtonElement[];
+    const buttons = screen.getAllByRole("radio") as HTMLButtonElement[];
     expect(buttons.every((b) => b.disabled)).toBe(true);
     expect(buttons.map((b) => b.getAttribute("title"))).toEqual(["Quicker, softer", "Slower, sharper"]);
     expect((container.firstElementChild as HTMLElement).className.split(" ")).toContain("opacity-45");
@@ -107,12 +107,12 @@ describe("SegmentedControl disabled", () => {
   it("ignores clicks", () => {
     const onChange = vi.fn();
     render(<SegmentedControl {...props} onChange={onChange} />);
-    fireEvent.click(screen.getByRole("button", { name: "Fine" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Fine" }));
     expect(onChange).not.toHaveBeenCalled();
   });
 
   it("drops the hover lift while disabled", () => {
     render(<SegmentedControl {...props} />);
-    expect(screen.getByRole("button", { name: "Fine" }).className).not.toContain("hover:bg-surface-3");
+    expect(screen.getByRole("radio", { name: "Fine" }).className).not.toContain("hover:bg-surface-3");
   });
 });

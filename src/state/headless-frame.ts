@@ -14,16 +14,18 @@
 // stage `paramBag`, renders small, and hands back the frame. Extensions use it to
 // build a per-photo histogram for batch Auto Tone / Auto WB across a selection.
 
-import type { DevelopParams } from "@/catalog/types";
+import type { CatalogPhoto, DevelopParams } from "@/catalog/types";
 import { getRenderBridge, needStageVariants, withoutMaskRasters, type RenderBridge } from "@/rendering/render-bridge";
 import type { SourceImage, ThumbRequest } from "@/rendering/render-protocol";
 import { MASK_CAPTURE_MAX_EDGE, captureMaxEdge, type FloatCaptureOptions, type FloatFrame } from "@/rendering/float-frame";
 import { frameStageBag } from "@/rendering/stage-bag";
-import { loadPhotoImage, photoSourceKey } from "@/catalog/load-image";
+import { isRawFile } from "@/raw/raw-preview";
+import { loadPhotoImage, photoSourceKey, type LoadImageOptions } from "@/catalog/load-image";
 import { convertedTargetEdge } from "@/catalog/input-profiles";
 import { useCatalogStore } from "./catalog-store";
 import { showsEdit, standsForPhoto } from "./fallback-rules";
 import { photoMaskInputKey } from "./mask-input-key";
+import { renderBag } from "./render-look";
 
 // Source cap mirrors edited-thumbnail.ts: small enough to stay cheap, with
 // headroom above the measured frame so a tight crop still resolves.
@@ -45,6 +47,25 @@ interface MeasureSize {
 
 const MEASURE: MeasureSize = { render: MEASURE_MAX_EDGE, source: THUMB_SOURCE_MAX_EDGE, mask: false };
 
+/** The size renderPhotoFrame draws at for `maxEdge`: MEASURE for anything but
+ *  a positive number, otherwise that edge (Infinity for the photo's own size)
+ *  from a source held at least that large. */
+function frameSize(maxEdge: number | undefined): MeasureSize {
+  if (typeof maxEdge !== "number" || !(maxEdge > 0)) return MEASURE;
+  const render = Math.max(1, Math.floor(maxEdge));
+  return { render, source: Math.max(render, THUMB_SOURCE_MAX_EDGE), mask: false };
+}
+
+/** What the load is asked for a source held at `size`: a non-RAW photo read
+ *  through its input profile no larger than that; a RAW's cached develop
+ *  preview only when it reaches the edge drawn, since the cache is kept at
+ *  the preview edge preference (3072 px at most) and a frame asked for larger
+ *  would be drawn from it, soft. */
+function loadSize(photo: CatalogPhoto, size: MeasureSize): LoadImageOptions {
+  if (isRawFile({ name: photo.filename } as File)) return size.source === THUMB_SOURCE_MAX_EDGE ? {} : { minEdge: size.render };
+  return Number.isFinite(size.source) ? convertedTargetEdge(photo, size.source) : {};
+}
+
 /** Which source a measured frame was drawn from: the photo's own (a decode, or
  *  the camera preview of a RAW nothing decodes), or a stand-in drawn once. */
 interface Seen {
@@ -65,19 +86,28 @@ function encodingFor(lossless: boolean): { quality: number } | { lossless: true 
  *  rendered.
  *  `lossless` returns the frame from a PNG rather than a JPEG, so each channel
  *  byte the pipeline wrote reaches the bitmap exactly; it is also null where
- *  only the grid's camera preview could stand in for the photo. */
+ *  only the grid's camera preview could stand in for the photo.
+ *  `maxEdge` draws the frame at that long edge instead of MEASURE_MAX_EDGE, up
+ *  to the photo's own size (Infinity for all of it), from a source held that
+ *  large apart from the measuring one. */
 export async function renderPhotoFrame(
   photoId: string,
   params: DevelopParams,
   paramBag?: Record<string, unknown>,
-  options?: { lossless?: boolean },
+  options?: { lossless?: boolean; maxEdge?: number },
 ): Promise<ImageBitmap | null> {
   const lossless = options?.lossless === true;
   const encoding = encodingFor(lossless);
-  const blob = await measure(photoId, params, paramBag, !lossless, (bridge, request) =>
-    request.key !== undefined
-      ? bridge.renderThumbnailFromSource({ ...request, ...encoding })
-      : bridge.renderThumbnailAsync({ ...request, ...encoding }).catch(() => null),
+  const blob = await measure(
+    photoId,
+    params,
+    paramBag,
+    !lossless,
+    (bridge, request) =>
+      request.key !== undefined
+        ? bridge.renderThumbnailFromSource({ ...request, ...encoding })
+        : bridge.renderThumbnailAsync({ ...request, ...encoding }).catch(() => null),
+    frameSize(options?.maxEdge),
   );
   if (!blob) return null;
   try {
@@ -126,7 +156,8 @@ export async function renderPhotoFloatFrame(
   return { ...frame, inputKey: photoMaskInputKey(photoId, params, opts.paramBag) ?? "", finalSource: seen.final };
 }
 
-/** measureFrom with the frame's whole stage bag, once the stage texture variants
+/** measureFrom with the frame's whole stage bag, `paramBag` as a render
+ *  outside Develop draws it (render-look.ts), once the stage texture variants
  *  made on demand that it names are held, and held across every source it
  *  tries: null without decoding anything when one can't be had. */
 async function measure<T>(
@@ -138,9 +169,11 @@ async function measure<T>(
   size: MeasureSize = MEASURE,
   seen?: Seen,
 ): Promise<T | null> {
+  const photo = useCatalogStore.getState().photos.find((p) => p.id === photoId);
+  if (!photo) return null;
   // Without a bag of its own the photo draws its params alone: a renderer's
   // own bag is another photo's.
-  const whole = frameStageBag(params, paramBag ?? {}, photoId);
+  const whole = frameStageBag(params, await renderBag(photo, paramBag ?? {}), photoId);
   const bag = size.mask ? withoutMaskRasters(whole) : whole;
   const needed = needStageVariants(bag, { worker: true });
   const lease = needed && (await needed);
@@ -178,7 +211,8 @@ async function measureFrom<T>(
   await bridge.ready;
 
   const own = photoSourceKey(photo);
-  const key = size.source === THUMB_SOURCE_MAX_EDGE ? own : `${own}@${size.source}`;
+  const key =
+    size.source === THUMB_SOURCE_MAX_EDGE ? own : `${own}@${Number.isFinite(size.source) ? size.source : "full"}`;
   const request = (source: { key: string } | { image: SourceImage }): ThumbRequest => ({
     requestId: "key" in source ? `measure-${source.key}-${++reqSeq}` : `measure-once-${++reqSeq}`,
     params,
@@ -201,10 +235,7 @@ async function measureFrom<T>(
   //    Auto's convergence, a sampler on a timer), and a RAW libraw gave no answer
   //    for is then passed over (null) instead of decoded again on every call.
   if (!frame) {
-    const decoded = await loadPhotoImage(photo, {
-      background: true,
-      ...convertedTargetEdge(photo, size.source),
-    });
+    const decoded = await loadPhotoImage(photo, { background: true, ...loadSize(photo, size) });
     if (decoded?.kind === "bitmap" && showsEdit(decoded)) {
       decoded.bitmap.close();
       return null;

@@ -5,6 +5,7 @@
 
 import { create } from "zustand";
 import type {
+  CommitOptions,
   CurvePoint,
   DevelopParams,
   EditSnapshot,
@@ -123,12 +124,17 @@ export interface DevelopState extends ViewSlice, MaskSlice {
   /** Set (or clear with null) the render-only preview params, optionally with a
    *  preset's contributed param bag (previewed by merging over the live bag). No
    *  history write, no broadcast — purely local to the Develop canvas. The
-   *  preview is at the open photo's process version, whatever `params` carries. */
+   *  preview is at the open photo's process version, whatever `params` carries.
+   *  With `{ exact: true }` the bag replaces the live one instead of layering over
+   *  it, so a past step previews as it was. Any history move or commit clears it. */
   setPreviewParams: (
     params: Partial<DevelopParams> | null,
     paramBag?: Record<string, unknown> | null,
+    options?: { exact?: boolean },
   ) => void;
-  commitEdit: (label: string) => Promise<void>;
+  /** Commit the live params as a history step named `label`, with
+   *  `options.detail` saying what it did when History can't work it out. */
+  commitEdit: (label: string, options?: CommitOptions) => Promise<void>;
   /** Reset just the given top-level param keys to their defaults (temperature
    *  falls back to the photo's as-shot WB), as one undoable edit. Backs the
    *  per-panel "Reset to defaults" header action. */
@@ -177,10 +183,13 @@ function moveHistory(
 ): void {
   const { photoId, history, historyIndex, asShotTemperature, editError } = get();
   const offset = newIndex - historyIndex;
-  if (editError || !Number.isInteger(newIndex) || offset === 0 || newIndex < 0 || newIndex > history.length - 1) return;
+  if (editError || !Number.isInteger(newIndex) || offset === 0 || newIndex < 0 || newIndex > history.length - 1) {
+    if (get().previewParams) set({ previewParams: null, previewParamBag: null });
+    return;
+  }
   const look = lookOf(history[newIndex], get());
   noteDiscreteChange();
-  set({ historyIndex: newIndex, ...look, discreteEdits: get().discreteEdits + 1 });
+  set({ historyIndex: newIndex, ...look, previewParams: null, previewParamBag: null, discreteEdits: get().discreteEdits + 1 });
   noteDevelopChange();
   broadcast({ type: "edit-update", payload: { photoId } });
   if (!photoId) return;
@@ -217,6 +226,8 @@ function moveHistory(
         history: base.stack,
         historyIndex: steppable ? index : base.index,
         ...look,
+        previewParams: null,
+        previewParamBag: null,
         discreteEdits: get().discreteEdits + 1,
       });
       broadcast({ type: "edit-update", payload: { photoId } });
@@ -540,9 +551,36 @@ export function commitSource(): string | undefined {
   return committingFor;
 }
 
+// The panel switch a commit flips while commitsSwitch runs.
+let switching: EditSnapshot["panelSwitch"];
+
+/** Run `run` with the step it commits marked as `flip`, a panel's own switch
+ *  turned on or off. */
+export function commitsSwitch<T>(flip: NonNullable<EditSnapshot["panelSwitch"]>, run: () => T): T {
+  const outer = switching;
+  switching = flip;
+  try {
+    return run();
+  } finally {
+    switching = outer;
+  }
+}
+
 /** Who a step was made for: `source` on every step an extension commits, with
- *  `local` on its local undo, redo or jump. */
-type StepStamp = Pick<EditSnapshot, "source" | "local">;
+ *  `local` on its local undo, redo or jump, and what it was: `panelSwitch` on a
+ *  panel's switch flipped, `detail` as its commit said. */
+type StepStamp = Pick<EditSnapshot, "source" | "local" | "panelSwitch" | "detail">;
+
+const startedStamp = (): StepStamp => ({
+  ...(committingFor !== undefined && { source: committingFor }),
+  ...(switching && { panelSwitch: switching }),
+});
+
+/** A commit's detail as its step keeps it: the text trimmed, or none. */
+function detailOf(options: CommitOptions | undefined): StepStamp {
+  const detail: unknown = options?.detail;
+  return typeof detail === "string" && detail.trim() !== "" ? { detail: detail.trim() } : {};
+}
 
 /** Commit the live params as a history step and store them in `target`, or in the
  *  catalogue open now, when that is still the one open as the write lands. */
@@ -551,7 +589,7 @@ async function commitStoredEdit(
   set: (p: Partial<DevelopState>) => void,
   label: string,
   target?: CatalogStorage,
-  stamp: StepStamp = committingFor ? { source: committingFor } : {},
+  stamp: StepStamp = startedStamp(),
 ): Promise<void> {
   const { photoId, params, paramBag, history, historyIndex, asShotTemperature, editError } = get();
   if (!photoId || editError) return;
@@ -579,7 +617,7 @@ async function commitStoredEdit(
 
   // History shows the step at once; the write below builds on the catalogue.
   const newHistory = [...history.slice(0, historyIndex + 1), snapshot];
-  set({ history: newHistory, historyIndex: newHistory.length - 1 });
+  set({ history: newHistory, historyIndex: newHistory.length - 1, previewParams: null, previewParamBag: null });
   noteDevelopChange();
 
   const committed = await writeInTurn(photoId, async (latest) => {
@@ -875,22 +913,29 @@ export const useDevelopStore = create<DevelopState>()((set, get, store) => ({
     await get().commitEdit("Preset");
   },
 
-  setPreviewParams(params, paramBag) {
+  setPreviewParams(params, paramBag, options) {
     set((s) => ({
-      previewParams: params
-        ? normalizeParams({ ...params, processVersion: s.params.processVersion })
-        : null,
+      previewParams: !params
+        ? null
+        : options?.exact
+          ? normalizeParams(params)
+          : normalizeParams({ ...params, processVersion: s.params.processVersion }),
       // Pair the bag with the param preview: merge the preset's contributed
       // params over the live bag (so untouched extension settings stay), and
       // clear it whenever the param preview clears.
-      previewParamBag:
-        params && paramBag
-          ? { ...s.paramBag, ...withoutComputedParams(normalizeParamBag(paramBag)) }
-          : null,
+      // An exact preview replaces the bag, as stepping to a step does: only the
+      // computed values, which belong to the photo, stay.
+      previewParamBag: !params
+        ? null
+        : options?.exact
+          ? { ...computedParamsOf(s.paramBag), ...normalizeParamBag(paramBag ?? {}) }
+          : paramBag
+            ? { ...s.paramBag, ...withoutComputedParams(normalizeParamBag(paramBag)) }
+            : null,
     }));
   },
 
-  commitEdit: (label) => commitStoredEdit(get, set, label),
+  commitEdit: (label, options) => commitStoredEdit(get, set, label, undefined, { ...startedStamp(), ...detailOf(options) }),
 
   undo() {
     moveHistory(get, set, get().historyIndex - 1);
@@ -969,7 +1014,7 @@ export const useDevelopStore = create<DevelopState>()((set, get, store) => ({
     // The values extensions compute for the photo are its own, not settings to reset.
     set((s) => ({ params: fresh, paramBag: computedParamsOf(s.paramBag), discreteEdits: s.discreteEdits + 1 }));
     // Persist as an undoable history step so the reset survives navigation.
-    await get().commitEdit("Reset");
+    await get().commitEdit("Reset", { detail: "All settings" });
   },
 
   async updateProcessing() {

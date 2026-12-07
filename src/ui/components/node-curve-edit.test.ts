@@ -8,6 +8,8 @@
 
 import { describe, expect, it } from "vitest";
 import {
+  cornerNode,
+  crowded,
   flattenNode,
   insertNode,
   moveNode,
@@ -151,5 +153,24 @@ describe("nearestNode", () => {
       { x: 0.56, y: 0.5 },
     ];
     expect(nearestNode(close, toPx, 54, 50, 10)).toBe(1);
+  });
+});
+
+describe("cornerNode", () => {
+  it("puts the first node in the lower left corner and the last in the upper right, keeping its own fields", () => {
+    const tangents = THREE.map((n) => ({ ...n, left: 0.2 }));
+    expect(cornerNode(tangents, 0)[0]).toEqual({ x: 0, y: 0, left: 0.2 });
+    expect(cornerNode(tangents, 2)[2]).toEqual({ x: 1, y: 1, left: 0.2 });
+    expect(cornerNode(tangents, 2).slice(0, 2)).toEqual(tangents.slice(0, 2));
+  });
+});
+
+describe("crowded", () => {
+  it("is true for an x within the gap of a neighbour, at the gap too", () => {
+    expect(crowded(THREE, 0.52, 0.025)).toBe(true);
+    expect(crowded(THREE, 0.48, 0.025)).toBe(true);
+    expect(crowded(THREE, 0.6, 0.1)).toBe(true);
+    expect(crowded(THREE, 0.3, 0.025)).toBe(false);
+    expect(crowded([], 0.5, 0.025)).toBe(false);
   });
 });
