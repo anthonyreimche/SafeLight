@@ -12,6 +12,7 @@ import { paramDisplayOf } from "./param-display";
 import {
   MASKABLE_PHASES,
   PROCESSING_PHASE_ORDER,
+  type DataKeyDeclaration,
   type InterStageVariable,
   type ProcessingPhase,
   type ProcessingStageContribution,
@@ -374,10 +375,14 @@ function derivedUniformError(c: ProcessingStageContribution): string | null {
  *  field core can't use is dropped (paramDisplayOf) with a warning. */
 function displayWarnings(c: ProcessingStageContribution, stagePrefix: string): string[] {
   const warnings: string[] = [];
-  for (const u of declaredUniforms(c)) {
+  const described = [
+    ...declaredUniforms(c).map((u) => ({ u, kind: "uniform" })),
+    ...describedDataKeys(c).map((u) => ({ u, kind: "dataKeys entry" })),
+  ];
+  for (const { u, kind } of described) {
     const declared: unknown = u.display;
     if (declared === undefined) continue;
-    const where = `${stagePrefix}: uniform "${u.key}": display`;
+    const where = `${stagePrefix}: ${kind} "${u.key}": display`;
     if (typeof declared !== "object" || declared === null || Array.isArray(declared)) {
       warnings.push(`${where} must be an object, so it is ignored`);
       continue;
@@ -387,6 +392,49 @@ function displayWarnings(c: ProcessingStageContribution, stagePrefix: string): s
     if (dropped.length > 0) warnings.push(`${where} ${dropped.join(", ")} can't be used, so they are ignored`);
   }
   return warnings;
+}
+
+/** The key of a dataKeys entry relative to the stage, or null when it names none. */
+export function dataKeyOf(c: ProcessingStageContribution, entry: unknown): string | null {
+  const key: unknown = typeof entry === "object" && entry !== null && "key" in entry ? entry.key : entry;
+  if (typeof key !== "string" || key === "") return null;
+  return key.startsWith(`${c.id}.`) ? key.slice(c.id.length + 1) : key;
+}
+
+/** Whether a dataKeys entry gives a type a descriptor can hold and a default of it. */
+function describesData(entry: object): entry is DataKeyDeclaration {
+  const { glslType, default: value }: { glslType?: unknown; default?: unknown } = entry;
+  if (glslType === "bool") return typeof value === "boolean";
+  return (glslType === "float" || glslType === "int") && typeof value === "number" && Number.isFinite(value);
+}
+
+/** The stage's described dataKeys (DataKeyDeclaration), as the uniforms they
+ *  read like, by their key relative to the stage. */
+export function describedDataKeys(c: ProcessingStageContribution): UniformDeclaration[] {
+  const entries: unknown = c.dataKeys;
+  if (!Array.isArray(entries)) return [];
+  return entries.flatMap((entry: unknown): UniformDeclaration[] => {
+    const key = dataKeyOf(c, entry);
+    if (key === null || typeof entry !== "object" || entry === null || !describesData(entry)) return [];
+    const { glslType, default: value, range, label, display } = entry;
+    return [{ key, glslType, default: value, range, label, display }];
+  });
+}
+
+/** A described dataKeys entry core can't describe stays a plain data key, and
+ *  one without a key is dropped, each with a warning. */
+function dataKeyWarnings(c: ProcessingStageContribution, stagePrefix: string): string[] {
+  const entries: unknown = c.dataKeys;
+  if (!Array.isArray(entries)) return [];
+  return entries.flatMap((entry: unknown): string[] => {
+    if (typeof entry !== "object" || entry === null) return [];
+    const key = dataKeyOf(c, entry);
+    if (key === null) return [`${stagePrefix}: a dataKeys entry has no key, so it is ignored`];
+    if (describesData(entry)) return [];
+    return [
+      `${stagePrefix}: dataKeys entry "${key}" needs a glslType of float, int or bool and a default of that type, so it is a plain data key`,
+    ];
+  });
 }
 
 /** More than one paint texture on a stage: its layers already share one. */
@@ -626,7 +674,7 @@ export function checkStageContract(
     warnings.push(`${stagePrefix}: deriveUniforms has no derived uniform to fill, so it is ignored`);
   if (c.computeUniforms !== undefined && !declaredUniforms(c).some((u) => u.computed === true))
     warnings.push(`${stagePrefix}: computeUniforms has no computed uniform to fill, so it is ignored`);
-  warnings.push(...displayWarnings(c, stagePrefix));
+  warnings.push(...displayWarnings(c, stagePrefix), ...dataKeyWarnings(c, stagePrefix));
   // The ordering reads `after` as a list of ids; whatever else is there is skipped.
   const after: unknown = c.after;
   if (after !== undefined && !Array.isArray(after)) {

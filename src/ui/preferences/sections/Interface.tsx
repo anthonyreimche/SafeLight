@@ -8,6 +8,7 @@ import { applyTheme, useThemeStore } from "@/extensions/themes";
 import { detachedModule } from "@/state/detach";
 import { openSetup } from "@/modules/welcome/setup/setup-store";
 import {
+  DEFAULT_SETTINGS,
   updateSettings,
   useSettings,
   UI_FONT_PRESETS,
@@ -39,6 +40,7 @@ export function InterfaceSection() {
   const assessBorderPct = useSettings((s) => s.assessBorderPct);
   const windowDim = useSettings((s) => s.windowDim);
   const sliderJumpToCursor = useSettings((s) => s.sliderJumpToCursor);
+  const colourInControls = useSettings((s) => s.colourInControls);
   const dropdownWheelSelect = useSettings((s) => s.dropdownWheelSelect);
   const highlightTopSuggestion = useSettings((s) => s.highlightTopSuggestion);
   const restoreLastProject = useSettings((s) => s.restoreLastProject);
@@ -89,22 +91,24 @@ export function InterfaceSection() {
       <CanvasSurroundField />
       <SliderField
         label="Colour assessment border"
+        title="Percent"
         value={assessBorderPct}
+        defaultValue={DEFAULT_SETTINGS.assessBorderPct}
         min={1}
         max={12}
         step={0.5}
-        format={(v) => `${v}%`}
         onChange={(v) => updateSettings({ assessBorderPct: v })}
       />
       <div>
         <SliderField
           label="Background dimming"
-          value={windowDim}
+          title="Percent"
+          value={Math.round(windowDim * 100)}
+          defaultValue={Math.round(DEFAULT_SETTINGS.windowDim * 100)}
           min={0}
-          max={0.8}
-          step={0.05}
-          format={(v) => `${Math.round(v * 100)}%`}
-          onChange={(v) => updateSettings({ windowDim: v })}
+          max={80}
+          step={5}
+          onChange={(v) => updateSettings({ windowDim: v / 100 })}
         />
         {useFieldVisible("Background dimming") && (
           <p className="mt-1 text-[10px] leading-relaxed text-text-muted">
@@ -119,6 +123,12 @@ export function InterfaceSection() {
         hint="Clicking anywhere on a slider snaps its value to the cursor, then drags from there. Off keeps the default: a click grabs the current value and only dragging changes it. Hold Shift while dragging for fine control either way."
         checked={sliderJumpToCursor}
         onChange={(v) => updateSettings({ sliderJumpToCursor: v })}
+      />
+      <ToggleField
+        label="Colour in controls"
+        title="Controls for a hue, a saturation or another colour show that colour: along a slider's track, a curve's axis and a marker strip's band. Off keeps the default: they are plain grey, so colour in the panels doesn't pull the eye from the photo. Colour pickers always show colour, and colours that are the information, such as histograms and red, green and blue curves, stay."
+        checked={colourInControls}
+        onChange={(v) => updateSettings({ colourInControls: v })}
       />
       <ToggleField
         label="Scroll to change dropdowns"

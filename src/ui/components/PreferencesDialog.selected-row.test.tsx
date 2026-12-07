@@ -34,7 +34,7 @@ const showInterface = () => {
   act(() => openPreferences("Interface"));
 };
 
-const pressed = (name: string) => screen.getByRole("button", { name }).getAttribute("aria-pressed");
+const pressed = (name: string) => screen.getByRole("radio", { name }).getAttribute("aria-checked");
 
 describe("Preferences ▸ Interface ▸ Selected row", () => {
   it("marks the accent tint while nothing is chosen", () => {
@@ -47,12 +47,12 @@ describe("Preferences ▸ Interface ▸ Selected row", () => {
   it("switches every list to the neutral tint and back", async () => {
     const user = userEvent.setup();
     showInterface();
-    await user.click(screen.getByRole("button", { name: "Neutral" }));
+    await user.click(screen.getByRole("radio", { name: "Neutral" }));
     expect(useSettings.getState().selectedRowStyle).toBe("neutral");
     expect(document.documentElement.classList.contains("sl-row-selected-neutral")).toBe(true);
     expect(pressed("Neutral")).toBe("true");
 
-    await user.click(screen.getByRole("button", { name: "Accent tint" }));
+    await user.click(screen.getByRole("radio", { name: "Accent tint" }));
     expect(useSettings.getState().selectedRowStyle).toBe("accent");
     expect(document.documentElement.classList.contains("sl-row-selected-neutral")).toBe(false);
   });

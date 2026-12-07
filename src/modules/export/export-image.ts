@@ -24,7 +24,7 @@ import { exportStageVariants, getStageTextures, needStageVariants } from "@/rend
 import { frameStageBag, windowFrameBag } from "@/rendering/stage-bag";
 import { windowDerived } from "@/rendering/window-derive";
 import { resolveDefaultPipeline, resolvePipelineFor, setPhotoParams } from "@/extensions/pipelines";
-import { useRegistry, type RegisteredExportProcessor, type RegisteredProcessingStage } from "@/extensions/registry";
+import { useRegistry, type RegisteredExportProcessor } from "@/extensions/registry";
 import { getExtensionName } from "@/extensions/param-registry";
 import { CORE_EXTENSION_ID } from "@/extensions/core-extension";
 import type { ExportFrame, ExportProcessorContext, ExportProcessorContribution } from "@/extensions/types";
@@ -46,7 +46,8 @@ import { useCatalogStore } from "@/state/catalog-store";
 import { openPhotoComputedValues } from "@/state/develop-store";
 import { projectPassSignal, useProjectStore } from "@/project/project-store";
 import { importPhoto } from "@/modules/library/import-record";
-import { computedUniformEntries, decodedSource } from "@/rendering/stage-computed-uniforms";
+import { decodedSource } from "@/rendering/stage-computed-uniforms";
+import { asksStages, renderValues } from "@/state/render-look";
 import { blameLostContext, confirmedDrawsOf, noteStageBuild, withoutCrashed } from "@/rendering/gpu-crash-guard";
 
 export type ExportFormat = "image/jpeg" | "image/png" | "image/webp" | "image/tiff";
@@ -788,10 +789,6 @@ function decodeNeedsOf(jobs: ExportJob[]): DecodeNeeds {
   };
 }
 
-function registeredStages(): RegisteredProcessingStage[] {
-  return Object.values(useRegistry.getState().processingStages);
-}
-
 /** `saved` with `values` drawn over its bag, or `saved` itself without any. */
 function withValues(saved: SavedEdit, values: Record<string, unknown> | null): SavedEdit {
   return values && Object.keys(values).length > 0 ? { ...saved, paramBag: { ...saved.paramBag, ...values } } : saved;
@@ -819,21 +816,18 @@ async function preparePhoto(
   const minEdge =
     settings.longEdge == null ? Infinity : Math.ceil(settings.longEdge / cropFracLow);
 
-  // The photo open in Develop draws the computed values Develop holds, stored or
-  // not yet. Any other photo's are worked out afresh from its decode by the
-  // stages that can, as one never opened has none stored.
-  const open = openPhotoComputedValues(photo.id);
-  const computes = open === null && registeredStages().some((s) => typeof s.computeUniforms === "function");
+  // The computed values drawn over the stored bag (render-look.ts): Develop's
+  // for the photo open there, else worked out from this decode, whose native
+  // centre the stages may read.
+  const computes = asksStages(photo.id);
 
   // Same decode as Develop: full-res RAW float when available (gets the
   // base tone curve), else the 8-bit bitmap — so exports match what's on screen.
   const image = await loadPhotoImage(photo, { minEdge, signal, ...(computes ? { sample: true } : {}) });
-  if (!image) return { saved: withValues(saved, open), image, sourceExif: null };
+  if (!image) return { saved: withValues(saved, openPhotoComputedValues(photo.id)), image, sourceExif: null };
   try {
     if (knownTemp == null) saved = await loadSavedEdit(photo.id, photo.exif.colorTemperature);
-    const computed = computes
-      ? await computedUniformEntries(registeredStages(), photo, saved.paramBag, decodedSource(image))
-      : open;
+    const computed = await renderValues(photo, saved.paramBag, decodedSource(image));
     // Opt-in only: harvest the source file's EXIF once per photo — the canvas
     // render strips every metadata segment, so the export re-embeds it,
     // layered with catalogue-held edits (RAW caption/copyright/GPS edits never

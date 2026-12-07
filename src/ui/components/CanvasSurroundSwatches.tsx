@@ -10,6 +10,7 @@
 // tab order.
 
 import { CANVAS_SURROUND_SHADES } from "@/state/settings-store";
+import { radioGroupKeyDown, radioTabIndex } from "@/ui/radio-group";
 
 export function CanvasSurroundSwatches({
   value,
@@ -20,21 +21,25 @@ export function CanvasSurroundSwatches({
   enabled: boolean;
   onChange: (shade: string) => void;
 }) {
+  const anyChecked = CANVAS_SURROUND_SHADES.some((shade) => shade.value === value);
   return (
     <div
-      role="group"
+      role="radiogroup"
       aria-label="Canvas surround shade"
+      onKeyDown={radioGroupKeyDown}
       className={`flex gap-1.5 transition-opacity ${
         enabled ? "" : "pointer-events-none opacity-40"
       }`}
     >
-      {CANVAS_SURROUND_SHADES.map((shade) => (
+      {CANVAS_SURROUND_SHADES.map((shade, i) => (
         <button
           key={shade.value}
           type="button"
+          role="radio"
           title={shade.label}
           aria-label={shade.label}
-          aria-pressed={value === shade.value}
+          aria-checked={value === shade.value}
+          tabIndex={radioTabIndex(value === shade.value, i, anyChecked)}
           disabled={!enabled}
           onClick={() => onChange(shade.value)}
           className={`relative h-7 flex-1 rounded border transition-all ${

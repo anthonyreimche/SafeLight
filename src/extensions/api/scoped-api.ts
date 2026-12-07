@@ -354,6 +354,11 @@ export interface SafelightAPI {
   components: {
     Panel: (props: PanelProps) => JSX.Element;
     Slider: (props: SliderProps) => JSX.Element;
+    /** Markers on a graph strip, in the curve editors' look: black, grey and
+     *  white points on a histogram, a focal range over the photo's depths. A
+     *  press moves the nearest marker to the pointer; a `span` between two
+     *  drags both. See MarkerStripProps. Needs Safelight 3.2.10. */
+    MarkerStrip: (props: import("./components").MarkerStripProps) => JSX.Element;
     Histogram: (props: HistogramProps) => JSX.Element;
     CurveEditor: (props: CurveEditorProps) => JSX.Element;
     /** A curve through nodes for a panel of your own, such as a hue curve or
@@ -371,6 +376,39 @@ export interface SafelightAPI {
      *  and over it, and `axisGradient` is a strip that names the x axis.
      *  Needs Safelight 3.2.9. */
     NodeCurveEditor: typeof import("@/ui/components/NodeCurveEditor").NodeCurveEditor;
+    /** Curves over fixed bands for a panel of your own, such as a noise
+     *  profile per wavelet scale or a gain per exposure octave, in the node
+     *  curve editor's look. A drag pulls the active curve toward the pointer
+     *  as far as `radius` reaches (a ring shows it; with `onRadiusChange` the
+     *  wheel sets it), by a Gaussian of each band's distance, a `weight` of
+     *  your own, or a `step` model of your own. The other curves are drawn
+     *  faintly; `onActiveChange` lets hovering and T pick among the
+     *  `pickable` ones. `onPositionsChange` adds a strip to move the inner
+     *  bands, `readout` a row with the band's value to read and type,
+     *  `labels` words on the plot's edges, `paintBackground` a backdrop such
+     *  as a histogram. Double-click calls `onReset`. With Keyboard canvas
+     *  editing on, Up and Down nudge the selected band. `onChange` is live
+     *  through a gesture and `onCommit` names the edit once it ends. See
+     *  BandCurveEditorProps. Needs Safelight 3.2.10. */
+    BandCurveEditor: typeof import("@/ui/components/BandCurveEditor").BandCurveEditor;
+    /** A hue and saturation wheel with a puck, its hue and saturation fields,
+     *  and an optional `level` slider under it, such as a colour grade's
+     *  brightness. Drag or click to set the colour (Shift for fine control),
+     *  double-click to put the puck back at `defaultValue` (the centre), and
+     *  the arrows step hue and saturation. A click waits a double-click's time
+     *  before its `onCommit`, so a double-click's reset is one undo step. The
+     *  disc is drawn through your `toRgb` at `lightness`, as ColourField draws,
+     *  and the puck wears a gradient slider's marker, so the theme and input
+     *  styling reach it. Needs Safelight 3.2.10. */
+    ColourWheel: typeof import("@/ui/components/ColourWheel").ColourWheel;
+    /** A square board of colour cells with points to drag, such as a
+     *  split-tone's shadow and highlight tints on an a/b board: hover picks
+     *  the point under the pointer and a drag moves it (Shift for fine
+     *  control), double-click calls `onReset` with the picked point (or null),
+     *  the arrows nudge it and Page Up and Page Down pick another. Points wear
+     *  the colour wheel's puck; `tone` keeps one light or dark. Needs
+     *  Safelight 3.2.10. */
+    ColourPlane: typeof import("@/ui/components/ColourPlane").ColourPlane;
     Rating: typeof import("@/ui/components/Rating").Rating;
     Thumbnail: MemoExoticComponent<(props: ThumbnailProps) => JSX.Element>;
     /** The Library's list-view row (thumbnail, name, flags, rating, dimensions,

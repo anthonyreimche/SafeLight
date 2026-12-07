@@ -85,6 +85,7 @@ export function WorkspaceLockEditor({ layoutId }: { layoutId: string }) {
     <div className="flex flex-col gap-1.5 bg-surface-1 px-2 py-2">
       <SegmentedControl
         size="sm"
+        ariaLabel="Extension versions"
         value={lock.mode}
         options={MODES}
         onChange={(mode) => {

@@ -13,6 +13,7 @@ import type {
   AppModule,
   CatalogPhoto,
   ColorLabel,
+  CommitOptions,
   CurvePoint,
   DevelopParams,
   EditSnapshot,
@@ -106,7 +107,10 @@ export interface DevelopState {
     paramBag?: Record<string, unknown> | null,
     options?: { exact?: boolean },
   ) => void;
-  commitEdit: (label: string) => Promise<void>;
+  /** Commit the live params as a history step named `label`. Give
+   *  `options.detail` when the step sets several values at once or an array,
+   *  so History can say what it did ("Near 20% · Far 60%"); 3.2.10. */
+  commitEdit: (label: string, options?: CommitOptions) => Promise<void>;
   /** Reset just the given top-level param keys to their defaults (temperature
    *  falls back to the photo's as-shot WB), as one undoable edit. */
   resetParams: (keys: (keyof DevelopParams)[], label: string) => Promise<void>;
@@ -428,6 +432,12 @@ export interface AppSettings {
   windowDim: number;
   /** Clicking a slider jumps its value to the cursor. */
   sliderJumpToCursor: boolean;
+  /** Decorative colour in controls is drawn: a Slider's colour track, a
+   *  NodeCurveEditor's axis strip, a MarkerStrip's band. Off (the default)
+   *  draws them plain. Colour pickers always show colour. Read it before
+   *  painting decorative colour of your own, such as a hue field behind a
+   *  curve. Needs Safelight 3.2.10. */
+  colourInControls: boolean;
   /** The plain wheel over a closed dropdown picks the previous or next option;
    *  off, only Shift+wheel does. */
   dropdownWheelSelect: boolean;

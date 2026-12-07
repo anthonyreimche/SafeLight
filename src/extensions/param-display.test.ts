@@ -34,6 +34,19 @@ const UNIFORMS: UniformDeclaration[] = [
   { key: "amount", glslType: "float", default: 0, range: { min: -1, max: 1, step: 0.01 } },
   { key: "radius", glslType: "float", default: 10, display: { unit: "px" } },
   { key: "stock", glslType: "int", default: 0, label: "Film type", display: { options: ["Off", "Colour", "B&W"] } },
+  {
+    key: "near",
+    glslType: "float",
+    default: 0,
+    range: { min: 0, max: 1, step: 0.01 },
+    display: { scale: -100, offset: 100, unit: "%", decimals: 0 },
+  },
+  {
+    key: "film",
+    glslType: "int",
+    default: -1,
+    display: { options: [{ value: -1, label: "None" }, { value: 0, label: "Portra" }, { value: 2, label: "Ektar" }] },
+  },
 ];
 
 const descriptor = (key: string) => {
@@ -85,6 +98,32 @@ describe("a uniform's display mapping", () => {
     );
     expect(descriptor("names").display).toEqual({ options: ["Off", "On"] });
     for (const key of ["empty", "mixed", "blank", "loose"]) expect(descriptor(key).display).toBeUndefined();
+  });
+
+  it("keeps options that name whole stored values, negative and with gaps", () => {
+    const versions: unknown = { options: [5, 6, 7].map((value) => ({ value, label: `V${value}` })) };
+    const none: unknown = { options: [{ value: -1, label: "None" }, { value: 3, label: "Ektar" }] };
+    const fraction: unknown = { options: [{ value: 0.5, label: "Half" }] };
+    const twice: unknown = { options: [{ value: 1, label: "One" }, { value: 1, label: "Uno" }] };
+    const unnamed: unknown = { options: [{ value: 1, label: "" }] };
+    const both: unknown = { options: ["Off", { value: 1, label: "On" }] };
+    const declared = { versions, none, fraction, twice, unnamed, both };
+    registerStageParams(
+      STAGE,
+      "S",
+      EXT,
+      Object.entries(declared).map(([key, display]) => ({
+        key,
+        glslType: "int" as const,
+        default: 0,
+        display: display as UniformDeclaration["display"],
+      })),
+    );
+    expect(descriptor("versions").display).toEqual({
+      options: [{ value: 5, label: "V5" }, { value: 6, label: "V6" }, { value: 7, label: "V7" }],
+    });
+    expect(descriptor("none").display).toEqual({ options: [{ value: -1, label: "None" }, { value: 3, label: "Ektar" }] });
+    for (const key of ["fraction", "twice", "unnamed", "both"]) expect(descriptor(key).display).toBeUndefined();
   });
 
   it("maps a stored value to the one the slider shows", () => {
@@ -145,6 +184,22 @@ describe("formatParamValue", () => {
   it("leaves a change of a named value a number, since no option names it", () => {
     registerStageParams(STAGE, "S", EXT, UNIFORMS);
     expect(formatParamValue(descriptor("stock"), 1, { change: true })).toBe("+1");
+  });
+
+  it("names a stored value by the option that gives its value, a negative one too", () => {
+    registerStageParams(STAGE, "S", EXT, UNIFORMS);
+    expect(formatParamValue(descriptor("film"), -1)).toBe("None");
+    expect(formatParamValue(descriptor("film"), 0)).toBe("Portra");
+    expect(formatParamValue(descriptor("film"), 2)).toBe("Ektar");
+    expect(formatParamValue(descriptor("film"), 1)).toBe("1");
+    expect(formatParamValue(descriptor("film"), 2, { change: true })).toBe("+2");
+  });
+
+  it("shows a value through a negative scale and an offset, as a strip that counts down does", () => {
+    registerStageParams(STAGE, "S", EXT, UNIFORMS);
+    expect(formatParamValue(descriptor("near"), 0.2)).toBe("80%");
+    expect(formatParamValue(descriptor("near"), 1)).toBe("0%");
+    expect(formatParamValue(descriptor("near"), 0.1, { change: true })).toBe("-10%");
   });
 
   it("shows a value with no descriptor to two decimals at most", () => {

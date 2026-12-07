@@ -34,14 +34,14 @@ const showInterface = () => {
   act(() => openPreferences("Interface"));
 };
 
-const option = (name: string) => screen.getByRole("button", { name });
+const option = (name: string) => screen.getByRole("radio", { name });
 
 describe("Preferences ▸ Interface ▸ Switched-off effects", () => {
   it("marks Hide while nothing is chosen, each choice explained in its tooltip", () => {
     showInterface();
     expect(screen.getByText("Switched-off effects")).toBeTruthy();
-    expect(option("Hide controls").getAttribute("aria-pressed")).toBe("true");
-    expect(option("Grey out controls").getAttribute("aria-pressed")).toBe("false");
+    expect(option("Hide controls").getAttribute("aria-checked")).toBe("true");
+    expect(option("Grey out controls").getAttribute("aria-checked")).toBe("false");
     expect(option("Hide controls").getAttribute("title")).toBeTruthy();
     expect(option("Grey out controls").getAttribute("title")).toBeTruthy();
   });
@@ -51,7 +51,7 @@ describe("Preferences ▸ Interface ▸ Switched-off effects", () => {
     showInterface();
     await user.click(option("Grey out controls"));
     expect(useSettings.getState().offEffectControls).toBe("dim");
-    expect(option("Grey out controls").getAttribute("aria-pressed")).toBe("true");
+    expect(option("Grey out controls").getAttribute("aria-checked")).toBe("true");
 
     await user.click(option("Hide controls"));
     expect(useSettings.getState().offEffectControls).toBe("hide");

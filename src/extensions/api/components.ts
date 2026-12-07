@@ -11,6 +11,7 @@ import type {
   DragEvent,
   InputHTMLAttributes,
   JSX,
+  KeyboardEvent,
   MouseEvent,
   MouseEventHandler,
   ReactNode,
@@ -58,10 +59,13 @@ export interface SliderProps {
   hideValue?: boolean;
   /** Narrow label and value, for tight columns. */
   compact?: boolean;
-  /** CSS background for the track (e.g. a hue gradient from
-   *  `api.ui.gradients`), drawn in place of the filled bar, with the knob
-   *  showing the value. From Safelight 3.2.10 it sits on the plain slider's own
-   *  track, with its knob. */
+  /** A colour for the track (e.g. a hue gradient from `api.ui.gradients`).
+   *  From Safelight 3.2.10 it is drawn only while Preferences ▸ Interface ▸
+   *  Colour in controls is on (`colourInControls`, off by default);
+   *  off, the slider is drawn exactly as a plain one. On, it sits on the
+   *  plain slider's own track: the ramp up to the value is the filled bar,
+   *  veiled past it, and a knob shows only where an input style shows the
+   *  plain slider's. */
   trackBackground?: string;
   onChange: (value: number) => void;
   onCommit?: () => void;
@@ -84,6 +88,94 @@ export interface SliderProps {
    *  is clamped to the range. Needs Safelight 3.2.10; older builds keep every
    *  typed value. */
   allowOverRange?: boolean;
+}
+
+/** Markers on a graph strip, as a levels histogram's black, grey and white
+ *  points: in the curve editors' look and the theme's curve colours, not a
+ *  slider's, so input styles leave it alone. Each handle is a marker line
+ *  across the strip with a grip under it. A press moves the nearest handle to
+ *  the pointer and the drag follows it; of stacked handles, a press right of
+ *  them takes the later one. Each handle takes focus, and the arrow keys step
+ *  it (ten times as far with Shift or Page Up and Down; Home and End go to its
+ *  bounds). `onChange` is live through a gesture and `onCommit` comes once
+ *  when it ends, or when a key is let go. Needs Safelight 3.2.10. */
+export interface MarkerStripProps {
+  /** Names the control for screen readers; it isn't shown. */
+  label: string;
+  /** The handles' values, left to right as drawn. */
+  values: readonly number[];
+  /** Default 0. */
+  min?: number;
+  /** Default 100. */
+  max?: number;
+  /** Values land on multiples of it from `min`. Default 0, which leaves them
+   *  where the pointer puts them. */
+  step?: number;
+  /** How far an arrow key moves a handle. Default `step`, or a hundredth of
+   *  the track without one. */
+  keyStep?: number;
+  /** Keeps the handles in order, at least this far apart. Without it each
+   *  handle moves over the whole track, and your `onChange` applies any rule
+   *  between them. */
+  minGap?: number;
+  /** Each handle's accessible name. Default `label` and the handle's number. */
+  handleLabels?: readonly string[];
+  /** A handle's value as a screen reader reads it, such as "128" for 0.5. */
+  formatValue?: (value: number) => string;
+  /** CSS background for a band along the strip's foot, such as a ramp of
+   *  what the handles set; drawn only while Colour in controls is on,
+   *  and plain at the same height while it is off. */
+  gradient?: string;
+  /** The graph the markers stand on, such as a histogram of what the strip
+   *  spans: it fills the strip's width, at its own height. */
+  backdrop?: ReactNode;
+  /** Two handles, by index, whose span is tinted and draggable: a press
+   *  between them moves both and keeps the gap. It takes focus too, and the
+   *  arrow keys move it. */
+  span?: readonly [number, number];
+  /** With `span`, a press outside the span centres the span there, rather
+   *  than moving the nearest handle to it. */
+  spanJumps?: boolean;
+  /** The span's accessible name. Default `label`. */
+  spanLabel?: string;
+  /** Called with all the values and the handle that moved, or "span" when the
+   *  span moved both of its handles. */
+  onChange: (values: number[], moved: number | "span") => void;
+  onCommit?: () => void;
+  /** Tooltip for the control. Default a drag hint. */
+  title?: string;
+  /** Dimmed, out of reach of the pointer and keyboard. */
+  disabled?: boolean;
+  /** Which handle a press at `value` takes, by index, or null for none (a
+   *  press then does nothing). Default the nearest handle. */
+  pick?: (value: number) => number | null;
+  /** False takes a pressed handle where it is, so a click alone moves
+   *  nothing and only the drag moves it. Default true: the handle goes to
+   *  the pointer at once. */
+  pressMoves?: boolean;
+  /** Called when a press takes a handle, before it moves, as to place a
+   *  marker on a border that had none. */
+  onGrab?: (index: number) => void;
+  /** Whether a handle is drawn, as only the borders that carry a marker. A
+   *  hidden handle can still be taken by a press. Default every handle. */
+  handleShown?: (index: number) => boolean;
+  /** With `handleShown`, a hidden handle shows while the pointer is where a
+   *  press would take it. */
+  revealOnHover?: boolean;
+  /** A focused handle's keys, before the strip's own: call
+   *  `preventDefault` to keep a key from stepping it, as Delete removing a
+   *  marker. */
+  onHandleKeyDown?: (index: number, e: KeyboardEvent<HTMLElement>) => void;
+  /** More keys, space-separated, that the app's shortcuts leave to a focused
+   *  handle, such as "Delete Backspace". */
+  ownKeys?: string;
+  /** A right-click on the control, with the value under the pointer. Call
+   *  `preventDefault` to keep the browser's menu shut. */
+  onContextMenu?: (value: number, e: MouseEvent<HTMLElement>) => void;
+  /** The wheel over the control, as to change how many handles there are.
+   *  Called from a listener that isn't passive, so `preventDefault` keeps
+   *  the panel from scrolling. */
+  onWheel?: (e: WheelEvent) => void;
 }
 
 /** Tonal zones across the histogram, left (dark) to right (light). */
@@ -357,6 +449,32 @@ export interface SegmentedControlProps {
   /** Every option dimmed and out of reach of the pointer and keyboard; their
    *  tooltips still show. Needs Safelight 3.2.9. */
   disabled?: boolean;
+  /** Names the options as a group to a screen reader, such as "Mode". Needs
+   *  Safelight 3.2.10. */
+  ariaLabel?: string;
+}
+
+export interface TabOption {
+  value: string;
+  /** Text, or text with a Badge such as a count. */
+  label: ReactNode;
+  title?: string;
+}
+
+/** A strip of tabs over a view that switches what is under it, the chosen tab
+ *  underlined in the accent. One tab stop: the arrow keys, Home and End move
+ *  along the tabs and choose as they go, and the app's shortcuts leave those
+ *  keys to the strip while it has focus. Draw the chosen tab's content
+ *  yourself. Needs Safelight 3.2.10. */
+export interface TabsProps {
+  value: string;
+  onChange: (value: string) => void;
+  tabs: TabOption[];
+  /** The tablist's accessible name. */
+  ariaLabel?: string;
+  /** At the strip's end, outside the tabs: a control of your own, such as a
+   *  pop-out button. */
+  right?: ReactNode;
 }
 
 export interface ColourSwatch {
@@ -378,8 +496,28 @@ export interface ColourSwatchesProps {
   /** Every swatch dimmed and out of reach of the pointer and keyboard; their
    *  tooltips still show. */
   disabled?: boolean;
-  /** Names the row as a group to a screen reader. */
+  /** Names the row as a radio group to a screen reader. */
   ariaLabel?: string;
+}
+
+/** A hex colour as a small swatch that opens a picker in a popover. Needs
+ *  Safelight 3.2.10. */
+export interface ColourSwatchPickerProps {
+  /** The colour as hex: `#rrggbb`, or `#rrggbbaa` with alpha; `#rgb` and
+   *  `#rgba` read too. */
+  value: string;
+  /** Live while a drag lasts, and once for a key or a typed hex: lower-case
+   *  `#rrggbb`, or `#rrggbbaa` for a colour that isn't opaque with `alpha`. */
+  onChange(hex: string): void;
+  /** A drag ended, or a key or a typed hex changed the colour. */
+  onCommit?(): void;
+  /** The swatch's accessible name, such as "Accent colour". */
+  label: string;
+  /** Adds an opacity bar, and the hex field takes 8 digits. */
+  alpha?: boolean;
+  /** The swatch's tooltip; "Choose the <label>" by default. */
+  title?: string;
+  disabled?: boolean;
 }
 
 /** The eyedropper button for a tool that marks or reads a colour from the
@@ -586,8 +724,19 @@ export interface ListRowProps
   label: ReactNode;
   /** Muted text at the row's end, such as a count or what a step changed. */
   detail?: ReactNode;
+  /** A second line under the label, inside the main button, in small muted
+   *  text that wraps rather than being cut, such as who wrote a value or why
+   *  a stage failed. Needs Safelight 3.2.10. */
+  subtitle?: ReactNode;
+  /** How deep the row sits under the rows before it, such as a stage under
+   *  its extension: each level insets it by a leading slot and its gap, so
+   *  its label starts under its parent's label. Default 0. Needs Safelight
+   *  3.2.10. */
+  indent?: number;
   /** Before the label, inside the main button: a colour swatch or a kind's
-   *  icon. Not for a control; use `onToggleVisible` or `actions`. */
+   *  icon. It sits in a slot at least 12px wide (from Safelight 3.2.10), so
+   *  labels line up whatever the icon. Not for a control; use
+   *  `onToggleVisible` or `actions`. */
   leading?: ReactNode;
   /** The row picked in the list, such as the mask being edited or a keyword
    *  filtered by: drawn in the tint Preferences ▸ Interface ▸ Selected row
@@ -776,11 +925,22 @@ export interface UIKit {
    *  and a mixed state for a choice that holds for only some of what it
    *  covers. Needs Safelight 3.2.9. */
   Checkbox: (props: CheckboxProps) => JSX.Element;
+  /** A row of options, one chosen. It is a radio group: one tab stop, and
+   *  from 3.2.10 the arrow keys, Home and End move through the options and
+   *  choose, so they never step the photo while an option has focus. */
   SegmentedControl: (props: SegmentedControlProps) => JSX.Element;
+  /** A tab strip over a view, the chosen tab underlined in the accent; see
+   *  TabsProps. Needs Safelight 3.2.10. */
+  Tabs: (props: TabsProps) => JSX.Element;
   /** The eyedropper button, core's icon and the label "Picker". Needs Safelight 3.2.10. */
   PickerButton: (props: PickerButtonProps) => JSX.Element;
-  /** A row of colour swatches, one chosen. Needs Safelight 3.2.10. */
+  /** A row of colour swatches, one chosen: a radio group like
+   *  `SegmentedControl`. Needs Safelight 3.2.10. */
   ColourSwatches: (props: ColourSwatchesProps) => JSX.Element;
+  /** A hex colour as a small swatch that shows it at its own opacity and
+   *  opens a picker in a popover, with an opacity bar for `alpha`. Needs
+   *  Safelight 3.2.10. */
+  ColourSwatchPicker: (props: ColourSwatchPickerProps) => JSX.Element;
   Field: (props: FieldProps) => JSX.Element;
   Section: (props: SectionProps) => JSX.Element | null;
   Card: (props: CardProps) => JSX.Element;
@@ -796,7 +956,12 @@ export interface UIKit {
    *  `notify`. Needs Safelight 3.2.9. */
   Callout: (props: CalloutProps) => JSX.Element;
   /** A list of `ListRow`s, as an ordered list with 2px between rows. Needs
-   *  Safelight 3.2.9. */
+   *  Safelight 3.2.9. From 3.2.10 it is a grid to the keyboard: one tab stop,
+   *  ↑/↓ to the next or previous row (a group's header included), Home and
+   *  End to the first and last, ←/→ along a row's switch, main button,
+   *  actions and ✕. A focused row keeps those keys from the app, so they
+   *  never step the photo; leave them to the List rather than handling them
+   *  on the rows. */
   List: (props: ListProps) => JSX.Element;
   /** A row in a panel's list, such as a history step, a preset, a keyword
    *  with its count or a mask layer: one main button holding the label, with
@@ -820,6 +985,9 @@ export interface UIKit {
   Stack: (props: StackProps) => JSX.Element;
   Row: (props: RowProps) => JSX.Element;
   tokens: UITokens;
+  /** The colour labels' names as core shows them ("Red" … "Purple"), keyed by
+   *  label: use them rather than a map of your own. Needs Safelight 3.2.10. */
+  labelNames: { readonly red: "Red"; readonly yellow: "Yellow"; readonly green: "Green"; readonly blue: "Blue"; readonly purple: "Purple" };
   /** The tokens resolved for canvas drawing, re-rendering once a theme, high
    *  contrast, custom colours or Larger text has rewritten them; the object
    *  keeps its identity until a value changes, so it can be an effect's

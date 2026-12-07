@@ -36,22 +36,22 @@ const showInterface = () => {
 describe("Preferences ▸ Interface font", () => {
   it("marks Afacad as the default while no font is chosen", () => {
     showInterface();
-    expect(screen.getByRole("button", { name: "Afacad (default)" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("radio", { name: "Afacad (default)" }).getAttribute("aria-checked")).toBe("true");
   });
 
   it("offers JetBrains Mono as a preset that writes the mono stack", async () => {
     const user = userEvent.setup();
     showInterface();
-    await user.click(screen.getByRole("button", { name: "JetBrains Mono" }));
+    await user.click(screen.getByRole("radio", { name: "JetBrains Mono" }));
     expect(useSettings.getState().uiFont).toBe(MONO_FONT_STACK);
-    expect(screen.getByRole("button", { name: "JetBrains Mono" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("radio", { name: "JetBrains Mono" }).getAttribute("aria-checked")).toBe("true");
   });
 
   it("goes back to the default preset", async () => {
     const user = userEvent.setup();
     showInterface();
-    await user.click(screen.getByRole("button", { name: "JetBrains Mono" }));
-    await user.click(screen.getByRole("button", { name: "Afacad (default)" }));
+    await user.click(screen.getByRole("radio", { name: "JetBrains Mono" }));
+    await user.click(screen.getByRole("radio", { name: "Afacad (default)" }));
     expect(useSettings.getState().uiFont).toBe("");
   });
 });

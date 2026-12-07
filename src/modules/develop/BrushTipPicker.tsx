@@ -11,6 +11,7 @@
 import type { BrushTipContribution } from "@/extensions/api/contributions";
 import { labelCls } from "@/extensions/SettingsFieldList";
 import { brushTipThumbnail } from "./brush-tip-thumbnail";
+import { radioGroupKeyDown } from "@/ui/radio-group";
 
 const TILE = "flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded p-0.5";
 
@@ -63,9 +64,11 @@ export function BrushTipPicker({ tips, value, onChange, roundTitle = "Round" }: 
       <button
         key={tip.id}
         type="button"
+        role="radio"
         title={tip.label}
         aria-label={tip.label}
-        aria-pressed={on}
+        aria-checked={on}
+        tabIndex={on ? 0 : -1}
         className={TILE + tileState(on)}
         onClick={() => onChange(tip.id, tip)}
       >
@@ -81,13 +84,15 @@ export function BrushTipPicker({ tips, value, onChange, roundTitle = "Round" }: 
   };
   const groups = groupTips(tips);
   return (
-    <div className="flex flex-col gap-1.5">
+    <div role="radiogroup" aria-label="Brush tip" onKeyDown={radioGroupKeyDown} className="flex flex-col gap-1.5">
       <div className="flex flex-wrap gap-0.5">
         <button
           type="button"
+          role="radio"
           title={roundTitle}
           aria-label="Round"
-          aria-pressed={picked === null}
+          aria-checked={picked === null}
+          tabIndex={picked === null ? 0 : -1}
           className={TILE + tileState(picked === null)}
           onClick={() => onChange(null, null)}
         >

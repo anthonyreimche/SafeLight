@@ -93,6 +93,8 @@ vi.mock("./catalog-store", () => ({
 }));
 
 import { renderPhotoFloatFrame, renderPhotoFrame } from "./headless-frame";
+import { useDevelopStore } from "./develop-store";
+import { AMOUNT, DERIVED_EXT, TWICE, derivedStage } from "./render-look.fixtures";
 
 const ID = "x";
 const KEY = `${ID}:0`;
@@ -618,5 +620,41 @@ describe("a frame at the size asked for", () => {
     await renderPhotoFrame(ID, params, undefined, { maxEdge: maxEdge as number });
 
     expect(h.requests).toEqual([{ call: "source", request: expect.objectContaining({ key: KEY, maxEdge: 640 }) }]);
+  });
+});
+
+// A frame of a photo that isn't open in Develop draws the computed values its
+// stages work out from the bag it is handed, which a pasted photo's lacks; the
+// photo open in Develop draws those Develop holds, the same ones.
+describe("computed values in a measured frame", () => {
+  const PASTED = { [AMOUNT]: 0.3 };
+  const INITIAL = useDevelopStore.getState();
+  const drawnBag = () => h.requests[0].request.contributedParams;
+  let asked: number;
+
+  beforeEach(() => {
+    asked = 0;
+    useDevelopStore.setState(INITIAL, true);
+    registerProcessingStage(DERIVED_EXT, derivedStage(() => void asked++));
+    h.resident.add(KEY);
+  });
+
+  afterEach(() => unregisterExtension(DERIVED_EXT));
+
+  it("draws the value worked out for a pasted photo's bag", async () => {
+    await renderPhotoFrame(ID, normalizeParams({}), PASTED);
+    expect(drawnBag()).toMatchObject({ [AMOUNT]: 0.3, [TWICE]: 0.6 });
+  });
+
+  it("draws it in a float frame too", async () => {
+    await renderPhotoFloatFrame(ID, normalizeParams({}), { paramBag: PASTED });
+    expect(drawnBag()).toMatchObject({ [TWICE]: 0.6 });
+  });
+
+  it("draws the open photo's values from Develop, the same ones, without asking", async () => {
+    useDevelopStore.setState({ photoId: ID, paramBag: { ...PASTED, [TWICE]: 0.6 } });
+    await renderPhotoFrame(ID, normalizeParams({}), PASTED);
+    expect(drawnBag()).toMatchObject({ [TWICE]: 0.6 });
+    expect(asked).toBe(0);
   });
 });

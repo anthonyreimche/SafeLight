@@ -66,7 +66,7 @@ function flip(
   else s.updateMaskBag(maskId, patch);
   const label = `${title} ${on ? "on" : "off"}`;
   void commitsSwitch({ panelId, on }, () => commitsAs(extensionId, () => s.commitEdit(label)));
-  sw.onFlip?.(on, { ...scope, commit: (label) => commitsAs(extensionId, () => scope.commit(label)) });
+  sw.onFlip?.(on, { ...scope, commit: (label, options) => commitsAs(extensionId, () => scope.commit(label, options)) });
 }
 
 /** React hook: panel `panelId`'s own switch in the scope it is drawn in (a

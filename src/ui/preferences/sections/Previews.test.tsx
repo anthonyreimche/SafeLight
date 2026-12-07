@@ -87,8 +87,8 @@ describe("A project kept on this computer", () => {
     render(<PreviewsSection />);
     const location = fieldOf("Catalogue location");
     expect(location.textContent).toContain("This project's catalogue is kept on this computer");
-    expect(within(location).queryByRole("button", { pressed: true })).toBeNull();
-    expect(within(fieldOf("Catalogue location for new folders")).getByRole("button", { pressed: true }).textContent).toBe(
+    expect(within(location).queryByRole("radio", { checked: true })).toBeNull();
+    expect(within(fieldOf("Catalogue location for new folders")).getByRole("radio", { checked: true }).textContent).toBe(
       "In photo folder",
     );
   });
@@ -96,7 +96,7 @@ describe("A project kept on this computer", () => {
   it("shows the choice itself as the catalogue location for a project that isn't kept", () => {
     h.native = true;
     render(<PreviewsSection />);
-    expect(within(fieldOf("Catalogue location")).getByRole("button", { pressed: true }).textContent).toBe("In photo folder");
+    expect(within(fieldOf("Catalogue location")).getByRole("radio", { checked: true }).textContent).toBe("In photo folder");
     expect(screen.queryByText("Catalogue location for new folders")).toBeNull();
   });
 });

@@ -25,6 +25,7 @@ import { convertedTargetEdge } from "@/catalog/input-profiles";
 import { useCatalogStore } from "./catalog-store";
 import { showsEdit, standsForPhoto } from "./fallback-rules";
 import { photoMaskInputKey } from "./mask-input-key";
+import { renderBag } from "./render-look";
 
 // Source cap mirrors edited-thumbnail.ts: small enough to stay cheap, with
 // headroom above the measured frame so a tight crop still resolves.
@@ -155,7 +156,8 @@ export async function renderPhotoFloatFrame(
   return { ...frame, inputKey: photoMaskInputKey(photoId, params, opts.paramBag) ?? "", finalSource: seen.final };
 }
 
-/** measureFrom with the frame's whole stage bag, once the stage texture variants
+/** measureFrom with the frame's whole stage bag, `paramBag` as a render
+ *  outside Develop draws it (render-look.ts), once the stage texture variants
  *  made on demand that it names are held, and held across every source it
  *  tries: null without decoding anything when one can't be had. */
 async function measure<T>(
@@ -167,9 +169,11 @@ async function measure<T>(
   size: MeasureSize = MEASURE,
   seen?: Seen,
 ): Promise<T | null> {
+  const photo = useCatalogStore.getState().photos.find((p) => p.id === photoId);
+  if (!photo) return null;
   // Without a bag of its own the photo draws its params alone: a renderer's
   // own bag is another photo's.
-  const whole = frameStageBag(params, paramBag ?? {}, photoId);
+  const whole = frameStageBag(params, await renderBag(photo, paramBag ?? {}), photoId);
   const bag = size.mask ? withoutMaskRasters(whole) : whole;
   const needed = needStageVariants(bag, { worker: true });
   const lease = needed && (await needed);

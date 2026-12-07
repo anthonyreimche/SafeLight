@@ -987,6 +987,7 @@ export function ExtensionManagerPanel() {
                   <div className="shrink-0 whitespace-nowrap">
                     <SegmentedControl
                       size="sm"
+                      ariaLabel="Show"
                       value={owned}
                       onChange={(v) => useExtStoreUI.getState().setOwned(v as StoreOwned)}
                       options={OWNED}

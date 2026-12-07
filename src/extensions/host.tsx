@@ -268,6 +268,10 @@ import { Slider } from "@/ui/components/Slider";
 import { Histogram } from "@/ui/components/Histogram";
 import { CurveEditor } from "@/ui/components/CurveEditor";
 import { NodeCurveEditor } from "@/ui/components/NodeCurveEditor";
+import { BandCurveEditor } from "@/ui/components/BandCurveEditor";
+import { MarkerStrip } from "@/ui/components/MarkerStrip";
+import { ColourWheel } from "@/ui/components/ColourWheel";
+import { ColourPlane } from "@/ui/components/ColourPlane";
 import { Rating } from "@/ui/components/Rating";
 import { Thumbnail } from "@/ui/components/Thumbnail";
 import { ContextMenu } from "@/ui/components/ContextMenu";
@@ -515,9 +519,13 @@ export function makeScopedAPI(
     components: {
       Panel,
       Slider,
+      MarkerStrip,
       Histogram,
       CurveEditor,
       NodeCurveEditor,
+      BandCurveEditor,
+      ColourWheel,
+      ColourPlane,
       Rating,
       Thumbnail,
       PhotoListRow: LibraryListRow,

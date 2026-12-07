@@ -8,6 +8,7 @@
 // rail shows every section's full name on hover, since a long one is cut short
 // (more so under Larger text). A number setting's slider is named by its label.
 
+import { SettingsFieldList } from "@/extensions/SettingsFieldList";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, within } from "@testing-library/react";
 import { registerSettings, unregisterExtension } from "@/extensions/registry";
@@ -68,6 +69,20 @@ describe("an extension's Preferences section", () => {
     });
     render(<PreferencesDialog />);
     act(() => openPreferences(ID));
+    expect(screen.getByRole("slider", { name: "Double-click wait (ms)" })).toBeTruthy();
+  });
+});
+
+describe("a number setting's slider label", () => {
+  it("highlights the searched text and keeps its accessible name", () => {
+    render(
+      <SettingsFieldList
+        extensionId="test.hl"
+        query="wait"
+        fields={[{ key: "wait", label: "Double-click wait (ms)", type: "number", default: 250, min: 100, max: 800 }]}
+      />,
+    );
+    expect(document.querySelector("label.sl-slider-label mark")?.textContent).toBe("wait");
     expect(screen.getByRole("slider", { name: "Double-click wait (ms)" })).toBeTruthy();
   });
 });

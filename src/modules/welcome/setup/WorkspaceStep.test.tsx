@@ -35,8 +35,8 @@ beforeEach(() => {
 const renderWorkspace = () => render(<WorkspaceStep headingId="setup-heading" />);
 const toggle = (name: string) => screen.getByRole("switch", { name });
 const shades = () =>
-  within(screen.getByRole("group", { name: "Canvas surround shade" })).getAllByRole(
-    "button",
+  within(screen.getByRole("radiogroup", { name: "Canvas surround shade" })).getAllByRole(
+    "radio",
   ) as HTMLButtonElement[];
 
 describe("WorkspaceStep", () => {
@@ -66,7 +66,7 @@ describe("WorkspaceStep", () => {
   it("picks a surround shade", async () => {
     const user = userEvent.setup();
     renderWorkspace();
-    await user.click(screen.getByRole("button", { name: "White" }));
+    await user.click(screen.getByRole("radio", { name: "White" }));
     expect(useSettings.getState().canvasSurround).toBe("#ffffff");
   });
 

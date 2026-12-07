@@ -12,6 +12,7 @@ import { useState } from "react";
 import { ColourField, type ColourFieldHost, type ColourFieldProps, type ColourValue } from "./ColourField";
 import { Slider } from "./Slider";
 import { usePickDragStore } from "@/modules/develop/pick-drag";
+import { resetSettings } from "@/state/settings-store";
 import { popEscapeHandler } from "@/ui/escape-stack";
 
 const host = (sample: ColourFieldHost["sample"] = async () => null): ColourFieldHost => ({ owner: "ext.test", sample });
@@ -91,20 +92,39 @@ describe("ColourField", () => {
     expect(onCommit).toHaveBeenCalledTimes(3);
   });
 
+  it("draws the area and hue bar in full colour whatever the colour chosen, so a grey or white still shows every hue", () => {
+    const background = (props: Partial<ColourFieldProps>, name: string) => {
+      const view = setup(props);
+      fireEvent.click(screen.getByRole("button", { name: "Colour" }));
+      const el = screen.getByRole("slider", { name });
+      const shown = name.endsWith("saturation") ? el.style.background : el.closest(".sl-slider-wrap")!.querySelector<HTMLElement>(".sl-slider-track")!.style.background;
+      view.unmount();
+      return shown;
+    };
+    const area = "Colour hue and saturation";
+    const full = background({ hue: 0, saturation: 100, lightness: 50 }, area);
+    expect(background({ hue: 0, saturation: 0, lightness: 50 }, area)).toBe(full);
+    expect(background({ hue: 0, saturation: 0, lightness: 100 }, area)).toBe(full);
+    expect(background({ hue: 0, saturation: undefined, lightness: 100 }, "Colour hue")).toBe(
+      background({ hue: 0, saturation: undefined, lightness: 50 }, "Colour hue"),
+    );
+  });
+
   it("is a hue bar when the field has no saturation", () => {
-    const { onChange } = setup({ saturation: undefined });
+    const { onChange, onCommit } = setup({ saturation: undefined });
     open();
     expect(screen.queryByRole("slider", { name: "Colour hue and saturation" })).toBeNull();
-    const bar = sized(screen.getByRole("slider", { name: "Colour hue" }));
-    fireEvent.pointerDown(bar, { clientX: 110, clientY: 99, pointerId: 1, button: 0 });
+    const bar = screen.getByRole("slider", { name: "Colour hue" });
+    fireEvent.change(bar, { target: { value: "180" } });
     expect(onChange).toHaveBeenLastCalledWith({ hue: 180 });
+    fireEvent.keyUp(bar, { key: "ArrowRight" });
+    expect(onCommit).toHaveBeenCalledTimes(1);
   });
 
   it("adds a lightness bar when the field has lightness", () => {
     const { onChange } = setup({ hue: 0, saturation: 100, lightness: 50 });
     open();
-    const bar = sized(screen.getByRole("slider", { name: "Colour lightness" }));
-    fireEvent.pointerDown(bar, { clientX: 160, clientY: 25, pointerId: 1, button: 0 });
+    fireEvent.change(screen.getByRole("slider", { name: "Colour lightness" }), { target: { value: "75" } });
     expect(onChange).toHaveBeenLastCalledWith({ hue: 0, saturation: 100, lightness: 75 });
   });
 
@@ -119,40 +139,30 @@ describe("ColourField", () => {
 
   describe("its bars", () => {
     const classes = (el: Element | null) => [...(el?.classList ?? [])].sort();
-    const gradientSlider = () =>
-      render(
-        <Slider label="Hue" value={0} min={0} max={1} defaultValue={0} trackBackground="red" onChange={() => {}} />,
-      ).container;
+    afterEach(resetSettings);
 
-    it("are a gradient slider's track and knob, so input styling and the theme reach them the same way", () => {
+    it("are core Sliders with no label or value field, so they measure and style as every slider", () => {
       setup({ hue: 90, saturation: undefined, lightness: 25 });
       open();
-      const slider = gradientSlider();
-      const sliderTrack = classes(slider.querySelector(".sl-slider-track"));
-      const sliderThumb = classes(slider.querySelector(".sl-slider-thumb"));
+      const plain = render(<Slider label="" ariaLabel="Plain" value={0} hideValue onChange={() => {}} />).container;
       for (const name of ["Colour hue", "Colour lightness"]) {
         const bar = screen.getByRole("slider", { name });
-        const track = bar.querySelector<HTMLElement>(".sl-slider-track")!;
-        expect(classes(track)).toEqual(sliderTrack);
-        expect(track.style.background).toContain("linear-gradient");
-        const thumb = bar.querySelector<HTMLElement>(".sl-slider-thumb")!;
-        expect(classes(thumb).filter((k) => k !== "sl-colour-marker")).toEqual(sliderThumb);
-        expect(thumb.style.left).toBe("25%");
-        expect(thumb.style.background).toBe("");
-        expect(thumb.getAttribute("aria-hidden")).toBe("true");
+        expect(bar.getAttribute("type")).toBe("range");
+        const wrap = bar.closest(".sl-slider-wrap")!;
+        expect(classes(wrap)).toEqual(classes(plain.querySelector(".sl-slider-wrap")));
+        expect(classes(wrap.parentElement)).toEqual(classes(plain.querySelector(".sl-slider-wrap")!.parentElement));
+        expect(wrap.parentElement!.querySelector(".sl-slider-value, label")).toBeNull();
       }
     });
 
-    it("keep the slider's 16 px row as the hit area", () => {
-      setup({ hue: 180, saturation: undefined });
+    it("keep their colour with Colour in controls off, since the colour is the value chosen", () => {
+      setup({ hue: 90, saturation: undefined, lightness: 25 });
       open();
-      const bar = screen.getByRole("slider", { name: "Colour hue" });
-      expect(bar.className).toMatch(/\bh-4\b/);
-      expect(bar.className).toMatch(/\bitems-center\b/);
-      expect(bar.className).not.toMatch(/\bring-/);
-      expect(bar.style.background).toBe("");
-      expect(bar.querySelector<HTMLElement>(".sl-slider-thumb")!.style.left).toBe("50%");
-      expect(classes(bar.querySelector(".sl-slider-track"))).toEqual(classes(gradientSlider().querySelector(".sl-slider-track")));
+      for (const name of ["Colour hue", "Colour lightness"]) {
+        const wrap = screen.getByRole("slider", { name }).closest(".sl-slider-wrap")!;
+        expect(wrap.querySelector<HTMLElement>(".sl-slider-track")!.style.background).toContain("linear-gradient");
+        expect(wrap.querySelector<HTMLElement>(".sl-slider-veil")!.style.marginLeft).toBe("25%");
+      }
     });
   });
 

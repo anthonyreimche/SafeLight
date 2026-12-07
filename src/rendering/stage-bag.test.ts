@@ -8,7 +8,7 @@
 // export draws that photo's data, never the open photo's (SafeLight #278).
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { DEFAULT_DEVELOP_PARAMS } from "@/catalog/types";
+import { DEFAULT_DEVELOP_PARAMS, defaultMaskAdjustments, type Mask } from "@/catalog/types";
 import { registerPipeline, registerProcessingStage, unregisterExtension } from "@/extensions/registry";
 import type { ProcessingStageContribution } from "@/extensions/types";
 import { checkStageContract } from "@/extensions/stage-validation";
@@ -55,6 +55,47 @@ describe("frameStageBag", () => {
   it("names none without a photo, or for an id that isn't a variant name", () => {
     expect(frameStageBag(DEFAULT_DEVELOP_PARAMS, {})).not.toHaveProperty("acme.field.field");
     expect(frameStageBag(DEFAULT_DEVELOP_PARAMS, {}, "a/b")).not.toHaveProperty("acme.field.field");
+  });
+});
+
+// A frame waits for every variant it names, and a stage resting at its
+// dormantWhen draws nothing: naming its variant would hold the frame up, or
+// fail it, for nothing. A provider rendering its own photo at the defaults to
+// make that variant would wait on itself.
+describe("frameStageBag and a dormant stage", () => {
+  const BLUR: ProcessingStageContribution = {
+    ...FIELD,
+    id: "acme.blur",
+    uniforms: [{ key: "amount", glslType: "float", default: 0 }],
+    dormantWhen: { amount: 0 },
+    mask: { maskable: true },
+  };
+  const mask = (bag: Record<string, unknown>): Mask => ({
+    id: "m",
+    name: "m",
+    visible: true,
+    invert: false,
+    opacity: 100,
+    adj: defaultMaskAdjustments(),
+    panels: [],
+    components: [],
+    bag,
+  });
+
+  beforeEach(() => registerProcessingStage("acme", BLUR));
+
+  it("names no variant of a stage the photo leaves dormant", () => {
+    expect(frameStageBag(DEFAULT_DEVELOP_PARAMS, {}, PHOTO)).not.toHaveProperty("acme.blur.field");
+    expect(frameStageBag(DEFAULT_DEVELOP_PARAMS, { "acme.blur.amount": 0 }, PHOTO)).not.toHaveProperty("acme.blur.field");
+  });
+
+  it("names it once the photo wakes the stage", () => {
+    expect(frameStageBag(DEFAULT_DEVELOP_PARAMS, { "acme.blur.amount": 50 }, PHOTO)["acme.blur.field"]).toBe(PHOTO);
+  });
+
+  it("names it while a mask runs the stage", () => {
+    const params = { ...DEFAULT_DEVELOP_PARAMS, masks: [mask({ "acme.blur.amount": 50 })] };
+    expect(frameStageBag(params, {}, PHOTO)["acme.blur.field"]).toBe(PHOTO);
   });
 });
 

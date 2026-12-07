@@ -49,7 +49,7 @@ import {
 } from "./param-registry";
 import { isBuiltinExtension } from "./core-extension";
 import { officialExtension } from "./official-extensions";
-import { checkStageContract, declaredUniforms } from "./stage-validation";
+import { checkStageContract, dataKeyOf, declaredUniforms, describedDataKeys } from "./stage-validation";
 import { rawNameClash } from "@/rendering/webgl/raw-names";
 import { isBuiltInStage, writesRawNames } from "@/rendering/webgl/builtin-stage";
 import { pipelineContractError } from "./pipeline-validation";
@@ -409,13 +409,14 @@ const derivesValues = (c: ProcessingStageContribution, extensionId: string): boo
   typeof c.derive === "function" && writesRawNames({ id: c.id, extensionId });
 
 // A pass uniform binds the bag's "{stageId}.{key}" as an inline one does, so
-// both are params; a key declared more than once is described by its first
-// declaration, the stage's own before its passes'.
+// both are params, and so is a described data key, which no uniform binds; a
+// key declared more than once is described by its first declaration, the
+// stage's own before its passes', a uniform before a data key.
 function storedUniforms(stage: ProcessingStageContribution): UniformDeclaration[] {
   const declared = declaredUniforms(stage);
   const derived = new Set(declared.filter((u) => u.derived === true).map((u) => u.key));
   const byKey = new Map<string, UniformDeclaration>();
-  for (const u of declared) {
+  for (const u of [...declared, ...describedDataKeys(stage)]) {
     if (!derived.has(u.key) && !byKey.has(u.key)) byKey.set(u.key, u);
   }
   return [...byKey.values()];
@@ -1263,8 +1264,9 @@ export function collectPresetStages(
     const described = new Set(descs.map((d) => d.qualifiedKey));
     // A dataKey that is also a param is the param: it has a default to judge it by.
     const dataKeys = (Array.isArray(stage.dataKeys) ? stage.dataKeys : [])
-      .filter((k): k is string => typeof k === "string" && k !== "")
-      .map((k) => (k.startsWith(`${stage.id}.`) ? k : `${stage.id}.${k}`))
+      .map((entry) => dataKeyOf(stage, entry))
+      .filter((k): k is string => k !== null)
+      .map((k) => `${stage.id}.${k}`)
       .filter((k) => !described.has(k));
     if (descs.length === 0 && dataKeys.length === 0) continue; // no savable params
     out.push({

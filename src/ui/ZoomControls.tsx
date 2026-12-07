@@ -8,6 +8,7 @@
 // stops are the ones picked in Preferences, as far in as the maximum zoom.
 import { formatZoom, useSettings } from "@/state/settings-store";
 import { STATUS_HIT } from "./status-button";
+import { radioGroupKeyDown, radioTabIndex } from "./radio-group";
 
 export function ZoomControls({
   zoom,
@@ -21,32 +22,39 @@ export function ZoomControls({
   const btn = (active: boolean) =>
     `${STATUS_HIT} text-[10px] ${active ? "text-text-primary" : "text-text-muted hover:text-text-primary"}`;
 
+  const shown = stops.filter((stop) => stop <= maxZoom);
+  const anyChecked = zoom == null || shown.includes(zoom);
+
   return (
-    <div className="flex gap-2">
+    <div role="radiogroup" aria-label="Zoom" onKeyDown={radioGroupKeyDown} className="flex gap-2">
       <button
+        type="button"
+        role="radio"
         onClick={() => onChange(null)}
         title="Fit the photo to the view"
-        aria-pressed={zoom == null}
+        aria-checked={zoom == null}
+        tabIndex={radioTabIndex(zoom == null, 0, anyChecked)}
         className={btn(zoom == null)}
       >
         Fit
       </button>
-      {stops
-        .filter((stop) => stop <= maxZoom)
-        .map((stop) => {
-          const label = formatZoom(stop);
-          return (
-            <button
-              key={stop}
-              onClick={() => onChange(stop)}
-              title={`Zoom to ${label}`}
-              aria-pressed={zoom === stop}
-              className={btn(zoom === stop)}
-            >
-              {label}
-            </button>
-          );
-        })}
+      {shown.map((stop) => {
+        const label = formatZoom(stop);
+        return (
+          <button
+            key={stop}
+            type="button"
+            role="radio"
+            onClick={() => onChange(stop)}
+            title={`Zoom to ${label}`}
+            aria-checked={zoom === stop}
+            tabIndex={radioTabIndex(zoom === stop, 1, anyChecked)}
+            className={btn(zoom === stop)}
+          >
+            {label}
+          </button>
+        );
+      })}
     </div>
   );
 }

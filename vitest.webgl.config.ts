@@ -3,6 +3,7 @@ import path from "path";
 import { readFileSync } from "fs";
 import { defineConfig } from "vite";
 import { playwright } from "@vitest/browser-playwright";
+import tailwindcss from "@tailwindcss/vite";
 
 // The renderer needs a real WebGL2 context, which neither node nor jsdom can
 // provide (headless-gl is WebGL 1.0 only, and renderer.ts hard-requires 2.0:
@@ -19,6 +20,9 @@ const LIBRAW_VENDOR = path.resolve(__dirname, "src/raw/vendor/libraw-wasm/index.
 export default defineConfig({
   cacheDir: "node_modules/.vite-cache",
   define: { __APP_VERSION__: JSON.stringify(pkg.version) },
+  // A spec that imports index.css itself gets the app's real Tailwind build,
+  // to measure components as the app draws them.
+  plugins: [tailwindcss()],
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "src"),

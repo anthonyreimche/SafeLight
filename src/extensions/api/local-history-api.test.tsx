@@ -114,6 +114,45 @@ describe("api.develop.useParamScope", () => {
     await act(async () => result.current.commit("Exposure"));
     expect(top().source).toBe("basic");
   });
+
+  it("keeps the detail a commit gives on its step", async () => {
+    const api = makeScopedAPI("basic");
+    const { result } = renderHook(() => api.develop.useParamScope());
+    result.current.setParams({ "acme.blur.near": 0.8, "acme.blur.far": 0.4 });
+    await act(async () => result.current.commit("Lens Blur range", { detail: "Near 20% · Far 60%" }));
+    expect(top()).toMatchObject({ label: "Lens Blur range", source: "basic", detail: "Near 20% · Far 60%" });
+  });
+});
+
+// One readable line for a step whose control writes several values at once,
+// which History shows in place of each value's own.
+describe("a commit's detail", () => {
+  it("rides the step it makes through api.stores.useDevelopStore", async () => {
+    const dev = makeScopedAPI("basic").stores.useDevelopStore.getState();
+    dev.setParam("exposure", 1);
+    await dev.commitEdit("Exposure", { detail: "+1 EV" });
+    expect(top()).toMatchObject({ label: "Exposure", source: "basic", detail: "+1 EV" });
+  });
+
+  it("leaves a blank or non-text detail off the step", async () => {
+    const dev = makeScopedAPI("basic").stores.useDevelopStore.getState();
+    dev.setParam("exposure", 1);
+    await dev.commitEdit("Exposure", { detail: "   " });
+    expect(top()).not.toHaveProperty("detail");
+    dev.setParam("exposure", 2);
+    const odd: unknown = { detail: 12 };
+    await dev.commitEdit("Exposure", odd as { detail?: string });
+    expect(top()).not.toHaveProperty("detail");
+  });
+
+  it("is the commit's own: the next step has none", async () => {
+    const dev = makeScopedAPI("basic").stores.useDevelopStore.getState();
+    dev.setParam("exposure", 1);
+    await dev.commitEdit("Exposure", { detail: "+1 EV" });
+    dev.setParam("exposure", 2);
+    await dev.commitEdit("Exposure");
+    expect(top()).not.toHaveProperty("detail");
+  });
 });
 
 describe("api.develop's local history", () => {

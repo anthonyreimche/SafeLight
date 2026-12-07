@@ -79,7 +79,7 @@ describe("BrushTipPicker", () => {
 
   it("offers Round, then the ungrouped tips, then each group under its heading", () => {
     render(<BrushTipPicker tips={tips} value={null} onChange={() => {}} />);
-    const names = screen.getAllByRole("button").map((b) => b.getAttribute("aria-label"));
+    const names = screen.getAllByRole("radio").map((b) => b.getAttribute("aria-label"));
     expect(names).toEqual(["Round", "ACME.A", "ACME.B", "ACME.CLOUD", "ACME.CLOUD2", "ACME.FOG"]);
     expect(screen.getByText("Clouds")).toBeTruthy();
     expect(screen.getByText("Fog")).toBeTruthy();
@@ -87,30 +87,44 @@ describe("BrushTipPicker", () => {
 
   it("marks the picked tip, and Round for none or a tip no longer registered", () => {
     const { rerender } = render(<BrushTipPicker tips={tips} value="acme.b" onChange={() => {}} />);
-    const pressed = () => screen.getAllByRole("button").filter((b) => b.getAttribute("aria-pressed") === "true");
+    const pressed = () => screen.getAllByRole("radio").filter((b) => b.getAttribute("aria-checked") === "true");
     expect(pressed().map((b) => b.getAttribute("aria-label"))).toEqual(["ACME.B"]);
     expect(pressed()[0].className).toContain("sl-row-selected");
     rerender(<BrushTipPicker tips={tips} value="gone.tip" onChange={() => {}} />);
     expect(pressed().map((b) => b.getAttribute("aria-label"))).toEqual(["Round"]);
   });
 
+  it("is one radio group across its groups, the arrows picking the next tip", () => {
+    const onChange = vi.fn();
+    render(<BrushTipPicker tips={tips} value="acme.b" onChange={onChange} />);
+    expect(screen.getByRole("radiogroup", { name: "Brush tip" })).toBeTruthy();
+    const b = screen.getByRole("radio", { name: "ACME.B" });
+    expect(screen.getAllByRole("radio").filter((r) => r.tabIndex === 0)).toEqual([b]);
+    b.focus();
+    fireEvent.keyDown(b, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(screen.getByRole("radio", { name: "ACME.CLOUD" }));
+    expect(onChange).toHaveBeenLastCalledWith("acme.cloud", tips[1]);
+    fireEvent.keyDown(document.activeElement as Element, { key: "Home" });
+    expect(onChange).toHaveBeenLastCalledWith(null, null);
+  });
+
   it("hands back the tip picked, with its settings, or null for Round", () => {
     const onChange = vi.fn();
     const withBrush = { ...tip("acme.brushy"), brush: { spacing: 0.3 } };
     render(<BrushTipPicker tips={[withBrush]} value={null} onChange={onChange} />);
-    fireEvent.click(screen.getByRole("button", { name: "ACME.BRUSHY" }));
+    fireEvent.click(screen.getByRole("radio", { name: "ACME.BRUSHY" }));
     expect(onChange).toHaveBeenLastCalledWith("acme.brushy", withBrush);
-    fireEvent.click(screen.getByRole("button", { name: "Round" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Round" }));
     expect(onChange).toHaveBeenLastCalledWith(null, null);
   });
 
   it("shows each tip as its thumbnail over the theme's text colour, named in its tooltip", () => {
     render(<BrushTipPicker tips={[tip("acme.a")]} value={null} onChange={() => {}} roundTitle="Round brush" />);
-    const button = screen.getByRole("button", { name: "ACME.A" });
+    const button = screen.getByRole("radio", { name: "ACME.A" });
     expect(button.getAttribute("title")).toBe("ACME.A");
     const thumb = button.firstElementChild as HTMLElement;
     expect(thumb.style.maskImage).toContain("data:image/png");
     expect(thumb.className).toContain("bg-text-primary");
-    expect(screen.getByRole("button", { name: "Round" }).getAttribute("title")).toBe("Round brush");
+    expect(screen.getByRole("radio", { name: "Round" }).getAttribute("title")).toBe("Round brush");
   });
 });

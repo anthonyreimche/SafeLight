@@ -33,10 +33,10 @@ describe("status-bar hit targets", () => {
   it("pads every zoom stop and marks the one in use", () => {
     render(<ZoomControls zoom={1} onChange={() => {}} />);
     for (const name of ["Fit", "25%", "100%", "200%"])
-      expect(hasHitBox(screen.getByRole("button", { name }))).toBe(true);
-    expect(screen.getByRole("button", { name: "100%" }).getAttribute("aria-pressed")).toBe("true");
-    expect(screen.getByRole("button", { name: "Fit" }).getAttribute("aria-pressed")).toBe("false");
-    expect(screen.getByRole("button", { name: "Fit" }).getAttribute("title")).toBeTruthy();
+      expect(hasHitBox(screen.getByRole("radio", { name }))).toBe(true);
+    expect(screen.getByRole("radio", { name: "100%" }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByRole("radio", { name: "Fit" }).getAttribute("aria-checked")).toBe("false");
+    expect(screen.getByRole("radio", { name: "Fit" }).getAttribute("title")).toBeTruthy();
   });
 
   it("pads the Assess toggle", () => {

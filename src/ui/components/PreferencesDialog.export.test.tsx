@@ -38,7 +38,7 @@ function showExport(prefs: Partial<AppSettings>) {
 // A field's controls: its label's parent holds the label, the buttons and the hint.
 const field = (label: string) => within(screen.getByText(label).parentElement as HTMLElement);
 const pressed = (label: string, depth: string) =>
-  field(label).getByRole("button", { name: depth }).getAttribute("aria-pressed");
+  field(label).getByRole("radio", { name: depth }).getAttribute("aria-checked");
 
 describe("Preferences ▸ Export bit depth", () => {
   it.each([
@@ -62,19 +62,19 @@ describe("Preferences ▸ Export bit depth", () => {
 
   it("saves a 16-bit PNG default without touching TIFF's", async () => {
     showExport({ exportFormat: "image/jpeg", exportPngBitDepth: 8, exportTiffBitDepth: 16 });
-    await userEvent.click(field("PNG bit depth").getByRole("button", { name: "16-bit" }));
+    await userEvent.click(field("PNG bit depth").getByRole("radio", { name: "16-bit" }));
 
     expect(useSettings.getState().exportPngBitDepth).toBe(16);
     expect(useSettings.getState().exportTiffBitDepth).toBe(16);
 
-    await userEvent.click(field("PNG bit depth").getByRole("button", { name: "8-bit" }));
+    await userEvent.click(field("PNG bit depth").getByRole("radio", { name: "8-bit" }));
     expect(useSettings.getState().exportPngBitDepth).toBe(8);
     expect(useSettings.getState().exportTiffBitDepth).toBe(16);
   });
 
   it("saves an 8-bit TIFF default without touching PNG's", async () => {
     showExport({ exportFormat: "image/png", exportPngBitDepth: 16, exportTiffBitDepth: 16 });
-    await userEvent.click(field("TIFF bit depth").getByRole("button", { name: "8-bit" }));
+    await userEvent.click(field("TIFF bit depth").getByRole("radio", { name: "8-bit" }));
 
     expect(useSettings.getState().exportTiffBitDepth).toBe(8);
     expect(useSettings.getState().exportPngBitDepth).toBe(16);

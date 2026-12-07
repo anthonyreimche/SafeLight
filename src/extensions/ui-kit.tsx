@@ -32,6 +32,8 @@ import { Select as CoreSelect, type SelectGroup, type SelectOption } from "@/ui/
 import { Switch } from "@/ui/components/Switch";
 import { LoadingDots } from "@/ui/components/LoadingDots";
 import { PickerIcon } from "@/ui/components/PickerIcon";
+import { ColourSwatchPicker } from "@/ui/components/ColourSwatchPicker";
+import { Tabs } from "@/ui/components/Tabs";
 import { Skeleton } from "@/ui/components/Skeleton";
 import { useDelayedFlag } from "@/ui/use-delayed-flag";
 import { parseDecimal } from "@/ui/parse-decimal";
@@ -39,6 +41,7 @@ import { useFontsVersion } from "@/ui/text-width";
 import { createRootStyleStore, resolveCssVars, type ResolveAs } from "@/ui/resolve-css-vars";
 import { STATUS_HIT } from "@/ui/status-button";
 import { pushEscapeHandler } from "@/ui/escape-stack";
+import { radioGroupKeyDown, radioTabIndex } from "@/ui/radio-group";
 import { AnchoredCard } from "@/ui/components/Popover";
 import { useSettings } from "@/state/settings-store";
 import type { NoticeTone } from "@/state/notification-store";
@@ -58,6 +61,7 @@ import type {
   PickerButtonProps,
   ResolvedTokens,
   SectionProps,
+  SegmentedControlProps,
   StatusButtonProps,
   TextInputProps,
   TextProps,
@@ -603,40 +607,32 @@ export function Checkbox({ checked, onChange, label, ariaLabel, title, disabled 
   );
 }
 
-export interface SegmentedOption {
-  value: string;
-  label: ReactNode;
-  title?: string;
-}
-
-export interface SegmentedControlProps {
-  value: string;
-  onChange: (value: string) => void;
-  options: SegmentedOption[];
-  size?: "sm" | "md";
-  /** Every option dimmed and out of reach of the pointer and keyboard; their
-   *  tooltips still show. Needs Safelight 3.2.9. */
-  disabled?: boolean;
-}
-
-export function SegmentedControl({ value, onChange, options, size = "md", disabled = false }: SegmentedControlProps) {
+// A radio group: the arrows move through the options and choose, so a focused
+// option keeps them from the app's photo keys, as a native segmented control does.
+export function SegmentedControl({ value, onChange, options, size = "md", disabled = false, ariaLabel }: SegmentedControlProps) {
   const pad = size === "sm" ? "px-2 py-1 text-[10px]" : "px-2.5 py-1.5 text-[11px]";
+  const anyChecked = options.some((o) => o.value === value);
   // Dimmed as a whole, so the dividers fade with the options. The dividers are
   // the 1 px gaps over the border colour, so options too wide for the panel
   // (Larger text, a narrow card) wrap onto another row and stay readable; only
   // a single option wider than the whole panel shrinks with an ellipsis.
   return (
     <div
+      role="radiogroup"
+      aria-label={ariaLabel}
+      onKeyDown={radioGroupKeyDown}
       className={`sl-segmented flex min-w-0 flex-wrap gap-px overflow-hidden rounded border border-border bg-border ${
         disabled ? "opacity-45" : ""
       }`}
     >
-      {options.map((o) => (
+      {options.map((o, i) => (
         <button
           key={o.value}
           type="button"
+          role="radio"
           title={o.title ?? plainText(o.label) ?? undefined}
-          aria-pressed={value === o.value}
+          aria-checked={value === o.value}
+          tabIndex={radioTabIndex(value === o.value, i, anyChecked)}
           disabled={disabled}
           onClick={() => onChange(o.value)}
           className={`min-w-0 flex-auto truncate ${pad} ${
@@ -675,16 +671,19 @@ const SWATCH_SIZE: Record<"sm" | "md", string> = {
 };
 
 export function ColourSwatches({ items, value, onChange, size = "sm", disabled = false, ariaLabel }: ColourSwatchesProps) {
+  const anyChecked = items.some((item) => item.id === value);
   return (
-    <div role="group" aria-label={ariaLabel} className="flex min-w-0 gap-1">
-      {items.map((item) => {
+    <div role="radiogroup" aria-label={ariaLabel} onKeyDown={radioGroupKeyDown} className="flex min-w-0 gap-1">
+      {items.map((item, i) => {
         const active = item.id === value;
         const look = active ? `${BTN_ACTIVE} border border-transparent` : BTN_VARIANT.secondary;
         return (
           <button
             key={item.id}
             type="button"
-            aria-pressed={active}
+            role="radio"
+            aria-checked={active}
+            tabIndex={radioTabIndex(active, i, anyChecked)}
             disabled={disabled}
             title={item.label}
             aria-label={item.label}
@@ -934,11 +933,85 @@ export function Callout({ tone = "info", role, children }: CalloutProps) {
 // A group's own li and ol are the list's space too; its header is a button.
 const LIST_SPACE = ".sl-list, .sl-list-group, .sl-list-group > ol";
 
+// A List is a WAI-ARIA layout grid: each row (a ListRow, a group's header) is a
+// role="row" whose main button, switch, actions and ✕ are its cells. The grid
+// is one tab stop, on the control last focused in it, else the current row's;
+// ↑/↓ move to the next or previous row's main button, Home and End to the
+// first and last row's, and ←/→ along the row's own controls, without
+// wrapping. keybindings-store's role rule keeps these keys from the app, so a
+// focused row never steps the photo; Page Up/Down are the grid's too, and
+// unused. A row's rename field types its own keys.
+const CELL_CONTROLS = ':scope > [role="gridcell"] > button:not(:disabled), :scope > [role="gridcell"] > input';
+const MAIN_CONTROL = ":scope > .sl-list-row-main > button:not(:disabled), :scope > .sl-list-row-main > input";
+
+const rowControls = (row: Element): HTMLElement[] => [...row.querySelectorAll<HTMLElement>(CELL_CONTROLS)];
+const mainControl = (row: Element): HTMLElement | undefined =>
+  row.querySelector<HTMLElement>(MAIN_CONTROL) ?? rowControls(row)[0];
+// A List held inside another's group is a grid of its own.
+const ownedBy = (grid: Element) => (el: Element) => el.closest('[role="grid"]') === grid;
+const listRows = (grid: Element): Element[] =>
+  [...grid.querySelectorAll('[role="row"]')].filter((row) => ownedBy(grid)(row) && mainControl(row) !== undefined);
+
+function keepOneTabStop(grid: Element, last: HTMLElement | null): void {
+  const rows = listRows(grid);
+  const controls = rows.flatMap(rowControls);
+  const current = rows.find((row) => {
+    const flag = mainControl(row)?.getAttribute("aria-current");
+    return flag != null && flag !== "false";
+  });
+  const stop = (last && controls.includes(last) ? last : undefined) ?? (current && mainControl(current)) ?? controls[0];
+  for (const control of grid.querySelectorAll<HTMLElement>('[role="gridcell"] > button, [role="gridcell"] > input')) {
+    if (ownedBy(grid)(control)) control.tabIndex = control === stop ? 0 : -1;
+  }
+}
+
+function moveInList(e: KeyboardEvent<HTMLOListElement>): void {
+  const target = e.target;
+  if (e.defaultPrevented || e.ctrlKey || e.metaKey || !(target instanceof HTMLElement) || target instanceof HTMLInputElement) return;
+  const row = target.closest('[role="row"]');
+  if (!row || !ownedBy(e.currentTarget)(row)) return;
+  const rows = listRows(e.currentTarget);
+  const at = rows.indexOf(row);
+  const controls = rowControls(row);
+  const cell = controls.indexOf(target);
+  const to =
+    e.key === "ArrowDown" || e.key === "ArrowUp"
+      ? mainControl(rows[at + (e.key === "ArrowDown" ? 1 : -1)] ?? row)
+      : e.key === "Home" || e.key === "End"
+        ? mainControl(rows[e.key === "Home" ? 0 : rows.length - 1] ?? row)
+        : e.key === "ArrowRight" || e.key === "ArrowLeft"
+          ? controls[cell + (e.key === "ArrowRight" ? 1 : -1)] ?? target
+          : null;
+  if (to === null) return;
+  e.preventDefault();
+  to?.focus();
+}
+
 export function List({ children, ariaLabel, onBackgroundClick }: ListProps) {
+  const ref = useRef<HTMLOListElement>(null);
+  const last = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const grid = ref.current;
+    if (!grid) return;
+    const sync = () => keepOneTabStop(grid, last.current);
+    sync();
+    // Rows come and go, and a row's controls with them, outside this render.
+    const watch = typeof MutationObserver === "undefined" ? null : new MutationObserver(sync);
+    watch?.observe(grid, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-current", "disabled"] });
+    return () => watch?.disconnect();
+  }, []);
   return (
     <ol
+      ref={ref}
+      role="grid"
       aria-label={ariaLabel}
       className="sl-list flex flex-col gap-0.5"
+      onKeyDown={moveInList}
+      onFocus={(e) => {
+        if (!(e.target instanceof HTMLElement) || !e.target.parentElement?.matches('[role="gridcell"]')) return;
+        last.current = e.target;
+        keepOneTabStop(e.currentTarget, e.target);
+      }}
       onClick={
         onBackgroundClick &&
         ((e) => {
@@ -958,10 +1031,17 @@ export function List({ children, ariaLabel, onBackgroundClick }: ListProps) {
 // .sl-row-current, which Preferences ▸ Interface ▸ Selected row switches. The
 // row's controls are siblings of its main button: a button can't hold another.
 const ROW_CONTROL = "sl-list-row-reveal shrink-0 rounded px-1 py-0.5 leading-none";
+// Every row's leading swatch or icon sits in one slot, at least this wide, so
+// labels start at one place whatever the icon; a nested row steps in by the
+// slot and its gap, which starts it under its parent's label.
+const ROW_LEADING_PX = 12;
+const ROW_INDENT_PX = ROW_LEADING_PX + 8;
 
 export function ListRow({
   label,
   detail,
+  subtitle,
+  indent = 0,
   leading,
   selected = false,
   current = false,
@@ -1011,86 +1091,116 @@ export function ListRow({
     : selected
       ? " sl-row-selected"
       : " text-text-secondary hover:bg-surface-2 hover:text-text-primary";
+  const lead =
+    leading == null ? null : (
+      <span className="sl-list-row-leading flex shrink-0 items-center justify-center" style={{ minWidth: ROW_LEADING_PX }}>
+        {leading}
+      </span>
+    );
   const removeName = removeLabel ?? (text ? `Remove ${text}` : "Remove");
   const eyeName = `${visible ? "Hide" : "Show"}${text ? ` ${text}` : ""}`;
 
   return (
     <li
+      role="row"
       className={`sl-list-row flex min-w-0 items-center gap-0.5 rounded text-[11px]${state}${
         dimmed ? " opacity-45" : ""
       }`}
+      style={indent > 0 ? { paddingInlineStart: indent * ROW_INDENT_PX } : undefined}
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
     >
       {onToggleVisible && (
-        <button
-          type="button"
-          onClick={onToggleVisible}
-          aria-label={eyeName}
-          title={eyeName}
-          className={`shrink-0 rounded py-0.5 pl-1.5 pr-0.5 leading-none hover:text-text-primary ${
-            visible ? "text-text-muted" : "text-text-muted/40"
-          }`}
-        >
-          <span aria-hidden="true">{visible ? "◉" : "○"}</span>
-        </button>
+        <span role="gridcell" className="contents">
+          <button
+            type="button"
+            onClick={onToggleVisible}
+            aria-label={eyeName}
+            title={eyeName}
+            className={`shrink-0 rounded py-0.5 pl-1.5 pr-0.5 leading-none hover:text-text-primary ${
+              visible ? "text-text-muted" : "text-text-muted/40"
+            }`}
+          >
+            <span aria-hidden="true">{visible ? "◉" : "○"}</span>
+          </button>
+        </span>
       )}
-      {renaming ? (
-        <RenameField initial={text ?? ""} onDone={finishRename} />
-      ) : (
-        <button
-          ref={mainRef}
-          type={type}
-          aria-current={ariaCurrent ?? (selected || current ? "true" : undefined)}
-          className={`flex min-w-0 flex-1 items-center gap-2 rounded px-2 py-1 text-left disabled:cursor-default ${className}`}
-          data-own-keys={onRename ? "F2" : undefined}
-          onDoubleClick={(e) => {
-            onDoubleClick?.(e);
-            if (onRename && !e.defaultPrevented) setRenaming(true);
-          }}
-          onKeyDown={(e) => {
-            onKeyDown?.(e);
-            // Only a plain F2, the one data-own-keys keeps from the app: a
-            // modified F2 is the app's shortcut.
-            const plain = !(e.ctrlKey || e.metaKey || e.altKey || e.shiftKey);
-            if (onRename && e.key === "F2" && plain && !e.defaultPrevented) {
-              e.preventDefault();
-              setRenaming(true);
-            }
-          }}
-          {...rest}
-        >
-          {leading}
-          <span className="min-w-0 flex-1 truncate">{label}</span>
-          {detail != null && <span className="shrink-0 tabular-nums text-text-muted">{detail}</span>}
-        </button>
-      )}
+      <span role="gridcell" className="sl-list-row-main contents">
+        {renaming ? (
+          <RenameField initial={text ?? ""} onDone={finishRename} />
+        ) : (
+          <button
+            ref={mainRef}
+            type={type}
+            aria-current={ariaCurrent ?? (selected || current ? "true" : undefined)}
+            className={`flex min-w-0 flex-1 ${
+              subtitle != null ? "flex-col items-stretch gap-0.5" : "items-center gap-2"
+            } rounded px-2 py-1 text-left disabled:cursor-default ${className}`}
+            data-own-keys={onRename ? "F2" : undefined}
+            onDoubleClick={(e) => {
+              onDoubleClick?.(e);
+              if (onRename && !e.defaultPrevented) setRenaming(true);
+            }}
+            onKeyDown={(e) => {
+              onKeyDown?.(e);
+              // Only a plain F2, the one data-own-keys keeps from the app: a
+              // modified F2 is the app's shortcut.
+              const plain = !(e.ctrlKey || e.metaKey || e.altKey || e.shiftKey);
+              if (onRename && e.key === "F2" && plain && !e.defaultPrevented) {
+                e.preventDefault();
+                setRenaming(true);
+              }
+            }}
+            {...rest}
+          >
+            {subtitle != null ? (
+              <>
+                <span data-row-line="" className="flex min-w-0 items-center gap-2">
+                  {lead}
+                  <span className="min-w-0 flex-1 truncate">{label}</span>
+                  {detail != null && <span className="shrink-0 tabular-nums text-text-muted">{detail}</span>}
+                </span>
+                <span className="break-words text-[10px] text-text-muted">{subtitle}</span>
+              </>
+            ) : (
+              <>
+                {lead}
+                <span className="min-w-0 flex-1 truncate">{label}</span>
+                {detail != null && <span className="shrink-0 tabular-nums text-text-muted">{detail}</span>}
+              </>
+            )}
+          </button>
+        )}
+      </span>
       {actions?.map((a) => (
-        <button
-          key={a.label}
-          type="button"
-          onClick={a.onClick}
-          disabled={a.disabled}
-          aria-label={a.icon != null ? a.label : undefined}
-          aria-pressed={a.pressed}
-          title={a.title ?? a.label}
-          className={`${ROW_CONTROL} disabled:opacity-30 ${
-            a.pressed ? BTN_ACTIVE : "text-text-muted enabled:hover:text-text-primary"
-          }${a.danger ? " enabled:hover:text-danger" : ""}`}
-        >
-          {a.icon ?? a.label}
-        </button>
+        <span key={a.label} role="gridcell" className="contents">
+          <button
+            type="button"
+            onClick={a.onClick}
+            disabled={a.disabled}
+            aria-label={a.icon != null ? a.label : undefined}
+            aria-pressed={a.pressed}
+            title={a.title ?? a.label}
+            className={`${ROW_CONTROL} disabled:opacity-30 ${
+              a.pressed ? BTN_ACTIVE : "text-text-muted enabled:hover:text-text-primary"
+            }${a.danger ? " enabled:hover:text-danger" : ""}`}
+          >
+            {a.icon ?? a.label}
+          </button>
+        </span>
       ))}
       {onRemove && (
-        <button
-          type="button"
-          onClick={onRemove}
-          aria-label={removeName}
-          title={removeName}
-          className={`${ROW_CONTROL} mr-0.5 text-text-muted hover:text-danger`}
-        >
-          <span aria-hidden="true">×</span>
-        </button>
+        <span role="gridcell" className="contents">
+          <button
+            type="button"
+            onClick={onRemove}
+            aria-label={removeName}
+            title={removeName}
+            className={`${ROW_CONTROL} mr-0.5 text-text-muted hover:text-danger`}
+          >
+            <span aria-hidden="true">×</span>
+          </button>
+        </span>
       )}
     </li>
   );
@@ -1152,21 +1262,25 @@ export function ListGroup({
   // The title may be an element, so the rows' list is named by it, not from it.
   const titleId = useId();
   return (
-    <li className="sl-list-group flex flex-col gap-0.5">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={toggle}
-        className="flex w-full min-w-0 items-center gap-1 px-1 py-0.5 text-left text-[10px] font-semibold uppercase tracking-wide text-text-muted hover:text-text-secondary"
-      >
-        <span className="w-3 shrink-0" aria-hidden="true">
-          {open ? "▾" : "▸"}
+    <li role="none" className="sl-list-group flex flex-col gap-0.5">
+      <div role="row" className="contents">
+        <span role="gridcell" className="sl-list-row-main contents">
+          <button
+            type="button"
+            aria-expanded={open}
+            onClick={toggle}
+            className="flex w-full min-w-0 items-center gap-1 px-1 py-0.5 text-left text-[10px] font-semibold uppercase tracking-wide text-text-muted hover:text-text-secondary"
+          >
+            <span className="w-3 shrink-0" aria-hidden="true">
+              {open ? "▾" : "▸"}
+            </span>
+            <span id={titleId} className="min-w-0 flex-1 truncate">{title}</span>
+            {count !== undefined && <span className="shrink-0 tabular-nums opacity-60">{count}</span>}
+          </button>
         </span>
-        <span id={titleId} className="min-w-0 flex-1 truncate">{title}</span>
-        {count !== undefined && <span className="shrink-0 tabular-nums opacity-60">{count}</span>}
-      </button>
+      </div>
       {open && (
-        <ol aria-labelledby={titleId} className="flex flex-col gap-0.5">
+        <ol role="rowgroup" aria-labelledby={titleId} className="flex flex-col gap-0.5">
           {children}
         </ol>
       )}
@@ -1254,6 +1368,15 @@ export function Row({ children, gap = 8, align = "center", justify, wrap, style 
 /** The canonical theme CSS-variable strings, for the rare inline-style case. Use
  *  these instead of hand-writing `var(--color-…)` so extensions can't drift onto
  *  names that don't exist (some did, e.g. `--color-text` / `--color-text-tertiary`). */
+/** Core's names for the colour labels, as the Library's label menu shows them. */
+export const labelNames = {
+  red: "Red",
+  yellow: "Yellow",
+  green: "Green",
+  blue: "Blue",
+  purple: "Purple",
+} as const;
+
 export const tokens = {
   surface0: "var(--color-surface-0)",
   surface1: "var(--color-surface-1)",
@@ -1333,7 +1456,9 @@ export const uiKit = {
   Toggle,
   Checkbox,
   SegmentedControl,
+  Tabs,
   ColourSwatches,
+  ColourSwatchPicker,
   Field,
   Section,
   Card,
@@ -1350,6 +1475,7 @@ export const uiKit = {
   Stack,
   Row,
   tokens,
+  labelNames,
   useResolvedTokens,
   resolveTokens,
 };

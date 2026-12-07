@@ -178,10 +178,10 @@ describe("a panel's own switch in its dock header", () => {
     fireEvent.click(headerSwitch());
     act(() => {
       scope!.setParams({ "acme.glow.level": 3 });
-      scope!.commit("Glow: level");
+      scope!.commit("Glow: level", { detail: "Level 3" });
     });
     expect(useDevelopStore.getState().paramBag["acme.glow.level"]).toBe(3);
-    expect(steps().at(-1)).toMatchObject({ label: "Glow: level", source: "acme" });
+    expect(steps().at(-1)).toMatchObject({ label: "Glow: level", source: "acme", detail: "Level 3" });
     expect(steps().at(-1)?.panelSwitch).toBeUndefined();
   });
 

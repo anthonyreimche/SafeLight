@@ -41,6 +41,11 @@ import { Popover } from "@/ui/components/Popover";
 import { trackGradients } from "@/ui/track-gradients";
 import { CanvasNotice } from "@/ui/components/CanvasNotice";
 import { NodeCurveEditor } from "@/ui/components/NodeCurveEditor";
+import { BandCurveEditor } from "@/ui/components/BandCurveEditor";
+import { MarkerStrip } from "@/ui/components/MarkerStrip";
+import { ColourWheel } from "@/ui/components/ColourWheel";
+import { ColourPlane } from "@/ui/components/ColourPlane";
+import { Tabs } from "@/ui/components/Tabs";
 import { buildMaskCurveLUT, buildMaskCurveLUTFloat, makeCurveEvaluator } from "@/rendering/curve";
 import { isDefaultToneCurves } from "@/catalog/types";
 import { atrousCascade, atrousDrawCount, bilateralGrid, bilateralGridDraws } from "@/rendering/webgl/pass-helpers";
@@ -177,6 +182,10 @@ describe("core components and stores for the panels", () => {
     });
   });
 
+  it("names the colour labels as the Library's label menu does", () => {
+    expect(api().ui.labelNames).toEqual({ red: "Red", yellow: "Yellow", green: "Green", blue: "Blue", purple: "Purple" });
+  });
+
   it("hands over the Preferences field primitives", () => {
     expect(api().preferences.fields).toEqual({ Field, ToggleField, OptionRow, useFieldVisible });
   });
@@ -299,6 +308,10 @@ describe("api's node curves", () => {
     expect(api().components.NodeCurveEditor).toBe(NodeCurveEditor);
   });
 
+  it("hands over the band-curve editor", () => {
+    expect(api().components.BandCurveEditor).toBe(BandCurveEditor);
+  });
+
   it("hands over core's curve maths, frozen", () => {
     const { curves } = api().develop;
     expect(curves.makeEvaluator).toBe(makeCurveEvaluator);
@@ -375,6 +388,20 @@ describe("api.ui.notify", () => {
     expect(useNotifications.getState().notices[0].message).toBe("Merged twice.");
     unregisterExtension("ext.notices");
     expect(useNotifications.getState().notices).toEqual([]);
+  });
+});
+
+describe("api's marker strip and tabs", () => {
+  it("hands over core's marker strip and tab strip", () => {
+    expect(api().components.MarkerStrip).toBe(MarkerStrip);
+    expect(api().ui.Tabs).toBe(Tabs);
+  });
+});
+
+describe("api's colour wheel and colour plane", () => {
+  it("hands over core's colour wheel and colour plane", () => {
+    expect(api().components.ColourWheel).toBe(ColourWheel);
+    expect(api().components.ColourPlane).toBe(ColourPlane);
   });
 });
 

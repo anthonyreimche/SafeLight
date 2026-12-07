@@ -14,7 +14,7 @@
 // a maskable stage's copy for the mask (mask-stage-instances.ts).
 
 import { createContext, useContext, useMemo, type ReactNode } from "react";
-import type { HSLAdjustments, MaskAdjustments, ToneCurves } from "@/catalog/types";
+import type { CommitOptions, HSLAdjustments, MaskAdjustments, ToneCurves } from "@/catalog/types";
 import { getParamDescriptor } from "@/extensions/param-registry";
 import { useDevelopStore } from "@/state/develop-store";
 
@@ -32,8 +32,9 @@ export interface ParamScope {
   getParams(): Readonly<Record<string, unknown>>;
   /** Writes several params in one update; an undefined value clears its key. */
   setParams(patch: Record<string, unknown>): void;
-  /** End the gesture: one undo step with this label. */
-  commit(label: string): void;
+  /** End the gesture: one undo step with this label. `options.detail` says
+   *  what it did when it set several values at once or an array (3.2.10). */
+  commit(label: string, options?: CommitOptions): void;
 }
 
 export interface MaskParamScope extends ParamScope {
@@ -87,7 +88,7 @@ export function MaskScopeProvider({
       getParams: () => maskParams(maskId),
       setParam: (key, value) => updateMaskBag(maskId, { [key]: value }),
       setParams: (patch) => updateMaskBag(maskId, patch),
-      commit: (label) => void commitEdit(label),
+      commit: (label, options) => void commitEdit(label, options),
     };
   }, [mask, maskId, updateMask, updateMaskAdj, updateMaskBag, commitEdit]);
 
@@ -117,7 +118,7 @@ export const photoParamScope: ParamScope = {
   getParam: (key) => withDefault(useDevelopStore.getState().paramBag, key),
   getParams: () => useDevelopStore.getState().paramBag,
   setParams: (patch) => useDevelopStore.getState().setDynParams(patch),
-  commit: (label) => void useDevelopStore.getState().commitEdit(label),
+  commit: (label, options) => void useDevelopStore.getState().commitEdit(label, options),
 };
 
 /** The scope a panel component edits: the mask's inside the Masking panel's
@@ -135,7 +136,7 @@ export function useParamScope(): ParamScope {
       getParam: (key) => withDefault(useDevelopStore.getState().paramBag, key),
       getParams: () => useDevelopStore.getState().paramBag,
       setParams: setDynParams,
-      commit: (label) => void commitEdit(label),
+      commit: (label, options) => void commitEdit(label, options),
     }),
     // A new bag hands the component a new scope, so a memo keyed on it reruns.
     // eslint-disable-next-line react-hooks/exhaustive-deps

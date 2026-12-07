@@ -7,7 +7,7 @@
 // every tool that lists another extension's values: History, shortcut
 // readouts, `slu`. Without a mapping the stored value shows.
 
-import type { ParamDisplay, ParamFormatOptions } from "./types";
+import type { ParamDisplay, ParamFormatOptions, ParamOption } from "./types";
 
 /** What showing a value needs of its descriptor. */
 export interface DisplayedParam {
@@ -20,28 +20,50 @@ const FALLBACK_DECIMALS = 2;
 const JOINED_UNITS: ReadonlySet<string> = new Set(["%", "°"]);
 
 const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
-const isNameList = (v: unknown): v is string[] =>
-  Array.isArray(v) && v.length > 0 && v.every((name) => typeof name === "string" && name !== "");
+const isName = (v: unknown): v is string => typeof v === "string" && v !== "";
+const isNameList = (v: unknown): v is string[] => Array.isArray(v) && v.length > 0 && v.every(isName);
+function isOption(v: unknown): v is ParamOption {
+  if (typeof v !== "object" || v === null) return false;
+  const { value, label }: { value?: unknown; label?: unknown } = v;
+  return Number.isInteger(value) && isName(label);
+}
+const isOptionList = (v: unknown): v is ParamOption[] =>
+  Array.isArray(v) &&
+  v.length > 0 &&
+  v.every(isOption) &&
+  new Set(v.map((option: ParamOption) => option.value)).size === v.length;
+
+/** A copy of declared options core can use: a list of names, or of whole
+ *  values each named once. */
+function optionsOf(declared: unknown): ParamDisplay["options"] {
+  if (isNameList(declared)) return [...declared];
+  if (isOptionList(declared)) return declared.map(({ value, label }) => ({ value, label }));
+  return undefined;
+}
 
 /** The sound fields of a declared display mapping, or undefined when none is
  *  left. It comes from an extension's own declaration, so any field may be of
  *  any type. */
 export function paramDisplayOf(declared: unknown): ParamDisplay | undefined {
   if (typeof declared !== "object" || declared === null) return undefined;
-  const { scale, offset, unit, decimals, options }: { [K in keyof ParamDisplay]?: unknown } = declared;
+  const { scale, offset, unit, decimals, options: declaredOptions }: { [K in keyof ParamDisplay]?: unknown } = declared;
+  const options = optionsOf(declaredOptions);
   const out: ParamDisplay = {
     ...(finite(scale) && scale !== 0 && { scale }),
     ...(finite(offset) && { offset }),
     ...(typeof unit === "string" && unit !== "" && { unit }),
     ...(Number.isInteger(decimals) && finite(decimals) && decimals >= 0 && decimals <= MOST_DECIMALS && { decimals }),
-    ...(isNameList(options) && { options: [...options] }),
+    ...(options && { options }),
   };
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
-/** The option that names `stored`, a whole number from 0. */
+/** The option that names `stored`, a whole number. */
 export function optionName(display: ParamDisplay | undefined, stored: number): string | undefined {
-  return Number.isInteger(stored) ? display?.options?.[stored] : undefined;
+  if (!Number.isInteger(stored)) return undefined;
+  const options: readonly (string | ParamOption)[] = display?.options ?? [];
+  const found = options.find((option, index) => (typeof option === "string" ? index : option.value) === stored);
+  return typeof found === "string" ? found : found?.label;
 }
 
 /** Without the float error of the mapping's product: 0.07 × 100 is 7. */

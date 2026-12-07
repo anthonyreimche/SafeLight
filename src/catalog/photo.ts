@@ -225,6 +225,18 @@ export interface EditSnapshot {
    *  (PanelContribution.switch) on or off: it reads as its label alone, whatever
    *  else the switch set with it. Needs Safelight 3.2.10. */
   panelSwitch?: { panelId: string; on: boolean };
+  /** What the step did, in one line, as its commit gave it
+   *  (CommitOptions.detail): History shows it in place of the values it
+   *  works out. Needs Safelight 3.2.10. */
+  detail?: string;
+}
+
+/** A commit's options. Needs Safelight 3.2.10. */
+export interface CommitOptions {
+  /** What the step did, as the control that made it shows it, for a step
+   *  that sets several values at once or an array: "Near 20% · Far 60%".
+   *  History shows it beside the step's label. A blank detail is left out. */
+  detail?: string;
 }
 
 /** dateEdited: when the photo's edit last changed (catalog/edit-times), the

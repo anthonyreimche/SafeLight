@@ -23,6 +23,8 @@ import { unwireBridge, wireBridge } from "@/rendering/render-bridge/wiring";
 import { forgetExtension } from "./extension-kinds";
 import { makeScopedAPI } from "./host";
 import type { ProcessingStageContribution, StageTextureData, StageVariantUse } from "./types";
+import { DEFAULT_DEVELOP_PARAMS } from "@/catalog/types";
+import { frameStageBag } from "@/rendering/stage-bag";
 
 const KEY = "acme.calib.table";
 const tex = (): StageTextureData => ({ data: new Uint8Array([0, 0, 0, 255]), width: 1, height: 1, format: "rgba8", version: 1 });
@@ -500,5 +502,34 @@ describe("stage texture variants made on demand", () => {
     makeScopedAPI("acme").setStageTextureProvider("acme.calib", "table", provide);
     expect(await frame(bagFor("v1"))).toBeNull();
     expect(held()).toEqual([`${KEY}#v1`]);
+  });
+});
+
+// Lens Blur makes a photo's depth from a frame of that photo at its defaults
+// (renderPhotoFrame), with the blur at rest. That frame must not wait on the
+// very variant being made: it would wait on itself until the provider is given
+// up on, and every thumbnail and export of the photo with it.
+describe("a per-photo variant whose provider draws its own photo", () => {
+  const PHOTO = "3f2b6c1e-8d4a-4f5b-9c0e-1a2b3c4d5e6f";
+  const blur: ProcessingStageContribution = {
+    id: "acme.blur",
+    name: "Blur",
+    phase: "scene-linear",
+    glsl: "",
+    uniforms: [{ key: "amount", glslType: "float", default: 0 }],
+    textures: [{ key: "depth", kind: "dynamic", format: "rgba8", perPhoto: true }],
+    dormantWhen: { amount: 0 },
+  };
+
+  it("draws that frame without waiting, and the photo's frame gets its variant", async () => {
+    registerProcessingStage("acme", blur);
+    let drawnAtDefaults: Promise<unknown> | null | undefined;
+    makeScopedAPI("acme").setStageTextureProvider("acme.blur", "depth", async (photoId: string) => {
+      drawnAtDefaults = needStageVariants(frameStageBag(DEFAULT_DEVELOP_PARAMS, {}, photoId));
+      return tex();
+    });
+    expect(await frame(frameStageBag(DEFAULT_DEVELOP_PARAMS, { "acme.blur.amount": 50 }, PHOTO))).toBeNull();
+    expect(drawnAtDefaults).toBeNull();
+    expect(held()).toEqual([`acme.blur.depth#${PHOTO}`]);
   });
 });

@@ -617,7 +617,7 @@ describe("ExtensionManagerPanel categories", () => {
     mountStore();
     await openCategory(user, "Colour");
     await screen.findByRole("button", { name: /Grade v1\.0\.0/ });
-    await user.click(screen.getByRole("button", { name: "Not installed" }));
+    await user.click(screen.getByRole("radio", { name: "Not installed" }));
     await screen.findByText("You have every Colour extension installed.");
   });
 
@@ -981,7 +981,7 @@ describe("ExtensionManagerPanel stage failures", () => {
   it("names the stage that failed to compile on its extension's row", async () => {
     const user = userEvent.setup();
     mountStore();
-    await user.click(screen.getByRole("button", { name: "Installed" }));
+    await user.click(screen.getByRole("radio", { name: "Installed" }));
 
     const note = await screen.findByText(/acme\.widget\.film/);
     expect(note.textContent).toContain("failed to compile");
@@ -993,7 +993,7 @@ describe("ExtensionManagerPanel stage failures", () => {
     registerProcessingStage(installed.id, { ...STAGE, glsl: "c *= 0.5;" });
     const user = userEvent.setup();
     mountStore();
-    await user.click(screen.getByRole("button", { name: "Installed" }));
+    await user.click(screen.getByRole("radio", { name: "Installed" }));
 
     await screen.findByText("Widget", { exact: false });
     expect(screen.queryByText(/acme\.widget\.film/)).toBeNull();
@@ -1023,7 +1023,7 @@ describe("ExtensionManagerPanel callback failures", () => {
   it("names the callback that was switched off on its extension's row", async () => {
     const user = userEvent.setup();
     mountStore();
-    await user.click(screen.getByRole("button", { name: "Installed" }));
+    await user.click(screen.getByRole("radio", { name: "Installed" }));
 
     const note = await screen.findByText(/grid filter/);
     expect(note.textContent).toContain("photo.exif is undefined");
@@ -1104,16 +1104,16 @@ describe("ExtensionManagerPanel Browse filters", () => {
   it("has no Installed tab; Browse shows All by default", async () => {
     mountStore();
     const rail = screen.getByRole("navigation", { name: "Extensions" });
-    expect(within(rail).queryByRole("button", { name: "Installed" })).toBeNull();
-    expect(screen.getByRole("button", { name: "All" }).getAttribute("aria-pressed")).toBe("true");
-    screen.getByRole("button", { name: "Not installed" });
+    expect(within(rail).queryByRole("radio", { name: "Installed" })).toBeNull();
+    expect(screen.getByRole("radio", { name: "All" }).getAttribute("aria-checked")).toBe("true");
+    screen.getByRole("radio", { name: "Not installed" });
     await screen.findAllByText("fresh");
   });
 
   it("lists what's installed, the built-ins too, with updates first", async () => {
     const user = userEvent.setup();
     mountStore();
-    await user.click(screen.getByRole("button", { name: "Installed" }));
+    await user.click(screen.getByRole("radio", { name: "Installed" }));
     await waitFor(() => within(cardOf("Zones")).getByRole("button", { name: "Update" }));
     expect(cardNames()).toEqual(["Zones", "aperture", "Grain", "Safelight Core"]);
     expect(screen.queryByText("fresh")).toBeNull();
@@ -1122,7 +1122,7 @@ describe("ExtensionManagerPanel Browse filters", () => {
   it("narrows the installed list with the search box", async () => {
     const user = userEvent.setup();
     mountStore();
-    await user.click(screen.getByRole("button", { name: "Installed" }));
+    await user.click(screen.getByRole("radio", { name: "Installed" }));
     await user.type(screen.getByLabelText("Search official extensions"), "gra");
     await waitFor(() => expect(cardNames()).toEqual(["Grain"]));
   });
@@ -1130,7 +1130,7 @@ describe("ExtensionManagerPanel Browse filters", () => {
   it("shows only what isn't installed under Not installed, even for a search", async () => {
     const user = userEvent.setup();
     mountStore();
-    await user.click(screen.getByRole("button", { name: "Not installed" }));
+    await user.click(screen.getByRole("radio", { name: "Not installed" }));
     await user.type(screen.getByLabelText("Search official extensions"), "acme");
     await screen.findByText("fresh");
     expect(screen.queryByRole("button", { name: /Grain v1\.0\.0/ })).toBeNull();
@@ -1156,7 +1156,7 @@ describe("ExtensionManagerPanel Browse filters", () => {
   it("updates, switches off and uninstalls from the card", async () => {
     const user = userEvent.setup();
     mountStore();
-    await user.click(screen.getByRole("button", { name: "Installed" }));
+    await user.click(screen.getByRole("radio", { name: "Installed" }));
     await user.click(await within(cardOf("Zones")).findByRole("button", { name: "Update" }));
     await waitFor(() => expect(installBridge).toHaveBeenCalledWith("acme/zones", "2.0.0"));
 
@@ -1170,7 +1170,7 @@ describe("ExtensionManagerPanel Browse filters", () => {
   it("opens the extension's page to change its version", async () => {
     const user = userEvent.setup();
     mountStore();
-    await user.click(screen.getByRole("button", { name: "Installed" }));
+    await user.click(screen.getByRole("radio", { name: "Installed" }));
     await user.click(await within(cardOf("Grain")).findByRole("button", { name: "Grain options" }));
     await user.click(screen.getByRole("menuitem", { name: "Change version…" }));
     expect(useExtStoreUI.getState().selected).toBe("acme/grain");
@@ -1179,7 +1179,7 @@ describe("ExtensionManagerPanel Browse filters", () => {
   it("opens the same menu on a right-click", async () => {
     const user = userEvent.setup();
     mountStore();
-    await user.click(screen.getByRole("button", { name: "Installed" }));
+    await user.click(screen.getByRole("radio", { name: "Installed" }));
     await user.pointer({ keys: "[MouseRight]", target: await screen.findByRole("button", { name: /Grain v1\.0\.0/ }) });
     screen.getByRole("menuitem", { name: "Uninstall" });
   });
@@ -1195,7 +1195,7 @@ describe("ExtensionManagerPanel without the desktop app", () => {
   it("lists the built-ins under Browse", () => {
     mountStore();
     screen.getByText("Safelight Core");
-    expect(screen.queryByRole("button", { name: "Installed" })).toBeNull();
+    expect(screen.queryByRole("radio", { name: "Installed" })).toBeNull();
   });
 });
 
@@ -1221,7 +1221,7 @@ describe("ExtensionManagerPanel start failures", () => {
   it("says on its row that the extension didn't start, and why", async () => {
     const user = userEvent.setup();
     mountStore();
-    await user.click(screen.getByRole("button", { name: "Installed" }));
+    await user.click(screen.getByRole("radio", { name: "Installed" }));
 
     const note = await screen.findByText(/Didn't start/);
     expect(note.textContent).toBe("Didn't start: activate blew up");
@@ -1236,7 +1236,7 @@ describe("ExtensionManagerPanel start failures", () => {
     );
     const user = userEvent.setup();
     mountStore();
-    await user.click(screen.getByRole("button", { name: "Installed" }));
+    await user.click(screen.getByRole("radio", { name: "Installed" }));
 
     const note = await screen.findByText(/Didn't start/);
     expect(note.textContent).toBe("Didn't start: it took too long to start.");
@@ -1249,7 +1249,7 @@ describe("ExtensionManagerPanel start failures", () => {
     );
     const user = userEvent.setup();
     mountStore();
-    await user.click(screen.getByRole("button", { name: "Installed" }));
+    await user.click(screen.getByRole("radio", { name: "Installed" }));
 
     const note = await screen.findByText("Needs Safelight 99.0.0 or newer");
     expect(note.className).toContain("text-danger");
@@ -1298,7 +1298,7 @@ describe("ExtensionManagerPanel photos that use an extension", () => {
 
   const openInstalled = async (user: ReturnType<typeof userEvent.setup>) => {
     mountStore();
-    await user.click(screen.getByRole("button", { name: "Installed" }));
+    await user.click(screen.getByRole("radio", { name: "Installed" }));
     return screen.findByRole("switch", { name: "Enable Grain" });
   };
   const uninstallFromMenu = async (user: ReturnType<typeof userEvent.setup>) => {
@@ -1537,7 +1537,7 @@ describe("ExtensionManagerPanel discontinued extensions", () => {
 
   const openInstalled = async (user: ReturnType<typeof userEvent.setup>) => {
     mountStore();
-    await user.click(screen.getByRole("button", { name: "Installed" }));
+    await user.click(screen.getByRole("radio", { name: "Installed" }));
   };
 
   it("marks an installed one Discontinued with its message, Install replacement and one Uninstall", async () => {

@@ -5,6 +5,7 @@
 
 import { create } from "zustand";
 import type {
+  CommitOptions,
   CurvePoint,
   DevelopParams,
   EditSnapshot,
@@ -131,7 +132,9 @@ export interface DevelopState extends ViewSlice, MaskSlice {
     paramBag?: Record<string, unknown> | null,
     options?: { exact?: boolean },
   ) => void;
-  commitEdit: (label: string) => Promise<void>;
+  /** Commit the live params as a history step named `label`, with
+   *  `options.detail` saying what it did when History can't work it out. */
+  commitEdit: (label: string, options?: CommitOptions) => Promise<void>;
   /** Reset just the given top-level param keys to their defaults (temperature
    *  falls back to the photo's as-shot WB), as one undoable edit. Backs the
    *  per-panel "Reset to defaults" header action. */
@@ -565,13 +568,19 @@ export function commitsSwitch<T>(flip: NonNullable<EditSnapshot["panelSwitch"]>,
 
 /** Who a step was made for: `source` on every step an extension commits, with
  *  `local` on its local undo, redo or jump, and what it was: `panelSwitch` on a
- *  panel's switch flipped. */
-type StepStamp = Pick<EditSnapshot, "source" | "local" | "panelSwitch">;
+ *  panel's switch flipped, `detail` as its commit said. */
+type StepStamp = Pick<EditSnapshot, "source" | "local" | "panelSwitch" | "detail">;
 
 const startedStamp = (): StepStamp => ({
   ...(committingFor !== undefined && { source: committingFor }),
   ...(switching && { panelSwitch: switching }),
 });
+
+/** A commit's detail as its step keeps it: the text trimmed, or none. */
+function detailOf(options: CommitOptions | undefined): StepStamp {
+  const detail: unknown = options?.detail;
+  return typeof detail === "string" && detail.trim() !== "" ? { detail: detail.trim() } : {};
+}
 
 /** Commit the live params as a history step and store them in `target`, or in the
  *  catalogue open now, when that is still the one open as the write lands. */
@@ -926,7 +935,7 @@ export const useDevelopStore = create<DevelopState>()((set, get, store) => ({
     }));
   },
 
-  commitEdit: (label) => commitStoredEdit(get, set, label),
+  commitEdit: (label, options) => commitStoredEdit(get, set, label, undefined, { ...startedStamp(), ...detailOf(options) }),
 
   undo() {
     moveHistory(get, set, get().historyIndex - 1);
@@ -1005,7 +1014,7 @@ export const useDevelopStore = create<DevelopState>()((set, get, store) => ({
     // The values extensions compute for the photo are its own, not settings to reset.
     set((s) => ({ params: fresh, paramBag: computedParamsOf(s.paramBag), discreteEdits: s.discreteEdits + 1 }));
     // Persist as an undoable history step so the reset survives navigation.
-    await get().commitEdit("Reset");
+    await get().commitEdit("Reset", { detail: "All settings" });
   },
 
   async updateProcessing() {

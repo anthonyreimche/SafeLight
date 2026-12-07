@@ -48,9 +48,9 @@ describe("WorkspaceLockEditor", () => {
   it("shows only the mode while Off, and switches it", async () => {
     seed(undefined);
     render(<WorkspaceLockEditor layoutId={ID} />);
-    expect(screen.getByRole("button", { name: "Off" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("radio", { name: "Off" }).getAttribute("aria-checked")).toBe("true");
     expect(screen.queryByRole("list")).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: "Record" }));
+    await userEvent.click(screen.getByRole("radio", { name: "Record" }));
     expect(useUserLayouts.getState().layouts[ID].lock?.mode).toBe("record");
     expect(screen.getByText("None recorded.").getAttribute("title")).toMatch(/update this workspace/);
   });
@@ -81,6 +81,6 @@ describe("WorkspaceLockEditor", () => {
     expect(row("Banned").textContent).toContain("blocked");
     expect(row("Banned").getAttribute("title")).toBe("Blocked by Safelight: malware.");
     expect(row("Dev Tool").textContent).toContain("can't be used");
-    expect(screen.getByRole("button", { name: "Lock" }).getAttribute("title")).toMatch(/Edits made meanwhile/);
+    expect(screen.getByRole("radio", { name: "Lock" }).getAttribute("title")).toMatch(/Edits made meanwhile/);
   });
 });

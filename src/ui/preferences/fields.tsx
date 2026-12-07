@@ -4,8 +4,10 @@
 // be preserved in derived versions.
 
 import { createContext, useContext, useLayoutEffect } from "react";
+import { Slider } from "@/ui/components/Slider";
 import { Switch } from "@/ui/components/Switch";
 import { inputCls, labelCls } from "@/ui/field-styles";
+import { radioGroupKeyDown, radioTabIndex } from "@/ui/radio-group";
 import { prefTextMatches, type PrefQuery, type TextIndex } from "./search";
 
 // While searching, every section body renders its *real* controls inside this
@@ -81,20 +83,24 @@ export function Field({
 export function ToggleField({
   label,
   hint,
+  title,
   checked,
   onChange,
 }: {
   label: string;
   hint?: string;
+  /** A tooltip, for a setting explained on hover rather than under it. */
+  title?: string;
   checked: boolean;
   onChange: (v: boolean) => void;
 }) {
-  if (!useFieldVisible(label, hint)) return null;
+  if (!useFieldVisible(label, hint ?? title)) return null;
   return (
     <div>
       <Switch
         checked={checked}
         onChange={onChange}
+        title={title}
         className="w-full justify-between gap-3 text-left"
       >
         <span className="text-[11px] text-text-primary">{label}</span>
@@ -108,44 +114,41 @@ export function ToggleField({
   );
 }
 
+/** A setting's slider: core's Slider row, as Develop draws it, so it measures,
+ *  moves, takes typed values and input styles as every slider. */
 export function SliderField({
   label,
+  title,
   value,
   min,
   max,
   step,
-  format,
+  defaultValue,
   onChange,
 }: {
   label: string;
+  /** A tooltip, for the unit and what the setting does. */
+  title?: string;
   value: number;
   min: number;
   max: number;
   step: number;
-  format: (v: number) => string;
+  /** Double-clicking the track resets to this. */
+  defaultValue: number;
   onChange: (v: number) => void;
 }) {
   if (!useFieldVisible(label)) return null;
-  const pct = ((value - min) / (max - min)) * 100;
   return (
-    <div>
-      <div className="flex items-center justify-between">
-        <span className={labelCls}>{label}</span>
-        <span className="text-[11px] text-text-primary">{format(value)}</span>
-      </div>
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
-        className="sl-slider mt-2 w-full"
-        style={{
-          background: `linear-gradient(to right, var(--color-slider-fill) ${pct}%, var(--color-surface-3) ${pct}%)`,
-        }}
-      />
-    </div>
+    <Slider
+      label={label}
+      title={title}
+      value={value}
+      min={min}
+      max={max}
+      step={step}
+      defaultValue={defaultValue}
+      onChange={onChange}
+    />
   );
 }
 
@@ -165,13 +168,17 @@ export function OptionRow<T extends string | number>({
   options: { value: T; label: string; title?: string }[];
   onChange: (v: T) => void;
 }) {
+  const anyChecked = options.some((o) => o.value === value);
   return (
-    <div className="flex flex-wrap gap-1.5">
-      {options.map((o) => (
+    <div role="radiogroup" onKeyDown={radioGroupKeyDown} className="flex flex-wrap gap-1.5">
+      {options.map((o, i) => (
         <button
           key={String(o.value)}
+          type="button"
+          role="radio"
           onClick={() => onChange(o.value)}
-          aria-pressed={o.value === value}
+          aria-checked={o.value === value}
+          tabIndex={radioTabIndex(o.value === value, i, anyChecked)}
           title={o.title}
           className={optionCls(o.value === value)}
         >

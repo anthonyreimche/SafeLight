@@ -8,6 +8,7 @@
 
 import type { ComponentType } from "react";
 import type {
+  CommitOptions,
   CropRect,
   DevelopParams,
   HSLAdjustments,
@@ -33,8 +34,9 @@ export interface ParamScope {
   getParams(): Readonly<Record<string, unknown>>;
   /** Writes several params in one update; an undefined value clears its key. */
   setParams(patch: Record<string, unknown>): void;
-  /** End the gesture: one undo step with this label. */
-  commit(label: string): void;
+  /** End the gesture: one undo step with this label. `options.detail` says
+   *  what it did when it set several values at once or an array (3.2.10). */
+  commit(label: string, options?: CommitOptions): void;
 }
 
 export interface MaskParamScope extends ParamScope {

@@ -4,7 +4,7 @@
 
 Two kits keep extension UI matching the app. Render them with `api.react` (`React.createElement(api.components.Slider, props)`), never a bundled React.
 
-- **`api.components`**: the app's own `Panel`, `Slider`, `Histogram`, `CurveEditor`, `NodeCurveEditor`, `Rating`, `Thumbnail` and `PhotoListRow`.
+- **`api.components`**: the app's own `Panel`, `Slider`, `MarkerStrip`, `Histogram`, `CurveEditor`, `NodeCurveEditor`, `BandCurveEditor`, `ColourWheel`, `ColourPlane`, `Rating`, `Thumbnail` and `PhotoListRow`.
 - **`api.ui`**: themed form and layout primitives, `tokens`, and the app's dialogues. Use these over hand-rolled controls.
 
 ## `Panel`
@@ -37,7 +37,7 @@ interface SliderProps {
   icon?: string;           // slider icon id, e.g. "core.exposure"
   hideValue?: boolean;     // hide the numeric field
   compact?: boolean;       // narrow label and value columns
-  trackBackground?: string; // CSS gradient in place of the fill, e.g. api.ui.gradients.hue()
+  trackBackground?: string; // colour track, e.g. api.ui.gradients.hue(); drawn only with Colour in controls on
   onModifierPreview?: (active: boolean) => void; // Alt/Ctrl mid-drag
   onAuto?: () => void;     // 3.2.5: Shift+double-click sets this value automatically
   title?: string;          // 3.2.9: tooltip for the label and value
@@ -55,8 +55,58 @@ Notes:
 - The label column and value field are sized from their own text, so under **Larger text** they widen with it and a long label or value keeps fitting. At the normal size they're 80 and 48 px (36 and 32 px `compact`). Needs Safelight 3.2.9.
 - A label stays on one line. In a dock panel every slider's label column is as wide as the panel's longest label, never narrower than the normal width, so the tracks line up; a label longer than half the row is cut with an ellipsis and its tooltip gives it in full (with `title` after it). Outside a panel the column keeps the normal width. `compact` sliders keep their own narrow column. Needs Safelight 3.2.10; older builds wrap a long label onto two lines.
 - `title` covers the whole row, so there's no need for a wrapper `div` to carry it. The track keeps its own tooltip, the drag gestures, which shows over the track instead. Needs Safelight 3.2.9.
-- `trackBackground` paints the track with a gradient in place of the filled bar, and the knob shows the value. Build the gradient with [`api.ui.gradients`](#track-gradients) rather than writing your own. From Safelight 3.2.10 a gradient slider is the plain slider with only its fill changed: the same `.sl-slider-track` (so a stylesheet's thickness and corners reach it), row, hit area, focus ring, value field and gestures, and the same `.sl-slider-thumb` knob, which a stylesheet's knob shape and size reach too. With no knob style the knob is a line in the theme's text colour edged in its base surface (`--color-text-primary` on `--color-surface-0`), so it follows the theme and reads on any colour. Older builds draw a thin outlined bar with a white marker of its own.
+- `trackBackground` offers a colour for the track, such as a hue ramp. Build it with [`api.ui.gradients`](#track-gradients) rather than writing your own, and always pass it: whether it shows is the person's choice, not yours. From Safelight 3.2.10 it is drawn only while **Preferences ▸ Interface ▸ Colour in controls** is on (`colourInControls`, off by default, so colour in the panels doesn't pull the eye from the photo); off, the slider is drawn exactly as a plain one, and the switch is live. On, the ramp takes the filled bar's place on the same `.sl-slider-track`, row, hit area, focus ring, value field and gestures: full strength up to the value, and past it a `.sl-slider-veil` in the plain track's colour (`--color-surface-3`, mostly opaque) with a crisp edge at the value. There is no knob, as on the plain slider; a knob style shows the same `.sl-slider-thumb` there, also marked `.sl-slider-marker`, which edges it in `--color-surface-0` so it reads on any colour. Older builds always draw the colour, as a thin outlined bar with a white marker of its own.
+- **Colour in controls** covers every decorative colour core draws in a control: a `Slider`'s `trackBackground`, a `NodeCurveEditor`'s `axisGradient` strip (which keeps its place, plain, while off) and a `MarkerStrip`'s `gradient` band. Colour pickers always show colour, and colours that are the information, such as histograms and red, green and blue curves, are never touched. Colour you paint yourself, such as a hue field in `paintBackground` or `paintOverlay`, must follow it too: both curve editors hand every painter `plot.decorativeColour`, true while Colour in controls is on and live when it changes. Draw decorative colour (hue fields, tints) only when it is true and plain neutral cells or grid otherwise; data colours such as histograms and channel curves are drawn either way. Needs Safelight 3.2.10.
+- Every slider-like control in core is this `Slider`, so all of them measure the same: a 20 px row, a 16 px hit area and a 6 px fully rounded track, in every theme and knob style. Under **Preferences ▸ Accessibility ▸ Larger controls** every one of them grows the same way: a 30 px hit area (1.9rem, as tall as its value field then) and a 10 px track, over any input style's thickness. That covers the colour pickers' bars, `ColourWheel`'s level and the sliders in Preferences and in an extension's settings section. Build yours from it too, never from copies of its classes. Needs Safelight 3.2.10.
 - `disabled` dims the slider as a disabled `Button` is dimmed. The track and the value field are disabled, so the pointer, Shift+wheel and the keyboard can't change the value. The track drops its drag-gesture tooltip, so `title` shows over the whole row and can say why the slider is off. Use it rather than `pointer-events: none` and an opacity on a wrapper, which leave the slider in the tab order and hide the tooltip. Needs Safelight 3.2.9.
+
+## `MarkerStrip`
+
+Markers on a graph strip, such as a histogram's black, grey and white points or the near and far edges of a focal range over the photo's depths. It is a graph, not a slider. Needs Safelight 3.2.10.
+
+```typescript
+interface MarkerStripProps {
+  label: string;               // accessible name; not shown
+  values: readonly number[];   // left to right as drawn
+  onChange: (values: number[], moved: number | "span") => void; // live
+  onCommit?: () => void;       // pointer up, key up
+  min?: number;                // default 0
+  max?: number;                // default 100
+  step?: number;               // default 0: values stay where the pointer puts them
+  keyStep?: number;            // arrow-key step; default step, else a hundredth of the strip
+  minGap?: number;             // keep the handles in order, this far apart
+  handleLabels?: readonly string[];
+  formatValue?: (value: number) => string; // a handle's value as read out
+  gradient?: string;           // CSS gradient for a band at the strip's foot, e.g. a ramp of the handles' effect
+  backdrop?: ReactNode;        // the graph the markers stand on, e.g. a histogram
+  span?: readonly [number, number]; // two handles whose span drags both
+  spanJumps?: boolean;         // a press outside the span centres it there
+  spanLabel?: string;
+  title?: string;
+  disabled?: boolean;
+  // For handles a person places and removes, as Zones' borders:
+  pick?: (value: number) => number | null; // which handle a press takes; null for none
+  pressMoves?: boolean;        // false: a press takes the handle where it is
+  onGrab?: (index: number) => void; // a press took it, before any move
+  handleShown?: (index: number) => boolean; // draw only these
+  revealOnHover?: boolean;     // and the one a press would take
+  onHandleKeyDown?: (index: number, e: KeyboardEvent) => void; // preventDefault keeps a key from stepping it
+  ownKeys?: string;            // more keys kept from the app's shortcuts, e.g. "Delete Backspace"
+  onContextMenu?: (value: number, e: MouseEvent) => void;
+  onWheel?: (e: WheelEvent) => void; // non-passive: preventDefault keeps the panel still
+}
+```
+
+Notes:
+
+- It looks like the curve editors, not a slider: a `.sl-marker-strip-graph` on `--color-surface-0` with quarter lines in `--curve-grid`, the `backdrop` filling its width, and `gradient` as an 8 px band at its foot, in colour only while **Colour in controls** is on (from 3.2.10; off, the band keeps its height, plain). Each handle is a `.sl-marker-strip-handle`: a 1 px line across the graph in `--curve-ring` with a grip triangle under it in `--curve-point`, both in `--curve-ring-focused` while the pointer would take it, while it is dragged and while it has the keyboard focus. The `span` is tinted lightly in `--color-slider-fill`. No slider class is on it, so **Input Styling** and knob rules leave it alone.
+- A press moves the nearest handle to the pointer and the drag follows it. Of handles stacked on one value, a press right of them takes the last, and left of them the first, so they open towards the side pressed. `moved` is the handle's index.
+- Without `minGap` each handle moves over the whole strip and `onChange` applies any rule between them, as Levels holds black at or below white and puts grey from gamma. With it the handles stay in order, `minGap` apart.
+- With `span`, a press between the two handles drags both and keeps their gap; a press within 6 px of a handle takes that handle. A press on a handle gives it the focus, and a press on the span gives the span the focus, so the keys go on from there. `spanJumps` makes a press outside the span centre the span there, as a focus picker does. `moved` is `"span"` when both moved.
+- Each handle takes focus as a `slider`, named from `handleLabels` and read out through `formatValue`. The arrow keys step it by `keyStep` (ten times as far with Shift, Page Up and Page Down), and Home and End send it to its bounds; the span takes focus too, and its keys move both. The app's shortcuts leave those keys to it while it has focus. One commit comes when the key is let go.
+- Draw the `backdrop` to fill the strip's width with a transparent background, so the grid shows through; its height is your content's. With neither `backdrop` nor `gradient` the graph is 16 px tall.
+- For handles a person places and removes, as Zones' borders: `pick` says which handle a press at a value takes, or none; `pressMoves: false` takes it where it is, so a click alone moves nothing; `onGrab` comes as it is taken, before any move, as to place a marker. `handleShown` draws only the handles you name (a hidden one can still be taken), and `revealOnHover` draws the one a press would take while the pointer is there. `onHandleKeyDown` sees a focused handle's keys first, `ownKeys` keeps more of them from the app's shortcuts, and `onContextMenu` and `onWheel` hand over a right-click (with the value under the pointer) and the wheel.
+- A gesture belongs to the photo open in Develop when it began, as a `Slider`'s does: if Develop moves to another photo mid-drag the rest of it changes and commits nothing.
 
 ## `Histogram`
 
@@ -110,10 +160,22 @@ api.components.NodeCurveEditor<N extends CurvePoint>(props: {
   hoverRadius?: number;         // px (10)
   aspect?: number;              // plot height / width (0.6)
   color?: string;               // the curve; the theme's curve colour by default
-  axisGradient?: string;        // CSS background of a strip under the plot
+  axisGradient?: string;        // CSS background of a strip under the plot; 3.2.10: drawn only with Colour in controls on
   paintBackground?(ctx: CanvasRenderingContext2D, plot: NodeCurvePlot): void;
   paintOverlay?(ctx: CanvasRenderingContext2D, plot: NodeCurvePlot): void;
   createNode?(x: number, y: number): N; // required when N has fields of its own
+  // Needs Safelight 3.2.10:
+  axis?: { toPlot(v: number): number; fromPlot(p: number): number }; // both axes' scale; linear by default
+  selected?: number;            // a selection you share: -1 for none
+  onSelect?(index: number): void;
+  selectOnHover?: boolean;      // the point under the pointer is the selection
+  dragPastRemoves?: boolean;    // a point dragged past a neighbour is taken out
+  endsToCorners?: boolean;      // right-click or Delete puts an end back at (0, 0) or (1, 1)
+  addGap?: number;              // least x from a neighbour for a Ctrl+click (minGap)
+  keyStep?: number;             // an arrow press, Shift ×10, Ctrl ×0.1
+  wheelStep?: number;           // Shift+wheel moves a point up or down this much a notch
+  readout?(node: N): string;    // the selected point as text, in the plot's lower right
+  markers?: readonly { x: number; color?: string; onCurve?: boolean }[]; // lines across the plot
 }): JSX.Element
 ```
 
@@ -129,6 +191,14 @@ The gestures, agreed from the copies extensions carried:
 | Double-click | Calls `onReset` |
 
 With **Keyboard canvas editing** on (the Accessibility extension's setting), the graph is a tab stop that owns its bare keys, as the Tone Curve's is: the arrows nudge the selected point by 0.01 (Shift: 0.05) and commit one `"move"` on key-up (or when the graph loses focus first), Page Up and Page Down select the next or previous point, Home and End the first or last, Enter adds a point after the selected one on the curve, and Delete removes it. Without it the graph takes no keys, so the app's shortcuts keep working after a click on it.
+
+The options added in Safelight 3.2.10 suit a graph like a base curve's:
+
+- `axis` draws both axes through a scale of your own, such as a log scale your panel's "Graph scale" slider sets. The grid's quarters, the curve, the points, the pointer and `plot.x`/`plot.y` all go through it, and a dragged point stays under the pointer. `fromPlot` must undo `toPlot` over 0..1.
+- `selected` and `onSelect` share the selection with controls of your own, such as sliders for the selected point's x and y: the graph shows what you pass and asks for each change. With `selectOnHover` the point under the pointer is the selection, and none is once the pointer moves off the points or leaves, unless the graph has the keyboard focus. A keyboard arrival with none selected selects the last one selected, or the middle one; with none selected the arrows are left to the app.
+- `dragPastRemoves` takes out a middle point dragged past a neighbour, one `"remove"` on release; an end point stops short instead. `endsToCorners` makes a right-click or Delete on an end point put it back in its corner, as a `"flatten"`.
+- `keyStep` sets an arrow press's step (Shift ×10, Ctrl ×0.1) in place of 0.01 and 0.05. `wheelStep` lets Shift+wheel move the point under the pointer, or the focused graph's selected point, up or down by that much a notch, one `"move"` once the notches have stopped for 400 ms; a plain wheel still scrolls the panel.
+- `readout` shows the selected point as text in the plot's lower right corner, and `markers` draws lines across the plot at input values, in the curve's colour unless you give one, with a ring where a line meets the curve for `onCurve`.
 
 `onChange` and `onCommit` are yours to write to the param bag and commit under a history label of your own, such as ``scope.commit(`Hue curve: ${edit}`)``. A gesture starts from the nodes it last handed out, so a drag that outruns your renders stays on its node. Fields of your own on a node (a flat curve's tangents) come through every edit; pass `createNode` to make the ones a gesture adds.
 
@@ -153,6 +223,167 @@ const nodes = readNodes(scope.getParams());
 ```
 
 For core's tone-curve maths itself, see `api.develop.curves` in [`api.develop`](stores.md#apidevelop).
+
+## `BandCurveEditor`
+
+Curves over fixed bands, shaped by a pull rather than point by point: a noise profile per wavelet scale, a boost per detail level, a gain per exposure octave. It wears the `NodeCurveEditor`'s look (grid, line, curve, the same point marks and rings, the panel's surface behind) and sizes itself to the panel's width (Safelight 3.2.10). Use it instead of drawing such a graph on a canvas of your own.
+
+```typescript
+api.components.BandCurveEditor(props: {
+  label: string;                         // the graph's accessible name
+  positions: readonly number[];          // each band's x in 0..1, ascending, shared by the curves
+  curves: readonly BandCurve[];          // drawn together; the active one in full, the rest faintly
+  active?: number;                       // the curve the gestures edit (0)
+  onActiveChange?(curve: number): void;  // hovering nearest and T pick among `pickable` curves
+  range?: readonly [number, number];     // values at the plot's bottom and top ([0, 1])
+  pull?: BandPull;                       // { kind: "toward" } by default
+  radius?: number;                       // a drag's reach in plot widths, drawn as a ring (1 / bands)
+  radiusBounds?: readonly [number, number]; // the wheel keeps it inside these ([0.01, 1])
+  onRadiusChange?(radius: number): void; // turns the wheel on: a tenth a notch, up widens
+  onChange(values: number[], curve: number): void;                // live through a gesture
+  onCommit(edit: "pull" | "nudge" | "position" | "type", curve: number): void; // once it ends
+  onReset?(curve: number): void;         // double-click
+  onPositionsChange?(positions: number[]): void; // a strip under the plot moves the inner bands
+  positionGap?: number;                  // least distance between positions (0.001)
+  bandLabels?: readonly string[];        // "−3 EV": the readout and screen readers
+  formatValue?(value: number): string;   // "+0.40 EV": the readout and screen readers
+  readout?: boolean;                     // a row with the band's name and a typable value
+  labels?: { top?: string; bottom?: string; left?: string; right?: string };
+  ticks?: {                              // numbers outside the plot, which shrinks to make room
+    x?: readonly { at: number; label: string }[]; // along the top, at positions 0..1
+    y?: readonly { at: number; label: string }[]; // down the right, at values of the range
+  };
+  highlight?: number;                    // a band in the hot ring: the one the photo's pointer would change
+  aspect?: number;                       // plot height / width (0.6)
+  paintBackground?(ctx: CanvasRenderingContext2D, plot: BandCurvePlot): void;
+  paintOverlay?(ctx: CanvasRenderingContext2D, plot: BandCurvePlot): void;
+  title?: string;                        // tooltip; the gestures by default
+  disabled?: boolean;
+}): JSX.Element
+
+interface BandCurve {
+  values: readonly number[];             // one per band, in `range`
+  label: string;                         // "Red", "Luma threshold"
+  color?: string;                        // the theme's curve colour by default
+  evaluate?(x: number, values: readonly number[]): number; // your stage's curve; straight lines by default
+  baseline?: number;                     // the no-change value, drawn while the curve is active
+  pickable?: boolean;
+  fill?: boolean | number | { curve: number }; // shade to the baseline, a value or another curve
+  evaluateAtRest?(x: number): number;    // the curve as it applies at rest, such as with a strength folded in
+}
+
+type BandPull =
+  | { kind: "toward"; weight?: (distance: number, radius: number) => number }
+  | { kind: "step"; step(values: readonly number[], centre: number, delta: number): number[] | null };
+```
+
+| Gesture | Does |
+|---|---|
+| Drag on the plot ("toward") | Pulls every band toward the pointer's height from where the drag began: v′ = (1 − w)·v + w·target, w = `weight(press x − band x, radius)`, e^(−d²/r²) by default. The centre stays at the press and the grab's distance from the curve is kept, so the curve doesn't jump. `"pull"` on release |
+| Drag on the plot ("step") | Each move calls `step` with the values last handed out, the previous pointer's x (0..1) and its rise in range units; null skips that move. `"pull"` on release if a step landed |
+| Wheel | With `onRadiusChange`, scales `radius` a tenth a notch inside `radiusBounds` |
+| Hover | With `onActiveChange`, makes the `pickable` curve whose value at the nearest band is nearest the pointer active |
+| Drag in the strip | With `onPositionsChange`, moves the inner band nearest the press, held `positionGap` short of its neighbours; `"position"` on release |
+| Double-click | Calls `onReset` with the active curve |
+
+While the pointer is over the plot a ring rides the active curve, as wide as the reach, and a "toward" pull shades how far a drag from there can move the curve. A curve with `fill` is shaded faintly in its colour down (or up) to its `baseline` (`true`), a value of the range (a number) or another curve (`{ curve: index }`), as a wavelet equalizer shades the band between a boost curve and its threshold. A curve with `evaluateAtRest` is drawn by it while no pointer, gesture or focus is on the editor, so a strength setting can show the curve as it applies; its band marks hide then. `ticks` set short numbers in the labels' type outside the plot: `x` along the top, centred on their positions, `y` down the right at their values, kept within the plot's height. `highlight` rings a band in the hot ring, such as the band under an on-image cursor. The `labels` sit inside the plot's edges on a ring of the surface colour, left and right turned. `readout` adds a row under the plot in the `Slider`'s label and value styles (`.sl-slider-label`, `.sl-slider-value`), naming the band under the pointer (or the selected one); typing a value there sets that band, inside `range`, and commits `"type"`.
+
+With **Keyboard canvas editing** on, the graph is a slider tab stop that reads out the selected band: Up and Down nudge it by a hundredth of the range (Shift: a twentieth) and its neighbours by their weight (a `step` model gets the nudge as a step at the band), Left and Right select the previous or next band (with `onPositionsChange`, they move it along by 0.01 instead), Page Up and Page Down, Home and End select, and T switches to the next `pickable` curve. A run of presses commits once on key-up.
+
+`paintBackground` draws under the grid and is clipped to the plot; the curves then take a halo in the surface colour. Both painters get the plot's box in CSS px with `x(position)` and `y(value)`, `y` in your range's units. They run on every draw, so keep them cheap.
+
+```typescript
+const { BandCurveEditor } = api.components;
+const [radius, setRadius] = React.useState(0.1);
+
+<BandCurveEditor
+  label="Noise curve"
+  positions={[0, 0.25, 0.5, 0.75, 1]}
+  curves={[{ values: profile, label: "All channels", baseline: 0.5, evaluate: (x, ys) => myCurve(ys, x) }]}
+  radius={radius}
+  radiusBounds={[0.04, 1]}
+  onRadiusChange={setRadius}
+  labels={{ left: "coarse", right: "fine", top: "smooth", bottom: "noisy" }}
+  onChange={(values) => scope.setParams(profilePatch(values))}
+  onCommit={() => scope.commit("Noise curve")}
+  onReset={() => { scope.setParams(profilePatch(NEUTRAL)); scope.commit("Reset noise curve"); }}
+/>
+```
+
+## `ColourWheel`
+
+A hue and saturation wheel for a panel of your own, such as a colour grade's shadow, midtone and highlight wheels: a disc with a puck, the hue and saturation fields under it, and an optional level slider (Safelight 3.2.10).
+
+```typescript
+api.components.ColourWheel(props: {
+  label: string;               // over the wheel; names its disc, fields and slider
+  hue: number;                 // degrees, 0 to 360: 0 points right, 90 down
+  saturation: number;          // percent, 0 at the centre to 100 at the rim
+  onChange(value: { hue: number; saturation: number }): void; // live through a drag
+  onCommit?(): void;           // one undo step per gesture
+  defaultValue?: { hue: number; saturation: number }; // a double-click's; the centre
+  lightness?: number;          // percent the disc is drawn at (50)
+  toRgb?(hue: number, saturation: number, lightness: number): Rgb; // HSL by default
+  level?: {                    // core's compact Slider under the wheel
+    label: string;             // "brightness" names it "<label> brightness"
+    value: number; min?: number; max?: number; step?: number; defaultValue?: number;
+    onChange(value: number): void;
+    onCommit?(): void;
+  };
+  maxSize?: number;            // widest the disc draws, in CSS px; fills its column by default
+  hideValue?: boolean;         // leave out the hue and saturation fields
+  title?: string;              // tooltip on the label
+}): JSX.Element
+```
+
+| Gesture | Does |
+|---|---|
+| Click or drag | Sets the colour under the pointer: the angle is the hue, the distance from the centre the saturation, which stops at 100 past the rim |
+| Shift+drag | Moves the puck a quarter as far as the pointer, from where it was |
+| Double-click | Puts the puck back at `defaultValue`, as one step |
+| Left / Right, Up / Down | Steps the hue, and the saturation, by 1 (Shift: 10); one commit on key-up |
+| Typing in a field | Hue wraps round the wheel, saturation stays in 0 to 100; Enter or leaving the field commits, Escape puts the value back |
+
+A click sets the colour at once but waits a double-click's time (500 ms) before its `onCommit`, so the reset a double-click makes is one undo step in its place and Redo survives a double-click on a wheel that was already neutral. A key press, the pointer leaving the wheel, another wheel's press or the wheel going away ends the wait at once. Commit under a label of your own, such as ``scope.commit(`Colour Grading – ${label}`)``.
+
+The disc is drawn as `ColourField` and `api.ui.gradients` draw colours: the hues round the rim at full saturation through your `toRgb`, blending to its grey at the centre. The puck is a gradient slider's `.sl-slider-marker`, round, so the theme and any knob style reach it. The wheel takes the cursor theme's crosshair.
+
+```typescript
+const { ColourWheel } = api.components;
+h(ColourWheel, {
+  label: "Shadows",
+  hue: grade.hue,
+  saturation: grade.sat,
+  lightness: 35,
+  maxSize: 112,
+  level: { label: "brightness", value: grade.luma, min: -100, max: 100, onChange: setLuma, onCommit: commit },
+  onChange: ({ hue, saturation }) => setGrade({ hue, sat: saturation }),
+  onCommit: commit,
+});
+```
+
+## `ColourPlane`
+
+A square board of colour cells with points on it, for a colour set on two axes rather than a wheel: a split-tone's shadow and highlight tints on an a/b board, say (Safelight 3.2.10). Its points wear the colour wheel's puck.
+
+```typescript
+api.components.ColourPlane(props: {
+  label: string;               // the board's accessible name
+  points: readonly { label: string; x: number; y: number; tone?: "light" | "dark" }[];
+  extent: number;              // both axes run from -extent to +extent, y up
+  colour(u: number, v: number): Rgb; // a cell's colour; u left to right, v bottom to top, 0 to 1, ends included
+  cells?: number;              // cells along each side (8)
+  joined?: boolean;            // a line joins the points in order
+  pickRadius?: number;         // plane units (extent / 8)
+  keyStep?: number;            // one arrow key (extent / 80); Shift 10 times, Ctrl a tenth
+  onChange(index: number, point: { x: number; y: number }): void; // clamped to the plane
+  onCommit?(): void;           // a drag's release, or a run of keys on key-up
+  onReset?(index: number | null): void; // double-click: the picked point, or null
+  title?: string;
+}): JSX.Element
+```
+
+The pointer picks the point under it (within `pickRadius`; on a tie the later one, drawn on top), and a press that travels 3 px moves the picked point to the pointer, or a quarter as far with Shift. A press with no point picked moves nothing. Keyboard focus picks the top point; Page Up and Page Down pick the next and previous, and while one is picked the board keeps the arrows, Ctrl+arrows included, from the app's shortcuts. `tone` keeps a point's face light or dark in every theme, for a point whose brightness means something. Snap the points to a step of your own in `onChange` if you keep one.
 
 ## `Rating`
 
@@ -340,9 +571,10 @@ Themed controls that match Preferences. Controlled inputs take `value` and an `o
 | `TextArea` | `value`, `onChange`, `mono?`, `rows?` (default 4) | `mono` uses the code font. |
 | `Toggle` | `checked`, `onChange`, `label?`, `ariaLabel?`, `title?`, `disabled?` | The app switch. `title` is the tooltip over the label and the switch (3.2.9). `disabled` dims it and takes it out of reach of the pointer and keyboard, keeping the tooltip (3.2.9). |
 | `Checkbox` | `checked` (`true`, `false` or `"mixed"`), `onChange`, `label?`, `ariaLabel?`, `title?`, `disabled?` | The app's native checkbox, with its label after it in 11px secondary text; the label is part of the hit target. `"mixed"` is for a choice that holds for only some of what it covers, such as a keyword on some of the selected photos: the box is unchecked and `indeterminate`, so it shows a dash. `onChange` gets the state a click asks for, true from mixed, as a native checkbox does; keep it mixed and it stays mixed. `title` is the tooltip over the label and the box. `disabled` dims it and takes it out of reach of the pointer and keyboard, keeping the tooltip. Needs Safelight 3.2.9. |
-| `SegmentedControl` | `value`, `onChange`, `options` (`{ value, label, title? }[]`), `size?`, `disabled?` | Mutually exclusive buttons. `disabled` dims the group and disables every option, keeping their tooltips (3.2.9). Too wide for its panel, the options wrap onto another row; only one option wider than the whole panel cuts its label short. A text label is each option's tooltip unless it has a `title` (3.2.9). |
+| `SegmentedControl` | `value`, `onChange`, `options` (`{ value, label, title? }[]`), `size?`, `disabled?`, `ariaLabel?` | Mutually exclusive buttons, as a radio group: one tab stop on the chosen option, and the arrow keys, Home and End move through the options and choose as they go, so a focused option never passes them on to step the photo (3.2.10). `ariaLabel` names the group, such as "Mode" (3.2.10). `disabled` dims the group and disables every option, keeping their tooltips (3.2.9). Too wide for its panel, the options wrap onto another row; only one option wider than the whole panel cuts its label short. A text label is each option's tooltip unless it has a `title` (3.2.9). |
 | `PickerButton` | `title` (what this tool's pick does), `active`, `onClick`, `size?` (`sm` default or `md`), `busy?`, `disabled?` | The eyedropper button for a tool that marks or reads a colour from the photo: core's icon and the label "Picker", so every tool names it alike. It is a Button, lit and announced as pressed while `active`; the tooltip is yours. `busy` steps dots after the label while the pick waits for something, such as its first sample. Needs Safelight 3.2.10. |
-| `ColourSwatches` | `items` (`{ id, label, colour }[]`), `value` (the chosen `id`), `onChange(id)`, `size?` (`sm` default), `disabled?`, `ariaLabel?` | A row of colour dots for picking the colour a mixer edits. The chosen one takes the active Button's look and says it is pressed; each is a button named and titled by its `label`, `colour` is any CSS colour, and the row names itself to a screen reader with `ariaLabel`. Needs Safelight 3.2.10. |
+| `Tabs` | `value`, `onChange`, `tabs` (`{ value, label, title? }[]`), `ariaLabel?`, `right?` | A tab strip over a view that switches what is under it: a `tablist` along a bottom border, the chosen tab underlined in `--color-slider-fill`. One tab stop; the arrow keys, Home and End move along the tabs and choose as they go, and the app's shortcuts leave those keys to it. A `label` may hold a `Badge`, such as a count. `right` sits at the strip's end, outside the tabs, for a control of your own. Draw the chosen tab's content yourself. Use `SegmentedControl` for a setting, `Tabs` for views. Needs Safelight 3.2.10. |
+| `ColourSwatches` | `items` (`{ id, label, colour }[]`), `value` (the chosen `id`), `onChange(id)`, `size?` (`sm` default), `disabled?`, `ariaLabel?` | A row of colour dots for picking the colour a mixer edits. The chosen one takes the active Button's look and is checked; the row is a radio group like `SegmentedControl`'s, and each swatch a radio named and titled by its `label`, `colour` is any CSS colour, and the row names itself to a screen reader with `ariaLabel`. Needs Safelight 3.2.10. |
 | `Field` | `label?`, `hint?`, `children`, `title?` | Label, control and hint, stacked. `title` is the tooltip over the whole field; a control inside with its own title shows that one instead (3.2.9). |
 | `Section` | `title`, `right?`, `children`, `titleTip?`, `collapsible?`, `defaultOpen?`, `open?`, `onOpenChange?`, `enabled?`, `onEnabledChange?`, `switchDisabled?` | Uppercase header over its children. `titleTip` is the tooltip over the header title, not over `right`. `collapsible` makes the header a button that folds the body away, with a marker before the title as a dock panel's header has; the body unmounts while folded, and `right` sits beside the button, so using it never folds the section. It starts open unless `defaultOpen` is false, and doesn't remember its state: to keep it, hold it in `open` and save what `onOpenChange` asks for. For an effect that can be switched off, pass `enabled` and `onEnabledChange`: core draws the effect's on/off switch at the end of the header, after `right`, with its own tooltip, and calls `onEnabledChange` with the state it asks for. While `enabled` is false the body follows **Preferences ▸ Interface ▸ Switched-off effects**: left out so only the header shows (the default), or greyed out and out of reach of the pointer, wheel and keyboard. `switchDisabled` holds the switch off with that text as its tooltip, for an effect that doesn't apply here, such as a RAW-only effect on a JPEG. `enabled` alone, without the switch, is for an effect turned off another way, such as a mode named Off that sits outside the section: then the whole section, header too, is left out or greyed out. Left undefined, the body always shows. It works the same in a mask sub-panel. For a switch that turns the whole panel's effect on and off, declare it on the panel instead ([`PanelContribution.switch`](ui-shell.md#the-effects-onoff-switch-panelcontributionswitch)): core draws it in the panel's header as a power button (`PanelSwitchButton`), so the panel doesn't repeat its title in a section; keep `Section`'s slide switch for on/off switches inside a panel, such as one per correction. `enabled`, `onEnabledChange` and `switchDisabled` need Safelight 3.2.10; the rest but `title`, `right` and `children` need 3.2.9. |
 | `Card` | `children`, `className?` | Bordered, raised container. |
@@ -359,6 +591,7 @@ Themed controls that match Preferences. Controlled inputs take `value` and an `o
 | `useResolvedTokens()` / `resolveTokens(el?)` | — | The theme tokens as values a `<canvas>` takes: see [Tokens for a canvas](#tokens-for-a-canvas). Needs Safelight 3.2.9. |
 | `Stack` / `Row` | `gap?` (px, default 8), `style?`; `Row`: `align?`, `justify?`, `wrap?` | Vertical / horizontal flex. |
 | `ColourField` | `label`, `hue`, `saturation?`, `lightness?`, `onChange`, `onCommit?`, `toRgb?`, `fromRgb?`, `pick?`, `title?` | A colour: see [Colour field](#colour-field). Needs Safelight 3.2.8. |
+| `ColourSwatchPicker` | `label`, `value` (hex), `onChange(hex)`, `onCommit?`, `alpha?`, `title?`, `disabled?` | A hex colour as a small swatch for a row of settings: see [Colour swatch picker](#colour-swatch-picker). Needs Safelight 3.2.10. |
 | `gradients` | `hue()`, `saturation(hue)`, `lightness(hue)`, `sample`, `stops`, `bands` | CSS gradients for a slider's colour track: see [Track gradients](#track-gradients). Needs Safelight 3.2.10. |
 
 ```js
@@ -377,10 +610,13 @@ h(Stack, { gap: 8 },
 `ListRow` is the one row for a panel's list: history steps, snapshots, presets, collections, keywords and folders with their counts, and mask or brush layers. It is a list item holding one main button, with any controls beside that button rather than inside it, so each is reachable on its own.
 
 - The main button holds `leading` (a swatch or a kind's icon), the `label`, cut with an ellipsis, and `detail` in muted text at the end, such as a count or what a step changed. It takes every `<button>` attribute and handler you give, so `onClick`, a held press through `onPointerDown`, `onContextMenu` and `title` reach it as they would a button of your own. `onMouseEnter` and `onMouseLeave` are the exception: they go to the whole row, so moving onto its switch, an action, the ✕ or the name field never leaves it, which a preview of the row's layer while it is pointed at needs. Its text is 11px secondary, primary under the pointer, which lifts it to surface-2; **Larger text** raises it to 13px.
+- `subtitle` puts a second line under the label, inside the main button, in 10px muted text that wraps rather than being cut: who wrote a value, or why a stage failed (colour it with a span of your own). `indent` insets the row a level at a time by a leading slot and its gap, for rows that belong to the row above them, such as an extension's stages under it: a nested row's label, or its own leading, starts where its parent's label does. Every row's `leading` sits in a slot at least 12px wide, centred, so labels line up whatever the swatch or icon (a wider leading keeps its width). Rows without either stay on one line as before. Needs Safelight 3.2.10.
 - `selected` marks the row picked in the list, such as the mask being edited or a keyword filtered by. `current` marks the row in force, such as the history step or the snapshot shown, with a 2px accent bar at its start as well. Both draw the tint the person picks in **Preferences ▸ Interface ▸ Selected row**, the accent at 20% by default or surface 3, in primary text, and announce the row as current; pass `aria-current="step"` for a history step. Core's own lists use the same tint, so yours change with them. `dimmed` fades the row, for a step that would be redone or a hidden layer.
 - `onToggleVisible` puts a visibility switch before the main button, ◉ while `visible` and ○ while not, named "Hide" or "Show" and the label. A hidden row isn't dimmed unless you pass `dimmed` too.
 - `actions` are small buttons after the main button, and `onRemove` an ✕ at the end, named and titled by `removeLabel`, by default "Remove" and the label. They show while the row is under the pointer or holds focus, and always without a pointer that hovers. An action's `label` is its accessible name and its text unless `icon` is given; `danger` turns it red under the pointer, and `pressed` makes it a toggle that stays lit in the accent and shown.
 - `onRename` lets the row be renamed in place: a double-click or F2 opens a name field holding the label's text, and the app's shortcuts leave F2 to the row while it has focus, so it never renames the photo instead. Enter or leaving the field calls `onRename` with the trimmed name, unless it's empty or unchanged. Escape keeps the old name. Your own `onDoubleClick` or `onKeyDown` runs first, and calling `preventDefault` there keeps the field shut. To open it from a Rename button or menu item of your own, hold it in `renaming` and follow `onRenamingChange`.
+
+To the keyboard a `List` is a grid with one tab stop, on the control last focused in it or else the current or selected row. ↑ and ↓ move to the next or previous row's main button, a group's header included, Home and End to the first and last row, and ← and → along the row's switch, main button, actions and ✕, none of them wrapping. A focused row keeps these keys from the app's shortcuts, so they never step the photo; leave them to the `List` rather than handling them on your rows. A rename field types its own keys. Needs Safelight 3.2.10.
 
 Give `List` an `onBackgroundClick` to deselect: it is called for a click on the list's own space, such as the 2px gaps between rows or a group's, and never for one on a row or a group's header.
 
@@ -449,7 +685,7 @@ h(KeywordInput, {
 
 ### Colour field
 
-`ColourField` is the one control for choosing a colour. A swatch as wide as the row shows the colour, with an eyedropper beside it. Clicking the swatch opens a picker under it: a hue-by-saturation area (a hue bar when the field has no `saturation`), a lightness bar when it has `lightness`, and a hex field. Escape or another click on the swatch closes it. Keep your Hue and Saturation sliders under it for fine control if you have them.
+`ColourField` is the one control for choosing a colour. A swatch as wide as the row shows the colour, with an eyedropper beside it. Clicking the swatch opens a picker under it: a hue-by-saturation area (a hue bar when the field has no `saturation`), a lightness bar when it has `lightness`, and a hex field. The area and hue bar are drawn in full colour whatever the colour chosen, so a grey or white still shows every hue to aim at. The bars are core `Slider`s with no label or value field, so they measure, move and take knob styles as every slider does; they keep their colour with **Colour in controls** off, since the colour is the value being chosen (3.2.10). Escape or another click on the swatch closes it. Keep your Hue and Saturation sliders under it for fine control if you have them.
 
 - `hue` is in degrees (0 to 360), `saturation` and `lightness` in percent. `onChange` gets only the channels the field has, live during a drag; `onCommit` follows once the drag ends, and after a key, a hex or a pick.
 - `toRgb(hue, saturation, lightness)` returns the display sRGB colour (0 to 1) your model makes of those values, and `fromRgb(rgb)` reads a typed or picked colour back as `{ hue, saturation, lightness }`. Both default to HSL. A channel the field lacks is passed to `toRgb` as 100 (saturation) or 50 (lightness).
@@ -467,9 +703,27 @@ h(ColourField, {
 });
 ```
 
+### Colour swatch picker
+
+`ColourSwatchPicker` is the compact sibling of `ColourField`, for a colour stored as hex in a row of other controls, such as an interface colour. A small swatch shows the colour at its own opacity over a checkerboard; clicking it opens the same picker parts in a popover against it: the hue-by-saturation area, the lightness bar, an opacity bar with `alpha`, and a hex field. Escape, a press outside or another click on the swatch closes it. The area takes the arrows as `ColourField`'s does (by 1, Shift by 10); the bars are core `Slider`s, as `ColourField`'s are.
+
+- `value` is `#rrggbb`, or `#rrggbbaa` with alpha; `#rgb` and `#rgba` are read too. `onChange` gets lower-case `#rrggbb`, or `#rrggbbaa` for a colour that isn't opaque when `alpha` is on, live through a drag and once for a key or a typed hex; `onCommit` follows a drag's end, a key and a typed hex.
+- Nothing is sent until the person moves the colour, so a value shown and left comes back as it was. A grey keeps the hue it had while its lightness moves.
+- Without `alpha` there is no opacity bar and the hex field refuses 8 digits.
+
+```js
+const { ColourSwatchPicker } = api.ui;
+h(ColourSwatchPicker, {
+  label: "Accent colour",
+  value: saved ?? "#4a90d9",
+  alpha: true,
+  onChange: (hex) => api.settings.set("accent", hex),
+});
+```
+
 ### Track gradients
 
-`api.ui.gradients` builds the CSS gradient for a `Slider`'s `trackBackground` or a `NodeCurveEditor`'s `axisGradient`, drawn as core's own colour bars draw them. Colours are display sRGB, 0 to 1, as `ColourField`'s `toRgb` returns them; pass your `toRgb` and the track shows the colours your model makes, as your `ColourField` does. Needs Safelight 3.2.10.
+`api.ui.gradients` builds the CSS gradient for a `Slider`'s `trackBackground` or a `NodeCurveEditor`'s `axisGradient`, drawn as core's own colour bars draw them. A slider or curve shows it only while **Colour in controls** is on (see [`Slider`](#slider)). Colours are display sRGB, 0 to 1, as `ColourField`'s `toRgb` returns them; pass your `toRgb` and the track shows the colours your model makes, as your `ColourField` does. Needs Safelight 3.2.10.
 
 | Function | Track |
 |---|---|
@@ -759,6 +1013,8 @@ Extension bundles get no Tailwind CSS. Style custom UI inline with these CSS var
 
 Size your own small text and headings with the `--sl-` variables, in a stylesheet or inline (`fontSize: tokens.textXs`), and they follow the accessibility preferences with no rules of your own. Themes don't set them. Needs Safelight 3.2.9.
 
+`api.ui.labelNames` gives the colour labels' names as core shows them (`red` is "Red" … `purple` is "Purple"), to pair with the `label*` tokens in a menu or filter of your own rather than a map of your own. Needs Safelight 3.2.10.
+
 Core's own menus, dialogues, notices and warning marks, and the kit's `danger` Button, use the danger, warning, scrim and shadow variables too, so a theme that sets them changes core and extensions together; one that leaves them out keeps the defaults above. Use `tokens.danger` and `tokens.warning` for error and warning text rather than `labelRed` or a hex value, and `boxShadow: tokens.shadowMenu` for a popover of your own. Needs Safelight 3.2.9.
 
 A variable a [`ThemeContribution`](contributions.md#themecontribution) leaves out keeps the **Safelight Neutral** value. Set at least the first 13 (`surface-0` to `slider-fill`), or the theme's own colours end up mixed with Neutral's surfaces and text.
@@ -797,18 +1053,23 @@ Themes recolour, stylesheets reshape. A [`StylesheetContribution`](contributions
 | Selector | What it is |
 |---|---|
 | `button`, `[role="button"]` | Every button. Exclude `.sl-switch` and `.sl-select` for push buttons only. |
-| `.sl-colour-field` | `ColourField` container; `.sl-colour-swatch`, `.sl-colour-pick`, `.sl-colour-picker`, `.sl-colour-area`, `.sl-colour-bar`, `.sl-colour-marker` and `.sl-colour-hex` are its parts. A hue or lightness bar holds a gradient slider's `.sl-slider-track` and `.sl-slider-thumb.sl-slider-marker`, so slider rules shape it too (3.2.10) |
-| `.sl-segmented` | `SegmentedControl` container (options are `button`s) |
+| `.sl-colour-field` | `ColourField` container; `.sl-colour-swatch`, `.sl-colour-pick`, `.sl-colour-picker`, `.sl-colour-area`, `.sl-colour-marker` (the area's ring) and `.sl-colour-hex` are its parts. A hue or lightness bar is a core `Slider` (`.sl-slider-wrap`, `.sl-slider-track`, `.sl-slider-veil`, `.sl-slider-thumb.sl-slider-marker`), so slider rules shape it too (3.2.10) |
+| `.sl-colour-swatch-picker` | `ColourSwatchPicker`'s swatch, with `.sl-colour-swatch-fill` the colour over its checkerboard; its popover holds `.sl-colour-picker` and the same `.sl-colour-area`, `.sl-colour-marker` and `.sl-colour-hex` parts and the same `Slider` bars as `ColourField`'s (3.2.10) |
+| `.sl-segmented` | `SegmentedControl` container (options are `button`s with `role="radio"`) |
 | `.sl-status-button`, `.sl-toolbar-button` | A `StatusButton` and a `ToolbarButton`, core's own status-bar toggles included; `aria-pressed="true"` when on (3.2.9) |
+| `.sl-tabs`, `.sl-tab` | `Tabs` strip and each tab (`role="tab"`, `aria-selected="true"` when chosen) (3.2.10) |
+| `.sl-colour-wheel` | `ColourWheel` container; `.sl-colour-wheel-label`, `.sl-colour-wheel-disc`, `.sl-colour-wheel-face` (the coloured disc) and `.sl-colour-wheel-values` are its parts. Its puck is `.sl-slider-marker.sl-colour-wheel-puck`, so a knob rule shapes it too; `ColourPlane`'s points are the same puck, with `data-tone` and `data-picked` (3.2.10) |
+| `.sl-colour-plane`, `.sl-colour-plane-cell`, `.sl-colour-plane-line` | `ColourPlane`'s board, its cells and the line joining its points (3.2.10) |
+| `.sl-marker-strip`, `.sl-marker-strip-graph`, `.sl-marker-strip-band`, `.sl-marker-strip-handle` | `MarkerStrip`, its graph, its gradient band and each handle (`data-hot` while lit); no slider class reaches it (3.2.10) |
 | `.sl-select` | `Select` trigger |
 | `.sl-checkbox` | A `Checkbox`'s label; the `input[type="checkbox"]` inside matches `:checked` when on and `:indeterminate` while mixed (3.2.9) |
 | `.sl-switch`, `.sl-switch-track`, `.sl-switch-knob` | Toggle switch; `aria-checked="true"` when on |
 | `.sl-slider-wrap` | Develop `Slider` track area (relative, 16 px) |
 | `.sl-slider-label`, `.sl-slider-value` | Its label and numeric field |
-| `.sl-slider-track`, `.sl-slider-fill` | Track bar and filled part; a gradient slider's track is the same `.sl-slider-track`, with no fill (3.2.10) |
-| `.sl-slider-thumb` | Knob at `left: <pct>%`. **Hidden by default** on a plain track: set `display: block`, size and shape. A rule for it reaches a gradient slider's knob too (3.2.10) |
-| `.sl-slider-marker` | Marks the knob on a gradient track (also `.sl-slider-thumb` from 3.2.10), shown by default as a line in `--color-text-primary` edged in `--color-surface-0`, at no specificity so any rule replaces it (3.2.10) |
-| `.sl-slider` | Native `<input type="range">` (style its `::-webkit-slider-thumb` / `::-moz-range-thumb`) |
+| `.sl-slider-track`, `.sl-slider-fill` | Track bar and filled part; a colour track is the same `.sl-slider-track`, with no fill (3.2.10) |
+| `.sl-slider-veil` | On a colour track, covers the ramp from the value on, in `--color-surface-3` at 0.75 opacity, so the ramp up to the value reads as the filled bar (3.2.10) |
+| `.sl-slider-thumb` | Knob at `left: <pct>%`. **Hidden by default**: set `display: block`, size and shape. A rule for it reaches a colour track's knob and every slider-like control's, all drawn by the `Slider` (3.2.10) |
+| `.sl-slider-marker` | Marks the knob on a colour track (also `.sl-slider-thumb`, so hidden by default). It is the plain knob, sized and shaped only by your rules, filled `--color-text-primary` and edged in `--color-surface-0` at no specificity so any rule replaces them (3.2.10) |
 | `input[type="checkbox"]`, `input[type="text"]`, `input[inputmode="decimal"]`, `input[type="number"]`, `textarea` | Native fields |
 | `.sl-floating-panel` | A dock panel floated over the workspace (3.2.2) |
 | `.sl-thumbnail-badge` | A `ThumbnailBadge` on a grid or Filmstrip thumbnail, core's edited pencil and file type, and extensions' badges (3.2.6) |

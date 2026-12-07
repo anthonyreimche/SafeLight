@@ -713,6 +713,22 @@ export interface UniformDeclaration {
   display?: ParamDisplay;
 }
 
+/** A dataKeys entry that holds one number or switch, described as a uniform
+ *  is: it rides the photo's bag and is one of the stage's params (api.params,
+ *  presets, Copy Settings, History, `slu`), but core never hands it to the
+ *  shader; the stage reads it in deriveUniforms or its own code. An entry
+ *  without a usable glslType and default is a plain data key. Needs Safelight
+ *  3.2.10; older builds ignore an entry that isn't a string. */
+export interface DataKeyDeclaration {
+  /** Relative to the stage, or qualified `{stageId}.{key}`. */
+  key: string;
+  glslType: "float" | "int" | "bool";
+  default: number | boolean;
+  range?: { min: number; max: number; step?: number };
+  label?: string;
+  display?: ParamDisplay;
+}
+
 /** A stored value as its slider shows it: shown = stored × scale + offset.
  *  A stored 0.25 with `{ scale: 100, offset: 100 }` shows as 125. Plain data,
  *  so it survives a descriptor's trip to `slu`. Needs Safelight 3.2.10. */
@@ -729,9 +745,19 @@ export interface ParamDisplay {
   decimals?: number;
   /** Names for a value that picks one of a few choices: `options[n]` names a
    *  stored n, counting from 0, so `["Off", "Colour", "B&W"]` shows a stored 1
-   *  as "Colour". A value no option names shows as a number, and so does a
-   *  change (`ParamFormatOptions.change`): show the value after it instead. */
-  options?: string[];
+   *  as "Colour". For stored values that don't run 0, 1, 2…, such as a -1 for
+   *  none or versions 5 to 9, give each its own: `[{ value: -1, label: "None" },
+   *  { value: 5, label: "V5" }]` (3.2.10). A value no option names shows as a
+   *  number, and so does a change (`ParamFormatOptions.change`): show the value
+   *  after it instead. */
+  options?: string[] | ParamOption[];
+}
+
+/** A whole stored value and the name it shows as (ParamDisplay.options). Each
+ *  value once. Needs Safelight 3.2.10. */
+export interface ParamOption {
+  value: number;
+  label: string;
 }
 
 /** api.params.format's options. Needs Safelight 3.2.10. */
@@ -816,7 +842,9 @@ export interface TextureRequirement {
    *  the photo's id (api.setStageTexture's `variant`, or a provider's), unless
    *  the photo's bag names another. A photo whose variant has no data draws
    *  the texture with none, never another photo's. Ids that aren't variant
-   *  names name none. Needs Safelight 3.2.7. */
+   *  names name none. A frame that leaves the stage dormant (dormantWhen),
+   *  masks included, names none and waits for no provider (3.2.10). Needs
+   *  Safelight 3.2.7. */
   perPhoto?: boolean;
   width?: number;
   height?: number;
@@ -1409,8 +1437,10 @@ export interface ProcessingStageContribution {
    *  change. Paste and the whole-bag paths already keep unknown keys. Needs
    *  Safelight 3.2.8. A key that is also one of the stage's uniforms, inline
    *  or in a pass, is that param: listed once, and a change only off its
-   *  default (Needs Safelight 3.2.9). */
-  dataKeys?: string[];
+   *  default (Needs Safelight 3.2.9). A key given as a DataKeyDeclaration is
+   *  described as a uniform is, so History, readouts and `slu` name it and
+   *  show it in its control's units (3.2.10). */
+  dataKeys?: (string | DataKeyDeclaration)[];
 
   /** Opt into full-information values. Omitted, a stage before the display
    *  transform gets `lin` as linear Rec.709 (signed, unclamped; from the
@@ -1483,21 +1513,25 @@ export interface ProcessingStageContribution {
   deriveUniforms?(values: Readonly<Record<string, UniformValue>>): Record<string, UniformValue>;
 
   /** Works out the stage's `computed` uniforms (UniformDeclaration.computed)
-   *  for a photo rendered from its stored edit while it isn't open in Develop:
-   *  an export, a batch export or `api.export.renderPhotos`. Such a photo holds
-   *  only what was stored when it was last open, so one never opened has none,
-   *  and one pasted onto holds its old ones. Return the values by uniform key,
-   *  inline or in a pass, as you would write them for the open photo; return
-   *  null to draw what the photo has stored. Keys that aren't the stage's
-   *  computed uniforms, and values that don't fit their type, are dropped with
-   *  a warning, as is everything after a throw or a rejection.
+   *  for a photo rendered outside Develop. It runs for every such render:
+   *  grid thumbnails, the Library histogram, exports, batch exports and
+   *  `api.export.renderPhotos`, `api.develop.renderPhotoFrame` and
+   *  `renderPhotoFloatFrame` frames, and `slu` frames. Such a photo holds only
+   *  what was stored when it was last open, so one never opened has none, and
+   *  one pasted onto or given a preset holds its old ones. Return the values by
+   *  uniform key, inline or in a pass, as you would write them for the open
+   *  photo; return null to draw what the photo has stored. Keys that aren't the
+   *  stage's computed uniforms, and values that don't fit their type, are
+   *  dropped with a warning, as is everything after a throw or a rejection,
+   *  or an answer later than 30 s.
    *
-   *  It runs once per photo per render, after the photo is decoded. Every stage
+   *  It runs once per photo per render, before the photo is drawn. Every stage
    *  of a render is handed the same `input` for a photo, so stages that share a
    *  result (one lens profile behind several stages) can keep it, keyed by the
-   *  input. Nothing it returns is stored, and the photo open in Develop draws
-   *  the values its extension works out there instead. Needs Safelight 3.2.10;
-   *  older builds ignore it. */
+   *  input. A render it begins of the same photo draws the bag it is handed
+   *  without asking again. Nothing it returns is stored, and the photo open in
+   *  Develop draws the values its extension works out there instead, except in
+   *  an `slu` frame. Needs Safelight 3.2.10; older builds ignore it. */
   computeUniforms?(
     input: ComputeUniformsInput,
   ): Record<string, UniformValue> | null | undefined | Promise<Record<string, UniformValue> | null | undefined>;
@@ -1506,16 +1540,19 @@ export interface ProcessingStageContribution {
 /** What a stage's computeUniforms is handed for one photo. Needs Safelight 3.2.10. */
 export interface ComputeUniformsInput {
   photo: import("@/catalog/types").CatalogPhoto;
-  /** The photo's stored bag, at its history cursor: your own keys (a mode,
-   *  a picked profile) among it. */
+  /** The bag the render draws: the photo's stored bag at its history cursor,
+   *  or the one handed to `renderPhotoFrame`, your own keys (a mode, a picked
+   *  profile) among it. */
   paramBag: Readonly<Record<string, unknown>>;
   /** The decoded photo's size in pixels, as Develop's `sourceSize.fullWidth`
-   *  and `fullHeight` give it for the open photo. */
+   *  and `fullHeight` give it for the open photo; the photo's size as the
+   *  catalogue holds it for a render drawn from a source it already holds. */
   sourceSize: { width: number; height: number };
   /** The native-resolution centre of the decode, as `api.develop.readSourceSample`
    *  answers for the open photo, or null where the render has none (a non-RAW
    *  photo, a camera preview drawn in the RAW's place). Read once per photo,
-   *  however many stages ask. */
+   *  however many stages ask; a render that holds no decode reads one only
+   *  when this is called. */
   readSourceSample(): Promise<import("@/rendering/source-sample").SourceSample | null>;
 }
 

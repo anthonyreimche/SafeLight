@@ -98,6 +98,14 @@ describe("useParamScope", () => {
       expect(useDevelopStore.getState().paramBag).toEqual({ "acme.gain.amount": 5 });
     });
 
+    it("commits one step with the detail its commit gives", () => {
+      seed({}, {});
+      const { result } = renderHook(() => useParamScope(), { wrapper: inMask });
+      act(() => result.current.setParams({ "acme.gain.amount": 2, "acme.gain.other": 4 }));
+      act(() => result.current.commit("Gain", { detail: "Amount 2 · Other 4" }));
+      expect(useDevelopStore.getState().history.at(-1)).toMatchObject({ label: "Gain", detail: "Amount 2 · Other 4" });
+    });
+
     it("is the mask's own scope", () => {
       seed();
       const { result } = renderHook(() => ({ any: useParamScope(), mask: useMaskScope() }), {

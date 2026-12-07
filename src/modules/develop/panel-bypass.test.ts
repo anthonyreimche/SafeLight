@@ -17,6 +17,7 @@ import {
 } from "@/extensions/registry";
 import { registerComputedParams, registerStageParams, unregisterExtensionParams } from "@/extensions/param-registry";
 import { DEFAULT_PIPELINE, usePipelineStore } from "@/extensions/pipelines";
+import { pasteLook } from "@/catalog/paste-look";
 import { applyPanelBypass, bypassParamBag, panelIsPreviewable, switchPanelsOff } from "./panel-bypass";
 
 const panel = (id: string, extensionId: string, owns?: RegisteredPanel["owns"]): RegisteredPanel => ({
@@ -279,8 +280,37 @@ describe("switchPanelsOff", () => {
     const state = withPanels(panel("my-ext.glow-panel", "my-ext"));
     const paramBag = { "my-ext.glow.amount": 5, "my-ext.glow.level": 0.4 };
     const { edit, taken } = switchPanelsOff({ params: edited, paramBag }, ["my-ext.glow-panel"], AS_SHOT, state);
-    expect(edit.paramBag).toEqual({ "my-ext.glow.level": 0.4 });
+    expect(edit.paramBag).toEqual({ "my-ext.glow.amount": 0, "my-ext.glow.level": 0.4 });
     expect(taken.paramBag).toEqual({ "my-ext.glow.amount": 5 });
+  });
+
+  // A bag holds a setting at its default by leaving it out, and a paste lays
+  // the copied bag over the target's: a switch that only dropped the values
+  // would leave a target's own on. Off is a setting like any other, so the
+  // stage's declared settings are written at their defaults; values it
+  // declares no default for are taken out.
+  it("writes the panel's settings at their defaults, so a paste carries it off", () => {
+    registerStageParams("my-ext.blur", "Blur", "my-ext", [
+      { key: "amount", glslType: "float", default: 0 },
+      { key: "near", glslType: "float", default: 1 },
+    ]);
+    const blur = { id: "my-ext.blur", extensionId: "my-ext" } as RegisteredProcessingStage;
+    const state = { ...withPanels(panel("my-ext.blur-panel", "my-ext")), processingStages: { [blur.id]: blur } };
+    const on = { "my-ext.blur.amount": 50, "my-ext.blur.near": 0.8, "my-ext.blur.method": "simple" };
+    const { edit, taken } = switchPanelsOff({ params: edited, paramBag: on }, ["my-ext.blur-panel"], AS_SHOT, state);
+    expect(edit.paramBag).toEqual({ "my-ext.blur.amount": 0, "my-ext.blur.near": 1 });
+    expect(taken.paramBag).toEqual(on);
+    const target = { params: edited, paramBag: { ...on, "my-ext.blur.near": 0.5 } };
+    expect(pasteLook(target, { params: {}, paramBag: edit.paramBag }).paramBag["my-ext.blur.amount"]).toBe(0);
+  });
+
+  it("takes nothing from settings already written at their defaults", () => {
+    registerStageParams("my-ext.blur", "Blur", "my-ext", [{ key: "amount", glslType: "float", default: 0 }]);
+    const state = withPanels(panel("my-ext.blur-panel", "my-ext"));
+    const off = { params: edited, paramBag: { "my-ext.blur.amount": 0 } };
+    const { edit, taken } = switchPanelsOff(off, ["my-ext.blur-panel"], AS_SHOT, state);
+    expect(taken).toEqual({ params: {}, paramBag: {} });
+    expect(edit.paramBag).toBe(off.paramBag);
   });
 });
 

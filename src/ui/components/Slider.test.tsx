@@ -14,10 +14,22 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { useDevelopStore } from "@/state/develop-store";
+import { resetSettings, updateSettings } from "@/state/settings-store";
 import { Slider } from "./Slider.tsx";
 
 const noop = () => {};
 const at25 = { value: 25, min: -100, max: 100 }; // 62.5% along the track
+
+describe("Slider labelNode", () => {
+  it("shows the node in the label while the accessible name stays the plain label", () => {
+    const { container } = render(
+      <Slider label="Exposure" labelNode={<mark>Expo</mark>} {...at25} onChange={noop} />,
+    );
+    expect(container.querySelector("label.sl-slider-label mark")?.textContent).toBe("Expo");
+    expect(container.querySelector("label.sl-slider-label")?.textContent).toBe("Expo");
+    expect(screen.getByRole("slider", { name: "Exposure" })).toBeTruthy();
+  });
+});
 
 describe("Slider styling hooks", () => {
   it("exposes wrapper, label, track, fill, thumb and value hooks", () => {
@@ -38,11 +50,38 @@ describe("Slider styling hooks", () => {
     expect(thumb.getAttribute("aria-hidden")).toBe("true");
   });
 
-  describe("on a gradient track", () => {
+  describe("given a colour track, with Colour in controls off (the default)", () => {
+    const gradient = "linear-gradient(to right, red, blue)";
+    const html = (el: Element) => el.innerHTML.replace(/ id="[^"]*"| for="[^"]*"/g, "");
+    beforeEach(resetSettings);
+
+    it("draws exactly the stock slider", () => {
+      const plain = render(<Slider label="Hue" {...at25} onChange={noop} />).container;
+      const coloured = render(<Slider label="Hue" {...at25} trackBackground={gradient} onChange={noop} />).container;
+      expect(html(coloured)).toBe(html(plain));
+    });
+
+    it("still draws a colour picker's bar in colour, since the colour is the value chosen", () => {
+      const c = render(<Slider label="" ariaLabel="Hue" {...at25} trackBackground={gradient} colourIsValue onChange={noop} />).container;
+      expect(c.querySelector<HTMLElement>(".sl-slider-track")!.style.background).toContain("linear-gradient");
+      expect(c.querySelector(".sl-slider-veil")).not.toBeNull();
+    });
+
+    it("draws the colour once the preference is switched on, live", () => {
+      const c = render(<Slider label="Hue" {...at25} trackBackground={gradient} onChange={noop} />).container;
+      expect(c.querySelector(".sl-slider-veil")).toBeNull();
+      act(() => updateSettings({ colourInControls: true }));
+      expect(c.querySelector<HTMLElement>(".sl-slider-track")!.style.background).toContain("linear-gradient");
+    });
+  });
+
+  describe("on a gradient track, with Colour in controls on", () => {
     const gradient = "linear-gradient(to right, red, blue)";
     const plain = () => render(<Slider label="Hue" {...at25} onChange={noop} />).container;
     const coloured = () => render(<Slider label="Hue" {...at25} trackBackground={gradient} onChange={noop} />).container;
     const classes = (el: Element | null) => [...(el?.classList ?? [])].sort();
+    beforeEach(() => updateSettings({ colourInControls: true }));
+    afterEach(resetSettings);
 
     it("draws the gradient in place of the fill, on the plain slider's track", () => {
       const c = coloured();
@@ -64,6 +103,15 @@ describe("Slider styling hooks", () => {
       expect(classes(thumb)).toEqual([...plainThumb, "sl-slider-marker"].sort());
       expect(thumb.style.background).toBe("");
       expect(thumb.style.boxShadow).toBe("");
+    });
+
+    it("shows the value as a filled bar: the ramp up to the value, veiled past it", () => {
+      const c = coloured();
+      const veils = c.querySelectorAll<HTMLElement>(".sl-slider-track > .sl-slider-veil");
+      expect(veils).toHaveLength(1);
+      expect(veils[0].style.marginLeft).toBe("62.5%");
+      expect(veils[0].style.background).toBe("");
+      expect(plain().querySelector(".sl-slider-veil")).toBeNull();
     });
 
     it("keeps the plain slider's row, hit area, drag hint and value field", () => {

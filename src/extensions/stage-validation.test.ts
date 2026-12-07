@@ -984,6 +984,8 @@ describe("a uniform's display mapping", () => {
   it("accepts option names, and warns about a list that names nothing", () => {
     const named = checkStageContract(withFields({ uniforms: [amount({ options: ["Off", "Colour", "B&W"] })] }));
     expect(named).toEqual({ error: null, readsIgnored: null, warnings: [] });
+    const valued = checkStageContract(withFields({ uniforms: [amount({ options: [{ value: -1, label: "None" }] })] }));
+    expect(valued).toEqual({ error: null, readsIgnored: null, warnings: [] });
     expect(checkStageContract(withFields({ uniforms: [amount({ options: ["Off", 2] })] })).warnings).toEqual([
       'stage "acme.stage": uniform "amount": display options can\'t be used, so they are ignored',
     ]);

@@ -141,7 +141,7 @@ function quarantineFilmStage(bridge: RenderBridge): string[] {
 async function installedCards() {
   const user = userEvent.setup();
   render(<ExtensionManagerPanel />);
-  await user.click(screen.getByRole("button", { name: "Installed" }));
+  await user.click(screen.getByRole("radio", { name: "Installed" }));
   await screen.findByText("Good One", { exact: false });
   const row = (name: string) => screen.getByText(name, { exact: false }).closest("button")!;
   return row;

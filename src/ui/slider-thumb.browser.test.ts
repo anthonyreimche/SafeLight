@@ -4,9 +4,10 @@
 // be preserved in derived versions.
 
 // index.css's Develop slider knob, as the engine Electron ships computes it:
-// hidden on a plain track, where the filled bar shows the value, and shown on a
-// gradient track, which has no filled bar, as a line in the theme's own
-// colours. An input-styling stylesheet loaded after index.css still shapes both.
+// hidden on every track, where a filled bar shows the value. A gradient track
+// shows its ramp up to the value and veils it past there in the theme's plain
+// track colour. An input-styling stylesheet loaded after index.css shows and
+// shapes the knob on both.
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import appCss from "../index.css?raw";
@@ -60,22 +61,35 @@ function thumb(className: string): CSSStyleDeclaration {
   return getComputedStyle(el);
 }
 
+function veil(): CSSStyleDeclaration {
+  const el = document.createElement("div");
+  el.className = "sl-slider-veil";
+  host.appendChild(el);
+  return getComputedStyle(el);
+}
+
+// Safelight Light's plain track colour (builtin.tsx).
+const TRACKS: Record<string, string> = {
+  "Safelight Neutral": themeDefault("--color-surface-3"),
+  "Safelight Light": "#d2d2d2",
+};
+
 describe("the Develop slider's knob", () => {
   it("is hidden on a plain track", () => {
     expect(thumb("sl-slider-thumb").display).toBe("none");
   });
 
-  it("shows on a gradient track", () => {
-    expect(thumb("sl-slider-thumb sl-slider-marker").display).not.toBe("none");
+  it("is hidden on a gradient track too", () => {
+    expect(thumb("sl-slider-thumb sl-slider-marker").display).toBe("none");
   });
 
-  for (const [theme, vars] of Object.entries(THEMES)) {
-    it(`is a line on a gradient track in ${theme}'s text colour, edged in its base surface`, () => {
-      for (const [name, value] of Object.entries(vars)) host.style.setProperty(name, value);
-      const s = thumb("sl-slider-thumb sl-slider-marker");
-      expect(parseFloat(s.width)).toBeLessThan(parseFloat(s.height));
-      expect(s.backgroundColor).toBe(computed(vars["--color-text-primary"]));
-      expect(s.boxShadow).toContain(computed(vars["--color-surface-0"]));
+  for (const [theme, track] of Object.entries(TRACKS)) {
+    it(`gives way on a gradient track to a veil past the value, in ${theme}'s plain track colour`, () => {
+      host.style.setProperty("--color-surface-3", track);
+      const s = veil();
+      expect(s.backgroundColor).toBe(computed(track));
+      expect(Number(s.opacity)).toBeGreaterThan(0.5);
+      expect(Number(s.opacity)).toBeLessThan(1);
     });
   }
 
@@ -94,4 +108,21 @@ describe("the Develop slider's knob", () => {
       custom.remove();
     }
   });
+
+  for (const [theme, vars] of Object.entries(THEMES)) {
+    it(`on a colour track, shown by a knob style that sets no face, is no bigger than the plain knob, edged in ${theme}'s base surface`, () => {
+      for (const [name, value] of Object.entries(vars)) host.style.setProperty(name, value);
+      const custom = document.createElement("style");
+      custom.textContent = ".sl-slider-thumb { display: block; }";
+      document.head.appendChild(custom);
+      try {
+        const plain = thumb("sl-slider-thumb");
+        const s = thumb("sl-slider-thumb sl-slider-marker");
+        expect([s.width, s.height]).toEqual([plain.width, plain.height]);
+        expect(s.boxShadow).toContain(computed(vars["--color-surface-0"]));
+      } finally {
+        custom.remove();
+      }
+    });
+  }
 });

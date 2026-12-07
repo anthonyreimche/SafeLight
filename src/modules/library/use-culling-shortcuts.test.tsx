@@ -21,6 +21,7 @@ import {
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useRef } from "react";
 import type { CatalogPhoto, ColorLabel, FlagStatus } from "@/catalog/types";
 import { photo } from "@/catalog/stored-edit.fixtures";
 import { useCatalogStore } from "@/state/catalog-store";
@@ -34,6 +35,7 @@ import { useNotifications } from "@/state/notification-store";
 import { popEscapeHandler } from "@/ui/escape-stack";
 import { alertDialog, ConfirmDialogHost } from "@/ui/components/ConfirmDialog";
 import { ContextMenu } from "@/ui/components/ContextMenu";
+import { usePhotoOption } from "@/ui/components/use-photo-option";
 import { normalizeParams } from "@/catalog/types";
 import { List, ListRow } from "@/extensions/ui-kit";
 import { CopySettingsDialog } from "./CopySettingsDialog";
@@ -530,6 +532,171 @@ describe("culling shortcuts: arrow keys", () => {
     render(<input type="range" aria-label="Exposure" />);
     expect(fire(screen.getByLabelText("Exposure"), bound("photo.next"))).toBe(false);
     expect(active()).toBe("a");
+  });
+
+  // A focused control whose ARIA role moves with a key keeps it: its role's
+  // keyboard pattern is the claim, with no data-own-keys of its own. Each key is
+  // bound to Next photo in turn (↑/↓ also step a row), so every one is a
+  // shortcut somewhere and the table pins exactly where it isn't.
+  describe("on a focused control whose role moves with the key", () => {
+    const PAGING = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"];
+    const STEPPING = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"];
+    const CONTROLS: [string, () => React.ReactElement, readonly string[]][] = [
+      ["a slider (the ColourField's hue bar)", () => <div role="slider" tabIndex={0} aria-label="Control" aria-valuenow={0} />, PAGING],
+      ["a native range input", () => <input type="range" aria-label="Control" />, PAGING],
+      ["a spinbutton", () => <div role="spinbutton" tabIndex={0} aria-label="Control" aria-valuenow={0} />, PAGING],
+      ["a scrollbar", () => <div role="scrollbar" tabIndex={0} aria-label="Control" aria-controls="x" aria-valuenow={0} />, PAGING],
+      ["a listbox", () => <div role="listbox" tabIndex={0} aria-label="Control" />, PAGING],
+      [
+        "an option in a listbox",
+        () => (
+          <div role="listbox">
+            <div role="option" tabIndex={0} aria-label="Control" aria-selected />
+          </div>
+        ),
+        PAGING,
+      ],
+      ["a grid", () => <div role="grid" tabIndex={0} aria-label="Control" />, PAGING],
+      [
+        "a button in a grid cell",
+        () => (
+          <div role="grid">
+            <div role="row">
+              <div role="gridcell">
+                <button type="button" aria-label="Control" />
+              </div>
+            </div>
+          </div>
+        ),
+        PAGING,
+      ],
+      ["a tree", () => <div role="tree" tabIndex={0} aria-label="Control" />, PAGING],
+      [
+        "a tree item",
+        () => (
+          <div role="tree">
+            <div role="treeitem" tabIndex={0} aria-label="Control" aria-selected />
+          </div>
+        ),
+        PAGING,
+      ],
+      [
+        "a tab",
+        () => (
+          <div role="tablist">
+            <button type="button" role="tab" aria-label="Control" aria-selected />
+          </div>
+        ),
+        STEPPING,
+      ],
+      [
+        "a radio in a radio group",
+        () => (
+          <div role="radiogroup">
+            <div role="radio" tabIndex={0} aria-label="Control" aria-checked />
+          </div>
+        ),
+        STEPPING,
+      ],
+      ["a native radio", () => <input type="radio" aria-label="Control" />, STEPPING],
+      [
+        "a menu bar item",
+        () => (
+          <div role="menubar">
+            <button type="button" role="menuitem" aria-label="Control" />
+          </div>
+        ),
+        STEPPING,
+      ],
+      ["a combobox", () => <div role="combobox" tabIndex={0} aria-label="Control" aria-expanded={false} />, STEPPING],
+    ];
+
+    beforeEach(() => {
+      useUIStore.setState({ gridColumns: 1 });
+      seed(letters.map((id) => photo(id)), ["e"], "e");
+    });
+    afterEach(() => resetBinding("photo.next"));
+
+    const press = (target: EventTarget, key: string): boolean => {
+      setBinding("photo.next", key);
+      return fire(target, key);
+    };
+
+    describe.each(CONTROLS)("%s", (_name, control, keys) => {
+      it.each(keys)("keeps %s and the photo stays", (key) => {
+        render(control());
+        expect(press(screen.getByLabelText("Control"), key)).toBe(false);
+        expect(active()).toBe("e");
+      });
+
+      it.each(keys)("keeps Shift+%s too", (key) => {
+        render(control());
+        expect(press(screen.getByLabelText("Control"), `Shift+${key}`)).toBe(false);
+        expect(active()).toBe("e");
+      });
+
+      it("leaves a Ctrl combo of its keys to the app", () => {
+        render(control());
+        expect(press(screen.getByLabelText("Control"), "Ctrl+ArrowRight")).toBe(true);
+        expect(active()).toBe("f");
+      });
+
+      it("leaves a key its role doesn't move with to the app", () => {
+        render(control());
+        expect(fire(screen.getByLabelText("Control"), bound("rate.3"))).toBe(true);
+        expect(applyRating).toHaveBeenCalledWith(["e"], 3);
+      });
+    });
+
+    describe.each([
+      ["the page", () => document.body],
+      [
+        "a focused canvas",
+        () => {
+          render(<canvas aria-label="Photo" tabIndex={0} />);
+          return screen.getByLabelText("Photo");
+        },
+      ],
+      [
+        "a plain button",
+        () => {
+          render(<button type="button">Auto</button>);
+          return screen.getByRole("button", { name: "Auto" });
+        },
+      ],
+      [
+        "a button in a toolbar",
+        () => {
+          render(
+            <div role="toolbar">
+              <button type="button">Auto</button>
+            </div>,
+          );
+          return screen.getByRole("button", { name: "Auto" });
+        },
+      ],
+    ])("from %s", (_name, target) => {
+      it.each(PAGING)("%s still steps the photo", (key) => {
+        expect(press(target(), key)).toBe(true);
+        expect(active()).not.toBe("e");
+      });
+    });
+
+    it("still steps the photo from a focused photo cell, whose arrows are the app's", () => {
+      function Cell({ id }: { id: string }) {
+        const ref = useRef<HTMLDivElement>(null);
+        return <div ref={ref} aria-label={`Photo ${id}`} {...usePhotoOption(ref, id, id === "e", id === "e", undefined)} />;
+      }
+      render(
+        <div role="listbox">
+          <Cell id="e" />
+        </div>,
+      );
+      expect(fire(screen.getByLabelText("Photo e"), "ArrowRight")).toBe(true);
+      expect(active()).toBe("f");
+      expect(fire(screen.getByLabelText("Photo e"), "ArrowDown")).toBe(true);
+      expect(active()).toBe("g");
+    });
   });
 
   // Develop's canvas mounts the keys with rowSteps: false: it has no grid rows.

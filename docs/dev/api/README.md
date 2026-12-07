@@ -30,7 +30,7 @@ interface SafelightAPI {
   setStageTexture(stageId: string, key: string, tex: StageTextureData | null): void;
 
   components: { Panel; Slider; Histogram; CurveEditor; NodeCurveEditor; Rating; Thumbnail; PhotoListRow };
-  ui: { Button; Select; TextInput; KeywordInput; NumberInput; TextArea; Toggle; SegmentedControl; PickerButton; ColourSwatches;
+  ui: { Button; Select; TextInput; KeywordInput; NumberInput; TextArea; Toggle; SegmentedControl; PickerButton; ColourSwatches; ColourSwatchPicker;
         Field; Section; Card; Badge; Text; Callout; List; ListRow; ListGroup;
         ProgressBar; LoadingDots; Skeleton;
         useDelayedFlag; Stack; Row; tokens };

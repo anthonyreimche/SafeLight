@@ -14,15 +14,16 @@ import type { ColorLabel, FlagStatus } from "@/catalog/types";
 import { Slot } from "@/extensions/Slot";
 import { useCatalogStore } from "@/state/catalog-store";
 import { useActivePhoto } from "@/state/use-active-photo";
+import { labelNames } from "@/extensions/ui-kit";
 import { Rating } from "@/ui/components/Rating";
 import { STATUS_HIT } from "@/ui/status-button";
 
 const LABELS: { value: Exclude<ColorLabel, "none">; name: string; swatch: string }[] = [
-  { value: "red", name: "Red", swatch: "bg-label-red" },
-  { value: "yellow", name: "Yellow", swatch: "bg-label-yellow" },
-  { value: "green", name: "Green", swatch: "bg-label-green" },
-  { value: "blue", name: "Blue", swatch: "bg-label-blue" },
-  { value: "purple", name: "Purple", swatch: "bg-label-purple" },
+  { value: "red", name: labelNames.red, swatch: "bg-label-red" },
+  { value: "yellow", name: labelNames.yellow, swatch: "bg-label-yellow" },
+  { value: "green", name: labelNames.green, swatch: "bg-label-green" },
+  { value: "blue", name: labelNames.blue, swatch: "bg-label-blue" },
+  { value: "purple", name: labelNames.purple, swatch: "bg-label-purple" },
 ];
 
 const toggleCls = (on: boolean, onColour: string) =>

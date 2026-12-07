@@ -13,6 +13,7 @@
 // renderer.webgl.test.ts.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AMOUNT, TWICE, derivedStage } from "@/state/render-look.fixtures";
 import type { DecodedImage } from "@/catalog/load-image";
 import type { CatalogPhoto, DevelopParams } from "@/catalog/types";
 import { CURRENT_PROCESS_VERSION, LEGACY_PROCESS_VERSION, normalizeParams } from "@/catalog/types";
@@ -3297,6 +3298,19 @@ describe("computed values in an export", () => {
     h.stages["acme.lens"] = lens();
     await renderPhotosToBlobs([photo("b")], SETTINGS);
     expect(h.samplesAsked).toEqual([undefined]);
+  });
+
+  it("draws a pasted photo the value worked out from a user value, and the open photo the same one from Develop", async () => {
+    let asked = 0;
+    h.stages["acme.tone.curve"] = derivedStage(() => void asked++);
+    h.bags.set("a", { [AMOUNT]: 0.3 });
+    h.bags.set("b", { [AMOUNT]: 0.3 });
+    h.openComputed.set("a", { [TWICE]: 0.6 });
+    await exportPhotos([photo("a"), photo("b")], SETTINGS);
+    const [, drawnA, drawnB] = h.FakeRenderer.instances[0].contributed;
+    expect(drawnB).toMatchObject({ [AMOUNT]: 0.3, [TWICE]: 0.6 });
+    expect(drawnA).toMatchObject({ [AMOUNT]: 0.3, [TWICE]: 0.6 });
+    expect(asked).toBe(1);
   });
 });
 

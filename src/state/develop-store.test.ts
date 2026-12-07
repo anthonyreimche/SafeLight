@@ -1294,6 +1294,7 @@ describe("reset", () => {
     expect(params()).toEqual(freshParams(3200));
     expect(s().paramBag).toEqual({});
     expect(labels()).toEqual(["Original", "Exposure", "Reset"]);
+    expect(s().history.at(-1)?.detail).toBe("All settings");
     expect(s().canUndo()).toBe(true);
   });
 });

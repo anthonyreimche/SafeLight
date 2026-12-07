@@ -6,9 +6,10 @@
 // The shared colour control (#282), handed to extensions as api.ui.ColourField.
 // A swatch as wide as the row shows the colour; clicking it opens a picker
 // under it: a hue-by-saturation area (a hue bar for a hue-only field), a
-// lightness bar for a field with lightness, and a hex field. The eyedropper
-// beside the swatch holds the canvas's pick-drag tool and takes the photo's
-// colour at the press. The extension keeps its own colour model: `toRgb`
+// lightness bar for a field with lightness, and a hex field. The bars are
+// core Sliders, so they measure, move and take input styles as every slider.
+// The eyedropper beside the swatch holds the canvas's pick-drag tool and takes
+// the photo's colour at the press. The extension keeps its own colour model: `toRgb`
 // draws its hue, saturation and lightness, and `fromRgb` reads a hex or picked
 // colour back into them; both default to HSL.
 
@@ -16,7 +17,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } fr
 import { setPickDrag, usePickDragStore, type CanvasPoint, type PickDragTool } from "@/modules/develop/pick-drag";
 import { pushEscapeHandler } from "@/ui/escape-stack";
 import { PickerIcon } from "./PickerIcon";
-import { GRADIENT_THUMB, SLIDER_LABEL_WIDTH, SLIDER_TRACK } from "./Slider";
+import { Slider, SLIDER_LABEL_WIDTH } from "./Slider";
 import { useLabelColumnStyle } from "./SliderLabelColumn";
 import { cssRgb, fromHex, hslToRgb, rgbToHsl, toHex, type Hsl, type Rgb } from "@/ui/colour-field-math";
 import { trackGradients } from "@/ui/track-gradients";
@@ -74,7 +75,7 @@ function fraction(el: Element, clientX: number, clientY: number): { x: number; y
 }
 
 /** Pointer drag on a bar or area: `at` maps the position to a value. */
-function useDrag(at: (f: { x: number; y: number }) => void, onEnd: () => void) {
+export function useDrag(at: (f: { x: number; y: number }) => void, onEnd: () => void) {
   const dragging = useRef(false);
   const move = (e: PointerEvent<HTMLDivElement>) => {
     const f = fraction(e.currentTarget, e.clientX, e.clientY);
@@ -105,7 +106,7 @@ function useDrag(at: (f: { x: number; y: number }) => void, onEnd: () => void) {
 }
 
 /** Arrow keys move by 1, by 10 with Shift; Left/Right step `x`, Up/Down `y`. */
-function keyStep(e: KeyboardEvent): { x: number; y: number } | null {
+export function keyStep(e: KeyboardEvent): { x: number; y: number } | null {
   const n = e.shiftKey ? 10 : 1;
   switch (e.key) {
     case "ArrowRight":
@@ -121,17 +122,19 @@ function keyStep(e: KeyboardEvent): { x: number; y: number } | null {
   }
 }
 
-const BAR = "sl-colour-bar relative flex h-4 w-full cursor-pointer touch-none select-none items-center rounded";
-
-/** A hue or lightness bar: a gradient slider's track and knob, so the theme
- *  and every input style shape it as they shape the Develop sliders. */
-function BarFace({ background, at }: { background: string; at: number }) {
-  return (
-    <>
-      <div className={SLIDER_TRACK} style={{ background }} />
-      <span aria-hidden="true" className={`${GRADIENT_THUMB} sl-colour-marker`} style={{ left: `${at}%` }} />
-    </>
-  );
+/** A picker's bar: a core Slider with no label or value field, its track the
+ *  colour being chosen. */
+export function ColourBar(props: {
+  name: string;
+  value: number;
+  max: number;
+  defaultValue: number;
+  background: string;
+  onChange(value: number): void;
+  onCommit(): void;
+}) {
+  const { name, background, ...rest } = props;
+  return <Slider label="" ariaLabel={name} min={0} hideValue colourIsValue trackBackground={background} {...rest} />;
 }
 
 export function ColourField({ host, ...props }: ColourFieldProps & { host: ColourFieldHost }) {
@@ -203,8 +206,6 @@ export function ColourField({ host, ...props }: ColourFieldProps & { host: Colou
 
   // ── Picker parts ──
   const area = useDrag(({ x, y }) => onChange(value(Math.round(x * 360), Math.round((1 - y) * 100), l)), commit);
-  const hueBar = useDrag(({ x }) => onChange(value(Math.round(x * 360), s, l)), commit);
-  const lightBar = useDrag(({ x }) => onChange(value(hue, s, Math.round(x * 100))), commit);
 
   const stepKeys = (apply: (d: { x: number; y: number }) => ColourValue) => (e: KeyboardEvent) => {
     const d = keyStep(e);
@@ -233,7 +234,9 @@ export function ColourField({ host, ...props }: ColourFieldProps & { host: Colou
     commit();
   };
 
-  const hueGradient = trackGradients.hue({ saturation: s, lightness: l, toRgb });
+  // In full colour whatever the colour chosen, as a picker's area is, so a
+  // grey or white still shows every hue to aim at.
+  const hueGradient = trackGradients.hue({ saturation: 100, lightness: 50, toRgb });
 
   return (
     <div className="sl-colour-field flex flex-col gap-1.5">
@@ -281,7 +284,7 @@ export function ColourField({ host, ...props }: ColourFieldProps & { host: Colou
               aria-valuetext={`Hue ${Math.round(hue)}°, saturation ${Math.round(s)}%`}
               className="sl-colour-area relative h-24 w-full cursor-crosshair touch-none rounded ring-1 ring-inset ring-black/15"
               style={{
-                background: `linear-gradient(to bottom, transparent, ${cssRgb(toRgb(0, 0, l))}), ${hueGradient}`,
+                background: `linear-gradient(to bottom, transparent, ${cssRgb(toRgb(0, 0, 50))}), ${hueGradient}`,
               }}
               {...area}
               onKeyDown={stepKeys((d) => value(clamp(hue + d.x, 0, 360), clamp(s + d.y, 0, 100), l))}
@@ -292,34 +295,26 @@ export function ColourField({ host, ...props }: ColourFieldProps & { host: Colou
               />
             </div>
           ) : (
-            <div
-              role="slider"
-              tabIndex={0}
-              aria-label={`${label} hue`}
-              aria-valuemin={0}
-              aria-valuemax={360}
-              aria-valuenow={hue}
-              className={BAR}
-              {...hueBar}
-              onKeyDown={stepKeys((d) => value(clamp(hue + d.x + d.y, 0, 360), s, l))}
-            >
-              <BarFace background={hueGradient} at={(hue / 360) * 100} />
-            </div>
+            <ColourBar
+              name={`${label} hue`}
+              value={hue}
+              max={360}
+              defaultValue={0}
+              background={hueGradient}
+              onChange={(h) => onChange(value(h, s, l))}
+              onCommit={commit}
+            />
           )}
           {hasLight && (
-            <div
-              role="slider"
-              tabIndex={0}
-              aria-label={`${label} lightness`}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={l}
-              className={BAR}
-              {...lightBar}
-              onKeyDown={stepKeys((d) => value(hue, s, clamp(l + d.x + d.y, 0, 100)))}
-            >
-              <BarFace background={trackGradients.lightness(hue, { saturation: s, toRgb })} at={l} />
-            </div>
+            <ColourBar
+              name={`${label} lightness`}
+              value={l}
+              max={100}
+              defaultValue={50}
+              background={trackGradients.lightness(hue, { saturation: s, toRgb })}
+              onChange={(light) => onChange(value(hue, s, light))}
+              onCommit={commit}
+            />
           )}
           <input
             type="text"

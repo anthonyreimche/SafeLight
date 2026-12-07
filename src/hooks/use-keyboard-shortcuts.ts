@@ -89,9 +89,9 @@ export function useKeyboardShortcuts() {
       }
 
       // Shortcuts take priority everywhere except over typing into a text
-      // field (Ctrl/Cmd combos fire even while an input has focus, and a
-      // focused slider never blocks anything), over a key the focused element
-      // owns through data-own-keys, and over Tab moving focus between controls.
+      // field (Ctrl/Cmd combos fire even while an input has focus), over a key
+      // the focused element owns (its data-own-keys, or a key its role moves
+      // with, as a slider's arrows), and over Tab moving focus between controls.
       if (typesIntoField(e) || ownsKey(e) || movesFocus(e)) return;
 
       const inDevelop = shownModule() === "develop";
@@ -106,16 +106,14 @@ export function useKeyboardShortcuts() {
         const culling = cullingShortcutsMounted();
 
         // ←/→ step to the prev/next photo (same order the grid shows), so you
-        // can cull through a shoot without leaving Develop. A focused slider
-        // owns its own arrow keys, so leave range inputs alone.
+        // can cull through a shoot without leaving Develop.
         if (
           !culling &&
           (e.key === "ArrowLeft" || e.key === "ArrowRight") &&
           !e.ctrlKey &&
           !e.metaKey &&
           !e.altKey &&
-          !e.shiftKey &&
-          !(e.target instanceof HTMLInputElement && e.target.type === "range")
+          !e.shiftKey
         ) {
           e.preventDefault();
           moveActivePhoto(e.key === "ArrowLeft" ? -1 : 1);

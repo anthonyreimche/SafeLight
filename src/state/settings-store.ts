@@ -168,6 +168,13 @@ export interface AppSettings {
    *  as a drag from there. Off (the default) keeps the relative drag-to-adjust
    *  model: a click grabs the current value and only movement changes it. */
   sliderJumpToCursor: boolean;
+  /** Decorative colour in controls is drawn: a Slider's colour track, a
+   *  NodeCurveEditor's axis strip and a MarkerStrip's band. Off (the default)
+   *  draws them plain, to keep colour in the interface from pulling the eye
+   *  off the photo. Colour pickers always show colour (the colour is the value
+   *  chosen), and colours that are the information, such as histograms and
+   *  per-channel curves, are never touched. */
+  colourInControls: boolean;
   /** The plain wheel over a closed dropdown picks the previous or next option.
    *  Off (the default) leaves the wheel to scroll the panel, and only
    *  Shift+wheel changes the dropdown. */
@@ -466,6 +473,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   assessBorderPct: 4.5,
   windowDim: 0.6,
   sliderJumpToCursor: false,
+  colourInControls: false,
   dropdownWheelSelect: false,
   highlightTopSuggestion: true,
   autoSaveCollapsedPanels: true,

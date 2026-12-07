@@ -23,59 +23,59 @@ describe("ui.ColourSwatches", () => {
     expect(uiKit.ColourSwatches).toBe(ColourSwatches);
   });
 
-  it("draws one button per item, named and titled by its label", () => {
+  it("draws one radio per item, named and titled by its label", () => {
     render(<ColourSwatches items={ITEMS} value="red" onChange={() => {}} />);
-    const buttons = screen.getAllByRole("button");
+    const buttons = screen.getAllByRole("radio");
     expect(buttons.map((b) => b.getAttribute("aria-label"))).toEqual(["Red", "Green", "Blue"]);
     expect(buttons.map((b) => b.title)).toEqual(["Red", "Green", "Blue"]);
   });
 
   it("paints each dot in its colour", () => {
     render(<ColourSwatches items={ITEMS} value="red" onChange={() => {}} />);
-    const dot = screen.getByRole("button", { name: "Green" }).querySelector("span") as HTMLElement;
+    const dot = screen.getByRole("radio", { name: "Green" }).querySelector("span") as HTMLElement;
     expect(dot.style.background).toBe("rgb(46, 204, 113)");
   });
 
-  it("marks only the chosen swatch as pressed, in the active Button's look", () => {
+  it("marks only the chosen swatch as checked, in the active Button's look", () => {
     render(<ColourSwatches items={ITEMS} value="green" onChange={() => {}} />);
-    const pressed = screen.getAllByRole("button").map((b) => b.getAttribute("aria-pressed"));
+    const pressed = screen.getAllByRole("radio").map((b) => b.getAttribute("aria-checked"));
     expect(pressed).toEqual(["false", "true", "false"]);
-    const chosen = screen.getByRole("button", { name: "Green" });
+    const chosen = screen.getByRole("radio", { name: "Green" });
     expect(chosen.classList.contains("bg-slider-fill")).toBe(true);
-    expect(screen.getByRole("button", { name: "Red" }).classList.contains("bg-slider-fill")).toBe(false);
+    expect(screen.getByRole("radio", { name: "Red" }).classList.contains("bg-slider-fill")).toBe(false);
   });
 
   it("calls onChange with the item's id", () => {
     const onChange = vi.fn();
     render(<ColourSwatches items={ITEMS} value="red" onChange={onChange} />);
-    fireEvent.click(screen.getByRole("button", { name: "Blue" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Blue" }));
     expect(onChange).toHaveBeenCalledExactlyOnceWith("blue");
   });
 
-  it("is a named group when given an ariaLabel, and plain buttons for the keyboard", () => {
-    render(<ColourSwatches items={ITEMS} value="red" onChange={() => {}} ariaLabel="Colour" />);
-    expect(screen.getByRole("group", { name: "Colour" })).toBeTruthy();
-    for (const b of screen.getAllByRole("button")) expect(b.getAttribute("tabindex")).not.toBe("-1");
+  it("is a named radio group when given an ariaLabel, its one tab stop on the chosen swatch", () => {
+    render(<ColourSwatches items={ITEMS} value="green" onChange={() => {}} ariaLabel="Colour" />);
+    expect(screen.getByRole("radiogroup", { name: "Colour" })).toBeTruthy();
+    expect(screen.getAllByRole("radio").map((b) => b.getAttribute("tabindex"))).toEqual(["-1", "0", "-1"]);
   });
 
   it("dims and disables every swatch while disabled", () => {
     const onChange = vi.fn();
     render(<ColourSwatches items={ITEMS} value="red" onChange={onChange} disabled />);
-    for (const b of screen.getAllByRole("button") as HTMLButtonElement[]) expect(b.disabled).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "Blue" }));
+    for (const b of screen.getAllByRole("radio") as HTMLButtonElement[]) expect(b.disabled).toBe(true);
+    fireEvent.click(screen.getByRole("radio", { name: "Blue" }));
     expect(onChange).not.toHaveBeenCalled();
   });
 
   it("sizes the swatches like a Button's sm and md", () => {
     const { rerender } = render(<ColourSwatches items={ITEMS} value="red" onChange={() => {}} size="sm" />);
-    expect(screen.getAllByRole("button")[0].classList.contains("py-1")).toBe(true);
+    expect(screen.getAllByRole("radio")[0].classList.contains("py-1")).toBe(true);
     rerender(<ColourSwatches items={ITEMS} value="red" onChange={() => {}} size="md" />);
-    expect(screen.getAllByRole("button")[0].classList.contains("py-1.5")).toBe(true);
+    expect(screen.getAllByRole("radio")[0].classList.contains("py-1.5")).toBe(true);
   });
 
   it("keeps each dot round in a narrow row: no side padding to squeeze it, and it never shrinks", () => {
     render(<ColourSwatches items={ITEMS} value="red" onChange={() => {}} />);
-    for (const b of screen.getAllByRole("button")) {
+    for (const b of screen.getAllByRole("radio")) {
       expect(b.classList.contains("px-0")).toBe(true);
       expect(b.querySelector("span")?.classList.contains("shrink-0")).toBe(true);
     }
@@ -83,7 +83,7 @@ describe("ui.ColourSwatches", () => {
 
   it("gives the chosen swatch a border like the others, so the row doesn't shift when you pick", () => {
     render(<ColourSwatches items={ITEMS} value="red" onChange={() => {}} />);
-    for (const b of screen.getAllByRole("button")) {
+    for (const b of screen.getAllByRole("radio")) {
       expect(b.classList.contains("border")).toBe(true);
       expect(b.classList.contains("basis-0")).toBe(true);
     }
