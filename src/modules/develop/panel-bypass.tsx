@@ -81,12 +81,28 @@ const panelOwnedParams = (
  *  draws with a display transform its extension registers. Off, the photo
  *  draws with the built-in transform, named outright: with no pick of its own
  *  a photo follows the Preferences default, which may be that very transform. */
-const drawsOwnTransform = (panelId: string, params: DevelopParams, state: RegistryState): boolean => {
+const drawsOwnTransform = (
+  panelId: string,
+  displayTransform: DevelopParams["displayTransform"],
+  state: RegistryState,
+): boolean => {
   const panel = state.panels[panelId];
   if (!panel || panel.ownsBag || panelOwnedParams(panelId, state)?.length) return false;
-  const drawn = effectivePipelineAmong(state.pipelines, params.displayTransform);
+  const drawn = effectivePipelineAmong(state.pipelines, displayTransform);
   return drawn !== DEFAULT_PIPELINE && state.pipelines[drawn]?.extensionId === panel.extensionId;
 };
+
+/** The name of the tone mapper the photo draws with while `panelId` is
+ *  previewed off, when previewing it off swaps the photo's tone mapper for the
+ *  built-in one; null when it doesn't. */
+export function panelOffTransformName(
+  panelId: string,
+  displayTransform: DevelopParams["displayTransform"],
+  state: RegistryState = useRegistry.getState(),
+): string | null {
+  if (!drawsOwnTransform(panelId, displayTransform, state)) return null;
+  return state.pipelines[DEFAULT_PIPELINE]?.name ?? "Built-in";
+}
 
 // Return a copy of `params` with every bypassed panel's owned keys reset to
 // factory defaults. Returns the same object when no bypassed panel owns any
@@ -98,7 +114,7 @@ export function applyPanelBypass(
 ): DevelopParams {
   const held = Object.keys(bypassed).filter((id) => bypassed[id]);
   const keys = held.flatMap((id) => panelOwnedParams(id, state) ?? []);
-  const transformOff = held.some((id) => drawsOwnTransform(id, params, state));
+  const transformOff = held.some((id) => drawsOwnTransform(id, params.displayTransform, state));
   if (keys.length === 0 && !transformOff) return params;
   const next = { ...params };
   for (const k of keys) {
@@ -203,7 +219,7 @@ export function switchPanelsOff(
     takeParam(edit.params, taken.params, key);
     assignDevelopParam(params, key, structuredClone(neutral));
   }
-  if (panelIds.some((id) => drawsOwnTransform(id, edit.params, state))) {
+  if (panelIds.some((id) => drawsOwnTransform(id, edit.params.displayTransform, state))) {
     if (params === edit.params) params = { ...edit.params };
     taken.params.displayTransform = edit.params.displayTransform;
     params.displayTransform = DEFAULT_PIPELINE;

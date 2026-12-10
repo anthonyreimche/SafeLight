@@ -4,6 +4,17 @@ All notable changes to Safelight are documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **See which panels change the photo** — a dot in a panel's header while its effect changes the photo open in Develop, or at least one of the photos selected in the Library, so you can tell with the panel collapsed (#371). A panel whose own switch is off, or whose effect is at a setting that draws nothing, has no dot. Turn the dots off in **Preferences ▸ Interface ▸ Mark panels that change the photo**.
+- **An expanded stack reads as one group** — in the Library grid and the filmstrip, an expanded stack's photos sit on one tray, closed at its first and last photo, so a photo outside the stack stays apart (#372). A collapsed stack still shows its cover alone. **Filmstrip** 1.3.2 fits the tray to its spacing when it stands upright.
+- **The View menu names each panel's extension** — a panel titled other than its extension, such as a filter from **G'MIC**, shows the extension's name beside it, so all of an extension's panels are easy to find (#376).
+- For extension authors: a header control's `PanelHeaderContext.offTransform` names the tone mapper a photo draws with while the panel is previewed off. Needs Safelight 3.2.11.
+
+### Fixed
+- **A brush stays with its panel** — a brush left on, such as **Paint Layers**' paint stroke, kept painting after its panel was switched off or another panel was opened, so a drag meant for **Effects** added a stroke and switched the paint panel back on (#373). Working in another panel now puts the brush down, as Esc does. Brushing a mask and then using that mask's sliders keeps it.
+- **The preview eye on a tone mapper says what it shows** — holding the eye on a tone mapper's panel, such as **3D Colorimetric Film**, shows the photo with the Built-in tone mapper, which on a RAW can look brighter and harder than the film look, not the photo before your edit (#375). **Panel Toggle** 1.2.0's tooltip now says so.
+- **Effect switches say whether they're on** — the switch in a panel's header now reads "Retinex is off. Click to switch it on", and **Preferences ▸ Interface ▸ Switched-off effects** says it only changes a panel while its switch is off (#374).
+
 ### Planned
 - B&W and HDR image support
 - HDR / focus stacking and photo merge

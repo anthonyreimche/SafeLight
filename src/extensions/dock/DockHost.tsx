@@ -29,10 +29,13 @@ import {
   usePanelSource,
   panelTitle,
 } from "../registry";
-import { panelIsPreviewable } from "@/modules/develop/panel-bypass";
+import { panelIsPreviewable, panelOffTransformName } from "@/modules/develop/panel-bypass";
+import { useDevelopStore } from "@/state/develop-store";
 import { usePanelSwitch } from "@/modules/develop/panel-switch";
 import { PanelSwitchBody, PanelSwitchButton } from "@/modules/develop/PanelSwitchControls";
 import { releasePickDragExcept } from "@/modules/develop/pick-drag";
+import { releaseCanvasToolExcept } from "@/modules/develop/canvas-tool";
+import { PanelEffectDot } from "./PanelEffectDot";
 import { SliderLabelColumn } from "@/ui/components/SliderLabelColumn";
 import { getSettings, useSettings } from "@/state/settings-store";
 import type { AppModule } from "@/catalog/types";
@@ -158,12 +161,21 @@ const noRailAutoscroll = (e: ReactMouseEvent) => {
   noAutoscroll(e);
 };
 
-// A held pick-drag tool (HSL's target) belongs to the extension that armed it:
-// a press on another extension's panel, or on a control it adds to a header,
-// lets it go. `data-extension` marks whose each part is, the innermost winning.
+// A held pick-drag tool (HSL's target) or canvas tool (a brush) belongs to the
+// extension that armed it: a press on another extension's panel, or on a
+// control it adds to a header, lets it go. `data-extension` marks whose each
+// part is. The picker goes by the innermost part; a canvas tool stays through
+// a press anywhere inside its own panel (Masking's mask sub-panels).
 const releaseHeldToolElsewhere = (e: ReactPointerEvent) => {
-  const part = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-extension]") : null;
-  if (part?.dataset.extension) releasePickDragExcept(part.dataset.extension);
+  const owners: string[] = [];
+  let part = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-extension]") : null;
+  while (part) {
+    if (part.dataset.extension) owners.push(part.dataset.extension);
+    part = part.parentElement?.closest<HTMLElement>("[data-extension]") ?? null;
+  }
+  if (owners.length === 0) return;
+  releasePickDragExcept(owners[0]);
+  releaseCanvasToolExcept(owners);
 };
 
 function PanelHeader({ id }: { id: string }) {
@@ -178,6 +190,8 @@ function PanelHeader({ id }: { id: string }) {
   const module = useRegistry((s) => s.panels[id]?.defaultDock?.module);
   const extensionId = useRegistry((s) => s.panels[id]?.extensionId ?? "");
   const previewable = useRegistry((s) => panelIsPreviewable(id, s));
+  const displayTransform = useDevelopStore((s) => s.params.displayTransform);
+  const offTransform = useRegistry((s) => panelOffTransformName(id, displayTransform, s));
   const ownSwitch = useRegistry((s) => s.panels[id]?.switch);
   const collapsed = useDockStore((s) => !!s.collapsed[id]);
   const clickHint = useSettings((s) => s.soloPanels)
@@ -244,6 +258,7 @@ function PanelHeader({ id }: { id: string }) {
               extensionId={extensionId}
               previewable={previewable}
               hasSwitch={!!ownSwitch}
+              offTransform={offTransform}
             />
           </ErrorBoundary>
         </span>
@@ -275,6 +290,7 @@ function PanelHeader({ id }: { id: string }) {
       >
         {title}
       </span>
+      {previewable && <PanelEffectDot id={id} title={title} />}
       {pinned && (
         <Button
           variant="header"

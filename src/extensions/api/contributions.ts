@@ -1894,6 +1894,12 @@ export interface PanelHeaderContext {
    *  (PanelContribution.switch), so an accessory offering an on/off of its own
    *  can leave that panel out. Needs Safelight 3.2.10. */
   hasSwitch: boolean;
+  /** The name of the tone mapper the open photo draws with while this panel
+   *  is previewed off, when previewing it off swaps the photo's tone mapper
+   *  (a tone-mapper panel such as a film look): what a preview eye's tooltip
+   *  should name, since that view isn't the photo before the edit. Null
+   *  otherwise. Needs Safelight 3.2.11; older builds leave it undefined. */
+  offTransform: string | null;
 }
 
 /** A control rendered in EVERY panel's dock header (to the left of the title),

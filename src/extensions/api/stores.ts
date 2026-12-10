@@ -456,6 +456,9 @@ export interface AppSettings {
   /** Floating dock panels can be given a height by their bottom edge and
    *  corner. Needs Safelight 3.2.8. */
   floatPanelHeight: boolean;
+  /** A dot marks a dock panel whose effect changes the open photo, or a
+   *  selected one in the Library. Needs Safelight 3.2.11. */
+  panelEffectDots: boolean;
   /** What `Section` does with its body while its `enabled` is false:
    *  "hide", the default, or "dim", greyed out and out of reach. Preferences ▸
    *  Interface ▸ Switched-off effects. Needs Safelight 3.2.10. */

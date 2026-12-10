@@ -88,7 +88,7 @@ describe("a collapsed stack", () => {
   });
 
   it("is described for its cover's badge", () => {
-    expect(visibleStack("s1")).toEqual({ stackId: "S", size: 3, coverId: "s1", expanded: false });
+    expect(visibleStack("s1")).toEqual({ stackId: "S", size: 3, coverId: "s1", expanded: false, runStart: true, runEnd: true });
     expect(visibleStack("a")).toBeUndefined();
     const { result } = renderHook(() => useVisibleStack("s1"));
     act(() => useUIStore.getState().toggleStack("S"));

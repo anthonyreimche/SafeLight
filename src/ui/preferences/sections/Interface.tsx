@@ -47,6 +47,7 @@ export function InterfaceSection() {
   const autoSaveCollapsedPanels = useSettings((s) => s.autoSaveCollapsedPanels);
   const soloPanels = useSettings((s) => s.soloPanels);
   const floatPanelHeight = useSettings((s) => s.floatPanelHeight);
+  const panelEffectDots = useSettings((s) => s.panelEffectDots);
 
   return (
     <div className="flex flex-col gap-4">
@@ -79,6 +80,12 @@ export function InterfaceSection() {
         hint="A floating panel gets a bottom edge and a corner to drag, so it can be as tall as the workspace. Double-click either to fit the height to the panel again. Off keeps the default: a floating panel is as tall as what it shows."
         checked={floatPanelHeight}
         onChange={(v) => updateSettings({ floatPanelHeight: v })}
+      />
+      <ToggleField
+        label="Mark panels that change the photo"
+        hint="A dot in a panel's header while its effect changes the photo open in Develop, or at least one of the photos selected in the Library, so you see it with the panel collapsed. Off: no dots."
+        checked={panelEffectDots}
+        onChange={(v) => updateSettings({ panelEffectDots: v })}
       />
       <OffEffectControlsField />
       <Field label="Interface scale">
@@ -246,7 +253,7 @@ function OffEffectControlsField() {
   return (
     <Field
       label="Switched-off effects"
-      hint="What a panel shows of an effect you switched off with its own switch, such as Retinex's."
+      hint="What a panel shows while its effect is switched off with the power switch in its header, such as Retinex's. An effect that's on looks the same either way."
     >
       <OptionRow
         value={offEffectControls}
