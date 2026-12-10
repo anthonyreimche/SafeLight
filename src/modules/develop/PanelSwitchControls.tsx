@@ -8,7 +8,7 @@
 // governs. One look in both places; usePanelSwitch supplies the state.
 
 import type { PanelSwitchBodyProps, PanelSwitchButtonProps } from "@/extensions/api/components";
-import { Button } from "@/extensions/ui-kit";
+import { Button, effectSwitchTitle } from "@/extensions/ui-kit";
 import { useSettings } from "@/state/settings-store";
 
 const ICON = {
@@ -59,7 +59,7 @@ export function PanelSwitchButton({ panelSwitch, title }: PanelSwitchButtonProps
       role="switch"
       aria-checked={on}
       aria-label={title}
-      title={panelSwitch.switchDisabled ?? `Turn ${title} on or off`}
+      title={panelSwitch.switchDisabled ?? effectSwitchTitle(title, on)}
       disabled={held}
       onClick={() => panelSwitch.onEnabledChange(!on)}
       style={on ? undefined : { color: "var(--color-text-primary)" }}

@@ -724,6 +724,13 @@ export function Field({ label, hint, children, title }: FieldProps) {
 
 /** A labelled group: an uppercase header (with optional right-aligned control)
  *  over its children. The recurring "section title + stack" pattern. */
+/** An effect switch's tooltip: whether the effect is on now, and what a click
+ *  does. */
+export function effectSwitchTitle(name: string | null | undefined, on: boolean): string {
+  const effect = name || "This effect";
+  return on ? `${effect} is on. Click to switch it off` : `${effect} is off. Click to switch it on`;
+}
+
 export function Section({
   title,
   right,
@@ -753,7 +760,7 @@ export function Section({
       checked={!off}
       onChange={onEnabledChange}
       ariaLabel={name ?? undefined}
-      title={switchDisabled ?? (name ? `Turn ${name} on or off` : "Turn this effect on or off")}
+      title={switchDisabled ?? effectSwitchTitle(name, !off)}
       disabled={switchDisabled !== undefined}
     />
   );

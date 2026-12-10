@@ -17,7 +17,7 @@ import { revokePreviewUrl } from "@/state/preview-urls";
 import { useSettings } from "@/state/settings-store";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { Rating } from "./Rating";
-import { StackBadge } from "./StackBadge";
+import { StackBadge, StackTray } from "./StackBadge";
 import { BadgeRowShortLabels, ThumbnailBadge, useBadgeRowShortLabels } from "./ThumbnailBadge";
 import { usePhotoOption } from "./use-photo-option";
 import { usePreviewFade } from "./use-preview-fade";
@@ -138,131 +138,136 @@ function ThumbnailImpl({
   const isEdited = useEditedAt(photo.id) !== undefined;
   const badges = useThumbnailBadges();
 
+  // The cell clips what it draws to its rounded corners; an expanded stack's
+  // tray sits behind it, in a wrapper that doesn't, so it can reach into the gap.
   return (
-    <div
-      ref={cellRef}
-      {...optionProps}
-      data-photo-id={photo.id}
-      className={`group relative cursor-pointer overflow-hidden rounded ${labelTint} ${borderClass}`}
-      style={{ width: size, height: size }}
-      draggable={!!onDragStart}
-      onDragStart={onDragStart ? (e) => onDragStart(photo.id, e) : undefined}
-      onClick={(e) => onClick(photo.id, e)}
-      onDoubleClick={onDoubleClick ? () => onDoubleClick(photo.id) : undefined}
-      onContextMenu={onContextMenu ? (e) => onContextMenu(photo.id, e) : undefined}
-    >
-      {src ? (
-        <img
-          src={src}
-          alt={displayName}
-          className="h-full w-full object-contain group-hover:brightness-50 group-focus-visible:brightness-50"
-          style={{ opacity: loaded ? (dimmed ? 0.4 : 1) : 0, ...turnStyle }}
-          loading="lazy"
-          onLoad={(e) => {
-            const img = e.currentTarget;
-            setNatural({ src, width: img.naturalWidth, height: img.naturalHeight });
-            onLoad();
-          }}
-        />
-      ) : photo.decodeError ? (
-        // Decode failed — show a static warning + reason on hover, not an endless
-        // pulsing skeleton that reads as "still loading".
-        <div
-          className="flex h-full w-full flex-col items-center justify-center gap-1 bg-surface-2 text-text-secondary"
-          title={`${photo.filename}: ${photo.decodeError}`}
-        >
-          <span aria-hidden="true" className="text-lg leading-none">{"⚠"}</span>
-          <span className="line-clamp-3 px-1 text-center text-[10px] leading-tight">{photo.decodeError}</span>
-        </div>
-      ) : missingTip ? (
-        // No stored preview, and no original to build one from: a still mark.
-        <div
-          className="flex h-full w-full items-center justify-center bg-surface-2 text-text-secondary"
-          title={missingTip}
-        >
-          <span aria-hidden="true" className="text-lg leading-none">{"⚠"}</span>
-        </div>
-      ) : (
-        // Skeleton while the cached preview is still loading.
-        <div className="sl-breathe h-full w-full bg-surface-2" />
-      )}
-
-      {src && frameCrop && loaded && natural?.src === src && natural.width > 0 && natural.height > 0 && (
-        <CropFrame crop={frameCrop} width={natural.width} height={natural.height} style={turnStyle} />
-      )}
-
-      {/* Extension badges by order, then edited, the file type and the flag in the
-          corner. The row is held inside the cell: in a small one the extension
-          badges narrow first, so nothing spills past the cell's left edge. */}
-      <div ref={badgeRow.ref} data-thumbnail-badges="" className="absolute top-1 right-1 left-1 flex items-start justify-end gap-0.5 overflow-hidden">
-        <BadgeRowShortLabels value={badgeRow.short}>
-        {badges.map(({ id, component: Badge }) => (
-          <div key={boundaryKey(id, Badge)} className="flex min-w-0 shrink">
-            <ErrorBoundary
-              what={`Thumbnail badge "${id}"`}
-              compact
-              className="rounded bg-black/50 px-1 text-[10px] leading-tight text-danger"
-            >
-              <Badge photo={photo} />
-            </ErrorBoundary>
-          </div>
-        ))}
-        {showEdited && isEdited && (
-          <ThumbnailBadge title="Edited" fixed>
-            <span aria-hidden="true">✎</span>
-          </ThumbnailBadge>
-        )}
-        {fileType && <ThumbnailBadge title={`${fileType} file`} fixed>{fileType}</ThumbnailBadge>}
-        {missingTip && (
-          <ThumbnailBadge title={missingTip} fixed>
-            <span aria-hidden="true">{"⚠"}</span>
-          </ThumbnailBadge>
-        )}
-        {(photo.flag === "pick" || photo.flag === "reject") && (
+    <div className="relative" style={{ width: size, height: size }}>
+      {photo.stackId && <StackTray photoId={photo.id} />}
+      <div
+        ref={cellRef}
+        {...optionProps}
+        data-photo-id={photo.id}
+        className={`group relative cursor-pointer overflow-hidden rounded ${labelTint} ${borderClass}`}
+        style={{ width: size, height: size }}
+        draggable={!!onDragStart}
+        onDragStart={onDragStart ? (e) => onDragStart(photo.id, e) : undefined}
+        onClick={(e) => onClick(photo.id, e)}
+        onDoubleClick={onDoubleClick ? () => onDoubleClick(photo.id) : undefined}
+        onContextMenu={onContextMenu ? (e) => onContextMenu(photo.id, e) : undefined}
+      >
+        {src ? (
+          <img
+            src={src}
+            alt={displayName}
+            className="h-full w-full object-contain group-hover:brightness-50 group-focus-visible:brightness-50"
+            style={{ opacity: loaded ? (dimmed ? 0.4 : 1) : 0, ...turnStyle }}
+            loading="lazy"
+            onLoad={(e) => {
+              const img = e.currentTarget;
+              setNatural({ src, width: img.naturalWidth, height: img.naturalHeight });
+              onLoad();
+            }}
+          />
+        ) : photo.decodeError ? (
+          // Decode failed — show a static warning + reason on hover, not an endless
+          // pulsing skeleton that reads as "still loading".
           <div
-            role="img"
-            aria-label={isReject ? "Rejected" : "Pick"}
-            className={`shrink-0 rounded bg-black/50 px-1 text-[10px] leading-tight ${
-              isReject ? "text-label-red" : "text-flag-pick"
-            }`}
+            className="flex h-full w-full flex-col items-center justify-center gap-1 bg-surface-2 text-text-secondary"
+            title={`${photo.filename}: ${photo.decodeError}`}
           >
-            {isReject ? "✕" : "⚑"}
+            <span aria-hidden="true" className="text-lg leading-none">{"⚠"}</span>
+            <span className="line-clamp-3 px-1 text-center text-[10px] leading-tight">{photo.decodeError}</span>
+          </div>
+        ) : missingTip ? (
+          // No stored preview, and no original to build one from: a still mark.
+          <div
+            className="flex h-full w-full items-center justify-center bg-surface-2 text-text-secondary"
+            title={missingTip}
+          >
+            <span aria-hidden="true" className="text-lg leading-none">{"⚠"}</span>
+          </div>
+        ) : (
+          // Skeleton while the cached preview is still loading.
+          <div className="sl-breathe h-full w-full bg-surface-2" />
+        )}
+
+        {src && frameCrop && loaded && natural?.src === src && natural.width > 0 && natural.height > 0 && (
+          <CropFrame crop={frameCrop} width={natural.width} height={natural.height} style={turnStyle} />
+        )}
+
+        {/* Extension badges by order, then edited, the file type and the flag in the
+            corner. The row is held inside the cell: in a small one the extension
+            badges narrow first, so nothing spills past the cell's left edge. */}
+        <div ref={badgeRow.ref} data-thumbnail-badges="" className="absolute top-1 right-1 left-1 flex items-start justify-end gap-0.5 overflow-hidden">
+          <BadgeRowShortLabels value={badgeRow.short}>
+          {badges.map(({ id, component: Badge }) => (
+            <div key={boundaryKey(id, Badge)} className="flex min-w-0 shrink">
+              <ErrorBoundary
+                what={`Thumbnail badge "${id}"`}
+                compact
+                className="rounded bg-black/50 px-1 text-[10px] leading-tight text-danger"
+              >
+                <Badge photo={photo} />
+              </ErrorBoundary>
+            </div>
+          ))}
+          {showEdited && isEdited && (
+            <ThumbnailBadge title="Edited" fixed>
+              <span aria-hidden="true">✎</span>
+            </ThumbnailBadge>
+          )}
+          {fileType && <ThumbnailBadge title={`${fileType} file`} fixed>{fileType}</ThumbnailBadge>}
+          {missingTip && (
+            <ThumbnailBadge title={missingTip} fixed>
+              <span aria-hidden="true">{"⚠"}</span>
+            </ThumbnailBadge>
+          )}
+          {(photo.flag === "pick" || photo.flag === "reject") && (
+            <div
+              role="img"
+              aria-label={isReject ? "Rejected" : "Pick"}
+              className={`shrink-0 rounded bg-black/50 px-1 text-[10px] leading-tight ${
+                isReject ? "text-label-red" : "text-flag-pick"
+              }`}
+            >
+              {isReject ? "✕" : "⚑"}
+            </div>
+          )}
+          </BadgeRowShortLabels>
+        </div>
+
+        {photo.keywords.length > 0 && (
+          <div
+            className="absolute top-1 left-1 flex items-center gap-0.5 rounded bg-black/50 px-1 text-[10px] leading-tight text-on-media-muted transition-opacity group-hover:opacity-0 group-focus-visible:opacity-0"
+            title={photo.keywords.join(", ")}
+          >
+            <span aria-hidden="true">{"🏷"}</span>
+            {photo.keywords.length > 1 && <span>{photo.keywords.length}</span>}
           </div>
         )}
-        </BadgeRowShortLabels>
-      </div>
 
-      {photo.keywords.length > 0 && (
-        <div
-          className="absolute top-1 left-1 flex items-center gap-0.5 rounded bg-black/50 px-1 text-[10px] leading-tight text-on-media-muted transition-opacity group-hover:opacity-0 group-focus-visible:opacity-0"
-          title={photo.keywords.join(", ")}
-        >
-          <span aria-hidden="true">{"🏷"}</span>
-          {photo.keywords.length > 1 && <span>{photo.keywords.length}</span>}
+        {photo.rating > 0 && (
+          <div className="absolute bottom-1 left-1 rounded bg-black/50 px-1 text-[10px] leading-tight tracking-tight text-rating transition-opacity group-hover:opacity-0 group-focus-visible:opacity-0">
+            {"★".repeat(photo.rating)}
+          </div>
+        )}
+
+        {photo.stackId && <StackBadge photoId={photo.id} />}
+
+        {labelBar && (
+          <div className={`pointer-events-none absolute inset-x-0 bottom-0 h-[3px] ${labelBar}`} />
+        )}
+
+        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent p-1.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+          <Rating
+            value={photo.rating}
+            onChange={onRatingChange ? (r) => onRatingChange(photo.id, r) : undefined}
+            size="sm"
+          />
+          {/* The scrim is black in every theme, so the name takes the on-media
+              colour; the theme's text colour is dark in a light theme. */}
+          <p className="truncate text-[10px] leading-normal text-on-media">{displayName}</p>
         </div>
-      )}
-
-      {photo.rating > 0 && (
-        <div className="absolute bottom-1 left-1 rounded bg-black/50 px-1 text-[10px] leading-tight tracking-tight text-rating transition-opacity group-hover:opacity-0 group-focus-visible:opacity-0">
-          {"★".repeat(photo.rating)}
-        </div>
-      )}
-
-      {photo.stackId && <StackBadge photoId={photo.id} />}
-
-      {labelBar && (
-        <div className={`pointer-events-none absolute inset-x-0 bottom-0 h-[3px] ${labelBar}`} />
-      )}
-
-      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent p-1.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
-        <Rating
-          value={photo.rating}
-          onChange={onRatingChange ? (r) => onRatingChange(photo.id, r) : undefined}
-          size="sm"
-        />
-        {/* The scrim is black in every theme, so the name takes the on-media
-            colour; the theme's text colour is dark in a light theme. */}
-        <p className="truncate text-[10px] leading-normal text-on-media">{displayName}</p>
       </div>
     </div>
   );

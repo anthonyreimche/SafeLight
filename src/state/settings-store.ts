@@ -201,6 +201,10 @@ export interface AppSettings {
    *  up to the workspace's. Off (the default), a floating panel takes its
    *  natural height and any height it was given waits for the setting. */
   floatPanelHeight: boolean;
+  /** A dot in a dock panel's header while the panel's effect changes the
+   *  photo open in Develop, or at least one photo selected in the Library
+   *  (#371). On by default. */
+  panelEffectDots: boolean;
   /** What api.ui.Section does with its body while the effect it switches is
    *  off: "hide" (the default) leaves only the header and its switch; "dim"
    *  keeps the controls in view, greyed out and out of reach. */
@@ -480,6 +484,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   soloPanels: false,
   pinnedPanels: [],
   floatPanelHeight: false,
+  panelEffectDots: true,
   offEffectControls: "hide",
   highContrast: false,
   strongFocus: false,

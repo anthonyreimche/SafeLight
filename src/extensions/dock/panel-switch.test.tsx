@@ -121,7 +121,7 @@ describe("a panel's own switch in its dock header", () => {
     const sw = headerSwitch();
     expect(sw.closest("[data-dock-panel]")?.firstElementChild?.contains(sw)).toBe(true);
     expect(sw.getAttribute("aria-checked")).toBe("true");
-    expect(sw.getAttribute("title")).toBe("Turn Glow on or off");
+    expect(sw.getAttribute("title")).toBe("Glow is on. Click to switch it off");
   });
 
   it("reads the param's default when the photo stores none", () => {
@@ -241,6 +241,7 @@ describe("a panel's own switch in its dock header", () => {
       useDevelopStore.setState({ paramBag: { "acme.glow.on": false } });
     });
     expect(headerSwitch().getAttribute("aria-checked")).toBe("false");
+    expect(headerSwitch().getAttribute("title")).toBe("Glow is off. Click to switch it on");
     expect(amount()).toBeNull();
   });
 

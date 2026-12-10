@@ -39,6 +39,7 @@ export function ViewMenu() {
               key={p.id}
               checked={openPanels.includes(p.id)}
               title={p.source ? `${p.title} · from ${p.source}` : undefined}
+              hint={p.source && <span aria-hidden="true">{p.source}</span>}
               onClick={() => toggleDockPanelFloating(p.id)}
             >
               {p.title}
