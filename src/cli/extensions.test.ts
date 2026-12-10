@@ -103,8 +103,14 @@ beforeEach(() => {
   };
 });
 
-// Windows can hold a just-written file for a moment after the rollback ends.
-afterEach(() => fs.rmSync(userData, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
+// The Windows CI runner's scanner can keep a just-written file open past any
+// retry, so a temp folder it holds is left behind rather than failing a test
+// whose own checks passed.
+afterEach(() =>
+  fs.promises.rm(userData, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch((e: unknown) => {
+    if (process.platform !== "win32") throw e;
+  }),
+);
 
 const allow = async () => true;
 const refuse = async () => false;
