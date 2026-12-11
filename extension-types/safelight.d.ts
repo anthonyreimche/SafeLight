@@ -8159,6 +8159,21 @@ export interface ColourSwatchesProps {
     ariaLabel?: string;
 }
 
+/** A coloured marker, such as a colour label, a mixer's colour or a status:
+ *  a thin ring in its colour, filled only for the one that is chosen or on.
+ *  Needs Safelight 3.2.11. */
+export interface ColourMarkProps {
+    /** Any CSS colour, a theme token's var() included. */
+    colour: string;
+    /** Filled in its colour: the chosen or active one. */
+    filled?: boolean;
+    /** Its width and height in px; 10 by default. */
+    size?: number;
+    /** A tooltip. The mark itself is hidden from a screen reader, so name what
+     *  it marks in the control or text beside it. */
+    title?: string;
+}
+
 /** A hex colour as a small swatch that opens a picker in a popover. Needs
  *  Safelight 3.2.10. */
 export interface ColourSwatchPickerProps {
@@ -8601,6 +8616,11 @@ export interface UIKit {
      *  opens a picker in a popover, with an opacity bar for `alpha`. Needs
      *  Safelight 3.2.10. */
     ColourSwatchPicker: (props: ColourSwatchPickerProps) => JSX.Element;
+    /** A coloured marker: a ring in its colour, filled when `filled`, as
+     *  `ColourSwatches` and the colour labels draw theirs. Use it for any
+     *  coloured dot, so colour stays a thin line beside the photo. Needs
+     *  Safelight 3.2.11. */
+    ColourMark: (props: ColourMarkProps) => JSX.Element;
     Field: (props: FieldProps) => JSX.Element;
     Section: (props: SectionProps) => JSX.Element | null;
     Card: (props: CardProps) => JSX.Element;

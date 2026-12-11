@@ -167,3 +167,25 @@ describe("LibraryListRow preview fade", () => {
     expect(imgOf(container).style.opacity).toBe("0");
   });
 });
+
+describe("LibraryListRow keywords", () => {
+  beforeEach(() => {
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        observe(): void {}
+        disconnect(): void {}
+      },
+    );
+  });
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("marks keywords with a tag drawn in the text colour, not a colour emoji (#369)", () => {
+    const { container } = render(row(photo({ keywords: ["beach", "sunset"] })));
+    const mark = container.querySelector('[title="beach, sunset"]') as HTMLElement;
+    expect(mark.textContent).not.toMatch(/\p{Extended_Pictographic}/u);
+    expect(mark.textContent).toContain("2");
+    expect(mark.querySelector("svg")?.getAttribute("stroke")).toBe("currentColor");
+  });
+});

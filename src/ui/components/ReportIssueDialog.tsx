@@ -12,7 +12,7 @@
 
 import { useEffect, useId, useMemo, useState } from "react";
 import { ModalWindow } from "@/ui/components/ModalWindow";
-import { Button, TextArea, TextInput } from "@/extensions/ui-kit";
+import { Button, Checkbox, TextArea, TextInput } from "@/extensions/ui-kit";
 import { labelCls } from "@/extensions/SettingsFieldList";
 import { suspendShortcuts } from "@/state/keybindings-store";
 import { openUrl } from "@/update/update-checker";
@@ -233,10 +233,7 @@ function ReportIssueWindow() {
 
         {screenshot && (
           <div className="space-y-2">
-            <label className="flex cursor-pointer items-center gap-2 text-[11px] text-text-primary">
-              <input type="checkbox" checked={attach} onChange={(e) => setAttach(e.target.checked)} />
-              Attach a screenshot of the window
-            </label>
+            <Checkbox checked={attach} onChange={setAttach} label="Attach a screenshot of the window" />
             {attach && previewUrl && (
               <div className="flex items-start gap-3">
                 <img
@@ -339,16 +336,19 @@ function SectionRow({ section, expanded, edited, onInclude, onToggle, onText, on
   return (
     <div className="rounded border border-border-subtle">
       <div className="flex items-center gap-2 px-2 py-1.5">
-        <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-[11px]">
-          <input
-            type="checkbox"
+        <div className="min-w-0 flex-1">
+          <Checkbox
             checked={section.include}
-            aria-label={`Include ${section.label}`}
-            onChange={(e) => onInclude(e.target.checked)}
+            ariaLabel={`Include ${section.label}`}
+            onChange={onInclude}
+            label={
+              <span className="flex min-w-0 gap-2">
+                <span className="shrink-0 text-text-primary">{section.label}</span>
+                <span className="min-w-0 truncate text-text-muted">{edited ? "edited" : section.summary}</span>
+              </span>
+            }
           />
-          <span className="shrink-0 text-text-primary">{section.label}</span>
-          <span className="min-w-0 truncate text-text-muted">{edited ? "edited" : section.summary}</span>
-        </label>
+        </div>
         <button
           type="button"
           aria-expanded={expanded}

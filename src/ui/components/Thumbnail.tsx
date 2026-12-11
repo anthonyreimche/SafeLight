@@ -22,6 +22,7 @@ import { BadgeRowShortLabels, ThumbnailBadge, useBadgeRowShortLabels } from "./T
 import { usePhotoOption } from "./use-photo-option";
 import { usePreviewFade } from "./use-preview-fade";
 import { usePreviewRequest } from "./use-preview-request";
+import { TagIcon } from "./TagIcon";
 
 // Callbacks take the photo id so the parent can pass ONE stable function to every
 // cell (instead of a fresh per-cell closure). Combined with the memo() below, a
@@ -241,7 +242,7 @@ function ThumbnailImpl({
             className="absolute top-1 left-1 flex items-center gap-0.5 rounded bg-black/50 px-1 text-[10px] leading-tight text-on-media-muted transition-opacity group-hover:opacity-0 group-focus-visible:opacity-0"
             title={photo.keywords.join(", ")}
           >
-            <span aria-hidden="true">{"🏷"}</span>
+            <TagIcon />
             {photo.keywords.length > 1 && <span>{photo.keywords.length}</span>}
           </div>
         )}

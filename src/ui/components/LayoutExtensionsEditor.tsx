@@ -10,6 +10,7 @@
 import { useEffect, useId, useState } from "react";
 import type { ExtensionManifest } from "@/extensions/types";
 import { moduleEntry } from "@/extensions/registry";
+import { Checkbox } from "@/extensions/ui-kit";
 import {
   layoutExtensionChoices,
   useDisabledExtensions,
@@ -118,19 +119,13 @@ export function LayoutExtensionsEditor({ layoutId }: { layoutId: string }) {
               <div className="px-1 py-1 text-[11px] text-text-muted">No matches.</div>
             )}
             {tickable.map((c) => (
-              <label
-                key={c.id}
-                className="flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-[11px] text-text-secondary hover:bg-surface-2"
-              >
-                <input
-                  type="checkbox"
+              <div key={c.id} className="rounded px-1 py-1 hover:bg-surface-2">
+                <Checkbox
                   checked={ticked(c.id)}
-                  onChange={(e) =>
-                    void setLayoutExtensions(layoutId, { [c.id]: e.target.checked })
-                  }
+                  onChange={(on) => void setLayoutExtensions(layoutId, { [c.id]: on })}
+                  label={<span className="block truncate">{c.name}</span>}
                 />
-                <span className="min-w-0 flex-1 truncate">{c.name}</span>
-              </label>
+              </div>
             ))}
             {held.length > 0 && (
               <div role="group" aria-labelledby={heldLabelId}>

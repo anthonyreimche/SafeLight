@@ -9,6 +9,10 @@ All notable changes to Safelight are documented in this file.
 - **An expanded stack reads as one group** — in the Library grid and the filmstrip, an expanded stack's photos sit on one tray, closed at its first and last photo, so a photo outside the stack stays apart (#372). A collapsed stack still shows its cover alone. **Filmstrip** 1.3.2 fits the tray to its spacing when it stands upright.
 - **The View menu names each panel's extension** — a panel titled other than its extension, such as a filter from **G'MIC**, shows the extension's name beside it, so all of an extension's panels are easy to find (#376).
 - For extension authors: a header control's `PanelHeaderContext.offTransform` names the tone mapper a photo draws with while the panel is previewed off. Needs Safelight 3.2.11.
+- For extension authors: `ui.ColourMark` draws a coloured dot as a thin ring in its colour, filled only for the one that is chosen or on, as core's colour labels and `ColourSwatches` now do (#369). Needs Safelight 3.2.11.
+
+### Changed
+- **Less colour beside the photo** — colour labels in the Develop bar and the colour swatches in **HSL**, **Black & White** and **Library Filters** are now thin rings in their colour, filled only for the one that is chosen, and the keyword mark on thumbnails, list rows and the Develop bar is drawn in the text colour instead of as a colour emoji (#369). **HSL** 3.2.1, **Saturation and Density** 1.1.1, **Studio Collab** 1.1.1 and **Web Tools** 0.2.3 draw their own coloured dots the same way, **Crop** 3.3.2 draws its level line in the guides' colours instead of blue, and **Batch Tools** 1.4.3 and **Developer Tools** 1.2.1 drop their emoji. **Copy Settings**, a layout's extension list and **Report an issue** use the app's standard checkbox.
 
 ### Fixed
 - **A brush stays with its panel** — a brush left on, such as **Paint Layers**' paint stroke, kept painting after its panel was switched off or another panel was opened, so a drag meant for **Effects** added a stroke and switched the paint panel back on (#373). Working in another panel now puts the brush down, as Esc does. Brushing a mask and then using that mask's sliders keeps it.

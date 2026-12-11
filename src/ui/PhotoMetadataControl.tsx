@@ -16,14 +16,16 @@ import { useCatalogStore } from "@/state/catalog-store";
 import { useActivePhoto } from "@/state/use-active-photo";
 import { labelNames } from "@/extensions/ui-kit";
 import { Rating } from "@/ui/components/Rating";
+import { ColourMark } from "@/ui/components/ColourMark";
+import { TagIcon } from "@/ui/components/TagIcon";
 import { STATUS_HIT } from "@/ui/status-button";
 
-const LABELS: { value: Exclude<ColorLabel, "none">; name: string; swatch: string }[] = [
-  { value: "red", name: labelNames.red, swatch: "bg-label-red" },
-  { value: "yellow", name: labelNames.yellow, swatch: "bg-label-yellow" },
-  { value: "green", name: labelNames.green, swatch: "bg-label-green" },
-  { value: "blue", name: labelNames.blue, swatch: "bg-label-blue" },
-  { value: "purple", name: labelNames.purple, swatch: "bg-label-purple" },
+const LABELS: { value: Exclude<ColorLabel, "none">; name: string; colour: string }[] = [
+  { value: "red", name: labelNames.red, colour: "var(--color-label-red)" },
+  { value: "yellow", name: labelNames.yellow, colour: "var(--color-label-yellow)" },
+  { value: "green", name: labelNames.green, colour: "var(--color-label-green)" },
+  { value: "blue", name: labelNames.blue, colour: "var(--color-label-blue)" },
+  { value: "purple", name: labelNames.purple, colour: "var(--color-label-purple)" },
 ];
 
 const toggleCls = (on: boolean, onColour: string) =>
@@ -63,7 +65,7 @@ export function PhotoMetadataControl() {
       </div>
       <Rating value={photo.rating} onChange={(r) => void setRating(photo.id, r)} size="sm" />
       <div className="flex items-center gap-1">
-        {LABELS.map(({ value, name, swatch }) => {
+        {LABELS.map(({ value, name, colour }) => {
           const on = photo.colorLabel === value;
           return (
             <button
@@ -74,12 +76,7 @@ export function PhotoMetadataControl() {
               aria-pressed={on}
               className={`${STATUS_HIT} flex items-center`}
             >
-              <span
-                aria-hidden="true"
-                className={`block h-2.5 w-2.5 rounded-full ${swatch} ${
-                  on ? "ring-1 ring-text-primary ring-offset-1 ring-offset-surface-1" : "opacity-40 hover:opacity-100"
-                }`}
-              />
+              <ColourMark colour={colour} filled={on} />
             </button>
           );
         })}
@@ -91,7 +88,7 @@ export function PhotoMetadataControl() {
           title={photo.keywords.join(", ")}
           className="flex items-center gap-0.5 text-[10px] text-text-muted"
         >
-          <span aria-hidden="true">🏷</span>
+          <TagIcon />
           <span aria-hidden="true">{count}</span>
         </span>
       )}

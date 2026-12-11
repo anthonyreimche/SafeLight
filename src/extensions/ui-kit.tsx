@@ -33,6 +33,7 @@ import { Switch } from "@/ui/components/Switch";
 import { LoadingDots } from "@/ui/components/LoadingDots";
 import { PickerIcon } from "@/ui/components/PickerIcon";
 import { ColourSwatchPicker } from "@/ui/components/ColourSwatchPicker";
+import { ColourMark } from "@/ui/components/ColourMark";
 import { Tabs } from "@/ui/components/Tabs";
 import { Skeleton } from "@/ui/components/Skeleton";
 import { useDelayedFlag } from "@/ui/use-delayed-flag";
@@ -602,7 +603,7 @@ export function Checkbox({ checked, onChange, label, ariaLabel, title, disabled 
           box.indeterminate = mixedRef.current;
         }}
       />
-      {label != null && <span className="min-w-0">{label}</span>}
+      {label != null && <span className="min-w-0 flex-1">{label}</span>}
     </label>
   );
 }
@@ -690,7 +691,7 @@ export function ColourSwatches({ items, value, onChange, size = "sm", disabled =
             className={`${BTN_BASE} ${SWATCH_SIZE[size]} ${look} min-w-0 flex-1 basis-0`}
             onClick={() => onChange(item.id)}
           >
-            <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: item.colour }} />
+            <ColourMark colour={item.colour} filled={active} />
           </button>
         );
       })}
@@ -1466,6 +1467,7 @@ export const uiKit = {
   Tabs,
   ColourSwatches,
   ColourSwatchPicker,
+  ColourMark,
   Field,
   Section,
   Card,
