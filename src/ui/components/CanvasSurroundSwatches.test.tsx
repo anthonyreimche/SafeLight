@@ -6,13 +6,15 @@
 // The canvas-surround shade buttons shared by Preferences and the welcome
 // setup: the active shade carries a check mark, not only a ring.
 
-import { describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   CANVAS_SURROUND_SHADES,
   DEFAULT_CANVAS_SURROUND,
+  updateSettings,
 } from "@/state/settings-store";
+import { textIn } from "@/i18n/i18n.test-support";
 import { CanvasSurroundSwatches } from "./CanvasSurroundSwatches";
 
 const shades = () =>
@@ -21,12 +23,14 @@ const shades = () =>
   );
 
 describe("CanvasSurroundSwatches", () => {
+  afterEach(() => updateSettings({ language: "system" }));
+
   it("offers every shade and marks the active one", () => {
     render(
       <CanvasSurroundSwatches value={DEFAULT_CANVAS_SURROUND} enabled onChange={() => {}} />,
     );
     expect(shades().map((b) => b.getAttribute("aria-label"))).toEqual(
-      CANVAS_SURROUND_SHADES.map((s) => s.label),
+      CANVAS_SURROUND_SHADES.map((s) => textIn("en", s.labelKey)),
     );
     const active = screen.getByRole("radio", { name: "Middle grey" });
     expect(active.getAttribute("aria-checked")).toBe("true");
@@ -55,5 +59,18 @@ describe("CanvasSurroundSwatches", () => {
       />,
     );
     expect(shades().every((b) => (b as HTMLButtonElement).disabled)).toBe(true);
+  });
+
+  it("names the row and each shade in the interface's language", () => {
+    render(
+      <CanvasSurroundSwatches value={DEFAULT_CANVAS_SURROUND} enabled onChange={() => {}} />,
+    );
+    act(() => updateSettings({ language: "de" }));
+    const row = screen.getByRole("radiogroup", {
+      name: textIn("de", "settings.canvasSurround.shade"),
+    });
+    expect(within(row).getAllByRole("radio").map((b) => b.getAttribute("aria-label"))).toEqual(
+      CANVAS_SURROUND_SHADES.map((s) => textIn("de", s.labelKey)),
+    );
   });
 });

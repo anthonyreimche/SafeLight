@@ -13,22 +13,27 @@ import { ShortcutField } from "@/ui/components/ShortcutField";
 import { updateSettings, useSettings } from "@/state/settings-store";
 import { btnCls, labelCls, ToggleField, usePrefFilter, usePrefHit } from "@/ui/preferences/fields";
 import type { PrefSection } from "@/ui/preferences/section-model";
+import { t, useT, type CoreKey } from "@/i18n";
 
 // Fixed viewport gestures shown (read-only) at the bottom of the Shortcuts
-// section. Hoisted to module scope so both the search index (Shortcuts `items`)
-// and the section render share one source of truth. [combo, description].
-const VIEWPORT_FIXED: [string, string][] = [
-  ["Esc", "Exit tool / close dialogue"],
-  ["Space", "Toggle zoom (fit ↔ 100%)"],
-  ["Space + Drag", "Pan while zoomed"],
-  ["Ctrl/⌘ + Click", "Zoom in/out while masking or healing"],
-  ["Ctrl/⌘ + Drag", "Pan while zoomed"],
-  ["Ctrl/⌘ + Wheel", "Zoom (also trackpad pinch)"],
+// section. [combo, description].
+const VIEWPORT_FIXED: [string, CoreKey][] = [
+  ["Esc", "prefs.shortcuts.fixed.exit"],
+  ["Space", "prefs.shortcuts.fixed.toggleZoom"],
+  ["Space + Drag", "prefs.shortcuts.fixed.pan"],
+  ["Ctrl/⌘ + Click", "prefs.shortcuts.fixed.zoomClick"],
+  ["Ctrl/⌘ + Drag", "prefs.shortcuts.fixed.pan"],
+  ["Ctrl/⌘ + Wheel", "prefs.shortcuts.fixed.zoomWheel"],
 ];
 
-const CATEGORIES: ActionCategory[] = ["General", "Develop", "Library"];
+const CATEGORIES: { category: ActionCategory; label: CoreKey }[] = [
+  { category: "General", label: "prefs.group.general" },
+  { category: "Develop", label: "prefs.shortcuts.develop" },
+  { category: "Library", label: "prefs.section.library" },
+];
 
 export function ShortcutsSection() {
+  const t = useT();
   const singleKeys = useSettings((s) => s.singleKeyShortcuts);
   const extActionsMap = useExtensionActions((s) => s.actions);
   const extActions = Array.from(extActionsMap.values());
@@ -50,7 +55,9 @@ export function ShortcutsSection() {
   );
 
   const extVisible = extActions.filter((a) => matches(a.label));
-  const fixedVisible = VIEWPORT_FIXED.filter(([, label]) => matches(label));
+  const fixedVisible = VIEWPORT_FIXED.map(([combo, key]): [string, string] => [combo, t(key)]).filter(([, label]) =>
+    matches(label),
+  );
   usePrefHit(
     !!filter &&
       (KEY_ACTIONS.some((a) => matches(a.label)) || extVisible.length > 0 || fixedVisible.length > 0),
@@ -59,25 +66,24 @@ export function ShortcutsSection() {
   return (
     <div className="flex flex-col gap-4">
       <ToggleField
-        label="Single-key shortcuts"
-        hint="Disable if bare-letter shortcuts (G/D/F) conflict with other tools. Combinations with modifiers always work."
+        label={t("settings.singleKeyShortcuts")}
+        hint={t("prefs.shortcuts.singleKey.hint")}
         checked={singleKeys}
         onChange={(v) => updateSettings({ singleKeyShortcuts: v })}
       />
       {!filter && (
         <p className="text-[10px] leading-relaxed text-text-muted">
-          Click a shortcut, then press the new keys. Esc cancels. Develop and
-          Library shortcuts may share keys — they're active in different modules.
+          {t("prefs.shortcuts.intro")}
         </p>
       )}
-      {CATEGORIES.map((cat) => {
+      {CATEGORIES.map(({ category, label }) => {
         const acts = KEY_ACTIONS.filter(
-          (a) => a.category === cat && matches(a.label),
+          (a) => a.category === category && matches(a.label),
         );
         if (acts.length === 0) return null;
         return (
-          <div key={cat}>
-            <div className={labelCls}>{cat}</div>
+          <div key={category}>
+            <div className={labelCls}>{t(label)}</div>
             <table className="mt-1 w-full text-[11px]">
               <tbody>{acts.map(bindingRow)}</tbody>
             </table>
@@ -86,7 +92,7 @@ export function ShortcutsSection() {
       })}
       {extVisible.length > 0 && (
         <div>
-          <div className={labelCls}>Extensions</div>
+          <div className={labelCls}>{t("prefs.group.extensions")}</div>
           <table className="mt-1 w-full text-[11px]">
             <tbody>{extVisible.map(bindingRow)}</tbody>
           </table>
@@ -94,7 +100,7 @@ export function ShortcutsSection() {
       )}
       {fixedVisible.length > 0 && (
         <div>
-          <div className={labelCls}>Viewport (fixed)</div>
+          <div className={labelCls}>{t("prefs.shortcuts.viewport")}</div>
           <table className="mt-1 w-full text-[11px]">
             <tbody>
               {fixedVisible.map(([combo, label]) => (
@@ -115,7 +121,7 @@ export function ShortcutsSection() {
       {!filter && (
         <div>
           <button onClick={resetAllBindings} className={btnCls}>
-            Reset all shortcuts
+            {t("prefs.shortcuts.resetAll")}
           </button>
         </div>
       )}
@@ -125,7 +131,9 @@ export function ShortcutsSection() {
 
 export const shortcutsSection: PrefSection = {
   id: "Shortcuts",
-  label: "Shortcuts",
+  get label() {
+    return t("prefs.section.shortcuts");
+  },
   group: "General",
   keywords: ["keybindings", "keyboard"],
   render: () => <ShortcutsSection />,

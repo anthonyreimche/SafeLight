@@ -9,6 +9,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { textIn } from "@/i18n/i18n.test-support";
 import { updateSettings, useSettings } from "@/state/settings-store";
 import { useUserLayouts } from "@/extensions/dock";
 import { openPreferences, PreferencesDialog } from "./PreferencesDialog";
@@ -31,6 +32,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  updateSettings({ language: "system" });
 });
 
 const showInterface = () => {
@@ -56,6 +58,30 @@ describe("Preferences ▸ Interface", () => {
     const shades = screen.getByRole("radiogroup", { name: "Canvas surround shade" });
     await user.click(within(shades).getByRole("radio", { name: "White" }));
     expect(useSettings.getState().canvasSurround).toBe("#ffffff");
+  });
+
+  it("speaks the interface's language", () => {
+    showInterface();
+    act(() => updateSettings({ language: "de" }));
+    expect(
+      screen.getByRole("switch", { name: new RegExp(textIn("de", "prefs.interface.saveCollapsed")) }),
+    ).toBeTruthy();
+    expect(screen.getByRole("group", { name: textIn("de", "settings.uiScale") })).toBeTruthy();
+    expect(
+      screen.getByRole("radio", { name: textIn("de", "prefs.interface.chipStyle.pill") }),
+    ).toBeTruthy();
+    expect(screen.getByText(textIn("de", "prefs.interface.windowDim.hint"))).toBeTruthy();
+    expect(screen.getByText(textIn("de", "prefs.interface.layout.add"))).toBeTruthy();
+  });
+
+  it("finds a setting by its name in the interface's language", async () => {
+    const user = userEvent.setup();
+    showInterface();
+    const search = screen.getByRole("textbox", { name: "Search settings" });
+    act(() => updateSettings({ language: "de" }));
+    await user.type(search, textIn("de", "prefs.interface.windowDim"));
+    expect(screen.getByText(textIn("de", "prefs.interface.windowDim.hint"))).toBeTruthy();
+    expect(screen.queryByText(textIn("de", "prefs.interface.chipStyle.pill"))).toBeNull();
   });
 
   it("still finds the interface scale through search", async () => {

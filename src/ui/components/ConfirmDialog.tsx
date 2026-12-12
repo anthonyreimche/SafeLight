@@ -18,6 +18,7 @@ import { useEffect, useRef } from "react";
 import { create } from "zustand";
 import { pushEscapeHandler } from "@/ui/escape-stack";
 import { trapTab } from "@/ui/focus-trap";
+import { useT } from "@/i18n";
 import { useBackdropDismiss } from "./backdrop-dismiss";
 
 export interface ConfirmDialogOptions {
@@ -159,6 +160,7 @@ function ConfirmCard({ request }: { request: PendingConfirm }) {
   const messageId = `confirm-message-${request.id}`;
   const isAlert = request.kind === "alert";
   const buttons = (isAlert ? 0 : 1) + (request.choices?.length ?? 1);
+  const t = useT();
   return (
     // z above ModalWindow's z-[100] backdrop: confirms may open over the
     // Extensions/Preferences windows.
@@ -215,7 +217,7 @@ function ConfirmCard({ request }: { request: PendingConfirm }) {
               className={PLAIN_BUTTON}
               onClick={() => settle(request, null)}
             >
-              {request.cancelLabel ?? "Cancel"}
+              {request.cancelLabel ?? t("common.cancel")}
             </button>
           )}
           {request.choices?.slice(0, -1).map((choice) => (
@@ -236,7 +238,7 @@ function ConfirmCard({ request }: { request: PendingConfirm }) {
             }
             onClick={() => settle(request, request.choices?.at(-1)?.value ?? CONFIRMED)}
           >
-            {request.choices?.at(-1)?.label ?? request.confirmLabel ?? "OK"}
+            {request.choices?.at(-1)?.label ?? request.confirmLabel ?? t("common.ok")}
           </button>
         </div>
       </div>

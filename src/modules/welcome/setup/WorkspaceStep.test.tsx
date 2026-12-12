@@ -7,11 +7,12 @@
 // switch writes Preferences' own setting and carries a description for
 // assistive tech.
 
-import { beforeEach, describe, expect, it } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { deleteExtensionSettings, getExtSetting, setExtSetting } from "@/extensions/ext-settings";
 import { useTrust } from "@/extensions/trust";
+import { textIn } from "@/i18n/i18n.test-support";
 import { updateSettings, useSettings } from "@/state/settings-store";
 import { XMP_TOOLS } from "./photo-data";
 import { EMPTY_TRUST, trustList } from "./setup.test-support";
@@ -32,6 +33,8 @@ beforeEach(() => {
   useTrust.setState({ list: trustList({ verified: ["anthonyreimche/XMP-Tools"] }), loadedAt: 1 });
 });
 
+afterEach(() => updateSettings({ language: "system" }));
+
 const renderWorkspace = () => render(<WorkspaceStep headingId="setup-heading" />);
 const toggle = (name: string) => screen.getByRole("switch", { name });
 const shades = () =>
@@ -45,6 +48,23 @@ describe("WorkspaceStep", () => {
     const heading = screen.getByRole("heading", { name: "Your workspace, your rules" });
     expect(heading.id).toBe("setup-heading");
     expect(heading.getAttribute("tabindex")).toBe("-1");
+  });
+
+  it("shows Preferences' own labels in the interface's language", () => {
+    renderWorkspace();
+    act(() => updateSettings({ language: "fr" }));
+    expect(
+      screen.getByRole("heading", { name: textIn("fr", "welcome.workspace.title") }),
+    ).toBeTruthy();
+    expect(screen.getByRole("group", { name: textIn("fr", "welcome.workspace.develop") })).toBeTruthy();
+    for (const key of [
+      "settings.canvasSurround",
+      "settings.sliderJumpToCursor",
+      "settings.singleKeyShortcuts",
+      "settings.restoreLastProject",
+    ] as const)
+      expect(toggle(textIn("fr", key))).toBeTruthy();
+    expect(screen.getByRole("button", { name: textIn("fr", "common.back") })).toBeTruthy();
   });
 
   it("groups the settings", () => {

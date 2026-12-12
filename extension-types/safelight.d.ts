@@ -2199,7 +2199,11 @@ export interface WindowContribution {
 /** Identity of the panel a global header accessory is decorating. */
 export interface PanelHeaderContext {
     panelId: string;
+    /** As the header shows it, in the interface's language. */
     title: string;
+    /** As its extension registered it, in English: for text that is saved, such
+     *  as an Undo step's name. Needs Safelight 3.2.11. */
+    registeredTitle: string;
     /** Dock module the panel defaults into, if known. */
     module?: ModuleId;
     /** The extension that registered the panel ("host"/"core.*" for built-ins). */
@@ -2455,6 +2459,30 @@ export interface SafelightAPI {
         set(key: string, value: unknown): void;
         /** Fires when any of this extension's settings change (any window). */
         onChange(cb: (key: string, value: unknown) => void): () => void;
+    };
+    /** Your own translations. Declare `languages` in safelight.json and ship
+     *  locales/<code>.json files of flat keys: text with {name} placeholders, or
+     *  plural forms picked by a `count` value ({ "one": "{count} photo",
+     *  "other": "{count} photos" }, with "=0"-style exact forms). They are read
+     *  before activate runs, in the app's language, then your `fallback`, then
+     *  English; a key none has is taken as English text, so messages can be
+     *  keyed by their English. Text you register (panel
+     *  titles, settings labels, shortcut names and the like) stays in English:
+     *  Safelight looks it up in the same files under that English text and
+     *  switches it with the language. Needs Safelight 3.2.11. */
+    i18n: {
+        /** `key` in the app's language, its placeholders filled from `values`. */
+        t(key: string, values?: Readonly<Record<string, string | number>>): string;
+        /** React hook: `t`, re-rendering the component when the language changes. */
+        useT(): (key: string, values?: Readonly<Record<string, string | number>>) => string;
+        /** The app's language as a BCP 47 code, e.g. "fr" or "zh-Hant". */
+        language(): string;
+        /** React hook: the app's language, re-rendering when it changes. */
+        useLanguage(): string;
+        /** Calls `listener` with the new language once your files for it are
+         *  read, e.g. to redraw text drawn outside React, such as on a canvas.
+         *  Returns the unsubscribe. */
+        onChange(listener: (language: string) => void): () => void;
     };
     /** Reusable UI building blocks, typed with each core component's actual
      *  props, not as an opaque component bag. */
@@ -4506,10 +4534,24 @@ export interface ExtensionManifest {
      *  16. Ids under `core` or `safelight` are ignored unless this is an official
      *  extension. Needs Safelight 3.2.6. */
     supersedes?: string[];
+    /** The languages the extension's own text comes in: one flat JSON file per
+     *  language at locales/<code>.json (BCP 47 codes such as "en", "fr",
+     *  "zh-Hant"), read through api.i18n. When the app's language isn't among
+     *  them, `fallback` is used, then English. Needs Safelight 3.2.11. */
+    languages?: ExtensionLanguages;
     /** Where Safelight installed it from, as Safelight wrote it beside the files
      *  (never read from the manifest itself). Missing for a dev-folder copy and
      *  for installs made before Safelight 3.2.10. */
     installedFrom?: InstallOrigin;
+}
+
+/** safelight.json's `languages`: the codes of the files in locales/, and the
+ *  one to use when the app's language isn't among them. */
+export interface ExtensionLanguages {
+    /** One of `available`. Without it, a language the extension lacks falls
+     *  back to English. */
+    fallback?: string;
+    available: string[];
 }
 
 /** Where Safelight installed an extension from. */
@@ -4952,6 +4994,10 @@ export interface ExportPreset {
 /** The app's Preferences. Read them with useSettings, write them with
  *  api.appSettings.update. */
 export interface AppSettings {
+    /** The interface's language, as the person set it: "system" or a code of a
+     *  language Safelight has. Read the language in use with
+     *  api.i18n.useLanguage() rather than here. Needs Safelight 3.2.11. */
+    language: "system" | "en" | "fr" | "de" | "zh-Hans" | "zh-Hant";
     /** Whole-UI zoom (0.8–2.0). */
     uiScale: number;
     reduceMotion: boolean;
@@ -7693,6 +7739,10 @@ export interface HistorySection {
 // src/extensions/api/components.ts
 
 export interface PanelProps {
+    /** Names where whether it is open is kept; the title when left out. Give
+     *  one (such as the English title) when the title is translated, so a
+     *  language switch keeps it. Needs Safelight 3.2.11. */
+    id?: string;
     title: string;
     defaultOpen?: boolean;
     children: ReactNode;

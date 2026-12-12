@@ -10,7 +10,7 @@
 
 import type { ComponentType } from "react";
 import { getParamDescriptor } from "@/extensions/param-registry";
-import { panelTitle, useRegistry } from "@/extensions/registry";
+import { registeredPanelTitle, useRegistry } from "@/extensions/registry";
 import type { PanelSwitchContribution } from "@/extensions/types";
 import { commitsAs, commitsSwitch, useDevelopStore } from "@/state/develop-store";
 import { photoParamScope, useOptionalMaskScope, type ParamScope } from "./mask-scope";
@@ -52,7 +52,6 @@ function flip(
   panelId: string,
   sw: PanelSwitchContribution,
   extensionId: string,
-  title: string,
   scope: ParamScope,
   on: boolean,
 ) {
@@ -64,7 +63,8 @@ function flip(
   const s = useDevelopStore.getState();
   if (maskId === null) s.setDynParams(patch);
   else s.updateMaskBag(maskId, patch);
-  const label = `${title} ${on ? "on" : "off"}`;
+  // Saved with the edit, so it names the panel as registered, in English.
+  const label = `${registeredPanelTitle(panelId)} ${on ? "on" : "off"}`;
   void commitsSwitch({ panelId, on }, () => commitsAs(extensionId, () => s.commitEdit(label)));
   sw.onFlip?.(on, { ...scope, commit: (label, options) => commitsAs(extensionId, () => scope.commit(label, options)) });
 }
@@ -75,7 +75,6 @@ function flip(
 export function usePanelSwitch(panelId: string): PanelSwitchProps | null {
   const sw = useRegistry((s) => s.panels[panelId]?.switch);
   const extensionId = useRegistry((s) => s.panels[panelId]?.extensionId);
-  const title = useRegistry((s) => panelTitle(s.panels, panelId));
   const scope = useOptionalMaskScope() ?? photoParamScope;
   const maskId = scope.maskId;
   const stored = useDevelopStore((s) => {
@@ -87,7 +86,7 @@ export function usePanelSwitch(panelId: string): PanelSwitchProps | null {
   if (!sw || extensionId === undefined) return null;
   return {
     enabled: switchIsOn(valueIn(stored, keyIn(sw, maskId))),
-    onEnabledChange: (on) => flip(panelId, sw, extensionId, title, scope, on),
+    onEnabledChange: (on) => flip(panelId, sw, extensionId, scope, on),
     ...(reason !== undefined && { switchDisabled: reason }),
     ...(sw.offBody && { offBody: sw.offBody }),
   };

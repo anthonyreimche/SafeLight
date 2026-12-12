@@ -19,6 +19,7 @@
 
 import { useProjectStore } from "@/project/project-store";
 import { openPreferences } from "@/ui/preferences/preferences-store";
+import { useT } from "@/i18n";
 import { DismissButton } from "./DismissButton";
 
 export function StorageBanner() {
@@ -30,6 +31,7 @@ export function StorageBanner() {
   const saveError = useProjectStore((s) => s.saveError);
   const dismissOpenError = useProjectStore((s) => s.dismissOpenError);
   const dismissStorageNotice = useProjectStore((s) => s.dismissStorageNotice);
+  const t = useT();
 
   // Errors take precedence over the (lower-stakes) redirect notice.
   if (openError) {
@@ -48,7 +50,7 @@ export function StorageBanner() {
             onClick={() => openPreferences("Previews")}
             className="shrink-0 rounded border border-border px-2.5 py-1 text-[11px] text-text-primary hover:bg-surface-3"
           >
-            Preferences
+            {t("prefs.title")}
           </button>
         )}
         {openErrorRecentId !== null && (
@@ -56,7 +58,7 @@ export function StorageBanner() {
             onClick={() => void removeFailedRecent()}
             className="shrink-0 rounded border border-border px-2.5 py-1 text-[11px] text-text-primary hover:bg-surface-3"
           >
-            Remove from recents
+            {t("shell.removeFromRecents")}
           </button>
         )}
         <DismissButton onClick={dismissOpenError} />

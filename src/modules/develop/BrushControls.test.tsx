@@ -12,6 +12,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { resetAllBindings, setBinding } from "@/state/keybindings-store";
 import { BRUSH_DEFAULTS, type BrushSettings } from "./brush";
 import { BrushControls } from "./BrushControls";
+import { updateSettings } from "@/state/settings-store";
+import { textIn } from "@/i18n/i18n.test-support";
 
 afterEach(() => {
   cleanup();
@@ -86,5 +88,20 @@ describe("BrushControls", () => {
     const erase = screen.getByRole("switch", { name: "Erase" });
     const extra = screen.getByRole("button", { name: "Show mask" });
     expect(extra.parentElement).toBe(erase.closest("[title]")?.parentElement);
+  });
+});
+
+describe("BrushControls in another language", () => {
+  afterEach(() => updateSettings({ language: "system" }));
+
+  it("labels the brush and words its shortcuts in it, as whole phrases", () => {
+    updateSettings({ language: "de" });
+    render(<BrushControls settings={SETTINGS} onChange={() => {}} erase={false} onEraseChange={() => {}} />);
+    screen.getByText(textIn("de", "brush.size"));
+    screen.getByText(textIn("de", "brush.erase"));
+    const titles = [...document.querySelectorAll("[title]")].map((e) => e.getAttribute("title"));
+    expect(titles).toContain(textIn("de", "brush.erase.tooltip"));
+    expect(titles.some((t) => t?.includes(textIn("de", "brush.inline.size")))).toBe(true);
+    expect(titles.some((t) => t?.includes("changes") || t?.includes("change the"))).toBe(false);
   });
 });

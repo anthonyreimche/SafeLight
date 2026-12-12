@@ -18,6 +18,7 @@ import {
   updateSettings,
   useSettings,
 } from "@/state/settings-store";
+import { textIn } from "@/i18n/i18n.test-support";
 import { LookStep } from "./LookStep";
 import { resetSetupForTests, useSetupStore } from "./setup-store";
 
@@ -33,6 +34,7 @@ beforeEach(() => {
   useThemeStore.setState({ activeId: "test.dusk" });
   useDisabledExtensions.setState({ ids: [] });
   updateSettings({
+    language: "system",
     uiScale: 1,
     uiFont: "",
     highContrast: false,
@@ -63,6 +65,32 @@ describe("LookStep", () => {
     const heading = screen.getByRole("heading", { name: "Pick a look" });
     expect(heading.id).toBe("setup-heading");
     expect(heading.getAttribute("tabindex")).toBe("-1");
+  });
+
+  it("asks for the language first, each named in itself, the system's checked", () => {
+    renderLook();
+    const follows = (a: HTMLElement, b: HTMLElement) =>
+      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(follows(group("Language"), group("Interface scale"))).toBe(true);
+    const languages = within(group("Language")).getAllByRole("radio") as HTMLInputElement[];
+    expect(languages.map((r) => r.closest("label")?.textContent?.replace("✓", ""))).toEqual([
+      "System (English)",
+      "English",
+      "Français",
+      "Deutsch",
+      "简体中文",
+      "繁體中文",
+    ]);
+    expect(radio("System (English)").checked).toBe(true);
+  });
+
+  it("speaks the language the moment it's picked", async () => {
+    const user = userEvent.setup();
+    renderLook();
+    await user.click(radio("Français"));
+    expect(useSettings.getState().language).toBe("fr");
+    expect(radio("Français").checked).toBe(true);
+    expect(screen.getByRole("heading", { name: textIn("fr", "welcome.look.title") })).toBeTruthy();
   });
 
   it("lists every registered theme with the active one checked", () => {
@@ -102,7 +130,7 @@ describe("LookStep", () => {
     const user = userEvent.setup();
     renderLook();
     await user.click(radio("Serif"));
-    const serif = UI_FONT_PRESETS.find((f) => f.label === "Serif")?.value;
+    const serif = UI_FONT_PRESETS.find((f) => f.labelKey === "settings.uiFont.serif")?.value;
     expect(useSettings.getState().uiFont).toBe(serif);
     expect(radio("Serif").checked).toBe(true);
   });

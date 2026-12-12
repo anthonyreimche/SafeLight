@@ -407,6 +407,10 @@ export interface ExportPreset {
  *  api.appSettings.update. */
 export interface AppSettings {
   // Interface
+  /** The interface's language, as the person set it: "system" or a code of a
+   *  language Safelight has. Read the language in use with
+   *  api.i18n.useLanguage() rather than here. Needs Safelight 3.2.11. */
+  language: "system" | "en" | "fr" | "de" | "zh-Hans" | "zh-Hant";
   /** Whole-UI zoom (0.8–2.0). */
   uiScale: number;
   reduceMotion: boolean;

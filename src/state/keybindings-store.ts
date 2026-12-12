@@ -12,6 +12,7 @@
 // uppercased ("G", ",", "["), named keys as-is ("Tab", "ArrowLeft", "Delete").
 
 import { create } from "zustand";
+import { extensionLabel, onAnyExtensionLanguageChange } from "@/i18n/extension-messages";
 
 export type ActionCategory = "General" | "Develop" | "Library";
 
@@ -222,7 +223,10 @@ export function resetAllBindings(): void {
 interface ExtensionActionEntry {
   extensionId: string;
   id: string;
+  /** As the extension's language shows it. */
   label: string;
+  /** As the extension registered it, in English. */
+  source: string;
   category: ActionCategory;
   def: string;
   kind: KeyActionKind;
@@ -257,7 +261,8 @@ export function registerExtensionAction(
     next.set(c.id, {
       extensionId,
       id: c.id,
-      label: c.label,
+      label: extensionLabel(extensionId, c.label),
+      source: c.label,
       category: c.category ?? "General",
       def: c.defaultCombo,
       kind: c.kind === "hold" || c.kind === "wheel" ? c.kind : "press",
@@ -268,6 +273,17 @@ export function registerExtensionAction(
   });
   warnIfComboHeld(extensionId, c.id, c.defaultCombo);
 }
+
+// An extension's action names are registered in English and shown in its
+// language, switching with it (#326).
+onAnyExtensionLanguageChange((extensionId) =>
+  useExtensionActions.setState((s) => {
+    const next = new Map(s.actions);
+    for (const [id, a] of s.actions)
+      if (a.extensionId === extensionId) next.set(id, { ...a, label: extensionLabel(extensionId, a.source) });
+    return { actions: next };
+  }),
+);
 
 const actionName = (a: { id: string; extensionId?: string }): string => `${a.extensionId ?? "Safelight"} ("${a.id}")`;
 

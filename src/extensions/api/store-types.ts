@@ -189,10 +189,24 @@ export interface ExtensionManifest {
    *  16. Ids under `core` or `safelight` are ignored unless this is an official
    *  extension. Needs Safelight 3.2.6. */
   supersedes?: string[];
+  /** The languages the extension's own text comes in: one flat JSON file per
+   *  language at locales/<code>.json (BCP 47 codes such as "en", "fr",
+   *  "zh-Hant"), read through api.i18n. When the app's language isn't among
+   *  them, `fallback` is used, then English. Needs Safelight 3.2.11. */
+  languages?: ExtensionLanguages;
   /** Where Safelight installed it from, as Safelight wrote it beside the files
    *  (never read from the manifest itself). Missing for a dev-folder copy and
    *  for installs made before Safelight 3.2.10. */
   installedFrom?: InstallOrigin;
+}
+
+/** safelight.json's `languages`: the codes of the files in locales/, and the
+ *  one to use when the app's language isn't among them. */
+export interface ExtensionLanguages {
+  /** One of `available`. Without it, a language the extension lacks falls
+   *  back to English. */
+  fallback?: string;
+  available: string[];
 }
 
 /** Where Safelight installed an extension from. */

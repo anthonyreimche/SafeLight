@@ -36,6 +36,7 @@ import {
   setReportDraft,
   useReportIssue,
 } from "./report-issue-store";
+import { useT, type CoreKey, type MessageValues, type Translate } from "@/i18n";
 
 const CONTACT_EMAIL = "anthonyreimche@gmail.com";
 const BOX =
@@ -52,17 +53,33 @@ async function copyImage(png: Blob): Promise<boolean> {
   }
 }
 
-function fitNote(fitted: FittedReport, sections: readonly ReportSection[]): string | null {
-  if (!fitted.fits) return "Too long for a link: shorten the description, or use Copy report.";
-  const parts: string[] = [];
-  if (fitted.omittedEntries) parts.push(`leaves out the ${fitted.omittedEntries} oldest errors`);
-  if (fitted.cutSections.length) {
-    const labels = fitted.cutSections.map((id) => sections.find((s) => s.id === id)?.label ?? id);
-    parts.push(`shortens ${labels.join(", ")}`);
-  }
-  if (fitted.cutDescription) parts.push("cuts the end of your description");
-  return parts.length ? `The link ${parts.join(" and ")}. Copy report has everything.` : null;
+/** The note for what the link leaves out, by what it cuts: errors, sections,
+ *  the description. Each a whole message, so a language can order its parts. */
+const LINK_NOTES: Partial<Record<`${boolean}-${boolean}-${boolean}`, CoreKey>> = {
+  "true-false-false": "dialogs.report.link.errors",
+  "false-true-false": "dialogs.report.link.sections",
+  "false-false-true": "dialogs.report.link.description",
+  "true-true-false": "dialogs.report.link.errorsSections",
+  "true-false-true": "dialogs.report.link.errorsDescription",
+  "false-true-true": "dialogs.report.link.sectionsDescription",
+  "true-true-true": "dialogs.report.link.all",
+};
+
+function fitNote(fitted: FittedReport, sections: readonly ReportSection[], t: Translate): string | null {
+  if (!fitted.fits) return t("dialogs.report.tooLong");
+  const labels = fitted.cutSections.map((id) => sections.find((s) => s.id === id)?.label ?? id);
+  const key = LINK_NOTES[`${fitted.omittedEntries > 0}-${labels.length > 0}-${fitted.cutDescription}`];
+  return key
+    ? t(key, { count: fitted.omittedEntries, sections: labels.join(t("dialogs.report.listSeparator")) })
+    : null;
 }
+
+interface Status {
+  key: CoreKey;
+  values?: MessageValues;
+}
+
+const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 export function ReportIssueDialog() {
   const open = useReportIssue((s) => s.open);
@@ -78,12 +95,13 @@ function ReportIssueWindow() {
   const [edited, setEdited] = useState<ReadonlySet<SectionId>>(new Set());
   const [attach, setAttach] = useState(false);
   const [appVersion, setAppVersion] = useState(__APP_VERSION__);
-  const [status, setStatus] = useState<string | null>(null);
+  const [status, setStatus] = useState<Status | null>(null);
   const [copied, setCopied] = useState(false);
   const [sending, setSending] = useState(false);
   const titleId = useId();
   const descriptionId = useId();
   const includedId = useId();
+  const t = useT();
 
   // A crash title comes from the error message, which can hold a path.
   useEffect(() => {
@@ -97,7 +115,7 @@ function ReportIssueWindow() {
       (e: unknown) => {
         if (!live) return;
         setSections([]);
-        setStatus(`Couldn't collect the diagnostics (${e instanceof Error ? e.message : String(e)}). You can still describe the problem.`);
+        setStatus({ key: "dialogs.report.collectFailed", values: { error: errorText(e) } });
       },
     );
     void readAppVersion().then((v) => live && setAppVersion(v));
@@ -133,8 +151,8 @@ function ReportIssueWindow() {
 
   useEffect(() => {
     if (!copied) return;
-    const t = setTimeout(() => setCopied(false), 2000);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setCopied(false), 2000);
+    return () => clearTimeout(timer);
   }, [copied]);
 
   const input: ReportInput = useMemo(
@@ -149,8 +167,10 @@ function ReportIssueWindow() {
     [draft, sections, appVersion, attach, screenshot],
   );
   const fitted = useMemo(() => fitReportToUrl(input), [input]);
-  const note = sections ? fitNote(fitted, sections) : null;
+  const note = sections ? fitNote(fitted, sections, t) : null;
   const ready = sections !== null && draft.title.trim() !== "" && draft.description.trim() !== "";
+  // Left unfilled, the placeholder marks where the address goes in its own span.
+  const [beforeEmail, afterEmail = ""] = t("dialogs.report.nothingSent").split("{email}");
 
   const updateSection = (id: SectionId, patch: Partial<ReportSection>) =>
     setSections((list) => list && list.map((s) => (s.id === id ? { ...s, ...patch } : s)));
@@ -172,14 +192,12 @@ function ReportIssueWindow() {
     const shotCopied = wantsShot && (await copyImage(screenshot));
     const confirmed = await openIssue({ ...input, screenshot: shotCopied });
     if (!confirmed) {
-      setStatus(
-        "Safelight couldn't confirm that your browser opened. If no GitHub page appeared, use Copy report and paste it into a new issue on GitHub.",
-      );
+      setStatus({ key: "dialogs.report.browserUnconfirmed" });
       setSending(false);
       return;
     }
     if (wantsShot && !shotCopied) {
-      setStatus("Couldn't copy the screenshot. GitHub opened without it: use Copy image, then paste it into the issue.");
+      setStatus({ key: "dialogs.report.screenshotNotAttached" });
       setSending(false);
       return;
     }
@@ -192,20 +210,20 @@ function ReportIssueWindow() {
       await navigator.clipboard.writeText(renderCopyText(input));
       setCopied(true);
     } catch (e) {
-      setStatus(`Couldn't copy to the clipboard (${e instanceof Error ? e.message : String(e)}).`);
+      setStatus({ key: "dialogs.report.clipboardFailed", values: { error: errorText(e) } });
     }
   };
 
   const copyScreenshot = async () => {
-    if (screenshot && !(await copyImage(screenshot))) setStatus("Couldn't copy the screenshot.");
+    if (screenshot && !(await copyImage(screenshot))) setStatus({ key: "dialogs.report.screenshotNotCopied" });
   };
 
   return (
-    <ModalWindow title="Report an issue" sizeKey="report-issue" onClose={closeReportIssue} boxClassName={BOX}>
+    <ModalWindow title={t("shell.reportIssue")} sizeKey="report-issue" onClose={closeReportIssue} boxClassName={BOX}>
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
         <div className="space-y-1">
           <label htmlFor={titleId} className={labelCls}>
-            Title
+            {t("dialogs.report.titleLabel")}
           </label>
           <TextInput
             id={titleId}
@@ -213,20 +231,20 @@ function ReportIssueWindow() {
             maxLength={MAX_TITLE}
             value={draft.title}
             onChange={(title) => setReportDraft({ title })}
-            placeholder="A short summary, e.g. Sliders stop responding after an export"
+            placeholder={t("dialogs.report.titlePlaceholder")}
             spellCheck
           />
         </div>
         <div className="space-y-1">
           <label htmlFor={descriptionId} className={labelCls}>
-            What happened?
+            {t("dialogs.report.descriptionLabel")}
           </label>
           <TextArea
             id={descriptionId}
             rows={6}
             value={draft.description}
             onChange={(description) => setReportDraft({ description })}
-            placeholder="What happened, and what were you doing just before? If you can make it happen again, list the steps."
+            placeholder={t("dialogs.report.descriptionPlaceholder")}
             spellCheck
           />
         </div>
@@ -235,23 +253,19 @@ function ReportIssueWindow() {
           <div className="space-y-2">
             <label className="flex cursor-pointer items-center gap-2 text-[11px] text-text-primary">
               <input type="checkbox" checked={attach} onChange={(e) => setAttach(e.target.checked)} />
-              Attach a screenshot of the window
+              {t("dialogs.report.attach")}
             </label>
             {attach && previewUrl && (
               <div className="flex items-start gap-3">
                 <img
                   src={previewUrl}
-                  alt="Screenshot of the window"
+                  alt={t("dialogs.report.screenshotAlt")}
                   className="max-h-32 max-w-[45%] rounded border border-border"
                 />
                 <div className="space-y-2 text-[10px] leading-relaxed text-text-muted">
-                  <p>
-                    It shows everything in this window, including your photo. Open on GitHub copies it
-                    to your clipboard, replacing what is there; press {pasteKey()} in the issue to
-                    attach it.
-                  </p>
+                  <p>{t("dialogs.report.screenshotNote", { key: pasteKey() })}</p>
                   <Button size="sm" onClick={() => void copyScreenshot()}>
-                    Copy image
+                    {t("dialogs.report.copyImage")}
                   </Button>
                 </div>
               </div>
@@ -261,10 +275,10 @@ function ReportIssueWindow() {
 
         <section aria-labelledby={includedId} className="space-y-1.5">
           <h3 id={includedId} className={labelCls}>
-            Included with your report
+            {t("dialogs.report.included")}
           </h3>
           {sections === null ? (
-            <p className="text-[11px] text-text-muted">Collecting…</p>
+            <p className="text-[11px] text-text-muted">{t("dialogs.report.collecting")}</p>
           ) : (
             sections.map((s) => (
               <SectionRow
@@ -282,19 +296,15 @@ function ReportIssueWindow() {
               />
             ))
           )}
-          <p className="text-[10px] leading-relaxed text-text-muted">
-            GPS positions and serial numbers are never included, and folder names and photo file
-            names are hidden wherever Safelight recognizes them. Check the text anyway: what you see
-            is exactly what goes into the issue, and issues are public.
-          </p>
+          <p className="text-[10px] leading-relaxed text-text-muted">{t("dialogs.report.privacy")}</p>
         </section>
       </div>
 
       <div className="shrink-0 space-y-2 border-t border-border bg-surface-2 px-4 py-3">
         <p className="text-[10px] leading-relaxed text-text-muted">
-          Nothing is sent from Safelight. GitHub opens in your browser with this filled in, and you
-          can still change it there before you submit. No GitHub account? Copy the report and email
-          it to <span className="select-text text-text-secondary">{CONTACT_EMAIL}</span>.
+          {beforeEmail}
+          <span className="select-text text-text-secondary">{CONTACT_EMAIL}</span>
+          {afterEmail}
         </p>
         <div className="flex items-center gap-3">
           <button
@@ -302,21 +312,21 @@ function ReportIssueWindow() {
             onClick={() => openUrl(SECURITY_URL)}
             className="shrink-0 text-[10px] text-text-muted underline hover:text-text-primary"
           >
-            Security problem? Report it privately
+            {t("dialogs.report.security")}
           </button>
           {note && <span className="ml-auto text-right text-[10px] text-text-muted">{note}</span>}
         </div>
         <div className="flex items-center justify-end gap-2">
           {status && (
             <span role="status" className="mr-auto text-[10px] text-text-secondary">
-              {status}
+              {t(status.key, status.values)}
             </span>
           )}
           <Button disabled={!ready} onClick={() => void copyReport()}>
-            {copied ? "Copied" : "Copy report"}
+            {t(copied ? "dialogs.report.copied" : "dialogs.report.copyReport")}
           </Button>
           <Button variant="primary" disabled={!ready || !fitted.fits || sending} onClick={() => void send()}>
-            Open on GitHub
+            {t("dialogs.report.openOnGitHub")}
           </Button>
         </div>
       </div>
@@ -336,6 +346,8 @@ interface SectionRowProps {
 
 function SectionRow({ section, expanded, edited, onInclude, onToggle, onText, onDeleteLog }: SectionRowProps) {
   const bodyId = useId();
+  const t = useT();
+  const named = { section: section.label };
   return (
     <div className="rounded border border-border-subtle">
       <div className="flex items-center gap-2 px-2 py-1.5">
@@ -343,21 +355,23 @@ function SectionRow({ section, expanded, edited, onInclude, onToggle, onText, on
           <input
             type="checkbox"
             checked={section.include}
-            aria-label={`Include ${section.label}`}
+            aria-label={t("dialogs.report.section.include", named)}
             onChange={(e) => onInclude(e.target.checked)}
           />
           <span className="shrink-0 text-text-primary">{section.label}</span>
-          <span className="min-w-0 truncate text-text-muted">{edited ? "edited" : section.summary}</span>
+          <span className="min-w-0 truncate text-text-muted">
+            {edited ? t("dialogs.report.section.edited") : section.summary}
+          </span>
         </label>
         <button
           type="button"
           aria-expanded={expanded}
           aria-controls={bodyId}
-          aria-label={`${expanded ? "Hide" : "Show"} ${section.label}`}
+          aria-label={t(expanded ? "dialogs.report.section.hideNamed" : "dialogs.report.section.showNamed", named)}
           onClick={onToggle}
           className="shrink-0 rounded px-1.5 py-0.5 text-[10px] text-text-muted hover:bg-surface-3 hover:text-text-primary"
         >
-          {expanded ? "Hide" : "Show"}
+          {t(expanded ? "dialogs.report.section.hide" : "dialogs.report.section.show")}
         </button>
       </div>
       {expanded && (
@@ -367,15 +381,20 @@ function SectionRow({ section, expanded, edited, onInclude, onToggle, onText, on
             rows={8}
             value={section.text}
             onChange={onText}
-            aria-label={`${section.label} text`}
+            aria-label={t("dialogs.report.section.text", named)}
           />
           <div className="flex gap-2">
-            <Button size="sm" variant="ghost" aria-label={`Clear ${section.label}`} onClick={() => onText("")}>
-              Clear
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-label={t("dialogs.report.section.clearNamed", named)}
+              onClick={() => onText("")}
+            >
+              {t("dialogs.report.section.clear")}
             </Button>
             {section.id === "errors" && (
               <Button size="sm" variant="ghost" onClick={onDeleteLog}>
-                Delete saved log
+                {t("dialogs.report.deleteLog")}
               </Button>
             )}
           </div>

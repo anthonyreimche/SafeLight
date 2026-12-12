@@ -8,19 +8,28 @@ import { openWhatsNew } from "@/whats-new/whats-new-store";
 import { Field } from "@/ui/preferences/fields";
 import { closePreferences } from "@/ui/preferences/preferences-store";
 import type { PrefSection } from "@/ui/preferences/section-model";
+import { t, useT, type CoreKey } from "@/i18n";
+
+const LEGAL: [CoreKey, string][] = [
+  ["prefs.about.legal.licence", "LICENSE"],
+  ["prefs.about.legal.thirdParty", "THIRD-PARTY-NOTICES.md"],
+  ["prefs.about.legal.privacy", "PRIVACY.md"],
+  ["prefs.about.legal.trademarks", "TRADEMARKS.md"],
+];
 
 export function AboutSection() {
+  const t = useT();
   const native = window.safelightNative;
   const repo = "https://github.com/anthonyreimche/SafeLight";
   const rows: { label: string; value: string }[] = [
-    { label: "Version", value: `v${__APP_VERSION__}` },
+    { label: t("prefs.about.version"), value: `v${__APP_VERSION__}` },
     ...(native
       ? [
           { label: "Electron", value: native.versions.electron },
           { label: "Chromium", value: native.versions.chrome },
-          { label: "Platform", value: native.platform },
+          { label: t("prefs.about.platform"), value: native.platform },
         ]
-      : [{ label: "Environment", value: "Browser (dev)" }]),
+      : [{ label: t("prefs.about.environment"), value: t("prefs.about.browserDev") }]),
   ];
 
   return (
@@ -30,15 +39,13 @@ export function AboutSection() {
           Safelight
         </div>
         <p className="mt-0.5 text-[11px] text-text-secondary">
-          A fast RAW photo editor.
+          {t("prefs.about.tagline")}
         </p>
         <p className="mt-1.5 text-[11px] text-text-primary">
-          Safelight — founded and principally authored by Anthony Reimche
+          {t("prefs.about.credit")}
         </p>
         <p className="mt-1 text-[11px] leading-relaxed text-text-secondary">
-          Free software under the GNU GPL v3 (with a §7(b) attribution term).
-          Includes third-party components under their own licences. Product
-          names and trademarks are the property of their respective owners.
+          {t("prefs.about.licence")}
         </p>
       </div>
 
@@ -55,7 +62,7 @@ export function AboutSection() {
         </tbody>
       </table>
 
-      <Field label="Project">
+      <Field label={t("prefs.about.project")}>
         <a
           href={repo}
           target="_blank"
@@ -66,7 +73,7 @@ export function AboutSection() {
         </a>
       </Field>
 
-      <Field label="Release notes">
+      <Field label={t("prefs.about.releaseNotes")}>
         <button
           type="button"
           onClick={() => {
@@ -75,11 +82,11 @@ export function AboutSection() {
           }}
           className="text-[11px] text-slider-fill hover:underline"
         >
-          What's new in v{__APP_VERSION__}…
+          {t("prefs.about.whatsNew", { version: __APP_VERSION__ })}
         </button>
       </Field>
 
-      <Field label="Feedback" hint="Opens a GitHub issue with diagnostics you can check first.">
+      <Field label={t("prefs.about.feedback")} hint={t("prefs.about.feedback.hint")}>
         <button
           type="button"
           onClick={() => {
@@ -88,18 +95,13 @@ export function AboutSection() {
           }}
           className="text-[11px] text-slider-fill hover:underline"
         >
-          Report an issue…
+          {t("prefs.about.reportIssue")}
         </button>
       </Field>
 
-      <Field label="Legal">
+      <Field label={t("prefs.about.legal")}>
         <div className="flex flex-col gap-0.5">
-          {[
-            ["Licence (GNU GPL v3)", "LICENSE"],
-            ["Third-party notices", "THIRD-PARTY-NOTICES.md"],
-            ["Privacy", "PRIVACY.md"],
-            ["Trademarks", "TRADEMARKS.md"],
-          ].map(([label, file]) => (
+          {LEGAL.map(([label, file]) => (
             <a
               key={file}
               href={`${repo}/blob/main/${file}`}
@@ -107,17 +109,14 @@ export function AboutSection() {
               rel="noreferrer"
               className="text-[11px] text-slider-fill hover:underline"
             >
-              {label}
+              {t(label)}
             </a>
           ))}
         </div>
       </Field>
 
       <p className="text-[10px] leading-relaxed text-text-muted">
-        © {new Date().getFullYear()} Anthony Reimche. Licensed under the GNU
-        GPL v3 with an attribution-preservation term (§7b) — free to use,
-        modify and redistribute; the founding-author credit above must be kept.
-        See the LICENSE file for details.
+        {t("prefs.about.copyright", { year: new Date().getFullYear() })}
       </p>
     </div>
   );
@@ -125,7 +124,9 @@ export function AboutSection() {
 
 export const aboutSection: PrefSection = {
   id: "About",
-  label: "About",
+  get label() {
+    return t("prefs.section.about");
+  },
   group: "General",
   keywords: ["version", "Electron", "Chromium", "Platform", "license", "licence"],
   render: () => <AboutSection />,

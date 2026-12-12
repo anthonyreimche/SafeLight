@@ -10,7 +10,7 @@
 // deactivate and sweep. The loader and the dev-folder loader choose what to
 // start and where its bundle comes from; neither keeps a list of its own.
 
-import type { ExtensionModule, SafelightAPI } from "./types";
+import type { ExtensionLanguages, ExtensionModule, SafelightAPI } from "./types";
 import { unregisterExtension } from "./registry";
 import { setExtensionName } from "./param-registry";
 import { BUILTIN_EXTENSIONS, type BuiltinExtension } from "./builtin";
@@ -19,6 +19,14 @@ import { activateFenced, createLoadTracker } from "./guard";
 import { useRunningPlugins, type RunningInstance } from "./running-plugins";
 import { forgetStartFailure, recordStartFailure } from "./start-failures";
 import { mirrorExtensionDescriptors } from "./descriptor-mirror";
+import { pluginFileUrl } from "./plugin-url";
+import {
+  declareExtensionLanguages,
+  defineExtensionMessages,
+  forgetExtensionMessages,
+  loadExtensionMessages,
+  sanitizeLanguages,
+} from "@/i18n/extension-messages";
 
 type MakeScopedAPI = (id: string, version?: string, folder?: string) => SafelightAPI;
 
@@ -62,6 +70,7 @@ export const isBuiltinActive = (id: string): boolean => activeBuiltins.has(id);
  *  extension that fails to start, so the built-ins after it and the rest of
  *  boot go ahead. */
 export function startBuiltin(ext: BuiltinExtension): void {
+  if (ext.messages) defineExtensionMessages(ext.id, ext.messages);
   try {
     ext.activate(makeScopedAPI(ext.id));
   } catch (e) {
@@ -125,6 +134,9 @@ export interface InstanceStart {
    *  `id@version` for a version a workspace keeps. Also names what it was
    *  allowed (network, sockets, programs), so a kept version is asked again. */
   folder?: string;
+  /** The manifest's `languages`: its locale files are read, from `folder`,
+   *  before it activates, so api.i18n speaks from the start. */
+  languages?: ExtensionLanguages;
   /** Names the bundle, so a start of the same bundle joins the one under way and
    *  one of another takes the id over (see createLoadTracker). */
   bundle: string;
@@ -180,6 +192,21 @@ export function takeDisplaced(): string[] {
   return free;
 }
 
+/** Declare `start`'s languages and read the locale files the app's language
+ *  needs. Never rejects: a file that can't be read leaves its keys to the
+ *  next language in line. */
+async function readMessages(start: InstanceStart): Promise<void> {
+  const languages = start.languages === undefined ? null : sanitizeLanguages(start.languages);
+  if (!languages) return;
+  const folder = start.folder ?? start.id;
+  declareExtensionLanguages(start.id, languages, async (path) => {
+    const response = await fetch(pluginFileUrl(location.origin, folder, path, start.version));
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return response.json();
+  });
+  await loadExtensionMessages(start.id);
+}
+
 /** Import, activate and record an extension. Rejects when it can't start, with
  *  whatever it registered before failing swept. */
 export async function startInstance(start: InstanceStart): Promise<void> {
@@ -205,6 +232,7 @@ export async function startInstance(start: InstanceStart): Promise<void> {
       async (signal) => {
         const { load, release } = await start.read(signal);
         const subscriptions = new Set<() => void>();
+        const messages = readMessages(start);
         try {
           const imported = await load();
           if (start.stillWanted && !start.stillWanted()) throw new DroppedStart(`${id}: no longer wanted`);
@@ -213,10 +241,14 @@ export async function startInstance(start: InstanceStart): Promise<void> {
           const mod = imported as ExtensionModule;
           signal.throwIfAborted();
           if (start.name) setExtensionName(id, start.name);
+          await messages;
+          signal.throwIfAborted();
           await activateFenced(mod, makeScopedAPI(id, start.version, start.folder), signal, subscriptions);
           return { mod, release, subscriptions };
         } catch (e) {
           if (signal.aborted) subscriptions.forEach((unsubscribe) => unsubscribe());
+          // An aborted start was overtaken by one that now owns the id's messages.
+          if (!signal.aborted) forgetExtensionMessages(id);
           release?.();
           throw e;
         }
@@ -258,6 +290,7 @@ export function stopInstance(id: string, only?: InstanceSource): void {
   deactivateGuarded(id, () => instance?.mod.deactivate?.());
   if (live.delete(id)) publishRunning();
   unregisterExtension(id);
+  forgetExtensionMessages(id);
   instance?.subscriptions.forEach(unsubscribeGuarded);
   instance?.subscriptions.clear();
   instance?.release?.();

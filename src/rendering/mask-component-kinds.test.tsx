@@ -25,6 +25,13 @@ import {
   useMaskComponentKinds,
   type MaskComponentKindContribution,
 } from "./mask-component-kinds";
+import { updateSettings } from "@/state/settings-store";
+import {
+  declareExtensionLanguages,
+  forgetExtensionMessages,
+  loadExtensionMessages,
+  onExtensionLanguageChange,
+} from "@/i18n/extension-messages";
 
 const kind = (name: string, over: Partial<MaskComponentKindContribution> = {}): MaskComponentKindContribution => ({
   name,
@@ -269,5 +276,37 @@ describe("maskRasterChannels", () => {
     expect(maskRasterChannels([])).toEqual({});
     const masks = [maskOf(extComponent("a"))];
     expect(maskRasterChannels(masks)).toBe(maskRasterChannels(masks));
+  });
+});
+
+// A kind's label is registered in English and shown in its extension's
+// language, switching with it, as other registered text is (#326).
+describe("a kind's label in other languages", () => {
+  afterEach(() => {
+    forgetExtensionMessages("acme.fuzzy");
+    updateSettings({ language: "system" });
+  });
+
+  it("follows its extension's locale files and a language switch, without new coverage", async () => {
+    updateSettings({ language: "fr" });
+    const files: Record<string, Record<string, string>> = {
+      "locales/fr.json": { "Fuzzy pick": "Sélection floue" },
+      "locales/de.json": { "Fuzzy pick": "Unscharfe Auswahl" },
+    };
+    declareExtensionLanguages("acme.fuzzy", { available: ["fr", "de"] }, async (path) => files[path] ?? {});
+    await loadExtensionMessages("acme.fuzzy");
+    registerMaskComponentKind("acme.fuzzy", kind("pick", { label: "Fuzzy pick" }));
+    expect(maskComponentKind("acme.fuzzy.pick")?.label).toBe("Sélection floue");
+    const generation = maskComponentKind("acme.fuzzy.pick")?.generation;
+    const switched = new Promise<void>((resolve) => {
+      const off = onExtensionLanguageChange("acme.fuzzy", () => {
+        off();
+        resolve();
+      });
+    });
+    updateSettings({ language: "de" });
+    await switched;
+    expect(maskComponentKind("acme.fuzzy.pick")?.label).toBe("Unscharfe Auswahl");
+    expect(maskComponentKind("acme.fuzzy.pick")?.generation).toBe(generation);
   });
 });

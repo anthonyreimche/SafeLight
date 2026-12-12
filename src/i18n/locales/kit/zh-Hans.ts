@@ -1,0 +1,57 @@
+// Safelight — founded and principally authored by Anthony Reimche.
+// Copyright (C) 2026 Anthony Reimche. Licensed under the GNU GPL v3 with an
+// attribution-preservation term (GPL v3 §7b) — see LICENSE. This notice must
+// be preserved in derived versions.
+
+import type { Translation } from "../../catalogue-types";
+import type en from "./en";
+
+export default {
+  "kit.suggestions": "建议",
+  "kit.picker": "吸管",
+  "kit.switch": "开启或关闭此效果",
+  "kit.switch.named": "开启或关闭“{name}”",
+  "kit.remove": "移除",
+  "kit.remove.named": "移除“{name}”",
+  "kit.show": "显示",
+  "kit.show.named": "显示“{name}”",
+  "kit.hide": "隐藏",
+  "kit.hide.named": "隐藏“{name}”",
+  "kit.name": "名称",
+  "export.resolution.original": "原始",
+  "export.resolution.custom": "自定义",
+  "export.resolution.customLongEdge": "自定义长边（像素）",
+  "kit.auto": "自动",
+  "brush.size": "大小",
+  "brush.feather": "羽化",
+  "brush.opacity": "不透明度",
+  "brush.flow": "流量",
+  "brush.inline.size": "大小",
+  "brush.inline.feather": "羽化",
+  "brush.inline.opacity": "不透明度",
+  "brush.inline.flow": "流量",
+  "brush.erase": "擦除",
+  "brush.erase.tooltip": "绘制时按住 Alt 可擦除",
+  "brush.tip.and": "{a} 和 {b}",
+  "brush.tip.wheel": "在照片上使用 {wheel} 可调整{setting}",
+  "brush.tip.keys": { other: "{keys} 可调整{setting}" },
+  "brush.tip.keysAndWheel": { other: "{keys} 可调整{setting}，在照片上使用 {wheel} 也可以" },
+  "maskKind.edge": "边缘",
+  "maskKind.feather": "羽化",
+  "maskKind.edge.tip": "扩大（向右）或缩小（向左）选区的轮廓。",
+  "maskKind.feather.tip": "柔化选区的边缘。",
+  "maskKind.download": "下载模型",
+  "maskKind.downloading": "正在下载“{finds}”模型",
+  "maskKind.finding": "正在查找{finds}",
+  "maskKind.nothing": "在这张照片中未找到清晰的{finds}。",
+  "maskKind.dismiss": "关闭",
+  "maskKind.tip.download": "下载一次“{finds}”模型并保留。",
+  "maskKind.tip.downloadSize": "下载一次“{finds}”模型（约 {mb} MB）并保留。",
+  "maskKind.tip.downloadShared": "下载一次“{finds}”模型并保留，供{kinds}共用。",
+  "maskKind.tip.downloadSizeShared": "下载一次“{finds}”模型（约 {mb} MB）并保留，供{kinds}共用。",
+  "maskKind.tip.runsGpu": "它在这台电脑的显卡上运行：你的照片绝不会被上传。",
+  "maskKind.tip.runs": "它在这台电脑上运行：你的照片绝不会被上传。",
+  "maskKind.tip.join": "{first}{second}",
+  "brush.tip": "笔尖",
+  "brush.round": "圆形",
+} satisfies Translation<typeof en>;

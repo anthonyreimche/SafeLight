@@ -11,6 +11,7 @@
 import { useSyncExternalStore, type ComponentType } from "react";
 import type { Mask } from "@/catalog/types";
 import { guardCallback } from "@/extensions/guard";
+import { extensionLabel, onAnyExtensionLanguageChange } from "@/i18n/extension-messages";
 
 /** Coverage over the whole uncropped source: one byte per pixel, row 0 at
  *  source v 0 (the orientation of a brush dab's y). */
@@ -136,12 +137,30 @@ export function registerMaskComponentKind(owner: string, kind: MaskComponentKind
     );
     return;
   }
-  kinds.set(type, { ...guarded(owner, kind), type, owner, generation: ++generations });
+  labelSources.set(type, kind.label);
+  kinds.set(type, { ...guarded(owner, kind), label: extensionLabel(owner, kind.label), type, owner, generation: ++generations });
   changed();
 }
 
+// Each kind's label as its extension registered it, in English: shown in the
+// extension's language and switched with it (#326). A label isn't coverage,
+// so a switch leaves the generation alone.
+const labelSources = new Map<string, string>();
+
+onAnyExtensionLanguageChange((owner) => {
+  let relabelled = false;
+  for (const held of kinds.values()) {
+    const source = labelSources.get(held.type);
+    if (held.owner !== owner || source === undefined) continue;
+    kinds.set(held.type, { ...held, label: extensionLabel(owner, source) });
+    relabelled = true;
+  }
+  if (relabelled) changed();
+});
+
 /** Drop `owner`'s kind `name`. */
 export function unregisterMaskComponentKind(owner: string, name: string): void {
+  labelSources.delete(`${owner}.${name}`);
   if (kinds.delete(`${owner}.${name}`)) changed();
 }
 
@@ -151,6 +170,7 @@ export function unregisterMaskComponentKindsOf(owner: string): void {
   for (const [type, held] of kinds) {
     if (held.owner !== owner) continue;
     kinds.delete(type);
+    labelSources.delete(type);
     dropped = true;
   }
   if (dropped) changed();

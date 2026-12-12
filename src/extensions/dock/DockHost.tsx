@@ -28,6 +28,7 @@ import {
   usePanelTitle,
   usePanelSource,
   panelTitle,
+  registeredPanelTitle,
 } from "../registry";
 import { panelIsPreviewable } from "@/modules/develop/panel-bypass";
 import { usePanelSwitch } from "@/modules/develop/panel-switch";
@@ -62,6 +63,7 @@ import { startFloatResize, startHeaderDrag, startResize } from "./dnd";
 import { prewarmPanel } from "./prewarm";
 import { EASE_OUT, MOTION_FAST_MS } from "@/ui/motion";
 import { reducedMotion } from "@/ui/reduced-motion";
+import { useT, type CoreKey } from "@/i18n";
 
 function PanelErrorBoundary({ id, children }: { id: string; children: ReactNode }) {
   return (
@@ -94,12 +96,8 @@ export function useDockPlacement(): PanelPlacement {
 
 const PanelBody = memo(function PanelBody({ id }: { id: string }) {
   const reg = useRegistry((s) => s.panels[id]);
-  if (!reg)
-    return (
-      <div className="p-3 text-[11px] text-text-muted">
-        Panel “{id}” is disabled or not installed.
-      </div>
-    );
+  const t = useT();
+  if (!reg) return <div className="p-3 text-[11px] text-text-muted">{t("dock.missing", { id })}</div>;
   const C = reg.component;
   return (
     <DockPanelTitleCtx.Provider value={reg.title}>
@@ -180,9 +178,9 @@ function PanelHeader({ id }: { id: string }) {
   const previewable = useRegistry((s) => panelIsPreviewable(id, s));
   const ownSwitch = useRegistry((s) => s.panels[id]?.switch);
   const collapsed = useDockStore((s) => !!s.collapsed[id]);
-  const clickHint = useSettings((s) => s.soloPanels)
-    ? "Click to collapse, or expand and collapse the others · Alt+click to collapse or expand on its own"
-    : "Click to collapse or expand · Alt+click to expand only this panel";
+  const soloPanels = useSettings((s) => s.soloPanels);
+  const t = useT();
+  const clickHint = t(soloPanels ? "dock.header.clickSolo" : "dock.header.click");
   // The marker points the way the body will go: a column folds up to the right,
   // a bottom strip folds down out of the canvas's way.
   const { side } = useDockPlacement();
@@ -191,15 +189,19 @@ function PanelHeader({ id }: { id: string }) {
   const pinnable = side === "left" || side === "right";
   const pinned = useSettings((s) => pinnable && s.pinnedPanels.includes(id));
   const menuItems = [
-    ...(pinnable ? [{ label: pinned ? "Unpin" : "Pin to top", onClick: () => togglePinned(id) }] : []),
-    ...(onReset ? [{ label: "Reset to defaults", onClick: onReset }] : []),
+    ...(pinnable ? [{ label: t(pinned ? "dock.unpin" : "dock.pin"), onClick: () => togglePinned(id) }] : []),
+    ...(onReset ? [{ label: t("dock.resetDefaults"), onClick: onReset }] : []),
   ];
-  const menuHint = [pinnable && "pin", onReset && "reset"].filter(Boolean).join(" or ");
+  const menuHint: CoreKey | null =
+    pinnable && onReset ? "dock.header.menuPinOrReset"
+    : pinnable ? "dock.header.menuPin"
+    : onReset ? "dock.header.menuReset"
+    : null;
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   // Led by the full title, which the rail's width may cut short.
   const headerTip = [
-    source ? `${title} · from ${source}` : title,
-    `${clickHint} · Drag to move${menuHint ? ` · Right-click to ${menuHint}` : ""}`,
+    source ? t("shell.panelFromSource", { title, source }) : title,
+    [clickHint, t("dock.header.drag"), ...(menuHint ? [t(menuHint)] : [])].join(" · "),
   ].join("\n");
   return (
     <div
@@ -240,6 +242,7 @@ function PanelHeader({ id }: { id: string }) {
             <A
               panelId={id}
               title={title}
+              registeredTitle={registeredPanelTitle(id)}
               module={module}
               extensionId={extensionId}
               previewable={previewable}
@@ -279,8 +282,8 @@ function PanelHeader({ id }: { id: string }) {
         <Button
           variant="header"
           size="icon"
-          title="Pinned to the top of the column while it scrolls · Click to unpin"
-          aria-label={`Unpin ${title}`}
+          title={t("dock.pinned.tooltip")}
+          aria-label={t("dock.unpinPanel", { title })}
           onClick={() => togglePinned(id)}
         >
           <PinIcon />
@@ -288,8 +291,8 @@ function PanelHeader({ id }: { id: string }) {
       )}
       <button
         type="button"
-        title="Close panel"
-        aria-label={`Close ${title} panel`}
+        title={t("dock.close.tooltip")}
+        aria-label={t("dock.closePanel", { title })}
         onClick={() => closeDockPanel(id)}
         className="ml-1 flex h-5 w-5 shrink-0 items-center justify-center rounded text-[12px] leading-none text-text-muted hover:bg-surface-3 hover:text-text-primary"
       >
@@ -542,8 +545,6 @@ const BottomRail = memo(function BottomRail({ rail }: { rail: RailState }) {
   );
 });
 
-const FIT_HEIGHT_HINT = "Drag to resize · Double-click to fit the height to the panel";
-
 const FloatingPanel = memo(function FloatingPanel({ id }: { id: string }) {
   const containerRef = useContext(ContainerCtx);
   const pos = useDockStore((s) => s.floating[id]);
@@ -553,6 +554,7 @@ const FloatingPanel = memo(function FloatingPanel({ id }: { id: string }) {
   const extensionId = useRegistry((s) => s.panels[id]?.extensionId);
   const heightOn = useSettings((s) => s.floatPanelHeight);
   const enter = useExpandedEnter(collapsed);
+  const t = useT();
   if (!pos) return null;
   // Given a height, the window holds it and the body fills what the header
   // leaves (a fill panel scrolling itself, as in a rail). Without one, or with
@@ -611,14 +613,14 @@ const FloatingPanel = memo(function FloatingPanel({ id }: { id: string }) {
         <>
           <div
             data-float-resize="y"
-            title={FIT_HEIGHT_HINT}
+            title={t("dock.fitHeight")}
             onPointerDown={resize("y")}
             onDoubleClick={fitHeight}
             className="absolute bottom-0 left-0 h-1 w-full cursor-row-resize hover:bg-accent/40"
           />
           <div
             data-float-resize="xy"
-            title={FIT_HEIGHT_HINT}
+            title={t("dock.fitHeight")}
             onPointerDown={resize("xy")}
             onDoubleClick={fitHeight}
             className="absolute bottom-0 right-0 z-10 h-3 w-3 cursor-nwse-resize hover:bg-accent/40"

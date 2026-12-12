@@ -56,3 +56,25 @@ describe("wordsNeeded", () => {
     expect([1, 2, 3, 4].map(wordsNeeded)).toEqual([1, 2, 2, 3]);
   });
 });
+
+// The interface speaks French, German and Chinese too (#326), so their words
+// must be searchable in Preferences.
+describe("other languages", () => {
+  it("keeps letters beyond a to z inside one word", () => {
+    expect(hits("größe", "Größe der Vorschau")).toEqual([true]);
+    expect(hits("aperçus", "Aperçus de la grille")).toEqual([true]);
+    expect(hits("apercus", "Aperçus de la grille")).toEqual([true]);
+  });
+
+  it("finds Chinese by its characters, which come without spaces", () => {
+    expect(prepareQuery("缩放")).not.toBeNull();
+    expect(hits("缩放", "界面缩放")).toEqual([true, true]);
+    expect(hits("界面", "界面缩放")).toEqual([true, true]);
+    expect(hits("导出", "界面缩放")).toEqual([false, false]);
+  });
+
+  it("splits Chinese from Latin letters it touches", () => {
+    expect(hits("raw", "RAW缓存")).toEqual([true]);
+    expect(hits("缓存", "RAW缓存")).toEqual([true, true]);
+  });
+});

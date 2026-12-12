@@ -11,6 +11,8 @@ import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 import { DEFAULT_DEVELOP_PARAMS, type CatalogPhoto } from "@/catalog/types";
 import type {
+  ExportProcessorField,
+  SettingsField,
   CatalogHooksContribution,
   CommandContribution,
   ExportProcessorContribution,
@@ -41,6 +43,7 @@ import type {
 import {
   getAllDescriptors,
   getExtensionName,
+  provideNameTranslation,
   registerComputedParams,
   registerStageParams,
   unregisterExtensionParams,
@@ -72,6 +75,9 @@ import { CATALOG_HOOK_TIMEOUT_MS, ExtensionTimeoutError, dropSubscriptions, forg
 import { forgetStartFailure } from "./start-failures";
 import { isPlainObject } from "@/project/fs";
 import { commandNameRefusal } from "./command-rules";
+import { t } from "@/i18n";
+import { coreModuleNameKey } from "@/i18n/module-names";
+import { extensionLabel, onAnyExtensionLanguageChange } from "@/i18n/extension-messages";
 import { dropNotifications } from "@/state/notification-store";
 import type { RegisteredCommand } from "./api/commands";
 
@@ -622,6 +628,90 @@ const KINDS: { [K in IdKind]: KindSpec<K> } = {
   },
 };
 
+type TextField<T> = { [P in keyof T]-?: string extends NonNullable<T[P]> ? P : never }[keyof T];
+
+/** The fields of each kind that hold text people read. They are registered in
+ *  English, and shown through the registering extension's locale files, looked
+ *  up under that English text, in its language (#326). */
+const TEXT_FIELDS: { [K in IdKind]?: readonly TextField<ContributionOf[K]>[] } = {
+  panels: ["title"],
+  themes: ["name"],
+  layouts: ["name", "description"],
+  pipelines: ["name", "description"],
+  exportProcessors: ["label"],
+  filenameTemplates: ["label"],
+  presetImporters: ["label"],
+  gridMenuItems: ["label"],
+  librarySorts: ["label"],
+  modules: ["label"],
+  topBarButtons: ["label"],
+  windows: ["title"],
+};
+
+/** Each translated contribution as its extension registered it, so a language
+ *  switch translates the English again rather than the last translation. */
+const textSources: { [K in IdKind]?: Map<string, ContributionOf[K]> } = {};
+
+function textSourcesOf<K extends IdKind>(kind: K): Map<string, ContributionOf[K]> {
+  const known = textSources[kind];
+  if (known) return known;
+  const made = new Map<string, ContributionOf[K]>();
+  Object.assign(textSources, { [kind]: made });
+  return made;
+}
+
+/** Settings fields (a Preferences section's, an export processor's) with their
+ *  label, hint, placeholder and option names as extension `extensionId`
+ *  shows them now. */
+function shownFields<F extends SettingsField | ExportProcessorField>(extensionId: string, fields: readonly F[]): F[] {
+  const tr = (text: string) => extensionLabel(extensionId, text);
+  return fields.map((f) => ({
+    ...f,
+    label: tr(f.label),
+    ...(f.hint !== undefined && { hint: tr(f.hint) }),
+    ...("placeholder" in f && f.placeholder !== undefined && { placeholder: tr(f.placeholder) }),
+    ...("options" in f && { options: f.options.map((o) => ({ ...o, label: tr(o.label) })) }),
+  }));
+}
+
+/** Text a kind holds below its top level, translated the same way. */
+const NESTED_TEXT: { [K in IdKind]?: (extensionId: string, c: ContributionOf[K]) => ContributionOf[K] } = {
+  exportProcessors: (extensionId, c) => (c.settings ? { ...c, settings: shownFields(extensionId, c.settings) } : c),
+};
+
+/** `c` with its text fields as extension `extensionId` shows them now. */
+function withShownText<K extends IdKind>(kind: K, extensionId: string, c: ContributionOf[K]): ContributionOf[K] {
+  const fields = TEXT_FIELDS[kind];
+  if (!fields) return c;
+  const nested = NESTED_TEXT[kind];
+  const shown = nested ? nested(extensionId, { ...c }) : { ...c };
+  for (const field of fields) {
+    const text = c[field];
+    // The field holds a string here, the type the check above narrowed it to.
+    if (typeof text === "string") shown[field] = extensionLabel(extensionId, text) as ContributionOf[K][typeof field];
+  }
+  return shown;
+}
+
+/** Show the text extension `extensionId` registered into `kind` in its
+ *  language now, keeping everything else the registry stored. */
+function showTextAgain<K extends IdKind>(kind: K, extensionId: string): void {
+  const sources = textSources[kind];
+  if (!sources) return;
+  useRegistry.setState((s) => {
+    const map: RegistryState[K] = s[kind];
+    let next: RegistryState[K] | null = null;
+    for (const [id, source] of sources) {
+      const entry: { extensionId: string } | undefined = map[id];
+      if (!entry) sources.delete(id);
+      if (entry?.extensionId !== extensionId) continue;
+      next ??= { ...map };
+      next[id] = { ...map[id], ...withShownText(kind, extensionId, source) };
+    }
+    return next ? { [kind]: next } : {};
+  });
+}
+
 const isStringList = (v: unknown): v is string[] => Array.isArray(v) && v.every((s) => typeof s === "string");
 
 /** What is wrong with a command's fields besides its name, or null. */
@@ -642,8 +732,10 @@ function registerKind<K extends IdKind>(kind: K, extensionId: string, c: Contrib
   const spec: KindSpec<K> = KINDS[kind];
   let claimed: boolean | undefined;
   const claim = () => (claimed ??= mayRegister(extensionId, kind, c.id));
-  const stored = spec.vet ? spec.vet(extensionId, c, claim) : c;
-  if (!stored || !claim()) return;
+  const vetted = spec.vet ? spec.vet(extensionId, c, claim) : c;
+  if (!vetted || !claim()) return;
+  if (TEXT_FIELDS[kind]) textSourcesOf(kind).set(c.id, vetted);
+  const stored = withShownText(kind, extensionId, vetted);
   useRegistry.setState((s) => ({
     [kind]: { ...s[kind], [c.id]: { ...stored, extensionId, ...spec.stamp?.(s, stored) } },
   }));
@@ -712,6 +804,14 @@ export function panelSource(panels: Record<string, RegisteredPanel>, id: string)
   const name = getExtensionName(panel.extensionId, "");
   if (!name || name.toLowerCase() === panelTitle(panels, id).toLowerCase()) return null;
   return name;
+}
+
+/** Panel `id`'s title as its extension registered it, in English: for text
+ *  that is saved, such as an Undo step's name, which must not change with the
+ *  interface's language. panelTitle is the one to show. */
+export function registeredPanelTitle(id: string): string {
+  const source = textSources.panels?.get(id)?.title.trim();
+  return source || panelTitle(useRegistry.getState().panels, id);
 }
 
 export const usePanelTitle = (id: string): string =>
@@ -837,20 +937,48 @@ export function hasModule(id: ModuleId): boolean {
   return moduleEntry(useRegistry.getState().modules, id) !== undefined;
 }
 
-/** Display label for a module id. An unknown id (its extension isn't loaded in
- *  this window) reads as itself. */
+/** Display label for a module id: core's own name for Library and Develop, in
+ *  the language in use. An unknown id (its extension isn't loaded in this
+ *  window) reads as itself. */
 export function moduleLabel(id: ModuleId): string {
-  return moduleEntry(useRegistry.getState().modules, id)?.label ?? id;
+  const entry = moduleEntry(useRegistry.getState().modules, id);
+  if (!entry) return id;
+  const core = coreModuleNameKey(id);
+  return core ? t(core) : entry.label;
+}
+
+// Each extension's settings section as it registered it (see textSources).
+const settingsSources = new Map<string, SettingsContribution>();
+
+/** A settings section's title, labels, hints and option names as extension
+ *  `extensionId` shows them now. */
+function shownSettings(extensionId: string, c: SettingsContribution): SettingsContribution {
+  return {
+    ...c,
+    ...(c.title !== undefined && { title: extensionLabel(extensionId, c.title) }),
+    fields: shownFields(extensionId, c.fields),
+  };
 }
 
 export function registerSettings(
   extensionId: string,
   c: SettingsContribution,
 ): void {
+  settingsSources.set(extensionId, c);
   useRegistry.setState((s) => ({
-    settings: { ...s.settings, [extensionId]: { ...c, extensionId } },
+    settings: { ...s.settings, [extensionId]: { ...shownSettings(extensionId, c), extensionId } },
   }));
 }
+
+provideNameTranslation(extensionLabel);
+
+onAnyExtensionLanguageChange((extensionId) => {
+  for (const kind of Object.keys(TEXT_FIELDS) as (keyof typeof TEXT_FIELDS)[]) showTextAgain(kind, extensionId);
+  const settings = settingsSources.get(extensionId);
+  if (!settings) return;
+  if (useRegistry.getState().settings[extensionId]) registerSettings(extensionId, settings);
+  else settingsSources.delete(extensionId);
+});
 
 export function registerPipeline(
   extensionId: string,

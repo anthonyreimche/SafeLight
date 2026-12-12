@@ -10,6 +10,7 @@
 // focusable and says so (aria-disabled): `disabled` would drop keyboard focus
 // mid-press.
 
+import { useLanguage, useT } from "@/i18n";
 import { canStepUiScale, stepUiScale } from "@/state/settings-store";
 
 const stepBtn =
@@ -19,13 +20,22 @@ export function ScaleStepper({
   value,
   onChange,
   label,
+  decreaseLabel,
+  increaseLabel,
 }: {
   value: number;
   onChange: (value: number) => void;
   /** Accessible name of the control, e.g. "Interface scale". */
   label: string;
+  /** The − button's name; by default "Decrease <label>" in the language in use. */
+  decreaseLabel?: string;
+  /** The + button's name; by default "Increase <label>" in the language in use. */
+  increaseLabel?: string;
 }) {
-  const name = label.toLowerCase();
+  const t = useT();
+  // English puts the name mid-sentence, in lower case; the other languages'
+  // messages are written to take it as it is given.
+  const name = useLanguage() === "en" ? label.toLowerCase() : label;
   const step = (direction: -1 | 1) => {
     if (canStepUiScale(value, direction))
       onChange(stepUiScale(value, direction));
@@ -39,7 +49,7 @@ export function ScaleStepper({
       <button
         type="button"
         className={`${stepBtn} rounded-l`}
-        aria-label={`Decrease ${name}`}
+        aria-label={decreaseLabel ?? t("scaleStepper.decrease", { name })}
         aria-disabled={!canStepUiScale(value, -1) || undefined}
         onClick={() => step(-1)}
       >
@@ -54,7 +64,7 @@ export function ScaleStepper({
       <button
         type="button"
         className={`${stepBtn} rounded-r`}
-        aria-label={`Increase ${name}`}
+        aria-label={increaseLabel ?? t("scaleStepper.increase", { name })}
         aria-disabled={!canStepUiScale(value, 1) || undefined}
         onClick={() => step(1)}
       >

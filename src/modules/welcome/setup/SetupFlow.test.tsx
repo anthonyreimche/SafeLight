@@ -11,6 +11,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useTrust } from "@/extensions/trust";
+import { textIn } from "@/i18n/i18n.test-support";
+import { updateSettings } from "@/state/settings-store";
 import { shortcutsSuspended } from "@/state/keybindings-store";
 import { SETUP_RECORD_KEY } from "./first-run";
 import { waitingRow } from "./install-queue";
@@ -40,6 +42,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  updateSettings({ language: "system" });
 });
 
 const show = async (mode: SetupMode = "first-run") => {
@@ -113,6 +116,21 @@ describe("SetupFlow", () => {
       null,
       null,
     ]);
+  });
+
+  it("names its steps and its skip button in the interface's language", async () => {
+    await show();
+    act(() => updateSettings({ language: "de" }));
+    const steps = within(
+      screen.getByRole("list", { name: textIn("de", "welcome.setup.steps") }),
+    ).getAllByRole("listitem");
+    expect(steps[1].textContent).toBe(
+      textIn("de", "welcome.setup.stepLabel", {
+        number: 2,
+        name: textIn("de", "welcome.setup.step.workspace"),
+      }),
+    );
+    expect(screen.getByRole("button", { name: textIn("de", "welcome.setup.skip") })).toBeTruthy();
   });
 
   it("suspends app shortcuts while open and restores them on close", async () => {
