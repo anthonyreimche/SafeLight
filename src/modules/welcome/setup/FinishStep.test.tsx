@@ -15,7 +15,9 @@ import "@/extensions/host";
 import { uninstallPlugin, useDisabledExtensions } from "@/extensions/loader";
 import { readSources } from "@/extensions/sources";
 import { useTrust } from "@/extensions/trust";
+import { textIn } from "@/i18n/i18n.test-support";
 import { useProjectStore } from "@/project/project-store";
+import { updateSettings } from "@/state/settings-store";
 import { SETUP_RECORD_KEY } from "./first-run";
 import { FinishStep, joinNames } from "./FinishStep";
 import {
@@ -61,6 +63,7 @@ beforeEach(() => {
 afterEach(async () => {
   for (const id of ["acme.one", "acme.two"]) await uninstallPlugin(id);
   vi.unstubAllGlobals();
+  updateSettings({ language: "system" });
 });
 
 const record = () => JSON.parse(localStorage.getItem(SETUP_RECORD_KEY) ?? "null");
@@ -118,6 +121,15 @@ describe("FinishStep installing", () => {
       "One",
       "Two",
     ]);
+  });
+
+  it("counts the picks in the interface's language", async () => {
+    await showFinish("first-run", [ONE]);
+    act(() => updateSettings({ language: "de" }));
+    expect(
+      screen.getByRole("heading", { name: textIn("de", "welcome.finish.install", { count: 1 }) }),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: textIn("de", "common.back") })).toBeTruthy();
   });
 
   it("records the acknowledgement and installs each pick in order", async () => {
@@ -201,5 +213,10 @@ describe("joinNames", () => {
     [["One", "Two", "Three"], "One, Two and Three"],
   ])("joins %j as %s", (names, joined) => {
     expect(joinNames(names)).toBe(joined);
+  });
+
+  it("joins in the language asked for", () => {
+    expect(joinNames(["One", "Two", "Three"], "fr")).toBe("One, Two et Three");
+    expect(joinNames(["One", "Two"], "de")).toBe("One und Two");
   });
 });

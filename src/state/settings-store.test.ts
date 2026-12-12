@@ -168,6 +168,36 @@ describe("cropped photos' thumbnails", () => {
   });
 });
 
+// Preferences ▸ Interface ▸ Language, and the Welcome setup's Look step (#326).
+describe("language", () => {
+  const rootLang = () => (document.documentElement as { lang?: string }).lang;
+
+  it("follows the system by default", async () => {
+    const { getSettings, DEFAULT_SETTINGS } = await boot();
+    expect(DEFAULT_SETTINGS.language).toBe("system");
+    expect(getSettings().language).toBe("system");
+  });
+
+  it("keeps a language Safelight has and drops any other", async () => {
+    for (const code of ["fr", "de", "zh-Hans", "zh-Hant", "en"])
+      expect((await boot(JSON.stringify({ language: code }))).getSettings().language).toBe(code);
+    for (const junk of ["es", "", "FR", 1, null]) {
+      const { getSettings } = await boot(JSON.stringify({ language: junk }));
+      expect(getSettings().language).toBe("system");
+    }
+  });
+
+  it("names the language in use on the document, live and at boot", async () => {
+    vi.stubGlobal("navigator", { language: "de-DE", languages: ["de-DE"] });
+    vi.stubGlobal("window", { addEventListener: () => {} });
+    const { updateSettings, initSettings } = await boot(JSON.stringify({ language: "system" }));
+    initSettings();
+    expect(rootLang()).toBe("de");
+    updateSettings({ language: "zh-Hant" });
+    expect(rootLang()).toBe("zh-Hant");
+  });
+});
+
 // Preferences ▸ Interface ▸ Chip style: how api.ui.Badge's chips look.
 describe("chip style", () => {
   it("is the keyword chip by default", async () => {

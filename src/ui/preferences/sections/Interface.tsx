@@ -3,6 +3,8 @@
 // attribution-preservation term (GPL v3 §7b) — see LICENSE. This notice must
 // be preserved in derived versions.
 
+import { t, useT, type CoreKey } from "@/i18n";
+import { useLanguageOptions } from "@/i18n/language-options";
 import { useRegistry } from "@/extensions/registry";
 import { applyTheme, useThemeStore } from "@/extensions/themes";
 import { detachedModule } from "@/state/detach";
@@ -34,6 +36,7 @@ import type { PrefSection } from "@/ui/preferences/section-model";
 import { LayoutField } from "./LayoutField";
 
 export function InterfaceSection() {
+  const t = useT();
   const themes = useRegistry((s) => s.themes);
   const activeTheme = useThemeStore((s) => s.activeId);
   const uiScale = useSettings((s) => s.uiScale);
@@ -51,54 +54,57 @@ export function InterfaceSection() {
 
   return (
     <div className="flex flex-col gap-4">
-      <Field label="Theme" hint="Themes from extensions appear here too.">
+      <LanguageField />
+      <Field label={t("settings.theme")} hint={t("prefs.interface.theme.hint")}>
         <Select
           value={activeTheme}
           onChange={applyTheme}
-          ariaLabel="Theme"
+          ariaLabel={t("settings.theme")}
           className="w-full"
           options={Object.values(themes)
             .sort((a, b) => a.name.localeCompare(b.name))
-            .map((t) => ({ value: t.id, label: t.name }))}
+            .map((theme) => ({ value: theme.id, label: theme.name }))}
         />
       </Field>
       <LayoutField />
       <ToggleField
-        label="Save collapsed panels to the layout"
-        hint="Collapsing or expanding a panel updates the saved layout you're using, so panels stay that way when you switch between Library and Develop. Off: collapsing a panel switches to Custom until you save the layout with ↻."
+        label={t("prefs.interface.saveCollapsed")}
+        hint={t("prefs.interface.saveCollapsed.hint")}
         checked={autoSaveCollapsedPanels}
         onChange={(v) => updateSettings({ autoSaveCollapsedPanels: v })}
       />
       <ToggleField
-        label="Expand one panel at a time"
-        hint="Expanding a panel collapses the others in its column, so a long panel doesn't push the rest out of view. Alt+click a panel to expand or collapse it on its own. Off keeps the default: a click expands or collapses one panel, and Alt+click expands only that panel."
+        label={t("prefs.interface.soloPanels")}
+        hint={t("prefs.interface.soloPanels.hint")}
         checked={soloPanels}
         onChange={(v) => updateSettings({ soloPanels: v })}
       />
       <ToggleField
-        label="Resize floating panels' height"
-        hint="A floating panel gets a bottom edge and a corner to drag, so it can be as tall as the workspace. Double-click either to fit the height to the panel again. Off keeps the default: a floating panel is as tall as what it shows."
+        label={t("prefs.interface.floatPanelHeight")}
+        hint={t("prefs.interface.floatPanelHeight.hint")}
         checked={floatPanelHeight}
         onChange={(v) => updateSettings({ floatPanelHeight: v })}
       />
       <ToggleField
-        label="Mark panels that change the photo"
-        hint="A dot in a panel's header while its effect changes the photo open in Develop, or at least one of the photos selected in the Library, so you see it with the panel collapsed. Off: no dots."
+        label={t("prefs.interface.panelEffectDots")}
+        hint={t("prefs.interface.panelEffectDots.hint")}
         checked={panelEffectDots}
         onChange={(v) => updateSettings({ panelEffectDots: v })}
       />
       <OffEffectControlsField />
-      <Field label="Interface scale">
+      <Field label={t("settings.uiScale")}>
         <ScaleStepper
           value={uiScale}
           onChange={(v) => updateSettings({ uiScale: v })}
-          label="Interface scale"
+          label={t("settings.uiScale")}
+          decreaseLabel={t("settings.uiScale.decrease")}
+          increaseLabel={t("settings.uiScale.increase")}
         />
       </Field>
       <CanvasSurroundField />
       <SliderField
-        label="Colour assessment border"
-        title="Percent"
+        label={t("prefs.interface.assessBorder")}
+        title={t("prefs.interface.percent")}
         value={assessBorderPct}
         defaultValue={DEFAULT_SETTINGS.assessBorderPct}
         min={1}
@@ -108,8 +114,8 @@ export function InterfaceSection() {
       />
       <div>
         <SliderField
-          label="Background dimming"
-          title="Percent"
+          label={t("prefs.interface.windowDim")}
+          title={t("prefs.interface.percent")}
           value={Math.round(windowDim * 100)}
           defaultValue={Math.round(DEFAULT_SETTINGS.windowDim * 100)}
           min={0}
@@ -117,48 +123,46 @@ export function InterfaceSection() {
           step={5}
           onChange={(v) => updateSettings({ windowDim: v / 100 })}
         />
-        {useFieldVisible("Background dimming") && (
+        {useFieldVisible(t("prefs.interface.windowDim")) && (
           <p className="mt-1 text-[10px] leading-relaxed text-text-muted">
-            How much the app dims behind the Preferences and Extensions windows.
-            0% leaves the photo fully visible; higher values darken it to focus
-            on the window.
+            {t("prefs.interface.windowDim.hint")}
           </p>
         )}
       </div>
       <ToggleField
-        label="Sliders jump to cursor"
-        hint="Clicking anywhere on a slider snaps its value to the cursor, then drags from there. Off keeps the default: a click grabs the current value and only dragging changes it. Hold Shift while dragging for fine control either way."
+        label={t("settings.sliderJumpToCursor")}
+        hint={t("prefs.interface.sliderJumpToCursor.hint")}
         checked={sliderJumpToCursor}
         onChange={(v) => updateSettings({ sliderJumpToCursor: v })}
       />
       <ToggleField
-        label="Colour in controls"
-        title="Controls for a hue, a saturation or another colour show that colour: along a slider's track, a curve's axis and a marker strip's band. Off keeps the default: they are plain grey, so colour in the panels doesn't pull the eye from the photo. Colour pickers always show colour, and colours that are the information, such as histograms and red, green and blue curves, stay."
+        label={t("prefs.interface.colourInControls")}
+        title={t("prefs.interface.colourInControls.title")}
         checked={colourInControls}
         onChange={(v) => updateSettings({ colourInControls: v })}
       />
       <ToggleField
-        label="Scroll to change dropdowns"
-        hint="Scrolling over a closed dropdown picks the previous or next option. Off keeps the default: the wheel scrolls the panel, and Shift+wheel changes the dropdown."
+        label={t("prefs.interface.dropdownWheel")}
+        hint={t("prefs.interface.dropdownWheel.hint")}
         checked={dropdownWheelSelect}
         onChange={(v) => updateSettings({ dropdownWheelSelect: v })}
       />
       <ToggleField
-        label="Highlight the top suggestion"
-        hint="In a field that suggests as you type, such as a keyword field, the first suggestion is ready and Enter takes it. Off: Enter keeps what you typed, and ↓ moves into the suggestions. Either way, a comma in a keyword field keeps what you typed."
+        label={t("prefs.interface.topSuggestion")}
+        hint={t("prefs.interface.topSuggestion.hint")}
         checked={highlightTopSuggestion}
         onChange={(v) => updateSettings({ highlightTopSuggestion: v })}
       />
       <ToggleField
-        label="Restore last project on launch"
-        hint="Reopen the most-recently-used project at startup instead of the welcome grid. Falls back to the grid if the folder can't be reopened."
+        label={t("settings.restoreLastProject")}
+        hint={t("prefs.interface.restoreLastProject.hint")}
         checked={restoreLastProject}
         onChange={(v) => updateSettings({ restoreLastProject: v })}
       />
       {window.safelightNative && !detachedModule() && (
         <Field
-          label="Welcome setup"
-          hint="Pick a look, workspace settings and starter kits again. Nothing installed is removed."
+          label={t("prefs.interface.welcomeSetup")}
+          hint={t("prefs.interface.welcomeSetup.hint")}
         >
           <button
             type="button"
@@ -168,7 +172,7 @@ export function InterfaceSection() {
               openSetup("rerun");
             }}
           >
-            Run again
+            {t("prefs.interface.welcomeSetup.run")}
           </button>
         </Field>
       )}
@@ -180,9 +184,10 @@ export function InterfaceSection() {
 }
 
 function CanvasSurroundField() {
+  const t = useT();
   const override = useSettings((s) => s.canvasSurroundOverride);
   const surround = useSettings((s) => s.canvasSurround);
-  if (!useFieldVisible("Canvas surround", "colour behind the image in Develop"))
+  if (!useFieldVisible(t("settings.canvasSurround"), t("prefs.interface.canvasSurround.search")))
     return null;
   return (
     <div>
@@ -191,13 +196,10 @@ function CanvasSurroundField() {
         onChange={(v) => updateSettings({ canvasSurroundOverride: v })}
         className="w-full justify-between gap-3 text-left"
       >
-        <span className="text-[11px] text-text-primary">Canvas surround</span>
+        <span className="text-[11px] text-text-primary">{t("settings.canvasSurround")}</span>
       </Switch>
       <p className="mt-1 text-[10px] leading-relaxed text-text-muted">
-        A fixed shade behind the image in Develop, independent of the theme.
-        A middle grey keeps brightness, contrast and saturation perception
-        accurate while editing; black and white bracket the range. Off = follow the active theme. Also adjustable from
-        the Develop toolbar.
+        {t("prefs.interface.canvasSurround.hint")}
       </p>
       <div className="mt-2">
         <CanvasSurroundSwatches
@@ -210,24 +212,43 @@ function CanvasSurroundField() {
   );
 }
 
+function LanguageField() {
+  const t = useT();
+  const language = useSettings((s) => s.language);
+  const options = useLanguageOptions();
+  return (
+    <Field label={t("language.label")}>
+      <Select
+        value={language}
+        onChange={(v) => updateSettings({ language: options.find((o) => o.value === v)?.value })}
+        ariaLabel={t("language.label")}
+        title={t("language.tooltip")}
+        className="w-full"
+        options={options}
+      />
+    </Field>
+  );
+}
+
 function FontField() {
+  const t = useT();
   const uiFont = useSettings((s) => s.uiFont);
   const isPreset = UI_FONT_PRESETS.some((p) => p.value === uiFont);
   return (
     <Field
-      label="Interface font"
-      hint="Any installed font works in the custom field (CSS font-family syntax)."
+      label={t("settings.uiFont")}
+      hint={t("prefs.interface.font.hint")}
     >
       <OptionRow
         value={isPreset ? uiFont : "custom"}
-        options={UI_FONT_PRESETS}
+        options={UI_FONT_PRESETS.map((p) => ({ value: p.value, label: t(p.labelKey) }))}
         onChange={(v) => updateSettings({ uiFont: v as string })}
       />
       <input
         value={uiFont}
         onChange={(e) => updateSettings({ uiFont: e.target.value })}
-        placeholder='Custom, e.g. "IBM Plex Sans", sans-serif'
-        aria-label="Custom interface font family"
+        placeholder={t("prefs.interface.font.placeholder")}
+        aria-label={t("prefs.interface.font.custom")}
         spellCheck={false}
         className={`mt-1.5 ${inputCls}`}
       />
@@ -235,71 +256,74 @@ function FontField() {
   );
 }
 
-const OFF_EFFECT_OPTIONS: { value: OffEffectControls; label: string; title: string }[] = [
+const OFF_EFFECT_OPTIONS: { value: OffEffectControls; label: CoreKey; title: CoreKey }[] = [
   {
     value: "hide",
-    label: "Hide controls",
-    title: "An effect that's switched off shows only its header and switch, so its controls take no room until you switch it on.",
+    label: "prefs.interface.offEffects.hide",
+    title: "prefs.interface.offEffects.hide.title",
   },
   {
     value: "dim",
-    label: "Grey out controls",
-    title: "An effect that's switched off keeps its controls in view, greyed out and out of reach, until you switch it on.",
+    label: "prefs.interface.offEffects.dim",
+    title: "prefs.interface.offEffects.dim.title",
   },
 ];
 
 function OffEffectControlsField() {
+  const t = useT();
   const offEffectControls = useSettings((s) => s.offEffectControls);
   return (
     <Field
-      label="Switched-off effects"
-      hint="What a panel shows while its effect is switched off with the power switch in its header, such as Retinex's. An effect that's on looks the same either way."
+      label={t("prefs.interface.offEffects")}
+      hint={t("prefs.interface.offEffects.hint")}
     >
       <OptionRow
         value={offEffectControls}
-        options={OFF_EFFECT_OPTIONS}
+        options={OFF_EFFECT_OPTIONS.map((o) => ({ value: o.value, label: t(o.label), title: t(o.title) }))}
         onChange={(v) => updateSettings({ offEffectControls: v })}
       />
     </Field>
   );
 }
 
-const CHIP_STYLE_OPTIONS: { value: ChipStyle; label: string }[] = [
-  { value: "chip", label: "Keyword chip" },
-  { value: "pill", label: "Compact pill" },
+const CHIP_STYLE_OPTIONS: { value: ChipStyle; label: CoreKey }[] = [
+  { value: "chip", label: "prefs.interface.chipStyle.chip" },
+  { value: "pill", label: "prefs.interface.chipStyle.pill" },
 ];
 
 function ChipStyleField() {
+  const t = useT();
   const chipStyle = useSettings((s) => s.chipStyle);
   return (
     <Field
-      label="Chip style"
-      hint="How keywords, filters and other tags look in extensions' panels. Keyword chip is larger, with the accent behind a choice that's on, such as a keyword you filter by; Compact pill is smaller, rounder and grey."
+      label={t("prefs.interface.chipStyle")}
+      hint={t("prefs.interface.chipStyle.hint")}
     >
       <OptionRow
         value={chipStyle}
-        options={CHIP_STYLE_OPTIONS}
+        options={CHIP_STYLE_OPTIONS.map((o) => ({ value: o.value, label: t(o.label) }))}
         onChange={(v) => updateSettings({ chipStyle: v })}
       />
     </Field>
   );
 }
 
-const SELECTED_ROW_OPTIONS: { value: SelectedRowStyle; label: string }[] = [
-  { value: "accent", label: "Accent tint" },
-  { value: "neutral", label: "Neutral" },
+const SELECTED_ROW_OPTIONS: { value: SelectedRowStyle; label: CoreKey }[] = [
+  { value: "accent", label: "prefs.interface.selectedRow.accent" },
+  { value: "neutral", label: "prefs.interface.selectedRow.neutral" },
 ];
 
 function SelectedRowField() {
+  const t = useT();
   const selectedRowStyle = useSettings((s) => s.selectedRowStyle);
   return (
     <Field
-      label="Selected row"
-      hint="What marks the selected row in a list, such as a mask, a keyword or the layout in use. Accent tint puts a faint wash of the accent behind it; Neutral uses a lighter grey."
+      label={t("prefs.interface.selectedRow")}
+      hint={t("prefs.interface.selectedRow.hint")}
     >
       <OptionRow
         value={selectedRowStyle}
-        options={SELECTED_ROW_OPTIONS}
+        options={SELECTED_ROW_OPTIONS.map((o) => ({ value: o.value, label: t(o.label) }))}
         onChange={(v) => updateSettings({ selectedRowStyle: v })}
       />
     </Field>
@@ -308,7 +332,9 @@ function SelectedRowField() {
 
 export const interfaceSection: PrefSection = {
   id: "Interface",
-  label: "Interface",
+  get label() {
+    return t("prefs.section.interface");
+  },
   group: "General",
   keywords: ["surround", "background", "grey", "gray", "neutral", "assessment", "proof", "mat", "border", "dim", "darken", "window", "preferences", "modal", "slider", "jump", "cursor", "click", "drag", "dropdown", "scroll", "wheel", "suggestion", "autocomplete", "complete", "enter", "solo", "accordion", "collapse", "expand", "panel", "chip", "pill", "tag", "keyword", "selected", "selection", "row", "list", "highlight", "effect", "switched", "off", "disabled", "hide", "grey", "gray", "dim"],
   render: () => <InterfaceSection />,

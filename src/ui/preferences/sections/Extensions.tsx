@@ -8,8 +8,10 @@ import { openExtensions } from "@/ui/components/extensions-dialog-store";
 import { btnCls, Field, inputCls, OptionRow, ToggleField } from "@/ui/preferences/fields";
 import { closePreferences } from "@/ui/preferences/preferences-store";
 import type { PrefSection } from "@/ui/preferences/section-model";
+import { t, useT } from "@/i18n";
 
 export function ExtensionsSection() {
+  const t = useT();
   const topic = useSettings((s) => s.extensionTopic);
   const checkExtensionUpdates = useSettings((s) => s.checkExtensionUpdates);
   const autoUpdateExtensions = useSettings((s) => s.autoUpdateExtensions);
@@ -19,8 +21,8 @@ export function ExtensionsSection() {
   return (
     <div className="flex flex-col gap-4">
       <Field
-        label="Official extension topic"
-        hint="GitHub topic used to discover extensions in the Extensions window."
+        label={t("prefs.extensions.topic")}
+        hint={t("prefs.extensions.topic.hint")}
       >
         <input
           value={topic}
@@ -36,51 +38,51 @@ export function ExtensionsSection() {
         />
       </Field>
       <ToggleField
-        label="Check extensions for updates"
-        hint="On launch, compare installed extensions against the latest GitHub release and flag any with an update available."
+        label={t("prefs.extensions.checkUpdates")}
+        hint={t("prefs.extensions.checkUpdates.hint")}
         checked={checkExtensionUpdates}
         onChange={(v) => updateSettings({ checkExtensionUpdates: v })}
       />
       <ToggleField
-        label="Auto-update extensions"
-        hint="Silently install extension updates in the background when found. Off by default — updates are flagged for you to apply manually."
+        label={t("prefs.extensions.autoUpdate")}
+        hint={t("prefs.extensions.autoUpdate.hint")}
         checked={autoUpdateExtensions}
         onChange={(v) => updateSettings({ autoUpdateExtensions: v })}
       />
       <ToggleField
-        label="Only verified extensions"
-        hint="Show and install only extensions on Safelight's verified allowlist: unverified ones are hidden from the open source extension library and blocked from installing. Banned extensions are always blocked regardless of this setting."
+        label={t("prefs.extensions.onlyVerified")}
+        hint={t("prefs.extensions.onlyVerified.hint")}
         checked={onlyVerifiedExtensions}
         onChange={(v) => updateSettings({ onlyVerifiedExtensions: v })}
       />
       <Field
-        label="Workspace extension versions"
-        hint="When a workspace you switch to keeps other versions of its extensions, use them while it is open, or keep yours. A version Safelight hasn't reviewed always asks first."
+        label={t("prefs.extensions.workspaceSwap")}
+        hint={t("prefs.extensions.workspaceSwap.hint")}
       >
         <OptionRow
           value={workspaceLockSwap}
           options={[
-            { value: "ask", label: "Ask" },
-            { value: "always", label: "Always use them" },
-            { value: "never", label: "Never" },
+            { value: "ask", label: t("prefs.extensions.workspaceSwap.ask") },
+            { value: "always", label: t("prefs.extensions.workspaceSwap.always") },
+            { value: "never", label: t("prefs.extensions.workspaceSwap.never") },
           ]}
           onChange={(v) => updateSettings({ workspaceLockSwap: v })}
         />
       </Field>
       <Field
-        label="Workspaces keep versions of"
-        hint="Extensions that change photos are those that add an adjustment, a display transform or an export step, and any not yet seen running. Image decoders aren't among them."
+        label={t("prefs.extensions.workspaceScope")}
+        hint={t("prefs.extensions.workspaceScope.hint")}
       >
         <OptionRow
           value={workspaceLockScope}
           options={[
-            { value: "pixels", label: "Extensions that change photos" },
-            { value: "all", label: "All extensions" },
+            { value: "pixels", label: t("prefs.extensions.workspaceScope.pixels") },
+            { value: "all", label: t("prefs.extensions.workspaceScope.all") },
           ]}
           onChange={(v) => updateSettings({ workspaceLockScope: v })}
         />
       </Field>
-      <Field label="Manage">
+      <Field label={t("prefs.extensions.manage")}>
         <button
           onClick={() => {
             closePreferences();
@@ -88,7 +90,7 @@ export function ExtensionsSection() {
           }}
           className={btnCls}
         >
-          Open Extensions…
+          {t("prefs.extensions.open")}
         </button>
       </Field>
     </div>
@@ -97,7 +99,9 @@ export function ExtensionsSection() {
 
 export const extensionsSection: PrefSection = {
   id: "Extensions",
-  label: "Extensions",
+  get label() {
+    return t("prefs.section.extensions");
+  },
   group: "General",
   keywords: ["Manage", "plugins", "workspace", "versions", "lock"],
   render: () => <ExtensionsSection />,

@@ -19,6 +19,7 @@ import {
   useUserLayouts,
 } from "@/extensions/dock";
 import { openPreferences } from "@/ui/preferences/preferences-store";
+import { useT } from "@/i18n";
 import { MenuItem, MenuSeparator } from "./Menu";
 import { TopBarMenu } from "./TopBarMenu";
 
@@ -28,6 +29,7 @@ export function LayoutMenu() {
   const activeId = useLayoutStore((s) => s.activeId);
   const sections = useLayoutMenus();
   const showSaved = !sections.some((m) => m.replacesSavedLayouts);
+  const t = useT();
 
   const layoutList = Object.values(layouts).sort((a, b) =>
     a.name.localeCompare(b.name),
@@ -37,7 +39,7 @@ export function LayoutMenu() {
   );
 
   return (
-    <TopBarMenu label="Layout">
+    <TopBarMenu label={t("shell.layout")}>
       {(close) => {
         const pick = (id: string) => {
           close();
@@ -47,10 +49,10 @@ export function LayoutMenu() {
           <>
             <MenuItem
               checked={activeId === CUSTOM_LAYOUT}
-              title="Your own arrangement. Any change you make to a layout is saved here."
+              title={t("shell.layout.custom.tooltip")}
               onClick={() => pick(CUSTOM_LAYOUT)}
             >
-              Custom
+              {t("shell.layout.custom")}
             </MenuItem>
             {showSaved && userList.map((l) => (
               <MenuItem
@@ -84,13 +86,13 @@ export function LayoutMenu() {
               <>
                 <MenuSeparator />
                 <MenuItem
-                  title="Add, rename or delete layouts in Preferences"
+                  title={t("shell.layout.manage.tooltip", { preferences: t("prefs.title") })}
                   onClick={() => {
                     close();
                     openPreferences("Interface");
                   }}
                 >
-                  Manage layouts…
+                  {t("shell.layout.manage")}
                 </MenuItem>
               </>
             )}

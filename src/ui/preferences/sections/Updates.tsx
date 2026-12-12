@@ -19,6 +19,7 @@ import {
 } from "@/update/update-checker";
 import { btnCls, Field, OptionRow, ToggleField } from "@/ui/preferences/fields";
 import type { PrefSection } from "@/ui/preferences/section-model";
+import { t, useT } from "@/i18n";
 
 /** View release + Download where this copy can install the release (Update &
  *  restart where it replaces itself), or one Open release page button where
@@ -30,6 +31,7 @@ function ReleaseActions({
   release: Pick<ReleaseEntry, "tag" | "releasesUrl" | "assetNames">;
   className?: string;
 }) {
+  const t = useT();
   const [support, setSupport] = useState<UpdateSupport | null>(null);
   const [state, setState] = useState<"idle" | "downloading" | "opened" | "error">("idle");
   const [errMsg, setErrMsg] = useState("");
@@ -51,7 +53,7 @@ function ReleaseActions({
         onClick={() => openUrl(release.releasesUrl)}
         className={`${className} shrink-0 rounded bg-slider-fill px-2 py-0.5 text-[10px] font-medium text-on-accent hover:opacity-90`}
       >
-        Open release page
+        {t("prefs.updates.openReleasePage")}
       </button>
     );
   }
@@ -62,14 +64,14 @@ function ReleaseActions({
         onClick={() => openUrl(release.releasesUrl)}
         className="shrink-0 rounded border border-border px-2 py-0.5 text-[10px] text-text-primary hover:bg-surface-3"
       >
-        View release
+        {t("prefs.updates.viewRelease")}
       </button>
       {(support === "install" || support === "restart") &&
         (state === "downloading" ? (
-          <span className="shrink-0 text-[10px] text-text-muted">Downloading…</span>
+          <span className="shrink-0 text-[10px] text-text-muted">{t("prefs.updates.downloading")}</span>
         ) : state === "opened" ? (
           <span className="shrink-0 text-[10px] text-text-muted">
-            {support === "restart" ? "Restarting…" : "Opened in your software installer"}
+            {support === "restart" ? t("prefs.updates.restarting") : t("prefs.updates.openedInInstaller")}
           </span>
         ) : (
           <div className="flex shrink-0 flex-col items-end gap-0.5">
@@ -89,7 +91,7 @@ function ReleaseActions({
               }}
               className="rounded bg-slider-fill px-2 py-0.5 text-[10px] font-medium text-on-accent hover:opacity-90"
             >
-              {support === "restart" ? "Update & restart" : "Download"}
+              {support === "restart" ? t("prefs.updates.updateAndRestart") : t("prefs.updates.download")}
             </button>
             {state === "error" && (
               <span className="max-w-[180px] truncate text-[9px] text-danger" title={errMsg}>
@@ -109,45 +111,45 @@ function CheckResultBadge({
   result: CheckResult;
   onDismiss: () => void;
 }) {
+  const t = useT();
   switch (result.kind) {
     case "network-error":
       return (
         <p className="text-[10px] text-danger">
-          Could not reach GitHub. Check your internet connection. Reason: {result.detail}
+          {t("prefs.updates.networkError", { detail: result.detail })}
         </p>
       );
     case "parse-error":
       return (
         <p className="text-[10px] text-danger">
-          GitHub responded with unexpected data. The API may be down. Reason: {result.detail}
+          {t("prefs.updates.parseError", { detail: result.detail })}
         </p>
       );
     case "no-releases":
       return (
         <p className="text-[10px] text-text-muted">
-          No published releases found for this channel.
+          {t("prefs.updates.noReleases")}
         </p>
       );
     case "current-version-unknown":
       return (
         <p className="text-[10px] text-danger">
-          Could not read the running version (got: “{result.rawVersion}”). Try
-          rebuilding the app.
+          {t("prefs.updates.versionUnknown", { version: result.rawVersion })}
         </p>
       );
     case "up-to-date":
       return (
         <p className="text-[10px] text-text-muted">
-          v{result.currentVersion} is the latest release.
+          {t("prefs.updates.upToDate", { version: result.currentVersion })}
         </p>
       );
     case "update-available":
       return (
         <div className="flex items-center gap-2 rounded border border-border bg-surface-2 px-3 py-2 text-[11px]">
           <span className="font-medium text-text-primary">
-            v{result.info.version} is available
+            {t("prefs.updates.available", { version: result.info.version })}
             <span className="ml-1 font-normal text-text-muted">
-              (you have v{result.currentVersion})
+              {t("prefs.updates.youHave", { version: result.currentVersion })}
             </span>
           </span>
           <ReleaseActions release={result.info} />
@@ -157,7 +159,7 @@ function CheckResultBadge({
               onDismiss();
             }}
             className="ml-auto text-text-muted hover:text-text-primary"
-            title="Dismiss for this version"
+            title={t("prefs.updates.dismiss")}
           >
             ×
           </button>
@@ -167,6 +169,7 @@ function CheckResultBadge({
 }
 
 export function UpdatesSection() {
+  const t = useT();
   const checkForUpdates = useSettings((s) => s.checkForUpdates);
   const channel = useSettings((s) => s.updateChannel);
   const [checking, setChecking] = useState(false);
@@ -197,21 +200,21 @@ export function UpdatesSection() {
   return (
     <div className="flex flex-col gap-4">
       <ToggleField
-        label="Check for updates on startup"
-        hint="Silently checks the GitHub releases API on launch and every few hours while the app is open, and shows a banner if a newer version is available. No data is sent."
+        label={t("prefs.updates.checkOnStartup")}
+        hint={t("prefs.updates.checkOnStartup.hint")}
         checked={checkForUpdates}
         onChange={(v) => updateSettings({ checkForUpdates: v })}
       />
 
       <Field
-        label="Update channel"
-        hint="Stable only notifies on full releases. All releases also includes pre-releases (betas)."
+        label={t("prefs.updates.channel")}
+        hint={t("prefs.updates.channel.hint")}
       >
         <OptionRow<UpdateChannel>
           value={channel}
           options={[
-            { value: "all", label: "All releases" },
-            { value: "stable", label: "Stable only" },
+            { value: "all", label: t("prefs.updates.channel.all") },
+            { value: "stable", label: t("prefs.updates.channel.stable") },
           ]}
           onChange={(v) => updateSettings({ updateChannel: v })}
         />
@@ -219,13 +222,13 @@ export function UpdatesSection() {
 
       <div className="border-t border-border-subtle pt-3" />
 
-      <Field label="Manual check">
+      <Field label={t("prefs.updates.manualCheck")}>
         <button
           onClick={() => void checkNow()}
           disabled={checking}
           className={btnCls}
         >
-          {checking ? "Checking…" : "Check now"}
+          {checking ? t("prefs.updates.checking") : t("prefs.updates.checkNow")}
         </button>
         {result && (
           <div className="mt-2">
@@ -236,21 +239,21 @@ export function UpdatesSection() {
 
       <div className="border-t border-border-subtle pt-3" />
 
-      <Field label="Release history">
+      <Field label={t("prefs.updates.history")}>
         {releases === null && !loadingReleases && (
           <button
             onClick={() => void loadReleases()}
             className={btnCls}
           >
-            Load releases
+            {t("prefs.updates.loadReleases")}
           </button>
         )}
         {loadingReleases && (
-          <span className="text-[10px] text-text-muted">Loading…</span>
+          <span className="text-[10px] text-text-muted">{t("common.loading")}</span>
         )}
         {releasesError && (
           <span className="text-[10px] text-danger">
-            Could not load releases. Check your connection. Reason: {releasesError}
+            {t("prefs.updates.loadFailed", { detail: releasesError })}
           </span>
         )}
         {releases && releases.length > 0 && (
@@ -265,7 +268,7 @@ export function UpdatesSection() {
                 </span>
                 {r.prerelease && (
                   <span className="shrink-0 rounded border border-border-subtle px-1.5 py-px text-[9px] uppercase tracking-wider text-text-muted">
-                    Pre-release
+                    {t("prefs.updates.prerelease")}
                   </span>
                 )}
                 {r.body && (
@@ -281,8 +284,7 @@ export function UpdatesSection() {
       </Field>
 
       <p className="text-[10px] leading-relaxed text-text-muted">
-        Uses the public GitHub Releases API. Safelight does not auto-download or
-        auto-install updates.
+        {t("prefs.updates.note")}
       </p>
     </div>
   );
@@ -290,7 +292,9 @@ export function UpdatesSection() {
 
 export const updatesSection: PrefSection = {
   id: "Updates",
-  label: "Updates",
+  get label() {
+    return t("prefs.section.updates");
+  },
   group: "General",
   keywords: [],
   render: () => <UpdatesSection />,

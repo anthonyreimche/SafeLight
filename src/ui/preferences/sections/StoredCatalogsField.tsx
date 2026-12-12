@@ -8,6 +8,7 @@ import { nativeFs } from "@/project/native-fs";
 import { useSettings } from "@/state/settings-store";
 import type { ExternalCatalogEntry } from "@/extensions/types";
 import { btnCls, Field, useFieldVisible } from "@/ui/preferences/fields";
+import { useT } from "@/i18n";
 
 /** Human-readable byte size (1 KB = 1024 B). */
 function formatBytes(n: number): string {
@@ -27,13 +28,13 @@ function formatBytes(n: number): string {
  *  reclaim space. Deleting one drops that project's edits/ratings/cache — the
  *  photos are never touched — so it's behind a per-row confirm. Renders nothing on
  *  builds whose bridge predates listExternalCatalogs. */
-const STORED_CATALOGS_HINT =
-  "Catalogues kept outside photo folders — for read-only sources and Separate-folder projects. Deleting one removes that project's saved edits, ratings, previews and cache; the photos themselves are untouched.";
-
 export function StoredCatalogsField() {
+  const t = useT();
   const s = useSettings();
   const fs = nativeFs();
-  const visible = useFieldVisible("Stored catalogues", STORED_CATALOGS_HINT);
+  const label = t("prefs.previews.storedCatalogues");
+  const hint = t("prefs.previews.storedCatalogues.hint");
+  const visible = useFieldVisible(label, hint);
   const [items, setItems] = useState<ExternalCatalogEntry[] | null>(null);
   const [confirmPath, setConfirmPath] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -89,12 +90,12 @@ export function StoredCatalogsField() {
   };
 
   return (
-    <Field label="Stored catalogues" hint={STORED_CATALOGS_HINT}>
+    <Field label={label} hint={hint}>
       <div className="flex flex-col gap-1">
         {items === null ? (
-          <span className="text-[10px] text-text-muted">Scanning…</span>
+          <span className="text-[10px] text-text-muted">{t("prefs.previews.storedCatalogues.scanning")}</span>
         ) : items.length === 0 ? (
-          <span className="text-[10px] text-text-muted">None stored yet.</span>
+          <span className="text-[10px] text-text-muted">{t("prefs.previews.storedCatalogues.none")}</span>
         ) : (
           items.map((it) => (
             <div
@@ -112,10 +113,12 @@ export function StoredCatalogsField() {
                   {[
                     formatBytes(it.bytes),
                     it.photoCount != null &&
-                      `${it.photoCount} ${it.photoCount === 1 ? "photo" : "photos"}`,
+                      t("prefs.previews.storedCatalogues.photos", { count: it.photoCount }),
                     it.lastOpenedAt != null &&
-                      `opened ${new Date(it.lastOpenedAt).toLocaleDateString()}`,
-                    !it.sourcePath && "source unknown",
+                      t("prefs.previews.storedCatalogues.opened", {
+                        date: new Date(it.lastOpenedAt).toLocaleDateString(),
+                      }),
+                    !it.sourcePath && t("prefs.previews.storedCatalogues.sourceUnknown"),
                   ]
                     .filter(Boolean)
                     .join(" · ")}
@@ -127,7 +130,7 @@ export function StoredCatalogsField() {
                 )}
               </div>
               <button className={btnCls} onClick={() => void fs.reveal(it.path)}>
-                Reveal
+                {t("prefs.previews.storedCatalogues.reveal")}
               </button>
               {confirmPath === it.path ? (
                 <>
@@ -136,15 +139,17 @@ export function StoredCatalogsField() {
                     disabled={busy}
                     onClick={() => void del(it)}
                   >
-                    {busy ? "Deleting…" : "Confirm delete"}
+                    {busy
+                      ? t("prefs.previews.storedCatalogues.deleting")
+                      : t("prefs.previews.storedCatalogues.confirmDelete")}
                   </button>
                   <button className={btnCls} onClick={() => setConfirmPath(null)}>
-                    Cancel
+                    {t("common.cancel")}
                   </button>
                 </>
               ) : (
                 <button className={btnCls} onClick={() => setConfirmPath(it.path)}>
-                  Delete
+                  {t("common.delete")}
                 </button>
               )}
             </div>

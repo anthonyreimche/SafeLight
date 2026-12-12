@@ -1879,7 +1879,11 @@ export interface WindowContribution {
 /** Identity of the panel a global header accessory is decorating. */
 export interface PanelHeaderContext {
   panelId: string;
+  /** As the header shows it, in the interface's language. */
   title: string;
+  /** As its extension registered it, in English: for text that is saved, such
+   *  as an Undo step's name. Needs Safelight 3.2.11. */
+  registeredTitle: string;
   /** Dock module the panel defaults into, if known. */
   module?: ModuleId;
   /** The extension that registered the panel ("host"/"core.*" for built-ins). */

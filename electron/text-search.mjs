@@ -46,7 +46,14 @@ const fold = (s) =>
     .replace(/[̀-ͯ]/g, "")
     .toLowerCase();
 
-export const words = (s) => fold(s).match(/[a-z0-9]+(?:[&'][a-z0-9]+)*/g) || [];
+// Chinese and Japanese write without spaces, so each of their characters is a
+// word of its own; any other run of letters and digits is one word.
+const IDEOGRAPH = String.raw`\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}`;
+const LETTER = String.raw`(?:(?![${IDEOGRAPH}])[\p{L}\p{N}])`;
+const WORD = new RegExp(String.raw`[${IDEOGRAPH}]|${LETTER}+(?:[&']${LETTER}+)*`, "gu");
+const ONE_WORD = new RegExp(String.raw`^${LETTER}+$`, "u");
+
+export const words = (s) => fold(s).match(WORD) || [];
 
 // Close enough that "tones" finds "tone" and "sharpening" finds "sharpen";
 // both sides of a comparison go through it, so the cut only has to agree.
@@ -128,7 +135,7 @@ export function prepareQuery(query, { stopWords = BASE_STOP_WORDS, concepts = []
     typed,
     // One plain word is scored word by word; a substring hit only keeps it
     // listed, or "sharpn" would rank "sharpness" over "sharpen".
-    oneWord: /^[a-z0-9]+$/.test(typed),
+    oneWord: ONE_WORD.test(typed),
     phrase: meaningful.length > 1 ? meaningful.join(" ") : "",
     tokens: tokens.map((t) => alternatives(t, groups, knownWords)),
   };

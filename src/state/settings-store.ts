@@ -13,6 +13,13 @@ import { create } from "zustand";
 import type { SortDirection, SortField } from "@/catalog/types";
 import type { ColorSpaceId } from "@/rendering/color-space";
 import type { UpdateChannel } from "@/update/update-checker";
+import type { CoreKey } from "@/i18n/catalogue";
+import {
+  isLanguageCode,
+  resolveLanguage,
+  systemLanguages,
+  type LanguageSetting,
+} from "@/i18n/languages";
 
 export type ExportFormatPref = "image/jpeg" | "image/png" | "image/webp" | "image/tiff";
 
@@ -21,14 +28,14 @@ export type ExportFormatPref = "image/jpeg" | "image/png" | "image/webp" | "imag
  *  for the darkroom canvas, the standard for colour-critical viewing), then pure
  *  white. Black and white bracket the ladder for a darkroom-black or lightbox-
  *  white surround; middle grey stays the default. */
-export const CANVAS_SURROUND_SHADES: { value: string; label: string }[] = [
-  { value: "#000000", label: "Black" },
-  { value: "#3b3b3b", label: "Dark grey" },
-  { value: "#525252", label: "Grey" },
-  { value: "#686868", label: "Mid grey" },
-  { value: "#777777", label: "Middle grey" },
-  { value: "#8a8a8a", label: "Light grey" },
-  { value: "#ffffff", label: "White" },
+export const CANVAS_SURROUND_SHADES: { value: string; labelKey: CoreKey }[] = [
+  { value: "#000000", labelKey: "settings.shade.black" },
+  { value: "#3b3b3b", labelKey: "settings.shade.darkGrey" },
+  { value: "#525252", labelKey: "settings.shade.grey" },
+  { value: "#686868", labelKey: "settings.shade.midGrey" },
+  { value: "#777777", labelKey: "settings.shade.middleGrey" },
+  { value: "#8a8a8a", labelKey: "settings.shade.lightGrey" },
+  { value: "#ffffff", labelKey: "settings.shade.white" },
 ];
 
 /** Factory-default surround: the ~18% middle grey used for colour-critical
@@ -128,6 +135,10 @@ export interface ExportPreset {
 
 export interface AppSettings {
   // ── Interface ──────────────────────────────────────────────────────────
+  /** The interface's language: "system" (the default) follows the system's
+   *  languages when Safelight has one of them, else English; or a language's
+   *  code (src/i18n/languages.ts). Extensions follow it too (api.i18n). */
+  language: LanguageSetting;
   /** Whole-UI zoom (0.8–2.0). Applied as CSS zoom on <body>. Doubles as the
    *  "scale beyond 100%" accessibility control — the px-based typography scales
    *  with it, so this is how text is enlarged. */
@@ -435,17 +446,17 @@ export const MONO_FONT_STACK =
 export const DEFAULT_UI_FONT_STACK =
   '"Afacad", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 
-/** Interface fonts offered by Preferences and the welcome setup. The empty
- *  value is the built-in stack. */
-export const UI_FONT_PRESETS: { value: string; label: string }[] = [
-  { value: "", label: "Afacad (default)" },
-  { value: MONO_FONT_STACK, label: "JetBrains Mono" },
+/** Interface fonts offered by Preferences and the welcome setup, each with
+ *  the catalogue key of its name. The empty value is the built-in stack. */
+export const UI_FONT_PRESETS: { value: string; labelKey: CoreKey }[] = [
+  { value: "", labelKey: "settings.uiFont.afacad" },
+  { value: MONO_FONT_STACK, labelKey: "settings.uiFont.jetbrainsMono" },
   {
     value: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
-    label: "System Sans",
+    labelKey: "settings.uiFont.systemSans",
   },
-  { value: "Inter, system-ui, sans-serif", label: "Inter" },
-  { value: 'Georgia, "Times New Roman", serif', label: "Serif" },
+  { value: "Inter, system-ui, sans-serif", labelKey: "settings.uiFont.inter" },
+  { value: 'Georgia, "Times New Roman", serif', labelKey: "settings.uiFont.serif" },
 ];
 
 export const UI_SCALE_MIN = 0.8;
@@ -467,6 +478,7 @@ export const canStepUiScale = (value: number, direction: -1 | 1): boolean =>
   direction > 0 ? value < UI_SCALE_MAX - 1e-6 : value > UI_SCALE_MIN + 1e-6;
 
 export const DEFAULT_SETTINGS: AppSettings = {
+  language: "system",
   uiScale: 1,
   reduceMotion: false,
   uiFont: "",
@@ -604,6 +616,7 @@ function validSetting(key: keyof AppSettings, value: unknown): unknown {
   if (key === "developMaxZoom") return DEVELOP_MAX_ZOOMS.find((z) => z === value);
   if (key === "thumbnailCrop") return THUMBNAIL_CROPS.find((c) => c === value);
   if (key === "fujifilmRawDecode") return FUJIFILM_RAW_DECODES.find((d) => d === value);
+  if (key === "language") return value === "system" || isLanguageCode(value) ? value : undefined;
   if (key === "chipStyle") return CHIP_STYLES.find((c) => c === value);
   if (key === "workspaceLockSwap") return WORKSPACE_LOCK_SWAPS.find((c) => c === value);
   if (key === "workspaceLockScope") return WORKSPACE_LOCK_SCOPES.find((c) => c === value);
@@ -667,6 +680,7 @@ export const useSettings = create<AppSettings>(() => load());
 export const getSettings = (): AppSettings => useSettings.getState();
 
 function applySideEffects(s: AppSettings): void {
+  document.documentElement.lang = resolveLanguage(s.language, systemLanguages());
   // CSS zoom scales the whole px-based UI cleanly in Chromium.
   (document.body.style as CSSStyleDeclaration & { zoom: string }).zoom =
     s.uiScale === 1 ? "" : String(s.uiScale);

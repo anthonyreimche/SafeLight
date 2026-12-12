@@ -9,6 +9,7 @@
 // picks. Kits are filtered by the trust list as it is now, so an extension
 // unverified or banned since kits.json was published never shows.
 
+import { useT } from "@/i18n";
 import { useTrust } from "@/extensions/trust";
 import { KitGlyph } from "./KitGlyph";
 import type { StarterKit } from "./kits";
@@ -30,7 +31,6 @@ import {
 } from "./SetupParts";
 
 const listId = (kit: StarterKit) => `sl-setup-kit-${kit.id}`;
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 function TickBox({ state }: { state: KitState }) {
   const on = state === "on" || state === "installed";
@@ -57,6 +57,7 @@ function KitCard({
   state: KitState;
   expanded: boolean;
 }) {
+  const t = useT();
   const done = state === "installed";
   const descId = `${listId(kit)}-desc`;
   const ariaChecked =
@@ -91,16 +92,23 @@ function KitCard({
         )}
       </button>
       <div className="flex items-center justify-between text-xs text-text-secondary">
-        <span>{done ? "All installed" : plural(kit.extensions.length, "extension")}</span>
+        <span>
+          {done
+            ? t("welcome.kits.allInstalled")
+            : t("welcome.kits.extensionCount", { count: kit.extensions.length })}
+        </span>
         <button
           type="button"
           aria-expanded={expanded}
           aria-controls={expanded ? listId(kit) : undefined}
-          aria-label={`${expanded ? "Hide" : "Show"} ${kit.name} extensions`}
+          aria-label={t(
+            expanded ? "welcome.kits.hideExtensions" : "welcome.kits.showExtensions",
+            { kit: kit.name },
+          )}
           onClick={() => setExpandedKit(expanded ? null : kit.id)}
           className="underline hover:text-text-primary"
         >
-          {expanded ? "Hide" : "Show"}
+          {t(expanded ? "welcome.kits.hide" : "welcome.kits.show")}
         </button>
       </div>
     </div>
@@ -116,6 +124,7 @@ function KitExtensions({
   selected: ReadonlySet<string>;
   installed: ReadonlySet<string>;
 }) {
+  const t = useT();
   return (
     <fieldset
       id={listId(kit)}
@@ -128,7 +137,9 @@ function KitExtensions({
             {installed.has(e.repo) ? (
               <div className="flex items-baseline gap-3">
                 <span className="text-sm text-text-primary">{e.name}</span>
-                <span className="text-xs text-text-secondary">Installed</span>
+                <span className="text-xs text-text-secondary">
+                  {t("welcome.install.installed")}
+                </span>
               </div>
             ) : (
               <label className="flex cursor-pointer items-start gap-3">
@@ -154,6 +165,7 @@ function KitExtensions({
 }
 
 export function KitsStep({ headingId }: StepProps) {
+  const t = useT();
   const load = useSetupStore((s) => s.kits);
   const selectedRepos = useSetupStore((s) => s.selected);
   const installedRepos = useSetupStore((s) => s.installed);
@@ -173,17 +185,16 @@ export function KitsStep({ headingId }: StepProps) {
     <>
       <StepHeading
         id={headingId}
-        title="Build your own darkroom"
-        subtitle="Pick kits for how you shoot, or open one to choose single extensions. Kits list only extensions on the verified list."
+        title={t("welcome.kits.title")}
+        subtitle={t("welcome.kits.subtitle")}
       />
       {load.status === "loading" ? (
         <p role="status" className="text-sm text-text-secondary">
-          Loading starter kits…
+          {t("welcome.kits.loading")}
         </p>
       ) : kits.length === 0 ? (
         <p className="text-sm text-text-secondary">
-          Starter kits aren't available right now. You can add extensions any
-          time from the Extensions store.
+          {t("welcome.kits.unavailable")}
         </p>
       ) : (
         <>
@@ -203,21 +214,21 @@ export function KitsStep({ headingId }: StepProps) {
         </>
       )}
       <StepFooter
-        status={count > 0 ? `${plural(count, "extension")} selected` : undefined}
+        status={count > 0 ? t("welcome.kits.selected", { count }) : undefined}
       >
         <button
           type="button"
           className={secondaryBtn}
           onClick={() => setSetupStep("workspace")}
         >
-          Back
+          {t("common.back")}
         </button>
         <button
           type="button"
           className={primaryBtn}
           onClick={() => setSetupStep("finish")}
         >
-          Continue
+          {t("common.continue")}
         </button>
       </StepFooter>
     </>

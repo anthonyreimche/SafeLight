@@ -1,0 +1,60 @@
+// Safelight — founded and principally authored by Anthony Reimche.
+// Copyright (C) 2026 Anthony Reimche. Licensed under the GNU GPL v3 with an
+// attribution-preservation term (GPL v3 §7b) — see LICENSE. This notice must
+// be preserved in derived versions.
+
+export default {
+  "dialogs.window.restore.tooltip": "Restore to a window",
+  "dialogs.report.titleLabel": "Title",
+  "dialogs.report.titlePlaceholder": "A short summary, e.g. Sliders stop responding after an export",
+  "dialogs.report.descriptionLabel": "What happened?",
+  "dialogs.report.descriptionPlaceholder": "What happened, and what were you doing just before? If you can make it happen again, list the steps.",
+  "dialogs.report.attach": "Attach a screenshot of the window",
+  "dialogs.report.screenshotAlt": "Screenshot of the window",
+  "dialogs.report.screenshotNote": "It shows everything in this window, including your photo. Open on GitHub copies it to your clipboard, replacing what is there; press {key} in the issue to attach it.",
+  "dialogs.report.copyImage": "Copy image",
+  "dialogs.report.included": "Included with your report",
+  "dialogs.report.collecting": "Collecting…",
+  "dialogs.report.privacy": "GPS positions and serial numbers are never included, and folder names and photo file names are hidden wherever Safelight recognizes them. Check the text anyway: what you see is exactly what goes into the issue, and issues are public.",
+  "dialogs.report.nothingSent": "Nothing is sent from Safelight. GitHub opens in your browser with this filled in, and you can still change it there before you submit. No GitHub account? Copy the report and email it to {email}.",
+  "dialogs.report.security": "Security problem? Report it privately",
+  "dialogs.report.copied": "Copied",
+  "dialogs.report.copyReport": "Copy report",
+  "dialogs.report.openOnGitHub": "Open on GitHub",
+  "dialogs.report.collectFailed": "Couldn't collect the diagnostics ({error}). You can still describe the problem.",
+  "dialogs.report.browserUnconfirmed": "Safelight couldn't confirm that your browser opened. If no GitHub page appeared, use Copy report and paste it into a new issue on GitHub.",
+  "dialogs.report.screenshotNotAttached": "Couldn't copy the screenshot. GitHub opened without it: use Copy image, then paste it into the issue.",
+  "dialogs.report.clipboardFailed": "Couldn't copy to the clipboard ({error}).",
+  "dialogs.report.screenshotNotCopied": "Couldn't copy the screenshot.",
+  "dialogs.report.tooLong": "Too long for a link: shorten the description, or use Copy report.",
+  "dialogs.report.listSeparator": ", ",
+  "dialogs.report.link.errors": {
+    one: "The link leaves out the oldest error. Copy report has everything.",
+    other: "The link leaves out the {count} oldest errors. Copy report has everything.",
+  },
+  "dialogs.report.link.sections": "The link shortens {sections}. Copy report has everything.",
+  "dialogs.report.link.description": "The link cuts the end of your description. Copy report has everything.",
+  "dialogs.report.link.errorsSections": {
+    one: "The link leaves out the oldest error and shortens {sections}. Copy report has everything.",
+    other: "The link leaves out the {count} oldest errors and shortens {sections}. Copy report has everything.",
+  },
+  "dialogs.report.link.errorsDescription": {
+    one: "The link leaves out the oldest error and cuts the end of your description. Copy report has everything.",
+    other: "The link leaves out the {count} oldest errors and cuts the end of your description. Copy report has everything.",
+  },
+  "dialogs.report.link.sectionsDescription": "The link shortens {sections} and cuts the end of your description. Copy report has everything.",
+  "dialogs.report.link.all": {
+    one: "The link leaves out the oldest error and shortens {sections} and cuts the end of your description. Copy report has everything.",
+    other: "The link leaves out the {count} oldest errors and shortens {sections} and cuts the end of your description. Copy report has everything.",
+  },
+  "dialogs.report.section.include": "Include {section}",
+  "dialogs.report.section.edited": "edited",
+  "dialogs.report.section.show": "Show",
+  "dialogs.report.section.hide": "Hide",
+  "dialogs.report.section.showNamed": "Show {section}",
+  "dialogs.report.section.hideNamed": "Hide {section}",
+  "dialogs.report.section.text": "{section} text",
+  "dialogs.report.section.clear": "Clear",
+  "dialogs.report.section.clearNamed": "Clear {section}",
+  "dialogs.report.deleteLog": "Delete saved log",
+} as const;

@@ -6,8 +6,10 @@
 // Preferences ▸ Previews ▸ Clear preview cache: it says "Cleared." only when
 // the cache was cleared, and otherwise says how much was left behind.
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { textIn } from "@/i18n/i18n.test-support";
+import { updateSettings } from "@/state/settings-store";
 
 const h = vi.hoisted(() => ({
   clear: (): Promise<{ failed: number }> => Promise.resolve({ failed: 0 }),
@@ -55,6 +57,10 @@ beforeEach(() => {
   h.native = false;
   h.refetched = 0;
   h.kept = false;
+});
+
+afterEach(() => {
+  updateSettings({ language: "system" });
 });
 
 describe("Catalogue location", () => {
@@ -165,5 +171,24 @@ describe("Rebuild thumbnails", () => {
     render(<PreviewsSection />);
     fireEvent.click(screen.getByText("Rebuild thumbnails"));
     expect(await screen.findByText("Cleared 2 previews: each downloads again from its server when it comes into view.")).toBeTruthy();
+  });
+});
+
+describe("Previews in another language", () => {
+  it("switches its settings and history fields to the language chosen", () => {
+    h.native = true;
+    render(<PreviewsSection />);
+    act(() => updateSettings({ language: "de" }));
+    screen.getByText(textIn("de", "prefs.previews.source"));
+    screen.getByRole("radio", { name: textIn("de", "prefs.previews.rawCache.asNeeded") });
+    screen.getByRole("textbox", { name: textIn("de", "prefs.previews.history.name") });
+  });
+
+  it("counts what it could not clear in that language", async () => {
+    h.clear = () => Promise.resolve({ failed: 3 });
+    act(() => updateSettings({ language: "fr" }));
+    render(<PreviewsSection />);
+    fireEvent.click(screen.getByText(textIn("fr", "prefs.previews.clearCache")));
+    expect(await screen.findByText(textIn("fr", "prefs.previews.clearFailedSome", { count: 3 }))).toBeTruthy();
   });
 });

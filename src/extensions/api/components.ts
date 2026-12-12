@@ -33,6 +33,10 @@ import type { ClippingMask } from "./stores";
 // ── api.components ───────────────────────────────────────────────────────────
 
 export interface PanelProps {
+  /** Names where whether it is open is kept; the title when left out. Give
+   *  one (such as the English title) when the title is translated, so a
+   *  language switch keeps it. Needs Safelight 3.2.11. */
+  id?: string;
   title: string;
   defaultOpen?: boolean;
   children: ReactNode;

@@ -25,6 +25,7 @@ import { detachDevtools } from "@/extensions/devtools/detach";
 import { dragBarStyle, noDragStyle, useTitleBarOverlay } from "@/ui/window-chrome";
 import { guardCallback } from "@/extensions/guard";
 import { imageToUrl } from "@/state/cursor-store";
+import { useT } from "@/i18n";
 
 const iconBtnCls =
   "rounded px-2 py-1 text-text-secondary transition-colors hover:text-text-primary";
@@ -120,14 +121,24 @@ function ExtensionButtons() {
   });
 }
 
-const prefsButton = (
-  <button onClick={() => openPreferences()} title="Preferences (Ctrl+,)" aria-label="Preferences" className={iconBtnCls}>
-    <GearIcon />
-  </button>
-);
+function PreferencesButton() {
+  const t = useT();
+  const name = t("prefs.title");
+  return (
+    <button
+      onClick={() => openPreferences()}
+      title={t("shell.preferences.tooltip", { preferences: name })}
+      aria-label={name}
+      className={iconBtnCls}
+    >
+      <GearIcon />
+    </button>
+  );
+}
 
 export function TopBar() {
   useTitleBarOverlay("--color-surface-1"); // bar bg in both the app and detached branches
+  const t = useT();
   const dm = detachedModule();
   const closeProject = useProjectStore((s) => s.closeProject);
   // Closing keeps every edit; only an import still running is cut short.
@@ -135,10 +146,10 @@ export function TopBar() {
     const { opening, importDone, importTotal } = useProjectStore.getState();
     if (opening || importDone < importTotal) {
       const confirmed = await confirmDialog({
-        title: "Close project",
-        message: "Photos are still being imported. Closing now stops the import; the photos already added stay in the project.",
-        confirmLabel: "Close project",
-        cancelLabel: "Keep working",
+        title: t("shell.closeProject.title"),
+        message: t("shell.closeProject.message"),
+        confirmLabel: t("shell.closeProject.title"),
+        cancelLabel: t("shell.closeProject.keepWorking"),
       });
       if (!confirmed) return;
     }
@@ -164,13 +175,13 @@ export function TopBar() {
       <button
         onClick={() => void reconnectFiles()}
         disabled={reconnecting}
-        title="Re-grant access to your project folder so Develop and Export use full-resolution originals (browsers reset this each session)."
+        title={t("shell.reconnect.tooltip")}
         className="flex items-center gap-1.5 rounded bg-slider-fill px-3 py-1 text-[11px] font-medium text-on-accent hover:opacity-90 disabled:opacity-70"
       >
         {reconnecting && (
           <span className="h-2.5 w-2.5 animate-spin rounded-full border border-white/40 border-t-white" />
         )}
-        {reconnecting ? <LoadingDots label="Reconnecting" /> : "Reconnect originals"}
+        {reconnecting ? <LoadingDots label={t("shell.reconnecting")} /> : t("shell.reconnect")}
       </button>
     ) : null;
 
@@ -191,14 +202,14 @@ export function TopBar() {
         </div>
         <div className="flex items-center gap-2" style={noDragStyle}>
           {reconnectButton}
-          {prefsButton}
+          <PreferencesButton />
           <ReportIssueButton className={iconBtnCls} />
           <button
             onClick={() => reattachSelf(dm)}
-            title="Return this window to the main app"
+            title={t("shell.reattach.tooltip")}
             className="rounded bg-surface-3 px-3 py-1 text-[11px] text-text-secondary hover:bg-surface-4 hover:text-text-primary"
           >
-            {"⧈"} Re-attach
+            {"⧈"} {t("shell.reattach")}
           </button>
         </div>
       </div>
@@ -214,7 +225,7 @@ export function TopBar() {
       <div className="flex items-center gap-1" style={noDragStyle}>
         <button
           onClick={() => void leaveProject()}
-          title="Return to welcome screen"
+          title={t("shell.home.tooltip")}
           className="mr-3 text-xs font-semibold tracking-widest text-text-secondary transition-colors hover:text-text-primary"
         >
           SAFELIGHT
@@ -224,16 +235,16 @@ export function TopBar() {
         <ViewMenu />
         <LayoutMenu />
         <div className="mx-1 h-4 w-px bg-border" />
-        {prefsButton}
-        <button onClick={openExtensions} title="Extensions" aria-label="Extensions" className={iconBtnCls}>
+        <PreferencesButton />
+        <button onClick={openExtensions} title={t("shell.extensions")} aria-label={t("shell.extensions")} className={iconBtnCls}>
           <BlocksIcon />
         </button>
         <ReportIssueButton className={iconBtnCls} />
         {devtoolsEnabled && (
           <button
             onClick={detachDevtools}
-            title="Open Developer Tools in a separate window"
-            aria-label="Developer Tools"
+            title={t("shell.developerTools.tooltip")}
+            aria-label={t("shell.developerTools")}
             className={iconBtnCls}
           >
             <BugIcon />

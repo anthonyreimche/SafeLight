@@ -24,6 +24,8 @@ import type {
 } from "@/rendering/mask-component-kinds";
 import { Slider } from "@/ui/components/Slider";
 import { useDelayedFlag } from "@/ui/use-delayed-flag";
+import { currentLanguage, useLanguage, useT, type Translate } from "@/i18n";
+import { extensionLabel } from "@/i18n/extension-messages";
 
 export const DEFAULT_EDGE = 0;
 export const DEFAULT_FEATHER = 10;
@@ -33,6 +35,8 @@ export const FOUND_SHARE = 0.001;
 /** A batch export notes every photo it covers: the newest few are enough. */
 const MAX_EMPTY = 64;
 
+// The English of the panel's words, as the catalogue's "maskKind.*" messages
+// give it; the panel shows them through the catalogue in the language in use.
 export const TIPS = {
   edge: "Grow (right) or shrink (left) the selection's outline.",
   feather: "Softens the edge of the selection.",
@@ -74,9 +78,10 @@ export function covers(data: Uint8Array): boolean {
   return false;
 }
 
-/** "A", "A and B", "A, B and C". */
-const listed = (names: readonly string[]) =>
-  names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+/** "A", "A and B", "A, B and C" in `language` (Canadian English's list has no
+ *  comma before "and"). */
+const listed = (names: readonly string[], language: string) =>
+  new Intl.ListFormat(language === "en" ? "en-CA" : language, { type: "conjunction" }).format(names);
 
 type ModelState = "unknown" | "missing" | "ready" | "downloading";
 
@@ -281,19 +286,34 @@ export function createModelMaskKinds(deps: ModelMaskKindDeps) {
 
   /** The download button's tooltip: the model's size, which kinds share it
    *  (`label`'s own first), and where it runs. */
-  function downloadTip(group: KindGroup, finds: string, label: string): string {
+  function downloadTip(t: Translate, group: KindGroup, finds: string, owner: string, label: string): string {
     const { bytes, backends } = group.model;
-    const size = bytes ? ` (about ${Math.round(bytes / 1e6)} MB)` : "";
-    const others = [...held.values()].filter((h) => h.sha256 === group.model.sha256 && h.label !== label).map((h) => h.label);
-    const sharing = [...new Set([label, ...others])];
-    const alike = sharing.length > 1 ? `, for ${listed(sharing)} alike` : "";
-    const where = backends && backends.every((b) => b === "webgpu") ? "on this computer's graphics card" : "on this computer";
-    return `Downloads the ${finds} model${size} once and keeps it${alike}. It runs ${where}: your photos are never uploaded.`;
+    const others = [...held.values()]
+      .filter((h) => h.sha256 === group.model.sha256 && h.label !== label)
+      .map((h) => extensionLabel(h.owner, h.label));
+    const sharing = [...new Set([extensionLabel(owner, label), ...others])];
+    const values = { finds, mb: bytes ? Math.round(bytes / 1e6) : 0, kinds: listed(sharing, currentLanguage()) };
+    const first = t(
+      bytes
+        ? sharing.length > 1 ? "maskKind.tip.downloadSizeShared" : "maskKind.tip.downloadSize"
+        : sharing.length > 1 ? "maskKind.tip.downloadShared" : "maskKind.tip.download",
+      values,
+    );
+    const gpu = backends && backends.every((b) => b === "webgpu");
+    return t("maskKind.tip.join", { first, second: t(gpu ? "maskKind.tip.runsGpu" : "maskKind.tip.runs") });
   }
 
-  function controlsFor(group: KindGroup, label: string, finds: string): ComponentType<MaskComponentControlsProps> {
-    const words = wordsFor(finds);
+  function controlsFor(group: KindGroup, owner: string, label: string, finds: string): ComponentType<MaskComponentControlsProps> {
     return function ModelMaskControls({ values, setValues, commit }: MaskComponentControlsProps) {
+      const t = useT();
+      useLanguage();
+      // What the model finds is the extension's word, in its own locale files.
+      const shownFinds = extensionLabel(owner, finds);
+      const words = {
+        downloading: t("maskKind.downloading", { finds: shownFinds }),
+        finding: t("maskKind.finding", { finds: shownFinds }),
+        nothing: t("maskKind.nothing", { finds: shownFinds }),
+      };
       const { edge, feather } = normalizeValues(values);
       const ui = useSyncExternalStore(group.subscribe, group.get);
       const photoId = deps.useOpenPhoto();
@@ -306,8 +326,8 @@ export function createModelMaskKinds(deps: ModelMaskKindDeps) {
         <Stack gap={6}>
           <Stack gap={2}>
             <Slider
-              title={TIPS.edge}
-              label="Edge"
+              title={t("maskKind.edge.tip")}
+              label={t("maskKind.edge")}
               value={edge}
               min={-100}
               max={100}
@@ -317,8 +337,8 @@ export function createModelMaskKinds(deps: ModelMaskKindDeps) {
               onCommit={() => commit(`${label} Edge`)}
             />
             <Slider
-              title={TIPS.feather}
-              label="Feather"
+              title={t("maskKind.feather.tip")}
+              label={t("maskKind.feather")}
               value={feather}
               min={0}
               max={100}
@@ -329,8 +349,8 @@ export function createModelMaskKinds(deps: ModelMaskKindDeps) {
             />
           </Stack>
           {ui.model === "missing" && (
-            <Button variant="primary" size="sm" title={downloadTip(group, finds, label)} onClick={() => void group.download()}>
-              {DOWNLOAD}
+            <Button variant="primary" size="sm" title={downloadTip(t, group, shownFinds, owner, label)} onClick={() => void group.download()}>
+              {t("maskKind.download")}
             </Button>
           )}
           {ui.model === "downloading" && (
@@ -353,7 +373,7 @@ export function createModelMaskKinds(deps: ModelMaskKindDeps) {
                   {ui.error}
                 </Text>
               </div>
-              <Button variant="ghost" size="sm" aria-label="Dismiss" onClick={() => group.set({ error: null })}>
+              <Button variant="ghost" size="sm" aria-label={t("maskKind.dismiss")} onClick={() => group.set({ error: null })}>
                 ✕
               </Button>
             </Row>
@@ -379,7 +399,7 @@ export function createModelMaskKinds(deps: ModelMaskKindDeps) {
       }
       const invert = kind.invert === true;
       const target = group;
-      const Controls = controlsFor(target, kind.label, finds);
+      const Controls = controlsFor(target, owner.id, kind.label, finds);
       const entry: Held = { owner: owner.id, name: kind.name, label: kind.label, sha256: model.sha256, group: target, Controls };
       target.kinds.add(kind.name);
       held.set(typeOf(owner.id, kind.name), entry);

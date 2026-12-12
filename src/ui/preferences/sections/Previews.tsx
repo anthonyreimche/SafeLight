@@ -17,6 +17,7 @@ import {
 import { btnCls, Field, inputCls, labelCls, OptionRow, ToggleField } from "@/ui/preferences/fields";
 import type { PrefSection } from "@/ui/preferences/section-model";
 import { StoredCatalogsField } from "./StoredCatalogsField";
+import { t, useT, type Translate } from "@/i18n";
 
 // Cache-mode tri-state derived from two booleans: caching off, or on with/without
 // the eager full-catalogue prefetch. Stored as two flags so existing settings
@@ -36,18 +37,16 @@ interface PassProgress {
   refetched?: number;
 }
 
-const STOPPED_NOTE = "Stopped.";
-
 // failed: how many cached previews could not be cleared; null when the cache
 // could not be reached at all.
 interface ClearOutcome {
   failed: number | null;
 }
 
-const clearFailureNote = (failed: number | null): string =>
+const clearFailureNote = (translate: Translate, failed: number | null): string =>
   failed === null
-    ? "Couldn't clear the preview cache."
-    : `Couldn't clear ${failed} cached ${failed === 1 ? "preview" : "previews"}.`;
+    ? translate("prefs.previews.clearFailed")
+    : translate("prefs.previews.clearFailedSome", { count: failed });
 
 const passRunning = (p: PassProgress | null): boolean =>
   p !== null && !p.stopped && p.done < p.total;
@@ -69,6 +68,7 @@ function passProgress(
 }
 
 export function PreviewsSection() {
+  const t = useT();
   const s = useSettings();
   const kept = useProjectStore((p) => p.keptOnThisComputer);
   const cacheMode: CacheMode = !s.rawCacheEnabled
@@ -112,29 +112,29 @@ export function PreviewsSection() {
   return (
     <div className="flex flex-col gap-4">
       <Field
-        label="Preview source"
-        hint="How RAW grid previews are built. Embedded uses the camera's JPEG (fastest). Rendered always decodes the RAW (neutral, slower). Auto uses the embedded JPEG when it's already sharp enough, else renders."
+        label={t("prefs.previews.source")}
+        hint={t("prefs.previews.source.hint")}
       >
         <OptionRow
           value={s.previewSource}
           options={[
-            { value: "auto", label: "Auto" },
-            { value: "embedded", label: "Embedded JPEG" },
-            { value: "rendered", label: "Rendered" },
+            { value: "auto", label: t("prefs.previews.source.auto") },
+            { value: "embedded", label: t("prefs.previews.source.embedded") },
+            { value: "rendered", label: t("prefs.previews.source.rendered") },
           ]}
           onChange={(v) => updateSettings({ previewSource: v as PreviewSource })}
         />
       </Field>
       <Field
-        label="Thumbnail quality"
-        hint="Long edge of rendered grid thumbnails. Higher is sharper but slower; takes effect on newly rendered thumbnails."
+        label={t("prefs.previews.quality")}
+        hint={t("prefs.previews.quality.hint")}
       >
         <OptionRow
           value={s.thumbMaxEdge}
           options={[
-            { value: 320, label: "Fast (320px)" },
-            { value: 640, label: "Balanced (640px)" },
-            { value: 960, label: "Sharp (960px)" },
+            { value: 320, label: t("prefs.previews.quality.fast") },
+            { value: 640, label: t("prefs.previews.quality.balanced") },
+            { value: 960, label: t("prefs.previews.quality.sharp") },
           ]}
           onChange={(v) =>
             updateSettings({ thumbMaxEdge: v as 320 | 640 | 960 })
@@ -142,44 +142,44 @@ export function PreviewsSection() {
         />
       </Field>
       <ToggleField
-        label="Store previews on disk"
-        hint="Save grid previews in the project's .safelight/previews folder so they load instantly next open. Off keeps the folder small but rebuilds previews on demand each open."
+        label={t("prefs.previews.storeOnDisk")}
+        hint={t("prefs.previews.storeOnDisk.hint")}
         checked={s.persistPreviews}
         onChange={(v) => updateSettings({ persistPreviews: v })}
       />
       <Field
-        label="Grid thumbnails"
-        hint="Re-decodes every photo in the open project and regenerates its grid thumbnail at the current Thumbnail quality. Use after changing the settings above."
+        label={t("prefs.previews.gridThumbnails")}
+        hint={t("prefs.previews.gridThumbnails.hint")}
       >
         <button onClick={handleRebuild} disabled={rebuilding} className={btnCls}>
-          {rebuilding ? "Rebuilding…" : "Rebuild thumbnails"}
+          {rebuilding ? t("prefs.previews.rebuilding") : t("prefs.previews.rebuild")}
         </button>
         {rebuild !== null && (
           <span className="ml-2 text-[10px] text-text-muted">
             {rebuild.stopped
-              ? STOPPED_NOTE
+              ? t("prefs.previews.stopped")
               : rebuilding
                 ? `${rebuild.done} / ${rebuild.total}`
                 : rebuild.refetched
-                  ? `Cleared ${rebuild.refetched} ${rebuild.refetched === 1 ? "preview: it downloads" : "previews: each downloads"} again from its server when it comes into view.`
-                  : `Rebuilt ${rebuild.total}.`}
+                  ? t("prefs.previews.refetched", { count: rebuild.refetched })
+                  : t("prefs.previews.rebuilt", { count: rebuild.total })}
           </span>
         )}
       </Field>
 
       <div className="border-t border-border-subtle pt-3">
-        <div className={labelCls}>Develop cache</div>
+        <div className={labelCls}>{t("prefs.previews.developCache")}</div>
       </div>
       <Field
-        label="Cache decoded RAW previews"
-        hint={`Re-opening a photo in Develop loads in ~50ms instead of re-decoding (3–8s). Cache all decodes the uncached photos on open, up to ${EAGER_CACHE_LIMIT.toLocaleString()} at a time (a larger project caches as you open photos, or use Cache all now); As needed only caches photos as you open them; Off never caches.`}
+        label={t("prefs.previews.rawCache")}
+        hint={t("prefs.previews.rawCache.hint", { limit: EAGER_CACHE_LIMIT.toLocaleString() })}
       >
         <OptionRow
           value={cacheMode}
           options={[
-            { value: "eager", label: "Cache all" },
-            { value: "ondemand", label: "As needed" },
-            { value: "off", label: "Off" },
+            { value: "eager", label: t("prefs.previews.rawCache.all") },
+            { value: "ondemand", label: t("prefs.previews.rawCache.asNeeded") },
+            { value: "off", label: t("common.off") },
           ]}
           onChange={(v) => {
             if (v === "off") updateSettings({ rawCacheEnabled: false });
@@ -192,8 +192,8 @@ export function PreviewsSection() {
         />
       </Field>
       <Field
-        label="Cached preview resolution"
-        hint="Long-edge cap of cached previews. Develop edits render from this cached preview; exports larger than the cap re-decode the full RAW."
+        label={t("prefs.previews.cacheResolution")}
+        hint={t("prefs.previews.cacheResolution.hint")}
       >
         <OptionRow
           value={s.rawCacheMaxEdge}
@@ -208,8 +208,8 @@ export function PreviewsSection() {
         />
       </Field>
       <Field
-        label="Cache storage"
-        hint="Cache all photos in the open project now, or clear the cached previews for all projects to reclaim disk space."
+        label={t("prefs.previews.cacheStorage")}
+        hint={t("prefs.previews.cacheStorage.hint")}
       >
         <div className="flex items-center gap-1.5">
           <button
@@ -217,7 +217,7 @@ export function PreviewsSection() {
             disabled={cachingAll || !s.rawCacheEnabled}
             className={btnCls}
           >
-            {cachingAll ? "Caching…" : "Cache all now"}
+            {cachingAll ? t("prefs.previews.caching") : t("prefs.previews.cacheAllNow")}
           </button>
           <button
             onClick={() => {
@@ -229,52 +229,52 @@ export function PreviewsSection() {
             }}
             className={btnCls}
           >
-            Clear preview cache
+            {t("prefs.previews.clearCache")}
           </button>
         </div>
         {cacheAll !== null && (
           <span className="ml-2 text-[10px] text-text-muted">
             {cacheAll.stopped
-              ? STOPPED_NOTE
+              ? t("prefs.previews.stopped")
               : cachingAll
                 ? `${cacheAll.done} / ${cacheAll.total}`
                 : cacheAll.total === 0
-                  ? "Already cached."
-                  : `Cached ${cacheAll.total}.`}
+                  ? t("prefs.previews.alreadyCached")
+                  : t("prefs.previews.cached", { count: cacheAll.total })}
           </span>
         )}
         {cleared !== null &&
           (cleared.failed === 0 ? (
-            <span className="ml-2 text-[10px] text-text-muted">Cleared.</span>
+            <span className="ml-2 text-[10px] text-text-muted">{t("prefs.previews.cleared")}</span>
           ) : (
-            <span className="ml-2 text-[10px] text-danger">{clearFailureNote(cleared.failed)}</span>
+            <span className="ml-2 text-[10px] text-danger">{clearFailureNote(t, cleared.failed)}</span>
           ))}
       </Field>
 
       {isNativeFS() && (
         <>
           <div className="border-t border-border-subtle pt-3">
-            <div className={labelCls}>Catalogue storage</div>
+            <div className={labelCls}>{t("prefs.previews.catalogueStorage")}</div>
           </div>
           {kept && (
-            <Field label="Catalogue location">
+            <Field label={t("prefs.previews.catalogueLocation")}>
               <div
                 className="text-[11px] text-text-secondary"
-                title="Other computers may open this project's folder too, so this computer keeps its own catalogue, project history and previews in its data. Only the photos are shared, and nothing is written to the folder's .safelight from here."
+                title={t("prefs.previews.keptHere.tooltip")}
               >
-                This project's catalogue is kept on this computer
+                {t("prefs.previews.keptHere")}
               </div>
             </Field>
           )}
           <Field
-            label={kept ? "Catalogue location for new folders" : "Catalogue location"}
-            hint="Where each project's working data (catalogue, previews, cache) lives. In photo folder keeps it beside the photos; a read-only source like a memory card falls back to the separate location automatically. Separate folder always stores it there — keeps photo folders clean and is handy on a fast SSD. Applies to folders opened for the first time. Existing catalogues stay where they are."
+            label={kept ? t("prefs.previews.catalogueLocation.newFolders") : t("prefs.previews.catalogueLocation")}
+            hint={t("prefs.previews.catalogueLocation.hint")}
           >
             <OptionRow
               value={s.catalogLocation}
               options={[
-                { value: "in-folder", label: "In photo folder" },
-                { value: "external", label: "Separate folder" },
+                { value: "in-folder", label: t("prefs.previews.catalogueLocation.inFolder") },
+                { value: "external", label: t("prefs.previews.catalogueLocation.separate") },
               ]}
               onChange={(v) =>
                 updateSettings({ catalogLocation: v as "in-folder" | "external" })
@@ -282,15 +282,15 @@ export function PreviewsSection() {
             />
           </Field>
           <Field
-            label="Separate catalogue location"
-            hint="Where Separate folder catalogues — and the automatic fallback for read-only sources — are stored. Each source folder gets its own subfolder, keyed by path so it's stable across opens. Default: the app's data directory."
+            label={t("prefs.previews.separateLocation")}
+            hint={t("prefs.previews.separateLocation.hint")}
           >
             <div className="flex items-center gap-1.5">
               <span
                 className="min-w-0 flex-1 truncate rounded bg-surface-2 px-2 py-1 text-[11px] text-text-secondary"
                 title={s.externalCatalogDir || undefined}
               >
-                {s.externalCatalogDir || "App data folder (default)"}
+                {s.externalCatalogDir || t("prefs.previews.separateLocation.default")}
               </span>
               <button
                 onClick={() => {
@@ -302,14 +302,14 @@ export function PreviewsSection() {
                 }}
                 className={btnCls}
               >
-                Choose folder…
+                {t("prefs.previews.chooseFolder")}
               </button>
               {s.externalCatalogDir && (
                 <button
                   onClick={() => updateSettings({ externalCatalogDir: "" })}
                   className={btnCls}
                 >
-                  Use default
+                  {t("prefs.previews.useDefault")}
                 </button>
               )}
             </div>
@@ -324,17 +324,18 @@ export function PreviewsSection() {
 
 /** Who a project's history says made its commits, and when it commits by itself. */
 function ProjectHistoryFields() {
+  const t = useT();
   const s = useSettings();
   return (
     <>
       <div className="border-t border-border-subtle pt-3">
-        <div className={labelCls}>Project history</div>
+        <div className={labelCls}>{t("prefs.previews.history")}</div>
       </div>
-      <Field label="Your name">
+      <Field label={t("prefs.previews.history.name")}>
         <input
           type="text"
-          aria-label="Your name"
-          title="Recorded with each snapshot of a project's history. An extension may fill it in for you."
+          aria-label={t("prefs.previews.history.name")}
+          title={t("prefs.previews.history.name.tooltip")}
           value={s.personName}
           onChange={(e) => updateSettings({ personName: e.target.value })}
           onBlur={(e) => updateSettings({ personName: e.target.value.trim() })}
@@ -342,11 +343,11 @@ function ProjectHistoryFields() {
           className={inputCls}
         />
       </Field>
-      <Field label="Your e-mail">
+      <Field label={t("prefs.previews.history.email")}>
         <input
           type="email"
-          aria-label="Your e-mail"
-          title="Recorded beside your name in each snapshot. Optional."
+          aria-label={t("prefs.previews.history.email")}
+          title={t("prefs.previews.history.email.tooltip")}
           value={s.personEmail}
           onChange={(e) => updateSettings({ personEmail: e.target.value })}
           onBlur={(e) => updateSettings({ personEmail: e.target.value.trim() })}
@@ -355,18 +356,18 @@ function ProjectHistoryFields() {
         />
       </Field>
       <ToggleField
-        label="Snapshot when a project closes"
-        hint="Keeps what changed in a project with a history when you close it or open another. If Safelight quits instead, the next open takes the snapshot."
+        label={t("prefs.previews.history.onClose")}
+        hint={t("prefs.previews.history.onClose.hint")}
         checked={s.historyCommitOnClose}
         onChange={(v) => updateSettings({ historyCommitOnClose: v })}
       />
       <ToggleField
-        label="Snapshot before changing many photos"
-        hint="Takes a snapshot before Paste Settings or Sync changes several photos at once, so the batch can be taken back from the history."
+        label={t("prefs.previews.history.beforeBatch")}
+        hint={t("prefs.previews.history.beforeBatch.hint")}
         checked={s.historyCommitBeforeBatch}
         onChange={(v) => updateSettings({ historyCommitBeforeBatch: v })}
       />
-      <Field label="Largest extension data file kept" hint="Extension data larger than this, such as a big warp field, is left out of the history.">
+      <Field label={t("prefs.previews.history.dataFileLimit")} hint={t("prefs.previews.history.dataFileLimit.hint")}>
         <OptionRow
           value={s.historyDataFileLimitMB}
           options={[
@@ -384,7 +385,9 @@ function ProjectHistoryFields() {
 
 export const previewsSection: PrefSection = {
   id: "Previews",
-  label: "Previews",
+  get label() {
+    return t("prefs.section.previews");
+  },
   group: "General",
   keywords: [
     "Embedded JPEG",

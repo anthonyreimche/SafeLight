@@ -11,6 +11,7 @@
 import { panelSource, panelTitle, useRegistry } from "@/extensions/registry";
 import { allowsModule, toggleDockPanelFloating, useDockStore } from "@/extensions/dock";
 import { applyTheme, useThemeStore } from "@/extensions/themes";
+import { useT } from "@/i18n";
 import { MenuItem, MenuLabel, MenuSeparator } from "./Menu";
 import { TopBarMenu } from "./TopBarMenu";
 
@@ -20,6 +21,7 @@ export function ViewMenu() {
   const openPanels = useDockStore((s) => s.open);
   const module = useDockStore((s) => s.module);
   const activeTheme = useThemeStore((s) => s.activeId);
+  const t = useT();
 
   const panelList = Object.values(panels)
     .filter((p) => !module || allowsModule(p, module))
@@ -30,15 +32,15 @@ export function ViewMenu() {
   );
 
   return (
-    <TopBarMenu label="View">
+    <TopBarMenu label={t("shell.view")}>
       {() => (
         <>
-          <MenuLabel>Panels</MenuLabel>
+          <MenuLabel>{t("shell.view.panels")}</MenuLabel>
           {panelList.map((p) => (
             <MenuItem
               key={p.id}
               checked={openPanels.includes(p.id)}
-              title={p.source ? `${p.title} · from ${p.source}` : undefined}
+              title={p.source ? t("shell.panelFromSource", { title: p.title, source: p.source }) : undefined}
               hint={p.source && <span aria-hidden="true">{p.source}</span>}
               onClick={() => toggleDockPanelFloating(p.id)}
             >
@@ -46,14 +48,14 @@ export function ViewMenu() {
             </MenuItem>
           ))}
           <MenuSeparator />
-          <MenuLabel>Theme</MenuLabel>
-          {themeList.map((t) => (
+          <MenuLabel>{t("settings.theme")}</MenuLabel>
+          {themeList.map((theme) => (
             <MenuItem
-              key={t.id}
-              checked={activeTheme === t.id}
-              onClick={() => applyTheme(t.id)}
+              key={theme.id}
+              checked={activeTheme === theme.id}
+              onClick={() => applyTheme(theme.id)}
             >
-              {t.name}
+              {theme.name}
             </MenuItem>
           ))}
         </>

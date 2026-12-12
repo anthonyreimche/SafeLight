@@ -19,6 +19,8 @@ import { getExtensionName } from "@/extensions/param-registry";
 import { getSettings, updateSettings, useSettings } from "@/state/settings-store";
 import { btnCls, Field, labelCls } from "@/ui/preferences/fields";
 import type { PrefSection } from "@/ui/preferences/section-model";
+import { t, useT } from "@/i18n";
+import { extensionLabel } from "@/i18n/extension-messages";
 
 type Direction = "up" | "down";
 
@@ -40,6 +42,7 @@ function saveOrder(format: DecoderFormat, ids: readonly string[] | null): void {
 }
 
 function FormatRow({ format }: { format: DecoderFormat }) {
+  const t = useT();
   const saved = useSettings((s) => s.decoderOrder[format.id] !== undefined);
   const chain = decoderChain(format.id);
   const buttons = useRef(new Map<string, HTMLButtonElement>());
@@ -70,59 +73,62 @@ function FormatRow({ format }: { format: DecoderFormat }) {
       <div role="group" aria-label={format.label} className="flex flex-col gap-1.5">
         <span className="text-[10px] text-text-muted">{format.extensions.join(" ")}</span>
         <ol className="flex flex-col gap-1">
-          {chain.map((entry, index) => (
-            <li
-              key={entry.id}
-              className="flex items-center gap-1.5 rounded bg-surface-2 px-2 py-1 text-[11px] text-text-primary"
-            >
-              <span className="min-w-0 flex-1 truncate">
-                {entry.label}
-                {isExtensionEntry(entry) && (
-                  <span className="ml-1.5 text-[10px] text-text-muted">{getExtensionName(entry.owner)}</span>
+          {chain.map((entry, index) => {
+            const decoder = isExtensionEntry(entry) ? extensionLabel(entry.owner, entry.label) : t("prefs.fileFormats.builtIn");
+            return (
+              <li
+                key={entry.id}
+                className="flex items-center gap-1.5 rounded bg-surface-2 px-2 py-1 text-[11px] text-text-primary"
+              >
+                <span className="min-w-0 flex-1 truncate">
+                  {decoder}
+                  {isExtensionEntry(entry) && (
+                    <span className="ml-1.5 text-[10px] text-text-muted">{getExtensionName(entry.owner)}</span>
+                  )}
+                </span>
+                {chain.length > 1 && index === 0 && (
+                  <span className="text-[10px] text-text-muted">{t("prefs.fileFormats.triedFirst")}</span>
                 )}
-              </span>
-              {chain.length > 1 && index === 0 && (
-                <span className="text-[10px] text-text-muted">Tried first</span>
-              )}
-              {chain.length > 1 && (
-                <>
-                  <button
-                    ref={(node) => {
-                      if (node) buttons.current.set(`${entry.id}:up`, node);
-                      else buttons.current.delete(`${entry.id}:up`);
-                    }}
-                    onClick={() => move(index, "up")}
-                    disabled={index === 0}
-                    aria-label={`Move ${entry.label} up in ${format.label}`}
-                    className={btnCls}
-                  >
-                    ↑
-                  </button>
-                  <button
-                    ref={(node) => {
-                      if (node) buttons.current.set(`${entry.id}:down`, node);
-                      else buttons.current.delete(`${entry.id}:down`);
-                    }}
-                    onClick={() => move(index, "down")}
-                    disabled={index === chain.length - 1}
-                    aria-label={`Move ${entry.label} down in ${format.label}`}
-                    className={btnCls}
-                  >
-                    ↓
-                  </button>
-                </>
-              )}
-            </li>
-          ))}
+                {chain.length > 1 && (
+                  <>
+                    <button
+                      ref={(node) => {
+                        if (node) buttons.current.set(`${entry.id}:up`, node);
+                        else buttons.current.delete(`${entry.id}:up`);
+                      }}
+                      onClick={() => move(index, "up")}
+                      disabled={index === 0}
+                      aria-label={t("prefs.fileFormats.moveUp", { decoder, format: format.label })}
+                      className={btnCls}
+                    >
+                      ↑
+                    </button>
+                    <button
+                      ref={(node) => {
+                        if (node) buttons.current.set(`${entry.id}:down`, node);
+                        else buttons.current.delete(`${entry.id}:down`);
+                      }}
+                      onClick={() => move(index, "down")}
+                      disabled={index === chain.length - 1}
+                      aria-label={t("prefs.fileFormats.moveDown", { decoder, format: format.label })}
+                      className={btnCls}
+                    >
+                      ↓
+                    </button>
+                  </>
+                )}
+              </li>
+            );
+          })}
         </ol>
         {chain.length > 1 && saved && (
           <div>
             <button
               onClick={() => saveOrder(format, null)}
-              aria-label={`Reset ${format.label} order`}
+              aria-label={t("prefs.fileFormats.resetOrder", { format: format.label })}
               className={btnCls}
             >
-              Reset
+              {t("common.reset")}
             </button>
           </div>
         )}
@@ -132,13 +138,13 @@ function FormatRow({ format }: { format: DecoderFormat }) {
 }
 
 function FileFormatsSection() {
+  const t = useT();
   useDecoders();
   const claimedRaw = RAW_FORMATS.filter((format) => decoderChain(format.id).length > 1);
   return (
     <div className="flex flex-col gap-4">
       <p className="text-[10px] leading-relaxed text-text-muted">
-        Each format is read by its decoders, tried from the top down: a decoder that can't read a
-        file passes it to the next.
+        {t("prefs.fileFormats.intro")}
       </p>
       {STANDARD_FORMATS.map((format) => (
         <FormatRow key={format.id} format={format} />
@@ -152,7 +158,7 @@ function FileFormatsSection() {
             <FormatRow key={format.id} format={format} />
           ))}
           <p className="text-[10px] leading-relaxed text-text-muted">
-            The other RAW formats use the built-in decoder.
+            {t("prefs.fileFormats.otherRaw")}
           </p>
         </>
       )}
@@ -162,7 +168,9 @@ function FileFormatsSection() {
 
 export const fileFormatsSection: PrefSection = {
   id: "File formats",
-  label: "File formats",
+  get label() {
+    return t("prefs.section.fileFormats");
+  },
   group: "General",
   keywords: ["decoder", "decoders", "priority", "order", "heic", "heif", "extension decoder", "codec"],
   render: () => <FileFormatsSection />,

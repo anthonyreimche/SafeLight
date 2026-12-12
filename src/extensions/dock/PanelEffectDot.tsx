@@ -14,6 +14,7 @@ import { useDevelopStore } from "@/state/develop-store";
 import { useSettings } from "@/state/settings-store";
 import { panelChangesPhoto } from "@/modules/develop/panel-active";
 import type { PanelEdit } from "@/modules/develop/panel-bypass";
+import { useT } from "@/i18n";
 import { useRegistry } from "../registry";
 import { useDockStore } from "./store";
 
@@ -113,8 +114,9 @@ export function PanelEffectDot({ id, title }: { id: string; title: string }) {
 
 function Dot({ id, title, library }: { id: string; title: string; library: boolean }) {
   const on = useChangesPhoto(id, library);
+  const t = useT();
   if (!on) return null;
-  const tip = library ? `${title} changes at least one of the selected photos` : `${title} changes this photo`;
+  const tip = t(library ? "dock.effectDot.selection" : "dock.effectDot.photo", { title });
   return (
     <span
       role="img"

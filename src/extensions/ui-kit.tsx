@@ -27,6 +27,7 @@ import type {
 } from "react";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
+import { useT, type Translate } from "@/i18n";
 import { inputCls, labelCls } from "./SettingsFieldList";
 import { Select as CoreSelect, type SelectGroup, type SelectOption } from "@/ui/components/Select";
 import { Switch } from "@/ui/components/Switch";
@@ -202,6 +203,7 @@ function TextField({
 }: TextInputProps & { inputRef?: Ref<HTMLInputElement> }) {
   const fieldRef = useRef<HTMLInputElement | null>(null);
   const listId = useId();
+  const t = useT();
   const topFirst = useSettings((s) => s.highlightTopSuggestion);
   const [focused, setFocused] = useState(false);
   const [shut, setShut] = useState(false);
@@ -304,7 +306,7 @@ function TextField({
         <AnchoredCard
           open={open}
           onClose={() => setShut(true)}
-          ariaLabel={rest["aria-label"] ?? "Suggestions"}
+          ariaLabel={rest["aria-label"] ?? t("kit.suggestions")}
           anchor={fieldRef}
           role="listbox"
           id={listId}
@@ -653,10 +655,11 @@ export function SegmentedControl({ value, onChange, options, size = "md", disabl
  *  "Picker", so no tool names it differently. The tool's own `title` says what
  *  its pick does. */
 export function PickerButton({ size = "sm", busy = false, className = "", ...rest }: PickerButtonProps) {
+  const t = useT();
   return (
     <Button size={size} className={`whitespace-nowrap ${className}`} {...rest}>
       <PickerIcon size={size === "sm" ? 11 : 12} />
-      {busy ? <LoadingDots label="Picker" /> : "Picker"}
+      {busy ? <LoadingDots label={t("kit.picker")} /> : t("kit.picker")}
     </Button>
   );
 }
@@ -727,9 +730,9 @@ export function Field({ label, hint, children, title }: FieldProps) {
  *  over its children. The recurring "section title + stack" pattern. */
 /** An effect switch's tooltip: whether the effect is on now, and what a click
  *  does. */
-export function effectSwitchTitle(name: string | null | undefined, on: boolean): string {
-  const effect = name || "This effect";
-  return on ? `${effect} is on. Click to switch it off` : `${effect} is off. Click to switch it on`;
+export function effectSwitchTitle(t: Translate, name: string | null | undefined, on: boolean): string {
+  if (!name) return t(on ? "kit.switch.on" : "kit.switch.off");
+  return t(on ? "kit.switch.on.named" : "kit.switch.off.named", { name });
 }
 
 export function Section({
@@ -747,6 +750,7 @@ export function Section({
 }: SectionProps) {
   const [openState, setOpenState] = useState(defaultOpen);
   const offControls = useSettings((s) => s.offEffectControls);
+  const t = useT();
   const open = !collapsible || (openProp ?? openState);
   // A held switch (the effect doesn't apply here) counts as off whatever the setting says.
   const off = enabled === false || (enabled !== undefined && switchDisabled !== undefined);
@@ -761,7 +765,7 @@ export function Section({
       checked={!off}
       onChange={onEnabledChange}
       ariaLabel={name ?? undefined}
-      title={switchDisabled ?? effectSwitchTitle(name, !off)}
+      title={switchDisabled ?? effectSwitchTitle(t, name, !off)}
       disabled={switchDisabled !== undefined}
     />
   );
@@ -840,9 +844,10 @@ function plainText(node: ReactNode): string | null {
 }
 
 export function Badge({ children, color, tone, onRemove, removeLabel }: BadgeProps) {
+  const t = useT();
   if (tone !== undefined || onRemove !== undefined) {
     const text = plainText(children);
-    const label = removeLabel ?? (text ? `Remove ${text}` : "Remove");
+    const label = removeLabel ?? (text ? t("kit.remove.named", { name: text }) : t("kit.remove"));
     return (
       <span
         className={`sl-chip inline-flex items-center gap-0.5 whitespace-nowrap px-1.5 py-0.5${
@@ -1072,6 +1077,7 @@ export function ListRow({
   ...rest
 }: ListRowProps) {
   const [renamingState, setRenamingState] = useState(false);
+  const t = useT();
   const renaming = onRename !== undefined && (renamingProp ?? renamingState);
   const mainRef = useRef<HTMLButtonElement>(null);
   const refocus = useRef(false);
@@ -1105,8 +1111,10 @@ export function ListRow({
         {leading}
       </span>
     );
-  const removeName = removeLabel ?? (text ? `Remove ${text}` : "Remove");
-  const eyeName = `${visible ? "Hide" : "Show"}${text ? ` ${text}` : ""}`;
+  const removeName = removeLabel ?? (text ? t("kit.remove.named", { name: text }) : t("kit.remove"));
+  const eyeName = text
+    ? t(visible ? "kit.hide.named" : "kit.show.named", { name: text })
+    : t(visible ? "kit.hide" : "kit.show");
 
   return (
     <li
@@ -1223,6 +1231,7 @@ function RenameField({
   onDone: (name: string | null, returnFocus: boolean) => void;
 }) {
   const [name, setName] = useState(initial);
+  const t = useT();
   const done = useRef(false);
   const finish = (keep: boolean, returnFocus: boolean) => {
     if (done.current) return;
@@ -1236,7 +1245,7 @@ function RenameField({
     <input
       autoFocus
       value={name}
-      aria-label="Name"
+      aria-label={t("kit.name")}
       spellCheck={false}
       onChange={(e) => setName(e.target.value)}
       onFocus={(e) => e.currentTarget.select()}

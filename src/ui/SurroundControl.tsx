@@ -11,6 +11,7 @@
 // Canvas surround — when it's off (surround follows the theme) there's nothing
 // to adjust, so the widget hides.
 import { useEffect, useRef, useState } from "react";
+import { useT } from "@/i18n";
 import {
   CANVAS_SURROUND_SHADES,
   DEFAULT_CANVAS_SURROUND_INDEX,
@@ -26,6 +27,7 @@ import { MENU_SURFACE } from "@/ui/floating";
 const LAST = CANVAS_SURROUND_SHADES.length - 1;
 
 export function SurroundControl() {
+  const t = useT();
   const enabled = useSettings((s) => s.canvasSurroundOverride);
   const surround = useSettings((s) => s.canvasSurround);
   const [open, setOpen] = useState(false);
@@ -75,7 +77,7 @@ export function SurroundControl() {
       <button
         ref={triggerRef}
         className={`group ${STATUS_HIT}`}
-        title={`Surround: ${cur.label} — click to choose`}
+        title={`Surround: ${t(cur.labelKey)} — click to choose`}
         aria-label="Choose surround shade"
         aria-haspopup="menu"
         aria-expanded={open}
@@ -108,8 +110,8 @@ export function SurroundControl() {
               key={shade.value}
               role="menuitemradio"
               aria-checked={shade.value === cur.value}
-              title={shade.label}
-              aria-label={shade.label}
+              title={t(shade.labelKey)}
+              aria-label={t(shade.labelKey)}
               onClick={() => {
                 updateSettings({ canvasSurround: shade.value });
                 closeToTrigger();

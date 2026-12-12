@@ -13,6 +13,7 @@
 // (z-200 and up), which never open over it but must win if they do.
 
 import { useEffect, useId, useRef, type KeyboardEvent } from "react";
+import { useT, type CoreKey } from "@/i18n";
 import { suspendShortcuts } from "@/state/keybindings-store";
 import { trapTab } from "@/ui/focus-trap";
 import {
@@ -27,11 +28,11 @@ import { closeSetup, useSetupStore, type SetupStep } from "./setup-store";
 import { secondaryBtn } from "./SetupParts";
 import { WorkspaceStep } from "./WorkspaceStep";
 
-const STEPS: { id: SetupStep; label: string }[] = [
-  { id: "look", label: "Look" },
-  { id: "workspace", label: "Workspace" },
-  { id: "extensions", label: "Extensions" },
-  { id: "finish", label: "Finish" },
+const STEPS: { id: SetupStep; label: CoreKey }[] = [
+  { id: "look", label: "welcome.setup.step.look" },
+  { id: "workspace", label: "welcome.setup.step.workspace" },
+  { id: "extensions", label: "welcome.setup.step.extensions" },
+  { id: "finish", label: "welcome.setup.step.finish" },
 ];
 
 export function SetupFlow() {
@@ -41,6 +42,7 @@ export function SetupFlow() {
 
 function SetupLayer() {
   useTitleBarOverlay("--color-surface-0");
+  const t = useT();
   const mode = useSetupStore((s) => s.mode);
   const step = useSetupStore((s) => s.step);
   const installing = useSetupStore((s) => s.installing);
@@ -97,13 +99,13 @@ function SetupLayer() {
             style={noDragStyle}
             className={secondaryBtn}
           >
-            {mode === "first-run" ? "Skip setup" : "Close"}
+            {t(mode === "first-run" ? "welcome.setup.skip" : "common.close")}
           </button>
         )}
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto px-8 pb-10">
         <div className="mx-auto max-w-[760px] pt-6">
-          <ol aria-label="Setup steps" className="mb-6 flex gap-6 text-xs">
+          <ol aria-label={t("welcome.setup.steps")} className="mb-6 flex gap-6 text-xs">
             {STEPS.map((s, i) => (
               <li
                 key={s.id}
@@ -114,7 +116,7 @@ function SetupLayer() {
                     : "text-text-secondary"
                 }
               >
-                {`${i + 1}. ${s.label}`}
+                {t("welcome.setup.stepLabel", { number: i + 1, name: t(s.label) })}
               </li>
             ))}
           </ol>

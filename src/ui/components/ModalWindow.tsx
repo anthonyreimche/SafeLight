@@ -14,6 +14,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { getSettings, updateSettings, useSettings, type WindowSize } from "@/state/settings-store";
 import { trapTab } from "@/ui/focus-trap";
+import { useT } from "@/i18n";
 
 interface ModalWindowProps {
   title: string;
@@ -246,6 +247,7 @@ export function ModalWindow({
     return () => prev?.focus?.();
   }, []);
   const onBoxKeyDown = (e: React.KeyboardEvent) => trapTab(e, boxRef.current);
+  const t = useT();
 
   return (
     <div
@@ -314,8 +316,8 @@ export function ModalWindow({
               <button
                 type="button"
                 onClick={onToggleMaximize}
-                aria-label={maximized ? "Restore" : "Maximize"}
-                title={maximized ? "Restore to a window" : "Maximize"}
+                aria-label={t(maximized ? "common.restore" : "common.maximize")}
+                title={t(maximized ? "dialogs.window.restore.tooltip" : "common.maximize")}
                 className="flex h-5 w-5 items-center justify-center rounded text-text-muted hover:text-text-primary"
               >
                 <MaximizeIcon maximized={maximized} />
@@ -324,7 +326,7 @@ export function ModalWindow({
             <button
               type="button"
               onClick={onClose}
-              aria-label="Close"
+              aria-label={t("common.close")}
               className="rounded px-1.5 text-[14px] leading-none text-text-muted hover:text-text-primary"
             >
               ×

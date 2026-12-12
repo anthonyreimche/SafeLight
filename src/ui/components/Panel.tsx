@@ -24,14 +24,18 @@ function writePanelState(title: string, open: boolean) {
 }
 
 interface PanelProps {
+  /** Names where whether it is open is kept; the title when left out. Give
+   *  one when the title is translated, so a language switch keeps it. */
+  id?: string;
   title: string;
   defaultOpen?: boolean;
   children: ReactNode;
 }
 
-export function Panel({ title, defaultOpen = true, children }: PanelProps) {
+export function Panel({ id, title, defaultOpen = true, children }: PanelProps) {
   const dockTitle = useContext(DockPanelTitleCtx);
-  const [open, setOpen] = useState(() => readPanelState(title, defaultOpen));
+  const kept = id ?? title;
+  const [open, setOpen] = useState(() => readPanelState(kept, defaultOpen));
 
   // Inside a dock panel of the same name, the tab already shows the title (and
   // any header controls like the bypass eye live in the dock header) — drop the
@@ -43,7 +47,7 @@ export function Panel({ title, defaultOpen = true, children }: PanelProps) {
   const toggle = () => {
     const next = !open;
     setOpen(next);
-    writePanelState(title, next);
+    writePanelState(kept, next);
   };
 
   return (

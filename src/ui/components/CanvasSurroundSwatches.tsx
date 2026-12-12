@@ -9,6 +9,7 @@
 // the surround follows the theme, so the row reads as inactive and leaves the
 // tab order.
 
+import { useT } from "@/i18n";
 import { CANVAS_SURROUND_SHADES } from "@/state/settings-store";
 import { radioGroupKeyDown, radioTabIndex } from "@/ui/radio-group";
 
@@ -21,11 +22,12 @@ export function CanvasSurroundSwatches({
   enabled: boolean;
   onChange: (shade: string) => void;
 }) {
+  const t = useT();
   const anyChecked = CANVAS_SURROUND_SHADES.some((shade) => shade.value === value);
   return (
     <div
       role="radiogroup"
-      aria-label="Canvas surround shade"
+      aria-label={t("settings.canvasSurround.shade")}
       onKeyDown={radioGroupKeyDown}
       className={`flex gap-1.5 transition-opacity ${
         enabled ? "" : "pointer-events-none opacity-40"
@@ -36,8 +38,8 @@ export function CanvasSurroundSwatches({
           key={shade.value}
           type="button"
           role="radio"
-          title={shade.label}
-          aria-label={shade.label}
+          title={t(shade.labelKey)}
+          aria-label={t(shade.labelKey)}
           aria-checked={value === shade.value}
           tabIndex={radioTabIndex(value === shade.value, i, anyChecked)}
           disabled={!enabled}

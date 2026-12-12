@@ -15,6 +15,7 @@ import { resolveCursorCss, useCursorStore } from "@/state/cursor-store";
 import { cssRgb, hslToRgb, type Rgb } from "@/ui/colour-field-math";
 import { parseDecimal } from "@/ui/parse-decimal";
 import { Slider } from "./Slider";
+import { useT } from "@/i18n";
 
 /** A wheel's place: hue in degrees, 0 to 360, saturation in percent. */
 export interface ColourWheelValue {
@@ -83,9 +84,6 @@ const CLICK_SLOP = 3;
 const DOUBLE_CLICK_MS = 500;
 /** How many hues the disc's ring of colours is drawn from, ends included. */
 const HUE_STOPS = 25;
-
-const GESTURES =
-  "Drag to set the hue and saturation · hold Shift for fine control · arrow keys step (Shift: 10) · double-click to reset";
 
 /** The class a colour wheel's or colour plane's puck wears, beside a gradient
  *  slider's marker class: index.css makes it round. */
@@ -235,6 +233,7 @@ interface Anchor {
  *  Right) and saturation (Up and Down), 10 with Shift. Needs Safelight 3.2.10. */
 export function ColourWheel(props: ColourWheelProps) {
   const { label, hue, saturation, lightness = 50, level, maxSize, hideValue = false, title } = props;
+  const t = useT();
   const toRgb = props.toRgb ?? hslToRgb;
   const latest = useRef(props);
   useLayoutEffect(() => {
@@ -424,13 +423,13 @@ export function ColourWheel(props: ColourWheelProps) {
       <div
         role="slider"
         tabIndex={0}
-        aria-label={`${label} hue and saturation`}
+        aria-label={t("colourWheel.disc", { label })}
         aria-valuemin={0}
         aria-valuemax={360}
         aria-valuenow={Math.round(hue) % 360}
         aria-valuetext={`Hue ${Math.round(hue) % 360}°, saturation ${Math.round(saturation)}%`}
         data-keyboard-capture=""
-        title={GESTURES}
+        title={t("colourWheel.gestures")}
         className="sl-colour-wheel-disc relative aspect-square w-full touch-none select-none rounded-full"
         style={{ maxWidth: maxSize, cursor: resolveCursorCss("crosshair") }}
         onPointerDown={onPointerDown}
@@ -465,7 +464,7 @@ export function ColourWheel(props: ColourWheelProps) {
       {!hideValue && (
         <div className="sl-colour-wheel-values flex items-center justify-center gap-1 text-[10px] tabular-nums text-text-muted">
           <ValueField
-            name={`${label} hue`}
+            name={t("colourWheel.hue", { label })}
             shown={Math.round(hue) % 360}
             onType={(n) => typedChange({ hue: wrapHue(n), saturation: latest.current.saturation })}
             onEdit={typedEdit}
@@ -474,7 +473,7 @@ export function ColourWheel(props: ColourWheelProps) {
           />
           <span>°</span>
           <ValueField
-            name={`${label} saturation`}
+            name={t("colourWheel.saturation", { label })}
             shown={Math.round(saturation)}
             onType={(n) => typedChange({ hue: latest.current.hue, saturation: clampSat(n) })}
             onEdit={typedEdit}
@@ -488,8 +487,8 @@ export function ColourWheel(props: ColourWheelProps) {
         <div className="w-full">
           <Slider
             label=""
-            ariaLabel={`${label} ${level.label}`}
-            title={`${label} ${level.label}`}
+            ariaLabel={t("colourWheel.level", { label, level: level.label })}
+            title={t("colourWheel.level", { label, level: level.label })}
             compact
             value={level.value}
             min={level.min}

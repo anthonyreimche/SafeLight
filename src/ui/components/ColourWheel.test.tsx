@@ -12,6 +12,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { ColourWheel, type ColourWheelProps, type ColourWheelValue } from "./ColourWheel";
 import { Slider } from "./Slider";
+import { updateSettings } from "@/state/settings-store";
+import { textIn } from "@/i18n/i18n.test-support";
 import { clearExtensionCursors, registerCursor } from "@/state/cursor-store";
 
 /** Colour Grading 3.1.2's wheel box, in CSS px, and its disc radius in it. */
@@ -456,6 +458,15 @@ describe("ColourWheel", () => {
       const valueField = (root: Element) => root.querySelector(".sl-slider-value")!.className;
       expect(valueField(container.querySelector(".sl-colour-wheel")!)).toContain(valueField(plain).split(" ").find((c) => c.startsWith("w-["))!);
       expect(range.parentElement!.closest("[title]")?.getAttribute("title")).toBe("Shadows brightness");
+    });
+
+    it("names the disc, its fields and its level in the language in use, as whole phrases", () => {
+      updateSettings({ language: "de" });
+      setup({ level: { label: "Helligkeit", value: 0, onChange: () => {} } });
+      screen.getByRole("slider", { name: textIn("de", "colourWheel.disc", { label: "Shadows" }) });
+      screen.getByRole("slider", { name: textIn("de", "colourWheel.level", { label: "Shadows", level: "Helligkeit" }) });
+      screen.getByRole("textbox", { name: textIn("de", "colourWheel.hue", { label: "Shadows" }) });
+      updateSettings({ language: "system" });
     });
 
     it("commits a waiting click before the level changes", () => {

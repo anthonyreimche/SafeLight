@@ -4,6 +4,7 @@
 // be preserved in derived versions.
 
 import { useEffect, useRef, useState } from "react";
+import { t, useT } from "@/i18n";
 import { pushEscapeHandler } from "@/ui/escape-stack";
 import { useRegistry } from "@/extensions/registry";
 import {
@@ -27,6 +28,7 @@ import { btnCls, labelCls, useFieldVisible } from "@/ui/preferences/fields";
 // captures the current dock as a new named layout. Replaces the old dropdown —
 // a dropdown can only pick, and the user now needs to manage the list.
 export function LayoutField() {
+  const t = useT();
   const presets = useRegistry((s) => s.layouts);
   const userLayouts = useUserLayouts((s) => s.layouts);
   const activeId = useLayoutStore((s) => s.activeId);
@@ -51,7 +53,8 @@ export function LayoutField() {
     });
   }, [inputOpen]);
 
-  if (!useFieldVisible("Panel layout", "dock arrangement window")) return null;
+  if (!useFieldVisible(t("prefs.interface.layout"), t("prefs.interface.layout.search")))
+    return null;
 
   const userList = Object.values(userLayouts).sort((a, b) =>
     a.name.localeCompare(b.name),
@@ -96,8 +99,8 @@ export function LayoutField() {
           if (e.key === "Enter") onCommit();
         }}
         onBlur={onCommit}
-        placeholder="Layout name"
-        aria-label="Layout name"
+        placeholder={t("prefs.interface.layout.name")}
+        aria-label={t("prefs.interface.layout.name")}
         spellCheck={false}
         className="min-w-0 flex-1 rounded bg-surface-1 px-1.5 py-0.5 text-[11px] text-text-primary outline-none placeholder:text-text-muted focus:bg-surface-3"
       />
@@ -110,19 +113,19 @@ export function LayoutField() {
         }}
         className="rounded bg-slider-fill px-2 py-0.5 text-[10px] font-medium text-on-accent hover:opacity-90"
       >
-        Save
+        {t("common.save")}
       </button>
     </div>
   );
 
   return (
     <div>
-      <div className={labelCls}>Panel layout</div>
+      <div className={labelCls}>{t("prefs.interface.layout")}</div>
       <div className="mt-1.5 overflow-hidden rounded border border-border">
         <LayoutRow
           active={activeId === CUSTOM_LAYOUT}
-          name="Custom"
-          hint="Your live arrangement — any change you make to a layout is kept here."
+          name={t("prefs.interface.layout.custom")}
+          hint={t("prefs.interface.layout.custom.hint")}
           onClick={() => applyDockLayout(CUSTOM_LAYOUT)}
         />
         {userList.map((l) =>
@@ -140,38 +143,38 @@ export function LayoutField() {
                 actions={
                   <>
                     <RowButton
-                      title="Choose which extensions this layout switches"
-                      label={`Extensions for ${l.name}`}
+                      title={t("prefs.interface.layout.extensions.title")}
+                      label={t("prefs.interface.layout.extensions.label", { name: l.name })}
                       expanded={extensionsId === l.id}
                       onClick={() =>
                         setExtensionsId(extensionsId === l.id ? null : l.id)
                       }
                     >
-                      Extensions
+                      {t("prefs.interface.layout.extensions")}
                     </RowButton>
                     <RowButton
-                      title="Choose whether this layout keeps its extensions' versions"
-                      label={`Versions for ${l.name}`}
+                      title={t("prefs.interface.layout.versions.title")}
+                      label={t("prefs.interface.layout.versions.label", { name: l.name })}
                       expanded={versionsId === l.id}
                       onClick={() => setVersionsId(versionsId === l.id ? null : l.id)}
                     >
-                      Versions
+                      {t("prefs.interface.layout.versions")}
                     </RowButton>
                     <RowButton
-                      title="Save the current arrangement into this layout"
+                      title={t("prefs.interface.layout.update")}
                       onClick={() => updateUserLayout(l.id)}
                     >
                       ↻
                     </RowButton>
                     <RowButton
-                      title="Rename"
+                      title={t("prefs.interface.layout.rename")}
                       onClick={() => startRename(l.id, l.name)}
                     >
                       ✎
                     </RowButton>
                     <RowButton
-                      title="Delete layout"
-                      label={`Delete ${l.name}`}
+                      title={t("prefs.interface.layout.delete")}
+                      label={t("prefs.interface.layout.deleteNamed", { name: l.name })}
                       onClick={() => void confirmDelete(l.id, l.name)}
                     >
                       ×
@@ -199,7 +202,7 @@ export function LayoutField() {
         )}
         {presetList.length > 0 && (
           <div className="border-t border-border bg-surface-0/30 px-2 py-1 text-[9px] uppercase tracking-widest text-text-muted">
-            Presets
+            {t("prefs.interface.layout.presets")}
           </div>
         )}
         {presetList.map((l) => (
@@ -214,16 +217,14 @@ export function LayoutField() {
       </div>
       <div className="mt-2">
         <button onClick={startAdd} className={btnCls}>
-          + Add layout
+          {t("prefs.interface.layout.add")}
         </button>
       </div>
       <p className="mt-1 text-[10px] leading-relaxed text-text-muted">
-        Saves the current panel arrangement (both Library and Develop) as a named
-        layout. Switch layouts here or from the Layout menu in the top bar.
+        {t("prefs.interface.layout.hint")}
       </p>
       <p className="mt-1 text-[10px] leading-relaxed text-text-muted">
-        A saved layout can also switch panel and tool extensions on and off.
-        Choose which under its Extensions button.
+        {t("prefs.interface.layout.extensionsHint")}
       </p>
     </div>
   );
@@ -310,9 +311,9 @@ function RowButton({
 
 async function confirmDelete(id: string, name: string): Promise<void> {
   const confirmed = await confirmDialog({
-    title: `Delete ${name}`,
-    message: "This saved layout is removed for good.",
-    confirmLabel: "Delete",
+    title: t("prefs.interface.layout.deleteNamed", { name }),
+    message: t("prefs.interface.layout.delete.message"),
+    confirmLabel: t("common.delete"),
     variant: "danger",
   });
   if (confirmed) deleteUserLayout(id);

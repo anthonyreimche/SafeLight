@@ -4,6 +4,7 @@
 // be preserved in derived versions.
 
 import type { CSSProperties } from "react";
+import { useT } from "@/i18n";
 import { openReportIssue } from "./report-issue-store";
 
 function MessageWarningIcon() {
@@ -27,12 +28,13 @@ function MessageWarningIcon() {
 }
 
 export function ReportIssueButton({ className, style }: { className: string; style?: CSSProperties }) {
+  const t = useT();
   return (
     <button
       type="button"
       onClick={() => void openReportIssue()}
-      title="Report an issue"
-      aria-label="Report an issue"
+      title={t("shell.reportIssue")}
+      aria-label={t("shell.reportIssue")}
       className={className}
       style={style}
     >

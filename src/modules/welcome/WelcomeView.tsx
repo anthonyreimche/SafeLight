@@ -9,6 +9,7 @@
 // project.
 
 import { useEffect, useRef, useState } from "react";
+import { useT, type Translate } from "@/i18n";
 import { useProjectStore } from "@/project/project-store";
 import {
   listRecentProjects,
@@ -22,15 +23,15 @@ import { useDelayedFlag } from "@/ui/use-delayed-flag";
 import { reducedMotion } from "@/ui/reduced-motion";
 import { EASE_OUT, MOTION_MS } from "@/ui/motion";
 
-function timeAgo(ts: number): string {
+function timeAgo(ts: number, t: Translate): string {
   const s = Math.floor((Date.now() - ts) / 1000);
-  if (s < 60) return "just now";
+  if (s < 60) return t("welcome.recent.justNow");
   const m = Math.floor(s / 60);
-  if (m < 60) return `${m}m ago`;
+  if (m < 60) return t("welcome.recent.minutesAgo", { count: m });
   const h = Math.floor(m / 60);
-  if (h < 24) return `${h}h ago`;
+  if (h < 24) return t("welcome.recent.hoursAgo", { count: h });
   const d = Math.floor(h / 24);
-  if (d < 30) return `${d}d ago`;
+  if (d < 30) return t("welcome.recent.daysAgo", { count: d });
   return new Date(ts).toLocaleDateString();
 }
 
@@ -79,6 +80,7 @@ function RecentCard({
   onOpen: () => void;
   onRemove: () => void;
 }) {
+  const t = useT();
   const ref = useRef<HTMLDivElement>(null);
   const [coverLoaded, setCoverLoaded] = useState(false);
   const [coverFailed, setCoverFailed] = useState(false);
@@ -141,17 +143,18 @@ function RecentCard({
             {c.name}
           </span>
           <span className="truncate text-[11px] text-text-muted">
-            {c.path ?? (c.source ? "Web folder" : "Browser folder")}
+            {c.path ??
+              t(c.source ? "welcome.recent.webFolder" : "welcome.recent.browserFolder")}
           </span>
           <span className="text-[10px] text-text-muted">
-            {timeAgo(c.openedAt)}
+            {timeAgo(c.openedAt, t)}
           </span>
         </div>
       </button>
       <button
         onClick={onRemove}
-        title="Remove from recents"
-        aria-label={`Remove ${c.name} from recents`}
+        title={t("welcome.recent.remove")}
+        aria-label={t("welcome.recent.removeNamed", { name: c.name })}
         className="absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded bg-black/60 text-sm text-on-media-muted opacity-50 hover:text-on-media focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100"
       >
         <span aria-hidden="true">×</span>
@@ -162,6 +165,7 @@ function RecentCard({
 
 export function WelcomeView() {
   useTitleBarOverlay("--color-surface-0"); // welcome view sits on surface-0
+  const t = useT();
   const openProjectPicker = useProjectStore((s) => s.openProjectPicker);
   const openRecent = useProjectStore((s) => s.openRecent);
   const opening = useProjectStore((s) => s.opening);
@@ -203,7 +207,7 @@ export function WelcomeView() {
           <span className="text-sm font-semibold tracking-[0.3em] text-text-secondary">
             SAFELIGHT
           </span>
-          <span className="text-xs text-text-muted">Recent projects</span>
+          <span className="text-xs text-text-muted">{t("welcome.recent.title")}</span>
         </div>
         <div className="flex items-center gap-2" style={noDragStyle}>
           <ReportIssueButton className="rounded px-2 py-1 text-text-secondary transition-colors hover:text-text-primary" />
@@ -212,7 +216,7 @@ export function WelcomeView() {
             disabled={opening}
             className="rounded bg-slider-fill px-4 py-1.5 text-xs font-medium text-on-accent hover:opacity-90 disabled:opacity-60"
           >
-            Open Folder…
+            {t("welcome.openFolder")}
           </button>
         </div>
       </header>
@@ -222,12 +226,12 @@ export function WelcomeView() {
           showSkeletons ? <SkeletonCards /> : null
         ) : cards.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-3 text-text-muted">
-            <p className="text-sm">No recent projects</p>
+            <p className="text-sm">{t("welcome.recent.empty")}</p>
             <button
               onClick={() => void openProjectPicker()}
               className="rounded bg-surface-3 px-3 py-1.5 text-xs text-text-secondary hover:bg-surface-4 hover:text-text-primary"
             >
-              Open a folder to get started
+              {t("welcome.recent.getStarted")}
             </button>
           </div>
         ) : (

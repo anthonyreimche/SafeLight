@@ -9,6 +9,7 @@
 // it whole whenever it changes and once more when a bridge is wired.
 
 import { useSyncExternalStore } from "react";
+import { extensionLabel, onAnyExtensionLanguageChange } from "@/i18n/extension-messages";
 import {
   MAX_BRUSH_TIP_EDGE,
   type BrushTipContribution,
@@ -85,9 +86,26 @@ function snapshot(): Record<string, BrushTipContribution> {
 
 // Registrations come in runs (an extension's tips at its start), so the worker is
 // posted once for the run, ahead of the redraw that shows them.
+/** The tips as the picker shows them: each name and group in its extension's
+ *  language, from the English it registered (#326). */
+function shownTips(): readonly BrushTipContribution[] {
+  return [...tips.values()].map(({ owner, tip }) => ({
+    ...tip,
+    label: extensionLabel(owner, tip.label),
+    ...(tip.group !== undefined && { group: extensionLabel(owner, tip.group) }),
+  }));
+}
+
+// A name isn't pixels: a language switch redraws the picker, not the bake.
+onAnyExtensionLanguageChange((owner) => {
+  if (![...tips.values()].some((entry) => entry.owner === owner)) return;
+  listed = shownTips();
+  for (const read of readers) read();
+});
+
 function changed(): void {
   setActiveBrushTips(snapshot());
-  listed = [...tips.values()].map((entry) => entry.tip);
+  listed = shownTips();
   for (const read of readers) read();
   if (!sink || posting) return;
   posting = true;

@@ -12,6 +12,7 @@ import type { BrushTipContribution } from "@/extensions/api/contributions";
 import { labelCls } from "@/extensions/SettingsFieldList";
 import { brushTipThumbnail } from "./brush-tip-thumbnail";
 import { radioGroupKeyDown } from "@/ui/radio-group";
+import { useT } from "@/i18n";
 
 const TILE = "flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded p-0.5";
 
@@ -55,7 +56,8 @@ export interface BrushTipPickerProps {
   roundTitle?: string;
 }
 
-export function BrushTipPicker({ tips, value, onChange, roundTitle = "Round" }: BrushTipPickerProps) {
+export function BrushTipPicker({ tips, value, onChange, roundTitle }: BrushTipPickerProps) {
+  const t = useT();
   const picked = tips.find((t) => t.id === value) ?? null;
   const tile = (tip: BrushTipContribution) => {
     const url = brushTipThumbnail(tip);
@@ -84,13 +86,13 @@ export function BrushTipPicker({ tips, value, onChange, roundTitle = "Round" }: 
   };
   const groups = groupTips(tips);
   return (
-    <div role="radiogroup" aria-label="Brush tip" onKeyDown={radioGroupKeyDown} className="flex flex-col gap-1.5">
+    <div role="radiogroup" aria-label={t("brush.tip")} onKeyDown={radioGroupKeyDown} className="flex flex-col gap-1.5">
       <div className="flex flex-wrap gap-0.5">
         <button
           type="button"
           role="radio"
-          title={roundTitle}
-          aria-label="Round"
+          title={roundTitle ?? t("brush.round")}
+          aria-label={t("brush.round")}
           aria-checked={picked === null}
           tabIndex={picked === null ? 0 : -1}
           className={TILE + tileState(picked === null)}

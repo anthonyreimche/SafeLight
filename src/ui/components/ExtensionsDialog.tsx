@@ -13,6 +13,7 @@ import { useEffect } from "react";
 import { ExtensionManagerPanel } from "@/extensions/ExtensionManagerPanel";
 import { StoreExpanded } from "@/extensions/StoreCards";
 import { getSettings, updateSettings, useSettings } from "@/state/settings-store";
+import { useT } from "@/i18n";
 import { ModalWindow } from "@/ui/components/ModalWindow";
 import { pushEscapeHandler } from "@/ui/escape-stack";
 import { closeExtensions, useExtensionsOpen } from "./extensions-dialog-store";
@@ -31,6 +32,7 @@ const toggleMaximized = () =>
 export function ExtensionsDialog() {
   const open = useExtensionsOpen((s) => s.open);
   const maximized = useSettings((s) => s.extensionsMaximized);
+  const t = useT();
   // Esc closes the dialogue, via the shared modal stack (topmost first).
   useEffect(() => {
     if (!open) return;
@@ -40,7 +42,7 @@ export function ExtensionsDialog() {
 
   return (
     <ModalWindow
-      title="Extensions"
+      title={t("shell.extensions")}
       sizeKey="extensions"
       onClose={closeExtensions}
       maximized={maximized}

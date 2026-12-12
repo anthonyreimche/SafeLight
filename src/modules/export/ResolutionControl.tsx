@@ -11,10 +11,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import { parseDecimal } from "@/ui/parse-decimal";
+import { useT } from "@/i18n";
 
 export const MIN_LONG_EDGE = 16;
 export const MAX_LONG_EDGE = 65536;
 
+/** The preset long edges; Original's label is translated where it shows. */
 export const RESOLUTION_PRESETS: { value: number | null; label: string }[] = [
   { value: null, label: "Original" },
   { value: 4096, label: "4096 px" },
@@ -76,6 +78,7 @@ export interface ResolutionControlProps {
 
 export function ResolutionControl({ value, onChange, variant, title }: ResolutionControlProps) {
   const styles = VARIANTS[variant];
+  const t = useT();
   const inputRef = useRef<HTMLInputElement>(null);
   // Last value this control committed (or received); lets the sync effect tell
   // an outside change apart from the echo of its own onChange.
@@ -131,7 +134,7 @@ export function ResolutionControl({ value, onChange, variant, title }: Resolutio
             aria-pressed={active}
             className={styles.chip(active)}
           >
-            {p.label}
+            {p.value === null ? t("export.resolution.original") : p.label}
           </button>
         );
       })}
@@ -140,7 +143,7 @@ export function ResolutionControl({ value, onChange, variant, title }: Resolutio
         aria-pressed={customActive}
         className={styles.chip(customActive)}
       >
-        Custom
+        {t("export.resolution.custom")}
       </button>
       <div className="flex items-center gap-1">
         <input
@@ -149,7 +152,7 @@ export function ResolutionControl({ value, onChange, variant, title }: Resolutio
           min={MIN_LONG_EDGE}
           max={MAX_LONG_EDGE}
           value={text}
-          aria-label="Custom long edge (px)"
+          aria-label={t("export.resolution.customLongEdge")}
           onChange={(e) => {
             setText(e.target.value);
             setCustomActive(true);
