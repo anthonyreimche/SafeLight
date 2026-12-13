@@ -131,3 +131,26 @@ describe("a stack badge's renders", () => {
     expect(commits).toHaveBeenCalledTimes(1);
   });
 });
+
+// #372: an expanded stack's members sit on one tray, open between neighbours
+// and closed at the run's first and last cell; a collapsed stack and a photo
+// in no stack have none.
+describe("an expanded stack's tray", () => {
+  const tray = (id: string) => document.querySelector(`[data-photo-id="${id}"]`)?.parentElement?.querySelector("[data-stack-tray]");
+
+  it("isn't drawn for a collapsed stack or an unstacked photo", () => {
+    cell(photos[0]);
+    cell(photos[3]);
+    expect(tray("s1")).toBeFalsy();
+    expect(tray("z")).toBeFalsy();
+  });
+
+  it("joins the members, closed at the first and the last", () => {
+    useUIStore.getState().toggleStack("S");
+    for (const p of photos) cell(p);
+    expect(tray("s1")?.getAttribute("data-stack-tray")).toBe("start");
+    expect(tray("s2")?.getAttribute("data-stack-tray")).toBe("middle");
+    expect(tray("s3")?.getAttribute("data-stack-tray")).toBe("end");
+    expect(tray("z")).toBeFalsy();
+  });
+});

@@ -9,6 +9,7 @@ import { photoDisplayName } from "@/catalog/copy-name";
 import { missingOriginalTip } from "@/catalog/missing-original";
 import { Skeleton } from "@/ui/components/Skeleton";
 import { StackBadge } from "@/ui/components/StackBadge";
+import { TagIcon } from "@/ui/components/TagIcon";
 import { usePhotoOption } from "@/ui/components/use-photo-option";
 import { usePreviewFade } from "@/ui/components/use-preview-fade";
 import { usePreviewRequest } from "@/ui/components/use-preview-request";
@@ -127,11 +128,11 @@ function LibraryListRowImpl({
 
       {photo.keywords.length > 0 && (
         <span
-          className="shrink-0 text-[10px] text-text-muted"
+          className="flex shrink-0 items-center gap-0.5 text-[10px] text-text-muted"
           title={photo.keywords.join(", ")}
         >
-          <span aria-hidden="true">{"🏷"}</span>
-          {photo.keywords.length > 1 ? ` ${photo.keywords.length}` : ""}
+          <TagIcon />
+          {photo.keywords.length > 1 && <span>{photo.keywords.length}</span>}
         </span>
       )}
 

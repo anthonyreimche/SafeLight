@@ -26,6 +26,7 @@ import {
 } from "@/ui/preferences/section-model";
 import { preparePrefQuery, sectionContext, type PrefQuery } from "@/ui/preferences/search";
 import { CORE_SECTIONS } from "@/ui/preferences/sections";
+import { useT, type CoreKey } from "@/i18n";
 
 export {
   openPreferences,
@@ -41,6 +42,11 @@ export {
 } from "@/ui/preferences/fields";
 
 const GROUPS: PrefGroup[] = ["General", "Extensions"];
+
+const GROUP_LABEL: Record<PrefGroup, CoreKey> = {
+  General: "prefs.group.general",
+  Extensions: "prefs.group.extensions",
+};
 
 // Section-rail width: user-adjustable via the drag handle, persisted across
 // sessions. Clamped so the rail can't collapse to nothing or swallow the panel.
@@ -65,6 +71,7 @@ const toggleMaximized = () =>
   updateSettings({ preferencesMaximized: !getSettings().preferencesMaximized });
 
 export function PreferencesDialog() {
+  const t = useT();
   const open = usePreferencesStore((s) => s.open);
   const maximized = useSettings((s) => s.preferencesMaximized);
   const target = usePreferencesStore((s) => s.target);
@@ -184,7 +191,7 @@ export function PreferencesDialog() {
 
   return (
     <ModalWindow
-      title="Preferences"
+      title={t("prefs.title")}
       sizeKey="preferences"
       onClose={closePreferences}
       maximized={maximized}
@@ -217,8 +224,8 @@ export function PreferencesDialog() {
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search settings…"
-            aria-label="Search settings"
+            placeholder={t("prefs.search.placeholder")}
+            aria-label={t("prefs.search.label")}
             spellCheck={false}
             autoFocus
             className="w-48 rounded bg-surface-1 py-0.5 pl-7 pr-6 text-[11px] text-text-primary outline-none transition-[width] placeholder:text-text-muted focus:w-64 focus:bg-surface-3"
@@ -226,7 +233,7 @@ export function PreferencesDialog() {
           {query && (
             <button
               onClick={() => setQuery("")}
-              title="Clear search"
+              title={t("prefs.search.clear")}
               className="absolute right-1 rounded px-1 text-[12px] leading-none text-text-muted hover:text-text-primary"
             >
               ×
@@ -263,7 +270,7 @@ export function PreferencesDialog() {
                           otherwise a lone "General" header is just noise. */}
                       {hasExtensions && (
                         <div className="px-3 pb-0.5 pt-1 text-[9px] uppercase tracking-widest text-text-muted">
-                          {g}
+                          {t(GROUP_LABEL[g])}
                         </div>
                       )}
                       {items.map((s) => (
@@ -290,7 +297,7 @@ export function PreferencesDialog() {
                 onPointerUp={onHandleUp}
                 onPointerCancel={onHandleUp}
                 onLostPointerCapture={onHandleUp}
-                title="Drag to resize"
+                title={t("prefs.rail.resize")}
                 className="w-1 shrink-0 cursor-col-resize touch-none border-r border-border hover:bg-slider-fill/40"
               />
               {/* Keyed so each section's content fades in; a section's own state
@@ -304,14 +311,12 @@ export function PreferencesDialog() {
         <div className="flex h-9 shrink-0 items-center justify-between border-t border-border bg-surface-2 px-3">
           <button
             onClick={resetSettings}
-            title="Restore every preference to its default (theme and layout are kept)"
+            title={t("prefs.resetAll.tooltip")}
             className="rounded px-2 py-0.5 text-[10px] text-text-muted hover:bg-surface-4 hover:text-text-primary"
           >
-            Reset to defaults
+            {t("prefs.resetAll")}
           </button>
-          <span className="text-[10px] text-text-muted">
-            Changes apply immediately
-          </span>
+          <span className="text-[10px] text-text-muted">{t("prefs.appliesNow")}</span>
         </div>
     </ModalWindow>
   );
@@ -335,6 +340,7 @@ function SearchResults({
   typed: string;
   onPick: (sectionId: string) => void;
 }) {
+  const t = useT();
   const [shown, setShown] = useState<ReadonlySet<string>>(() => new Set());
   const onShown = useCallback((id: string, on: boolean) => {
     setShown((prev) => {
@@ -350,7 +356,7 @@ function SearchResults({
     <div className="flex-1 overflow-y-auto p-4">
       {shown.size === 0 && (
         <p className="text-[11px] leading-relaxed text-text-muted">
-          No settings match “{typed}”.
+          {t("prefs.search.none", { query: typed })}
         </p>
       )}
       {query && (
@@ -377,6 +383,7 @@ function SectionResult({
   onPick: (sectionId: string) => void;
   onShown: (id: string, shown: boolean) => void;
 }) {
+  const t = useT();
   const whole = sectionMatches(section, query);
   const declared = declaredSettingMatches(section, query);
   const [hits, setHits] = useState(0);
@@ -384,7 +391,9 @@ function SectionResult({
     setHits((n) => n + 1);
     return () => setHits((n) => n - 1);
   }, []);
-  const context = useMemo(() => sectionContext(section.label, section.keywords), [section]);
+  // The label follows the language, so its words are indexed again with it.
+  const label = section.label;
+  const context = useMemo(() => sectionContext(label, section.keywords), [label, section.keywords]);
   const search = useMemo<PrefSearch>(
     () => (whole ? NO_PREF_SEARCH : { query, context, onHit }),
     [whole, query, context, onHit],
@@ -397,11 +406,13 @@ function SectionResult({
     <div hidden={!shown} className="mb-6 last:mb-0">
       <button
         onClick={() => onPick(section.id)}
-        title={`Open ${section.label}`}
+        title={t("prefs.search.open", { section: label })}
         className="mb-2 flex items-center gap-1 text-[9px] uppercase tracking-widest text-text-muted hover:text-text-secondary"
       >
-        {section.group === "Extensions" && <span className="opacity-70">Extensions ›</span>}
-        {section.label}
+        {section.group === "Extensions" && (
+          <span className="opacity-70">{t("prefs.search.crumb", { group: t("prefs.group.extensions") })}</span>
+        )}
+        {label}
       </button>
       <PrefSearchContext.Provider value={search}>
         {section.render(whole ? "" : typed)}

@@ -55,7 +55,7 @@ describe("Section with an on/off switch", () => {
     render(<Effect enabled onEnabledChange={() => {}} />);
     const sw = screen.getByRole("switch", { name: "Retinex" });
     expect(sw.getAttribute("aria-checked")).toBe("true");
-    expect(sw.getAttribute("title")).toBe("Turn Retinex on or off");
+    expect(sw.getAttribute("title")).toBe("Retinex is on. Click to switch it off");
     expect(body()).toBeTruthy();
   });
 
@@ -64,6 +64,7 @@ describe("Section with an on/off switch", () => {
     expect(useSettings.getState().offEffectControls).toBe("hide");
     expect(screen.getByText("Retinex")).toBeTruthy();
     expect(screen.getByRole("switch", { name: "Retinex" }).getAttribute("aria-checked")).toBe("false");
+    expect(screen.getByRole("switch", { name: "Retinex" }).getAttribute("title")).toBe("Retinex is off. Click to switch it on");
     expect(body()).toBeNull();
   });
 

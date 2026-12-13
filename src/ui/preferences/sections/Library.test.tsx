@@ -7,7 +7,7 @@
 // photo's thumbnail reads, and redraws the edited photos' previews at once.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { CatalogPhoto } from "@/catalog/types";
 
 const refresh = vi.hoisted(() => vi.fn<(ids: readonly string[]) => void>());
@@ -18,6 +18,7 @@ import { getSettings, updateSettings } from "@/state/settings-store";
 import { PrefSearchContext } from "@/ui/preferences/fields";
 import { preparePrefQuery } from "@/ui/preferences/search";
 import { LibrarySection } from "./Library";
+import { textIn } from "@/i18n/i18n.test-support";
 
 const initial = useCatalogStore.getState();
 const photo = (id: string, previewEdit?: string) =>
@@ -32,7 +33,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   useCatalogStore.setState(initial, true);
-  updateSettings({ thumbnailCrop: "result" });
+  updateSettings({ thumbnailCrop: "result", language: "system" });
 });
 
 describe("Cropped photos", () => {
@@ -62,5 +63,15 @@ describe("Cropped photos", () => {
     );
     screen.getByText("Cropped photos");
     expect(screen.queryByText("Default sort")).toBeNull();
+  });
+});
+
+describe("Library in another language", () => {
+  it("switches its settings to the language chosen", () => {
+    render(<LibrarySection />);
+    act(() => updateSettings({ language: "de" }));
+    screen.getByRole("radio", { name: textIn("de", "prefs.library.cropped.frame") });
+    screen.getByText(textIn("de", "prefs.library.sort"));
+    screen.getByRole("switch", { name: textIn("de", "prefs.library.markEdited") });
   });
 });

@@ -10,6 +10,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
+import { ColourMark } from "@/ui/components/ColourMark";
 import { ColourSwatches, uiKit } from "./ui-kit";
 
 const ITEMS = [
@@ -30,10 +31,16 @@ describe("ui.ColourSwatches", () => {
     expect(buttons.map((b) => b.title)).toEqual(["Red", "Green", "Blue"]);
   });
 
-  it("paints each dot in its colour", () => {
+  it("draws each swatch as a ring in its colour, filled only for the chosen one (#369)", () => {
     render(<ColourSwatches items={ITEMS} value="red" onChange={() => {}} />);
-    const dot = screen.getByRole("radio", { name: "Green" }).querySelector("span") as HTMLElement;
-    expect(dot.style.background).toBe("rgb(46, 204, 113)");
+    const dot = (name: string) => screen.getByRole("radio", { name }).querySelector("span") as HTMLElement;
+    expect(dot("Green").style.borderColor).toBe("rgb(46, 204, 113)");
+    expect(dot("Green").style.backgroundColor).toBe("transparent");
+    expect(dot("Red").style.backgroundColor).toBe("rgb(231, 76, 60)");
+  });
+
+  it("offers the ring to extensions as ui.ColourMark (#369)", () => {
+    expect(uiKit.ColourMark).toBe(ColourMark);
   });
 
   it("marks only the chosen swatch as checked, in the active Button's look", () => {

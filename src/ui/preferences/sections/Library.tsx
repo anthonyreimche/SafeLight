@@ -11,17 +11,15 @@ import type { SortDirection, SortField } from "@/catalog/types";
 import { Select } from "@/ui/components/Select";
 import { Field, OptionRow, SliderField, ToggleField } from "@/ui/preferences/fields";
 import type { PrefSection } from "@/ui/preferences/section-model";
+import { t, useT, type CoreKey } from "@/i18n";
 
-const SORT_FIELDS: { value: SortField; label: string }[] = [
-  { value: "dateImported", label: "Date imported" },
-  { value: "dateCreated", label: "Date created" },
-  { value: "dateEdited", label: "Date edited" },
-  { value: "filename", label: "Filename" },
-  { value: "rating", label: "Rating" },
+const SORT_FIELDS: { value: SortField; labelKey: CoreKey }[] = [
+  { value: "dateImported", labelKey: "prefs.library.sort.dateImported" },
+  { value: "dateCreated", labelKey: "prefs.library.sort.dateCreated" },
+  { value: "dateEdited", labelKey: "prefs.library.sort.dateEdited" },
+  { value: "filename", labelKey: "prefs.library.sort.filename" },
+  { value: "rating", labelKey: "prefs.library.sort.rating" },
 ];
-
-const CROP_HINT =
-  "How the grid and the Filmstrip show a photo you've cropped: the crop alone, or the whole frame with the crop bright and the rest darkened. Edited photos' thumbnails are drawn again in the background.";
 
 /** Switch how cropped photos' thumbnails read, and draw the edited photos'
  *  previews again: a photo with no edit has no crop. */
@@ -33,12 +31,13 @@ function setThumbnailCrop(next: ThumbnailCrop, current: ThumbnailCrop): void {
 }
 
 export function LibrarySection() {
+  const t = useT();
   const s = useSettings();
   return (
     <div className="flex flex-col gap-4">
       <SliderField
-        label="Default grid size"
-        title="Pixels"
+        label={t("prefs.library.gridSize")}
+        title={t("prefs.library.gridSize.tooltip")}
         value={s.defaultGridSize}
         defaultValue={DEFAULT_SETTINGS.defaultGridSize}
         min={120}
@@ -49,7 +48,7 @@ export function LibrarySection() {
           useUIStore.getState().setGridSize(v); // apply live
         }}
       />
-      <Field label="Default sort">
+      <Field label={t("prefs.library.sort")}>
         <div className="flex gap-1.5">
           <Select
             value={s.defaultSortField}
@@ -57,9 +56,9 @@ export function LibrarySection() {
               updateSettings({ defaultSortField: v as SortField });
               useUIStore.getState().setSort(v, s.defaultSortDirection); // apply live
             }}
-            ariaLabel="Default sort field"
+            ariaLabel={t("prefs.library.sortField")}
             className="flex-1"
-            options={SORT_FIELDS.map((f) => ({ value: f.value, label: f.label }))}
+            options={SORT_FIELDS.map((f) => ({ value: f.value, label: t(f.labelKey) }))}
           />
           <Select
             value={s.defaultSortDirection}
@@ -67,46 +66,46 @@ export function LibrarySection() {
               updateSettings({ defaultSortDirection: v as SortDirection });
               useUIStore.getState().setSort(s.defaultSortField, v as SortDirection); // apply live
             }}
-            ariaLabel="Default sort direction"
+            ariaLabel={t("prefs.library.sortDirection")}
             className="flex-1"
             options={[
-              { value: "desc", label: "Descending" },
-              { value: "asc", label: "Ascending" },
+              { value: "desc", label: t("prefs.library.sort.descending") },
+              { value: "asc", label: t("prefs.library.sort.ascending") },
             ]}
           />
         </div>
       </Field>
       <ToggleField
-        label="Show photos in subfolders"
-        hint="When a folder is selected, also show photos from its subfolders. Off shows only photos directly inside the selected folder."
+        label={t("prefs.library.subfolders")}
+        hint={t("prefs.library.subfolders.hint")}
         checked={s.showSubfolderPhotos}
         onChange={(v) => updateSettings({ showSubfolderPhotos: v })}
       />
       <ToggleField
-        label="Mark edited photos"
-        hint="Show a pencil on the thumbnails in the grid and the Filmstrip of photos you've edited. Undoing every edit takes it away."
+        label={t("prefs.library.markEdited")}
+        hint={t("prefs.library.markEdited.hint")}
         checked={s.thumbnailEdited}
         onChange={(v) => updateSettings({ thumbnailEdited: v })}
       />
       <ToggleField
-        label="Show file type on thumbnails"
-        hint="Mark each thumbnail in the grid and the Filmstrip with its file type, such as NEF, DNG or JPG, to tell a RAW from its JPEG at a glance."
+        label={t("prefs.library.fileType")}
+        hint={t("prefs.library.fileType.hint")}
         checked={s.thumbnailFileType}
         onChange={(v) => updateSettings({ thumbnailFileType: v })}
       />
-      <Field label="Cropped photos" hint={CROP_HINT}>
+      <Field label={t("prefs.library.cropped")} hint={t("prefs.library.cropped.hint")}>
         <OptionRow
           value={s.thumbnailCrop}
           options={[
-            { value: "result", label: "Show the crop" },
-            { value: "frame", label: "Show the whole frame" },
+            { value: "result", label: t("prefs.library.cropped.result") },
+            { value: "frame", label: t("prefs.library.cropped.frame") },
           ]}
           onChange={(v) => setThumbnailCrop(v, s.thumbnailCrop)}
         />
       </Field>
       <ToggleField
-        label="Confirm before removing photos"
-        hint="Ask for confirmation when removing photos from the catalogue. Remove never deletes the originals on disk; Delete from disk is a separate action that always asks."
+        label={t("prefs.library.confirmRemove")}
+        hint={t("prefs.library.confirmRemove.hint")}
         checked={s.confirmRemovePhotos}
         onChange={(v) => updateSettings({ confirmRemovePhotos: v })}
       />
@@ -116,7 +115,9 @@ export function LibrarySection() {
 
 export const librarySection: PrefSection = {
   id: "Library",
-  label: "Library",
+  get label() {
+    return t("prefs.section.library");
+  },
   group: "General",
   keywords: [],
   render: () => <LibrarySection />,

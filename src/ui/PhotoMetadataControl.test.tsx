@@ -124,6 +124,15 @@ describe("colour label", () => {
     fireEvent.click(screen.getByRole("button", { name: "Green label" }));
     expect(setColorLabel).toHaveBeenLastCalledWith("p1", "none");
   });
+
+  it("draws each label as a ring in its colour, filled only for the photo's label (#369)", () => {
+    open(photo({ colorLabel: "green" }));
+    render(<PhotoMetadataControl />);
+    const mark = (name: string) => screen.getByRole("button", { name }).querySelector("span") as HTMLElement;
+    expect(mark("Red label").style.borderColor).toBe("var(--color-label-red)");
+    expect(mark("Red label").style.backgroundColor).toBe("transparent");
+    expect(mark("Green label").style.backgroundColor).toBe("var(--color-label-green)");
+  });
 });
 
 describe("keywords", () => {
@@ -132,6 +141,14 @@ describe("keywords", () => {
     render(<PhotoMetadataControl />);
     const tag = screen.getByRole("img", { name: "3 keywords" });
     expect(tag.getAttribute("title")).toBe("beach, sunset, family");
+  });
+
+  it("marks the count with a tag drawn in the text colour, not a colour emoji (#369)", () => {
+    open(photo({ keywords: ["beach"] }));
+    render(<PhotoMetadataControl />);
+    const tag = screen.getByRole("img", { name: "1 keyword" });
+    expect(tag.textContent).not.toMatch(/\p{Extended_Pictographic}/u);
+    expect(tag.querySelector("svg")?.getAttribute("stroke")).toBe("currentColor");
   });
 
   it("shows no count for a photo without keywords", () => {

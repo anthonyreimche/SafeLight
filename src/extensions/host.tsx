@@ -146,6 +146,13 @@ import { createWheelSteps } from "@/ui/wheel-steps";
 import { frameLocalPoint } from "@/ui/frame-point";
 import { trackGradients } from "@/ui/track-gradients";
 import { pluginFileUrl } from "./plugin-url";
+import {
+  extensionLanguage,
+  extensionTranslate,
+  onExtensionLanguageChange,
+  useExtensionLanguage,
+  useExtensionT,
+} from "@/i18n/extension-messages";
 import { inputProfileOwner, invalidateInputProfiles, registerInputProfiles } from "@/catalog/input-profiles";
 import { setInputProfiles, watchInputProfiles } from "@/state/input-profile-redraw";
 import { useMaskPanels } from "@/modules/develop/mask-panels";
@@ -514,6 +521,15 @@ export function makeScopedAPI(
       onChange: trackSubscription(
         extensionId,
         (cb: (key: string, value: unknown) => void) => onExtSettingChange(extensionId, cb),
+      ),
+    },
+    i18n: {
+      t: (key, values) => extensionTranslate(extensionId, key, values),
+      useT: () => useExtensionT(extensionId),
+      language: () => extensionLanguage(extensionId),
+      useLanguage: () => useExtensionLanguage(extensionId),
+      onChange: trackSubscription(extensionId, (listener: (language: string) => void) =>
+        onExtensionLanguageChange(extensionId, listener),
       ),
     },
     components: {

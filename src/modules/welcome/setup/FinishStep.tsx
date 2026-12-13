@@ -10,6 +10,7 @@
 // has settled (the queue's timeouts bound the wait), because the app has no
 // other surface that could report a failure afterwards.
 
+import { currentLanguage, useLanguage, useT, type CoreKey, type LanguageCode } from "@/i18n";
 import { EXTENSION_RISK_NOTICE } from "@/extensions/install-gate";
 import { useTrust } from "@/extensions/trust";
 import { useProjectStore } from "@/project/project-store";
@@ -30,18 +31,22 @@ import {
   type StepProps,
 } from "./SetupParts";
 
-const STATUS: Record<InstallRow["status"], string> = {
-  waiting: "Waiting",
-  installing: "Installing…",
-  installed: "Installed",
-  skipped: "Skipped",
-  failed: "Failed",
-  "timed-out": "Timed out",
+const STATUS: Record<InstallRow["status"], CoreKey> = {
+  waiting: "welcome.install.waiting",
+  installing: "welcome.install.installing",
+  installed: "welcome.install.installed",
+  skipped: "welcome.install.skipped",
+  failed: "welcome.install.failed",
+  "timed-out": "welcome.install.timedOut",
 };
 
-export function joinNames(names: string[]): string {
-  if (names.length <= 1) return names.join("");
-  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+/** "A, B and C" in `language`; English takes Canadian style, no serial comma. */
+export function joinNames(
+  names: string[],
+  language: LanguageCode = currentLanguage(),
+): string {
+  const locale = language === "en" ? "en-CA" : language;
+  return new Intl.ListFormat(locale, { type: "conjunction" }).format(names);
 }
 
 function InstallProgress({
@@ -55,17 +60,21 @@ function InstallProgress({
   installing: boolean;
   leave: { label: string; onClick: () => void };
 }) {
+  const t = useT();
+  const language = useLanguage();
   const installed = rows.filter((r) => r.status === "installed").length;
   const settled = rows.filter(
     (r) => r.status !== "waiting" && r.status !== "installing",
   ).length;
-  const summary = `Installed ${installed} of ${rows.length}.`;
+  const summary = t("welcome.install.summary", { installed, total: rows.length });
   const restart = needsRestart(rows);
-  const title = installing
-    ? "Installing extensions"
-    : installed === 0
-      ? "Nothing was installed"
-      : "Your darkroom is ready";
+  const title = t(
+    installing
+      ? "welcome.install.title"
+      : installed === 0
+        ? "welcome.install.nothing"
+        : "welcome.finish.ready",
+  );
   return (
     <>
       <StepHeading
@@ -73,12 +82,12 @@ function InstallProgress({
         title={title}
         subtitle={
           installing
-            ? "This takes a moment. Each extension switches on as it finishes."
+            ? t("welcome.install.subtitle")
             : summary
         }
       />
       <p role="status" className="sr-only">
-        {`${settled} of ${rows.length} done`}
+        {t("welcome.install.progress", { done: settled, total: rows.length })}
       </p>
       <ul className="flex flex-col divide-y divide-border rounded border border-border bg-surface-1">
         {rows.map((r) => (
@@ -90,16 +99,16 @@ function InstallProgress({
               )}
             </div>
             <div className="flex shrink-0 items-center gap-2 text-xs text-text-secondary">
-              <span>{STATUS[r.status]}</span>
+              <span>{t(STATUS[r.status])}</span>
               {!installing &&
                 (r.status === "failed" || r.status === "timed-out") && (
                   <button
                     type="button"
                     className={secondaryBtn}
-                    aria-label={`Retry ${r.name}`}
+                    aria-label={t("welcome.install.retryNamed", { name: r.name })}
                     onClick={() => void retrySetupInstall(r.repo)}
                   >
-                    Retry
+                    {t("welcome.install.retry")}
                   </button>
                 )}
             </div>
@@ -108,7 +117,10 @@ function InstallProgress({
       </ul>
       {!installing && restart.length > 0 && (
         <p className="mt-3 text-sm text-text-secondary">
-          Restart Safelight so {joinNames(restart)} can reach the internet.
+          {t("welcome.install.restart", {
+            extensions: joinNames(restart, language),
+            count: restart.length,
+          })}
         </p>
       )}
       {!installing && (
@@ -123,6 +135,7 @@ function InstallProgress({
 }
 
 export function FinishStep({ headingId }: StepProps) {
+  const t = useT();
   const mode = useSetupStore((s) => s.mode);
   const kits = useSetupStore((s) => s.kits);
   const selected = useSetupStore((s) => s.selected);
@@ -134,7 +147,7 @@ export function FinishStep({ headingId }: StepProps) {
   const pending = setupPending({ kits, selected, installed, photoData }, trust);
 
   const leave = {
-    label: mode === "first-run" ? "Open Folder…" : "Done",
+    label: t(mode === "first-run" ? "welcome.openFolder" : "common.done"),
     onClick: () => {
       closeSetup("finished");
       if (mode === "first-run") void useProjectStore.getState().openProjectPicker();
@@ -146,7 +159,7 @@ export function FinishStep({ headingId }: StepProps) {
       className={secondaryBtn}
       onClick={() => setSetupStep("extensions")}
     >
-      Back
+      {t("common.back")}
     </button>
   );
 
@@ -165,8 +178,8 @@ export function FinishStep({ headingId }: StepProps) {
       <>
         <StepHeading
           id={headingId}
-          title="Your darkroom is ready"
-          subtitle="Add extensions any time from the open source extension library, and change your look and workspace in Preferences."
+          title={t("welcome.finish.ready")}
+          subtitle={t("welcome.finish.readySubtitle")}
         />
         <StepFooter>
           {back}
@@ -177,13 +190,13 @@ export function FinishStep({ headingId }: StepProps) {
       </>
     );
 
-  const install = `Install ${pending.length} extension${pending.length === 1 ? "" : "s"}`;
+  const install = t("welcome.finish.install", { count: pending.length });
   return (
     <>
       <StepHeading
         id={headingId}
         title={install}
-        subtitle="They download from GitHub and switch on as each one finishes."
+        subtitle={t("welcome.finish.installSubtitle")}
       />
       <ul className="mb-4 flex flex-col gap-1 text-sm text-text-primary">
         {pending.map((e) => (

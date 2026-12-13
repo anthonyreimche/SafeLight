@@ -10,6 +10,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { CATALOGUES } from "@/i18n/catalogue";
 import { describe, expect, it } from "vitest";
 import {
   canStepUiScale,
@@ -67,8 +68,8 @@ describe("canStepUiScale", () => {
 
 describe("interface font", () => {
   it("offers the built-in font first, as the empty value", () => {
-    expect(UI_FONT_PRESETS[0]).toEqual({ value: "", label: "Afacad (default)" });
-    expect(UI_FONT_PRESETS.map((f) => f.label)).toEqual([
+    expect(UI_FONT_PRESETS[0]).toEqual({ value: "", labelKey: "settings.uiFont.afacad" });
+    expect(UI_FONT_PRESETS.map((f) => CATALOGUES.en[f.labelKey])).toEqual([
       "Afacad (default)",
       "JetBrains Mono",
       "System Sans",

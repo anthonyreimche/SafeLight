@@ -18,6 +18,9 @@ import type { MaskComponentControlsProps, MaskComponentKindContribution } from "
 import type { Slider } from "@/ui/components/Slider";
 import type { Owner } from "@/image-models/photo-masks";
 import { DOWNLOAD, TIPS, covers, createModelMaskKinds, wordsFor, type ModelMaskKindDeps } from "./model-mask-kinds";
+import { updateSettings } from "@/state/settings-store";
+import { textIn } from "@/i18n/i18n.test-support";
+import { declareExtensionLanguages, forgetExtensionMessages, loadExtensionMessages } from "@/i18n/extension-messages";
 
 type SliderProps = Parameters<typeof Slider>[0];
 
@@ -403,6 +406,31 @@ describe("a kind's panel", () => {
     await act(async () => void (await pending));
     expect(screen.queryByText(WORDS.finding)).toBeNull();
     expect(screen.queryByText(WORDS.nothing)).toBeNull();
+  });
+});
+
+describe("a kind's panel in another language", () => {
+  afterEach(() => {
+    forgetExtensionMessages("select-subject");
+    updateSettings({ language: "system" });
+  });
+
+  it("speaks it, naming what the model finds from the extension's own locale files", async () => {
+    updateSettings({ language: "de" });
+    declareExtensionLanguages("select-subject", { available: ["de"] }, async () => ({ subject: "Motiv", "Select Subject": "Motiv auswählen" }));
+    await loadExtensionMessages("select-subject");
+    const r = rig({ kept: false });
+    r.kinds.register(SS, SUBJECT);
+    draw(r.registered.get("select-subject.subject")!);
+    const button = await screen.findByRole("button", { name: textIn("de", "maskKind.download") });
+    expect(button.title).toBe(
+      textIn("de", "maskKind.tip.join", {
+        first: textIn("de", "maskKind.tip.downloadSize", { finds: "Motiv", mb: 115 }),
+        second: textIn("de", "maskKind.tip.runsGpu"),
+      }),
+    );
+    const [edge] = sliders.slice(-2);
+    expect(edge).toMatchObject({ label: textIn("de", "maskKind.edge"), title: textIn("de", "maskKind.edge.tip") });
   });
 });
 

@@ -12,6 +12,7 @@ Every extension's `activate(api)` receives a scoped `SafelightAPI`. These pages 
 | [State Stores & Data APIs](stores.md) | `api.stores`, Develop tools, `api.develop`, `api.catalog`, `api.export`, `api.params`, `api.variables` |
 | [Core Data Types](types.md) | `CatalogPhoto`, `DevelopParams`, masks, `EditState` |
 | [Subsystems](subsystems.md) | Storage, rendering, RAW, presets, export, keybindings, the Electron bridge |
+| [Translations](i18n.md) | `api.i18n`: your own locale files, in the app's language with your fallback (3.2.11) |
 | [Project history](git.md) | `api.git`: commits, diffs, checkouts, branches, merges, remotes and packs of a project's git history; `registerHistorySection` (3.2.10) |
 
 ## The `SafelightAPI` object
@@ -30,7 +31,7 @@ interface SafelightAPI {
   setStageTexture(stageId: string, key: string, tex: StageTextureData | null): void;
 
   components: { Panel; Slider; Histogram; CurveEditor; NodeCurveEditor; Rating; Thumbnail; PhotoListRow };
-  ui: { Button; Select; TextInput; KeywordInput; NumberInput; TextArea; Toggle; SegmentedControl; PickerButton; ColourSwatches; ColourSwatchPicker;
+  ui: { Button; Select; TextInput; KeywordInput; NumberInput; TextArea; Toggle; SegmentedControl; PickerButton; ColourSwatches; ColourSwatchPicker; ColourMark;
         Field; Section; Card; Badge; Text; Callout; List; ListRow; ListGroup;
         ProgressBar; LoadingDots; Skeleton;
         useDelayedFlag; Stack; Row; tokens };
@@ -61,6 +62,7 @@ Notes:
 | Surface | Methods |
 |---|---|
 | `settings` | `get(key, fallback)`, `set(key, value)`, `onChange(cb)`. Per extension, any window. Kept on disable, deleted on uninstall. |
+| `i18n` | `t(key, values?)`, `useT()`, `language()`, `useLanguage()`, `onChange(listener)`: your text in the app's language, from the `locales/<code>.json` files `languages` declares in `safelight.json`. Needs Safelight 3.2.11. See [Translations](i18n.md). |
 | `params` | `list()`, `get(qualifiedKey)`, `format(qualifiedKey, value)` (3.2.10). Read-only metadata for every stage uniform, with `computed` for a value worked out per photo (3.2.9) and `display` for how its slider shows it (3.2.10). See [`api.params`](stores.md#apiparams). |
 | `dock` | `togglePanel(id, placement?)`, `usePanelPlacement()`, `isPanelOpen(id)`. See [Panels](ui-shell.md#panels-registerpanel). |
 | `themes` | `apply(id)` |

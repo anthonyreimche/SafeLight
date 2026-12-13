@@ -186,9 +186,7 @@ describe.each(kinds)("$name as a listbox option", ({ cell }) => {
 
   it("hides decorative glyphs from assistive tech", () => {
     const { container } = render(cell(photo({ thumbnailUrl: null, keywords: ["a", "b"] })));
-    const glyphs = Array.from(container.querySelectorAll("[aria-hidden='true']")).map(
-      (e) => e.textContent,
-    );
-    expect(glyphs.join("")).toContain("🏷");
+    // The keyword mark is a drawn tag (#369), hidden like the text glyphs.
+    expect(container.querySelector("svg[aria-hidden='true']")).not.toBeNull();
   });
 });

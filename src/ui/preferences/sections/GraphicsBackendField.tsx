@@ -19,9 +19,7 @@ import {
 } from "@/state/graphics-store";
 import { Select } from "@/ui/components/Select";
 import { btnCls, Field } from "@/ui/preferences/fields";
-
-// The Rendering section lists it for search when the module loads.
-export const GRAPHICS_BACKEND = "Graphics backend";
+import { useT } from "@/i18n";
 
 const noteTextCls = "text-[10px] leading-relaxed text-text-secondary";
 const noteCls = `mt-1 ${noteTextCls}`;
@@ -40,9 +38,10 @@ function graphicsBackendSupported(): boolean {
 // is on trial until it is kept from the bar in the first window it draws: one
 // that fails or isn't kept in time goes back to the selection that last worked.
 export function GraphicsBackendField() {
+  const t = useT();
   const supported = graphicsBackendSupported();
   const [state, setState] = useState<NativeGpuBackendState | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [problem, setProblem] = useState<"read" | "change" | "restart" | null>(null);
   // A change made here, as against a restart Safelight scheduled itself.
   const [changed, setChanged] = useState(false);
 
@@ -55,7 +54,7 @@ export function GraphicsBackendField() {
       })
       .catch((err: unknown) => {
         console.warn("[safelight] couldn't read the graphics backend setting", err);
-        if (live) setProblem("Couldn't read the graphics setting.");
+        if (live) setProblem("read");
       });
     return () => {
       live = false;
@@ -64,14 +63,24 @@ export function GraphicsBackendField() {
 
   if (!supported || (!state && !problem)) return null;
 
-  const hint =
-    "Automatic picks the first one that works on this graphics card, and switches to software when it fails. Pick another to try it if photos draw slowly or wrongly. The processor ones work everywhere but are much slower.";
+  const label = t("prefs.rendering.graphicsBackend");
+  const hint = t("prefs.rendering.graphicsBackend.hint");
+  const automatic = t("prefs.rendering.graphicsBackend.automatic");
+  const nameOf = (backend: string) => (backend === AUTOMATIC ? automatic : backendLabel(backend));
+  const problemText =
+    problem === "read"
+      ? t("prefs.rendering.graphicsBackend.readFailed")
+      : problem === "change"
+        ? GRAPHICS_CHANGE_FAILED
+        : problem === "restart"
+          ? RESTART_FAILED
+          : null;
 
   if (!state) {
     return (
-      <Field label={GRAPHICS_BACKEND} hint={hint}>
-        <Select value={AUTOMATIC} onChange={() => {}} disabled ariaLabel={GRAPHICS_BACKEND} className="w-full" options={[{ value: AUTOMATIC, label: "Automatic" }]} />
-        <p className={noteCls}>{problem}</p>
+      <Field label={label} hint={hint}>
+        <Select value={AUTOMATIC} onChange={() => {}} disabled ariaLabel={label} className="w-full" options={[{ value: AUTOMATIC, label: automatic }]} />
+        <p className={noteCls}>{problemText}</p>
       </Field>
     );
   }
@@ -86,14 +95,14 @@ export function GraphicsBackendField() {
       })
       .catch((err: unknown) => {
         console.warn("[safelight] couldn't change the graphics backend setting", err);
-        setProblem(GRAPHICS_CHANGE_FAILED);
+        setProblem("change");
       });
   };
   const restartNow = () => {
     setProblem(null);
     restartSafelight().catch((err: unknown) => {
       console.warn("[safelight] couldn't restart", err);
-      setProblem(RESTART_FAILED);
+      setProblem("restart");
     });
   };
   const why = state.reason === null || state.reason === "chosen" ? null : SOFTWARE_REASON[state.reason];
@@ -102,31 +111,31 @@ export function GraphicsBackendField() {
   const restart = state.next !== state.backend && (changed || (state.nextSoftware && !state.software));
 
   return (
-    <Field label={GRAPHICS_BACKEND} hint={hint}>
+    <Field label={label} hint={hint}>
       <Select
         value={state.choice ?? AUTOMATIC}
         onChange={change}
-        ariaLabel={GRAPHICS_BACKEND}
+        ariaLabel={label}
         className="w-full"
         options={[
-          { value: AUTOMATIC, label: "Automatic" },
+          { value: AUTOMATIC, label: automatic },
           ...state.backends.map((b) => ({ value: b, label: backendLabel(b) })),
         ]}
       />
-      <p className={noteCls}>Drawing with {backendLabel(state.backend)}.</p>
-      {problem && <p className={noteCls}>{problem}</p>}
+      <p className={noteCls}>{t("prefs.rendering.graphicsBackend.drawingWith", { backend: nameOf(state.backend) })}</p>
+      {problemText && <p className={noteCls}>{problemText}</p>}
       {why && <p className={noteCls}>{why}</p>}
-      {why && <p className={noteCls}>Pick Automatic again to try the graphics card at the next start.</p>}
+      {why && <p className={noteCls}>{t("prefs.rendering.graphicsBackend.pickAutomatic")}</p>}
       {restart && (
         <div className="mt-1 flex items-center gap-2">
-          <p className={`flex-1 ${noteTextCls}`}>Takes effect when you restart Safelight.</p>
+          <p className={`flex-1 ${noteTextCls}`}>{t("prefs.rendering.graphicsBackend.restartNote")}</p>
           <button onClick={restartNow} className={btnCls}>
-            Restart Safelight
+            {t("prefs.rendering.graphicsBackend.restart")}
           </button>
         </div>
       )}
       {state.revertTo && (
-        <p className={noteCls}>If it doesn't work or isn't kept, Safelight goes back to {backendLabel(state.revertTo)}.</p>
+        <p className={noteCls}>{t("prefs.rendering.graphicsBackend.revertTo", { backend: nameOf(state.revertTo) })}</p>
       )}
       {state.reverted && (
         <p className={noteCls}>{revertSentence(state.reverted.from, state.choice ?? AUTOMATIC, state.reverted.because)}</p>

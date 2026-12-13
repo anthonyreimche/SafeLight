@@ -34,6 +34,7 @@ import { ZoomControls } from "@/ui/ZoomControls";
 import { useCullingShortcuts } from "@/modules/library/use-culling-shortcuts";
 import { NO_FILTER } from "@/modules/library/visible-photos";
 import { useCatalogStore } from "@/state/catalog-store";
+import { textIn } from "@/i18n/i18n.test-support";
 import { CANVAS_SURROUND_SHADES, DEFAULT_SETTINGS, formatZoom, updateSettings, useSettings } from "@/state/settings-store";
 import { useUIStore } from "@/state/ui-store";
 import { useKeyboardShortcuts } from "./use-keyboard-shortcuts";
@@ -125,7 +126,7 @@ function Zoom() {
 const radioGroups: [string, () => ReactElement, string[]][] = [
   ["the kit's SegmentedControl", () => <Segmented />, ["Alpha", "Beta", "Gamma"]],
   ["the kit's ColourSwatches", () => <Swatches />, ["Red", "Green", "Blue"]],
-  ["the canvas surround swatches", () => <Surround />, CANVAS_SURROUND_SHADES.map((s) => s.label)],
+  ["the canvas surround swatches", () => <Surround />, CANVAS_SURROUND_SHADES.map((s) => textIn("en", s.labelKey))],
   ["a Preferences option row", () => <Options />, ["Small", "Medium", "Large"]],
   ["the zoom stops", () => <Zoom />, ["Fit", formatZoom(1), formatZoom(2), formatZoom(4)]],
 ];

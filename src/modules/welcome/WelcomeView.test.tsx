@@ -30,6 +30,8 @@ vi.mock("@/project/recent", () => ({
   removeRecentProject: recents.remove,
 }));
 
+import { textIn } from "@/i18n/i18n.test-support";
+import { updateSettings } from "@/state/settings-store";
 import { WelcomeView } from "./WelcomeView";
 import { resetSetupForTests } from "./setup/setup-store";
 
@@ -43,6 +45,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  updateSettings({ language: "system" });
 });
 
 describe("WelcomeView", () => {
@@ -172,6 +175,22 @@ describe("WelcomeView", () => {
       render(<WelcomeView />);
       expect(await screen.findByText("P2")).toBeTruthy();
     });
+  });
+
+  it("speaks the interface's language, and follows a change", async () => {
+    recents.list = [
+      { id: "/p/rome", name: "Rome", path: null, handle: null, openedAt: Date.now() - 5 * 60_000, cover: null },
+    ];
+    render(<WelcomeView />);
+    await screen.findByText("Rome");
+    act(() => updateSettings({ language: "de" }));
+    expect(screen.getByRole("button", { name: textIn("de", "welcome.openFolder") })).toBeTruthy();
+    expect(screen.getByText(textIn("de", "welcome.recent.title"))).toBeTruthy();
+    expect(screen.getByText(textIn("de", "welcome.recent.browserFolder"))).toBeTruthy();
+    expect(screen.getByText(textIn("de", "welcome.recent.minutesAgo", { count: 5 }))).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: textIn("de", "welcome.recent.removeNamed", { name: "Rome" }) }),
+    ).toBeTruthy();
   });
 
   it("fades a cover in once it has loaded", async () => {

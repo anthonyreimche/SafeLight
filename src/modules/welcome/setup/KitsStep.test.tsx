@@ -11,6 +11,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useTrust } from "@/extensions/trust";
+import { textIn } from "@/i18n/i18n.test-support";
+import { updateSettings } from "@/state/settings-store";
 import { KitsStep } from "./KitsStep";
 import { openSetup, resetSetupForTests, useSetupStore } from "./setup-store";
 import {
@@ -35,6 +37,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  updateSettings({ language: "system" });
 });
 
 const showKits = async () => {
@@ -65,6 +68,20 @@ describe("KitsStep", () => {
     await user.click(kitBox("Film looks"));
     expect(checked("Film looks")).toBe("true");
     expect(footer()).toBe("2 extensions selected");
+  });
+
+  it("counts and names in the interface's language", async () => {
+    const user = userEvent.setup();
+    await showKits();
+    await user.click(kitBox("Film looks"));
+    act(() => updateSettings({ language: "de" }));
+    expect(screen.getByText(textIn("de", "welcome.kits.selected", { count: 2 }))).toBeTruthy();
+    expect(
+      screen.getByRole("button", {
+        name: textIn("de", "welcome.kits.showExtensions", { kit: "Film looks" }),
+      }),
+    ).toBeTruthy();
+    expect(screen.getByRole("heading", { name: textIn("de", "welcome.kits.title") })).toBeTruthy();
   });
 
   it("shows a kit as mixed after one of its extensions is unticked", async () => {

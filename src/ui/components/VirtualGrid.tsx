@@ -218,6 +218,15 @@ export function VirtualGrid<T>({
       ? { overflowX: "hidden", overflowY: "scroll" }
       : { overflow: "auto" };
 
+  // How far an expanded stack's tray reaches toward the next cell (StackTray):
+  // half the gap, along the way consecutive cells run. They run across a line
+  // when there are several lines down the page, or one along a strip.
+  const rowFlow = horizontal ? lines === 1 : lines > 1;
+  const stackReach = `${gap / 2}px`;
+  const trayVars: React.CSSProperties & Record<`--sl-stack-${"x" | "y"}`, string | undefined> = rowFlow
+    ? { "--sl-stack-x": stackReach, "--sl-stack-y": undefined }
+    : { "--sl-stack-x": "3px", "--sl-stack-y": stackReach };
+
   return (
     <div
       ref={containerRef}
@@ -232,8 +241,8 @@ export function VirtualGrid<T>({
       <div
         style={
           horizontal
-            ? { width: totalMain, height: lines * (crossCell + gap) - gap + 2 * padding, position: "relative" }
-            : { height: totalMain, position: "relative" }
+            ? { width: totalMain, height: lines * (crossCell + gap) - gap + 2 * padding, position: "relative", ...trayVars }
+            : { height: totalMain, position: "relative", ...trayVars }
         }
       >
         {cells}

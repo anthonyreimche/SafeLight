@@ -276,7 +276,12 @@ let stableViewsFrom: ReadonlyMap<string, StackView> | null = null;
 
 function sameView(a: StackView, b: StackView): boolean {
   return (
-    a.stackId === b.stackId && a.size === b.size && a.coverId === b.coverId && a.expanded === b.expanded
+    a.stackId === b.stackId &&
+    a.size === b.size &&
+    a.coverId === b.coverId &&
+    a.expanded === b.expanded &&
+    a.runStart === b.runStart &&
+    a.runEnd === b.runEnd
   );
 }
 
@@ -297,7 +302,7 @@ function stableStack(id: string): StackView | undefined {
 }
 
 /** Reactive `visibleStack`, for the badge on a cell. It changes only when this
- *  photo's own stack (size, cover, expanded) does, not with every catalogue
+ *  photo's own stack (size, cover, expanded, run edges) does, not with every catalogue
  *  update. */
 export function useVisibleStack(id: string): StackView | undefined {
   return useSyncExternalStore(subscribeToStacks, () => stableStack(id));

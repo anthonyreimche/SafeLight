@@ -532,6 +532,7 @@ async function loadPlugin(
     name: manifest.name,
     version: manifest.version,
     ...(place && { folder: place.folder }),
+    languages: manifest.languages,
     bundle: url,
     read: async () => ({ load: ahead?.load ?? (() => importPluginModule(url)) }),
     // The user may turn the extension off while its bundle is still on the way.

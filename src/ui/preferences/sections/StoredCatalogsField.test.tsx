@@ -7,8 +7,10 @@
 // keep separate catalogues, so each row has to say which card it belongs to before
 // anyone deletes one.
 
-import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, render, screen } from "@testing-library/react";
+import { textIn } from "@/i18n/i18n.test-support";
+import { updateSettings } from "@/state/settings-store";
 import type { ExternalCatalogEntry } from "@/extensions/types";
 
 const entries: ExternalCatalogEntry[] = [
@@ -46,6 +48,10 @@ vi.mock("@/project/native-fs", () => ({
 
 const { StoredCatalogsField } = await import("./StoredCatalogsField");
 
+afterEach(() => {
+  updateSettings({ language: "system" });
+});
+
 describe("Stored catalogues", () => {
   it("tells two catalogues of one drive apart by their photos", async () => {
     render(<StoredCatalogsField />);
@@ -60,5 +66,16 @@ describe("Stored catalogues", () => {
     await screen.findByText(/412 photos/);
     const opened = new Date(Date.UTC(2026, 9, 30)).toLocaleDateString();
     expect(screen.getByText(new RegExp(`opened ${opened.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}`))).toBeTruthy();
+  });
+});
+
+describe("Stored catalogues in another language", () => {
+  it("counts photos and names its actions in the language chosen", async () => {
+    render(<StoredCatalogsField />);
+    await screen.findByText(/412 photos/);
+    act(() => updateSettings({ language: "de" }));
+    screen.getByText(textIn("de", "prefs.previews.storedCatalogues"));
+    await screen.findByText(new RegExp(textIn("de", "prefs.previews.storedCatalogues.photos", { count: 412 })));
+    expect(screen.getAllByRole("button", { name: textIn("de", "common.delete") })).toHaveLength(2);
   });
 });

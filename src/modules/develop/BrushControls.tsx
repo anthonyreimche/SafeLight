@@ -13,23 +13,25 @@ import { Row, Stack, Toggle } from "@/extensions/ui-kit";
 import { getBinding, useKeybindings } from "@/state/keybindings-store";
 import { BRUSH_WHEEL_ACTION } from "./brush-wheel";
 import { Slider } from "@/ui/components/Slider";
+import { useT, type CoreKey, type Translate } from "@/i18n";
 import { BRUSH_DEFAULTS, BRUSH_RANGES, type BrushSetting, type BrushSettings } from "./brush";
 
-const ROWS: readonly { key: BrushSetting; label: string; down: string; up: string; wheel?: string }[] = [
-  { key: "size", label: "Size", down: "brush.smaller", up: "brush.larger", wheel: BRUSH_WHEEL_ACTION },
-  { key: "feather", label: "Feather", down: "brush.featherDown", up: "brush.featherUp" },
-  { key: "opacity", label: "Opacity", down: "brush.opacityDown", up: "brush.opacityUp" },
-  { key: "flow", label: "Flow", down: "brush.flowDown", up: "brush.flowUp" },
+const ROWS: readonly { key: BrushSetting; label: CoreKey; inline: CoreKey; down: string; up: string; wheel?: string }[] = [
+  { key: "size", label: "brush.size", inline: "brush.inline.size", down: "brush.smaller", up: "brush.larger", wheel: BRUSH_WHEEL_ACTION },
+  { key: "feather", label: "brush.feather", inline: "brush.inline.feather", down: "brush.featherDown", up: "brush.featherUp" },
+  { key: "opacity", label: "brush.opacity", inline: "brush.inline.opacity", down: "brush.opacityDown", up: "brush.opacityUp" },
+  { key: "flow", label: "brush.flow", inline: "brush.inline.flow", down: "brush.flowDown", up: "brush.flowUp" },
 ];
 
 const percent = (v: number) => Math.round(v * 100);
 
-function shortcutsTip(down: string, up: string, what: string, wheel?: string): string | undefined {
+function shortcutsTip(t: Translate, down: string, up: string, setting: string, wheel?: string): string | undefined {
   const combos = [getBinding(down), getBinding(up)].filter(Boolean);
   const roll = wheel ? getBinding(wheel) : "";
-  if (combos.length === 0) return roll ? `${roll} over the photo changes the ${what}` : undefined;
-  const keys = `${combos.join(" and ")} ${combos.length > 1 ? "change" : "changes"} the ${what}`;
-  return roll ? `${keys}, as does ${roll} over the photo` : keys;
+  if (combos.length === 0) return roll ? t("brush.tip.wheel", { wheel: roll, setting }) : undefined;
+  const keys = combos.length > 1 ? t("brush.tip.and", { a: combos[0], b: combos[1] }) : combos[0];
+  const values = { keys, setting, count: combos.length };
+  return roll ? t("brush.tip.keysAndWheel", { ...values, wheel: roll }) : t("brush.tip.keys", values);
 }
 
 export interface BrushControlsProps {
@@ -51,6 +53,7 @@ export interface BrushControlsProps {
 
 export function BrushControls({ settings, onChange, onPreview, erase, onEraseChange, extras }: BrushControlsProps) {
   useKeybindings((s) => s.overrides);
+  const t = useT();
   const canErase = erase !== undefined && onEraseChange !== undefined;
   return (
     <div
@@ -59,16 +62,16 @@ export function BrushControls({ settings, onChange, onPreview, erase, onEraseCha
     >
       <Stack gap={6}>
         <Stack gap={2}>
-          {ROWS.map(({ key, label, down, up, wheel }) => (
+          {ROWS.map(({ key, label, inline, down, up, wheel }) => (
             <Slider
               key={key}
-              label={label}
+              label={t(label)}
               value={percent(settings[key])}
               min={percent(BRUSH_RANGES[key].min)}
               max={percent(BRUSH_RANGES[key].max)}
               step={1}
               defaultValue={percent(BRUSH_DEFAULTS[key])}
-              title={shortcutsTip(down, up, key, wheel)}
+              title={shortcutsTip(t, down, up, t(inline), wheel)}
               onChange={(v) => {
                 onChange({ ...settings, [key]: v / 100 });
                 onPreview?.(true);
@@ -80,7 +83,7 @@ export function BrushControls({ settings, onChange, onPreview, erase, onEraseCha
         {(canErase || extras != null) && (
           <Row gap={12}>
             {canErase && (
-              <Toggle label="Erase" checked={erase} onChange={onEraseChange} title="Hold Alt while painting to erase" />
+              <Toggle label={t("brush.erase")} checked={erase} onChange={onEraseChange} title={t("brush.erase.tooltip")} />
             )}
             {extras}
           </Row>

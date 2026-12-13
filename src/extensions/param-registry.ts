@@ -42,8 +42,18 @@ const extensionNames = new Map<string, string>();
 export function setExtensionName(id: string, name: string): void {
   extensionNames.set(id, name);
 }
+// How a name shows in its extension's language. The app's registry provides
+// it, so `slu`, which reads names here too, never loads the language store.
+let translateName = (_id: string, name: string): string => name;
+export function provideNameTranslation(translate: (id: string, name: string) => string): void {
+  translateName = translate;
+}
+
+/** Extension `id`'s name, in its own language when its locale files translate
+ *  the manifest's name (#326). */
 export function getExtensionName(id: string, fallback = id): string {
-  return extensionNames.get(id) ?? fallback;
+  const name = extensionNames.get(id);
+  return name === undefined ? fallback : translateName(id, name);
 }
 
 export function registerStageParams(

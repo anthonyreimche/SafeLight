@@ -11,7 +11,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { registerSettings, unregisterExtension } from "@/extensions/registry";
-import { DEFAULT_SETTINGS, useSettings } from "@/state/settings-store";
+import { DEFAULT_SETTINGS, updateSettings, useSettings } from "@/state/settings-store";
+import { textIn } from "@/i18n/i18n.test-support";
 import { closePreferences, openPreferences, PreferencesDialog } from "./PreferencesDialog";
 
 class SilentChannel {
@@ -37,6 +38,7 @@ beforeEach(() => {
 afterEach(() => {
   act(closePreferences);
   unregisterExtension("acme.grain");
+  updateSettings({ language: "system" });
   vi.unstubAllGlobals();
 });
 
@@ -84,9 +86,48 @@ describe("PreferencesDialog search", () => {
     screen.getByRole("switch", { name: "Grain size" });
   });
 
+  it("finds a setting by Chinese characters, which come without spaces", async () => {
+    act(() => updateSettings({ language: "zh-Hans" }));
+    render(<PreferencesDialog />);
+    act(() => openPreferences());
+    await userEvent.type(screen.getByRole("textbox", { name: textIn("zh-Hans", "prefs.search.label") }), "网格");
+    screen.getByText(textIn("zh-Hans", "prefs.library.gridSize"));
+  });
+
   it("says when nothing matches", async () => {
     await searchFor("zzqx");
     screen.getByText("No settings match “zzqx”.");
     expect(sectionShown("Interface")).toBeNull();
+  });
+});
+
+describe("PreferencesDialog in another language", () => {
+  const inFrench = () => act(() => updateSettings({ language: "fr" }));
+  const searchInFrench = async (query: string) => {
+    inFrench();
+    render(<PreferencesDialog />);
+    act(() => openPreferences());
+    await userEvent.type(screen.getByRole("textbox", { name: textIn("fr", "prefs.search.label") }), query);
+  };
+
+  it("names the window, its search and its sections in the language chosen", () => {
+    render(<PreferencesDialog />);
+    act(() => openPreferences());
+    inFrench();
+    screen.getByText(textIn("fr", "prefs.title"));
+    screen.getByRole("textbox", { name: textIn("fr", "prefs.search.label") });
+    screen.getByRole("button", { name: textIn("fr", "prefs.section.library") });
+    screen.getByRole("button", { name: textIn("fr", "prefs.resetAll") });
+  });
+
+  it("finds a setting by its translated label", async () => {
+    await searchInFrench("grille");
+    screen.getByText(textIn("fr", "prefs.library.gridSize"));
+    expect(sectionShown(textIn("fr", "prefs.section.library"))).not.toBeNull();
+  });
+
+  it("says when nothing matches", async () => {
+    await searchInFrench("zzqx");
+    screen.getByText(textIn("fr", "prefs.search.none", { query: "zzqx" }));
   });
 });

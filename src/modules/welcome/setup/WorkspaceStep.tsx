@@ -10,11 +10,17 @@
 // programs (photo-data.ts).
 
 import { useId } from "react";
+import { useT } from "@/i18n";
 import { getExtSetting, useExtSettings } from "@/extensions/ext-settings";
 import { useTrust } from "@/extensions/trust";
 import { updateSettings, useSettings } from "@/state/settings-store";
 import { CanvasSurroundSwatches } from "@/ui/components/CanvasSurroundSwatches";
-import { XMP_TOOLS, xmpToolsOffered, type PhotoData } from "./photo-data";
+import {
+  XMP_TOOLS,
+  XMP_TOOLS_INSTALL,
+  xmpToolsOffered,
+  type PhotoData,
+} from "./photo-data";
 import { choosePhotoData, setSetupStep, useSetupStore } from "./setup-store";
 import {
   cardCls,
@@ -67,6 +73,7 @@ function PhotoDataCard({
 /** Offered while XMP Tools is installed or the trust list lets setup install
  *  it. With it installed, the pick shows and sets its write setting. */
 function PhotoDataChoice() {
+  const t = useT();
   const legendId = useId();
   const installed = useSetupStore((s) => s.installed.includes(XMP_TOOLS.repo));
   const picked = useSetupStore((s) => s.photoData);
@@ -79,22 +86,26 @@ function PhotoDataChoice() {
   return (
     <div role="radiogroup" aria-labelledby={legendId} className="flex flex-col gap-3">
       <span id={legendId} className="mb-2 text-sm font-medium text-text-primary">
-        Photo data
+        {t("welcome.photoData.title")}
       </span>
       <div className="grid grid-cols-2 gap-3">
         <PhotoDataCard
           value="catalog"
           picked={current === "catalog"}
-          title="Safelight only"
-          description="Fast and light. Ratings, keywords and edits stay in Safelight's own catalogue."
+          title={t("welcome.photoData.catalog")}
+          description={t("welcome.photoData.catalog.description")}
         />
         <PhotoDataCard
           value="xmp"
           picked={current === "xmp"}
-          title="XMP sidecars too"
-          description={`Also saves them to .xmp files beside your photos, for your other photo programs to read.${
-            installed ? "" : " Installs XMP Tools."
-          }`}
+          title={t("welcome.photoData.xmp")}
+          description={
+            installed
+              ? t("welcome.photoData.xmp.description")
+              : t("welcome.photoData.xmp.descriptionInstall", {
+                  extension: XMP_TOOLS_INSTALL.name,
+                })
+          }
         />
       </div>
     </div>
@@ -102,6 +113,7 @@ function PhotoDataChoice() {
 }
 
 export function WorkspaceStep({ headingId }: StepProps) {
+  const t = useT();
   const surroundOn = useSettings((s) => s.canvasSurroundOverride);
   const surround = useSettings((s) => s.canvasSurround);
 
@@ -109,15 +121,15 @@ export function WorkspaceStep({ headingId }: StepProps) {
     <>
       <StepHeading
         id={headingId}
-        title="Your workspace, your rules"
-        subtitle="How Safelight behaves while you edit. Change any of it later in Preferences."
+        title={t("welcome.workspace.title")}
+        subtitle={t("welcome.workspace.subtitle")}
       />
       <div className="flex max-w-[480px] flex-col gap-6">
-        <SettingGroup title="Develop">
+        <SettingGroup title={t("welcome.workspace.develop")}>
           <SettingSwitch
-            label="Canvas surround"
+            label={t("settings.canvasSurround")}
             setting="canvasSurroundOverride"
-            description="A fixed shade behind the photo in Develop. Middle grey keeps your judgement of brightness and colour accurate."
+            description={t("welcome.workspace.canvasSurround")}
           />
           <CanvasSurroundSwatches
             value={surround}
@@ -125,21 +137,21 @@ export function WorkspaceStep({ headingId }: StepProps) {
             onChange={(shade) => updateSettings({ canvasSurround: shade })}
           />
           <SettingSwitch
-            label="Sliders jump to cursor"
+            label={t("settings.sliderJumpToCursor")}
             setting="sliderJumpToCursor"
-            description="Click anywhere on a slider to jump there, then drag."
+            description={t("welcome.workspace.sliderJumpToCursor")}
           />
         </SettingGroup>
-        <SettingGroup title="Shortcuts and startup">
+        <SettingGroup title={t("welcome.workspace.shortcutsAndStartup")}>
           <SettingSwitch
-            label="Single-key shortcuts"
+            label={t("settings.singleKeyShortcuts")}
             setting="singleKeyShortcuts"
-            description="Bare letters work as shortcuts: G for Library, D for Develop, F for fullscreen. Turn this off if they get in your way."
+            description={t("welcome.workspace.singleKeyShortcuts")}
           />
           <SettingSwitch
-            label="Restore last project on launch"
+            label={t("settings.restoreLastProject")}
             setting="restoreLastProject"
-            description="Skip the welcome screen and reopen the folder you used last."
+            description={t("welcome.workspace.restoreLastProject")}
           />
         </SettingGroup>
         <PhotoDataChoice />
@@ -150,14 +162,14 @@ export function WorkspaceStep({ headingId }: StepProps) {
           className={secondaryBtn}
           onClick={() => setSetupStep("look")}
         >
-          Back
+          {t("common.back")}
         </button>
         <button
           type="button"
           className={primaryBtn}
           onClick={() => setSetupStep("extensions")}
         >
-          Continue
+          {t("common.continue")}
         </button>
       </StepFooter>
     </>

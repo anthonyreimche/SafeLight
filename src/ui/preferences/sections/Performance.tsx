@@ -5,7 +5,7 @@
 
 import { useState } from "react";
 import { readWebGLInfo } from "@/diagnostics/environment";
-import { integratedGpuLead, integratedGpuName } from "@/diagnostics/integrated-gpu";
+import { integratedGpuName } from "@/diagnostics/integrated-gpu";
 import {
   DEVELOP_MAX_ZOOMS,
   DEVELOP_ZOOM_STOPS,
@@ -18,6 +18,7 @@ import {
 } from "@/state/settings-store";
 import { btnCls, Field, MultiOptionRow, OptionRow, ToggleField } from "@/ui/preferences/fields";
 import type { PrefSection } from "@/ui/preferences/section-model";
+import { t, useT } from "@/i18n";
 
 type DevelopMaxEdge = AppSettings["developMaxEdge"];
 type RenderResolution = DevelopMaxEdge | "dynamic";
@@ -34,7 +35,11 @@ const INTEGRATED_GRAPHICS = {
   liveHistogram: false,
 } satisfies Partial<AppSettings>;
 
+// integratedGpuName's name for a renderer drawing without the graphics card.
+const SOFTWARE_RENDERING = "Software rendering";
+
 function IntegratedGraphicsField() {
+  const t = useT();
   const s = useSettings();
   // Once per mount: the probe makes a WebGL context, so not on every re-render.
   const [found] = useState(() => {
@@ -44,30 +49,33 @@ function IntegratedGraphicsField() {
   const inUse = (Object.keys(INTEGRATED_GRAPHICS) as (keyof typeof INTEGRATED_GRAPHICS)[]).every(
     (k) => s[k] === INTEGRATED_GRAPHICS[k],
   );
-  const lead = integratedGpuLead(found);
+  const hint =
+    found === SOFTWARE_RENDERING
+      ? t("prefs.performance.integrated.hintSoftware")
+      : found
+        ? t("prefs.performance.integrated.hintFound", { gpu: found })
+        : t("prefs.performance.integrated.hint");
   return (
-    <Field
-      label="Integrated graphics"
-      hint={`${lead}Sets a 2560 px render resolution, a 256 MB GPU source cache, no neighbour prefetch and a histogram that updates once edits settle. 100% zoom is softer on large sensors, and wide effects from some extensions can look slightly different.`}
-    >
+    <Field label={t("prefs.performance.integrated")} hint={hint}>
       <div className="flex items-center gap-2">
         <button className={`${btnCls} disabled:cursor-default disabled:opacity-45`} disabled={inUse} onClick={() => updateSettings(INTEGRATED_GRAPHICS)}>
-          Use integrated graphics settings
+          {t("prefs.performance.integrated.use")}
         </button>
-        {inUse && <span className="text-[10px] text-text-secondary">In use.</span>}
+        {inUse && <span className="text-[10px] text-text-secondary">{t("prefs.performance.integrated.inUse")}</span>}
       </div>
     </Field>
   );
 }
 
 export function PerformanceSection() {
+  const t = useT();
   const s = useSettings();
   return (
     <div className="flex flex-col gap-4">
       <IntegratedGraphicsField />
       <Field
-        label="Develop render resolution"
-        hint="Cap of the Develop render buffer. Higher keeps more detail when zoomed in but uses more GPU memory; lower is faster on integrated graphics. Dynamic keeps a 4096 px buffer, measures zoom against the photo's own pixels (100% is one photo pixel per screen pixel) and, for RAW photos, sharpens the area in view from the original when you zoom in past the buffer, at the cost of one more decode per photo and extra memory while it is open. A size applies when a photo is reopened; Dynamic's zoom scale applies at once."
+        label={t("prefs.performance.renderResolution")}
+        hint={t("prefs.performance.renderResolution.hint")}
       >
         <OptionRow<RenderResolution>
           value={s.developDynamicDetail ? "dynamic" : s.developMaxEdge}
@@ -77,7 +85,7 @@ export function PerformanceSection() {
             { value: 4096, label: "4096 px" },
             { value: 6144, label: "6144 px" },
             { value: 8192, label: "8192 px" },
-            { value: "dynamic", label: "Dynamic" },
+            { value: "dynamic", label: t("prefs.performance.renderResolution.dynamic") },
           ]}
           onChange={(v) =>
             updateSettings(
@@ -89,14 +97,14 @@ export function PerformanceSection() {
         />
       </Field>
       <Field
-        label="Open photos at"
-        hint="Zoom a photo opens at in Develop. Fit shows the whole frame; 100% opens at 1:1 (pixel-accurate)."
+        label={t("prefs.performance.openZoom")}
+        hint={t("prefs.performance.openZoom.hint")}
       >
         <OptionRow
           value={s.developOpenZoom}
           options={[
-            { value: "fit", label: "Fit" },
-            { value: "100", label: "100%" },
+            { value: "fit", label: t("prefs.performance.openZoom.fit") },
+            { value: "100", label: t("common.percent", { value: 100 }) },
           ]}
           onChange={(v) =>
             updateSettings({ developOpenZoom: v as "fit" | "100" })
@@ -104,8 +112,8 @@ export function PerformanceSection() {
         />
       </Field>
       <Field
-        label="Maximum zoom"
-        hint="How far in Develop zooms with the wheel, the keyboard and the zoom buttons."
+        label={t("prefs.performance.maxZoom")}
+        hint={t("prefs.performance.maxZoom.hint")}
       >
         <OptionRow<DevelopMaxZoom>
           value={s.developMaxZoom}
@@ -114,8 +122,8 @@ export function PerformanceSection() {
         />
       </Field>
       <Field
-        label="Zoom buttons"
-        hint="The zooms in Develop's status bar, beside Fit."
+        label={t("prefs.performance.zoomButtons")}
+        hint={t("prefs.performance.zoomButtons.hint")}
       >
         <MultiOptionRow<number>
           values={s.developZoomStops}
@@ -123,14 +131,14 @@ export function PerformanceSection() {
             value: z,
             label: formatZoom(z),
             disabled: z > s.developMaxZoom,
-            title: z > s.developMaxZoom ? "Past the maximum zoom" : undefined,
+            title: z > s.developMaxZoom ? t("prefs.performance.zoomButtons.pastMax") : undefined,
           }))}
           onChange={(v) => updateSettings({ developZoomStops: v })}
         />
       </Field>
       <Field
-        label="GPU source cache"
-        hint="GPU memory budget for resident decoded RAW sources. Larger keeps more photos ready for instant re-open and crisp zoom; least-recently-used sources are evicted past the budget."
+        label={t("prefs.performance.gpuCache")}
+        hint={t("prefs.performance.gpuCache.hint")}
       >
         <OptionRow
           value={s.gpuSourceCacheBytes}
@@ -144,33 +152,33 @@ export function PerformanceSection() {
         />
       </Field>
       <ToggleField
-        label="Prefetch neighbours"
-        hint="While editing a photo, background-decode the previous/next photo so stepping to it is instant. Off saves CPU/VRAM at the cost of a short decode on each step."
+        label={t("prefs.performance.prefetch")}
+        hint={t("prefs.performance.prefetch.hint")}
         checked={s.developPrefetchNeighbors}
         onChange={(v) => updateSettings({ developPrefetchNeighbors: v })}
       />
       <Field
-        label="Fujifilm RAW decoding"
-        hint="How Fujifilm RAW files are decoded. Best gives X-Trans photos their finest detail. Faster opens and exports them in about half the time, with a small loss of fine detail that is rarely visible. Applies to photos decoded from now on; a photo already in the develop cache keeps its decode."
+        label={t("prefs.performance.fujifilm")}
+        hint={t("prefs.performance.fujifilm.hint")}
       >
         <OptionRow<FujifilmRawDecode>
           value={s.fujifilmRawDecode}
           options={[
-            { value: "best", label: "Best" },
-            { value: "faster", label: "Faster" },
+            { value: "best", label: t("prefs.performance.fujifilm.best") },
+            { value: "faster", label: t("prefs.performance.fujifilm.faster") },
           ]}
           onChange={(v) => updateSettings({ fujifilmRawDecode: v })}
         />
       </Field>
       <ToggleField
-        label="High bit-depth previews"
-        hint="Smoother gradients on graphics cards that support it, for photos that still use the older processing and have heal or clone spots. Turn off to use less graphics memory on those photos. Applies after you restart Safelight."
+        label={t("prefs.performance.highBitDepth")}
+        hint={t("prefs.performance.highBitDepth.hint")}
         checked={s.highBitDepth}
         onChange={(v) => updateSettings({ highBitDepth: v })}
       />
       <ToggleField
-        label="Live histogram"
-        hint="Update the histogram on every frame while dragging sliders. Off recomputes it after edits settle — slightly smoother on slow machines."
+        label={t("prefs.performance.liveHistogram")}
+        hint={t("prefs.performance.liveHistogram.hint")}
         checked={s.liveHistogram}
         onChange={(v) => updateSettings({ liveHistogram: v })}
       />
@@ -180,7 +188,9 @@ export function PerformanceSection() {
 
 export const performanceSection: PrefSection = {
   id: "Performance",
-  label: "Performance",
+  get label() {
+    return t("prefs.section.performance");
+  },
   group: "General",
   keywords: ["integrated graphics", "slow", "gpu memory", "laptop", "dynamic", "zoom", "fujifilm", "x-trans", "raf", "decode", "export"],
   render: () => <PerformanceSection />,

@@ -1,0 +1,27 @@
+// Safelight — founded and principally authored by Anthony Reimche.
+// Copyright (C) 2026 Anthony Reimche. Licensed under the GNU GPL v3 with an
+// attribution-preservation term (GPL v3 §7b) — see LICENSE. This notice must
+// be preserved in derived versions.
+
+import type { Translation } from "../../catalogue-types";
+import type en from "./en";
+
+export default {
+  "dock.missing": "面板「{id}」已停用或未安裝。",
+  "dock.header.click": "按一下可收合或展開 · Alt+按一下僅展開此面板",
+  "dock.header.clickSolo": "按一下可收合，或展開並收合其他面板 · Alt+按一下可單獨收合或展開",
+  "dock.header.drag": "拖曳可移動",
+  "dock.header.menuPin": "按右鍵可釘選",
+  "dock.header.menuReset": "按右鍵可重設",
+  "dock.header.menuPinOrReset": "按右鍵可釘選或重設",
+  "dock.pin": "釘選到頂端",
+  "dock.unpin": "取消釘選",
+  "dock.resetDefaults": "重設為預設值",
+  "dock.pinned.tooltip": "捲動時釘選在該欄頂端 · 按一下可取消釘選",
+  "dock.unpinPanel": "取消釘選{title}",
+  "dock.close.tooltip": "關閉面板",
+  "dock.closePanel": "關閉{title}面板",
+  "dock.fitHeight": "拖曳可調整大小 · 按兩下可讓高度符合面板",
+  "dock.effectDot.photo": "「{title}」會改變這張相片",
+  "dock.effectDot.selection": "「{title}」會改變至少一張所選相片",
+} satisfies Translation<typeof en>;

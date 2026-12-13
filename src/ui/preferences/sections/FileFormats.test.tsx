@@ -10,6 +10,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { textIn } from "@/i18n/i18n.test-support";
 
 const h = vi.hoisted(() => ({ rebuilt: [] as string[] }));
 
@@ -44,6 +45,7 @@ afterEach(() => {
     dropImageDecoders("ext.a");
     dropImageDecoders("ext.b");
   });
+  updateSettings({ language: "system" });
 });
 
 describe("File formats", () => {
@@ -166,5 +168,19 @@ describe("File formats", () => {
     );
     screen.getByRole("group", { name: "HEIC / HEIF" });
     expect(screen.queryByRole("group", { name: "JPEG" })).toBeNull();
+  });
+});
+
+describe("File formats in another language", () => {
+  it("names the built-in decoder and its moves in the language chosen", () => {
+    register("ext.a", "Fast JPEG", [".jpg"]);
+    renderSection();
+    act(() => updateSettings({ language: "de" }));
+    const builtIn = textIn("de", "prefs.fileFormats.builtIn");
+    within(row("JPEG")).getByText(builtIn);
+    within(row("JPEG")).getByRole("button", {
+      name: textIn("de", "prefs.fileFormats.moveUp", { decoder: builtIn, format: "JPEG" }),
+    });
+    screen.getByText(textIn("de", "prefs.fileFormats.intro"));
   });
 });

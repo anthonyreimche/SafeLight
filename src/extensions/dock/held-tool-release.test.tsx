@@ -19,6 +19,7 @@ import { registerEssentialModules } from "@/test/essential-modules.test-support"
 import { DEFAULT_SETTINGS, useSettings } from "@/state/settings-store";
 import { useMaskPanels } from "@/modules/develop/mask-panels";
 import { setPickDrag, usePickDragStore, type PickDragTool } from "@/modules/develop/pick-drag";
+import { setCanvasTool, useCanvasToolStore, type CanvasTool } from "@/modules/develop/canvas-tool";
 import { toggleDockPanelFloating } from "./actions";
 
 const target: PickDragTool = { onDown: () => {}, onMove: () => {}, onUp: () => {} };
@@ -82,6 +83,7 @@ beforeEach(() => {
 
 afterEach(() => {
   usePickDragStore.setState({ held: null });
+  useCanvasToolStore.setState({ held: null });
 });
 
 const mount = () => render(<DockHost module="develop">{null}</DockHost>);
@@ -161,5 +163,61 @@ describe("a held pick-drag tool and the dock's panels", () => {
     act(() => setPickDrag("hsl", target));
     fireEvent.pointerDown(screen.getByRole("button", { name: "Switch HSL off" }));
     expect(held()).toBeNull();
+  });
+});
+
+// #373: a brush is a canvas tool. Left armed after its panel was switched off
+// or collapsed, a drag meant for Effects painted a stroke and switched the
+// paint panel back on. A press in another extension's panel lets it go, and
+// tells it, as Escape does, so the extension's own armed state follows.
+describe("a held canvas tool and the dock's panels", () => {
+  const brush = (onEscape = () => {}): CanvasTool => ({ overlay: () => null, onEscape });
+  const canvasHeld = () => useCanvasToolStore.getState().held;
+
+  it("is let go by a press in another extension's panel, telling the tool", () => {
+    registerPanel("relight", { id: "relight.panel", title: "Relight", component: RelightPanel, defaultDock: dock() });
+    mount();
+    let escaped = 0;
+    act(() => setCanvasTool("paint-layers", brush(() => escaped++)));
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Add light" }));
+    expect(canvasHeld()).toBeNull();
+    expect(escaped).toBe(1);
+  });
+
+  it("is let go by a control another extension adds to a panel's header", () => {
+    registerPanelHeaderAccessory("panel-switches", {
+      id: "panel-switches.switch",
+      component: ({ title }) => (
+        <button type="button" aria-label={`Switch ${title} off`}>
+          o
+        </button>
+      ),
+    });
+    mount();
+    act(() => setCanvasTool("paint-layers", brush()));
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Switch HSL off" }));
+    expect(canvasHeld()).toBeNull();
+  });
+
+  it("stays held through presses in its own panel", () => {
+    mount();
+    act(() => setCanvasTool("hsl", brush()));
+    fireEvent.pointerDown(screen.getByRole("slider", { name: "Hue" }));
+    expect(canvasHeld()?.owner).toBe("hsl");
+  });
+
+  it("stays held through presses in another extension's mask sub-panel inside its own panel", () => {
+    registerPanel("masking", { id: "masking.panel", title: "Masks", component: MasksPanel, defaultDock: dock() });
+    registerPanel("relight", {
+      id: "relight.panel",
+      title: "Relight",
+      component: RelightPanel,
+      defaultDock: dock("left"),
+      mask: { component: RelightMaskPanel, owns: [] },
+    });
+    mount();
+    act(() => setCanvasTool("masking", brush()));
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Light strength" }));
+    expect(canvasHeld()?.owner).toBe("masking");
   });
 });

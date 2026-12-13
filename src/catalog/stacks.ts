@@ -17,6 +17,11 @@ export interface StackView {
   size: number;
   coverId: string;
   expanded: boolean;
+  /** Whether the photo starts, or ends, a run of the expanded stack's members
+   *  that sit side by side in the list, so the run can be drawn as one group.
+   *  Both for a member of a collapsed stack, which stands alone. */
+  runStart: boolean;
+  runEnd: boolean;
 }
 
 /** The id of the member that covers a stack: the lowest id of those marked as
@@ -52,7 +57,14 @@ export function collapseStacks(
     coverPhotos.set(stackId, cover);
     const expandedHere = expanded.has(stackId);
     for (const m of group)
-      stacks.set(m.id, { stackId, size: group.length, coverId: cover.id, expanded: expandedHere });
+      stacks.set(m.id, {
+        stackId,
+        size: group.length,
+        coverId: cover.id,
+        expanded: expandedHere,
+        runStart: true,
+        runEnd: true,
+      });
   }
   if (coverPhotos.size === 0) return { list, stacks };
 
@@ -67,7 +79,23 @@ export function collapseStacks(
       collapsed.push(coverPhotos.get(view.stackId) ?? p);
     }
   }
+  markRuns(collapsed, stacks);
   return { list: collapsed, stacks };
+}
+
+/** Sets each expanded stack member's run edges from its neighbours in `shown`. */
+function markRuns(shown: readonly CatalogPhoto[], stacks: Map<string, StackView>): void {
+  const stackAt = (i: number): string | undefined => {
+    const view = i >= 0 && i < shown.length ? stacks.get(shown[i].id) : undefined;
+    return view?.expanded ? view.stackId : undefined;
+  };
+  shown.forEach((p, i) => {
+    const view = stacks.get(p.id);
+    if (!view?.expanded) return;
+    const runStart = stackAt(i - 1) !== view.stackId;
+    const runEnd = stackAt(i + 1) !== view.stackId;
+    if (!runStart || !runEnd) stacks.set(p.id, { ...view, runStart, runEnd });
+  });
 }
 
 /** The stack `id` belongs to among all of `photos`: its id, its members in the

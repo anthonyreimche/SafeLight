@@ -6,6 +6,8 @@
 // Small "Auto" button shown at the top-right of a tool panel (White Balance,
 // Basic, …). Disabled until a histogram is available to compute from.
 
+import { useT } from "@/i18n";
+
 interface AutoButtonProps {
   onClick: () => void;
   disabled?: boolean;
@@ -13,6 +15,7 @@ interface AutoButtonProps {
 }
 
 export function AutoButton({ onClick, disabled = false, title }: AutoButtonProps) {
+  const t = useT();
   return (
     <div className="mb-2 flex justify-end">
       <button
@@ -22,7 +25,7 @@ export function AutoButton({ onClick, disabled = false, title }: AutoButtonProps
         title={title}
         className="rounded border border-border-subtle px-2 py-0.5 text-[10px] uppercase tracking-wider text-text-secondary hover:text-text-primary hover:border-border disabled:opacity-40 disabled:cursor-default"
       >
-        Auto
+        {t("kit.auto")}
       </button>
     </div>
   );

@@ -71,7 +71,7 @@ describe("collapseStacks", () => {
     ];
     const out = collapseStacks(list, none);
     expect(ids(out.list)).toEqual(["a", "s2", "b", "c"]);
-    expect(out.stacks.get("s2")).toEqual({ stackId: "S", size: 3, coverId: "s2", expanded: false });
+    expect(out.stacks.get("s2")).toEqual({ stackId: "S", size: 3, coverId: "s2", expanded: false, runStart: true, runEnd: true });
   });
 
   it("shows every member of an expanded stack, in order", () => {
@@ -80,6 +80,25 @@ describe("collapseStacks", () => {
     expect(ids(out.list)).toEqual(["s1", "a", "s2"]);
     expect(out.stacks.get("s1")?.expanded).toBe(true);
     expect(out.stacks.get("s2")?.coverId).toBe("s1");
+  });
+
+  // #372: an expanded stack's members that sit side by side read as one group,
+  // the first and last closing it.
+  it("marks where each run of an expanded stack's members starts and ends", () => {
+    const list = [
+      photo("a"),
+      photo("s1", { stackId: "S" }),
+      photo("s2", { stackId: "S" }),
+      photo("s3", { stackId: "S" }),
+      photo("b"),
+      photo("s4", { stackId: "S" }),
+    ];
+    const out = collapseStacks(list, new Set(["S"]));
+    const edges = (id: string) => [out.stacks.get(id)?.runStart, out.stacks.get(id)?.runEnd];
+    expect(edges("s1")).toEqual([true, false]);
+    expect(edges("s2")).toEqual([false, false]);
+    expect(edges("s3")).toEqual([false, true]);
+    expect(edges("s4")).toEqual([true, true]);
   });
 
   it("treats a lone member of a stack as an ordinary photo", () => {

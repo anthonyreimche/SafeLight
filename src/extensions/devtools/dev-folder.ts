@@ -138,6 +138,7 @@ async function loadOne(dir: string, manifestPath: string): Promise<DevExtItem> {
     source: "dev",
     name: manifest.name,
     version: manifest.version,
+    languages: manifest.languages,
     bundle: bundlePath,
     read: async (signal) => {
       const bundle = await fs.read(bundlePath);

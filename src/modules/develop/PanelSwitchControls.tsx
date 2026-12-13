@@ -8,8 +8,9 @@
 // governs. One look in both places; usePanelSwitch supplies the state.
 
 import type { PanelSwitchBodyProps, PanelSwitchButtonProps } from "@/extensions/api/components";
-import { Button } from "@/extensions/ui-kit";
+import { Button, effectSwitchTitle } from "@/extensions/ui-kit";
 import { useSettings } from "@/state/settings-store";
+import { useT } from "@/i18n";
 
 const ICON = {
   width: 13,
@@ -49,6 +50,7 @@ const isOff = (panelSwitch: PanelSwitchBodyProps["panelSwitch"]): boolean =>
 /** The power button, as Panel Switches draws its own. Off, it takes the
  *  brighter text colour so a switched-off panel stands out. */
 export function PanelSwitchButton({ panelSwitch, title }: PanelSwitchButtonProps) {
+  const t = useT();
   if (!panelSwitch) return null;
   const held = panelSwitch.switchDisabled !== undefined;
   const on = !isOff(panelSwitch);
@@ -59,7 +61,7 @@ export function PanelSwitchButton({ panelSwitch, title }: PanelSwitchButtonProps
       role="switch"
       aria-checked={on}
       aria-label={title}
-      title={panelSwitch.switchDisabled ?? `Turn ${title} on or off`}
+      title={panelSwitch.switchDisabled ?? effectSwitchTitle(t, title, on)}
       disabled={held}
       onClick={() => panelSwitch.onEnabledChange(!on)}
       style={on ? undefined : { color: "var(--color-text-primary)" }}

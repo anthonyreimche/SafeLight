@@ -9,12 +9,14 @@ import { ResolutionControl } from "@/modules/export/ResolutionControl";
 import { Select } from "@/ui/components/Select";
 import { Field, OptionRow, SliderField, ToggleField } from "@/ui/preferences/fields";
 import type { PrefSection } from "@/ui/preferences/section-model";
+import { t, useT } from "@/i18n";
 
 export function ExportSection() {
+  const t = useT();
   const s = useSettings();
   return (
     <div className="flex flex-col gap-4">
-      <Field label="Default format">
+      <Field label={t("prefs.export.format")}>
         <OptionRow
           value={s.exportFormat}
           options={[
@@ -31,14 +33,14 @@ export function ExportSection() {
         />
       </Field>
       <Field
-        label="TIFF bit depth"
-        hint="16-bit preserves the full editing precision (best for further work or print); 8-bit is smaller and universally compatible."
+        label={t("prefs.export.tiffBitDepth")}
+        hint={t("prefs.export.tiffBitDepth.hint")}
       >
         <OptionRow
           value={s.exportTiffBitDepth}
           options={[
-            { value: 8, label: "8-bit" },
-            { value: 16, label: "16-bit" },
+            { value: 8, label: t("prefs.export.bitDepth", { bits: 8 }) },
+            { value: 16, label: t("prefs.export.bitDepth", { bits: 16 }) },
           ]}
           onChange={(v) =>
             updateSettings({ exportTiffBitDepth: v as 8 | 16 })
@@ -46,14 +48,14 @@ export function ExportSection() {
         />
       </Field>
       <Field
-        label="PNG bit depth"
-        hint="16-bit keeps the full editing precision, but the files are large and slow to encode, and most viewers show them as 8-bit."
+        label={t("prefs.export.pngBitDepth")}
+        hint={t("prefs.export.pngBitDepth.hint")}
       >
         <OptionRow
           value={s.exportPngBitDepth}
           options={[
-            { value: 8, label: "8-bit" },
-            { value: 16, label: "16-bit" },
+            { value: 8, label: t("prefs.export.bitDepth", { bits: 8 }) },
+            { value: 16, label: t("prefs.export.bitDepth", { bits: 16 }) },
           ]}
           onChange={(v) =>
             updateSettings({ exportPngBitDepth: v as 8 | 16 })
@@ -62,7 +64,7 @@ export function ExportSection() {
       </Field>
 
       <SliderField
-        label="Default quality"
+        label={t("prefs.export.quality")}
         value={s.exportQuality}
         defaultValue={DEFAULT_SETTINGS.exportQuality}
         min={10}
@@ -70,7 +72,7 @@ export function ExportSection() {
         step={1}
         onChange={(v) => updateSettings({ exportQuality: v })}
       />
-      <Field label="Default resolution">
+      <Field label={t("prefs.export.resolution")}>
         <ResolutionControl
           variant="preferences"
           value={s.exportLongEdge}
@@ -78,54 +80,53 @@ export function ExportSection() {
         />
       </Field>
       <Field
-        label="Colour space"
-        hint="Output profile. Pixels are converted and the matching ICC profile is embedded so other apps read the colours correctly. sRGB suits the web; Adobe RGB / ProPhoto keep a wider gamut for print."
+        label={t("prefs.export.colourSpace")}
+        hint={t("prefs.export.colourSpace.hint")}
       >
         <Select
           value={s.exportColorSpace}
           onChange={(v) =>
             updateSettings({ exportColorSpace: v as typeof s.exportColorSpace })
           }
-          ariaLabel="Colour space"
+          ariaLabel={t("prefs.export.colourSpace")}
           className="w-full"
           options={COLOR_SPACES.map((c) => ({ value: c.value, label: c.label }))}
         />
       </Field>
       <ToggleField
-        label="Include metadata"
-        hint="Copy the photo's EXIF (camera, lens, exposure, capture date) into exported files so other apps can read it."
+        label={t("prefs.export.metadata")}
+        hint={t("prefs.export.metadata.hint")}
         checked={s.exportIncludeMetadata}
         onChange={(v) => updateSettings({ exportIncludeMetadata: v })}
       />
       {s.exportIncludeMetadata && (
         <ToggleField
-          label="Include location (GPS)"
-          hint="Keep GPS position tags in exports. Off strips location so shared photos don't reveal where they were taken."
+          label={t("prefs.export.location")}
+          hint={t("prefs.export.location.hint")}
           checked={s.exportIncludeLocation}
           onChange={(v) => updateSettings({ exportIncludeLocation: v })}
         />
       )}
       <ToggleField
-        label="Bundle multiple photos as ZIP"
+        label={t("prefs.export.zip")}
         checked={s.exportBundle}
         onChange={(v) => updateSettings({ exportBundle: v })}
       />
       <Field
-        label="If a file exists"
-        hint="When exporting to a folder that already has a file of the same name. A photo's original is never replaced: it gets a number either way."
+        label={t("prefs.export.ifExists")}
+        hint={t("prefs.export.ifExists.hint")}
       >
         <OptionRow
           value={s.exportIfExists}
           options={[
-            { value: "number", label: "Add a number" },
-            { value: "replace", label: "Replace" },
+            { value: "number", label: t("prefs.export.ifExists.number") },
+            { value: "replace", label: t("prefs.export.ifExists.replace") },
           ]}
           onChange={(v) => updateSettings({ exportIfExists: v as typeof s.exportIfExists })}
         />
       </Field>
       <p className="text-[10px] leading-relaxed text-text-muted">
-        These set the Export panel's starting values; you can still change them
-        per export.
+        {t("prefs.export.note")}
       </p>
     </div>
   );
@@ -133,7 +134,9 @@ export function ExportSection() {
 
 export const exportSection: PrefSection = {
   id: "Export",
-  label: "Export",
+  get label() {
+    return t("prefs.section.export");
+  },
   group: "General",
   keywords: ["tiff", "png", "overwrite"],
   render: () => <ExportSection />,

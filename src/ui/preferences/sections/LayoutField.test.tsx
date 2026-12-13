@@ -6,11 +6,13 @@
 // Preferences ▸ Panel layout: a saved layout is gone for good once deleted, and
 // its × sits beside the other row buttons, so deleting asks first.
 
-import { beforeEach, describe, expect, it } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useRegistry } from "@/extensions/registry";
 import { useLayoutStore, useUserLayouts } from "@/extensions/dock";
+import { textIn } from "@/i18n/i18n.test-support";
+import { updateSettings } from "@/state/settings-store";
 import { ConfirmDialogHost } from "@/ui/components/ConfirmDialog";
 import { LayoutField } from "./LayoutField";
 
@@ -20,6 +22,8 @@ beforeEach(() => {
     layouts: { "user.a": { id: "user.a", name: "Culling", modules: {} } },
   });
 });
+
+afterEach(() => updateSettings({ language: "system" }));
 
 function mount() {
   render(
@@ -49,6 +53,23 @@ describe("deleting a saved layout", () => {
     const ask = await screen.findByRole("dialog", { name: "Delete Culling" });
     await user.click(within(ask).getByRole("button", { name: "Delete" }));
     expect(useUserLayouts.getState().layouts["user.a"]).toBeUndefined();
+  });
+});
+
+describe("in another language", () => {
+  it("names the list, its rows and the delete question in it", async () => {
+    const user = userEvent.setup();
+    mount();
+    act(() => updateSettings({ language: "fr" }));
+    expect(screen.getByText(textIn("fr", "prefs.interface.layout"))).toBeTruthy();
+    expect(screen.getByText(textIn("fr", "prefs.interface.layout.custom"))).toBeTruthy();
+    const name = textIn("fr", "prefs.interface.layout.deleteNamed", { name: "Culling" });
+    await user.click(screen.getByRole("button", { name }));
+    const ask = await screen.findByRole("dialog", { name });
+    expect(
+      within(ask).getByText(textIn("fr", "prefs.interface.layout.delete.message")),
+    ).toBeTruthy();
+    expect(within(ask).getByRole("button", { name: textIn("fr", "common.delete") })).toBeTruthy();
   });
 });
 

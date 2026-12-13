@@ -34,3 +34,38 @@ export function StackBadge({ photoId, inline = false }: { photoId: string; inlin
     </button>
   );
 }
+
+/** Room the tray leaves round a cell where nothing joins it. */
+const TRAY_PAD = "3px";
+const TRAY_RADIUS = "5px";
+
+/** The tray behind a member of an expanded stack, so its members read as one
+ *  group (#372): it reaches halfway across the gap to a neighbour in the same
+ *  run, along the way the list flows, and is closed and rounded at the run's
+ *  first and last cell. The surface the cells sit on says how far that is:
+ *  --sl-stack-x (left and right, a grid filling rows) or --sl-stack-y (top and
+ *  bottom, a column), half its gap; a surface that sets neither is taken for a
+ *  row with 4px gaps. Nothing for a collapsed stack or a photo in no stack. */
+export function StackTray({ photoId }: { photoId: string }) {
+  const stack = useVisibleStack(photoId);
+  if (!stack?.expanded) return null;
+  const { runStart, runEnd } = stack;
+  const x = `calc(-1 * var(--sl-stack-x, 2px))`;
+  const y = `calc(-1 * var(--sl-stack-y, ${TRAY_PAD}))`;
+  const pad = `-${TRAY_PAD}`;
+  const r = (closed: boolean) => (closed ? TRAY_RADIUS : "0");
+  return (
+    <div
+      aria-hidden="true"
+      data-stack-tray={runStart && runEnd ? "alone" : runStart ? "start" : runEnd ? "end" : "middle"}
+      className="pointer-events-none absolute bg-surface-4"
+      style={{
+        left: runStart ? pad : x,
+        right: runEnd ? pad : x,
+        top: runStart ? pad : y,
+        bottom: runEnd ? pad : y,
+        borderRadius: `${r(runStart)} ${r(runEnd)} ${r(runEnd)} ${r(runStart)}`,
+      }}
+    />
+  );
+}

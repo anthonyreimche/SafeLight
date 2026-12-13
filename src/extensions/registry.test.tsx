@@ -47,6 +47,8 @@ import {
 } from "./registry";
 import { useOpenWindow } from "./window-store";
 import { useDevelopStore } from "@/state/develop-store";
+import { updateSettings } from "@/state/settings-store";
+import { textIn } from "@/i18n/i18n.test-support";
 import { getStageTextures, setStageTexture } from "@/rendering/render-bridge";
 import { CALLBACK_FAILURE_LIMIT, CATALOG_HOOK_TIMEOUT_MS, useCallbackFailures } from "./guard";
 import { getAllDescriptors, getParamDescriptor, setExtensionName, unregisterStageParams } from "./param-registry";
@@ -240,6 +242,13 @@ describe("registerModule", () => {
     expect(moduleLabel("library")).toBe("Library");
     expect(moduleLabel("map")).toBe("Map");
     expect(moduleLabel("develop")).toBe("develop");
+  });
+
+  it("names Library and Develop in the interface's language, whatever label registered them", () => {
+    registerModule("safelight.library", { id: "library", label: "Library", component: View });
+    updateSettings({ language: "de" });
+    expect(moduleLabel("library")).toBe(textIn("de", "module.library"));
+    updateSettings({ language: "system" });
   });
 
   it("is swept with the rest of the extension's contributions", () => {

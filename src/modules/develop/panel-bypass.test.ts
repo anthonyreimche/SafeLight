@@ -18,7 +18,7 @@ import {
 import { registerComputedParams, registerStageParams, unregisterExtensionParams } from "@/extensions/param-registry";
 import { DEFAULT_PIPELINE, usePipelineStore } from "@/extensions/pipelines";
 import { pasteLook } from "@/catalog/paste-look";
-import { applyPanelBypass, bypassParamBag, panelIsPreviewable, switchPanelsOff } from "./panel-bypass";
+import { applyPanelBypass, bypassParamBag, panelIsPreviewable, panelOffTransformName, switchPanelsOff } from "./panel-bypass";
 
 const panel = (id: string, extensionId: string, owns?: RegisteredPanel["owns"]): RegisteredPanel => ({
   id,
@@ -206,6 +206,12 @@ describe("a panel whose extension registers a display transform", () => {
   it("does so too when the photo follows a default that is one of its extension's", () => {
     usePipelineStore.setState({ activeId: filmic.id });
     expect(applyPanelBypass(edited, held, state).displayTransform).toBe(DEFAULT_PIPELINE);
+  });
+
+  it("names the tone mapper the photo draws with while held, so the eye can say it isn't a before view (#375)", () => {
+    expect(panelOffTransformName("tonemap.panel", filmic.id, state)).toBe("Built-in");
+    expect(panelOffTransformName("tonemap.panel", other.id, state)).toBeNull();
+    expect(panelOffTransformName("core.about", filmic.id, state)).toBeNull();
   });
 
   it("leaves another extension's transform alone", () => {

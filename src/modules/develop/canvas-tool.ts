@@ -128,3 +128,15 @@ export function escapeCanvasTool(): boolean {
   setCanvasTool(held.owner, null);
   return true;
 }
+
+/** Let the held tool go, telling it as Escape does, unless one of
+ *  `extensionIds` holds it: the extensions whose parts enclose a press, from
+ *  the innermost out. A press anywhere in the holder's own panel keeps it,
+ *  another extension's mask sub-panel inside it included; a press in another
+ *  extension's panel ends it, so a later press on the image, meant for that
+ *  panel's work, can't paint with the tool. */
+export function releaseCanvasToolExcept(extensionIds: readonly string[]): void {
+  const held = useCanvasToolStore.getState().held;
+  if (!held || extensionIds.includes(held.owner)) return;
+  escapeCanvasTool();
+}

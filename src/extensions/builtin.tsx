@@ -12,6 +12,8 @@
 import type { SafelightAPI } from "./types";
 import { DENOISE_STAGE } from "@/rendering/webgl/builtin-denoise";
 import { CORE_EXTENSION_ID, noteBuiltinExtensions } from "./core-extension";
+import { CORE_EXTENSION_MESSAGES } from "@/i18n/builtin-messages";
+import type { Message } from "@/i18n/format";
 
 export interface BuiltinExtension {
   id: string;
@@ -25,6 +27,9 @@ export interface BuiltinExtension {
   /** Saved layouts never switch it on or off: whatever the user chose for it
    *  stands, whichever layout is picked. */
   keepAcrossLayouts?: boolean;
+  /** Translations of what it registers, keyed by the English, as an
+   *  extension's locale files are (#326). */
+  messages?: Readonly<Record<string, Readonly<Record<string, Message>>>>;
   activate(api: SafelightAPI): void;
   /** Tear down side effects when disabled (built-ins can't be uninstalled, but
    *  may patch globals). */
@@ -41,6 +46,7 @@ export const BUILTIN_EXTENSIONS: BuiltinExtension[] = [
     version: V,
     description: "Extension manager, the stock themes and the Classic layout.",
     locked: true,
+    messages: CORE_EXTENSION_MESSAGES,
     activate(api) {
       // Extensions are managed in a pop-up (the puzzle button in the top bar),
       // not a dockable panel — see ExtensionsDialog.

@@ -1,0 +1,43 @@
+// Safelight — founded and principally authored by Anthony Reimche.
+// Copyright (C) 2026 Anthony Reimche. Licensed under the GNU GPL v3 with an
+// attribution-preservation term (GPL v3 §7b) — see LICENSE. This notice must
+// be preserved in derived versions.
+
+export default {
+  "language.label": "Language",
+  "language.system": "System ({language})",
+  "language.tooltip": "The language of Safelight's menus, windows and panels. System follows your computer's language when Safelight has it, else English. Extensions that come with translations follow it too.",
+  "common.continue": "Continue",
+  "common.back": "Back",
+  "common.cancel": "Cancel",
+  "common.ok": "OK",
+  "common.close": "Close",
+  "common.save": "Save",
+  "common.done": "Done",
+  "common.skip": "Skip",
+  "common.reset": "Reset",
+  "common.delete": "Delete",
+  "common.remove": "Remove",
+  "common.apply": "Apply",
+  "common.open": "Open",
+  "common.browse": "Browse…",
+  "common.retry": "Try again",
+  "common.on": "On",
+  "common.off": "Off",
+  "common.yes": "Yes",
+  "common.no": "No",
+  "common.loading": "Loading…",
+  "common.search": "Search",
+  "common.maximize": "Maximize",
+  "common.restore": "Restore",
+  "common.percent": "{value}%",
+  "scaleStepper.decrease": "Decrease {name}",
+  "scaleStepper.increase": "Increase {name}",
+  "module.library": "Library",
+  "module.develop": "Develop",
+  "colourWheel.disc": "{label} hue and saturation",
+  "colourWheel.hue": "{label} hue",
+  "colourWheel.saturation": "{label} saturation",
+  "colourWheel.level": "{label} {level}",
+  "colourWheel.gestures": "Drag to set the hue and saturation · hold Shift for fine control · arrow keys step (Shift: 10) · double-click to reset",
+} as const;

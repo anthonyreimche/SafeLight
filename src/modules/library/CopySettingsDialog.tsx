@@ -6,6 +6,7 @@
 import { useId, useMemo, useState } from "react";
 import type { DevelopParams } from "@/catalog/types";
 import { transformPresetField } from "@/extensions/pipelines";
+import { Checkbox } from "@/extensions/ui-kit";
 import { presetFields, buildPartialBag, buildPartialParams } from "@/modules/develop/preset-summary";
 import type { DevelopClipboard } from "@/state/develop-clipboard";
 import { Dialog } from "@/ui/components/Dialog";
@@ -106,14 +107,9 @@ export function CopySettingsDialog({
 
       <div className="flex items-center justify-between px-3 py-1.5 text-[10px] uppercase tracking-widest text-text-muted">
         <span>Include</span>
-        <label className="flex cursor-pointer items-center gap-1 normal-case">
-          <input
-            type="checkbox"
-            checked={showAll}
-            onChange={(e) => setShowAll(e.target.checked)}
-          />
-          Show all
-        </label>
+        <span className="normal-case tracking-normal">
+          <Checkbox checked={showAll} onChange={setShowAll} label="Show all" />
+        </span>
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
@@ -124,32 +120,27 @@ export function CopySettingsDialog({
         ) : (
           <>
             {visible.map((f) => (
-              <label
-                key={f.id}
-                className="flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-[11px] text-text-secondary hover:bg-surface-2"
-              >
-                <input
-                  type="checkbox"
+              <div key={f.id} className="rounded px-1 py-1 hover:bg-surface-2">
+                <Checkbox
                   checked={selected.has(f.id)}
                   onChange={() => toggle(f.id)}
+                  label={
+                    <span className="flex min-w-0 gap-2">
+                      <span className="min-w-0 flex-1 truncate">{f.label}</span>
+                      {f.value && (
+                        <span className="shrink-0 tabular-nums text-text-muted">
+                          {f.value}
+                        </span>
+                      )}
+                    </span>
+                  }
                 />
-                <span className="min-w-0 flex-1 truncate">{f.label}</span>
-                {f.value && (
-                  <span className="shrink-0 tabular-nums text-text-muted">
-                    {f.value}
-                  </span>
-                )}
-              </label>
+              </div>
             ))}
             {hasBag && (
-              <label className="flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-[11px] text-text-secondary hover:bg-surface-2">
-                <input
-                  type="checkbox"
-                  checked={includeBag}
-                  onChange={() => toggle(BAG_FIELD)}
-                />
-                <span className="min-w-0 flex-1 truncate">Extension stages</span>
-              </label>
+              <div className="rounded px-1 py-1 hover:bg-surface-2">
+                <Checkbox checked={includeBag} onChange={() => toggle(BAG_FIELD)} label="Extension stages" />
+              </div>
             )}
           </>
         )}
