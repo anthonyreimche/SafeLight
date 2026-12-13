@@ -1320,7 +1320,8 @@ export interface StageTextureProviderOptions {
      *  view, thumbnails and headless renders draw, which is asked for with it
      *  false. For a variant that is costly at an export's size and enough at
      *  the screen's, such as another photo drawn whole. Dropping a variant drops
-     *  both. Needs Safelight 3.2.10. */
+     *  both. An export's copy is let go once no export draws with it (3.2.11).
+     *  Needs Safelight 3.2.10. */
     exportCopies?: boolean;
 }
 

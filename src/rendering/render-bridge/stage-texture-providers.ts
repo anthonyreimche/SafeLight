@@ -12,8 +12,9 @@
 // (noteLiveStageBag). What is made is held among the extension's stage textures,
 // within its budget, and the least recently bound is let go to make room, never
 // one the open photo's bag names or a frame in flight draws with: it can be
-// asked for again. A variant goes to the render worker only when a frame there
-// needs it; an export's renderer in the window reads it where it is held.
+// asked for again. An export's own copy goes as soon as no export draws with
+// it. A variant goes to the render worker only when a frame there needs it; an
+// export's renderer in the window reads it where it is held.
 
 import type { StageTextureData, StageVariantUse } from "@/extensions/types";
 import { onStagesReleased, useRegistry } from "@/extensions/registry";
@@ -229,11 +230,17 @@ function ask(key: string, plainKey: string, variant: string, bag: Readonly<Recor
   return request.outcome;
 }
 
+/** An export's copy is drawn at the export's size, often the size of the
+ *  photo, so it is let go once no export draws with it rather than kept for
+ *  the next one. */
 function pin(keys: readonly string[], by: number): void {
   for (const key of keys) {
     const n = (pins.get(key) ?? 0) + by;
     if (n > 0) pins.set(key, n);
-    else pins.delete(key);
+    else {
+      pins.delete(key);
+      if (key.endsWith(EXPORT_COPY) && !liveKeys.includes(key)) forgetVariant(key);
+    }
   }
   if (by < 0) dropUnneeded();
 }
