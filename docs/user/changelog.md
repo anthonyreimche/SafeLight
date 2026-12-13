@@ -4,6 +4,16 @@ All notable changes to Safelight are documented in this file.
 
 ## [Unreleased]
 
+### Planned
+- B&W and HDR image support
+- HDR / focus stacking and photo merge
+- Lightroom catalogue import (sql.js)
+- Mobile-responsive viewing
+- Camera profile / base tuning controls
+- Stage-by-stage migration of the develop shader to extension-contributed processing stages
+
+## [3.2.11] - 2026-12-13
+
 ### Added
 - **Safelight in your language** — Safelight now speaks English, French, German, Simplified Chinese and Traditional Chinese. It follows your computer's language when it has it, and English otherwise; pick another in **Preferences ▸ Interface ▸ Language**, or first thing on the welcome screen. The change applies at once, without a restart. This release translates the top bar, menus, dialogues, dock panel headers, the welcome screens and Preferences, and updates to 135 official extensions translate their panels, windows and Preferences sections too; other extensions follow once their authors add translations. Undo's step names stay in English, as they are saved with each edit. For extension authors: declare `languages` in `safelight.json`, ship `locales/<code>.json` files, and read them with `api.i18n` (`t`, `useT`, `language`, `useLanguage`, `onChange`); a language you don't have falls back to your `fallback` language, then English. Messages can be keyed by their English text, and what you register in English (panel titles, settings, shortcut names, mask component kinds, brush tips, decoders, export processors and their settings, your extension's name) is translated by Safelight from the same files and switches with the language, without registering again. `components.Panel` takes an `id` to keep its open state under a translated title. Needs Safelight 3.2.11.
 - **See which panels change the photo** — a dot in a panel's header while its effect changes the photo open in Develop, or at least one of the photos selected in the Library, so you can tell with the panel collapsed (#371). A panel whose own switch is off, or whose effect is at a setting that draws nothing, has no dot. Turn the dots off in **Preferences ▸ Interface ▸ Mark panels that change the photo**.
@@ -19,14 +29,8 @@ All notable changes to Safelight are documented in this file.
 - **A brush stays with its panel** — a brush left on, such as **Paint Layers**' paint stroke, kept painting after its panel was switched off or another panel was opened, so a drag meant for **Effects** added a stroke and switched the paint panel back on (#373). Working in another panel now puts the brush down, as Esc does. Brushing a mask and then using that mask's sliders keeps it.
 - **The preview eye on a tone mapper says what it shows** — holding the eye on a tone mapper's panel, such as **3D Colorimetric Film**, shows the photo with the Built-in tone mapper, which on a RAW can look brighter and harder than the film look, not the photo before your edit (#375). **Panel Toggle** 1.2.0's tooltip now says so.
 - **Effect switches say whether they're on** — the switch in a panel's header now reads "Retinex is off. Click to switch it on", and **Preferences ▸ Interface ▸ Switched-off effects** says it only changes a panel while its switch is off (#374).
-
-### Planned
-- B&W and HDR image support
-- HDR / focus stacking and photo merge
-- Lightroom catalogue import (sql.js)
-- Mobile-responsive viewing
-- Camera profile / base tuning controls
-- Stage-by-stage migration of the develop shader to extension-contributed processing stages
+- **Exports with another photo drawn in let go of it** — an export that draws another photo into this one, such as **Composite**, kept its full-size copy of that photo after the export finished, so memory stayed high and a later export could run out (#379). The copy now goes as soon as the export is done.
+- **G'MIC settings that share a name work on their own** — in G'MIC filters with two settings of the same name, such as **Bokeh**'s starting and ending Density, moving one moved the other, and the headings that tell them apart were missing (#377). **G'MIC** 2.2.1 keeps each one apart and shows G'MIC's headings.
 
 ## [3.2.10] - 2026-12-07
 

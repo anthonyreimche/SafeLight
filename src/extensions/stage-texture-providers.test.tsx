@@ -456,7 +456,7 @@ describe("stage texture variants made on demand", () => {
   describe("a provider that makes exports their own copy", () => {
     type Provide = (variant: string, signal: AbortSignal, bag: Readonly<Record<string, unknown>>, use: StageVariantUse) => Promise<StageTextureData | null>;
 
-    it("asks for an export's copy apart from the one other frames draw, and holds both", async () => {
+    it("asks for an export's copy apart from the one other frames draw", async () => {
       const provide = vi.fn<Provide>(async () => tex());
       makeScopedAPI("acme").setStageTextureProvider("acme.calib", "table", provide, { exportCopies: true });
       expect(await frame(bagFor("v1"))).toBeNull();
@@ -467,19 +467,33 @@ describe("stage texture variants made on demand", () => {
         ["v1", { export: false }],
         ["v1", { export: true }],
       ]);
+    });
+
+    it("lets go of an export's copy once no export draws with it, and asks again for the next", async () => {
+      const provide = vi.fn<Provide>(async () => tex());
+      makeScopedAPI("acme").setStageTextureProvider("acme.calib", "table", provide, { exportCopies: true });
+      await frame(bagFor("v1"));
+      const exported = { ...bagFor("v1"), ...exportStageVariants(bagFor("v1")) };
+      const first = await needStageVariants(exported);
+      const second = await needStageVariants(exported);
       expect(held()).toEqual([`${KEY}#v1`, `${KEY}#${String(exported[KEY])}`].sort());
+      first?.release();
+      expect(held()).toHaveLength(2);
+      second?.release();
+      expect(held()).toEqual([`${KEY}#v1`]);
       expect(await frame(exported)).toBeNull();
-      expect(provide).toHaveBeenCalledTimes(2);
+      expect(provide).toHaveBeenCalledTimes(3);
     });
 
     it("lets go of a variant's export copy with it", async () => {
       const provide = vi.fn<Provide>(async () => tex());
       const api = makeScopedAPI("acme");
       api.setStageTextureProvider("acme.calib", "table", provide, { exportCopies: true });
-      await frame({ ...bagFor("v1"), ...exportStageVariants(bagFor("v1")) });
+      const lease = await needStageVariants({ ...bagFor("v1"), ...exportStageVariants(bagFor("v1")) });
       expect(held()).toHaveLength(1);
       api.dropStageTextureVariants("acme.calib", "table", "v1");
       expect(held()).toEqual([]);
+      lease?.release();
     });
 
     it("names no copy for a provider that doesn't ask for them, and tells it no frame is an export's", async () => {
