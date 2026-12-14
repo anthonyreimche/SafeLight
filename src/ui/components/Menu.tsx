@@ -54,9 +54,10 @@ export function MenuItem({ checked, title, hint, onClick, children }: MenuItemPr
       <span aria-hidden="true" className="w-3 shrink-0 text-slider-fill">
         {checked ? "✓" : ""}
       </span>
-      <span className="truncate">{children}</span>
+      <span className="min-w-0 truncate">{children}</span>
       {hint != null && hint !== false && (
-        <span className="ml-auto shrink-0 pl-2 text-text-muted">{hint}</span>
+        // When the row runs out of room the hint gives way before the label.
+        <span className="ml-auto min-w-0 shrink-[4] truncate pl-2 text-text-muted">{hint}</span>
       )}
     </button>
   );

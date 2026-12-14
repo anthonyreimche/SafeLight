@@ -31,18 +31,20 @@
 
 import { kelvinFromWhiteBalanceGains, whiteBalanceMultipliers } from "@/rendering/blackbody";
 import type { DecodeFailure, RawFloatImage } from "./decode-result";
-import { isFujifilmRaw } from "@/catalog/exif";
-import { normalizeRotation } from "@/catalog/orient";
+import { isFujifilmRaw, parseExif } from "@/catalog/exif";
+import { normalizeRotation, orientationToRotation } from "@/catalog/orient";
 import { getSettings } from "@/state/settings-store";
 import { finishFrame, isAbandoned } from "./frame-bridge";
 import {
   acquireInstance,
   decodePoolFailure,
   discardInstance,
+  newInstance,
   releaseInstance,
   type DecodeRequest,
   type LibRawInstance,
 } from "./decode-pool";
+import { bandCount, decodeInBands, isXTransRaf, type BandedFrame } from "./xtrans-bands";
 
 interface Watched {
   /** Awaits a call on the instance; it fails once the time limit is up. */
@@ -245,6 +247,40 @@ function interpolationQuality(buffer: ArrayBuffer): 2 | 3 {
   return getSettings().fujifilmRawDecode === "faster" && isFujifilmRaw(buffer) ? 2 : 3;
 }
 
+// One band decode at a time: each takes most of the machine's cores, and a
+// second meanwhile decodes whole on its pooled instance.
+let banding = false;
+
+// EXIF orientations LibRaw turns a RAF by; a mirrored one is left to it.
+const TURN_ORIENTATIONS = new Set([1, 3, 6, 8]);
+
+/** A full-size X-Trans frame decoded in bands (xtrans-bands.ts), as the sensor
+ *  lies, with the clockwise turn LibRaw would have given it; null to decode it
+ *  whole. `frame` is the header's, already upright. */
+async function bandedFrame(
+  buffer: ArrayBuffer,
+  settings: Record<string, unknown>,
+  frame: NonNullable<RawMetadata["frame"]>,
+): Promise<{ banded: BandedFrame; upright: number } | null> {
+  const count = bandCount(globalThis.navigator?.hardwareConcurrency);
+  if (banding || count < 2) return null;
+  banding = true;
+  try {
+    // LibRaw takes a RAF's flip from the EXIF of the JPEG preview it carries,
+    // which is what parseExif reads.
+    const { orientation } = await parseExif(new Blob([buffer]));
+    if (orientation !== undefined && !TURN_ORIENTATIONS.has(orientation)) return null;
+    const upright = orientationToRotation(orientation);
+    const sensor = upright % 180 === 0 ? frame : { width: frame.height, height: frame.width };
+    const limit = decodeTimeLimitForFrame(frame.width, frame.height);
+    const banded = await decodeInBands(buffer, settings, sensor, count, newInstance, limit);
+    if (!banded || banded.width !== sensor.width || banded.height !== sensor.height) return null;
+    return { banded, upright };
+  } finally {
+    banding = false;
+  }
+}
+
 // How running out of memory surfaces: a RangeError on this page (the copy or
 // the float frame), an abort from libraw's worker once its heap can't grow.
 function outOfMemory(e: unknown, message: string): boolean {
@@ -337,15 +373,21 @@ export async function decodeRawFloatViaLibRaw(
   // A transferred buffer is gone after the first open; a frame that goes to
   // half size needs the file's bytes again for the reopen, so it asks `reread`.
   const reopenable = !transfer || !!reread;
+  // A band decode opens the file once a band, so the buffer stays here and the
+  // pooled instance gets a copy.
+  const bandable =
+    !request?.background && bandCount(globalThis.navigator?.hardwareConcurrency) > 1 && isXTransRaf(buffer);
   let frame: RawMetadata["frame"];
   let halfSize = false;
+  // Bands decoded the frame: the pooled instance read only the header.
+  let headerOnly = false;
   // The instance goes back to the pool as soon as its samples are ours, so the
   // next decode runs while the frame worker converts these.
   let handedBack = false;
   const handBack = (): void => {
     if (handedBack) return;
     handedBack = true;
-    watched.done(frame && heapPeak(frame, fileBytes, halfSize));
+    watched.done(headerOnly ? fileBytes : frame && heapPeak(frame, fileBytes, halfSize));
   };
   try {
     const settings = {
@@ -373,7 +415,7 @@ export async function decodeRawFloatViaLibRaw(
       // half-size decode would halve every full-size one after it.
       halfSize: false,
     };
-    await watched.call(raw.open(forLibRaw(buffer, transfer), settings));
+    await watched.call(raw.open(forLibRaw(buffer, transfer && !bandable), settings));
     const meta = (await watched.call(raw.metadata(true))) ?? {};
     frame = frameOf(meta);
     if (frame) watched.extendTo(decodeTimeLimitForFrame(frame.width, frame.height));
@@ -394,7 +436,13 @@ export async function decodeRawFloatViaLibRaw(
         await watched.call(raw.open(forLibRaw(again, transfer), { ...settings, halfSize }));
       }
     }
-    const px: unknown = await watched.call(raw.imageData());
+    const bands = bandable && !halfSize && frame ? await bandedFrame(buffer, settings, frame) : null;
+    // Bands that gave up leave the whole decode its full time from here.
+    if (bandable && !bands && frame) watched.extendTo(watched.elapsed() + decodeTimeLimitForFrame(frame.width, frame.height));
+    headerOnly = !!bands;
+    const px: unknown = bands
+      ? { data: bands.banded.pixels, width: bands.banded.width, height: bands.banded.height }
+      : await watched.call(raw.imageData());
     handBack();
 
     // imageData() may return undefined on WASM errors even if metadata succeeded
@@ -491,7 +539,7 @@ export async function decodeRawFloatViaLibRaw(
         height,
         stride,
         gain: scale * 2 ** -bias,
-        turn,
+        turn: normalizeRotation(turn + (bands?.upright ?? 0)),
         foveon: num((meta as Record<string, unknown>).is_foveon) > 0,
         cacheEdge: request?.cacheEdge,
       },
@@ -511,7 +559,8 @@ export async function decodeRawFloatViaLibRaw(
       `libraw ${bits}-bit ${stride}ch ${width}×${height}` +
       ` ×${scale.toFixed(2)} white point` +
       (bias ? `, ${(-bias).toFixed(2)} EV exposure bias` : "") +
-      (reduced ? ", half size" : "");
+      (reduced ? ", half size" : "") +
+      (bands ? `, ${bands.banded.bands} bands` : "");
     const seconds = (watched.elapsed() / 1000).toFixed(1);
     console.log("[libraw] decoded", status, `in ${seconds} s`);
     return {
