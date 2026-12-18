@@ -342,3 +342,41 @@ describe("switchPanelsOff after a panel was switched off", () => {
     unregisterExtensionParams("saturation-curve");
   });
 });
+
+// #388: the frame Crop & Straighten draws is Transform's to take only once
+// Transform corrects something, as the frame is then drawn against it.
+describe("Transform beside Crop & Straighten's frame", () => {
+  const state = withPanels(panel("core.transform", "transform"), panel("core.crop", "crop"));
+  const framed: DevelopParams = {
+    ...DEFAULT_DEVELOP_PARAMS,
+    straighten: 2,
+    crop: { ...DEFAULT_DEVELOP_PARAMS.crop, x: 0.1, y: 0.1, width: 0.8, height: 0.8 },
+  };
+  const keystoned: DevelopParams = { ...framed, transform: { ...DEFAULT_DEVELOP_PARAMS.transform, perspectiveV: 20 } };
+
+  it("takes nothing from a photo that is only cropped and straightened", () => {
+    expect(switchPanelsOff({ params: framed, paramBag: {} }, ["core.transform"], 5200, state).taken).toEqual({
+      params: {},
+      paramBag: {},
+    });
+  });
+
+  it("leaves the frame in place while its eye is held on such a photo", () => {
+    const drawn = applyPanelBypass(framed, { "core.transform": true }, state);
+    expect(drawn.crop).toEqual(framed.crop);
+    expect(drawn.straighten).toBe(2);
+  });
+
+  it("takes the frame along with a correction of its own", () => {
+    const { taken } = switchPanelsOff({ params: keystoned, paramBag: {} }, ["core.transform"], 5200, state);
+    expect(Object.keys(taken.params).sort()).toEqual(["crop", "straighten", "transform"]);
+    const drawn = applyPanelBypass(keystoned, { "core.transform": true }, state);
+    expect(drawn.crop).toEqual(DEFAULT_DEVELOP_PARAMS.crop);
+    expect(drawn.straighten).toBe(DEFAULT_DEVELOP_PARAMS.straighten);
+  });
+
+  it("leaves Crop & Straighten taking its own frame", () => {
+    const { taken } = switchPanelsOff({ params: framed, paramBag: {} }, ["core.crop"], 5200, state);
+    expect(Object.keys(taken.params).sort()).toEqual(["crop", "straighten"]);
+  });
+});

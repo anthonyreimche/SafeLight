@@ -219,7 +219,7 @@ maskInputKey(): Promise<string | null>; // 3.2.8: key of the colour the open pho
 registerInputProfiles(resolver: InputProfileResolver): void; // 3.2.3: { resolve(photo, file) }
 invalidateInputProfiles(): void;                   // 3.2.3
 useMaskPanels(): MaskPanelEntry[];                 // 3.2.0: { id, title, owns, component, extensionParams }
-usePanelSwitch(panelId: string): PanelSwitchProps | null; // 3.2.10: { enabled, onEnabledChange, switchDisabled? }
+usePanelSwitch(panelId: string): PanelSwitchProps | null; // 3.2.10: { enabled, onEnabledChange, switchDisabled? }; 3.2.12: atDefaults?
 useOlderProcessing(): boolean;                     // 3.2.0
 autoAdjust: { whiteBalance(); whiteBalanceAt(point); tone() }; // 3.2.0, each a Promise<void>
 autoAdjust.forPhoto(photoId, { tone?, whiteBalance?, params?, paramBag? }): Promise<{ exposure?; contrast?; highlights?; shadows?; whites?; blacks?; temperature?; tint? } | null>; // 3.2.9

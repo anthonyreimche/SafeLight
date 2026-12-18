@@ -175,6 +175,10 @@ const releaseHeldToolElsewhere = (e: ReactPointerEvent) => {
   releaseCanvasToolExcept(owners);
 };
 
+// A header control that draws nothing (Panel Switches beside a panel's own
+// switch) leaves no gap, so every panel's switch and title line up (#388).
+const HEADER_CONTROL = "flex items-center leading-none empty:hidden";
+
 function PanelHeader({ id }: { id: string }) {
   const containerRef = useContext(ContainerCtx);
   const title = usePanelTitle(id);
@@ -233,7 +237,7 @@ function PanelHeader({ id }: { id: string }) {
         {marker}
       </span>
       {Accessory && (
-        <span className="flex items-center leading-none">
+        <span className={HEADER_CONTROL}>
           <ErrorBoundary
             key={boundaryKey(id, Accessory)}
             what={`Panel "${id}" header`}
@@ -244,7 +248,7 @@ function PanelHeader({ id }: { id: string }) {
         </span>
       )}
       {headerAccessories.map(({ id: accId, extensionId: accExtension, component: A }) => (
-        <span key={accId} data-extension={accExtension} className="flex items-center leading-none">
+        <span key={accId} data-extension={accExtension} className={HEADER_CONTROL}>
           <ErrorBoundary
             key={boundaryKey(accId, A)}
             what={`Header control "${accId}"`}
@@ -264,7 +268,7 @@ function PanelHeader({ id }: { id: string }) {
         </span>
       ))}
       {ownSwitch && (
-        <span data-extension={extensionId} className="flex items-center leading-none">
+        <span data-extension={extensionId} className={HEADER_CONTROL}>
           <ErrorBoundary
             key={boundaryKey(id, ownSwitch)}
             what={`Panel "${id}" switch`}

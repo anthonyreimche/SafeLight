@@ -5069,6 +5069,10 @@ export interface AppSettings {
      *  "hide", the default, or "dim", greyed out and out of reach. Preferences ▸
      *  Interface ▸ Switched-off effects. Needs Safelight 3.2.10. */
     offEffectControls: "hide" | "dim";
+    /** How a panel header's power switch shows a panel switched off:
+     *  "crossed", the default, or "dim" beside a bright switch that's on.
+     *  Preferences ▸ Interface ▸ Panel switches. Needs Safelight 3.2.12. */
+    panelSwitchLook: "crossed" | "dim";
     highContrast: boolean;
     strongFocus: boolean;
     colorVisionFilter: ColorVisionFilter;
@@ -7120,7 +7124,7 @@ export interface MaskAdjustments {
     sharpness: number;
 }
 
-export type MaskType = "linear" | "radial" | "brush";
+export type MaskType = "linear" | "radial" | "brush" | "path";
 
 export interface BrushDab {
     x: number;
@@ -7154,6 +7158,18 @@ export interface RadialMaskGeo {
 export interface BrushMaskGeo {
     dabs: BrushDab[];
     feather: number;
+}
+
+/** An outline drawn point by point, in source-UV. It covers what it encloses
+ *  once closed; feather (0..1) softens its edge on both sides. Needs
+ *  Safelight 3.2.12. */
+export interface PathMaskGeo {
+    points: {
+        x: number;
+        y: number;
+    }[];
+    feather: number;
+    closed: boolean;
 }
 
 export interface LumRangeGeo {
@@ -7191,6 +7207,7 @@ export interface MaskComponent {
     linear?: LinearMaskGeo;
     radial?: RadialMaskGeo;
     brush?: BrushMaskGeo;
+    path?: PathMaskGeo;
     lumRange?: LumRangeGeo;
     colorRange?: ColorRangeGeo;
     extension?: MaskComponentExtension;
@@ -7454,6 +7471,12 @@ export interface PanelSwitchProps {
     /** What the panel shows in place of its body while the switch is off
      *  (PanelSwitchContribution.offBody). */
     offBody?: ComponentType;
+    /** Nothing of the panel's is set: its switch and every value it holds are
+     *  at their defaults. components.PanelSwitchButton then draws a switch
+     *  that's off as an untouched panel's, dimmed, rather than crossed out. Pass
+     *  it with `switchDisabled` for a switch with nothing to switch. Needs
+     *  Safelight 3.2.12. */
+    atDefaults?: boolean;
 }
 
 /** Core's auto adjustments (api.develop.autoAdjust). */
