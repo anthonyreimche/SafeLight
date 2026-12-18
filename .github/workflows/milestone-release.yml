@@ -26,7 +26,10 @@ env:
 
 jobs:
   # ── 1. Validate the milestone title and create the git tag (if needed) ───────
+  # A week with no core changes closes a milestone renamed "Week of …", which
+  # releases nothing.
   tag:
+    if: startsWith(github.event.milestone.title, 'v')
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.version.outputs.tag }}

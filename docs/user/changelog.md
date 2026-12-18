@@ -12,6 +12,9 @@ All notable changes to Safelight are documented in this file.
 - Camera profile / base tuning controls
 - Stage-by-stage migration of the develop shader to extension-contributed processing stages
 
+### Changed
+- **A stack stays together whatever the sort** — in the Library grid and the filmstrip, a stack's photos now sit side by side under every sort and direction, so an expanded stack is never split by other photos (#387). The stack stands where its first photo in the sort would, and its photos follow in the sort's order.
+
 ### Fixed
 - **A tone mapper's panel switches off without changing the tone mapper** — the preview eye and the on/off switch on a tone mapper's panel, such as **3D Colorimetric Film**, swapped the photo to the **Built-in** tone mapper, which could look much more saturated, and switching it off wrote that swap into the edit (#389). Now they put the panel's settings at their defaults and the photo keeps the tone mapper it uses; pick another from the menu in Develop's bottom bar. For extension authors: `PanelHeaderContext.offTransform` is always null.
 
