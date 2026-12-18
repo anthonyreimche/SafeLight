@@ -68,6 +68,7 @@
       "electron/main.cjs",
       "electron/app-protocol.cjs",
       "electron/app-windows.cjs",
+      "electron/appimage-launcher.cjs",
       "electron/atomic-write.cjs",
       "electron/chromium-switches.cjs",
       "electron/crash-recovery.cjs",
