@@ -33,26 +33,26 @@ Without them the board step is skipped: labels and milestones still work.
 ## Daily flow
 
 1. Someone opens an issue. Triage labels it and sorts it (rules and tests: `build-scripts/issue-triage.mjs`):
-   - **Bugs and anything urgent** go to the board's **Ready** column, placed by urgency, in the **next release**.
-   - **Requests** wait in **Backlog** with no release.
+   - **Bugs and anything urgent** go to the board's **Ready** column, placed by urgency, in the **week's release**.
+   - **Requests** wait in **Backlog**, also in the week's release.
 2. You and Claude work the Ready column top down. Set an issue to **In progress** when you start it and close it when it's done.
-3. Close the release's milestone to tag and build it (`milestone-release.yml`).
+3. At the weekend, close the week's milestone to tag and build it (`milestone-release.yml`). A week with no core changes renames it "Week of …" first, which builds nothing.
 
 ## How an issue is sorted
 
 | What the issue says | Priority label | Board Priority | Status | Milestone |
 |---|---|---|---|---|
-| data loss, corrupt, security, won't open/start | critical | Expedite | Ready | next release |
-| crash, freeze, regression, broken, not working | urgent | Urgent | Ready | next release |
-| other bug words (wrong, error, comes back, resets…) | high | High | Ready | next release |
-| a request | medium | Medium | Backlog | none |
-| minor, cosmetic, nice to have, someday | low | Low | Backlog | none |
+| data loss, corrupt, security, won't open/start | critical | Expedite | Ready | week's release |
+| crash, freeze, regression, broken, not working | urgent | Urgent | Ready | week's release |
+| other bug words (wrong, error, comes back, resets…) | high | High | Ready | week's release |
+| a request | medium | Medium | Backlog | week's release |
+| minor, cosmetic, nice to have, someday | low | Low | Backlog | week's release |
 
-**Next release** is the release after the one being worked on: the lowest open `vX.Y.Z` milestone that hasn't shipped, plus one patch. While `v3.2.10` is open, new bugs go to `v3.2.11`, and the milestone is created if missing. With no version open, it's the latest release plus one.
+**Week's release** is the release being worked on: the lowest open `vX.Y.Z` milestone that hasn't shipped. With no version open, it's the latest release plus one patch, and the milestone is created. A daily sweep (or **Run workflow** with no number) puts every open issue without a milestone there.
 
 **Size:** Extension for extension proposals (titles starting `Extension:` or `#Extension:`), Version for big reworks (redesign, rewrite, language support…), Patch for bugs, speed, docs and builds, Revision otherwise.
 
-What you've set by hand stays: a `priority:` label, a `vX.Y.Z` milestone, or a board Status other than New. To re-sort one issue, run **Actions ▸ Triage Issues ▸ Run workflow** with its number. Older issues on the 📋 Backlog / 💤 Someday milestones lose them when they're re-sorted into Backlog.
+What you've set by hand stays: a `priority:` label, a `vX.Y.Z` milestone, or a board Status other than New. To re-sort one issue, run **Actions ▸ Triage Issues ▸ Run workflow** with its number. An issue parked on the 📋 Backlog milestone stays there.
 
 ## Code signing (optional)
 

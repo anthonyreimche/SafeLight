@@ -1,11 +1,11 @@
 name: build-safelight
 
-# Runs on every PR and push to main to verify the build works on all platforms
+# Runs on every PR and push to main or a week branch to verify the build works on all platforms
 on:
   pull_request:
-    branches: [main]
+    branches: [main, 'week/**']
   push:
-    branches: [main]
+    branches: [main, 'week/**']
 
 permissions:
   contents: read

@@ -7,10 +7,10 @@
 // sits on the project board (Status, Priority, Size). Pure, so the rules are
 // tested here and the workflow (.github/workflows/triage.yml) only applies them.
 //
-// Bugs and anything urgent go to Ready in the next release; requests wait in the
-// Backlog with no release. The next release is the one after the release being
-// worked on (the lowest open version milestone not yet shipped), so issues
-// opened while 3.2.10 is being finished land in 3.2.11.
+// Every issue goes in the week's release: the lowest open version milestone not
+// yet shipped, or the patch after the latest release when none is open. Bugs and
+// anything urgent sit in Ready; requests wait in the Backlog column. An issue
+// parked on a bucket milestone (📋 Backlog) stays there.
 
 /** Board Priority options, most urgent first, with the label each comes from. */
 const PRIORITIES = [
@@ -22,9 +22,6 @@ const PRIORITIES = [
 ];
 
 const READY_FROM = "High";
-
-/** The milestones the old triage sorted issues into, which carry no release. */
-const BUCKET_MILESTONES = ["🚀 Next Release", "📋 Backlog", "💤 Someday"];
 
 const VERSION = /^v(\d+)\.(\d+)\.(\d+)$/;
 
@@ -99,21 +96,21 @@ const parseVersion = (title) => {
 };
 const compare = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
 
-/** The release after the one being worked on: the lowest open version milestone
- *  not yet shipped, or the latest release when none is open. */
-export function nextRelease({ milestones, latestRelease }) {
+/** The week's release: the lowest open version milestone not yet shipped, or the
+ *  patch after the latest release when none is open. */
+export function weekRelease({ milestones, latestRelease }) {
   const shipped = parseVersion(latestRelease) ?? [0, 0, 0];
   const open = milestones
     .map((m) => parseVersion(m.title))
     .filter((v) => v && compare(v, shipped) > 0)
     .sort(compare);
-  const working = open[0] ?? shipped;
-  return `v${working[0]}.${working[1]}.${working[2] + 1}`;
+  const week = open[0] ?? [shipped[0], shipped[1], shipped[2] + 1];
+  return `v${week[0]}.${week[1]}.${week[2]}`;
 }
 
 /** What to do to an issue: labels to add and remove, its milestone (`{ set }`,
  *  `{ clear: true }` or null to leave it), and its board fields. A priority
- *  label or a release milestone someone already chose is kept. */
+ *  label or a milestone someone already chose is kept. */
 export function plan({ issue, milestones, latestRelease }) {
   const c = classify(issue);
   const current = issue.labels ?? [];
@@ -126,13 +123,7 @@ export function plan({ issue, milestones, latestRelease }) {
   if (c.extension) wanted.push("extension");
   const add = wanted.filter((l) => !current.includes(l));
 
-  const onRelease = parseVersion(issue.milestone) !== null;
-  const onBucket = BUCKET_MILESTONES.includes(issue.milestone);
-  let milestone = null;
-  if (!onRelease) {
-    if (status === "Ready") milestone = { set: nextRelease({ milestones, latestRelease }) };
-    else if (onBucket) milestone = { clear: true };
-  }
+  const milestone = issue.milestone ? null : { set: weekRelease({ milestones, latestRelease }) };
 
   return { labels: { add, remove: [] }, milestone, board: { status, priority: board, size: c.size } };
 }

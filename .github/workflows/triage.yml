@@ -3,15 +3,16 @@ name: Triage Issues
 # Sorts each new issue the moment it's opened (rules and tests in
 # build-scripts/issue-triage.mjs):
 #   - labels: type, area, priority (critical/urgent/high/medium/low), extension;
-#   - milestone: bugs and anything urgent go to the next release (the one after
-#     the release being worked on, so while v3.2.10 is open they land in
-#     v3.2.11, created if missing); requests get no milestone;
+#   - milestone: every issue goes in the week's release (the lowest open version
+#     milestone, or the patch after the latest release, created if missing); an
+#     issue parked on a bucket milestone such as 📋 Backlog stays there;
 #   - project board: Status Ready (bugs, urgent) or Backlog (requests), Priority
 #     (Expedite, Urgent, High, Medium, Low) and Size (Patch, Revision, Version,
 #     Extension), and a Ready item is placed in the column by urgency.
 # A priority label, a release milestone or a board Status someone already set is
 # never changed. Run it by hand (Actions ▸ Triage Issues ▸ Run workflow) to
-# re-sort one issue.
+# re-sort one issue. A daily sweep puts open issues that have no milestone in the
+# week's release.
 #
 # The board needs the repo variable PROJECT_URL and the secret ADD_TO_PROJECT_PAT
 # (see .github/AUTOMATION.md); without them labels and milestones still work.
@@ -19,21 +20,24 @@ name: Triage Issues
 on:
   issues:
     types: [opened, reopened]
+  schedule:
+    - cron: "0 12 * * *"
   workflow_dispatch:
     inputs:
       issue:
-        description: Issue number to re-sort
-        required: true
+        description: Issue number to re-sort (empty = sweep issues with no milestone)
+        required: false
 
 permissions:
   contents: read
   issues: write
 
 concurrency:
-  group: triage-${{ github.event.issue.number || inputs.issue }}
+  group: triage-${{ github.event.issue.number || inputs.issue || 'sweep' }}
 
 jobs:
   triage:
+    if: github.event_name == 'issues' || inputs.issue != ''
     runs-on: ubuntu-latest
     env:
       HAS_PROJECT_TOKEN: ${{ secrets.ADD_TO_PROJECT_PAT != '' }}
@@ -82,9 +86,6 @@ jobs:
               if (!ms) ms = (await github.rest.issues.createMilestone({ owner, repo, title: p.milestone.set })).data;
               await github.rest.issues.update({ owner, repo, issue_number: number, milestone: ms.number });
               core.info(`milestone: ${p.milestone.set}`);
-            } else if (p.milestone?.clear) {
-              await github.rest.issues.update({ owner, repo, issue_number: number, milestone: null });
-              core.info("milestone cleared");
             }
 
             core.setOutput("board", JSON.stringify(p.board));
@@ -195,3 +196,36 @@ jobs:
               { p: project.id, i: itemId, a: afterId },
             );
             core.info(afterId ? `placed after ${afterId}` : "placed at the top");
+
+  sweep:
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.issue == '')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: build-scripts/issue-triage.mjs
+          sparse-checkout-cone-mode: false
+
+      - name: Put issues with no milestone in the week's release
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { weekRelease } = await import(`${process.env.GITHUB_WORKSPACE}/build-scripts/issue-triage.mjs`);
+            const { owner, repo } = context.repo;
+            const milestones = await github.paginate(github.rest.issues.listMilestones, { owner, repo, state: "open", per_page: 100 });
+            let latestRelease = null;
+            try {
+              latestRelease = (await github.rest.repos.getLatestRelease({ owner, repo })).data.tag_name;
+            } catch (e) {
+              if (e.status !== 404) throw e;
+            }
+            const title = weekRelease({ milestones, latestRelease });
+            const issues = (await github.paginate(github.rest.issues.listForRepo, { owner, repo, state: "open", milestone: "none", per_page: 100 }))
+              .filter((i) => !i.pull_request);
+            if (!issues.length) return core.info("nothing without a milestone");
+            let ms = milestones.find((m) => m.title === title);
+            if (!ms) ms = (await github.rest.issues.createMilestone({ owner, repo, title })).data;
+            for (const i of issues) {
+              await github.rest.issues.update({ owner, repo, issue_number: i.number, milestone: ms.number });
+              core.info(`#${i.number} → ${title}`);
+            }
