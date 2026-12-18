@@ -32,6 +32,36 @@ export function stackCoverId(members: readonly Pick<CatalogPhoto, "id" | "stackC
   return cover ?? members[0].id;
 }
 
+/** `sorted` with each stack's members gathered where its first member stands,
+ *  the others right after it in their order, so no other photo comes between
+ *  them. `sorted` itself when nothing in it is stacked. */
+export function keepStacksTogether<T>(sorted: T[], stackIdOf: (item: T) => string | undefined): T[] {
+  let members: Map<string, T[]> | undefined;
+  for (const item of sorted) {
+    const stackId = stackIdOf(item);
+    if (!stackId) continue;
+    members ??= new Map();
+    const group = members.get(stackId);
+    if (group) group.push(item);
+    else members.set(stackId, [item]);
+  }
+  if (!members) return sorted;
+
+  const together: T[] = [];
+  for (const item of sorted) {
+    const stackId = stackIdOf(item);
+    if (!stackId) {
+      together.push(item);
+      continue;
+    }
+    const group = members.get(stackId);
+    if (!group) continue;
+    for (const member of group) together.push(member);
+    members.delete(stackId);
+  }
+  return together;
+}
+
 /** `list` with each collapsed stack reduced to its cover, standing where the
  *  stack's first member stood, and a view of every member of each stack. `list`
  *  itself when nothing in it is stacked. */

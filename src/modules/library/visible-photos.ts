@@ -13,6 +13,7 @@ import type {
   SortDirection,
 } from "@/catalog/types";
 import { editedAt } from "@/catalog/edit-times";
+import { keepStacksTogether } from "@/catalog/stacks";
 import { getSettings } from "@/state/settings-store";
 
 export type FlagFilter = "any" | "pick" | "reject";
@@ -140,7 +141,8 @@ export function orderFieldsRead(
   sortField: string,
   folder: string | null,
 ): (keyof CatalogPhoto)[] {
-  const fields: (keyof CatalogPhoto)[] = ["dateImported"]; // the tiebreak
+  // The tiebreak, and the stacks the order keeps together.
+  const fields: (keyof CatalogPhoto)[] = ["dateImported", "stackId"];
   if (ratingFilterActive(filter)) fields.push("rating");
   if (filter.flag !== "any") fields.push("flag");
   if (filter.label !== "any") fields.push("colorLabel");
@@ -164,7 +166,8 @@ type PhotoCompare = (a: CatalogPhoto, b: CatalogPhoto) => number;
 
 /** The grid's order: the sort's key (or an extension's comparator), then the
  *  import date, in the toolbar's direction. Zero for photos it can't tell apart,
- *  which keep the catalogue's order. */
+ *  which keep the catalogue's order. Stacks are kept together after it (see
+ *  keepStacksTogether). */
 function orderCompare(sortDir: SortDirection, customCompare: PhotoCompare | undefined) {
   const dir = sortDir === "asc" ? 1 : -1;
   return (a: Keyed, b: Keyed): number => {
@@ -196,23 +199,46 @@ export function placeAmongShown(
   folder: string | null,
   customCompare?: PhotoCompare,
 ): number {
-  if (folder !== null && !inFolder(photo, folder, getSettings().showSubfolderPhotos)) return -1;
+  const subfolders = getSettings().showSubfolderPhotos;
+  if (folder !== null && !inFolder(photo, folder, subfolders)) return -1;
   const compare = orderCompare(sortDir, customCompare);
   const keyed = (p: CatalogPhoto): Keyed => ({
     photo: p,
     key: customCompare ? 0 : sortValue(p, sortField),
   });
-  const target = keyed(photo);
   // Only photos the sort can't tell apart need their place in the catalogue.
   let places: Map<CatalogPhoto, number> | undefined;
   const placeOf = (p: CatalogPhoto): number => {
     places ??= new Map(photos.map((q, i) => [q, i]));
     return places.get(p) ?? -1;
   };
+  const precedes = (a: Keyed, b: Keyed): boolean => {
+    const c = compare(a, b);
+    return c < 0 || (c === 0 && placeOf(a.photo) < placeOf(b.photo));
+  };
+  // A stack sorts as one block, where its first member in the folder would.
+  let leads: Map<string, Keyed> | undefined;
+  const leadOf = (k: Keyed): Keyed => {
+    const stackId = k.photo.stackId;
+    if (!stackId) return k;
+    if (!leads) {
+      leads = new Map();
+      for (const p of photos) {
+        if (!p.stackId || (folder !== null && !inFolder(p, folder, subfolders))) continue;
+        const member = keyed(p);
+        const lead = leads.get(p.stackId);
+        if (!lead || precedes(member, lead)) leads.set(p.stackId, member);
+      }
+    }
+    return leads.get(stackId) ?? k;
+  };
+  const target = keyed(photo);
+  const targetLead = leadOf(target);
   let before = 0;
   for (const p of shown) {
-    const c = compare(keyed(p), target);
-    if (c < 0 || (c === 0 && placeOf(p) < placeOf(photo))) before++;
+    const k = keyed(p);
+    const lead = leadOf(k);
+    if (lead.photo === targetLead.photo ? precedes(k, target) : precedes(lead, targetLead)) before++;
   }
   return before;
 }
@@ -245,7 +271,7 @@ export function visibleOrder(
   });
   // Keys are computed once per photo, not once per comparison.
   shown.sort(orderCompare(sortDir, customCompare));
-  return shown.map((s) => s.index);
+  return keepStacksTogether(shown, (s) => s.photo.stackId).map((s) => s.index);
 }
 
 export function visiblePhotos(

@@ -12,6 +12,9 @@ All notable changes to Safelight are documented in this file.
 - Camera profile / base tuning controls
 - Stage-by-stage migration of the develop shader to extension-contributed processing stages
 
+### Changed
+- **A stack stays together whatever the sort** — in the Library grid and the filmstrip, a stack's photos now sit side by side under every sort and direction, so an expanded stack is never split by other photos (#387). The stack stands where its first photo in the sort would, and its photos follow in the sort's order.
+
 ## [3.2.11] - 2026-12-13
 
 ### Added
