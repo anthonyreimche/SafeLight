@@ -396,8 +396,52 @@ describe("sorting", () => {
   });
 });
 
+// A stack stands where its first member in the sort would, its other members
+// right after it in the sort's order: no other photo comes between them.
+describe("stacks in the order", () => {
+  const photos = [
+    photo({ id: "s1", filename: "IMG_1.NEF", rating: 5, dateCreated: 30, stackId: "S" }),
+    photo({ id: "u2", filename: "IMG_2.NEF", rating: 3, dateCreated: 20 }),
+    photo({ id: "s3", filename: "IMG_3.NEF", rating: 1, dateCreated: 10, stackId: "S" }),
+    photo({ id: "u4", filename: "IMG_4.NEF", rating: 4, dateCreated: 40 }),
+  ];
+
+  it.each([
+    ["filename", "asc", ["s1", "s3", "u2", "u4"]],
+    ["filename", "desc", ["u4", "s3", "s1", "u2"]],
+    ["rating", "asc", ["s3", "s1", "u2", "u4"]],
+    ["rating", "desc", ["s1", "s3", "u4", "u2"]],
+    ["dateCreated", "asc", ["s3", "s1", "u2", "u4"]],
+    ["dateCreated", "desc", ["u4", "s1", "s3", "u2"]],
+  ] as const)("keeps a stack together sorted by %s %s", (sortField, dir, expected) => {
+    expect(ids(visiblePhotos(photos, NO_FILTER, sortField, dir))).toEqual(expected);
+  });
+
+  it("keeps a stack together under an extension's sort", () => {
+    const byRatingDown = (a: CatalogPhoto, b: CatalogPhoto) => b.rating - a.rating;
+    expect(ids(visiblePhotos(photos, NO_FILTER, "ext.rating", "asc", null, [], byRatingDown))).toEqual(
+      ["s1", "s3", "u4", "u2"],
+    );
+  });
+
+  it("keeps interleaved stacks apart, each where its first member sorts", () => {
+    const interleaved = [
+      photo({ id: "a1", filename: "1", stackId: "A" }),
+      photo({ id: "b2", filename: "2", stackId: "B" }),
+      photo({ id: "a3", filename: "3", stackId: "A" }),
+      photo({ id: "b4", filename: "4", stackId: "B" }),
+    ];
+    expect(ids(visiblePhotos(interleaved, NO_FILTER, "filename", "asc"))).toEqual(["a1", "a3", "b2", "b4"]);
+    expect(ids(visiblePhotos(interleaved, NO_FILTER, "filename", "desc"))).toEqual(["b4", "b2", "a3", "a1"]);
+  });
+
+  it("places a stack by the members the filter lets through", () => {
+    expect(ids(visiblePhotos(photos, filter({ rating: 3 }), "filename", "desc"))).toEqual(["u4", "u2", "s1"]);
+  });
+});
+
 describe("orderFieldsRead", () => {
-  const shuffled = ["filename", "folder", "rating", "colorLabel", "flag", "keywords", "dateCreated", "dateImported"] as const;
+  const shuffled = ["filename", "folder", "rating", "colorLabel", "flag", "keywords", "dateCreated", "dateImported", "stackId"] as const;
   const flags = ["none", "pick", "reject"] as const;
   const labels = ["none", "red", "green"] as const;
   const photos = Array.from({ length: 24 }, (_, i) =>
@@ -411,6 +455,7 @@ describe("orderFieldsRead", () => {
       keywords: i % 2 ? ["trip", "sea"] : ["trip"],
       dateCreated: (i * 5) % 24,
       dateImported: (i * 11) % 24,
+      stackId: ["A", undefined, "B", undefined, undefined][i % 5],
     }),
   );
   const configs: { filter: LibraryFilter; sortField: string; folder: string | null }[] = [
@@ -441,11 +486,11 @@ describe("orderFieldsRead", () => {
   });
 
   it("lists what the filter, sort and folder read", () => {
-    expect(orderFieldsRead(NO_FILTER, "filename", null).sort()).toEqual(["dateImported", "filename"]);
+    expect(orderFieldsRead(NO_FILTER, "filename", null).sort()).toEqual(["dateImported", "filename", "stackId"]);
     expect(orderFieldsRead({ ...NO_FILTER, flag: "pick", keywords: ["a"] }, "rating", "x").sort()).toEqual(
-      ["dateImported", "flag", "folder", "keywords", "rating"],
+      ["dateImported", "flag", "folder", "keywords", "rating", "stackId"],
     );
-    expect(orderFieldsRead({ ...NO_FILTER, ratingOp: "eq" }, "other", null).sort()).toEqual(["dateImported", "rating"]);
+    expect(orderFieldsRead({ ...NO_FILTER, ratingOp: "eq" }, "other", null).sort()).toEqual(["dateImported", "rating", "stackId"]);
   });
 });
 
@@ -487,6 +532,7 @@ describe("placeAmongShown", () => {
         dateCreated: next(4),
         dateImported: next(3),
         folder: next(2) ? "2025" : "2026",
+        stackId: [undefined, undefined, "A", "B", "C"][next(5)],
       }),
     );
   }
