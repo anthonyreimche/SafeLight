@@ -467,6 +467,10 @@ export interface AppSettings {
    *  "hide", the default, or "dim", greyed out and out of reach. Preferences ▸
    *  Interface ▸ Switched-off effects. Needs Safelight 3.2.10. */
   offEffectControls: "hide" | "dim";
+  /** How a panel header's power switch shows a panel switched off:
+   *  "crossed", the default, or "dim" beside a bright switch that's on.
+   *  Preferences ▸ Interface ▸ Panel switches. Needs Safelight 3.2.12. */
+  panelSwitchLook: "crossed" | "dim";
 
   // Accessibility
   highContrast: boolean;

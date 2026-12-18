@@ -89,6 +89,11 @@ export type SelectedRowStyle = (typeof SELECTED_ROW_STYLES)[number];
 export const OFF_EFFECT_CONTROLS = ["hide", "dim"] as const;
 export type OffEffectControls = (typeof OFF_EFFECT_CONTROLS)[number];
 
+/** How a panel header's power switch shows a panel switched off: crossed out,
+ *  or dimmed beside a bright switch that's on. */
+export const PANEL_SWITCH_LOOKS = ["crossed", "dim"] as const;
+export type PanelSwitchLook = (typeof PANEL_SWITCH_LOOKS)[number];
+
 /** Per-theme custom UI colour overrides: theme id → (CSS custom property → hex).
  *  Layered over the active theme (and over high contrast) by the accessibility
  *  extension; absent keys fall back to the theme's own value. */
@@ -220,6 +225,11 @@ export interface AppSettings {
    *  off: "hide" (the default) leaves only the header and its switch; "dim"
    *  keeps the controls in view, greyed out and out of reach. */
   offEffectControls: OffEffectControls;
+  /** How a dock panel's power switch shows a panel switched off with its
+   *  settings kept: "crossed" (the default) crosses the power icon out;
+   *  "dim" dims it, and a switch that's on is bright (#388). A panel at its
+   *  defaults shows dimmed either way. */
+  panelSwitchLook: PanelSwitchLook;
 
   // ── Accessibility ──────────────────────────────────────────────────────
   // All off/neutral by default: the themes ship as designed, and a user who
@@ -498,6 +508,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   floatPanelHeight: false,
   panelEffectDots: true,
   offEffectControls: "hide",
+  panelSwitchLook: "crossed",
   highContrast: false,
   strongFocus: false,
   colorVisionFilter: "none",
@@ -622,6 +633,7 @@ function validSetting(key: keyof AppSettings, value: unknown): unknown {
   if (key === "workspaceLockScope") return WORKSPACE_LOCK_SCOPES.find((c) => c === value);
   if (key === "selectedRowStyle") return SELECTED_ROW_STYLES.find((c) => c === value);
   if (key === "offEffectControls") return OFF_EFFECT_CONTROLS.find((c) => c === value);
+  if (key === "panelSwitchLook") return PANEL_SWITCH_LOOKS.find((c) => c === value);
   if (key === "developZoomStops") {
     return Array.isArray(value)
       ? DEVELOP_ZOOM_STOPS.filter((stop) => value.includes(stop))
