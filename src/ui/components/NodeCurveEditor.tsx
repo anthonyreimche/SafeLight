@@ -12,7 +12,7 @@ import { useKeyboardCanvasEditing } from "@/state/accessibility";
 import { useDevelopStore } from "@/state/develop-store";
 import { useSettings } from "@/state/settings-store";
 import { createWheelSteps } from "@/ui/wheel-steps";
-import { readPalette, type Palette } from "./CurveEditor";
+import { readPalette, readSurface, type Palette } from "./CurveEditor";
 import {
   cornerNode,
   crowded,
@@ -189,10 +189,6 @@ const LINEAR: NodeCurveAxis = { toPlot: (v) => v, fromPlot: (p) => p };
 // with fields of its own.
 function plainNode<N extends CurvePoint>(x: number, y: number): N {
   return { x, y } as N;
-}
-
-function readSurface(): string {
-  return getComputedStyle(document.documentElement).getPropertyValue("--color-surface-0").trim();
 }
 
 const openPhoto = () => useDevelopStore.getState().photoId;

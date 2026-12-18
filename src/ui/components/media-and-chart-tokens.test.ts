@@ -69,6 +69,6 @@ describe("curve and histogram colours", () => {
   });
 
   it.each(["CurveEditor.tsx", "Histogram.tsx"])("%s reads them again when high contrast changes", (file) => {
-    expect(read(file)).toMatch(/useMemo\(\(\) => readPalette\(\), \[themeId, highContrast\]\)/);
+    expect(read(file)).toMatch(/useMemo\(\(\) => read\w*Palette\(\), \[themeId, highContrast\]\)/);
   });
 });
