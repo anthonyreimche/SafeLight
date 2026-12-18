@@ -10,7 +10,9 @@ import { useKeyboardCanvasEditing } from "@/state/accessibility";
 import { useSettings } from "@/state/settings-store";
 import { parseDecimal } from "@/ui/parse-decimal";
 import type { CurvePoint, ToneCurveChannel, ToneCurves } from "@/catalog/types";
+import type { HistogramData } from "@/rendering/histogram";
 import { channelHex } from "./channel-colors";
+import { fillHistogramChannel, readHistogramPalette } from "./Histogram";
 import { radioGroupKeyDown, radioTabIndex } from "@/ui/radio-group";
 
 const PAD = 8;
@@ -22,6 +24,8 @@ const COARSE = 0.05;
 // curve read off one app can be entered in the other without rounding.
 const LEVELS = 255;
 const toLevel = (v: number) => Math.round(v * LEVELS);
+// A histogram behind the curve is a backdrop, well under the Histogram panel's.
+const HISTOGRAM_ALPHA = 0.3;
 
 // Canvas colours a theme can override through custom properties; the values
 // here are what the editor has always drawn.
@@ -55,6 +59,11 @@ export function readPalette(): Palette {
   return out;
 }
 
+/** The panel's surface colour, which haloes a curve drawn over a backdrop. */
+export function readSurface(): string {
+  return getComputedStyle(document.documentElement).getPropertyValue("--color-surface-0").trim();
+}
+
 const CHANNELS: { key: ToneCurveChannel; label: string }[] = [
   { key: "rgb", label: "RGB" },
   { key: "red", label: "R" },
@@ -71,6 +80,9 @@ export interface CurveEditorProps {
   compact?: boolean;
   // Show the selected point's In/Out row even without keyboard canvas editing.
   showPointValues?: boolean;
+  // Drawn faintly behind the grid: the luma under the RGB curve, each colour
+  // channel's own under R, G and B.
+  histogram?: HistogramData | null;
 }
 
 // Controlled RGB + per-channel curve editor. The global Tone Curve panel and
@@ -89,6 +101,7 @@ export function CurveEditor({
   onChange,
   onCommit,
   showPointValues,
+  histogram,
 }: CurveEditorProps) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -113,6 +126,10 @@ export function CurveEditor({
   const themeId = useThemeStore((s) => s.activeId);
   const highContrast = useSettings((s) => s.highContrast);
   const palette = useMemo(() => readPalette(), [themeId, highContrast]);
+  const backdrop = useMemo(
+    () => ({ luma: readHistogramPalette().curve, surface: readSurface() }),
+    [themeId, highContrast],
+  );
   const channelColor = (key: ToneCurveChannel) =>
     key === "rgb" ? palette.rgb : channelHex(key);
 
@@ -149,8 +166,11 @@ export function CurveEditor({
     canvas.height = size * dpr;
     const ctx = canvas.getContext("2d")!;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    draw(ctx, size, points, color, palette, sel, focused, showHighlights);
-  }, [points, size, color, palette, sel, focused, showHighlights]);
+    const behind = histogram
+      ? { data: histogram, channel, luma: backdrop.luma, halo: backdrop.surface }
+      : null;
+    draw(ctx, size, points, color, palette, sel, focused, showHighlights, behind);
+  }, [points, size, color, palette, sel, focused, showHighlights, histogram, channel, backdrop]);
 
   const update = (next: CurvePoint[]) => onChange(channel, next);
   const describe = (i: number, p: CurvePoint) =>
@@ -468,6 +488,13 @@ export function CurveEditor({
   );
 }
 
+interface Backdrop {
+  data: HistogramData;
+  channel: ToneCurveChannel;
+  luma: string;
+  halo: string;
+}
+
 function draw(
   ctx: CanvasRenderingContext2D,
   size: number,
@@ -477,9 +504,19 @@ function draw(
   selected: number,
   focused: boolean,
   showHighlight: boolean,
+  backdrop: Backdrop | null,
 ) {
   const plot = size - 2 * PAD;
   ctx.clearRect(0, 0, size, size);
+
+  if (backdrop) {
+    ctx.save();
+    ctx.translate(PAD, PAD);
+    ctx.globalAlpha = HISTOGRAM_ALPHA;
+    const channel = backdrop.channel === "rgb" ? "luma" : backdrop.channel;
+    fillHistogramChannel(ctx, plot, plot, backdrop.data, channel, backdrop.luma);
+    ctx.restore();
+  }
 
   // Grid.
   ctx.strokeStyle = palette.grid;
@@ -513,6 +550,13 @@ function draw(
     const cy = PAD + (1 - y) * plot;
     if (i === 0) ctx.moveTo(cx, cy);
     else ctx.lineTo(cx, cy);
+  }
+  if (backdrop) {
+    ctx.strokeStyle = backdrop.halo;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.5;
   }
   ctx.stroke();
 

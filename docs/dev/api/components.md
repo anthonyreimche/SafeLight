@@ -137,8 +137,11 @@ interface CurveEditorProps {
   onCommit: () => void;    // drag end: snapshot history here
   compact?: boolean;       // smaller plot
   showPointValues?: boolean; // In/Out boxes (0-255) for the selection
+  histogram?: HistogramData | null; // faint backdrop (Safelight 3.2.12)
 }
 ```
+
+Pass Develop's `histogram` to draw the photo's histogram behind the grid: the luma under the RGB curve, each colour channel's own under R, G and B, with a halo round the curve so it stays readable over it.
 
 ## `NodeCurveEditor`
 

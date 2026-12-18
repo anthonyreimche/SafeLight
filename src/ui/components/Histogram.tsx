@@ -14,7 +14,10 @@ import { reducedMotion } from "@/ui/reduced-motion";
 import { useDevicePixelRatio } from "@/ui/use-device-pixel-ratio";
 import { radioGroupKeyDown, radioTabIndex } from "@/ui/radio-group";
 
-type Mode = "luma" | "rgb" | "red" | "green" | "blue";
+/** One channel of a histogram, drawn on its own. */
+export type HistogramChannel = "luma" | "red" | "green" | "blue";
+
+type Mode = HistogramChannel | "rgb";
 
 const MODES: { key: Mode; label: string; active: string }[] = [
   { key: "luma", label: "Lum", active: "var(--color-text-secondary)" },
@@ -99,7 +102,7 @@ const PALETTE_VARS: Record<keyof Palette, string> = {
   clipHighlightBg: "--histogram-clip-highlight-bg",
 };
 
-function readPalette(): Palette {
+export function readHistogramPalette(): Palette {
   const style = getComputedStyle(document.documentElement);
   const out = { ...PALETTE_DEFAULTS };
   for (const key of Object.keys(PALETTE_VARS) as (keyof Palette)[]) {
@@ -168,7 +171,7 @@ export function Histogram({
   const dpr = useDevicePixelRatio();
   const themeId = useThemeStore((s) => s.activeId);
   const highContrast = useSettings((s) => s.highContrast);
-  const palette = useMemo(() => readPalette(), [themeId, highContrast]);
+  const palette = useMemo(() => readHistogramPalette(), [themeId, highContrast]);
 
   const LERP_RATE = 0.35;
 
@@ -462,6 +465,24 @@ function fillCurve(
   ctx.globalCompositeOperation = "source-over";
 }
 
+/** One channel's bins filled up from the foot of a w × h box at the origin,
+ *  in the panel's look: the luma in `lumaColour`, a colour channel in its own. */
+export function fillHistogramChannel(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  data: HistogramData,
+  channel: HistogramChannel,
+  lumaColour: string,
+): void {
+  if (channel === "luma") {
+    fillCurve(ctx, w, h, data.luma, robustMax(data.luma), lumaColour, false);
+    return;
+  }
+  const bins = channel === "red" ? data.r : channel === "green" ? data.g : data.b;
+  fillCurve(ctx, w, h, bins, robustMax(bins), channelRgba(channel, 0.85), false);
+}
+
 function drawHistogram(
   ctx: CanvasRenderingContext2D,
   w: number,
@@ -502,14 +523,8 @@ function drawHistogram(
       fillCurve(ctx, w, h, data.r, max, channelRgba("red", 0.7), true);
       fillCurve(ctx, w, h, data.g, max, channelRgba("green", 0.7), true);
       fillCurve(ctx, w, h, data.b, max, channelRgba("blue", 0.7), true);
-    } else if (mode === "luma") {
-      fillCurve(ctx, w, h, data.luma, robustMax(data.luma), palette.curve, false);
-    } else if (mode === "red") {
-      fillCurve(ctx, w, h, data.r, robustMax(data.r), channelRgba("red", 0.85), false);
-    } else if (mode === "green") {
-      fillCurve(ctx, w, h, data.g, robustMax(data.g), channelRgba("green", 0.85), false);
     } else {
-      fillCurve(ctx, w, h, data.b, robustMax(data.b), channelRgba("blue", 0.85), false);
+      fillHistogramChannel(ctx, w, h, data, mode, palette.curve);
     }
     ctx.globalAlpha = 1;
   }

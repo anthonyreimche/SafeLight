@@ -208,6 +208,11 @@ export interface CurveEditorProps {
   compact?: boolean;
   /** Show the selected point's In/Out row even without keyboard canvas editing. */
   showPointValues?: boolean;
+  /** The photo's histogram, such as Develop's `histogram`, drawn faintly
+   *  behind the grid: the luma under the RGB curve and each colour channel's
+   *  own under R, G and B. While it shows, the curve takes a halo in the
+   *  panel's surface colour. Needs Safelight 3.2.12. */
+  histogram?: HistogramData | null;
 }
 
 /** Callbacks take the photo id, so one stable function serves every cell. */

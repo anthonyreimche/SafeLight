@@ -12,6 +12,9 @@ All notable changes to Safelight are documented in this file.
 - Camera profile / base tuning controls
 - Stage-by-stage migration of the develop shader to extension-contributed processing stages
 
+### Added
+- **Histogram behind the tone curve** — the **Tone Curve** panel shows the photo's histogram faintly behind the curve: the brightness under the RGB curve, and each colour's own under R, G and B (#397). Turn it off in **Preferences ▸ Tone Curve ▸ Show histogram** (Tone Curve 3.3.0). For extension authors: `api.components.CurveEditor` takes `histogram`.
+
 ### Changed
 - **A stack stays together whatever the sort** — in the Library grid and the filmstrip, a stack's photos now sit side by side under every sort and direction, so an expanded stack is never split by other photos (#387). The stack stands where its first photo in the sort would, and its photos follow in the sort's order.
 
