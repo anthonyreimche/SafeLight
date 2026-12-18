@@ -152,6 +152,11 @@ export interface BrushDab {
   // nothing has registered bakes as the disc.
   tip?: string;
   angle?: number;
+  // Edge-aware stencil (catalog/brush-edge.ts): the share of its disc the dab
+  // covers, judged against the photo when it was painted
+  // (api.develop.brush.edgeStencil). Absent, it covers its whole disc. A
+  // tipped stroke's dabs stamp their tip and leave it out.
+  edge?: string;
 }
 
 // Linear gradient geometry: effect ramps 0->1 from p0 to p1 (source-UV).

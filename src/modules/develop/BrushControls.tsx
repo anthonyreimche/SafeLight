@@ -6,7 +6,8 @@
 // The official brush's settings as every painting tool lays them out
 // (api.develop.BrushControls): Masking's box of Size, Feather, Opacity and
 // Flow as whole percentages, each naming its shortcuts as they are bound, with
-// the Erase switch and the tool's own controls in a row beneath.
+// the Erase and Edge aware switches and the tool's own controls in a row
+// beneath, and the edge's Sensitivity under them while it is on.
 
 import type { ReactNode } from "react";
 import { Row, Stack, Toggle } from "@/extensions/ui-kit";
@@ -15,6 +16,7 @@ import { BRUSH_WHEEL_ACTION } from "./brush-wheel";
 import { Slider } from "@/ui/components/Slider";
 import { useT, type CoreKey, type Translate } from "@/i18n";
 import { BRUSH_DEFAULTS, BRUSH_RANGES, type BrushSetting, type BrushSettings } from "./brush";
+import { BRUSH_EDGE_DEFAULTS, type BrushEdge } from "./edge-stencil";
 
 const ROWS: readonly { key: BrushSetting; label: CoreKey; inline: CoreKey; down: string; up: string; wheel?: string }[] = [
   { key: "size", label: "brush.size", inline: "brush.inline.size", down: "brush.smaller", up: "brush.larger", wheel: BRUSH_WHEEL_ACTION },
@@ -46,15 +48,21 @@ export interface BrushControlsProps {
    *  that can't erase, which then has no switch. */
   erase?: boolean;
   onEraseChange?(erase: boolean): void;
+  /** The Edge aware switch's state and its Sensitivity: a tool whose dabs
+   *  take `brush.edgeStencil` while it is on. Leave it and `onEdgeChange` out
+   *  for a brush that can't, which then has no switch. */
+  edge?: Readonly<BrushEdge>;
+  onEdgeChange?(edge: BrushEdge): void;
   /** The tool's own controls, such as a Show mask switch, in the row beside
    *  Erase. */
   extras?: ReactNode;
 }
 
-export function BrushControls({ settings, onChange, onPreview, erase, onEraseChange, extras }: BrushControlsProps) {
+export function BrushControls({ settings, onChange, onPreview, erase, onEraseChange, edge, onEdgeChange, extras }: BrushControlsProps) {
   useKeybindings((s) => s.overrides);
   const t = useT();
   const canErase = erase !== undefined && onEraseChange !== undefined;
+  const edgeAware = edge !== undefined && onEdgeChange !== undefined;
   return (
     <div
       className="rounded p-1.5"
@@ -80,13 +88,33 @@ export function BrushControls({ settings, onChange, onPreview, erase, onEraseCha
             />
           ))}
         </Stack>
-        {(canErase || extras != null) && (
+        {(canErase || edgeAware || extras != null) && (
           <Row gap={12}>
             {canErase && (
               <Toggle label={t("brush.erase")} checked={erase} onChange={onEraseChange} title={t("brush.erase.tooltip")} />
             )}
+            {edgeAware && (
+              <Toggle
+                label={t("brush.edge")}
+                checked={edge.on}
+                onChange={(on) => onEdgeChange({ ...edge, on })}
+                title={t("brush.edge.tooltip")}
+              />
+            )}
             {extras}
           </Row>
+        )}
+        {edgeAware && edge.on && (
+          <Slider
+            label={t("brush.edgeSensitivity")}
+            value={percent(edge.sensitivity)}
+            min={0}
+            max={100}
+            step={1}
+            defaultValue={percent(BRUSH_EDGE_DEFAULTS.sensitivity)}
+            title={t("brush.edgeSensitivity.tooltip")}
+            onChange={(v) => onEdgeChange({ ...edge, sensitivity: v / 100 })}
+          />
         )}
       </Stack>
     </div>

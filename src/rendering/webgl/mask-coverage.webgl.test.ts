@@ -11,6 +11,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BrushDab } from "@/catalog/types";
+import { encodeEdgeStencil } from "@/catalog/brush-edge";
 import { MAX_BRUSH_MASKS } from "@/catalog/types";
 import type { BrushTipContribution } from "@/extensions/api/contributions";
 import { differingBytes } from "./bake-bytes.test-support";
@@ -563,5 +564,58 @@ describe("brush tips", () => {
     const after = baker.bake(items, 1);
     expect(coverageAt(before as CoverageResult, 0.6, 0.5)).toBe(255);
     expect(coverageAt(after as CoverageResult, 0.6, 0.5)).toBeLessThan(15);
+  });
+});
+
+describe("edge-aware dabs", () => {
+  /** Full on the left half of the dab, empty on the right. */
+  const leftHalf = encodeEdgeStencil(
+    Array.from({ length: 64 }, (_, i) => (i % 8 < 4 ? 1 : 0)),
+    8,
+  );
+
+  it("covers only the stencil's part of the disc, at the dab's flow and opacity", () => {
+    const baked = bake([dab({ strokeStart: true, edge: leftHalf })]);
+    expect(coverageAt(baked, 0.4, 0.5)).toBeGreaterThan(240);
+    expect(coverageAt(baked, 0.6, 0.5)).toBeLessThan(15);
+    expect(coverageAt(baked, 0.9, 0.5)).toBe(0);
+    const thin = bake([dab({ strokeStart: true, edge: leftHalf, flow: 0.5 })]);
+    expect(coverageAt(thin, 0.4, 0.5)).toBeGreaterThan(120);
+    expect(coverageAt(thin, 0.4, 0.5)).toBeLessThan(136);
+    const capped = bake([dab({ strokeStart: true, edge: leftHalf, opacity: 0.5 })]);
+    expect(coverageAt(capped, 0.4, 0.5)).toBeLessThan(136);
+  });
+
+  it("stretches with the image's aspect as the disc does", () => {
+    const baked = bake([dab({ strokeStart: true, edge: leftHalf })], 2);
+    expect(coverageAt(baked, 0.5 - 0.2 / 2 / 2, 0.5)).toBeGreaterThan(240);
+    expect(coverageAt(baked, 0.5 + 0.2 / 2 / 2, 0.5)).toBeLessThan(15);
+    expect(coverageAt(baked, 0.5 - 0.2 / 2 - 0.02, 0.5)).toBe(0);
+  });
+
+  it("erases only the stencil's part, in an erase stroke and inside a paint run", () => {
+    const stroke = bake([dab({ strokeStart: true }), dab({ strokeStart: true, erase: true, edge: leftHalf })]);
+    expect(coverageAt(stroke, 0.4, 0.5)).toBeLessThan(15);
+    expect(coverageAt(stroke, 0.6, 0.5)).toBe(255);
+    const inRun = bake([dab(), dab({ erase: true, edge: leftHalf })]);
+    expect(coverageAt(inRun, 0.4, 0.5)).toBeLessThan(15);
+    expect(coverageAt(inRun, 0.6, 0.5)).toBe(255);
+  });
+
+  it("bakes a malformed stencil as the round disc", () => {
+    const disc = bake([dab({ strokeStart: true, feather: 0.4 })]);
+    const malformed = bake([dab({ strokeStart: true, feather: 0.4, edge: "not a stencil" })]);
+    expect(differingBytes(malformed.data, disc.data)).toBe(0);
+  });
+
+  it("matches a full bake when its strokes grow dab by dab", () => {
+    const dabs = [0.3, 0.4, 0.5, 0.6].map((x, i) => dab({ x, radius: 0.1, strokeStart: i === 0 || undefined, edge: leftHalf }));
+    const baker = new CoverageBaker();
+    for (let i = 1; i <= dabs.length; i++) {
+      const grown = baker.bake([{ id: "a", dabs: dabs.slice(0, i) }], 1);
+      const full = bakeCoverage([{ id: "a", dabs: dabs.slice(0, i) }], 1);
+      if (!grown || !full) throw new Error("a bake returned null");
+      expect(differingBytes(grown.data, full.data), `dab ${i}`).toBe(0);
+    }
   });
 });

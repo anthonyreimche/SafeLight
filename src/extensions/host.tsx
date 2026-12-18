@@ -136,6 +136,7 @@ import {
   useMaskComponentKinds,
 } from "@/rendering/mask-component-kinds";
 import { BRUSH_ACTIONS, BRUSH_DEFAULTS, lineDabs, shouldStamp, stepBrush, tipDabs, tipSpacing } from "@/modules/develop/brush";
+import { BRUSH_EDGE_DEFAULTS, edgeStencil } from "@/modules/develop/edge-stencil";
 import { BrushCursor } from "@/modules/develop/BrushCursor";
 import { BrushControls } from "@/modules/develop/BrushControls";
 import { BrushMaskTint } from "@/modules/develop/BrushMaskTint";
@@ -704,7 +705,17 @@ export function makeScopedAPI(
       refreshMaskCoverage: (name) => refreshMaskCoverage(extensionId, name),
       maskRasterChannels,
       maskInputKey: developMaskInputKey,
-      brush: { defaults: BRUSH_DEFAULTS, actions: BRUSH_ACTIONS, step: stepBrush, shouldStamp, lineDabs, tipSpacing, tipDabs },
+      brush: {
+        defaults: BRUSH_DEFAULTS,
+        actions: BRUSH_ACTIONS,
+        step: stepBrush,
+        shouldStamp,
+        lineDabs,
+        tipSpacing,
+        tipDabs,
+        edgeDefaults: BRUSH_EDGE_DEFAULTS,
+        edgeStencil,
+      },
       BrushCursor,
       BrushMaskTint,
       BrushControls,

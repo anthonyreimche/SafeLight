@@ -3428,6 +3428,19 @@ export interface SafelightAPI {
              *  back as it is. For a Shift+click line, pass each of lineDabs' dabs
              *  with the line's heading. Needs Safelight 3.2.10. */
             tipDabs: typeof tipDabs;
+            /** The Edge aware switch's start: off, at a middling Sensitivity, as
+             *  BrushControls' `edge` takes it. Needs Safelight 3.2.12. */
+            edgeDefaults: Readonly<BrushEdge>;
+            /** An edge-aware dab's stencil, for its `edge`: the part of its disc
+             *  whose colour and brightness match the colour under its centre,
+             *  within the tolerance `sensitivity` (0 to 1, higher stopping at
+             *  slighter changes) sets. `frame` is captureFloatFrame's "mask" frame
+             *  in its default space, captured when the stroke starts; undefined
+             *  when the whole disc matches, so the dab needs none. The test runs as
+             *  the dab is painted and the edit keeps its answer, so the bake, the
+             *  tint and every export draw the same coverage however the photo is
+             *  edited later. Needs Safelight 3.2.12. */
+            edgeStencil: typeof edgeStencil;
         };
         /** The official brush ring, for a canvas tool's overlay: the brush's edge
          *  and its feathered core at `at` (overlay layout px, from framePoint; or
@@ -3439,15 +3452,17 @@ export interface SafelightAPI {
         /** A brush tool's painted area over the photo, for its overlay: `dabs`
          *  tinted in the red core shows a mask's coverage in, at core's strength
          *  unless `opacity` says otherwise, with each dab's feather, opacity, flow
-         *  and erase as the stage bakes them. It follows a stroke as it grows,
-         *  drawing only the dabs added; the stage's coverage stays the exact one.
-         *  Needs Safelight 3.2.9. */
+         *  and erase as the stage bakes them, and its `edge` stencil from Safelight
+         *  3.2.12. It follows a stroke as it grows, drawing only the dabs added;
+         *  the stage's coverage stays the exact one. Needs Safelight 3.2.9. */
         BrushMaskTint: typeof BrushMaskTint;
         /** The brush's settings in a painting tool's panel, as Masking lays them
          *  out: Size, Feather, Opacity and Flow as whole percentages on the
          *  shortcuts' ranges, each naming its shortcuts in its tooltip and reset
          *  by a double-click to `brush.defaults`, then an Erase switch (when you
-         *  pass `erase` and `onEraseChange`) and your `extras` in a row beneath.
+         *  pass `erase` and `onEraseChange`), an Edge aware switch (when you pass
+         *  `edge` and `onEdgeChange`; Needs Safelight 3.2.12) and your `extras` in
+         *  a row beneath, with the edge's Sensitivity under them while it is on.
          *  `onPreview` is called with true as a slider moves and false as it lets
          *  go, for BrushCursor's "centre" ring. Needs Safelight 3.2.9. */
         BrushControls: typeof BrushControls;
@@ -7137,6 +7152,7 @@ export interface BrushDab {
     strokeStart?: boolean;
     tip?: string;
     angle?: number;
+    edge?: string;
 }
 
 export interface LinearMaskGeo {
@@ -10311,6 +10327,30 @@ export type TipDab<D extends BrushDab> = Omit<D, "strokeStart" | "tip"> & Pick<B
  *  undefined) lays `dab` as it is and draws none. */
 declare function tipDabs<D extends BrushDab>(dab: D, tip: BrushTipSettings | undefined, heading: BrushPoint, aspect: number, random: () => number): TipDab<D>[];
 
+// src/modules/develop/edge-stencil.ts
+
+/** A painter's edge setting: whether its dabs stop at edges, and how slight a
+ *  change in colour and brightness stops them, 0 to 1. */
+export interface BrushEdge {
+    on: boolean;
+    sensitivity: number;
+}
+
+/** The frame a dab is judged against: RGBA floats, rows from source v 0, over
+ *  the whole uncropped source, in linear Rec.709. captureFloatFrame's "mask"
+ *  frame in its default space is one. */
+export interface EdgeFrame {
+    width: number;
+    height: number;
+    data: Float32Array;
+}
+
+/** The stencil (BrushDab.edge) of a dab painted over `frame`: each cell of
+ *  its square covered as far as its colour lies within the tolerance
+ *  `sensitivity` (0 to 1) sets of the colour under the dab's centre. Undefined
+ *  when the whole disc matches, so the dab needs none. */
+declare function edgeStencil(frame: EdgeFrame, dab: Pick<BrushDab, "x" | "y" | "radius">, sensitivity: number): string | undefined;
+
 // src/modules/develop/BrushCursor.ts
 
 export interface BrushCursorProps {
@@ -10356,12 +10396,17 @@ export interface BrushControlsProps {
      *  that can't erase, which then has no switch. */
     erase?: boolean;
     onEraseChange?(erase: boolean): void;
+    /** The Edge aware switch's state and its Sensitivity: a tool whose dabs
+     *  take `brush.edgeStencil` while it is on. Leave it and `onEdgeChange` out
+     *  for a brush that can't, which then has no switch. */
+    edge?: Readonly<BrushEdge>;
+    onEdgeChange?(edge: BrushEdge): void;
     /** The tool's own controls, such as a Show mask switch, in the row beside
      *  Erase. */
     extras?: ReactNode;
 }
 
-declare function BrushControls({ settings, onChange, onPreview, erase, onEraseChange, extras }: BrushControlsProps): import("react").JSX.Element;
+declare function BrushControls({ settings, onChange, onPreview, erase, onEraseChange, edge, onEdgeChange, extras }: BrushControlsProps): import("react").JSX.Element;
 
 // src/modules/develop/BrushTipPicker.ts
 

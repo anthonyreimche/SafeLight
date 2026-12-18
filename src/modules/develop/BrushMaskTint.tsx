@@ -5,21 +5,48 @@
 
 // A brush tool's painted area over the photo (api.develop.BrushMaskTint), in
 // the red core tints a hovered mask's coverage in. It is drawn on screen from
-// the dabs with the coverage bake's rules for feather, flow and erase, so it
-// follows a stroke at once; the bake's coverage stays the exact one. Opacity
-// is folded into each dab's alpha rather than capped per stroke, and the
-// canvas is shown at the tint's strength, so a dab a stroke adds is drawn
-// over what the canvas holds and nothing else is drawn again.
+// the dabs with the coverage bake's rules for feather, flow, erase and an
+// edge-aware dab's stencil, so it follows a stroke at once; the bake's
+// coverage stays the exact one. Opacity is folded into each dab's alpha
+// rather than capped per stroke, and the canvas is shown at the tint's
+// strength, so a dab a stroke adds is drawn over what the canvas holds and
+// nothing else is drawn again.
 
 import { useEffect, useRef } from "react";
 import type { BrushDab } from "@/catalog/types";
+import { edgeShapeAlpha, edgeStencilLevels, type EdgeStencil } from "@/catalog/brush-edge";
 import { useDevelopOverlay, type DevelopOverlayState, type OverlayRect } from "@/extensions/develop-host";
 import { MASK_TINT, MASK_TINT_STRENGTH } from "@/rendering/mask-tint";
 
-const RGB = MASK_TINT.map((c) => Math.round(c * 255)).join(", ");
+const TINT_BYTES = MASK_TINT.map((c) => Math.round(c * 255));
+const RGB = TINT_BYTES.join(", ");
 
 // Below this a disc is no wider than a pixel's anti-aliasing.
 const MIN_RADIUS_PX = 0.3;
+
+// Pixels across the largest edge-aware dab's shape: past it the shape is stretched.
+const MAX_SHAPE_PX = 512;
+
+/** An edge-aware dab's tint: its feathered disc times its stencil, in the
+ *  tint's colour, about a pixel a screen pixel across its square. */
+function edgeTint(stencil: EdgeStencil, feather: number, r: number): HTMLCanvasElement | null {
+  const px = Math.min(MAX_SHAPE_PX, Math.max(2, Math.ceil(2 * r)));
+  const canvas = document.createElement("canvas");
+  canvas.width = px;
+  canvas.height = px;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  const alpha = edgeShapeAlpha(stencil, feather, px);
+  const image = ctx.createImageData(px, px);
+  for (let i = 0; i < alpha.length; i++) {
+    image.data[i * 4] = TINT_BYTES[0];
+    image.data[i * 4 + 1] = TINT_BYTES[1];
+    image.data[i * 4 + 2] = TINT_BYTES[2];
+    image.data[i * 4 + 3] = alpha[i];
+  }
+  ctx.putImageData(image, 0, 0);
+  return canvas;
+}
 
 interface Geometry {
   toScreen: NonNullable<DevelopOverlayState["toScreen"]>;
@@ -46,6 +73,16 @@ function paintDabs(ctx: CanvasRenderingContext2D, dabs: readonly BrushDab[], geo
     const core = Math.max(0, Math.min(1, 1 - dab.feather));
     const flow = dab.flow ?? 1;
     const alpha = Math.max(0, Math.min(1, flow * (dab.erase ? 1 : (dab.opacity ?? 1))));
+    const stencil = edgeStencilLevels(dab.edge);
+    if (stencil) {
+      const shape = edgeTint(stencil, dab.feather, r);
+      if (!shape) continue;
+      ctx.globalAlpha = alpha;
+      ctx.globalCompositeOperation = dab.erase ? "destination-out" : "source-over";
+      ctx.drawImage(shape, x - r, y - r, 2 * r, 2 * r);
+      ctx.globalAlpha = 1;
+      continue;
+    }
     const grad = ctx.createRadialGradient(x, y, 0, x, y, r);
     grad.addColorStop(0, `rgba(${RGB}, ${alpha})`);
     grad.addColorStop(core, `rgba(${RGB}, ${alpha})`);

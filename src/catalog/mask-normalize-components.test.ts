@@ -33,6 +33,7 @@ interface RawDab {
   strokeStart?: unknown;
   tip?: unknown;
   angle?: unknown;
+  edge?: unknown;
 }
 
 interface RawBrush {
@@ -349,6 +350,26 @@ describe("brush dabs", () => {
     expect(dabs.map((d) => d.tip)).toEqual(["chalk", undefined, undefined, undefined]);
     expect(dabs.map((d) => d.angle)).toEqual([0.5, 0.5, undefined, undefined]);
     expect(Object.keys(dabs[3])).not.toContain("tip");
+  });
+
+  it("keeps an edge-aware dab's stencil and drops one that isn't a stencil", () => {
+    const stencil = "A".repeat(8) + "_".repeat(8);
+    const [m] = masksOf([
+      {
+        id: "b",
+        type: "brush",
+        brush: {
+          dabs: [
+            { x: 0.1, y: 0.1, radius: 0.1, strokeStart: true, edge: stencil },
+            { x: 0.2, y: 0.1, radius: 0.1, edge: stencil.slice(1) },
+            { x: 0.3, y: 0.1, radius: 0.1, edge: 16 },
+          ],
+        },
+      },
+    ]);
+    const dabs = m.components[0].brush?.dabs ?? [];
+    expect(dabs.map((d) => d.edge)).toEqual([stencil, undefined, undefined]);
+    expect(Object.keys(dabs[1])).not.toContain("edge");
   });
 });
 
