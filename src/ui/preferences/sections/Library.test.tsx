@@ -75,3 +75,16 @@ describe("Library in another language", () => {
     screen.getByRole("switch", { name: textIn("de", "prefs.library.markEdited") });
   });
 });
+
+// #395: how many recently edited photos the Library's Recent scope keeps.
+describe("Photos in Recent", () => {
+  afterEach(() => updateSettings({ recentEditsLimit: 50 }));
+
+  it("keeps 50 by default, and as many as it's set to", () => {
+    render(<LibrarySection />);
+    const slider = screen.getByRole("slider", { name: "Photos in Recent" }) as HTMLInputElement;
+    expect(slider.value).toBe("50");
+    fireEvent.change(slider, { target: { value: "120" } });
+    expect(getSettings().recentEditsLimit).toBe(120);
+  });
+});

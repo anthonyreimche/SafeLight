@@ -72,6 +72,7 @@ import type {
 } from "@/catalog/types";
 import type { CatalogHooksContribution } from "@/extensions/types";
 import { noteDiscreteChange, recentDiscreteChange } from "@/ui/motion";
+import { recentEditOf, resetRecentEdits, showRecentEditsOf } from "@/project/recent-edits";
 
 type EditCommitCtx = Parameters<
   NonNullable<CatalogHooksContribution["onEditCommit"]>
@@ -753,6 +754,15 @@ describe("commitEdit", () => {
       type: "edit-update",
       payload: { photoId: PHOTO_ID },
     });
+  });
+
+  it("notes the photo among the recent edits of its project", async () => {
+    resetRecentEdits();
+    showRecentEditsOf({ key: "D:/Photos/Trip", name: "Trip", path: "D:/Photos/Trip" });
+    s().setParam("exposure", 1);
+    await s().commitEdit("Exposure");
+    expect(recentEditOf(PHOTO_ID)?.photo.id).toBe(PHOTO_ID);
+    resetRecentEdits();
   });
 
   it("emits the committed stack to catalogue extensions", async () => {

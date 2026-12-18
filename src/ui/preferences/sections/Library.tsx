@@ -103,6 +103,16 @@ export function LibrarySection() {
           onChange={(v) => setThumbnailCrop(v, s.thumbnailCrop)}
         />
       </Field>
+      <SliderField
+        label={t("prefs.library.recentEdits")}
+        title={t("prefs.library.recentEdits.hint")}
+        value={s.recentEditsLimit}
+        defaultValue={DEFAULT_SETTINGS.recentEditsLimit}
+        min={10}
+        max={200}
+        step={10}
+        onChange={(v) => updateSettings({ recentEditsLimit: v })}
+      />
       <ToggleField
         label={t("prefs.library.confirmRemove")}
         hint={t("prefs.library.confirmRemove.hint")}

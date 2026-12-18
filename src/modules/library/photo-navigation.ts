@@ -14,10 +14,17 @@ import { useUIStore } from "@/state/ui-store";
 import { getSettings, useSettings } from "@/state/settings-store";
 import { editTimesVersion, subscribeEditTimes } from "@/catalog/edit-times";
 import {
+  isRecentStandIn,
+  recentEditsVersion,
+  recentPhotos,
+  subscribeRecentEdits,
+} from "@/project/recent-edits";
+import {
   orderFieldsRead,
   placeAmongShown,
   readsEditTimes,
   visibleOrder,
+  visibleRecent,
   type LibraryFilter,
 } from "./visible-photos";
 import {
@@ -37,7 +44,17 @@ export interface VisiblePhotosOptions {
   without?: readonly string[];
 }
 
-interface Derived {
+/** What the surfaces read of a derivation. */
+interface Shown {
+  /** The photos that pass the filters, every stack member among them. */
+  filtered: CatalogPhoto[];
+  /** `filtered` with each collapsed stack down to its cover: what is shown. */
+  list: CatalogPhoto[];
+  stacks: ReadonlyMap<string, StackView>;
+  positions: Map<string, number> | null;
+}
+
+interface Derived extends Shown {
   structure: number;
   filter: LibraryFilter;
   sortField: string;
@@ -59,14 +76,9 @@ interface Derived {
   order: number[];
   /** The photos `filtered` holds: `order` read against them. */
   photos: CatalogPhoto[];
-  /** The photos that pass the filters, every stack member among them. */
-  filtered: CatalogPhoto[];
   /** What `list` and `stacks` were collapsed from. */
   collapsedFrom: { filtered: CatalogPhoto[]; expanded: ReadonlySet<string> } | null;
-  /** `filtered` with each collapsed stack down to its cover: what is shown. */
-  list: CatalogPhoto[];
   stacks: ReadonlyMap<string, StackView>;
-  positions: Map<string, number> | null;
 }
 
 // One derive shared by the grid, the filmstrip, the counts, extensions and
@@ -196,8 +208,43 @@ function deriveVisible(
   return entry;
 }
 
+interface RecentShown extends Shown {
+  from: CatalogPhoto[];
+  filter: LibraryFilter;
+  filters: readonly RegisteredGridFilter[];
+  edits: number;
+}
+
+let recentShown: RecentShown | null = null;
+
+/** The Recent scope's derivation: the photos edited lately, in their edits'
+ *  order, through the filters. Its stand-ins are in no stack. */
+function deriveRecent(
+  photos: CatalogPhoto[],
+  filter: LibraryFilter,
+  filters: readonly RegisteredGridFilter[],
+): Shown {
+  const from = recentPhotos(photos);
+  const edits = editsRead(filter, "", filters, undefined);
+  if (
+    recentShown?.from !== from ||
+    recentShown.filter !== filter ||
+    recentShown.edits !== edits ||
+    !sameFilters(recentShown.filters, filters)
+  ) {
+    const list = visibleRecent(
+      from,
+      filter,
+      filters.map((g) => guardCallback(g.extensionId, "grid filter", g.test, true, g)),
+      isRecentStandIn,
+    );
+    recentShown = { from, filter, filters, edits, filtered: list, list, stacks: new Map(), positions: null };
+  }
+  return recentShown;
+}
+
 function useVisible<T>(
-  pick: (derived: Derived) => T,
+  pick: (shown: Shown) => T,
   pickKey: string,
   options: VisiblePhotosOptions | undefined,
 ): T {
@@ -216,25 +263,22 @@ function useVisible<T>(
   // Likewise for a stored edit, while the filter or sort reads edit times.
   const readEdits = () => editsRead(filter, sortField, gridFilters, sort);
   const edits = useSyncExternalStore(subscribeEditTimes, readEdits, readEdits);
+  const recent = useSyncExternalStore(subscribeRecentEdits, recentEditsVersion, recentEditsVersion);
+  const recentLimit = useSettings((s) => s.recentEditsLimit);
   // Callers pass `without` as a literal; key the memo on its contents, not its identity.
   const without = options?.without;
   const withoutKey = without?.join("\0") ?? "";
   return useMemo(
-    () =>
-      pick(
-        deriveVisible(
-          photos,
-          filter,
-          sortField,
-          sortDirection,
-          activeFolder,
-          gridFilters.filter((g) => !without?.includes(g.id)),
-          sort,
-          expandedStacks,
-        ),
-      ),
+    () => {
+      const filters = gridFilters.filter((g) => !without?.includes(g.id));
+      return pick(
+        filter.recent
+          ? deriveRecent(photos, filter, filters)
+          : deriveVisible(photos, filter, sortField, sortDirection, activeFolder, filters, sort, expandedStacks),
+      );
+    },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [photos, filter, sortField, sortDirection, activeFolder, expandedStacks, showSubfolderPhotos, edits, gridFilters, sort, withoutKey, pickKey],
+    [photos, filter, sortField, sortDirection, activeFolder, expandedStacks, showSubfolderPhotos, edits, recent, recentLimit, gridFilters, sort, withoutKey, pickKey],
   );
 }
 
@@ -259,6 +303,7 @@ function subscribeToStacks(listener: () => void): () => void {
       useRegistry.subscribe(notify),
       useSettings.subscribe(notify),
       subscribeEditTimes(notify),
+      subscribeRecentEdits(notify),
     ];
     return () => detach.forEach((d) => d());
   })();
@@ -308,9 +353,12 @@ export function useVisibleStack(id: string): StackView | undefined {
   return useSyncExternalStore(subscribeToStacks, () => stableStack(id));
 }
 
-function currentVisible(): Derived {
+function currentVisible(): Shown {
   const ui = useUIStore.getState();
   const registry = useRegistry.getState();
+  if (ui.filter.recent) {
+    return deriveRecent(useCatalogStore.getState().photos, ui.filter, Object.values(registry.gridFilters));
+  }
   return deriveVisible(
     useCatalogStore.getState().photos,
     ui.filter,
@@ -354,6 +402,7 @@ export function visibleIndex(id: string): number {
  *  photo the filter just dropped (rated, rejected) would sit in the visible list. */
 function visibleBefore(id: string): number {
   const ui = useUIStore.getState();
+  if (ui.filter.recent) return -1;
   const photos = useCatalogStore.getState().photos;
   const photo = photoById(photos, id);
   if (!photo) return -1;

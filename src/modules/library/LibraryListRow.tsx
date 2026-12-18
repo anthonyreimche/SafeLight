@@ -13,6 +13,9 @@ import { TagIcon } from "@/ui/components/TagIcon";
 import { usePhotoOption } from "@/ui/components/use-photo-option";
 import { usePreviewFade } from "@/ui/components/use-preview-fade";
 import { usePreviewRequest } from "@/ui/components/use-preview-request";
+import { useRecentPlace } from "@/ui/components/use-recent-place";
+import { isRecentStandIn } from "@/project/recent-edits";
+import { useT } from "@/i18n";
 
 const colorDot: Record<string, string> = {
   red: "bg-label-red",
@@ -62,9 +65,11 @@ function LibraryListRowImpl({
   }, [photo.thumbnailUrl, photo.thumbnailBlob]);
   const thumbUrl = photo.thumbnailUrl ?? blobUrl;
   const { src, loaded, onLoad } = usePreviewFade(thumbUrl, photo.id);
-  const rowRef = usePreviewRequest<HTMLDivElement>(photo.id, !thumbUrl);
+  const rowRef = usePreviewRequest<HTMLDivElement>(photo.id, !thumbUrl && !isRecentStandIn(photo.id));
   const optionProps = usePhotoOption(rowRef, photo.id, selected, active, onDoubleClick);
   const missingTip = photo.missing ? missingOriginalTip(photo) : null;
+  const place = useRecentPlace(photo.id);
+  const t = useT();
 
   const rowClass = active
     ? "bg-surface-4 text-text-primary"
@@ -125,6 +130,12 @@ function LibraryListRowImpl({
       )}
 
       <span className="flex-1 truncate text-xs">{photoDisplayName(photo)}</span>
+
+      {place && (
+        <span className="max-w-[40%] shrink truncate text-[10px] text-text-muted" title={t("library.recentPlace", { place: place.place })}>
+          {place.folder}
+        </span>
+      )}
 
       {photo.keywords.length > 0 && (
         <span

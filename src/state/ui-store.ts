@@ -90,7 +90,8 @@ interface UIState {
 
   /** Project folder filter: relative path ("" = whole project), null = all. */
   activeFolder: string | null;
-  setActiveFolder: (path: string | null) => void;
+  /** Show the folder `path`, leaving the Recent scope unless `keepRecent`. */
+  setActiveFolder: (path: string | null, options?: { keepRecent?: boolean }) => void;
 
   /** The stacks shown expanded, by stackId. Per session: a stack opens collapsed. */
   expandedStacks: ReadonlySet<string>;
@@ -135,7 +136,11 @@ export const useUIStore = create<UIState>((set) => ({
   },
 
   activeFolder: null,
-  setActiveFolder: (path) => set({ activeFolder: path }),
+  setActiveFolder: (path, options) =>
+    set((s) => ({
+      activeFolder: path,
+      filter: s.filter.recent && !options?.keepRecent ? { ...s.filter, recent: false } : s.filter,
+    })),
 
   expandedStacks: new Set<string>(),
   toggleStack: (stackId) =>

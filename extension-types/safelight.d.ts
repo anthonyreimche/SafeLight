@@ -4928,6 +4928,11 @@ export interface LibraryFilter {
     /** Only photos whose original the folder's last open didn't find
      *  (CatalogPhoto.missing). Needs Safelight 3.2.10. */
     missing: boolean;
+    /** The photos edited lately in every folder, newest edit first, in place of
+     *  the folder scope and the sort. A photo of a folder that isn't open is a
+     *  stand-in, which opens its folder when it's opened in Develop. Choosing a
+     *  folder (setActiveFolder) leaves it. Needs Safelight 3.2.12. */
+    recent: boolean;
 }
 
 export interface UIState {
@@ -4944,7 +4949,11 @@ export interface UIState {
     clearFilters: () => void;
     /** Project folder filter: relative path ("" = whole project), null = all. */
     activeFolder: string | null;
-    setActiveFolder: (path: string | null) => void;
+    /** Show the folder `path`. Since 3.2.12 it also leaves the Recent scope,
+     *  unless `keepRecent`: the folder Recent comes back to. */
+    setActiveFolder: (path: string | null, options?: {
+        keepRecent?: boolean;
+    }) => void;
     /** The stacks shown expanded, by stackId; per session, a stack opens collapsed. */
     expandedStacks: ReadonlySet<string>;
     toggleStack: (stackId: string) => void;
@@ -5092,6 +5101,9 @@ export interface AppSettings {
     /** How a cropped photo's thumbnail reads: "result", the crop alone, or
      *  "frame", the whole frame with the crop marked. Needs Safelight 3.2.8. */
     thumbnailCrop: "result" | "frame";
+    /** How many recently edited photos, from every folder, the Library's Recent
+     *  scope keeps. Needs Safelight 3.2.12. */
+    recentEditsLimit: number;
     previewSource: PreviewSource;
     thumbMaxEdge: 320 | 640 | 960;
     persistPreviews: boolean;
@@ -5195,6 +5207,28 @@ export interface RecentProject {
     cover: Blob | null;
 }
 
+/** The project a recently edited photo is in. Needs Safelight 3.2.12. */
+export interface RecentEditProject {
+    /** Its absolute path (desktop), folder name (browser) or library source. */
+    key: string;
+    name: string;
+    /** Its absolute path; null in the browser and for a library source. */
+    path: string | null;
+}
+
+/** A photo edited lately, in any folder: what the Library's Recent scope shows.
+ *  Needs Safelight 3.2.12. */
+export interface RecentEdit {
+    /** The project's key and the photo's id, a line apart. */
+    key: string;
+    project: RecentEditProject;
+    /** The photo's record as it stood at its last edit. */
+    photo: StoredPhoto;
+    /** Its grid preview, the one drawn after that edit once it is. */
+    preview: Blob | null;
+    editedAt: number;
+}
+
 export interface ProjectState {
     root: FileSystemDirectoryHandle | null;
     name: string;
@@ -5232,6 +5266,9 @@ export interface ProjectState {
     openRecent: (entry: RecentProject) => Promise<void>;
     openLast: () => Promise<void>;
     openFromOs: (target: NativeOpenTarget) => Promise<void>;
+    /** Open the project a recently edited photo is in, unless it is open, and
+     *  select the photo there. Needs Safelight 3.2.12. */
+    openRecentEdit: (entry: RecentEdit) => Promise<void>;
     reconnectLast: () => Promise<boolean>;
     /** Cancel an in-progress import; imported photos are kept. */
     stopImport: () => void;

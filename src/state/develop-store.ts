@@ -37,6 +37,7 @@ import { emitEditCommit } from "@/extensions/registry";
 import { computedParamsOf, normalizeParamBag, withoutComputedParams } from "@/extensions/param-registry";
 import { photoById, useCatalogStore } from "./catalog-store";
 import { regenerateEditedThumbnail, type LeftPhoto } from "./edited-thumbnail";
+import { recordRecentEdit } from "@/project/recent-edits";
 import { previewIsWanted } from "./framed-preview";
 import { getRenderBridge } from "@/rendering/render-bridge";
 import { noteDiscreteChange } from "@/ui/motion";
@@ -650,6 +651,8 @@ async function commitStoredEdit(
   // Let extensions persist the committed edit elsewhere.
   const photo = leaving || photoById(useCatalogStore.getState().photos, photoId);
   if (photo) await emitEditCommit({ photo, editState });
+  // The project left is no longer the one recent edits are noted under.
+  if (photo && !target) void recordRecentEdit(photo);
 
   // Re-render this one photo's grid thumbnail from its committed look (cheap,
   // in-memory, single photo — not the removed folder-wide pump). Fire and

@@ -299,6 +299,9 @@ export interface AppSettings {
   /** How a cropped photo's grid and Filmstrip thumbnail reads: the crop's
    *  result, or the whole frame with the crop bright and the rest darkened. */
   thumbnailCrop: ThumbnailCrop;
+  /** How many recently edited photos, from every folder, the Library's Recent
+   *  scope keeps (src/project/recent-edits.ts). */
+  recentEditsLimit: number;
 
   // ── Previews / thumbnails ──────────────────────────────────────────────
   /** How RAW grid previews are built on import (see PreviewSource). */
@@ -529,6 +532,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   thumbnailFileType: false,
   thumbnailEdited: true,
   thumbnailCrop: "result",
+  recentEditsLimit: 50,
   previewSource: "auto",
   thumbMaxEdge: 640,
   persistPreviews: true,
