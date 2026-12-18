@@ -19,6 +19,12 @@ if (process.argv.includes("--engine")) {
   return;
 }
 
+// Safelight 3.1 and earlier started an AppImage update from the temp folder
+// and quit half a second later, so the copy to replace is read before anything
+// else loads, while that one may still be running (appimage-launcher.cjs).
+const { findLauncherAppImage, replaceWith } = require("./appimage-launcher.cjs");
+const outdatedAppImage = findLauncherAppImage();
+
 const {
   app,
   protocol,
@@ -376,9 +382,23 @@ let windowOpened = false;
 app.on("browser-window-created", () => {
   windowOpened = true;
 });
+// Once this copy has taken the outdated AppImage's place, that is the one the
+// user launches, so restarts and updates go there too.
+let appImagePath = process.env.APPIMAGE;
+if (outdatedAppImage) {
+  replaceWith(process.env.APPIMAGE, outdatedAppImage).then(
+    () => {
+      appImagePath = outdatedAppImage;
+      console.info(`[update] ${outdatedAppImage} now runs ${app.getVersion()}`);
+    },
+    (e) => console.warn(`[update] couldn't replace ${outdatedAppImage}:`, e instanceof Error ? e.message : e),
+  );
+}
+const appEnv = () => (appImagePath ? { ...process.env, APPIMAGE: appImagePath } : process.env);
+
 // A relaunch is not a second request to open what the OS first asked for.
 const relaunchArgv = () => withoutPaths(process.argv, { defaultApp: process.defaultApp });
-const relaunchWith = (rung) => relaunchOptions(relaunchArgv(), process.env, rung);
+const relaunchWith = (rung) => relaunchOptions(relaunchArgv(), appEnv(), rung);
 // A normal quit, so pending writes finish before the next launch starts.
 const restartNow = () => {
   app.relaunch(relaunchWith());
@@ -516,7 +536,7 @@ function updateHost() {
     // An Intel build running under Rosetta on Apple silicon takes the ARM update.
     arch: app.runningUnderARM64Translation ? "arm64" : process.arch,
     execPath: process.execPath,
-    env: process.env,
+    env: appEnv(),
     osRelease,
     canWrite: (dir) => {
       try {

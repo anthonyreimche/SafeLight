@@ -932,7 +932,7 @@ describe("opening paths from the OS", () => {
   // A relaunch after a GPU fallback is not a second request to open the file.
   it("relaunches without the paths the OS asked to open", () => {
     expect(MAIN).toMatch(/const relaunchArgv = \(\) => withoutPaths\(process\.argv, \{ defaultApp: process\.defaultApp \}\);/);
-    expect(MAIN).toMatch(/relaunchOptions\(relaunchArgv\(\), process\.env, rung\)/);
+    expect(MAIN).toMatch(/relaunchOptions\(relaunchArgv\(\), appEnv\(\), rung\)/);
     expect(MAIN).toMatch(/app\.relaunch\(relaunchWith\(rung\)\);/);
     expect(MAIN).not.toMatch(/relaunchArgs\(process\.argv/);
   });
@@ -1058,5 +1058,21 @@ describe("program channels", () => {
     const engine = read("engine-mode.cjs");
     expect(engine).toMatch(/stopping = true;\s*for \(const hook of shutdownHooks\) hook\(\);/);
     expect(engine).toMatch(/onShutdown: \(hook\) => void shutdownHooks\.push\(hook\)/);
+  });
+});
+
+// Safelight 3.1 and earlier started an AppImage update from the temp folder,
+// so the copy the user launches stayed old (#400).
+describe("outdated AppImage", () => {
+  it("is found before Electron loads, while the copy that started this one may still run", () => {
+    const found = MAIN.indexOf("const outdatedAppImage = findLauncherAppImage();");
+    expect(found).toBeGreaterThan(-1);
+    expect(found).toBeLessThan(MAIN.indexOf('require("electron")'));
+  });
+
+  it("restarts and updates from the copy this one replaced", () => {
+    expect(MAIN).toMatch(/replaceWith\(process\.env\.APPIMAGE, outdatedAppImage\)\.then\(\s*\(\) => \{\s*appImagePath = outdatedAppImage;/);
+    expect(MAIN).toMatch(/const relaunchWith = \(rung\) => relaunchOptions\(relaunchArgv\(\), appEnv\(\), rung\);/);
+    expect(MAIN).toMatch(/execPath: process\.execPath,\s*env: appEnv\(\),/);
   });
 });
