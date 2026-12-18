@@ -30,8 +30,7 @@ import {
   panelTitle,
   registeredPanelTitle,
 } from "../registry";
-import { panelIsPreviewable, panelOffTransformName } from "@/modules/develop/panel-bypass";
-import { useDevelopStore } from "@/state/develop-store";
+import { panelIsPreviewable } from "@/modules/develop/panel-bypass";
 import { usePanelSwitch } from "@/modules/develop/panel-switch";
 import { PanelSwitchBody, PanelSwitchButton } from "@/modules/develop/PanelSwitchControls";
 import { releasePickDragExcept } from "@/modules/develop/pick-drag";
@@ -188,8 +187,6 @@ function PanelHeader({ id }: { id: string }) {
   const module = useRegistry((s) => s.panels[id]?.defaultDock?.module);
   const extensionId = useRegistry((s) => s.panels[id]?.extensionId ?? "");
   const previewable = useRegistry((s) => panelIsPreviewable(id, s));
-  const displayTransform = useDevelopStore((s) => s.params.displayTransform);
-  const offTransform = useRegistry((s) => panelOffTransformName(id, displayTransform, s));
   const ownSwitch = useRegistry((s) => s.panels[id]?.switch);
   const collapsed = useDockStore((s) => !!s.collapsed[id]);
   const soloPanels = useSettings((s) => s.soloPanels);
@@ -261,7 +258,7 @@ function PanelHeader({ id }: { id: string }) {
               extensionId={extensionId}
               previewable={previewable}
               hasSwitch={!!ownSwitch}
-              offTransform={offTransform}
+              offTransform={null}
             />
           </ErrorBoundary>
         </span>

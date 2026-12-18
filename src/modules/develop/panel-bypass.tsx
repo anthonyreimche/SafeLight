@@ -10,7 +10,7 @@ import {
 } from "@/catalog/types";
 import { useRegistry } from "@/extensions/registry";
 import { getAllDescriptors, isComputedParam } from "@/extensions/param-registry";
-import { DEFAULT_PIPELINE, effectivePipelineAmong } from "@/extensions/pipelines";
+import { DEFAULT_PIPELINE } from "@/extensions/pipelines";
 import { same } from "@/catalog/edit-equality";
 
 // Per-panel preview-off ("bypass"): the develop renderer neutralizes a held
@@ -34,8 +34,9 @@ import { same } from "@/catalog/edit-equality";
 //    each uniform's declared default (renderer.ts: `?? b.default`) — the
 //    stage's neutral state. Its stages' texture values (coverage, paint,
 //    atlas), which have no uniform, are dropped with them. No worker change.
-//    When the photo draws with a display transform the extension registers,
-//    it draws with the built-in one instead.
+//    A display transform the extension registers draws at its params'
+//    defaults too: the photo keeps the transform it picked, which is the
+//    status bar's to change, not the panel's (#389).
 //
 // Crop & Straighten and Transform ARE included (people want to see the framed
 // vs unframed image). Bypassing Crop shows the full frame; bypassing Transform
@@ -77,33 +78,6 @@ const panelOwnedParams = (
 ): readonly (keyof DevelopParams)[] | undefined =>
   state.panels[panelId]?.owns ?? PANEL_BYPASS_PARAM_KEYS[panelId];
 
-/** Whether `panelId` owns neither DevelopParams nor bag keys and the photo
- *  draws with a display transform its extension registers. Off, the photo
- *  draws with the built-in transform, named outright: with no pick of its own
- *  a photo follows the Preferences default, which may be that very transform. */
-const drawsOwnTransform = (
-  panelId: string,
-  displayTransform: DevelopParams["displayTransform"],
-  state: RegistryState,
-): boolean => {
-  const panel = state.panels[panelId];
-  if (!panel || panel.ownsBag || panelOwnedParams(panelId, state)?.length) return false;
-  const drawn = effectivePipelineAmong(state.pipelines, displayTransform);
-  return drawn !== DEFAULT_PIPELINE && state.pipelines[drawn]?.extensionId === panel.extensionId;
-};
-
-/** The name of the tone mapper the photo draws with while `panelId` is
- *  previewed off, when previewing it off swaps the photo's tone mapper for the
- *  built-in one; null when it doesn't. */
-export function panelOffTransformName(
-  panelId: string,
-  displayTransform: DevelopParams["displayTransform"],
-  state: RegistryState = useRegistry.getState(),
-): string | null {
-  if (!drawsOwnTransform(panelId, displayTransform, state)) return null;
-  return state.pipelines[DEFAULT_PIPELINE]?.name ?? "Built-in";
-}
-
 // Return a copy of `params` with every bypassed panel's owned keys reset to
 // factory defaults. Returns the same object when no bypassed panel owns any
 // (cheap no-op for the common case).
@@ -114,13 +88,11 @@ export function applyPanelBypass(
 ): DevelopParams {
   const held = Object.keys(bypassed).filter((id) => bypassed[id]);
   const keys = held.flatMap((id) => panelOwnedParams(id, state) ?? []);
-  const transformOff = held.some((id) => drawsOwnTransform(id, params.displayTransform, state));
-  if (keys.length === 0 && !transformOff) return params;
+  if (keys.length === 0) return params;
   const next = { ...params };
   for (const k of keys) {
     assignDevelopParam(next, k, structuredClone(DEFAULT_DEVELOP_PARAMS[k]));
   }
-  if (transformOff) next.displayTransform = DEFAULT_PIPELINE;
   return next;
 }
 
@@ -218,11 +190,6 @@ export function switchPanelsOff(
     if (params === edit.params) params = { ...edit.params };
     takeParam(edit.params, taken.params, key);
     assignDevelopParam(params, key, structuredClone(neutral));
-  }
-  if (panelIds.some((id) => drawsOwnTransform(id, edit.params.displayTransform, state))) {
-    if (params === edit.params) params = { ...edit.params };
-    taken.params.displayTransform = edit.params.displayTransform;
-    params.displayTransform = DEFAULT_PIPELINE;
   }
 
   const off = Object.fromEntries(panelIds.map((id) => [id, true]));
