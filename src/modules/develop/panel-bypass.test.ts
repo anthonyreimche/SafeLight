@@ -7,7 +7,7 @@
 // ones its contribution declares (PanelContribution.owns), else the built-in
 // list for the Essentials that don't declare them yet.
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { DEFAULT_DEVELOP_PARAMS, type DevelopParams } from "@/catalog/types";
 import {
   useRegistry,
@@ -18,7 +18,7 @@ import {
 import { registerComputedParams, registerStageParams, unregisterExtensionParams } from "@/extensions/param-registry";
 import { DEFAULT_PIPELINE, usePipelineStore } from "@/extensions/pipelines";
 import { pasteLook } from "@/catalog/paste-look";
-import { applyPanelBypass, bypassParamBag, panelIsPreviewable, panelOffTransformName, switchPanelsOff } from "./panel-bypass";
+import { applyPanelBypass, bypassParamBag, panelIsPreviewable, switchPanelsOff } from "./panel-bypass";
 
 const panel = (id: string, extensionId: string, owns?: RegisteredPanel["owns"]): RegisteredPanel => ({
   id,
@@ -178,8 +178,9 @@ describe("an Essential's panel that doesn't declare owns", () => {
   });
 });
 
-// A display transform's effect is the photo's choice of it, so a panel whose
-// extension registers one previews off by drawing with the built-in transform.
+// The photo's display transform is its pick in the status bar, not the tone
+// mapper panel's effect: off, the panel puts its settings at their defaults
+// and the photo keeps drawing with the transform it picked (#389).
 describe("a panel whose extension registers a display transform", () => {
   const builtin = { id: DEFAULT_PIPELINE, name: "Built-in", extensionId: "core" } as RegisteredPipeline;
   const filmic = { id: "tonemap.filmic", name: "Filmic", extensionId: "tonemap" } as RegisteredPipeline;
@@ -189,47 +190,40 @@ describe("a panel whose extension registers a display transform", () => {
     pipelines: { [builtin.id]: builtin, [filmic.id]: filmic, [other.id]: other },
   };
   const held = { "tonemap.panel": true };
+  const picked = { ...edited, displayTransform: filmic.id };
+  const bag = { "tonemap.filmic.contrast": 1.4, "other.look.amount": 2 };
 
-  afterEach(() => usePipelineStore.setState({ activeId: DEFAULT_PIPELINE }));
+  beforeEach(() => registerStageParams(filmic.id, filmic.name, "tonemap", [{ key: "contrast", glslType: "float", default: 1 }]));
+  afterEach(() => {
+    unregisterExtensionParams("tonemap");
+    usePipelineStore.setState({ activeId: DEFAULT_PIPELINE });
+  });
 
   it("can be previewed off, unlike a panel of the extension holding the built-in transform", () => {
     expect(panelIsPreviewable("tonemap.panel", state)).toBe(true);
     expect(panelIsPreviewable("core.about", state)).toBe(false);
   });
 
-  it("draws with the built-in transform while held, when the photo picked one of its extension's", () => {
-    const drawn = applyPanelBypass({ ...edited, displayTransform: filmic.id }, held, state);
-    expect(drawn.displayTransform).toBe(DEFAULT_PIPELINE);
-    expect(drawn.exposure).toBe(1);
+  it("keeps the photo's transform while held, drawing it with its settings at their defaults", () => {
+    expect(applyPanelBypass(picked, held, state)).toBe(picked);
+    expect(bypassParamBag(bag, held, state)).toEqual({ "other.look.amount": 2 });
   });
 
-  it("does so too when the photo follows a default that is one of its extension's", () => {
+  it("keeps it too when the photo follows a default that is one of its extension's", () => {
     usePipelineStore.setState({ activeId: filmic.id });
-    expect(applyPanelBypass(edited, held, state).displayTransform).toBe(DEFAULT_PIPELINE);
+    expect(applyPanelBypass(edited, held, state)).toBe(edited);
   });
 
-  it("names the tone mapper the photo draws with while held, so the eye can say it isn't a before view (#375)", () => {
-    expect(panelOffTransformName("tonemap.panel", filmic.id, state)).toBe("Built-in");
-    expect(panelOffTransformName("tonemap.panel", other.id, state)).toBeNull();
-    expect(panelOffTransformName("core.about", filmic.id, state)).toBeNull();
+  it("switches its settings off for good and leaves the photo's pick alone", () => {
+    const { edit, taken } = switchPanelsOff({ params: picked, paramBag: bag }, ["tonemap.panel"], 5200, state);
+    expect(edit.params).toBe(picked);
+    expect(edit.paramBag).toEqual({ "tonemap.filmic.contrast": 1, "other.look.amount": 2 });
+    expect(taken).toEqual({ params: {}, paramBag: { "tonemap.filmic.contrast": 1.4 } });
   });
 
-  it("leaves another extension's transform alone", () => {
-    const params = { ...edited, displayTransform: other.id };
-    expect(applyPanelBypass(params, held, state)).toBe(params);
-  });
-
-  it("switches the transform off for good and hands the photo's pick back", () => {
-    usePipelineStore.setState({ activeId: filmic.id });
-    const { edit, taken } = switchPanelsOff({ params: edited, paramBag: {} }, ["tonemap.panel"], 5200, state);
-    expect(edit.params.displayTransform).toBe(DEFAULT_PIPELINE);
-    expect(taken.params).toEqual({ displayTransform: null });
-  });
-
-  it("takes nothing while the photo draws with another transform", () => {
-    const params = { ...edited, displayTransform: other.id };
-    const { edit, taken } = switchPanelsOff({ params, paramBag: {} }, ["tonemap.panel"], 5200, state);
-    expect(edit.params).toBe(params);
+  it("takes nothing while its settings are at their defaults", () => {
+    const { edit, taken } = switchPanelsOff({ params: picked, paramBag: {} }, ["tonemap.panel"], 5200, state);
+    expect(edit.params).toBe(picked);
     expect(taken).toEqual({ params: {}, paramBag: {} });
   });
 });

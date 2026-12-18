@@ -190,11 +190,11 @@ interface PanelHeaderContext { // props, once per panel
   extensionId: string;        // "host" / "core.*" for built-ins
   previewable: boolean;       // the panel has an image effect
   hasSwitch: boolean;         // core draws the panel's own on/off (3.2.10)
-  offTransform: string | null; // tone mapper the photo draws with while previewed off (3.2.11)
+  offTransform: string | null; // always null from 3.2.12 (deprecated)
 }
 ```
 
-Return `null` to skip a panel, and handle your own pointer events. `previewable` is false for Histogram, Edit, Presets and other panels with no image effect. `hasSwitch` is true for a panel with its own switch (`PanelContribution.switch`): leave an on/off of your own out there. `offTransform` names the tone mapper the open photo draws with while the panel is previewed off, when that swaps the photo's tone mapper (a film look's panel): the view is then the photo with that tone mapper, not the photo before the edit, so a preview eye's tooltip should say so. It's null for every other panel.
+Return `null` to skip a panel, and handle your own pointer events. `previewable` is false for Histogram, Edit, Presets and other panels with no image effect. `hasSwitch` is true for a panel with its own switch (`PanelContribution.switch`): leave an on/off of your own out there. `offTransform` is always null from 3.2.12: a tone mapper's panel previews off as that tone mapper at its defaults, and the photo keeps the tone mapper it picked. In 3.2.11 it named the tone mapper drawn in its place.
 
 ## Slots (`registerSlot`)
 
