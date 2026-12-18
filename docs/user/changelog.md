@@ -14,6 +14,7 @@ All notable changes to Safelight are documented in this file.
 
 ### Added
 - **Histogram behind the tone curve** — the **Tone Curve** panel shows the photo's histogram faintly behind the curve: the brightness under the RGB curve, and each colour's own under R, G and B (#397). Turn it off in **Preferences ▸ Tone Curve ▸ Show histogram** (Tone Curve 3.3.0). For extension authors: `api.components.CurveEditor` takes `histogram`.
+- **Path masks** — draw a mask as an outline: pick **Path** in **Masking**, click the photo to place points and click the first point to close it (#396). Drag a point to move it, Alt-click it to delete it, click the outline to add one, and soften the edge with **Feather**. A path adds to or subtracts from the rest of its mask, so it can tidy a selection that missed or overreached (Masking 3.4.0). For extension authors: mask components have a `path` kind (`PathMaskGeo`).
 
 ### Changed
 - **Panel switches look the same on every panel** — the power switch in a panel's header now lines up across panels, and a panel at its defaults shows it dimmed whether the panel has a switch of its own, such as Local Contrast or Graduated Density, or Panel Switches draws it (#388). Only a panel switched off with its settings kept is crossed out. To see a dimmed switch for off and a bright one for on, with nothing crossed out, choose **Dim when off** in **Preferences ▸ Interface ▸ Panel switches**.

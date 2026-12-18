@@ -7,6 +7,7 @@ import {
   HSL_CHANNELS,
   MAX_MASK_COMPONENTS,
   MAX_MASKS,
+  MAX_PATH_POINTS,
   isDefaultHSL,
   isDefaultToneCurves,
   maskHasDisplayAdjustments,
@@ -1363,8 +1364,43 @@ const MASK_HELPERS_BRUSH = ` else {
   return clamp(m, 0.0, 1.0);
 }`;
 
+/** Line 3: a path's point `j`, two to a row of uPathPts. */
+const PATH_POINT = `vec2 pathPoint(int j) {
+  vec4 pair = uPathPts[j / 2];
+  return j % 2 == 0 ? pair.xy : pair.zw;
+}
+
+`;
+
+/** Line 3: a path covers what its closed outline encloses (even-odd), its
+ *  coverage falling from 1 to 0 across the outline over gB.x either side, in
+ *  image heights. gA.x is its first point and gA.y how many; one still open
+ *  has none. The loop runs to the path's own count, so the compiler never
+ *  unrolls it. */
+const PATH_BRANCH = ` else if (type == 6) {
+    int first = int(gA.x + 0.5);
+    int count = int(gA.y + 0.5);
+    vec2 aspect = vec2(uImageAspect, 1.0);
+    vec2 q = uv * aspect;
+    float dist = 1e6;
+    bool inside = false;
+    vec2 prev = pathPoint(first + count - 1) * aspect;
+    for (int k = 0; k < count; k++) {
+      vec2 cur = pathPoint(first + k) * aspect;
+      vec2 edge = cur - prev;
+      vec2 off = q - prev;
+      dist = min(dist, length(off - edge * clamp(dot(off, edge) / max(dot(edge, edge), 1e-12), 0.0, 1.0)));
+      if ((cur.y > q.y) != (prev.y > q.y) && q.x < prev.x + off.y * edge.x / edge.y) inside = !inside;
+      prev = cur;
+    }
+    float reach = max(gB.x, 1e-4);
+    m = count < 3 ? 0.0 : 1.0 - smoothstep(-reach, reach, inside ? -dist : dist);
+  }`;
+
 const maskHelpers = (line: EssentialLine): string =>
-  MASK_HELPERS_BEFORE_BRUSH + (line >= 3 ? RASTER_BRANCH : "") + MASK_HELPERS_BRUSH;
+  line >= 3
+    ? PATH_POINT + MASK_HELPERS_BEFORE_BRUSH + RASTER_BRANCH + PATH_BRANCH + MASK_HELPERS_BRUSH
+    : MASK_HELPERS_BEFORE_BRUSH + MASK_HELPERS_BRUSH;
 
 const ints = (key: string, size: string, length: number): UniformDeclaration => ({
   key,
@@ -1380,6 +1416,28 @@ const vec4s = (key: string, size: string, length: number): UniformDeclaration =>
   size,
   default: new Array(length * 4).fill(0),
 });
+
+/** The rows of uPathPts, two points each: MAX_PATH_POINTS across the photo's paths. */
+const PATH_ROWS = MAX_PATH_POINTS / 2;
+/** How far either side of its outline a path's full feather reaches, in image
+ *  heights; a feather of f reaches f² of it, for fine steps near a hard edge. */
+const PATH_FEATHER_REACH = 0.125;
+
+/** Where each closed path lies in uPathPts (its first point and how many),
+ *  in component order while they fit in MAX_PATH_POINTS, and the points, x
+ *  and y in turn. An open path, or one past the room left, has none. */
+export function pathPoints(components: readonly MaskComponent[]): { at: Map<string, [number, number]>; points: number[] } {
+  const at = new Map<string, [number, number]>();
+  const points: number[] = [];
+  for (const c of components) {
+    if (c.kind !== "path" || !c.path?.closed || c.path.points.length < 3) continue;
+    const first = points.length / 2;
+    if (first + c.path.points.length > MAX_PATH_POINTS) continue;
+    at.set(c.id, [first, c.path.points.length]);
+    for (const p of c.path.points) points.push(p.x, p.y);
+  }
+  return { at, points };
+}
 
 /** `values`, zero-filled to `length`. */
 const padded = (values: number[], length: number): number[] => [...values, ...new Array(length - values.length).fill(0)];
@@ -1436,6 +1494,7 @@ const masksStage = (line: EssentialLine): ProcessingStageContribution => ({
     vec4s("uMaskHsl", "MAX_MASKS * 6", MAX_MASKS * 6),
     ints("uMaskHasCurve", "MAX_MASKS", MAX_MASKS),
     ...(line === 1 ? [] : [ints("uMaskHasDisplay", "MAX_MASKS", MAX_MASKS)]),
+    ...(line >= 3 ? [{ key: "uPathPts", glslType: "vec4" as const, length: PATH_ROWS, default: new Array(PATH_ROWS * 4).fill(0) }] : []),
   ],
   textures: [{ key: "uMaskCurves", kind: "photo" }, ...(line >= 3 ? [{ key: "uMaskRasters", kind: "dynamic" as const }] : [])],
   derive: ({ masks: all }) => {
@@ -1454,10 +1513,14 @@ const masksStage = (line: EssentialLine): ProcessingStageContribution => ({
     });
     const rasters = maskRasterChannels(all);
     const extensions = comps.map(({ c }) => (c.kind === "extension" ? extensionShape(line, rasters[c.id]) : null));
+    const paths = pathPoints(comps.map(({ c }) => c));
     const shapes = comps.map(({ c }, i) => {
       const shape = componentGeometry(c);
       const ext = extensions[i];
-      return ext ? { ...shape, type: ext.type } : shape;
+      if (ext) return { ...shape, type: ext.type };
+      const path = line >= 3 && c.kind === "path" && c.path ? paths.at.get(c.id) : undefined;
+      if (!path || !c.path) return shape;
+      return { type: 6, a: [path[0], path[1], 0, 0], b: [c.path.feather * c.path.feather * PATH_FEATHER_REACH, 0, 0, 0] };
     });
     const hsl = new Array(MAX_MASKS * 24).fill(0);
     masks.forEach((m, i) => {
@@ -1502,6 +1565,7 @@ const masksStage = (line: EssentialLine): ProcessingStageContribution => ({
       uMaskHasCurve: padded(hasCurve, MAX_MASKS),
       uMaskCurves: { data: curves, width: 256, height: MAX_MASKS, format: "rgba8", version: ++maskCurveVersion },
       ...(line === 1 ? {} : { uMaskHasDisplay: padded(masks.map((m) => (maskHasDisplayAdjustments(m.adj) ? 1 : 0)), MAX_MASKS) }),
+      ...(line >= 3 ? { uPathPts: padded(paths.points, PATH_ROWS * 4) } : {}),
     };
   },
 });

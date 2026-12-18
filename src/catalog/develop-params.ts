@@ -121,7 +121,7 @@ export interface MaskAdjustments {
 // Geometric mask tools the user can pick from the toolbar. Parametric range
 // masks (lumRange/colorRange) are component KINDS but not standalone "tools" in
 // the same sense — they're added from the component menu and have no canvas drag.
-export type MaskType = "linear" | "radial" | "brush";
+export type MaskType = "linear" | "radial" | "brush" | "path";
 
 // Adjustment sub-panels a mask can carry. Each mask opts into the panels it
 // needs (Lightroom-style). Entries are registered panel ids ("core.basic", or
@@ -178,6 +178,15 @@ export interface BrushMaskGeo {
   feather: number; // 0..1 edge softness of each dab
 }
 
+/** An outline drawn point by point, in source-UV. It covers what it encloses
+ *  once closed; feather (0..1) softens its edge on both sides. Needs
+ *  Safelight 3.2.12. */
+export interface PathMaskGeo {
+  points: { x: number; y: number }[];
+  feather: number;
+  closed: boolean;
+}
+
 // Luminance-range mask: selects pixels whose luma falls in [lo, hi], with a
 // soft falloff of width loFeather/hiFeather at each end. All in 0..1 over the
 // (developed, scene-linear) pixel luminance. Global by default — meant to be
@@ -223,6 +232,7 @@ export interface MaskComponent {
   linear?: LinearMaskGeo;
   radial?: RadialMaskGeo;
   brush?: BrushMaskGeo;
+  path?: PathMaskGeo;
   lumRange?: LumRangeGeo;
   colorRange?: ColorRangeGeo;
   extension?: MaskComponentExtension;
@@ -335,6 +345,7 @@ export const MAX_RETOUCH = 32;
 export const MAX_BRUSH_MASKS = 4; // brush coverage packs into one RGBA texture
 export const MAX_EXTENSION_MASK_COMPONENTS = 4; // extension component rasters pack into one RGBA texture
 export const MAX_MASK_COMPONENTS = 24; // total components across all masks (shader cap)
+export const MAX_PATH_POINTS = 128; // points across all of a photo's paths (shader cap)
 
 // Assign one develop param, keeping the key and value types tied. Lets callers
 // reset/bypass params in a `(keyof DevelopParams)[]` loop without the
