@@ -42,6 +42,8 @@ interface Disc {
 
 let discs: Disc[] = [];
 let clears = 0;
+/** Edge-aware dabs, stamped as their stencilled shape. */
+let shapes: { x: number; y: number; w: number; h: number; op: string; alpha: number }[] = [];
 
 function fakeContext() {
   let stops: [number, string][] = [];
@@ -72,12 +74,19 @@ function fakeContext() {
     fill: () => {
       discs.push({ ...at, op: ctx.globalCompositeOperation, stops: [...stops], clip });
     },
+    globalAlpha: 1,
+    createImageData: (w: number, h: number) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
+    putImageData: () => {},
+    drawImage: (_shape: unknown, x: number, y: number, w: number, h: number) => {
+      shapes.push({ x, y, w, h, op: ctx.globalCompositeOperation, alpha: ctx.globalAlpha });
+    },
   };
   return ctx;
 }
 
 beforeEach(() => {
   discs = [];
+  shapes = [];
   clears = 0;
   const ctx = fakeContext();
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(
@@ -199,6 +208,19 @@ describe("BrushMaskTint", () => {
     );
     expect(clears).toBe(2);
     expect(discs[1].clip).toEqual({ x: 10, y: 0, w: 380, h: 300 });
+  });
+
+  it("stamps an edge-aware dab as its stencilled shape over its disc's square", () => {
+    const edge = "_".repeat(8) + "A".repeat(8);
+    tint({ dabs: [dab({ edge, opacity: 0.5 }), dab({ edge, erase: true, flow: 0.6 })] });
+    expect(discs).toHaveLength(0);
+    expect(shapes).toHaveLength(2);
+    expect(shapes[0]).toMatchObject({ op: "source-over", alpha: 0.5 });
+    expect(shapes[0].x).toBeCloseTo(170);
+    expect(shapes[0].y).toBeCloseTo(120);
+    expect(shapes[0].w).toBeCloseTo(60);
+    expect(shapes[0].h).toBeCloseTo(60);
+    expect(shapes[1]).toMatchObject({ op: "destination-out", alpha: 0.6 });
   });
 
   it("draws nothing before the view lays out", () => {

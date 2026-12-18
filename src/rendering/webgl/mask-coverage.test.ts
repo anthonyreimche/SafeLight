@@ -49,6 +49,8 @@ describe("coverageSignature", () => {
       { flow: 0.5 },
       { erase: true },
       { strokeStart: true },
+      { edge: "A".repeat(16) },
+      { edge: "B".repeat(16) },
     ];
     for (const patch of variants) {
       expect(coverageSignature([item("m1", [dab(patch)])], 1)).not.toBe(base);

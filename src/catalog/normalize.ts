@@ -44,6 +44,7 @@ import {
   CURRENT_PROCESS_VERSION,
   normalizeProcessVersion,
 } from "./process-version";
+import { edgeStencilLevels } from "./brush-edge";
 
 // Pre-registry saves stored sub-panels as short names; map them to the panel
 // ids the same controls register under today.
@@ -296,6 +297,7 @@ function normBrush(g: Partial<BrushMaskGeo> | undefined): BrushMaskGeo {
         flow: clampN(d.flow, 0, 1, 1),
         ...(d.strokeStart === true ? { strokeStart: true, ...strokeBrushTip(d) } : {}),
         ...dabAngle(d),
+        ...(edgeStencilLevels(d.edge) ? { edge: d.edge } : {}),
       })),
   };
 }

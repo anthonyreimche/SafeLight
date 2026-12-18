@@ -11,7 +11,7 @@
 
 import type { BrushTipContribution } from "@/extensions/api/contributions";
 
-type TipCanvas = HTMLCanvasElement | OffscreenCanvas;
+export type TipCanvas = HTMLCanvasElement | OffscreenCanvas;
 
 const MAX_SHAPES = 64;
 
@@ -44,7 +44,8 @@ export function brushTipVersion(id: string | undefined): number {
   return brushTip(id) ? generation : 0;
 }
 
-function scratchCanvas(width: number, height: number): TipCanvas {
+/** A canvas to draw a shape on before stamping it, in the window or the worker. */
+export function scratchCanvas(width: number, height: number): TipCanvas {
   // The renderer runs in a Web Worker, which has no `document`.
   const canvas: TipCanvas =
     typeof document !== "undefined" ? document.createElement("canvas") : new OffscreenCanvas(width, height);

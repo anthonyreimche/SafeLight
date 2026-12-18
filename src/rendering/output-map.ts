@@ -54,6 +54,8 @@ const M2: Mat3 = [
 ];
 const M1_INV = mat3Invert(M1);
 const M2_INV = mat3Invert(M2);
+/** OkLab's matrices, for a colour difference measured outside the program. */
+export { M1 as LINEAR_SRGB_TO_LMS, M2 as LMS_TO_OKLAB };
 const LMS_TO_REC2020 = mat3Mul(REC709_TO_REC2020, M1_INV);
 
 /** OkLab's LMS matrix composed with the output's sRGB-linear to target-linear
