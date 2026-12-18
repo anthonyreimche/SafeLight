@@ -9,11 +9,13 @@
 // panel spreads it into its card's Section.
 
 import type { ComponentType } from "react";
+import { same } from "@/catalog/edit-equality";
 import { getParamDescriptor } from "@/extensions/param-registry";
 import { registeredPanelTitle, useRegistry } from "@/extensions/registry";
 import type { PanelSwitchContribution } from "@/extensions/types";
 import { commitsAs, commitsSwitch, useDevelopStore } from "@/state/develop-store";
 import { photoParamScope, useOptionalMaskScope, type ParamScope } from "./mask-scope";
+import { switchPanelsOff } from "./panel-bypass";
 
 /** A panel's switch as the kit Section takes it. */
 export interface PanelSwitchProps {
@@ -27,6 +29,10 @@ export interface PanelSwitchProps {
   /** What the panel shows in place of its body while the switch is off
    *  (PanelSwitchContribution.offBody). */
   offBody?: ComponentType;
+  /** Nothing of the panel's is set: its switch and every value it holds are
+   *  at their defaults. Switched off, it shows as an untouched panel rather
+   *  than one switched off with its settings kept. */
+  atDefaults?: boolean;
 }
 
 const NO_PARAMS: Readonly<Record<string, unknown>> = {};
@@ -69,6 +75,28 @@ function flip(
   sw.onFlip?.(on, { ...scope, commit: (label, options) => commitsAs(extensionId, () => scope.commit(label, options)) });
 }
 
+type DevelopState = ReturnType<typeof useDevelopStore.getState>;
+
+/** Whether nothing of panel `panelId`'s is set in a scope: switching it off
+ *  would take nothing, its switch's value included. */
+function untouched(panelId: string, sw: PanelSwitchContribution, maskId: string | null, s: DevelopState): boolean {
+  const registry = useRegistry.getState();
+  if (maskId === null) {
+    const { taken } = switchPanelsOff({ params: s.params, paramBag: s.paramBag }, [panelId], s.asShotTemperature, registry);
+    return Object.keys(taken.params).length === 0 && Object.keys(taken.paramBag).length === 0;
+  }
+  const bag = s.params.masks.find((m) => m.id === maskId)?.bag ?? NO_PARAMS;
+  const keys = [keyIn(sw, maskId), ...(registry.panels[panelId]?.mask?.owns ?? [])];
+  return keys.every((key) => same(valueIn(bag[key], key), getParamDescriptor(key)?.default));
+}
+
+/** React hook: whether panel `panelId`'s own switch is held off for the open
+ *  photo, its effect not applying here. */
+export function usePanelSwitchHeld(panelId: string): boolean {
+  const sw = useRegistry((s) => s.panels[panelId]?.switch);
+  return (sw?.useDisabled ?? free)() !== undefined;
+}
+
 /** React hook: panel `panelId`'s own switch in the scope it is drawn in (a
  *  mask's inside the Masking panel's Adjust tab), or null for a panel without
  *  one. Spread it into a Section to draw it there. */
@@ -82,6 +110,7 @@ export function usePanelSwitch(panelId: string): PanelSwitchProps | null {
     const bag = maskId === null ? s.paramBag : s.params.masks.find((m) => m.id === maskId)?.bag;
     return bag?.[keyIn(sw, maskId)];
   });
+  const atDefaults = useDevelopStore((s) => !!sw && untouched(panelId, sw, maskId, s));
   const reason = (sw?.useDisabled ?? free)();
   if (!sw || extensionId === undefined) return null;
   return {
@@ -89,5 +118,6 @@ export function usePanelSwitch(panelId: string): PanelSwitchProps | null {
     onEnabledChange: (on) => flip(panelId, sw, extensionId, scope, on),
     ...(reason !== undefined && { switchDisabled: reason }),
     ...(sw.offBody && { offBody: sw.offBody }),
+    ...(atDefaults && { atDefaults }),
   };
 }

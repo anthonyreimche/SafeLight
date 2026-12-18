@@ -437,6 +437,8 @@ const panelSwitch = api.develop.usePanelSwitch(def.id); // inside the mask's Mas
 
 While the switch is off or held, `PanelSwitchBody` shows the panel's `offBody` in their place when it has one, or else leaves its children out or greys them out of reach, as **Preferences ▸ Interface ▸ Switched-off effects** says. With `panelSwitch` null the button draws nothing and the body shows as it is.
 
+The button shows a panel switched off with its settings kept crossed out, or dimmed beside a bright switch that's on, as **Preferences ▸ Interface ▸ Panel switches** says. A switch that's off with `atDefaults` (3.2.12), which `usePanelSwitch` sets while nothing of the panel's is set, shows dimmed as an untouched panel's. A power switch of your own for a panel, such as one on every panel's header, should be this button too, so every switch looks the same: hand it `{ enabled, onEnabledChange }`, and for a panel with nothing to switch `{ enabled: false, atDefaults: true, switchDisabled: "<why>", onEnabledChange }`.
+
 ## `Thumbnail`
 
 The Library grid cell. It shows the stored import preview, never an edited render. Callbacks take the photo id first and the cell is memoized, so pass one stable function to every cell.

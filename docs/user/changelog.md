@@ -13,6 +13,9 @@ All notable changes to Safelight are documented in this file.
 - Stage-by-stage migration of the develop shader to extension-contributed processing stages
 
 ### Changed
+- **Panel switches look the same on every panel** — the power switch in a panel's header now lines up across panels, and a panel at its defaults shows it dimmed whether the panel has a switch of its own, such as Local Contrast or Graduated Density, or Panel Switches draws it (#388). Only a panel switched off with its settings kept is crossed out. To see a dimmed switch for off and a bright one for on, with nothing crossed out, choose **Dim when off** in **Preferences ▸ Interface ▸ Panel switches**.
+- **An effect that's on by default gets its dot** — a panel whose own switch is on marks the photo with the dot in its header, so Capture Sharpening shows it on a RAW photo you haven't touched (#388).
+- **Transform stays off when you only crop** — cropping or straightening in Crop & Straighten no longer shows Transform as on, with its dot; Transform takes the crop with it only once it corrects something itself (#388).
 - **A stack stays together whatever the sort** — in the Library grid and the filmstrip, a stack's photos now sit side by side under every sort and direction, so an expanded stack is never split by other photos (#387). The stack stands where its first photo in the sort would, and its photos follow in the sort's order.
 
 ### Fixed

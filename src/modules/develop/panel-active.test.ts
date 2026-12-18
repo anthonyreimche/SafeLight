@@ -112,4 +112,27 @@ describe("panelChangesPhoto", () => {
     expect(panelChangesPhoto("acme.layers", look({}, { "acme.tint.amount": 0.4 }), AS_SHOT, s)).toBe(false);
     expect(panelChangesPhoto("acme.layers", look({}, { "acme.layers.list": [{ id: "a" }] }), AS_SHOT, s)).toBe(true);
   });
+
+  it("counts an effect its own switch turns on, untouched, unless its stage is dormant (#388)", () => {
+    const sharp: ProcessingStageContribution & { extensionId: string } = {
+      ...tint,
+      id: "acme.sharp",
+      uniforms: [{ key: "on", glslType: "float", default: 1 }],
+      dormantWhen: undefined,
+    };
+    registerStageParams("acme.sharp", "Sharp", "acme", sharp.uniforms);
+    registerStageParams("acme.tint", "Tint", "acme", tint.uniforms);
+    const stages = { [tint.id]: tint, [sharp.id]: sharp } as ReturnType<typeof useRegistry.getState>["processingStages"];
+    const s = {
+      ...state(
+        panel("acme.sharpen", "acme", { switch: { param: "acme.sharp.on" } }),
+        panel("acme.tinted", "acme", { switch: { param: "acme.tint.on" }, ownsBag: ["acme.tint."] }),
+      ),
+      processingStages: stages,
+    };
+    expect(panelChangesPhoto("acme.sharpen", look(), AS_SHOT, s)).toBe(true);
+    expect(panelChangesPhoto("acme.sharpen", look({}, { "acme.sharp.on": 0 }), AS_SHOT, s)).toBe(false);
+    expect(panelChangesPhoto("acme.tinted", look(), AS_SHOT, s)).toBe(false);
+    expect(panelChangesPhoto("acme.tinted", look({}, { "acme.tint.amount": 0.4 }), AS_SHOT, s)).toBe(true);
+  });
 });
