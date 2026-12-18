@@ -6,6 +6,7 @@
 import {
   LEGACY_MASK_PANELS,
   MAX_MASKS,
+  MAX_PATH_POINTS,
   MAX_RETOUCH,
   type BrushDab,
   type BrushMaskGeo,
@@ -23,6 +24,7 @@ import {
   type MaskAdjustments,
   type MaskComponent,
   type MaskComponentExtension,
+  type PathMaskGeo,
   type RadialMaskGeo,
   type RetouchSpot,
   type ToneCurves,
@@ -298,6 +300,17 @@ function normBrush(g: Partial<BrushMaskGeo> | undefined): BrushMaskGeo {
   };
 }
 
+function normPath(g: Partial<PathMaskGeo> | undefined): PathMaskGeo {
+  const points = Array.isArray(g?.points) ? g.points : [];
+  return {
+    points: points
+      .filter((p): p is PathMaskGeo["points"][number] => !!p && Number.isFinite(p.x) && Number.isFinite(p.y))
+      .slice(0, MAX_PATH_POINTS)
+      .map((p) => ({ x: clampN(p.x, -2, 2, 0), y: clampN(p.y, -2, 2, 0) })),
+    feather: clampN(g?.feather, 0, 1, 0.1),
+    closed: g?.closed === true,
+  };
+}
 function normLumRange(g: Partial<LumRangeGeo> | undefined): LumRangeGeo {
   return {
     lo: clampN(g?.lo, 0, 1, 0),
@@ -356,6 +369,8 @@ function normComponent(raw: Partial<MaskComponent>, fallbackId: string): MaskCom
     return { ...base, kind, radial: normRadial(raw.radial) };
   if (kind === "brush")
     return { ...base, kind, brush: normBrush(raw.brush) };
+  if (kind === "path")
+    return { ...base, kind, path: normPath(raw.path) };
   if (kind === "lumRange")
     return { ...base, kind, lumRange: normLumRange(raw.lumRange) };
   if (kind === "colorRange")

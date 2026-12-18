@@ -14,6 +14,7 @@ All notable changes to Safelight are documented in this file.
 
 ### Added
 - **Histogram behind the tone curve** — the **Tone Curve** panel shows the photo's histogram faintly behind the curve: the brightness under the RGB curve, and each colour's own under R, G and B (#397). Turn it off in **Preferences ▸ Tone Curve ▸ Show histogram** (Tone Curve 3.3.0). For extension authors: `api.components.CurveEditor` takes `histogram`.
+- **Path masks** — draw a mask as an outline: pick **Path** in **Masking**, click the photo to place points and click the first point to close it (#396). Drag a point to move it, Alt-click it to delete it, click the outline to add one, and soften the edge with **Feather**. A path adds to or subtracts from the rest of its mask, so it can tidy a selection that missed or overreached (Masking 3.4.0). For extension authors: mask components have a `path` kind (`PathMaskGeo`).
 
 ### Changed
 - **A stack stays together whatever the sort** — in the Library grid and the filmstrip, a stack's photos now sit side by side under every sort and direction, so an expanded stack is never split by other photos (#387). The stack stands where its first photo in the sort would, and its photos follow in the sort's order.

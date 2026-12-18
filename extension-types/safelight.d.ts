@@ -7083,7 +7083,7 @@ export interface MaskAdjustments {
     sharpness: number;
 }
 
-export type MaskType = "linear" | "radial" | "brush";
+export type MaskType = "linear" | "radial" | "brush" | "path";
 
 export interface BrushDab {
     x: number;
@@ -7117,6 +7117,18 @@ export interface RadialMaskGeo {
 export interface BrushMaskGeo {
     dabs: BrushDab[];
     feather: number;
+}
+
+/** An outline drawn point by point, in source-UV. It covers what it encloses
+ *  once closed; feather (0..1) softens its edge on both sides. Needs
+ *  Safelight 3.2.12. */
+export interface PathMaskGeo {
+    points: {
+        x: number;
+        y: number;
+    }[];
+    feather: number;
+    closed: boolean;
 }
 
 export interface LumRangeGeo {
@@ -7154,6 +7166,7 @@ export interface MaskComponent {
     linear?: LinearMaskGeo;
     radial?: RadialMaskGeo;
     brush?: BrushMaskGeo;
+    path?: PathMaskGeo;
     lumRange?: LumRangeGeo;
     colorRange?: ColorRangeGeo;
     extension?: MaskComponentExtension;
