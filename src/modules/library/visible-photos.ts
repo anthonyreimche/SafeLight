@@ -29,6 +29,7 @@ export interface LibraryFilter {
   keywords: string[]; // photo must contain ALL of these keywords (AND)
   edited: EditedFilter; // whether the photo has an edit (see catalog/edit-times)
   missing: boolean; // only photos whose original the last open didn't find (CatalogPhoto.missing)
+  recent: boolean; // the photos edited lately in every folder, in place of the folder scope (project/recent-edits)
 }
 
 export const NO_FILTER: LibraryFilter = {
@@ -39,6 +40,7 @@ export const NO_FILTER: LibraryFilter = {
   keywords: [],
   edited: "any",
   missing: false,
+  recent: false,
 };
 
 /** The sign each rating comparison is shown by, as in "≥ 3★". */
@@ -73,7 +75,8 @@ export function isFilterActive(f: LibraryFilter): boolean {
     f.label !== "any" ||
     f.keywords.length > 0 ||
     f.edited !== "any" ||
-    f.missing
+    f.missing ||
+    f.recent
   );
 }
 
@@ -83,7 +86,11 @@ export function readsEditTimes(f: LibraryFilter, sortField: string): boolean {
   return f.edited !== "any" || sortField === "dateEdited";
 }
 
-function matches(photo: CatalogPhoto, f: LibraryFilter): boolean {
+function matches(
+  photo: CatalogPhoto,
+  f: LibraryFilter,
+  edited: (p: CatalogPhoto) => boolean = (p) => editedAt(p.id) !== undefined,
+): boolean {
   if (
     ratingFilterActive(f) &&
     !ratingMatches(photo.rating, f.ratingOp, f.rating)
@@ -95,7 +102,7 @@ function matches(photo: CatalogPhoto, f: LibraryFilter): boolean {
     const lower = photo.keywords.map((k) => k.toLowerCase());
     if (!f.keywords.every((k) => lower.includes(k.toLowerCase()))) return false;
   }
-  if (f.edited !== "any" && (editedAt(photo.id) !== undefined) !== (f.edited === "edited"))
+  if (f.edited !== "any" && edited(photo) !== (f.edited === "edited"))
     return false;
   if (f.missing && !photo.missing) return false;
   return true;
@@ -272,6 +279,18 @@ export function visibleOrder(
   // Keys are computed once per photo, not once per comparison.
   shown.sort(orderCompare(sortDir, customCompare));
   return keepStacksTogether(shown, (s) => s.photo.stackId).map((s) => s.index);
+}
+
+/** The Recent scope's photos, newest edit first, that pass the filter and
+ *  `predicates`. A stand-in for another folder's photo counts as edited. */
+export function visibleRecent(
+  recent: readonly CatalogPhoto[],
+  filter: LibraryFilter,
+  predicates: readonly ((p: CatalogPhoto) => boolean)[],
+  isStandIn: (id: string) => boolean,
+): CatalogPhoto[] {
+  const edited = (p: CatalogPhoto) => isStandIn(p.id) || editedAt(p.id) !== undefined;
+  return recent.filter((p) => matches(p, filter, edited) && predicates.every((fn) => fn(p)));
 }
 
 export function visiblePhotos(

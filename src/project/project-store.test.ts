@@ -113,7 +113,7 @@ vi.mock("@/state/thumbnail-loader", () => ({
   setThumbnailLoader: h.setThumbnailLoader,
   thumbnailGen: () => 1,
 }));
-vi.mock("@/state/settings-store", () => ({ getSettings: () => ({}) }));
+vi.mock("@/state/settings-store", () => ({ getSettings: () => ({ recentEditsLimit: 50 }) }));
 vi.mock("@/state/catalog-store", () => ({
   useCatalogStore: {
     getState: () => ({
@@ -1595,5 +1595,91 @@ describe("the previews a first import brings", () => {
 
     expect(h.adoptThumbnails.mock.calls).toEqual([[[{ id: "kept", blob: kept.thumbnailBlob }]]]);
     expect(h.setThumbnailLoader).toHaveBeenCalledOnce();
+  });
+});
+
+// The Recent scope (#395): a photo of another folder opens that folder, and is
+// selected there once the catalogue has it.
+describe("opening a recent edit", () => {
+  function openFinds(...photos: CatalogPhoto[]) {
+    h.open.mockImplementationOnce(async (_root: unknown, _deps: unknown, _onPhoto: OnPhoto, paint: OnSkeletons) => {
+      const s = projectStorage();
+      paint(s, {}, photos);
+      h.photos = photos;
+      return opened(s, photos);
+    });
+  }
+
+  type RecentEdit = import("./recent-edits").RecentEdit;
+  const editIn = (path: string | null, key: string, p: CatalogPhoto): RecentEdit => ({
+    key: `${key}\n${p.id}`,
+    project: { key, name: key.split("/").pop() ?? key, path },
+    photo: p,
+    preview: null,
+    editedAt: 1,
+  });
+  const openRecentEdit = (entry: RecentEdit) => useProjectStore.getState().openRecentEdit(entry);
+
+  beforeEach(() => {
+    h.nativeFs = { exists: async () => true };
+  });
+
+  it("opens the photo's folder and selects the photo there", async () => {
+    openFinds(photo("a"), photo("b"));
+
+    await openRecentEdit(editIn("/photos/trip", "/photos/trip", photo("b")));
+
+    expect(useProjectStore.getState().name).toBe("trip");
+    expect(h.select).toHaveBeenCalledWith("b");
+  });
+
+  it("selects a photo of the open project without opening it again", async () => {
+    openFinds(photo("a"), photo("b"));
+    await openRecentEdit(editIn("/photos/trip", "/photos/trip", photo("a")));
+
+    await openRecentEdit(editIn("/photos/trip", "/photos/trip", photo("b")));
+
+    expect(h.open).toHaveBeenCalledTimes(1);
+    expect(h.select).toHaveBeenLastCalledWith("b");
+  });
+
+  it("finds the photo by its path when the catalogue knows it by another id", async () => {
+    openFinds({ ...photo("new"), relPath: "day/x.NEF" });
+
+    await openRecentEdit(editIn("/photos/trip", "/photos/trip", { ...photo("old"), relPath: "day/x.NEF" }));
+
+    expect(h.select).toHaveBeenCalledWith("new");
+  });
+
+  it("forgets the edit when its photo isn't in the folder any more", async () => {
+    const recent = await import("./recent-edits");
+    openFinds(photo("a"));
+    const gone = editIn("/photos/trip", "/photos/trip", photo("gone"));
+    await openRecentEdit(gone);
+    await recent.recordRecentEdit(photo("gone"));
+    expect(recent.recentEditOf("gone")).toBeDefined();
+
+    await openRecentEdit(gone);
+
+    expect(h.select).not.toHaveBeenCalled();
+    expect(recent.recentEditOf("gone")).toBeUndefined();
+  });
+
+  it("says so when the photo's folder can't be opened from here", async () => {
+    h.nativeFs = null;
+
+    await openRecentEdit(editIn(null, "trip", photo("a")));
+
+    expect(h.open).not.toHaveBeenCalled();
+    expect(useProjectStore.getState().openError).toContain("trip");
+  });
+
+  it("records the edits made in a project under that project", async () => {
+    const recent = await import("./recent-edits");
+    await openA();
+
+    await recent.recordRecentEdit(photo("a"));
+
+    expect(recent.recentEditOf("a")?.project).toEqual({ key: "A", name: "A", path: null });
   });
 });

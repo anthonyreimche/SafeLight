@@ -58,6 +58,7 @@ import {
   type RecentProject,
 } from "./recent";
 import { namesFoldCase, pathKey } from "./reattach";
+import { forgetRecentEdit, showRecentEditsOf, type RecentEdit } from "./recent-edits";
 import { isNativeFS, nativeDirectoryHandle, nativeFs, nativePathOf, pickNativeDirectory } from "./native-fs";
 import { privilegedOsOpen } from "@/native/privileged";
 import type { NativeOpenTarget } from "@/extensions/types";
@@ -479,6 +480,9 @@ interface ProjectState {
    *  its photo selected once the catalogue has it. Waits for a project that is
    *  still opening (the last one, at launch) rather than being dropped. */
   openFromOs: (target: NativeOpenTarget) => Promise<void>;
+  /** Open the project a recently edited photo is in, unless it is open, and
+   *  select the photo there (the Library's Recent scope). */
+  openRecentEdit: (entry: RecentEdit) => Promise<void>;
   /** Called from the reconnect button: re-request permission, then open. */
   reconnectLast: () => Promise<boolean>;
   /** Cancel an in-progress import. Already-imported photos are kept; the rest
@@ -705,9 +709,11 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       // subscription below doesn't redundantly re-write what we just restored.
       source = sourceRefOf(handle);
       activeProjectKey = key;
+      showRecentEditsOf({ key, name: handle.name, path: nativePathOf(handle) });
       const restoredFolder = restoreActiveFolder(activeProjectKey);
       lastPersistedFolder = restoredFolder;
-      useUIStore.getState().setActiveFolder(restoredFolder);
+      // A Recent scope stays on across the projects it opens.
+      useUIStore.getState().setActiveFolder(restoredFolder, { keepRecent: true });
     } catch (err) {
       // The open ends here, so the veil shown while opening must go with it.
       if (gen === openGen) set({ opening: false });
@@ -1036,6 +1042,35 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     if (photo) useCatalogStore.getState().select(photo.id);
   },
 
+  async openRecentEdit(entry) {
+    const { project, photo } = entry;
+    const isOpen = () => {
+      const root = get().root;
+      return root !== null && projectKey(root) === project.key;
+    };
+    if (!isOpen()) {
+      const recent = (await listRecentProjects()).find((r) => r.id === project.key);
+      if (recent) await get().openRecent(recent);
+      else if (project.path !== null && nativeFs()) await get().openProject(nativeDirectoryHandle(project.path));
+      else {
+        set({
+          openError: `“${project.name}” isn't among the recent folders any more. Open it again to work on its photos.`,
+          openErrorReadOnly: false,
+          openErrorRecentId: null,
+        });
+        return;
+      }
+      // A folder that failed to open, or another opened meanwhile, has nothing to select.
+      if (!isOpen()) return;
+    }
+    const { photos, select } = useCatalogStore.getState();
+    const foldCase = namesFoldCase();
+    const at = pathKey(photo.relPath, foldCase);
+    const found = photoById(photos, photo.id) ?? photos.find((p) => !p.copyOf && pathKey(p.relPath, foldCase) === at);
+    if (found) select(found.id);
+    else await forgetRecentEdit(entry.key);
+  },
+
   async reconnectLast() {
     const handle = await getLastProject();
     if (!handle) return false;
@@ -1068,6 +1103,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     });
     useCatalogStore.getState().replaceCatalog([]);
     activeProjectKey = ""; // stop persisting folder changes under the closed project
+    showRecentEditsOf(null);
   },
 
   async refreshTree() {

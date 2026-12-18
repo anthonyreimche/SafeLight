@@ -102,6 +102,19 @@ describe("DevelopStage", () => {
     });
   });
 
+  // A stand-in of the Recent scope opens its folder first (project/recent-edits-watch).
+  it("opens no edit for another folder's photo shown in the Recent scope", async () => {
+    installMemoryStorage();
+    const loadEdit = vi.spyOn(useDevelopStore.getState(), "loadEdit");
+    useDevelopStore.setState({ loadEdit });
+    useCatalogStore.setState({ photos: [], activePhotoId: "recent:D%3A%2FHome%0Aa" });
+
+    render(<DevelopStage zoom={null} onZoomChange={() => {}} empty={<p>No photo selected</p>} />);
+
+    expect(loadEdit).not.toHaveBeenCalled();
+    expect(screen.getByText("No photo selected")).toBeTruthy();
+  });
+
   it("says so, and offers another try, when the open photo's edits can't be read", async () => {
     installMemoryStorage();
     const base = catalogStorage();
