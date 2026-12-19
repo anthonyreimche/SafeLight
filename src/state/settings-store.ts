@@ -219,7 +219,7 @@ export interface AppSettings {
   floatPanelHeight: boolean;
   /** A dot in a dock panel's header while the panel's effect changes the
    *  photo open in Develop, or at least one photo selected in the Library
-   *  (#371). On by default. */
+   *  (#371). Off by default. */
   panelEffectDots: boolean;
   /** What api.ui.Section does with its body while the effect it switches is
    *  off: "hide" (the default) leaves only the header and its switch; "dim"
@@ -509,7 +509,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   soloPanels: false,
   pinnedPanels: [],
   floatPanelHeight: false,
-  panelEffectDots: true,
+  panelEffectDots: false,
   offEffectControls: "hide",
   panelSwitchLook: "crossed",
   highContrast: false,
@@ -584,6 +584,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
 };
 
 const KEY = "sl_settings_v1";
+
+// Stamped into every payload saved since the panel effect dots turned off by
+// default. A payload without it was saved by 3.2.11, whose stored true for
+// panelEffectDots was that build's default, not a choice.
+const DOTS_OFF_BY_DEFAULT = "panelEffectDotsOffByDefault";
 
 /** Written only by updateSettings, i.e. by a person's choice. */
 export const SETTINGS_STORAGE_KEY = KEY;
@@ -680,6 +685,7 @@ function parseSettings(raw: string): AppSettings | null {
   if (s.updateChannel !== "all" && s.updateChannel !== "stable") {
     s.updateChannel = "stable";
   }
+  if (!Object.hasOwn(stored, DOTS_OFF_BY_DEFAULT)) s.panelEffectDots = false;
   return s;
 }
 
@@ -745,7 +751,7 @@ export function updateSettings(patch: Partial<AppSettings>): void {
   const s = useSettings.getState();
   applySideEffects(s);
   try {
-    localStorage.setItem(KEY, JSON.stringify(s));
+    localStorage.setItem(KEY, JSON.stringify({ ...s, [DOTS_OFF_BY_DEFAULT]: true }));
   } catch {}
 }
 
