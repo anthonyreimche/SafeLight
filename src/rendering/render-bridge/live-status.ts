@@ -52,11 +52,39 @@ function sameApartFromTiming(a: LiveRenderStatus, b: LiveRenderStatus): boolean 
 const keepIfSame = (held: readonly string[] | undefined, next: readonly string[]): readonly string[] =>
   held && sameIds(held, next) ? held : next;
 
+// A frame left out by the timing limit, written when it is up: the last frame drawn
+// must still be the one readers see, or a wait for a frame of the last edit never ends.
+let held: LiveRenderStatus | null = null;
+let heldTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** The status as it stands, with a frame still held back. */
+function current(): LiveRenderStatus | null {
+  return held ?? useLiveStatus.getState().live;
+}
+
+function dropHeld(): void {
+  if (heldTimer) clearTimeout(heldTimer);
+  heldTimer = null;
+  held = null;
+}
+
 function write(given: LiveRenderStatus): void {
   const { live } = useLiveStatus.getState();
-  const now = Date.now();
-  if (live && sameApartFromTiming(live, given) && now - lastWriteAt < TIMING_WRITE_MS) return;
-  lastWriteAt = now;
+  const wait = live && sameApartFromTiming(live, given) ? lastWriteAt + TIMING_WRITE_MS - Date.now() : 0;
+  if (wait > 0) {
+    held = given;
+    heldTimer ??= setTimeout(() => {
+      if (held) commit(held);
+    }, wait);
+    return;
+  }
+  commit(given);
+}
+
+function commit(given: LiveRenderStatus): void {
+  dropHeld();
+  const { live } = useLiveStatus.getState();
+  lastWriteAt = Date.now();
   // A list that came out the same stays the one readers hold, so they don't redraw for it.
   const next: LiveRenderStatus = {
     ...given,
@@ -107,26 +135,26 @@ export function noteLiveFrame({ overflowed, frameMs }: { overflowed: readonly st
 export function noteProgramStatus(status: ProgramStatus): void {
   program = status;
   if (!view) return;
-  const { live } = useLiveStatus.getState();
+  const live = current();
   if (live) write({ ...live, ...status });
 }
 
 /** A render failed; it stands until a later frame succeeds. */
 export function noteRenderError(message: string): void {
   if (!view) return;
-  const { live } = useLiveStatus.getState();
-  write({ ...(live ?? fresh(view)), lastError: { at: Date.now(), message } });
+  write({ ...(current() ?? fresh(view)), lastError: { at: Date.now(), message } });
 }
 
 /** The view moved to another photo, whose frames have not drawn yet: the last
  *  one's overflowed stages no longer apply. */
 export function clearLiveOverflowed(): void {
-  const { live } = useLiveStatus.getState();
+  const live = current();
   if (live && live.overflowed.length > 0) write({ ...live, overflowed: [] });
 }
 
 /** Forget everything: the renderer was disposed, so what it drew no longer stands. */
 export function resetLiveStatus(): void {
+  dropHeld();
   program = { programStages: [], dormant: [] };
   lastWriteAt = -Infinity;
   useLiveStatus.setState({ live: null });
