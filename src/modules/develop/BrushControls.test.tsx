@@ -12,6 +12,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { resetAllBindings, setBinding } from "@/state/keybindings-store";
 import { BRUSH_DEFAULTS, type BrushSettings } from "./brush";
 import { BrushControls } from "./BrushControls";
+import { BRUSH_EDGE_DEFAULTS } from "./edge-stencil";
 import { updateSettings } from "@/state/settings-store";
 import { textIn } from "@/i18n/i18n.test-support";
 
@@ -88,6 +89,35 @@ describe("BrushControls", () => {
     const erase = screen.getByRole("switch", { name: "Erase" });
     const extra = screen.getByRole("button", { name: "Show mask" });
     expect(extra.parentElement).toBe(erase.closest("[title]")?.parentElement);
+  });
+
+  it("has an Edge aware switch only when the tool paints edge aware, off showing no Sensitivity", () => {
+    render(<BrushControls settings={SETTINGS} onChange={() => {}} />);
+    expect(screen.queryByRole("switch", { name: "Edge aware" })).toBeNull();
+    cleanup();
+    const onEdgeChange = vi.fn();
+    render(<BrushControls settings={SETTINGS} onChange={() => {}} edge={BRUSH_EDGE_DEFAULTS} onEdgeChange={onEdgeChange} />);
+    const edge = screen.getByRole("switch", { name: "Edge aware" });
+    expect(edge.closest("[title]")?.getAttribute("title")).toBe(
+      "Paint only where the colour and brightness match those under the centre of the brush, so it stops at edges",
+    );
+    expect(screen.queryByRole("slider", { name: "Sensitivity" })).toBeNull();
+    fireEvent.click(edge);
+    expect(onEdgeChange).toHaveBeenCalledWith({ on: true, sensitivity: BRUSH_EDGE_DEFAULTS.sensitivity });
+  });
+
+  it("sets the edge's Sensitivity as a whole percentage while it is on", () => {
+    const onEdgeChange = vi.fn();
+    render(<BrushControls settings={SETTINGS} onChange={() => {}} edge={{ on: true, sensitivity: 0.3 }} onEdgeChange={onEdgeChange} />);
+    const sensitivity = range("Sensitivity");
+    expect([sensitivity.value, sensitivity.min, sensitivity.max, sensitivity.step]).toEqual(["30", "0", "100", "1"]);
+    expect(sensitivity.parentElement?.parentElement?.getAttribute("title")).toBe(
+      "Higher stops at slighter changes in colour and brightness",
+    );
+    fireEvent.change(sensitivity, { target: { value: "70" } });
+    expect(onEdgeChange).toHaveBeenLastCalledWith({ on: true, sensitivity: 0.7 });
+    fireEvent.doubleClick(sensitivity);
+    expect(onEdgeChange).toHaveBeenLastCalledWith({ on: true, sensitivity: BRUSH_EDGE_DEFAULTS.sensitivity });
   });
 });
 

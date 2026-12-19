@@ -15,8 +15,8 @@
 import { useCallback, useEffect, useId, useRef } from "react";
 import { create } from "zustand";
 import { pushEscapeHandler } from "@/ui/escape-stack";
-import { focusInitialMenuItem, handleMenuKeyDown } from "@/ui/menu-keys";
-import { MENU_SURFACE } from "@/ui/floating";
+import { focusInitialMenuItem } from "@/ui/menu-keys";
+import { MenuPanel } from "./Menu";
 
 export { MenuItem, MenuLabel } from "./Menu";
 
@@ -139,15 +139,13 @@ export function TopBarMenu({
         <span aria-hidden="true">▾</span>
       </button>
       {open && (
-        <div
+        <MenuPanel
           ref={menuRef}
-          role="menu"
-          aria-label={label}
-          onKeyDown={(e) => handleMenuKeyDown(menuRef.current, e, "vertical")}
-          className={`sl-enter-fade absolute left-0 top-full z-50 mt-1 max-h-[calc(70vh/var(--sl-ui-scale,1))] w-56 overflow-y-auto py-1 ${MENU_SURFACE}`}
+          label={label}
+          className="absolute left-0 top-full z-50 mt-1 max-h-[calc(70vh/var(--sl-ui-scale,1))]"
         >
           {children(dismiss)}
-        </div>
+        </MenuPanel>
       )}
     </div>
   );

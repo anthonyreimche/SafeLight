@@ -4,6 +4,7 @@
 // be preserved in derived versions.
 
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
+import { t, useT, type CoreKey } from "@/i18n";
 import type { HistogramData } from "@/rendering/histogram";
 import type { ClippingMask } from "@/state/develop-slices/view-slice";
 import { channelHex, channelRgba } from "./channel-colors";
@@ -14,7 +15,10 @@ import { reducedMotion } from "@/ui/reduced-motion";
 import { useDevicePixelRatio } from "@/ui/use-device-pixel-ratio";
 import { radioGroupKeyDown, radioTabIndex } from "@/ui/radio-group";
 
-type Mode = "luma" | "rgb" | "red" | "green" | "blue";
+/** One channel of a histogram, drawn on its own. */
+export type HistogramChannel = "luma" | "red" | "green" | "blue";
+
+type Mode = HistogramChannel | "rgb";
 
 const MODES: { key: Mode; label: string; active: string }[] = [
   { key: "luma", label: "Lum", active: "var(--color-text-secondary)" },
@@ -51,12 +55,12 @@ function writeHistMode(mode: Mode) {
   try { localStorage.setItem(HIST_MODE_KEY, mode); } catch {}
 }
 
-const ZONES: { zone: HistogramZone; to: number; label: string }[] = [
-  { zone: "blacks", to: 0.1, label: "Blacks" },
-  { zone: "shadows", to: 0.3, label: "Shadows" },
-  { zone: "exposure", to: 0.7, label: "Exposure" },
-  { zone: "highlights", to: 0.9, label: "Highlights" },
-  { zone: "whites", to: 1.0, label: "Whites" },
+const ZONES: { zone: HistogramZone; to: number; label: CoreKey }[] = [
+  { zone: "blacks", to: 0.1, label: "histogram.zone.blacks" },
+  { zone: "shadows", to: 0.3, label: "histogram.zone.shadows" },
+  { zone: "exposure", to: 0.7, label: "histogram.zone.exposure" },
+  { zone: "highlights", to: 0.9, label: "histogram.zone.highlights" },
+  { zone: "whites", to: 1.0, label: "histogram.zone.whites" },
 ];
 
 function zoneAt(frac: number) {
@@ -99,7 +103,7 @@ const PALETTE_VARS: Record<keyof Palette, string> = {
   clipHighlightBg: "--histogram-clip-highlight-bg",
 };
 
-function readPalette(): Palette {
+export function readHistogramPalette(): Palette {
   const style = getComputedStyle(document.documentElement);
   const out = { ...PALETTE_DEFAULTS };
   for (const key of Object.keys(PALETTE_VARS) as (keyof Palette)[]) {
@@ -133,6 +137,7 @@ export function Histogram({
   onSetClipping?: (mode: ClippingMask) => void;
 }) {
   const interactive = !!onAdjust;
+  const tr = useT();
   const [mode, setMode] = useState<Mode>(readHistMode);
   const [hoverZone, setHoverZone] = useState<HistogramZone | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -168,7 +173,7 @@ export function Histogram({
   const dpr = useDevicePixelRatio();
   const themeId = useThemeStore((s) => s.activeId);
   const highContrast = useSettings((s) => s.highContrast);
-  const palette = useMemo(() => readPalette(), [themeId, highContrast]);
+  const palette = useMemo(() => readHistogramPalette(), [themeId, highContrast]);
 
   const LERP_RATE = 0.35;
 
@@ -357,7 +362,7 @@ export function Histogram({
         />
       </div>
       <div className="mt-1.5 flex gap-1">
-        <div role="radiogroup" aria-label="Histogram channel" onKeyDown={radioGroupKeyDown} className="contents">
+        <div role="radiogroup" aria-label={tr("histogram.channels")} onKeyDown={radioGroupKeyDown} className="contents">
           {MODES.map((m, i) => (
             <button
               key={m.key}
@@ -387,7 +392,7 @@ export function Histogram({
                 : "text-text-muted hover:text-text-secondary"
             }`}
             style={showClipping ? { color: "var(--color-danger)" } : undefined}
-            title="Toggle clipping overlay (J)"
+            title={tr("histogram.clipping", { key: "J" })}
           >
             Clip
           </button>
@@ -462,6 +467,24 @@ function fillCurve(
   ctx.globalCompositeOperation = "source-over";
 }
 
+/** One channel's bins filled up from the foot of a w × h box at the origin,
+ *  in the panel's look: the luma in `lumaColour`, a colour channel in its own. */
+export function fillHistogramChannel(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  data: HistogramData,
+  channel: HistogramChannel,
+  lumaColour: string,
+): void {
+  if (channel === "luma") {
+    fillCurve(ctx, w, h, data.luma, robustMax(data.luma), lumaColour, false);
+    return;
+  }
+  const bins = channel === "red" ? data.r : channel === "green" ? data.g : data.b;
+  fillCurve(ctx, w, h, bins, robustMax(bins), channelRgba(channel, 0.85), false);
+}
+
 function drawHistogram(
   ctx: CanvasRenderingContext2D,
   w: number,
@@ -502,14 +525,8 @@ function drawHistogram(
       fillCurve(ctx, w, h, data.r, max, channelRgba("red", 0.7), true);
       fillCurve(ctx, w, h, data.g, max, channelRgba("green", 0.7), true);
       fillCurve(ctx, w, h, data.b, max, channelRgba("blue", 0.7), true);
-    } else if (mode === "luma") {
-      fillCurve(ctx, w, h, data.luma, robustMax(data.luma), palette.curve, false);
-    } else if (mode === "red") {
-      fillCurve(ctx, w, h, data.r, robustMax(data.r), channelRgba("red", 0.85), false);
-    } else if (mode === "green") {
-      fillCurve(ctx, w, h, data.g, robustMax(data.g), channelRgba("green", 0.85), false);
     } else {
-      fillCurve(ctx, w, h, data.b, robustMax(data.b), channelRgba("blue", 0.85), false);
+      fillHistogramChannel(ctx, w, h, data, mode, palette.curve);
     }
     ctx.globalAlpha = 1;
   }
@@ -533,7 +550,7 @@ function drawHistogram(
         ctx.textAlign = "center";
         ctx.textBaseline = "top";
         const from = ZONES[ZONES.indexOf(z) - 1]?.to ?? 0;
-        ctx.fillText(z.label, ((from + z.to) / 2) * w, 3);
+        ctx.fillText(t(z.label), ((from + z.to) / 2) * w, 3);
       }
     }
   }

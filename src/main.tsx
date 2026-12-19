@@ -12,6 +12,8 @@ import { installKeyDiag } from "./dev/key-diag";
 import { installErrorLog, syncNativeCrashes } from "./diagnostics/error-log";
 import { windowRole } from "./diagnostics/environment";
 import { watchOsOpen } from "./project/project-store";
+import { loadRecentEdits } from "./project/recent-edits";
+import { watchRecentEdits } from "./project/recent-edits-watch";
 import { installNativeDragGuard } from "./ui/native-drag-guard";
 import "./index.css";
 
@@ -42,6 +44,11 @@ initExtensionHost();
 // A photo or folder opened from the OS opens as the project. Only the main
 // window has a project to open; pop-outs show its.
 if (windowRole() === "main") watchOsOpen();
+
+// The photos edited lately in every folder, for the Library's Recent scope. The
+// main window opens another folder's photo; a pop-out shows the main window's project.
+void loadRecentEdits();
+if (windowRole() === "main") watchRecentEdits();
 
 // The last resort for a render error nothing closer contained, which would
 // otherwise leave the window blank. React logs the error, so it reaches the

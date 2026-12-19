@@ -100,6 +100,17 @@ describe("the label column of a panel", () => {
     );
     expect(column(screen.getByText("Colour", { selector: "span" }))).toBe("110px");
   });
+
+  it("widens for a colour field's label as for a slider's", () => {
+    // "Hautes lumières" (15 characters, 75 px) is the longest label here.
+    render(
+      <SliderLabelColumn>
+        <Slider label="Noirs" value={0} onChange={noop} />
+        <ColourField label="Hautes lumières" hue={0} onChange={noop} host={{ owner: "ext.test", sample: async () => null }} />
+      </SliderLabelColumn>,
+    );
+    expect(column(labelOf("Noirs"))).toBe("75px");
+  });
 });
 
 describe("a label cut short", () => {

@@ -77,6 +77,12 @@
 // samplers, draws each spot's fill where it has one, on the photo that owns
 // it, and recolours a stroke as a whole. Existing edits hold no fills and draw
 // as before. The v1 and v2 hashes are untouched.
+//
+// Edited again on 2026-12-18, the 18 v3 hashes only (#396 path components):
+// Masking's line 3 declares uPathPts and the pathPoint helper, and
+// compCoverage covers a type 6 component inside its closed outline, feathered
+// across it (mask-path.webgl.test.ts). Existing edits hold no paths and draw
+// as before. The v1 and v2 hashes are untouched.
 
 export const PROGRAM_REFERENCE: Readonly<Record<string, string>> = {
   "v1/builtin/builtin": "3f1f81f7c98881be54232b4523a8a60ee1d247e99c6b87a8045284d6bcc590d3",
@@ -115,22 +121,22 @@ export const PROGRAM_REFERENCE: Readonly<Record<string, string>> = {
   "v2/splits/builtin": "054fc1aca100d806afbc2983723fe64daff9f7c8778fb7ced4ceaba7c524161d",
   "v2/splits/custom": "a2d468240523a0b0dd5428246ff8e39fc45fcd0cc990f6a89611b52cf10da12b",
   "v2/splits/rec2020": "e0e2723b941262d75d62a9347c8914765f5cafa98653be128a80280492ee2f0e",
-  "v3/builtin/builtin": "a6455cd9e9ce112e0709d0288ce5147378db9b864686ba8c8a9f47b8374a6d20",
-  "v3/builtin/custom": "9b05379313638da04a721b534d103d0d0b0394c0b68bdd2e51e2ba705e7c3172",
-  "v3/builtin/rec2020": "4560639ca9e67a02c2d5bb7d815c24923a05e30fe96230e32864464ff540adf9",
-  "v3/layered/builtin": "a262cac6b76982d3ab6e0b476aa155525a390b351c6ebf6cc3cd6632534353c6",
-  "v3/layered/custom": "86fe80079f6c9f1df9b31015cbafff18faa45f624de12279fc74c89c6a655900",
-  "v3/layered/rec2020": "5b26e00bf04f5e912c3b994ce2e2c67b1391215c025e32aa5b54c5fb11ad094d",
-  "v3/legacyExtensions/builtin": "80e1d922f70da5c9bfb433eb98e93c8a66794b1ccda043ecd9c458931305c9b6",
-  "v3/legacyExtensions/custom": "941b93ecc8eea9ee85de1f4b256dd589824c2e11c15eef3e9587cbaf1bfcb728",
-  "v3/legacyExtensions/rec2020": "59f0393376837f2a5534aee6d36e65dd96566004d3430bc56799497d010c0dbb",
-  "v3/sceneLuma/builtin": "f91e2e3c83bc2280c1f2605a40b90b777bccab2b8a9d960a13f1b3dac4929822",
-  "v3/sceneLuma/custom": "b06544f14652a2966f4e900b835296944ab6a1e1da59c0e4efcc09d0fe397025",
-  "v3/sceneLuma/rec2020": "95cbbee9e9ac198f8b318da3ad49307fed145b0acf87763d6194d04218e0374b",
-  "v3/spaced/builtin": "3ad62ce36137c5661ef97057b83e711c7c9726882ecbd7efe364725218271be2",
-  "v3/spaced/custom": "82fc9ba3676f2b7917fd9c6ad32325adc139e167208b762c9750e350f5d05ca0",
-  "v3/spaced/rec2020": "16ea40693db6f36cfbf0f56f9629a2ea14c83ccff8ca091bb7bbf642c6fdf3d3",
-  "v3/splits/builtin": "dc3e564f67905dd78548b36fc7bc9b90db6d79cd886a24db357dbeeb4743976e",
-  "v3/splits/custom": "c76441d0024e8282e0e0923e45e0a9b29d51801b168ff87745cf044afeb5384c",
-  "v3/splits/rec2020": "276ff2ffd778f2156290c6fc09c042590d1cfcc1edde298a3ee63d23e4f78f56",
+  "v3/builtin/builtin": "210b7832db7cf1a99c5186e51dbfaa90752dce8ac04e48b2f14f092e4e647821",
+  "v3/builtin/custom": "b9bf6a190a0759a71845c0bd6444483888e1acb26833f25c0b93059c5bbafcc2",
+  "v3/builtin/rec2020": "88c5535a1b10b8f1c0a6ebd76d4bf5c5fccaab44151011e0bf3c12363ad754dc",
+  "v3/layered/builtin": "8b852db30a6a14b9ef126f1baf603a517cf506b86686dd0f0a2f2d1337a0e300",
+  "v3/layered/custom": "562db0da28eb19365f71e4217e20ea1c2574c883a4c944fd0baff00f5da69e24",
+  "v3/layered/rec2020": "c7f82ee8be9f2feca18d3d43173643f6dc91753b107c1bd53f95877acfa1adbd",
+  "v3/legacyExtensions/builtin": "9c76335696e1dfa24975118a6d7aa694e8b96545c3a1fe182fe97a3fc5bb584f",
+  "v3/legacyExtensions/custom": "c65f20fa4c72665304032c69f9c407e867b4e8619dd34c95ac7b33105c2cf4bc",
+  "v3/legacyExtensions/rec2020": "79985e1061124a09910dd3196ba565231706febe5c5b11c01c1d7f8d42474f7d",
+  "v3/sceneLuma/builtin": "71535e73dfed22c926dab3887a46e70ad531f6699af00c0aeb6c268398e02c35",
+  "v3/sceneLuma/custom": "ada5b72787fc81e3d2f2bdc341d5a463804e4818e20928bc45eec88310e41f26",
+  "v3/sceneLuma/rec2020": "f571d4b28bd5dc68424881ad46f957042de2dcfb10442854efb90d6d2ac3cdcf",
+  "v3/spaced/builtin": "3d91f2854df3bfa2aae21dcd5bc71abfd5134215618a6c97df3e200c31d40411",
+  "v3/spaced/custom": "6d95f0da4901fc7047bcbda8d103c68341a0c276a44a9d660f9748c9451df600",
+  "v3/spaced/rec2020": "e0e952ee71ad83c164ec59c8c115f1d66707963028c29f8b8a577cc0c0ed8891",
+  "v3/splits/builtin": "2fa01f9ef7912fe701e81c26b36d0bbe38058da0734bbb023b6f88faf4be05d5",
+  "v3/splits/custom": "b38cc0f06bc171d36cb3bba939ad7fee45b428722811c19908a670b1d323eba3",
+  "v3/splits/rec2020": "7569a371ee3b79c4c0107cd2e2e8b62d48b4a079dddff5f20e16106bea9bab69",
 };

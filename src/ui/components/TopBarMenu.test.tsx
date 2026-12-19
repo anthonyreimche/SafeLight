@@ -11,6 +11,7 @@ import { describe, it, expect, vi } from "vitest";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { popEscapeHandler } from "@/ui/escape-stack";
+import { MENU_WIDTH } from "@/ui/floating";
 import { MenuItem, MenuLabel, TopBarMenu } from "./TopBarMenu.tsx";
 
 const trigger = (name = "View") => screen.getByRole("button", { name });
@@ -101,6 +102,13 @@ describe("TopBarMenu", () => {
     render(<Menu />);
     await user.click(trigger());
     expect(screen.getByRole("menu").className).toContain("max-h-[calc(70vh/var(--sl-ui-scale,1))]");
+  });
+
+  it("fits its widest row between the shared menu minimum and maximum", async () => {
+    const user = userEvent.setup();
+    render(<Menu />);
+    await user.click(trigger());
+    expect([...screen.getByRole("menu").classList]).toEqual(expect.arrayContaining(MENU_WIDTH.split(" ")));
   });
 
   it("stays open while items are used, and closes on a press outside", async () => {

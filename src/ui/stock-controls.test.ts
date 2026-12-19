@@ -5,8 +5,9 @@
 
 // #369: the app's own UI uses its stock controls and keeps colour graphics
 // away from the photo. A checkbox is the kit's Checkbox, never a raw
-// <input type="checkbox"> with its own label styling, and UI text carries no
-// colour emoji, which draw in full colour whatever the theme.
+// <input type="checkbox"> with its own label styling, UI text carries no
+// colour emoji, which draw in full colour whatever the theme, and a dropdown
+// list is one of the stock ones, so every list shares one look and width.
 
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
@@ -35,6 +36,15 @@ const FILES = uiFiles(SRC).map((p) => ({ file: rel(p), code: readFileSync(p, "ut
 // their own tick boxes in the Welcome window's own look.
 const RAW_CHECKBOX_ALLOWED = new Set(["extensions/ui-kit.tsx", "modules/welcome/setup/KitsStep.tsx"]);
 
+// A command menu is MenuPanel with MenuItem rows, a list of values is Select,
+// and a text field's suggestions are the kit's. The canvas-surround picker is a
+// strip of swatches, not a list of named rows.
+const ROLE_ALLOWED: Record<string, Set<string>> = {
+  menu: new Set(["ui/components/Menu.tsx", "ui/SurroundControl.tsx"]),
+  menuitem: new Set(["ui/components/Menu.tsx", "ui/SurroundControl.tsx"]),
+  listbox: new Set(["ui/components/Select.tsx", "extensions/ui-kit.tsx"]),
+};
+
 describe("stock controls in core UI (#369)", () => {
   it("finds the UI source", () => {
     expect(FILES.length).toBeGreaterThan(100);
@@ -43,6 +53,16 @@ describe("stock controls in core UI (#369)", () => {
   it("draws every checkbox with the kit's Checkbox", () => {
     const raw = FILES.filter(({ file, code }) => !RAW_CHECKBOX_ALLOWED.has(file) && /type=["']checkbox["']/.test(code));
     expect(raw.map((f) => f.file)).toEqual([]);
+  });
+
+  it("draws every dropdown list with the stock menu, Select or kit suggestions", () => {
+    const found = FILES.flatMap(({ file, code }) =>
+      [...code.matchAll(/role=["'](menu|menuitem\w*|listbox)["']/g)]
+        .map((m) => (m[1].startsWith("menuitem") ? "menuitem" : m[1]))
+        .filter((role) => !ROLE_ALLOWED[role].has(file))
+        .map((role) => `${file}: role="${role}"`),
+    );
+    expect(found).toEqual([]);
   });
 
   it("puts no colour emoji in UI text", () => {

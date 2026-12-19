@@ -136,6 +136,7 @@ import {
   useMaskComponentKinds,
 } from "@/rendering/mask-component-kinds";
 import { BRUSH_ACTIONS, BRUSH_DEFAULTS, lineDabs, shouldStamp, stepBrush, tipDabs, tipSpacing } from "@/modules/develop/brush";
+import { BRUSH_EDGE_DEFAULTS, edgeStencil } from "@/modules/develop/edge-stencil";
 import { BrushCursor } from "@/modules/develop/BrushCursor";
 import { BrushControls } from "@/modules/develop/BrushControls";
 import { BrushMaskTint } from "@/modules/develop/BrushMaskTint";
@@ -193,7 +194,9 @@ import { isFilterActive, RATING_OP_SYMBOLS } from "@/modules/library/visible-pho
 import { readMetadata } from "@/modules/library/read-metadata";
 import { isRawName, isSupportedName } from "@/catalog/photo-names";
 import { onMemoryCards, useMemoryCards } from "@/project/memory-cards";
-import { NAME_TOKENS, expandName, renderFolder, renderName, unknownTokens } from "@/catalog/naming";
+import { expandName, renderFolder, renderName, unknownTokens } from "@/catalog/naming";
+import { t } from "@/i18n";
+import { nameTokensIn } from "@/i18n/name-tokens";
 import { librarySourcesAPI } from "./library-sources-api";
 import { registerImageDecoder, unregisterImageDecoder, useDecoders } from "@/catalog/image-decoders";
 import { keptDirectoriesAPI } from "./kept-directories";
@@ -704,7 +707,17 @@ export function makeScopedAPI(
       refreshMaskCoverage: (name) => refreshMaskCoverage(extensionId, name),
       maskRasterChannels,
       maskInputKey: developMaskInputKey,
-      brush: { defaults: BRUSH_DEFAULTS, actions: BRUSH_ACTIONS, step: stepBrush, shouldStamp, lineDabs, tipSpacing, tipDabs },
+      brush: {
+        defaults: BRUSH_DEFAULTS,
+        actions: BRUSH_ACTIONS,
+        step: stepBrush,
+        shouldStamp,
+        lineDabs,
+        tipSpacing,
+        tipDabs,
+        edgeDefaults: BRUSH_EDGE_DEFAULTS,
+        edgeStencil,
+      },
       BrushCursor,
       BrushMaskTint,
       BrushControls,
@@ -887,7 +900,10 @@ export function makeScopedAPI(
       ratingOpSymbols: RATING_OP_SYMBOLS,
     },
     naming: {
-      tokens: NAME_TOKENS,
+      // Read anew each time, in the language the app speaks now.
+      get tokens() {
+        return nameTokensIn(t);
+      },
       render: renderName,
       renderFolder,
       expand: expandName,

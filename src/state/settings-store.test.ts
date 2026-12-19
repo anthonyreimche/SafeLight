@@ -272,6 +272,29 @@ describe("switched-off effect controls", () => {
   });
 });
 
+// Preferences ▸ Interface ▸ Mark panels that change the photo: the dot in a
+// dock panel's header.
+describe("panel effect dots", () => {
+  it("are off by default", async () => {
+    const { getSettings, DEFAULT_SETTINGS } = await boot();
+    expect(DEFAULT_SETTINGS.panelEffectDots).toBe(false);
+    expect(getSettings().panelEffectDots).toBe(false);
+  });
+
+  it("start off for settings saved by 3.2.11, whose true was its default", async () => {
+    const { getSettings } = await boot(JSON.stringify({ panelEffectDots: true, uiScale: 1.5 }));
+    expect(getSettings().panelEffectDots).toBe(false);
+    expect(getSettings().uiScale).toBe(1.5);
+  });
+
+  it("stay on once turned on after the change", async () => {
+    const first = await boot(JSON.stringify({ panelEffectDots: true }));
+    first.updateSettings({ panelEffectDots: true });
+    const again = await boot(localStorage.getItem(KEY) ?? undefined);
+    expect(again.getSettings().panelEffectDots).toBe(true);
+  });
+});
+
 // Preferences ▸ Interface ▸ Highlight the top suggestion: whether Enter takes a
 // suggestion list's first entry before an arrow key is pressed.
 describe("highlight the top suggestion", () => {
@@ -358,7 +381,7 @@ describe("updateSettings", () => {
     expect(getSettings().exportQuality).toBe(60);
     expect(getSettings().exportFormat).toBe(DEFAULT_SETTINGS.exportFormat);
     // The full object is persisted, so the next boot doesn't need the defaults.
-    expect(persisted()).toEqual(getSettings());
+    expect(persisted()).toEqual({ ...getSettings(), panelEffectDotsOffByDefault: true });
   });
 
   it("round-trips a change through storage into a fresh boot", async () => {
@@ -451,7 +474,7 @@ describe("resetSettings", () => {
     resetSettings();
 
     expect(getSettings()).toEqual(DEFAULT_SETTINGS);
-    expect(persisted()).toEqual(DEFAULT_SETTINGS);
+    expect(persisted()).toEqual({ ...DEFAULT_SETTINGS, panelEffectDotsOffByDefault: true });
   });
 });
 

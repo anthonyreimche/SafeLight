@@ -14,11 +14,12 @@
 // colour back into them; both default to HSL.
 
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useT } from "@/i18n";
 import { setPickDrag, usePickDragStore, type CanvasPoint, type PickDragTool } from "@/modules/develop/pick-drag";
 import { pushEscapeHandler } from "@/ui/escape-stack";
 import { PickerIcon } from "./PickerIcon";
 import { Slider, SLIDER_LABEL_WIDTH } from "./Slider";
-import { useLabelColumnStyle } from "./SliderLabelColumn";
+import { useLabelColumnStyle, useMeasuredLabel } from "./SliderLabelColumn";
 import { cssRgb, fromHex, hslToRgb, rgbToHsl, toHex, type Hsl, type Rgb } from "@/ui/colour-field-math";
 import { trackGradients } from "@/ui/track-gradients";
 
@@ -147,6 +148,9 @@ export function ColourField({ host, ...props }: ColourFieldProps & { host: Colou
 
   const [open, setOpen] = useState(false);
   const labelStyle = useLabelColumnStyle();
+  const t = useT();
+  const labelRef = useRef<HTMLSpanElement>(null);
+  useMeasuredLabel(labelRef, label, label !== "");
   const latest = useRef(props);
   latest.current = props;
 
@@ -242,6 +246,7 @@ export function ColourField({ host, ...props }: ColourFieldProps & { host: Colou
     <div className="sl-colour-field flex flex-col gap-1.5">
       <div className="flex items-center gap-2">
         <span
+          ref={labelRef}
           className={`sl-slider-label ${SLIDER_LABEL_WIDTH} max-w-[50%] shrink-0 truncate text-[11px] text-text-secondary`}
           style={labelStyle}
         >
@@ -251,7 +256,7 @@ export function ColourField({ host, ...props }: ColourFieldProps & { host: Colou
           type="button"
           aria-label={label}
           aria-expanded={open}
-          title={title ?? `Choose the ${label.toLowerCase()}`}
+          title={title ?? t("colour.choose", { name: label })}
           className="sl-colour-swatch h-4 min-w-0 flex-1 cursor-pointer rounded ring-1 ring-inset ring-black/15 hover:ring-text-muted"
           style={{ backgroundColor: cssRgb(shown) }}
           onClick={() => setOpen((o) => !o)}
@@ -259,9 +264,9 @@ export function ColourField({ host, ...props }: ColourFieldProps & { host: Colou
         {pick !== false && (
           <button
             type="button"
-            aria-label={`Pick ${label} from the photo`}
+            aria-label={t("colour.pick", { name: label })}
             aria-pressed={armed}
-            title="Click the photo to take its colour"
+            title={t("colour.pick.tip")}
             className={`sl-colour-pick inline-flex h-5 w-6 shrink-0 items-center justify-center rounded transition-colors ${
               armed ? "bg-slider-fill text-on-accent" : "text-text-secondary hover:bg-surface-2"
             }`}
@@ -277,11 +282,11 @@ export function ColourField({ host, ...props }: ColourFieldProps & { host: Colou
             <div
               role="slider"
               tabIndex={0}
-              aria-label={`${label} hue and saturation`}
+              aria-label={t("colour.area", { name: label })}
               aria-valuemin={0}
               aria-valuemax={360}
               aria-valuenow={hue}
-              aria-valuetext={`Hue ${Math.round(hue)}°, saturation ${Math.round(s)}%`}
+              aria-valuetext={t("colour.area.value", { hue: Math.round(hue), saturation: Math.round(s) })}
               className="sl-colour-area relative h-24 w-full cursor-crosshair touch-none rounded ring-1 ring-inset ring-black/15"
               style={{
                 background: `linear-gradient(to bottom, transparent, ${cssRgb(toRgb(0, 0, 50))}), ${hueGradient}`,
@@ -296,7 +301,7 @@ export function ColourField({ host, ...props }: ColourFieldProps & { host: Colou
             </div>
           ) : (
             <ColourBar
-              name={`${label} hue`}
+              name={t("colour.hue", { name: label })}
               value={hue}
               max={360}
               defaultValue={0}
@@ -307,7 +312,7 @@ export function ColourField({ host, ...props }: ColourFieldProps & { host: Colou
           )}
           {hasLight && (
             <ColourBar
-              name={`${label} lightness`}
+              name={t("colour.lightness", { name: label })}
               value={l}
               max={100}
               defaultValue={50}
@@ -318,7 +323,7 @@ export function ColourField({ host, ...props }: ColourFieldProps & { host: Colou
           )}
           <input
             type="text"
-            aria-label={`${label} hex`}
+            aria-label={t("colour.hex", { name: label })}
             spellCheck={false}
             className="sl-colour-hex w-20 rounded border border-border bg-surface-2 px-1.5 py-0.5 font-code text-[11px] text-text-primary"
             value={hexText}

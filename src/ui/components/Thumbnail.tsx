@@ -10,11 +10,13 @@ import { photoDisplayName } from "@/catalog/copy-name";
 import { missingOriginalTip } from "@/catalog/missing-original";
 import { useEditedAt } from "@/catalog/edit-times";
 import { boundaryKey } from "@/extensions/guard";
+import { useT } from "@/i18n";
 import { useThumbnailBadges } from "@/extensions/registry";
 import { useCatalogStore } from "@/state/catalog-store";
 import { previewFrameCrop } from "@/state/framed-preview";
 import { revokePreviewUrl } from "@/state/preview-urls";
 import { useSettings } from "@/state/settings-store";
+import { isRecentStandIn } from "@/project/recent-edits";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { Rating } from "./Rating";
 import { StackBadge, StackTray } from "./StackBadge";
@@ -22,6 +24,7 @@ import { BadgeRowShortLabels, ThumbnailBadge, useBadgeRowShortLabels } from "./T
 import { usePhotoOption } from "./use-photo-option";
 import { usePreviewFade } from "./use-preview-fade";
 import { usePreviewRequest } from "./use-preview-request";
+import { useRecentPlace } from "./use-recent-place";
 import { TagIcon } from "./TagIcon";
 
 // Callbacks take the photo id so the parent can pass ONE stable function to every
@@ -132,12 +135,17 @@ function ThumbnailImpl({
 
   // Lazily pull the cached preview when this cell nears the viewport, so a freshly
   // opened folder loads on-screen thumbnails first instead of all of them up front.
-  const cellRef = usePreviewRequest<HTMLDivElement>(photo.id, !thumbUrl);
+  // Another folder's photo has no preview in this one's catalogue to ask for.
+  const cellRef = usePreviewRequest<HTMLDivElement>(photo.id, !thumbUrl && !isRecentStandIn(photo.id));
   const optionProps = usePhotoOption(cellRef, photo.id, selected, active, onDoubleClick);
   const fileType = useSettings((s) => s.thumbnailFileType) ? fileTypeOf(photo.filename) : null;
   const showEdited = useSettings((s) => s.thumbnailEdited);
-  const isEdited = useEditedAt(photo.id) !== undefined;
+  // Another folder's photo is among the recent edits for having one.
+  const isEdited = useEditedAt(photo.id) !== undefined || isRecentStandIn(photo.id);
   const badges = useThumbnailBadges();
+  // The Recent scope shows photos from every folder, so each says which it is in.
+  const place = useRecentPlace(photo.id);
+  const t = useT();
 
   // The cell clips what it draws to its rounded corners; an expanded stack's
   // tray sits behind it, in a wrapper that doesn't, so it can reach into the gap.
@@ -201,6 +209,7 @@ function ThumbnailImpl({
             badges narrow first, so nothing spills past the cell's left edge. */}
         <div ref={badgeRow.ref} data-thumbnail-badges="" className="absolute top-1 right-1 left-1 flex items-start justify-end gap-0.5 overflow-hidden">
           <BadgeRowShortLabels value={badgeRow.short}>
+          {place && <ThumbnailBadge title={t("library.recentPlace", { place: place.place })}>{place.folder}</ThumbnailBadge>}
           {badges.map(({ id, component: Badge }) => (
             <div key={boundaryKey(id, Badge)} className="flex min-w-0 shrink">
               <ErrorBoundary
@@ -213,11 +222,11 @@ function ThumbnailImpl({
             </div>
           ))}
           {showEdited && isEdited && (
-            <ThumbnailBadge title="Edited" fixed>
+            <ThumbnailBadge title={t("badge.edited")} fixed>
               <span aria-hidden="true">✎</span>
             </ThumbnailBadge>
           )}
-          {fileType && <ThumbnailBadge title={`${fileType} file`} fixed>{fileType}</ThumbnailBadge>}
+          {fileType && <ThumbnailBadge title={t("badge.fileType", { type: fileType })} fixed>{fileType}</ThumbnailBadge>}
           {missingTip && (
             <ThumbnailBadge title={missingTip} fixed>
               <span aria-hidden="true">{"⚠"}</span>

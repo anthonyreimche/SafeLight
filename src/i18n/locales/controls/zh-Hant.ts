@@ -1,0 +1,96 @@
+// Safelight — founded and principally authored by Anthony Reimche.
+// Copyright (C) 2026 Anthony Reimche. Licensed under the GNU GPL v3 with an
+// attribution-preservation term (GPL v3 §7b) — see LICENSE. This notice must
+// be preserved in derived versions.
+
+import type { Translation } from "../../catalogue-types";
+import type en from "./en";
+
+export default {
+  "slider.tip": "拖曳以調整 · 按住 Shift 精細調整 · Shift+滾輪逐步調整 · 按兩下重設",
+  "slider.tip.auto": "拖曳以調整 · 按住 Shift 精細調整 · Shift+滾輪逐步調整 · 按兩下重設 · Shift+按兩下自動",
+  "slider.tip.jump": "按一下以設定 · 拖曳以調整 · 按住 Shift 精細調整 · Shift+滾輪逐步調整 · 按兩下重設",
+  "slider.tip.jump.auto": "按一下以設定 · 拖曳以調整 · 按住 Shift 精細調整 · Shift+滾輪逐步調整 · 按兩下重設 · Shift+按兩下自動",
+  "slider.value": "{name}：數值",
+
+  "colour.choose": "選擇：{name}",
+  "colour.pick": "從相片中擷取{name}",
+  "colour.pick.tip": "按一下相片以擷取其顏色",
+  "colour.area": "{name}：色相和飽和度",
+  "colour.area.value": "色相 {hue}°，飽和度 {saturation}%",
+  "colour.hue": "{name}：色相",
+  "colour.lightness": "{name}：亮度",
+  "colour.opacity": "{name}：不透明度",
+  "colour.hex": "{name}：十六進位值",
+
+  "curve.channels": "曲線色版",
+  "curve.label": "色調曲線，{channel} 色版。{point}。",
+  "curve.point": "第 {n} 個點，共 {count} 個：輸入 {input}，輸出 {output}",
+  "curve.added": "已新增。{point}",
+  "curve.endpoints": "無法移除端點",
+  "curve.removed": { other: "已移除點。剩下 {count} 個點" },
+  "curve.tip": "按一下新增點 · 拖曳移動 · 按兩下移除",
+  "curve.tip.keys": "按一下新增點 · 拖曳移動 · 按兩下移除。取得焦點時：方向鍵微調，Page Up/Down 選取，Enter 新增，Delete 移除",
+  "curve.previous": "選取上一個點",
+  "curve.next": "選取下一個點",
+  "curve.in": "輸入",
+  "curve.out": "輸出",
+  "curve.in.level": "所選點的輸入色階 (0–255)",
+  "curve.out.level": "所選點的輸出色階 (0–255)",
+  "curve.add": "新增點",
+  "curve.remove": "移除所選點",
+  "curve.help": "色調曲線圖編輯器。方向鍵移動所選點；按住 Shift 加大間距。Page Up 和 Page Down 選取下一個或上一個點；Home 和 End 選取第一個或最後一個。Enter 新增點；Delete 移除所選點。",
+
+  "nodes.point": "第 {n} 個點，共 {count} 個，位於 {x}, {y}",
+  "nodes.noRoom": "這裡沒有空間再新增點",
+  "nodes.minimum": { other: "曲線至少保留 {count} 個點" },
+  "nodes.corner": "已放回角落。{point}",
+  "nodes.drag": "拖曳點以移動",
+  "nodes.add": "拖曳其他位置以新增點",
+  "nodes.addOnCurve": "Ctrl+按一下在曲線上新增點",
+  "nodes.wheel": "Shift+滾輪移動點",
+  "nodes.dragPast": "將點拖過相鄰點即可移除",
+  "nodes.remove": "按右鍵移除點",
+  "nodes.removeOrCorner": "按右鍵移除點或將端點放回角落",
+  "nodes.flatten": "Ctrl+按右鍵將點放回直線上",
+  "nodes.focused": "取得焦點時：方向鍵微調，Page Up/Down 選取，Enter 新增，Delete 移除",
+  "nodes.focused.steps": "取得焦點時：方向鍵微調（Shift ×10，Ctrl ×0.1），Page Up/Down 選取，Enter 新增，Delete 移除",
+  "nodes.help": "曲線圖編輯器。方向鍵移動所選點；按住 Shift 加大間距。Page Up 和 Page Down 選取下一個或上一個點；Home 和 End 選取第一個或最後一個。Enter 新增點；Delete 移除所選點。",
+  "nodes.help.fine": "曲線圖編輯器。方向鍵移動所選點；按住 Shift 加大間距，按住 Ctrl 縮小間距。Page Up 和 Page Down 選取下一個或上一個點；Home 和 End 選取第一個或最後一個。Enter 新增點；Delete 移除所選點。",
+  "gesture.reset": "按兩下重設",
+  "gesture.withKeys": "{gestures}。{keys}",
+
+  "bands.band": "頻段 {n}",
+  "bands.raise": "上下拖曳以提高或降低指標附近的曲線",
+  "bands.pull": "拖曳以將曲線拉向指標",
+  "bands.reach": "滾輪設定拖曳的影響範圍",
+  "bands.move": "在圖表下方拖曳以移動頻段",
+  "bands.keys": "取得焦點時：上下方向鍵移動所選頻段（Shift 加大間距），左右方向鍵、Page Up 和 Page Down 選取",
+  "bands.keys.switch": "取得焦點時：上下方向鍵移動所選頻段（Shift 加大間距），左右方向鍵、Page Up 和 Page Down 選取，T 切換曲線",
+  "bands.keys.movable": "取得焦點時：上下方向鍵移動所選頻段（Shift 加大間距），左右方向鍵平移頻段，Page Up 和 Page Down 選取",
+  "bands.keys.movable.switch": "取得焦點時：上下方向鍵移動所選頻段（Shift 加大間距），左右方向鍵平移頻段，Page Up 和 Page Down 選取，T 切換曲線",
+  "bands.help": "頻段曲線編輯器。上下方向鍵移動所選頻段；按住 Shift 加大間距。左右方向鍵、Page Up 和 Page Down 選取下一個或上一個頻段；Home 和 End 選取第一個或最後一個。",
+  "bands.help.switch": "頻段曲線編輯器。上下方向鍵移動所選頻段；按住 Shift 加大間距。左右方向鍵、Page Up 和 Page Down 選取下一個或上一個頻段；Home 和 End 選取第一個或最後一個。T 切換到下一條曲線。",
+  "bands.help.movable": "頻段曲線編輯器。上下方向鍵移動所選頻段；按住 Shift 加大間距。左右方向鍵平移頻段；Page Up 和 Page Down 選取下一個或上一個頻段；Home 和 End 選取第一個或最後一個。",
+  "bands.help.movable.switch": "頻段曲線編輯器。上下方向鍵移動所選頻段；按住 Shift 加大間距。左右方向鍵平移頻段；Page Up 和 Page Down 選取下一個或上一個頻段；Home 和 End 選取第一個或最後一個。T 切換到下一條曲線。",
+
+  "markers.tip": "拖曳控點以移動",
+  "markers.tip.span": "拖曳控點以移動 · 在控點之間拖曳可同時移動兩者",
+  "markers.span": "{from} 至 {to}",
+
+  "histogram.channels": "色階分佈圖色版",
+  "histogram.clipping": "切換剪裁覆蓋 ({key})",
+  "histogram.zone.blacks": "黑色",
+  "histogram.zone.shadows": "陰影",
+  "histogram.zone.exposure": "曝光",
+  "histogram.zone.highlights": "亮部",
+  "histogram.zone.whites": "白色",
+
+  "rating.label": "星級：{value} 顆星（滿分 5 顆星）",
+  "rating.star": { other: "{count} 顆星" },
+
+  "badge.edited": "已編輯",
+  "badge.fileType": "{type} 檔案",
+  "stack.expand": "展開 {count} 張的堆疊",
+  "stack.collapse": "收合 {count} 張的堆疊",
+} satisfies Translation<typeof en>;

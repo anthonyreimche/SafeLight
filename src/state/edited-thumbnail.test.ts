@@ -71,6 +71,8 @@ vi.mock("@/catalog/load-image", () => ({
 vi.mock("./catalog-store", () => ({
   useCatalogStore: { getState: () => catalog },
 }));
+const noteRecentPreview = vi.hoisted(() => vi.fn<(photoId: string, preview: Blob) => Promise<void>>(async () => {}));
+vi.mock("@/project/recent-edits", () => ({ noteRecentPreview }));
 
 import { refreshStoredThumbnails, regenerateEditedThumbnail } from "./edited-thumbnail";
 import { setCatalogStorage, type CatalogStorage } from "@/catalog/storage";
@@ -236,6 +238,14 @@ describe("rendering from the resident source", () => {
       thumbnailUrl: "blob:thumb",
       previewEdit: editFingerprint(params(1), { "ext.stage.k": 3 }),
     });
+  });
+
+  it("hands the preview to the photo's place among the recent edits", async () => {
+    noteRecentPreview.mockClear();
+    regenerateEditedThumbnail(PHOTO_ID, params(1), 5000);
+    await settle();
+
+    expect(noteRecentPreview).toHaveBeenCalledWith(PHOTO_ID, rendered);
   });
 
   // The thumb renderer draws the bag it is handed in place of its own, so the

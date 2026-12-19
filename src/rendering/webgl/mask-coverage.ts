@@ -6,7 +6,16 @@
 import type { BrushDab } from "@/catalog/types";
 import type { BrushTipContribution } from "@/extensions/api/contributions";
 import { MAX_BRUSH_MASKS } from "@/catalog/types";
-import { brushTip, brushTipVersion, brushTipsGeneration, tipCoverageShape, tipLevelShape } from "./brush-tips";
+import { edgeShapeAlpha, edgeStencilLevels, type EdgeStencil } from "@/catalog/brush-edge";
+import {
+  brushTip,
+  brushTipVersion,
+  brushTipsGeneration,
+  scratchCanvas,
+  tipCoverageShape,
+  tipLevelShape,
+  type TipCanvas,
+} from "./brush-tips";
 
 // Freehand coverage (brush masks, and an official stage's atlas texture such
 // as Heal's brush strokes) is rasterized into the four channels (R,G,B,A) of
@@ -41,7 +50,7 @@ export function coverageSignature(items: CoverageItem[], imageAspect: number): s
         it.dabs
           .map(
             (d) =>
-              `${d.x.toFixed(4)},${d.y.toFixed(4)},${d.radius.toFixed(4)},${d.feather.toFixed(3)},${(d.opacity ?? 1).toFixed(3)},${(d.flow ?? 1).toFixed(3)},${d.erase ? 1 : 0},${d.strokeStart === true ? 1 : 0},${d.tip ?? ""}@${brushTipVersion(d.tip)},${(d.angle ?? 0).toFixed(3)}`,
+              `${d.x.toFixed(4)},${d.y.toFixed(4)},${d.radius.toFixed(4)},${d.feather.toFixed(3)},${(d.opacity ?? 1).toFixed(3)},${(d.flow ?? 1).toFixed(3)},${d.erase ? 1 : 0},${d.strokeStart === true ? 1 : 0},${d.tip ?? ""}@${brushTipVersion(d.tip)},${(d.angle ?? 0).toFixed(3)}${d.edge ? `~${d.edge}` : ""}`,
           )
           .join("|"),
     )
@@ -165,6 +174,25 @@ export function createBakeContext(): BakeContext | null {
 
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 
+/** Pixels across the largest edge-aware shape: past it the shape is stretched. */
+const MAX_EDGE_SHAPE_PX = 512;
+
+/** An edge-aware dab's coverage shape (catalog/brush-edge.ts): white, its alpha
+ *  the dab's feathered disc times its stencil, at about a texel a pixel of
+ *  the dab's rx × ry texel radii. */
+function edgeCoverShape(stencil: EdgeStencil, feather: number, rx: number, ry: number): TipCanvas | null {
+  const px = Math.min(MAX_EDGE_SHAPE_PX, Math.max(2, Math.ceil(2 * Math.max(rx, ry))));
+  const canvas = scratchCanvas(px, px);
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  const alpha = edgeShapeAlpha(stencil, feather, px);
+  const image = ctx.createImageData(px, px);
+  image.data.fill(255);
+  for (let i = 0; i < alpha.length; i++) image.data[i * 4 + 3] = alpha[i];
+  ctx.putImageData(image, 0, 0);
+  return canvas;
+}
+
 // Two controls shape each dab, mirroring a classic paint brush:
 //   • flow — how much coverage one dab deposits. Overlapping dabs accumulate
 //     (alpha "source-over"), so a low-flow brush builds density gradually as
@@ -242,6 +270,23 @@ function layRun(
     ctx.drawImage(shape, -halfWidth, -halfHeight, halfWidth * 2, halfHeight * 2);
     ctx.restore();
   };
+  // An edge-aware dab's stencilled disc (BrushDab.edge), stamped over the
+  // disc's square in its place. A tipped stroke stamps its tip instead.
+  const stampEdge = (dab: BrushDab, stencil: EdgeStencil, op: GlobalCompositeOperation, alpha: number) => {
+    const ry = dab.radius * BAKE_SIZE;
+    const rx = (dab.radius / aspect) * BAKE_SIZE;
+    if (rx < 0.3 || ry < 0.3) return;
+    const shape = edgeCoverShape(stencil, dab.feather, rx, ry);
+    if (!shape) return;
+    ctx.save();
+    ctx.translate(dab.x * BAKE_SIZE, dab.y * BAKE_SIZE);
+    ctx.scale(rx, ry);
+    ctx.globalAlpha = alpha;
+    ctx.globalCompositeOperation = op;
+    ctx.drawImage(shape, -1, -1, 2, 2);
+    ctx.restore();
+  };
+
   // A tip's corners reach past the disc it replaces.
   const reach = tip && coverShape ? Math.SQRT2 : 1;
 
@@ -261,6 +306,11 @@ function layRun(
     const op = dab.erase && !run.erase ? "destination-out" : "source-over";
     if (tip && coverShape) {
       stampTip(tip, dab, op, coverShape, flow);
+      continue;
+    }
+    const stencil = edgeStencilLevels(dab.edge);
+    if (stencil) {
+      stampEdge(dab, stencil, op, flow);
       continue;
     }
     stamp(dab, op, (g, core) => {

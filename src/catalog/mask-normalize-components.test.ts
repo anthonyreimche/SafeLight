@@ -11,6 +11,7 @@
 import { describe, expect, it } from "vitest";
 import {
   LEGACY_MASK_PANELS,
+  MAX_PATH_POINTS,
   normalizeParams,
   type LinearMaskGeo,
   type LumRangeGeo,
@@ -32,6 +33,7 @@ interface RawDab {
   strokeStart?: unknown;
   tip?: unknown;
   angle?: unknown;
+  edge?: unknown;
 }
 
 interface RawBrush {
@@ -48,6 +50,7 @@ interface RawComponent {
   radial?: Partial<RadialMaskGeo>;
   brush?: RawBrush;
   lumRange?: Partial<LumRangeGeo>;
+  path?: { points?: unknown; feather?: unknown; closed?: unknown };
 }
 
 interface RawMask {
@@ -249,6 +252,40 @@ describe("radial geometry clamps", () => {
   });
 });
 
+describe("path components", () => {
+  const pathOf = (path?: RawComponent["path"]) =>
+    masksOf([{ id: "m", components: [{ id: "p", kind: "path", mode: "subtract", path }] }])[0]?.components[0];
+
+  it("keeps a closed outline's points, feather and mode", () => {
+    const points = [{ x: 0.2, y: 0.2 }, { x: 0.8, y: 0.25 }, { x: 0.5, y: 0.9 }];
+    expect(pathOf({ points, feather: 0.3, closed: true })).toEqual({
+      id: "p",
+      kind: "path",
+      mode: "subtract",
+      invert: false,
+      path: { points, feather: 0.3, closed: true },
+    });
+  });
+
+  it("reads one with no outline yet as open and empty", () => {
+    expect(pathOf()?.path).toEqual({ points: [], feather: 0.1, closed: false });
+  });
+
+  it("drops points that aren't numbers, and clamps the rest and the feather into range", () => {
+    const points = [{ x: 0.5, y: 0.5 }, null, { x: "a", y: 0 }, { x: -9, y: 9 }, { x: 0.1, y: Number.NaN }];
+    expect(pathOf({ points, feather: 7, closed: 1 })?.path).toEqual({
+      points: [{ x: 0.5, y: 0.5 }, { x: -2, y: 2 }],
+      feather: 1,
+      closed: false,
+    });
+  });
+
+  it(`keeps at most ${MAX_PATH_POINTS} points`, () => {
+    const points = Array.from({ length: MAX_PATH_POINTS + 5 }, (_, i) => ({ x: i / 200, y: 0.5 }));
+    expect(pathOf({ points, closed: true })?.path?.points).toHaveLength(MAX_PATH_POINTS);
+  });
+});
+
 describe("brush dabs", () => {
   it("drops a dab with a non-numeric x or no body and clamps what is left", () => {
     const [m] = masksOf([
@@ -313,6 +350,26 @@ describe("brush dabs", () => {
     expect(dabs.map((d) => d.tip)).toEqual(["chalk", undefined, undefined, undefined]);
     expect(dabs.map((d) => d.angle)).toEqual([0.5, 0.5, undefined, undefined]);
     expect(Object.keys(dabs[3])).not.toContain("tip");
+  });
+
+  it("keeps an edge-aware dab's stencil and drops one that isn't a stencil", () => {
+    const stencil = "A".repeat(8) + "_".repeat(8);
+    const [m] = masksOf([
+      {
+        id: "b",
+        type: "brush",
+        brush: {
+          dabs: [
+            { x: 0.1, y: 0.1, radius: 0.1, strokeStart: true, edge: stencil },
+            { x: 0.2, y: 0.1, radius: 0.1, edge: stencil.slice(1) },
+            { x: 0.3, y: 0.1, radius: 0.1, edge: 16 },
+          ],
+        },
+      },
+    ]);
+    const dabs = m.components[0].brush?.dabs ?? [];
+    expect(dabs.map((d) => d.edge)).toEqual([stencil, undefined, undefined]);
+    expect(Object.keys(dabs[1])).not.toContain("edge");
   });
 });
 

@@ -51,6 +51,7 @@ export type {
   LinearMaskGeo,
   RadialMaskGeo,
   BrushMaskGeo,
+  PathMaskGeo,
   LumRangeGeo,
   ColorRangeGeo,
   MaskComponentKind,
@@ -71,6 +72,7 @@ export {
   MAX_BRUSH_MASKS,
   MAX_EXTENSION_MASK_COMPONENTS,
   MAX_MASK_COMPONENTS,
+  MAX_PATH_POINTS,
   assignDevelopParam,
 } from "./develop-params";
 export {

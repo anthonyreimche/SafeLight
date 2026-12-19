@@ -3,6 +3,7 @@
 // attribution-preservation term (GPL v3 §7b) — see LICENSE. This notice must
 // be preserved in derived versions.
 
+import { useT } from "@/i18n";
 import { useVisibleStack } from "@/modules/library/photo-navigation";
 import { useUIStore } from "@/state/ui-store";
 
@@ -12,13 +13,14 @@ import { useUIStore } from "@/state/ui-store";
 export function StackBadge({ photoId, inline = false }: { photoId: string; inline?: boolean }) {
   const stack = useVisibleStack(photoId);
   const toggleStack = useUIStore((s) => s.toggleStack);
+  const t = useT();
   if (!stack) return null;
-  const verb = stack.expanded ? "Collapse" : "Expand";
+  const name = t(stack.expanded ? "stack.collapse" : "stack.expand", { count: stack.size });
   return (
     <button
       type="button"
-      aria-label={`${verb} stack of ${stack.size}`}
-      title={`${verb} stack of ${stack.size}`}
+      aria-label={name}
+      title={name}
       aria-expanded={stack.expanded}
       className={`flex items-center gap-0.5 rounded bg-black/50 px-1 text-[10px] leading-tight hover:bg-black/70 ${
         inline ? "shrink-0" : "absolute right-1 bottom-1 z-10"

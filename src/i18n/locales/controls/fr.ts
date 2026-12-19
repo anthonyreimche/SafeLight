@@ -1,0 +1,96 @@
+// Safelight — founded and principally authored by Anthony Reimche.
+// Copyright (C) 2026 Anthony Reimche. Licensed under the GNU GPL v3 with an
+// attribution-preservation term (GPL v3 §7b) — see LICENSE. This notice must
+// be preserved in derived versions.
+
+import type { Translation } from "../../catalogue-types";
+import type en from "./en";
+
+export default {
+  "slider.tip": "Faites glisser pour régler · Maj pour un réglage fin · Maj+molette pour avancer par pas · double-clic pour réinitialiser",
+  "slider.tip.auto": "Faites glisser pour régler · Maj pour un réglage fin · Maj+molette pour avancer par pas · double-clic pour réinitialiser · Maj+double-clic pour le réglage auto",
+  "slider.tip.jump": "Cliquez pour placer · faites glisser pour régler · Maj pour un réglage fin · Maj+molette pour avancer par pas · double-clic pour réinitialiser",
+  "slider.tip.jump.auto": "Cliquez pour placer · faites glisser pour régler · Maj pour un réglage fin · Maj+molette pour avancer par pas · double-clic pour réinitialiser · Maj+double-clic pour le réglage auto",
+  "slider.value": "{name} : valeur",
+
+  "colour.choose": "Choisir : {name}",
+  "colour.pick": "Prélever {name} dans la photo",
+  "colour.pick.tip": "Cliquez sur la photo pour en prélever la couleur",
+  "colour.area": "{name} : teinte et saturation",
+  "colour.area.value": "Teinte {hue}°, saturation {saturation} %",
+  "colour.hue": "{name} : teinte",
+  "colour.lightness": "{name} : luminosité",
+  "colour.opacity": "{name} : opacité",
+  "colour.hex": "{name} : hexadécimal",
+
+  "curve.channels": "Couche de la courbe",
+  "curve.label": "Courbe des tonalités, couche {channel}. {point}.",
+  "curve.point": "Point {n} sur {count} : entrée {input}, sortie {output}",
+  "curve.added": "Ajouté. {point}",
+  "curve.endpoints": "Les extrémités ne peuvent pas être supprimées",
+  "curve.removed": { one: "Point supprimé. Il reste {count} point", other: "Point supprimé. Il reste {count} points" },
+  "curve.tip": "Cliquez pour ajouter un point · faites glisser pour le déplacer · double-clic pour le supprimer",
+  "curve.tip.keys": "Cliquez pour ajouter un point · faites glisser pour le déplacer · double-clic pour le supprimer. Avec le focus : les flèches déplacent, Pg préc./Pg suiv. sélectionnent, Entrée ajoute, Suppr supprime",
+  "curve.previous": "Sélectionner le point précédent",
+  "curve.next": "Sélectionner le point suivant",
+  "curve.in": "Entrée",
+  "curve.out": "Sortie",
+  "curve.in.level": "Niveau d'entrée du point sélectionné (0–255)",
+  "curve.out.level": "Niveau de sortie du point sélectionné (0–255)",
+  "curve.add": "Ajouter un point",
+  "curve.remove": "Supprimer le point sélectionné",
+  "curve.help": "Éditeur de courbe des tonalités. Les flèches déplacent le point sélectionné ; maintenez Maj pour des pas plus grands. Pg préc. et Pg suiv. sélectionnent le point suivant ou précédent ; Début et Fin sélectionnent le premier ou le dernier. Entrée ajoute un point ; Suppr supprime le point sélectionné.",
+
+  "nodes.point": "Point {n} sur {count} en {x}, {y}",
+  "nodes.noRoom": "Pas de place pour un autre point ici",
+  "nodes.minimum": { one: "La courbe garde au moins {count} point", other: "La courbe garde au moins {count} points" },
+  "nodes.corner": "Remis dans son coin. {point}",
+  "nodes.drag": "Faites glisser un point pour le déplacer",
+  "nodes.add": "faites glisser ailleurs pour en ajouter un",
+  "nodes.addOnCurve": "Ctrl+clic pour en ajouter un sur la courbe",
+  "nodes.wheel": "Maj+molette pour en déplacer un",
+  "nodes.dragPast": "faites-en passer un au-delà d'un voisin pour le supprimer",
+  "nodes.remove": "clic droit pour en supprimer un",
+  "nodes.removeOrCorner": "clic droit pour en supprimer un ou remettre une extrémité dans son coin",
+  "nodes.flatten": "Ctrl+clic droit pour le remettre sur la ligne",
+  "nodes.focused": "Avec le focus : les flèches déplacent, Pg préc./Pg suiv. sélectionnent, Entrée ajoute, Suppr supprime",
+  "nodes.focused.steps": "Avec le focus : les flèches déplacent (Maj ×10, Ctrl ×0,1), Pg préc./Pg suiv. sélectionnent, Entrée ajoute, Suppr supprime",
+  "nodes.help": "Éditeur de courbe. Les flèches déplacent le point sélectionné ; maintenez Maj pour des pas plus grands. Pg préc. et Pg suiv. sélectionnent le point suivant ou précédent ; Début et Fin sélectionnent le premier ou le dernier. Entrée ajoute un point ; Suppr supprime le point sélectionné.",
+  "nodes.help.fine": "Éditeur de courbe. Les flèches déplacent le point sélectionné ; maintenez Maj pour des pas plus grands ou Ctrl pour des pas plus petits. Pg préc. et Pg suiv. sélectionnent le point suivant ou précédent ; Début et Fin sélectionnent le premier ou le dernier. Entrée ajoute un point ; Suppr supprime le point sélectionné.",
+  "gesture.reset": "double-clic pour réinitialiser",
+  "gesture.withKeys": "{gestures}. {keys}",
+
+  "bands.band": "Bande {n}",
+  "bands.raise": "Faites glisser vers le haut ou le bas pour monter ou descendre la courbe autour du pointeur",
+  "bands.pull": "Faites glisser pour tirer la courbe vers le pointeur",
+  "bands.reach": "la molette règle la portée d'un glissement",
+  "bands.move": "faites glisser sous le graphique pour déplacer une bande",
+  "bands.keys": "Avec le focus : Haut et Bas déplacent la bande sélectionnée (Maj pour des pas plus grands), Gauche et Droite, Pg préc. et Pg suiv. sélectionnent",
+  "bands.keys.switch": "Avec le focus : Haut et Bas déplacent la bande sélectionnée (Maj pour des pas plus grands), Gauche et Droite, Pg préc. et Pg suiv. sélectionnent, T change de courbe",
+  "bands.keys.movable": "Avec le focus : Haut et Bas déplacent la bande sélectionnée (Maj pour des pas plus grands), Gauche et Droite la décalent, Pg préc. et Pg suiv. sélectionnent",
+  "bands.keys.movable.switch": "Avec le focus : Haut et Bas déplacent la bande sélectionnée (Maj pour des pas plus grands), Gauche et Droite la décalent, Pg préc. et Pg suiv. sélectionnent, T change de courbe",
+  "bands.help": "Éditeur de courbe par bandes. Haut et Bas déplacent la bande sélectionnée ; maintenez Maj pour des pas plus grands. Gauche et Droite, Pg préc. et Pg suiv. sélectionnent la bande suivante ou précédente ; Début et Fin sélectionnent la première ou la dernière.",
+  "bands.help.switch": "Éditeur de courbe par bandes. Haut et Bas déplacent la bande sélectionnée ; maintenez Maj pour des pas plus grands. Gauche et Droite, Pg préc. et Pg suiv. sélectionnent la bande suivante ou précédente ; Début et Fin sélectionnent la première ou la dernière. T passe à la courbe suivante.",
+  "bands.help.movable": "Éditeur de courbe par bandes. Haut et Bas déplacent la bande sélectionnée ; maintenez Maj pour des pas plus grands. Gauche et Droite la décalent ; Pg préc. et Pg suiv. sélectionnent la bande suivante ou précédente ; Début et Fin sélectionnent la première ou la dernière.",
+  "bands.help.movable.switch": "Éditeur de courbe par bandes. Haut et Bas déplacent la bande sélectionnée ; maintenez Maj pour des pas plus grands. Gauche et Droite la décalent ; Pg préc. et Pg suiv. sélectionnent la bande suivante ou précédente ; Début et Fin sélectionnent la première ou la dernière. T passe à la courbe suivante.",
+
+  "markers.tip": "Faites glisser une poignée pour la déplacer",
+  "markers.tip.span": "Faites glisser une poignée pour la déplacer · faites glisser entre les poignées pour déplacer les deux",
+  "markers.span": "{from} à {to}",
+
+  "histogram.channels": "Couche de l'histogramme",
+  "histogram.clipping": "Afficher ou masquer l'écrêtage ({key})",
+  "histogram.zone.blacks": "Noirs",
+  "histogram.zone.shadows": "Ombres",
+  "histogram.zone.exposure": "Exposition",
+  "histogram.zone.highlights": "Hautes lumières",
+  "histogram.zone.whites": "Blancs",
+
+  "rating.label": "Note : {value} étoiles sur 5",
+  "rating.star": { one: "{count} étoile", other: "{count} étoiles" },
+
+  "badge.edited": "Retouchée",
+  "badge.fileType": "Fichier {type}",
+  "stack.expand": "Déplier la pile de {count}",
+  "stack.collapse": "Replier la pile de {count}",
+} satisfies Translation<typeof en>;

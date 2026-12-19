@@ -2219,11 +2219,10 @@ export interface PanelHeaderContext {
      *  (PanelContribution.switch), so an accessory offering an on/off of its own
      *  can leave that panel out. Needs Safelight 3.2.10. */
     hasSwitch: boolean;
-    /** The name of the tone mapper the open photo draws with while this panel
-     *  is previewed off, when previewing it off swaps the photo's tone mapper
-     *  (a tone-mapper panel such as a film look): what a preview eye's tooltip
-     *  should name, since that view isn't the photo before the edit. Null
-     *  otherwise. Needs Safelight 3.2.11; older builds leave it undefined. */
+    /** In 3.2.11 only, the tone mapper a photo drew with while a tone-mapper
+     *  panel was previewed off. Null from 3.2.12: such a panel previews off as
+     *  its tone mapper at its defaults, keeping the photo's pick.
+     *  @deprecated Always null. */
     offTransform: string | null;
 }
 
@@ -3429,6 +3428,19 @@ export interface SafelightAPI {
              *  back as it is. For a Shift+click line, pass each of lineDabs' dabs
              *  with the line's heading. Needs Safelight 3.2.10. */
             tipDabs: typeof tipDabs;
+            /** The Edge aware switch's start: off, at a middling Sensitivity, as
+             *  BrushControls' `edge` takes it. Needs Safelight 3.2.12. */
+            edgeDefaults: Readonly<BrushEdge>;
+            /** An edge-aware dab's stencil, for its `edge`: the part of its disc
+             *  whose colour and brightness match the colour under its centre,
+             *  within the tolerance `sensitivity` (0 to 1, higher stopping at
+             *  slighter changes) sets. `frame` is captureFloatFrame's "mask" frame
+             *  in its default space, captured when the stroke starts; undefined
+             *  when the whole disc matches, so the dab needs none. The test runs as
+             *  the dab is painted and the edit keeps its answer, so the bake, the
+             *  tint and every export draw the same coverage however the photo is
+             *  edited later. Needs Safelight 3.2.12. */
+            edgeStencil: typeof edgeStencil;
         };
         /** The official brush ring, for a canvas tool's overlay: the brush's edge
          *  and its feathered core at `at` (overlay layout px, from framePoint; or
@@ -3440,15 +3452,17 @@ export interface SafelightAPI {
         /** A brush tool's painted area over the photo, for its overlay: `dabs`
          *  tinted in the red core shows a mask's coverage in, at core's strength
          *  unless `opacity` says otherwise, with each dab's feather, opacity, flow
-         *  and erase as the stage bakes them. It follows a stroke as it grows,
-         *  drawing only the dabs added; the stage's coverage stays the exact one.
-         *  Needs Safelight 3.2.9. */
+         *  and erase as the stage bakes them, and its `edge` stencil from Safelight
+         *  3.2.12. It follows a stroke as it grows, drawing only the dabs added;
+         *  the stage's coverage stays the exact one. Needs Safelight 3.2.9. */
         BrushMaskTint: typeof BrushMaskTint;
         /** The brush's settings in a painting tool's panel, as Masking lays them
          *  out: Size, Feather, Opacity and Flow as whole percentages on the
          *  shortcuts' ranges, each naming its shortcuts in its tooltip and reset
          *  by a double-click to `brush.defaults`, then an Erase switch (when you
-         *  pass `erase` and `onEraseChange`) and your `extras` in a row beneath.
+         *  pass `erase` and `onEraseChange`), an Edge aware switch (when you pass
+         *  `edge` and `onEdgeChange`; Needs Safelight 3.2.12) and your `extras` in
+         *  a row beneath, with the edge's Sensitivity under them while it is on.
          *  `onPreview` is called with true as a slider moves and false as it lets
          *  go, for BrushCursor's "centre" ring. Needs Safelight 3.2.9. */
         BrushControls: typeof BrushControls;
@@ -4172,7 +4186,8 @@ export interface SafelightAPI {
      *  subject's place in its batch: {seq}, {letter}), `seqStart`, `seqStep`,
      *  `seqPad` (1, 1, 3) and `caseMode`. Needs Safelight 3.2.8. */
     naming: {
-        /** Every token, grouped, with a label and a sample, for a palette. */
+        /** Every token, grouped, with a label and a sample, for a palette. Group
+         *  names and labels are in the app's language as it is when read. */
         tokens: typeof NAME_TOKENS;
         /** A filename-safe base name (no extension); unknown tokens drop out. */
         render: typeof renderName;
@@ -4929,6 +4944,11 @@ export interface LibraryFilter {
     /** Only photos whose original the folder's last open didn't find
      *  (CatalogPhoto.missing). Needs Safelight 3.2.10. */
     missing: boolean;
+    /** The photos edited lately in every folder, newest edit first, in place of
+     *  the folder scope and the sort. A photo of a folder that isn't open is a
+     *  stand-in, which opens its folder when it's opened in Develop. Choosing a
+     *  folder (setActiveFolder) leaves it. Needs Safelight 3.2.12. */
+    recent: boolean;
 }
 
 export interface UIState {
@@ -4945,7 +4965,11 @@ export interface UIState {
     clearFilters: () => void;
     /** Project folder filter: relative path ("" = whole project), null = all. */
     activeFolder: string | null;
-    setActiveFolder: (path: string | null) => void;
+    /** Show the folder `path`. Since 3.2.12 it also leaves the Recent scope,
+     *  unless `keepRecent`: the folder Recent comes back to. */
+    setActiveFolder: (path: string | null, options?: {
+        keepRecent?: boolean;
+    }) => void;
     /** The stacks shown expanded, by stackId; per session, a stack opens collapsed. */
     expandedStacks: ReadonlySet<string>;
     toggleStack: (stackId: string) => void;
@@ -5061,6 +5085,10 @@ export interface AppSettings {
      *  "hide", the default, or "dim", greyed out and out of reach. Preferences ▸
      *  Interface ▸ Switched-off effects. Needs Safelight 3.2.10. */
     offEffectControls: "hide" | "dim";
+    /** How a panel header's power switch shows a panel switched off:
+     *  "crossed", the default, or "dim" beside a bright switch that's on.
+     *  Preferences ▸ Interface ▸ Panel switches. Needs Safelight 3.2.12. */
+    panelSwitchLook: "crossed" | "dim";
     highContrast: boolean;
     strongFocus: boolean;
     colorVisionFilter: ColorVisionFilter;
@@ -5089,6 +5117,9 @@ export interface AppSettings {
     /** How a cropped photo's thumbnail reads: "result", the crop alone, or
      *  "frame", the whole frame with the crop marked. Needs Safelight 3.2.8. */
     thumbnailCrop: "result" | "frame";
+    /** How many recently edited photos, from every folder, the Library's Recent
+     *  scope keeps. Needs Safelight 3.2.12. */
+    recentEditsLimit: number;
     previewSource: PreviewSource;
     thumbMaxEdge: 320 | 640 | 960;
     persistPreviews: boolean;
@@ -5192,6 +5223,28 @@ export interface RecentProject {
     cover: Blob | null;
 }
 
+/** The project a recently edited photo is in. Needs Safelight 3.2.12. */
+export interface RecentEditProject {
+    /** Its absolute path (desktop), folder name (browser) or library source. */
+    key: string;
+    name: string;
+    /** Its absolute path; null in the browser and for a library source. */
+    path: string | null;
+}
+
+/** A photo edited lately, in any folder: what the Library's Recent scope shows.
+ *  Needs Safelight 3.2.12. */
+export interface RecentEdit {
+    /** The project's key and the photo's id, a line apart. */
+    key: string;
+    project: RecentEditProject;
+    /** The photo's record as it stood at its last edit. */
+    photo: StoredPhoto;
+    /** Its grid preview, the one drawn after that edit once it is. */
+    preview: Blob | null;
+    editedAt: number;
+}
+
 export interface ProjectState {
     root: FileSystemDirectoryHandle | null;
     name: string;
@@ -5229,6 +5282,9 @@ export interface ProjectState {
     openRecent: (entry: RecentProject) => Promise<void>;
     openLast: () => Promise<void>;
     openFromOs: (target: NativeOpenTarget) => Promise<void>;
+    /** Open the project a recently edited photo is in, unless it is open, and
+     *  select the photo there. Needs Safelight 3.2.12. */
+    openRecentEdit: (entry: RecentEdit) => Promise<void>;
     reconnectLast: () => Promise<boolean>;
     /** Cancel an in-progress import; imported photos are kept. */
     stopImport: () => void;
@@ -7084,7 +7140,7 @@ export interface MaskAdjustments {
     sharpness: number;
 }
 
-export type MaskType = "linear" | "radial" | "brush";
+export type MaskType = "linear" | "radial" | "brush" | "path";
 
 export interface BrushDab {
     x: number;
@@ -7097,6 +7153,7 @@ export interface BrushDab {
     strokeStart?: boolean;
     tip?: string;
     angle?: number;
+    edge?: string;
 }
 
 export interface LinearMaskGeo {
@@ -7118,6 +7175,18 @@ export interface RadialMaskGeo {
 export interface BrushMaskGeo {
     dabs: BrushDab[];
     feather: number;
+}
+
+/** An outline drawn point by point, in source-UV. It covers what it encloses
+ *  once closed; feather (0..1) softens its edge on both sides. Needs
+ *  Safelight 3.2.12. */
+export interface PathMaskGeo {
+    points: {
+        x: number;
+        y: number;
+    }[];
+    feather: number;
+    closed: boolean;
 }
 
 export interface LumRangeGeo {
@@ -7155,6 +7224,7 @@ export interface MaskComponent {
     linear?: LinearMaskGeo;
     radial?: RadialMaskGeo;
     brush?: BrushMaskGeo;
+    path?: PathMaskGeo;
     lumRange?: LumRangeGeo;
     colorRange?: ColorRangeGeo;
     extension?: MaskComponentExtension;
@@ -7418,6 +7488,12 @@ export interface PanelSwitchProps {
     /** What the panel shows in place of its body while the switch is off
      *  (PanelSwitchContribution.offBody). */
     offBody?: ComponentType;
+    /** Nothing of the panel's is set: its switch and every value it holds are
+     *  at their defaults. components.PanelSwitchButton then draws a switch
+     *  that's off as an untouched panel's, dimmed, rather than crossed out. Pass
+     *  it with `switchDisabled` for a switch with nothing to switch. Needs
+     *  Safelight 3.2.12. */
+    atDefaults?: boolean;
 }
 
 /** Core's auto adjustments (api.develop.autoAdjust). */
@@ -7919,6 +7995,11 @@ export interface CurveEditorProps {
     compact?: boolean;
     /** Show the selected point's In/Out row even without keyboard canvas editing. */
     showPointValues?: boolean;
+    /** The photo's histogram, such as Develop's `histogram`, drawn faintly
+     *  behind the grid: the luma under the RGB curve and each colour channel's
+     *  own under R, G and B. While it shows, the curve takes a halo in the
+     *  panel's surface colour. Needs Safelight 3.2.12. */
+    histogram?: HistogramData | null;
 }
 
 /** Callbacks take the photo id, so one stable function serves every cell. */
@@ -9430,6 +9511,18 @@ export interface MenuItemProps {
     /** A setting's or a choice's state, shown as a tick and announced as
      *  checked or not. Leave it out for an action, such as "Manage layouts…". */
     checked?: boolean;
+    /** With `checked`: one of a set of choices, announced as a radio item rather
+     *  than an on/off setting. Needs Safelight 3.2.12. */
+    radio?: boolean;
+    /** A small glyph before the label (about 14 px); decorative, so the label
+     *  alone names the item. Needs Safelight 3.2.12. */
+    icon?: ReactNode;
+    /** Highlight in the danger colour, for an item that removes something.
+     *  Needs Safelight 3.2.12. */
+    danger?: boolean;
+    /** Greyed out and skipped by the arrow keys; `title` can say why.
+     *  Needs Safelight 3.2.12. */
+    disabled?: boolean;
     title?: string;
     /** Muted text at the row's end, such as the item's shortcut. */
     hint?: ReactNode;
@@ -9454,9 +9547,9 @@ export interface MenuNameFieldProps {
     onCancel(): void;
 }
 
-/** A row of a top-bar menu: a tick column, the label cut with an ellipsis, and
- *  an optional hint at the end. */
-declare function MenuItem({ checked, title, hint, onClick, children }: MenuItemProps): import("react").JSX.Element;
+/** A row of a menu: a tick column, an optional icon, the label cut with an
+ *  ellipsis, and an optional hint at the end. */
+declare function MenuItem({ checked, radio, icon, danger, disabled, title, hint, onClick, children }: MenuItemProps): import("react").JSX.Element;
 
 /** A heading over a group of menu items. */
 declare function MenuLabel({ id, children }: MenuLabelProps): import("react").JSX.Element;
@@ -10247,6 +10340,30 @@ export type TipDab<D extends BrushDab> = Omit<D, "strokeStart" | "tip"> & Pick<B
  *  undefined) lays `dab` as it is and draws none. */
 declare function tipDabs<D extends BrushDab>(dab: D, tip: BrushTipSettings | undefined, heading: BrushPoint, aspect: number, random: () => number): TipDab<D>[];
 
+// src/modules/develop/edge-stencil.ts
+
+/** A painter's edge setting: whether its dabs stop at edges, and how slight a
+ *  change in colour and brightness stops them, 0 to 1. */
+export interface BrushEdge {
+    on: boolean;
+    sensitivity: number;
+}
+
+/** The frame a dab is judged against: RGBA floats, rows from source v 0, over
+ *  the whole uncropped source, in linear Rec.709. captureFloatFrame's "mask"
+ *  frame in its default space is one. */
+export interface EdgeFrame {
+    width: number;
+    height: number;
+    data: Float32Array;
+}
+
+/** The stencil (BrushDab.edge) of a dab painted over `frame`: each cell of
+ *  its square covered as far as its colour lies within the tolerance
+ *  `sensitivity` (0 to 1) sets of the colour under the dab's centre. Undefined
+ *  when the whole disc matches, so the dab needs none. */
+declare function edgeStencil(frame: EdgeFrame, dab: Pick<BrushDab, "x" | "y" | "radius">, sensitivity: number): string | undefined;
+
 // src/modules/develop/BrushCursor.ts
 
 export interface BrushCursorProps {
@@ -10292,12 +10409,17 @@ export interface BrushControlsProps {
      *  that can't erase, which then has no switch. */
     erase?: boolean;
     onEraseChange?(erase: boolean): void;
+    /** The Edge aware switch's state and its Sensitivity: a tool whose dabs
+     *  take `brush.edgeStencil` while it is on. Leave it and `onEdgeChange` out
+     *  for a brush that can't, which then has no switch. */
+    edge?: Readonly<BrushEdge>;
+    onEdgeChange?(edge: BrushEdge): void;
     /** The tool's own controls, such as a Show mask switch, in the row beside
      *  Erase. */
     extras?: ReactNode;
 }
 
-declare function BrushControls({ settings, onChange, onPreview, erase, onEraseChange, extras }: BrushControlsProps): import("react").JSX.Element;
+declare function BrushControls({ settings, onChange, onPreview, erase, onEraseChange, edge, onEdgeChange, extras }: BrushControlsProps): import("react").JSX.Element;
 
 // src/modules/develop/BrushTipPicker.ts
 

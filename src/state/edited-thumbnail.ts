@@ -30,6 +30,7 @@ import { convertedTargetEdge } from "@/catalog/input-profiles";
 import { getSettings } from "@/state/settings-store";
 import { catalogStorage, type CatalogStorage } from "@/catalog/storage";
 import { useCatalogStore } from "./catalog-store";
+import { noteRecentPreview } from "@/project/recent-edits";
 import { isStoredPreview, standsForPhoto } from "./fallback-rules";
 import { frameCropFor, framedPreviewEdit, wantedPreviewEdit, wholeFrame } from "./framed-preview";
 import { renderBag } from "./render-look";
@@ -329,6 +330,7 @@ async function renderAndStore(
   useCatalogStore
     .getState()
     .mergeRebuiltPhoto(photoId, { thumbnailBlob, thumbnailUrl, previewEdit });
+  void noteRecentPreview(photoId, thumbnailBlob);
 }
 
 // Render a thumbnail from `image` without keeping it in the thumb renderer's

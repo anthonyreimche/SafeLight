@@ -12,6 +12,7 @@
 
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { ColourSwatchPickerProps } from "@/extensions/api/components";
+import { useT } from "@/i18n";
 import { cssRgb, hslToRgb, rgbToHsl, toHex, type Hsl, type Rgb } from "@/ui/colour-field-math";
 import { trackGradients } from "@/ui/track-gradients";
 import { ColourBar, keyStep, useDrag } from "./ColourField";
@@ -64,6 +65,7 @@ function canonical(value: string, withAlpha: boolean): string {
  *  3.2.10. */
 export function ColourSwatchPicker(props: ColourSwatchPickerProps) {
   const { value, label, alpha = false, title, disabled = false } = props;
+  const t = useT();
   const [open, setOpen] = useState(false);
   const [colour, setColour] = useState(() => colourOf(value, alpha));
   const anchorRef = useRef<HTMLButtonElement>(null);
@@ -126,7 +128,7 @@ export function ColourSwatchPicker(props: ColourSwatchPickerProps) {
         aria-label={label}
         aria-haspopup="dialog"
         aria-expanded={open}
-        title={title ?? `Choose the ${label.toLowerCase()}`}
+        title={title ?? t("colour.choose", { name: label })}
         disabled={disabled}
         className="sl-colour-swatch-picker group relative h-5 w-6 shrink-0 cursor-pointer rounded disabled:cursor-default disabled:opacity-50"
         style={{ background: CHECKER }}
@@ -143,11 +145,11 @@ export function ColourSwatchPicker(props: ColourSwatchPickerProps) {
           <div
             role="slider"
             tabIndex={0}
-            aria-label={`${label} hue and saturation`}
+            aria-label={t("colour.area", { name: label })}
             aria-valuemin={0}
             aria-valuemax={360}
             aria-valuenow={Math.round(hue)}
-            aria-valuetext={`Hue ${Math.round(hue)}°, saturation ${Math.round(s)}%`}
+            aria-valuetext={t("colour.area.value", { hue: Math.round(hue), saturation: Math.round(s) })}
             className="sl-colour-area relative h-24 w-full cursor-crosshair touch-none rounded ring-1 ring-inset ring-black/15"
             style={{
               background: AREA,
@@ -161,7 +163,7 @@ export function ColourSwatchPicker(props: ColourSwatchPickerProps) {
             />
           </div>
           <ColourBar
-            name={`${label} lightness`}
+            name={t("colour.lightness", { name: label })}
             value={l}
             max={100}
             defaultValue={50}
@@ -171,7 +173,7 @@ export function ColourSwatchPicker(props: ColourSwatchPickerProps) {
           />
           {alpha && (
             <ColourBar
-              name={`${label} opacity`}
+              name={t("colour.opacity", { name: label })}
               value={colour.alpha}
               max={100}
               defaultValue={100}
@@ -182,7 +184,7 @@ export function ColourSwatchPicker(props: ColourSwatchPickerProps) {
           )}
           <input
             type="text"
-            aria-label={`${label} hex`}
+            aria-label={t("colour.hex", { name: label })}
             spellCheck={false}
             className="sl-colour-hex w-20 rounded border border-border bg-surface-2 px-1.5 py-0.5 font-code text-[11px] text-text-primary"
             value={hexText}

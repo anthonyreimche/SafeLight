@@ -137,8 +137,11 @@ interface CurveEditorProps {
   onCommit: () => void;    // drag end: snapshot history here
   compact?: boolean;       // smaller plot
   showPointValues?: boolean; // In/Out boxes (0-255) for the selection
+  histogram?: HistogramData | null; // faint backdrop (Safelight 3.2.12)
 }
 ```
+
+Pass Develop's `histogram` to draw the photo's histogram behind the grid: the luma under the RGB curve, each colour channel's own under R, G and B, with a halo round the curve so it stays readable over it.
 
 ## `NodeCurveEditor`
 
@@ -436,6 +439,8 @@ const panelSwitch = api.develop.usePanelSwitch(def.id); // inside the mask's Mas
 ```
 
 While the switch is off or held, `PanelSwitchBody` shows the panel's `offBody` in their place when it has one, or else leaves its children out or greys them out of reach, as **Preferences ▸ Interface ▸ Switched-off effects** says. With `panelSwitch` null the button draws nothing and the body shows as it is.
+
+The button shows a panel switched off with its settings kept crossed out, or dimmed beside a bright switch that's on, as **Preferences ▸ Interface ▸ Panel switches** says. A switch that's off with `atDefaults` (3.2.12), which `usePanelSwitch` sets while nothing of the panel's is set, shows dimmed as an untouched panel's. A power switch of your own for a panel, such as one on every panel's header, should be this button too, so every switch looks the same: hand it `{ enabled, onEnabledChange }`, and for a panel with nothing to switch `{ enabled: false, atDefaults: true, switchDisabled: "<why>", onEnabledChange }`.
 
 ## `Thumbnail`
 

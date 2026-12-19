@@ -13,6 +13,7 @@ import type {
   SortDirection,
 } from "@/catalog/types";
 import { editedAt } from "@/catalog/edit-times";
+import { keepStacksTogether } from "@/catalog/stacks";
 import { getSettings } from "@/state/settings-store";
 
 export type FlagFilter = "any" | "pick" | "reject";
@@ -28,6 +29,7 @@ export interface LibraryFilter {
   keywords: string[]; // photo must contain ALL of these keywords (AND)
   edited: EditedFilter; // whether the photo has an edit (see catalog/edit-times)
   missing: boolean; // only photos whose original the last open didn't find (CatalogPhoto.missing)
+  recent: boolean; // the photos edited lately in every folder, in place of the folder scope (project/recent-edits)
 }
 
 export const NO_FILTER: LibraryFilter = {
@@ -38,6 +40,7 @@ export const NO_FILTER: LibraryFilter = {
   keywords: [],
   edited: "any",
   missing: false,
+  recent: false,
 };
 
 /** The sign each rating comparison is shown by, as in "≥ 3★". */
@@ -72,7 +75,8 @@ export function isFilterActive(f: LibraryFilter): boolean {
     f.label !== "any" ||
     f.keywords.length > 0 ||
     f.edited !== "any" ||
-    f.missing
+    f.missing ||
+    f.recent
   );
 }
 
@@ -82,7 +86,11 @@ export function readsEditTimes(f: LibraryFilter, sortField: string): boolean {
   return f.edited !== "any" || sortField === "dateEdited";
 }
 
-function matches(photo: CatalogPhoto, f: LibraryFilter): boolean {
+function matches(
+  photo: CatalogPhoto,
+  f: LibraryFilter,
+  edited: (p: CatalogPhoto) => boolean = (p) => editedAt(p.id) !== undefined,
+): boolean {
   if (
     ratingFilterActive(f) &&
     !ratingMatches(photo.rating, f.ratingOp, f.rating)
@@ -94,7 +102,7 @@ function matches(photo: CatalogPhoto, f: LibraryFilter): boolean {
     const lower = photo.keywords.map((k) => k.toLowerCase());
     if (!f.keywords.every((k) => lower.includes(k.toLowerCase()))) return false;
   }
-  if (f.edited !== "any" && (editedAt(photo.id) !== undefined) !== (f.edited === "edited"))
+  if (f.edited !== "any" && edited(photo) !== (f.edited === "edited"))
     return false;
   if (f.missing && !photo.missing) return false;
   return true;
@@ -140,7 +148,8 @@ export function orderFieldsRead(
   sortField: string,
   folder: string | null,
 ): (keyof CatalogPhoto)[] {
-  const fields: (keyof CatalogPhoto)[] = ["dateImported"]; // the tiebreak
+  // The tiebreak, and the stacks the order keeps together.
+  const fields: (keyof CatalogPhoto)[] = ["dateImported", "stackId"];
   if (ratingFilterActive(filter)) fields.push("rating");
   if (filter.flag !== "any") fields.push("flag");
   if (filter.label !== "any") fields.push("colorLabel");
@@ -164,7 +173,8 @@ type PhotoCompare = (a: CatalogPhoto, b: CatalogPhoto) => number;
 
 /** The grid's order: the sort's key (or an extension's comparator), then the
  *  import date, in the toolbar's direction. Zero for photos it can't tell apart,
- *  which keep the catalogue's order. */
+ *  which keep the catalogue's order. Stacks are kept together after it (see
+ *  keepStacksTogether). */
 function orderCompare(sortDir: SortDirection, customCompare: PhotoCompare | undefined) {
   const dir = sortDir === "asc" ? 1 : -1;
   return (a: Keyed, b: Keyed): number => {
@@ -196,23 +206,46 @@ export function placeAmongShown(
   folder: string | null,
   customCompare?: PhotoCompare,
 ): number {
-  if (folder !== null && !inFolder(photo, folder, getSettings().showSubfolderPhotos)) return -1;
+  const subfolders = getSettings().showSubfolderPhotos;
+  if (folder !== null && !inFolder(photo, folder, subfolders)) return -1;
   const compare = orderCompare(sortDir, customCompare);
   const keyed = (p: CatalogPhoto): Keyed => ({
     photo: p,
     key: customCompare ? 0 : sortValue(p, sortField),
   });
-  const target = keyed(photo);
   // Only photos the sort can't tell apart need their place in the catalogue.
   let places: Map<CatalogPhoto, number> | undefined;
   const placeOf = (p: CatalogPhoto): number => {
     places ??= new Map(photos.map((q, i) => [q, i]));
     return places.get(p) ?? -1;
   };
+  const precedes = (a: Keyed, b: Keyed): boolean => {
+    const c = compare(a, b);
+    return c < 0 || (c === 0 && placeOf(a.photo) < placeOf(b.photo));
+  };
+  // A stack sorts as one block, where its first member in the folder would.
+  let leads: Map<string, Keyed> | undefined;
+  const leadOf = (k: Keyed): Keyed => {
+    const stackId = k.photo.stackId;
+    if (!stackId) return k;
+    if (!leads) {
+      leads = new Map();
+      for (const p of photos) {
+        if (!p.stackId || (folder !== null && !inFolder(p, folder, subfolders))) continue;
+        const member = keyed(p);
+        const lead = leads.get(p.stackId);
+        if (!lead || precedes(member, lead)) leads.set(p.stackId, member);
+      }
+    }
+    return leads.get(stackId) ?? k;
+  };
+  const target = keyed(photo);
+  const targetLead = leadOf(target);
   let before = 0;
   for (const p of shown) {
-    const c = compare(keyed(p), target);
-    if (c < 0 || (c === 0 && placeOf(p) < placeOf(photo))) before++;
+    const k = keyed(p);
+    const lead = leadOf(k);
+    if (lead.photo === targetLead.photo ? precedes(k, target) : precedes(lead, targetLead)) before++;
   }
   return before;
 }
@@ -245,7 +278,19 @@ export function visibleOrder(
   });
   // Keys are computed once per photo, not once per comparison.
   shown.sort(orderCompare(sortDir, customCompare));
-  return shown.map((s) => s.index);
+  return keepStacksTogether(shown, (s) => s.photo.stackId).map((s) => s.index);
+}
+
+/** The Recent scope's photos, newest edit first, that pass the filter and
+ *  `predicates`. A stand-in for another folder's photo counts as edited. */
+export function visibleRecent(
+  recent: readonly CatalogPhoto[],
+  filter: LibraryFilter,
+  predicates: readonly ((p: CatalogPhoto) => boolean)[],
+  isStandIn: (id: string) => boolean,
+): CatalogPhoto[] {
+  const edited = (p: CatalogPhoto) => isStandIn(p.id) || editedAt(p.id) !== undefined;
+  return recent.filter((p) => matches(p, filter, edited) && predicates.every((fn) => fn(p)));
 }
 
 export function visiblePhotos(

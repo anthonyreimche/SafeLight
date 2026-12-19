@@ -15,6 +15,7 @@ import { SettingsFieldList } from "@/extensions/SettingsFieldList";
 import { useRegistry } from "@/extensions/registry";
 import { getExtensionName } from "@/extensions/param-registry";
 import { ModalWindow } from "@/ui/components/ModalWindow";
+import { SliderLabelColumn } from "@/ui/components/SliderLabelColumn";
 import { getSettings, resetSettings, updateSettings, useSettings } from "@/state/settings-store";
 import { NO_PREF_SEARCH, PrefSearchContext, type PrefSearch } from "@/ui/preferences/fields";
 import { closePreferences, usePreferencesStore } from "@/ui/preferences/preferences-store";
@@ -303,7 +304,9 @@ export function PreferencesDialog() {
               {/* Keyed so each section's content fades in; a section's own state
                   lives inside its render, and the dialog keeps nothing for it. */}
               <div key={active?.id} className="sl-enter-fade flex-1 overflow-y-auto p-4">
-                <div style={{ maxWidth: CONTENT_MAX_WIDTH }}>{active?.render(q)}</div>
+                <div style={{ maxWidth: CONTENT_MAX_WIDTH }}>
+                  <SliderLabelColumn>{active?.render(q)}</SliderLabelColumn>
+                </div>
               </div>
             </>
           )}
@@ -415,7 +418,7 @@ function SectionResult({
         {label}
       </button>
       <PrefSearchContext.Provider value={search}>
-        {section.render(whole ? "" : typed)}
+        <SliderLabelColumn>{section.render(whole ? "" : typed)}</SliderLabelColumn>
       </PrefSearchContext.Provider>
     </div>
   );

@@ -10,9 +10,11 @@
 import type { Message } from "./format";
 import type { LanguageCode } from "./languages";
 import common from "./locales/common";
+import controls from "./locales/controls";
 import dialogs from "./locales/dialogs";
 import dock from "./locales/dock";
 import kit from "./locales/kit";
+import naming from "./locales/naming";
 import preferences from "./locales/preferences";
 import prefsInterface from "./locales/prefs-interface";
 import prefsLibrary from "./locales/prefs-library";
@@ -22,7 +24,7 @@ import shell from "./locales/shell";
 import welcome from "./locales/welcome";
 
 // A new area goes in both: the spread keeps English's key types.
-const AREAS = [common, settings, shell, dialogs, dock, kit, preferences, prefsInterface, prefsLibrary, prefsMore, welcome];
+const AREAS = [common, settings, shell, dialogs, dock, kit, controls, naming, preferences, prefsInterface, prefsLibrary, prefsMore, welcome];
 const ENGLISH = {
   ...common.en,
   ...settings.en,
@@ -30,6 +32,8 @@ const ENGLISH = {
   ...dialogs.en,
   ...dock.en,
   ...kit.en,
+  ...controls.en,
+  ...naming.en,
   ...preferences.en,
   ...prefsInterface.en,
   ...prefsLibrary.en,

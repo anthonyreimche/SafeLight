@@ -141,6 +141,7 @@ describe("clearing filters", () => {
       keywords: [],
       edited: "any",
       missing: false,
+      recent: false,
     });
   });
 });

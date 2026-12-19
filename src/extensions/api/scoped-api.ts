@@ -1322,6 +1322,19 @@ export interface SafelightAPI {
        *  back as it is. For a Shift+click line, pass each of lineDabs' dabs
        *  with the line's heading. Needs Safelight 3.2.10. */
       tipDabs: typeof import("@/modules/develop/brush").tipDabs;
+      /** The Edge aware switch's start: off, at a middling Sensitivity, as
+       *  BrushControls' `edge` takes it. Needs Safelight 3.2.12. */
+      edgeDefaults: Readonly<import("@/modules/develop/edge-stencil").BrushEdge>;
+      /** An edge-aware dab's stencil, for its `edge`: the part of its disc
+       *  whose colour and brightness match the colour under its centre,
+       *  within the tolerance `sensitivity` (0 to 1, higher stopping at
+       *  slighter changes) sets. `frame` is captureFloatFrame's "mask" frame
+       *  in its default space, captured when the stroke starts; undefined
+       *  when the whole disc matches, so the dab needs none. The test runs as
+       *  the dab is painted and the edit keeps its answer, so the bake, the
+       *  tint and every export draw the same coverage however the photo is
+       *  edited later. Needs Safelight 3.2.12. */
+      edgeStencil: typeof import("@/modules/develop/edge-stencil").edgeStencil;
     };
     /** The official brush ring, for a canvas tool's overlay: the brush's edge
      *  and its feathered core at `at` (overlay layout px, from framePoint; or
@@ -1333,15 +1346,17 @@ export interface SafelightAPI {
     /** A brush tool's painted area over the photo, for its overlay: `dabs`
      *  tinted in the red core shows a mask's coverage in, at core's strength
      *  unless `opacity` says otherwise, with each dab's feather, opacity, flow
-     *  and erase as the stage bakes them. It follows a stroke as it grows,
-     *  drawing only the dabs added; the stage's coverage stays the exact one.
-     *  Needs Safelight 3.2.9. */
+     *  and erase as the stage bakes them, and its `edge` stencil from Safelight
+     *  3.2.12. It follows a stroke as it grows, drawing only the dabs added;
+     *  the stage's coverage stays the exact one. Needs Safelight 3.2.9. */
     BrushMaskTint: typeof import("@/modules/develop/BrushMaskTint").BrushMaskTint;
     /** The brush's settings in a painting tool's panel, as Masking lays them
      *  out: Size, Feather, Opacity and Flow as whole percentages on the
      *  shortcuts' ranges, each naming its shortcuts in its tooltip and reset
      *  by a double-click to `brush.defaults`, then an Erase switch (when you
-     *  pass `erase` and `onEraseChange`) and your `extras` in a row beneath.
+     *  pass `erase` and `onEraseChange`), an Edge aware switch (when you pass
+     *  `edge` and `onEdgeChange`; Needs Safelight 3.2.12) and your `extras` in
+     *  a row beneath, with the edge's Sensitivity under them while it is on.
      *  `onPreview` is called with true as a slider moves and false as it lets
      *  go, for BrushCursor's "centre" ring. Needs Safelight 3.2.9. */
     BrushControls: typeof import("@/modules/develop/BrushControls").BrushControls;
@@ -2068,7 +2083,8 @@ export interface SafelightAPI {
    *  subject's place in its batch: {seq}, {letter}), `seqStart`, `seqStep`,
    *  `seqPad` (1, 1, 3) and `caseMode`. Needs Safelight 3.2.8. */
   naming: {
-    /** Every token, grouped, with a label and a sample, for a palette. */
+    /** Every token, grouped, with a label and a sample, for a palette. Group
+     *  names and labels are in the app's language as it is when read. */
     tokens: typeof import("@/catalog/naming").NAME_TOKENS;
     /** A filename-safe base name (no extension); unknown tokens drop out. */
     render: typeof import("@/catalog/naming").renderName;

@@ -14,6 +14,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { defaultToneCurves } from "@/catalog/types";
 import type { CurvePoint, ToneCurveChannel, ToneCurves } from "@/catalog/types";
+import type { HistogramData } from "@/rendering/histogram";
 import { activateAccessibility, deactivateAccessibility } from "@/state/accessibility";
 import { updateSettings } from "@/state/settings-store";
 import { CurveEditor } from "./CurveEditor";
@@ -86,11 +87,13 @@ function Harness({
   onChange,
   onCommit = () => {},
   showPointValues,
+  histogram,
 }: {
   rgb: CurvePoint[];
   onChange: (channel: ToneCurveChannel, points: CurvePoint[]) => void;
   onCommit?: () => void;
   showPointValues?: boolean;
+  histogram?: HistogramData | null;
 }) {
   const [curves, setCurves] = useState<ToneCurves>({ ...defaultToneCurves(), rgb });
   return (
@@ -102,13 +105,14 @@ function Harness({
       }}
       onCommit={onCommit}
       showPointValues={showPointValues}
+      histogram={histogram}
     />
   );
 }
 
-function setup(rgb: CurvePoint[], showPointValues?: boolean) {
+function setup(rgb: CurvePoint[], showPointValues?: boolean, histogram?: HistogramData | null) {
   const onChange = vi.fn<(channel: ToneCurveChannel, points: CurvePoint[]) => void>();
-  render(<Harness rgb={rgb} onChange={onChange} showPointValues={showPointValues} />);
+  render(<Harness rgb={rgb} onChange={onChange} showPointValues={showPointValues} histogram={histogram} />);
   const canvas = screen.getByLabelText(/^Tone curve,/);
   const lastPoints = () => onChange.mock.lastCall?.[1];
   return { user: userEvent.setup(), onChange, canvas, lastPoints };
@@ -347,6 +351,81 @@ describe("CurveEditor canvas palette", () => {
     setup(IDENTITY);
     expect(strokes).toContain("#2a2a2a");
     expect(strokes).toContain("#c8c8c8");
+  });
+});
+
+describe("CurveEditor histogram backdrop", () => {
+  interface Paint {
+    op: "fill" | "stroke";
+    style: string;
+    alpha: number;
+    width: number;
+  }
+  const paints: Paint[] = [];
+  const state = { fillStyle: "", strokeStyle: "", globalAlpha: 1, lineWidth: 1 };
+  const recorder = new Proxy(state, {
+    get: (target, key) => {
+      if (key === "fill") return () => paints.push({ op: "fill", style: target.fillStyle, alpha: target.globalAlpha, width: target.lineWidth });
+      if (key === "stroke") return () => paints.push({ op: "stroke", style: target.strokeStyle, alpha: target.globalAlpha, width: target.lineWidth });
+      return () => {};
+    },
+    set: (target, key, value) => {
+      if (key in target) Object.assign(target, { [key]: value });
+      return true;
+    },
+  });
+
+  const useRecorder = () => {
+    paints.length = 0;
+    Object.assign(state, { fillStyle: "", strokeStyle: "", globalAlpha: 1, lineWidth: 1 });
+    Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
+      configurable: true,
+      value: () => recorder,
+    });
+  };
+
+  afterEach(() => {
+    Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
+      configurable: true,
+      value: () => noopContext,
+    });
+  });
+
+  const bins = (peak: number) => {
+    const b = new Uint32Array(256);
+    b[peak] = 100;
+    return b;
+  };
+  const HISTOGRAM: HistogramData = { r: bins(200), g: bins(128), b: bins(60), luma: bins(128) };
+
+  it("lies faintly under the grid, the luma under the RGB curve", () => {
+    useRecorder();
+    setup(IDENTITY, false, HISTOGRAM);
+    const first = paints[0];
+    expect(first.op).toBe("fill");
+    expect(first.style).toBe("rgba(208,208,208,0.85)");
+    expect(first.alpha).toBeLessThan(0.5);
+  });
+
+  it("follows the channel, in its colour", async () => {
+    useRecorder();
+    const { user } = setup(IDENTITY, false, HISTOGRAM);
+    paints.length = 0;
+    await user.click(screen.getByRole("radio", { name: "R" }));
+    expect(paints[0]).toMatchObject({ op: "fill", style: "rgba(231,76,60,0.85)" });
+  });
+
+  it("puts a halo round the curve while it shows", () => {
+    useRecorder();
+    setup(IDENTITY, false, HISTOGRAM);
+    expect(paints.some((p) => p.op === "stroke" && p.width === 3)).toBe(true);
+  });
+
+  it("draws nothing behind the curve without a histogram", () => {
+    useRecorder();
+    setup(IDENTITY);
+    expect(paints[0].op).toBe("stroke");
+    expect(paints.some((p) => p.op === "stroke" && p.width === 3)).toBe(false);
   });
 });
 

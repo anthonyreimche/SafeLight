@@ -7,11 +7,12 @@
 // to extensions for their Layout menu sections.
 
 import { describe, it, expect, vi } from "vitest";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { fireEvent, render, renderHook, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { TopBarMenu } from "./TopBarMenu";
-import { MenuItem, MenuLabel, MenuNameField, MenuSeparator } from "./Menu";
+import { MenuItem, MenuLabel, MenuNameField, MenuPanel, MenuSeparator } from "./Menu";
+import { MENU_WIDTH } from "@/ui/floating";
 import { useKeyboardShortcuts } from "@/hooks/use-keyboard-shortcuts";
 
 const openMenu = () => userEvent.click(screen.getByRole("button", { name: /layout/i }));
@@ -49,6 +50,49 @@ describe("MenuItem", () => {
     expect(onClick).toHaveBeenCalledTimes(1);
   });
 
+  it("is a radio item when it is one of a set of choices", () => {
+    render(
+      <MenuItem radio checked onClick={() => {}}>
+        AgX
+      </MenuItem>,
+    );
+    const item = screen.getByRole("menuitemradio", { name: "AgX" });
+    expect(item.getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("shows an icon before the label, kept out of its name", () => {
+    render(
+      <MenuItem icon={<svg data-testid="glyph" />} onClick={() => {}}>
+        Reveal
+      </MenuItem>,
+    );
+    const item = screen.getByRole("menuitem", { name: "Reveal" });
+    expect(item.contains(screen.getByTestId("glyph"))).toBe(true);
+  });
+
+  it("does nothing, and keeps its tooltip, when disabled", async () => {
+    const onClick = vi.fn();
+    render(
+      <MenuItem disabled title="Nothing to undo" onClick={onClick}>
+        Undo
+      </MenuItem>,
+    );
+    const item = screen.getByRole("menuitem", { name: "Undo" }) as HTMLButtonElement;
+    expect(item.disabled).toBe(true);
+    expect(item.title).toBe("Nothing to undo");
+    fireEvent.click(item);
+    expect(onClick).not.toHaveBeenCalled();
+  });
+
+  it("highlights in the danger colour for an item that removes something", () => {
+    render(
+      <MenuItem danger onClick={() => {}}>
+        Uninstall
+      </MenuItem>,
+    );
+    expect(screen.getByRole("menuitem", { name: "Uninstall" }).className).toContain("bg-danger");
+  });
+
   it("is reached by the menu's type-to-jump by its label", async () => {
     render(
       <TopBarMenu label="Layout">
@@ -65,6 +109,36 @@ describe("MenuItem", () => {
     await openMenu();
     await userEvent.keyboard("b");
     expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: /Beta/ }));
+  });
+});
+
+describe("MenuPanel", () => {
+  function Panel() {
+    const ref = useRef<HTMLDivElement>(null);
+    return (
+      <MenuPanel ref={ref} label="Options" className="absolute left-0">
+        <MenuItem onClick={() => {}}>Alpha</MenuItem>
+        <MenuItem disabled onClick={() => {}}>
+          Beta
+        </MenuItem>
+        <MenuItem onClick={() => {}}>Gamma</MenuItem>
+      </MenuPanel>
+    );
+  }
+
+  it("is a named menu on the shared surface and width, placed by its classes", () => {
+    render(<Panel />);
+    const menu = screen.getByRole("menu", { name: "Options" });
+    expect([...menu.classList]).toEqual(expect.arrayContaining(MENU_WIDTH.split(" ")));
+    expect(menu.classList.contains("absolute")).toBe(true);
+    expect(menu.className).toMatch(/overflow-y-auto/);
+  });
+
+  it("walks its enabled items with the arrow keys, skipping a disabled one", async () => {
+    render(<Panel />);
+    screen.getByRole("menuitem", { name: "Alpha" }).focus();
+    await userEvent.keyboard("{ArrowDown}");
+    expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "Gamma" }));
   });
 });
 

@@ -67,7 +67,7 @@ beforeEach(() => {
   stored.clear();
   useRegistry.setState({ panels: {}, modules: {}, layouts: {}, panelHeaderAccessories: {}, processingStages: {} });
   registerEssentialModules();
-  useSettings.setState({ ...DEFAULT_SETTINGS });
+  useSettings.setState({ ...DEFAULT_SETTINGS, panelEffectDots: true });
   useDockStore.setState({
     module: null,
     rails: [],
@@ -111,6 +111,15 @@ describe("the dot in a dock panel's header", () => {
     act(() => useDevelopStore.setState({ paramBag: { "acme.glow.amount": 0.5 } }));
     expect(dot()?.getAttribute("title")).toBe("Glow changes this photo");
     expect(screen.getAllByRole("img", { name: /changes/ })).toHaveLength(1);
+  });
+
+  it("waits for Preferences to turn it on", () => {
+    useSettings.setState({ ...DEFAULT_SETTINGS });
+    photo({ "acme.glow.amount": 0.5 });
+    render(<DockHost module="develop">{null}</DockHost>);
+    expect(dot()).toBeNull();
+    act(() => updateSettings({ panelEffectDots: true }));
+    expect(dot()).not.toBeNull();
   });
 
   it("is turned off in Preferences", () => {

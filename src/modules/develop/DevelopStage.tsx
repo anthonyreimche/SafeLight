@@ -13,6 +13,7 @@ import { useCatalogStore } from "@/state/catalog-store";
 import { flushPendingThumbnails, holdsEdit, useDevelopStore } from "@/state/develop-store";
 import { useActivePhoto } from "@/state/use-active-photo";
 import { useDisplaySpace } from "@/rendering/display-space";
+import { isRecentStandIn } from "@/project/recent-edits";
 
 // The Develop module's main area as core draws it: the surround behind the
 // image and the canvas of the active photo, with its overlays. The Develop
@@ -42,8 +43,9 @@ export function DevelopStage({ zoom, onZoomChange, empty }: DevelopStageProps) {
   const displaySpace = useDisplaySpace();
 
   // Runs after the canvas's own effects, as the renderer expects of a new photo.
+  // Another folder's photo in the Recent scope opens once its folder has.
   useEffect(() => {
-    if (activePhotoId) {
+    if (activePhotoId && !isRecentStandIn(activePhotoId)) {
       const p = useCatalogStore.getState().photos.find((ph) => ph.id === activePhotoId);
       // Other writers (host putEditState, stored-edit, catalog-sync) reload the
       // open photo themselves, so what is held is current.

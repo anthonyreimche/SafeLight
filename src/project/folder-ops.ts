@@ -514,7 +514,7 @@ export async function deleteFolder(rel: string): Promise<void> {
 
   const active = useUIStore.getState().activeFolder;
   if (active !== null && (active === rel || active.startsWith(`${rel}/`))) {
-    useUIStore.getState().setActiveFolder(null);
+    useUIStore.getState().setActiveFolder(null, { keepRecent: true });
   }
   await useProjectStore.getState().refreshTree();
 }

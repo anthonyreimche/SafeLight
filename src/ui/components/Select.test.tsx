@@ -11,6 +11,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { popEscapeHandler } from "@/ui/escape-stack";
+import { MENU_MAX_WIDTH_PX } from "@/ui/floating";
 import { DEFAULT_SETTINGS, updateSettings } from "@/state/settings-store";
 import { Select, type SelectGroup, type SelectOption, type SelectProps } from "./Select.tsx";
 
@@ -415,7 +416,7 @@ describe("Select menu placement", () => {
     return screen.getByRole("listbox");
   }
 
-  it("drops below the trigger, fitting its labels between the trigger's width and twice it", async () => {
+  it("drops below the trigger, fitting its labels between the trigger's width and the menus' maximum", async () => {
     const menu = await openAt({ left: 100, top: 100, right: 300, bottom: 124 });
     expect([
       menu.style.left,
@@ -424,17 +425,24 @@ describe("Select menu placement", () => {
       menu.style.minWidth,
       menu.style.maxWidth,
       menu.style.maxHeight,
-    ]).toEqual(["100px", "128px", "max-content", "200px", "400px", "280px"]);
+    ]).toEqual(["100px", "128px", "max-content", "200px", `${MENU_MAX_WIDTH_PX}px`, "280px"]);
   });
 
-  it("grows leftward from the trigger's right edge when twice its width would leave the window", async () => {
-    const menu = await openAt({ left: 800, top: 100, right: 1000, bottom: 124 });
-    expect([menu.style.left, menu.style.right, menu.style.maxWidth]).toEqual(["", "24px", "400px"]);
-  });
-
-  it("stops at the window edge when neither side has room for twice the trigger", async () => {
+  it("lets a trigger wider than the menus' maximum keep its own width as the cap", async () => {
     const menu = await openAt({ left: 200, top: 100, right: 700, bottom: 124 });
-    expect([menu.style.left, menu.style.right, menu.style.maxWidth]).toEqual(["200px", "", "816px"]);
+    expect([menu.style.minWidth, menu.style.maxWidth]).toEqual(["500px", "500px"]);
+  });
+
+  it("grows leftward from the trigger's right edge when the maximum would leave the window", async () => {
+    const menu = await openAt({ left: 800, top: 100, right: 1000, bottom: 124 });
+    expect([menu.style.left, menu.style.right, menu.style.maxWidth]).toEqual(["", "24px", `${MENU_MAX_WIDTH_PX}px`]);
+  });
+
+  it("stops at the window edge when neither side has room for the maximum", async () => {
+    // Layout viewport at 200% is 512 px wide: 354 px right of the trigger, 342 left.
+    updateSettings({ uiScale: 2 });
+    const menu = await openAt({ left: 300, top: 100, right: 700, bottom: 124 });
+    expect([menu.style.left, menu.style.right, menu.style.maxWidth]).toEqual(["150px", "", "354px"]);
   });
 
   it("opens upward near the viewport bottom", async () => {
@@ -449,14 +457,14 @@ describe("Select menu placement", () => {
       "50px",
       "66px",
       "100px",
-      "200px",
+      `${MENU_MAX_WIDTH_PX}px`,
     ]);
   });
 
   it("grows leftward in layout px under the UI-scale zoom", async () => {
     updateSettings({ uiScale: 2 });
     const menu = await openAt({ left: 800, top: 100, right: 1000, bottom: 124 });
-    expect([menu.style.right, menu.style.maxWidth]).toEqual(["12px", "200px"]);
+    expect([menu.style.right, menu.style.maxWidth]).toEqual(["12px", `${MENU_MAX_WIDTH_PX}px`]);
   });
 
   it("opens upward in layout px under the UI-scale zoom", async () => {

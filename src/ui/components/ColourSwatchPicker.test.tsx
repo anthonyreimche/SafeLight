@@ -52,7 +52,7 @@ describe("ColourSwatchPicker", () => {
   it("is a button that opens the picker in a popover, says so, and closes on Escape", () => {
     const { swatch, open } = setup();
     expect(swatch.getAttribute("aria-expanded")).toBe("false");
-    expect(swatch.getAttribute("title")).toBe("Choose the accent colour");
+    expect(swatch.getAttribute("title")).toBe("Choose: Accent colour");
     open();
     expect(card()).not.toBeNull();
     expect(swatch.getAttribute("aria-expanded")).toBe("true");

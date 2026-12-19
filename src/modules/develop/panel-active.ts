@@ -6,7 +6,8 @@
 // Whether a panel's effect does something to a photo, for the dot in its dock
 // header (#371): what switching the panel off would take from the edit, less
 // the values of a stage its dormantWhen says draws nothing, and nothing at all
-// while the panel's own switch is off.
+// while the panel's own switch is off. While it is on, its stage draws unless
+// dormant, at its defaults too, as an effect on by default does (#388).
 
 import { getParamDescriptor } from "@/extensions/param-registry";
 import { useRegistry } from "@/extensions/registry";
@@ -48,7 +49,11 @@ export function panelChangesPhoto(
 ): boolean {
   if (!panelIsPreviewable(panelId, state)) return false;
   const sw = state.panels[panelId]?.switch;
-  if (sw && !switchIsOn(edit.paramBag[sw.param] ?? getParamDescriptor(sw.param)?.default)) return false;
+  if (sw) {
+    if (!switchIsOn(edit.paramBag[sw.param] ?? getParamDescriptor(sw.param)?.default)) return false;
+    const switched = stageOfKey(state, sw.param);
+    if (switched !== null && !stageDormant(state, switched, edit.paramBag)) return true;
+  }
   const { taken } = switchPanelsOff(edit, [panelId], asShotTemperature, state);
   if (Object.keys(taken.params).length > 0) return true;
   return Object.keys(taken.paramBag).some((key) => {

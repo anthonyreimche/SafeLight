@@ -13,6 +13,7 @@ import { photoById, useCatalogStore } from "@/state/catalog-store";
 import { useDevelopStore } from "@/state/develop-store";
 import { useSettings } from "@/state/settings-store";
 import { panelChangesPhoto } from "@/modules/develop/panel-active";
+import { usePanelSwitchHeld } from "@/modules/develop/panel-switch";
 import type { PanelEdit } from "@/modules/develop/panel-bypass";
 import { useT } from "@/i18n";
 import { useRegistry } from "../registry";
@@ -91,9 +92,11 @@ function useSelectedLooks(on: boolean): readonly SelectedLook[] {
 }
 
 /** Whether panel `id`'s effect changes the open photo (Develop) or a selected
- *  one (Library). */
+ *  one (Library). Not in Develop while the panel holds its own switch off
+ *  for the open photo. */
 function useChangesPhoto(id: string, library: boolean): boolean {
   const registry = useRegistry();
+  const held = usePanelSwitchHeld(id);
   const develop = useDevelopStore((s) =>
     library ? false : panelChangesPhoto(id, { params: s.params, paramBag: s.paramBag }, s.asShotTemperature, registry),
   );
@@ -102,7 +105,7 @@ function useChangesPhoto(id: string, library: boolean): boolean {
     () => library && selected.some((look) => panelChangesPhoto(id, look, look.asShot, registry)),
     [id, library, selected, registry],
   );
-  return library ? inSelection : develop;
+  return library ? inSelection : develop && !held;
 }
 
 export function PanelEffectDot({ id, title }: { id: string; title: string }) {

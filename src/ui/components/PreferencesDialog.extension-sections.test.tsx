@@ -16,6 +16,12 @@ import { setExtensionName } from "@/extensions/param-registry";
 import { DEFAULT_SETTINGS, useSettings } from "@/state/settings-store";
 import { closePreferences, openPreferences, PreferencesDialog } from "./PreferencesDialog";
 
+// 5 px a character: "Luminance strength" is 90 px.
+vi.mock("@/ui/text-width", () => ({
+  textWidth: (_el: HTMLElement, text: string) => text.length * 5,
+  useFontsVersion: () => 0,
+}));
+
 class SilentChannel {
   postMessage(): void {}
   addEventListener(): void {}
@@ -70,6 +76,21 @@ describe("an extension's Preferences section", () => {
     render(<PreferencesDialog />);
     act(() => openPreferences(ID));
     expect(screen.getByRole("slider", { name: "Double-click wait (ms)" })).toBeTruthy();
+  });
+});
+
+describe("a section's slider labels", () => {
+  it("share one column as wide as the longest, as a panel's do, so none is cut short", () => {
+    registerSettings(ID, {
+      fields: [
+        { key: "strength", label: "Luminance strength", type: "number", default: 60, min: 0, max: 100 },
+        { key: "range", label: "Range", type: "number", default: 40, min: 0, max: 100 },
+      ],
+    });
+    render(<PreferencesDialog />);
+    act(() => openPreferences(ID));
+    const label = document.querySelector<HTMLElement>("label.sl-slider-label");
+    expect(label?.style.getPropertyValue("--sl-slider-label-column")).toBe("90px");
   });
 });
 

@@ -203,9 +203,11 @@ function recycleHeavy(): void {
   for (const inst of [...heavy]) {
     heavy.delete(inst);
     free = free.filter((f) => f !== inst);
-    discardInstance(inst);
+    // The replacement first: workers share LibRaw's compiled wasm, optimized
+    // code and all, only while one of them lives (xtrans-bands.ts).
     const fresh = ctor && spawn(ctor);
     if (fresh) free.push(fresh);
+    discardInstance(inst);
   }
 }
 
@@ -272,6 +274,20 @@ export function discardInstance(inst: LibRawInstance): void {
 
 export function decodePoolSize(): number {
   return poolSize;
+}
+
+/** An instance of the caller's own, outside the pool, for settings no pooled
+ *  instance may keep (a cropbox: xtrans-bands.ts). The caller ends its worker.
+ *  Null when libraw can't be loaded or the instance can't be made. */
+export async function newInstance(): Promise<LibRawInstance | null> {
+  const Ctor = await getCtor();
+  if (!Ctor) return null;
+  try {
+    return new Ctor();
+  } catch (e: unknown) {
+    console.warn("[decode-pool] libraw instance could not be made", e);
+    return null;
+  }
 }
 
 export function disposeDecodePool(): void {

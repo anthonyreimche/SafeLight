@@ -12,13 +12,23 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const h = vi.hoisted(() => ({
   made: 0,
   ended: [] as unknown[],
+  /** Instances made and not yet ended, the fewest seen at any end. */
+  alive: 0,
+  fewestAlive: Infinity,
 }));
 
 vi.mock("libraw-wasm", () => ({
   default: class {
-    worker = { terminate: () => void h.ended.push(this) };
+    worker = {
+      terminate: () => {
+        h.ended.push(this);
+        h.alive--;
+        h.fewestAlive = Math.min(h.fewestAlive, h.alive);
+      },
+    };
     constructor() {
       h.made++;
+      h.alive++;
     }
   },
 }));
@@ -45,6 +55,8 @@ async function take(): Promise<Instance> {
 beforeEach(() => {
   h.made = 0;
   h.ended = [];
+  h.alive = 0;
+  h.fewestAlive = Infinity;
   vi.stubGlobal("Worker", class {});
   vi.useFakeTimers();
   disposeDecodePool();
@@ -98,6 +110,20 @@ describe("recycling an instance that decoded a big frame", () => {
     releaseInstance(again, SMALL);
     await vi.advanceTimersByTimeAsync(IDLE_MS);
     expect(h.ended).toEqual([again]);
+  });
+
+  // Workers share LibRaw's compiled wasm, its optimized code among it, only
+  // while one of them lives: with none, the next decode starts unoptimized
+  // (xtrans-bands.ts runs several times slower).
+  it("makes each replacement before ending what it replaces", async () => {
+    await warmDecodePool();
+    const all = [await take(), await take(), await take()];
+    for (const inst of all) releaseInstance(inst, BIG);
+
+    await vi.advanceTimersByTimeAsync(IDLE_MS);
+
+    expect(h.ended).toHaveLength(3);
+    expect(h.fewestAlive).toBeGreaterThanOrEqual(3);
   });
 
   it("never recycles small decodes", async () => {

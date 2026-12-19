@@ -9,7 +9,20 @@
 // goes below the normal 80 px, so a panel whose labels fit keeps the width of
 // every other such panel.
 
-import { createContext, useContext, useMemo, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+  type ReactNode,
+  type RefObject,
+} from "react";
+import { useSettings } from "@/state/settings-store";
+import { textWidth, useFontsVersion } from "@/ui/text-width";
 
 class LabelColumn {
   private widths = new Map<object, number>();
@@ -45,6 +58,27 @@ export const useLabelColumn = (): LabelColumn | null => useContext(LabelColumnCt
 
 const none = () => () => {};
 const zero = () => 0;
+
+/** `label`'s one-line width in the font of the element `ref` holds, measured
+ *  again only when its text or font changes (Larger text, a font loading), not
+ *  on every render. While `shares`, it is the width this row asks of the
+ *  panel's label column, so any row with a label in that column (a slider, a
+ *  colour field) widens it alike. */
+export function useMeasuredLabel(ref: RefObject<HTMLElement | null>, label: string, shares: boolean): RefObject<number> {
+  const column = useContext(LabelColumnCtx);
+  const largerText = useSettings((s) => s.largerText);
+  const fontsVersion = useFontsVersion();
+  const width = useRef(0);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    width.current = textWidth(el, label);
+    if (!shares || !column) return;
+    column.report(ref, width.current);
+    return () => column.report(ref, null);
+  }, [ref, label, column, shares, largerText, fontsVersion]);
+  return width;
+}
 
 /** The custom property SLIDER_LABEL_WIDTH widens to. */
 export const LABEL_COLUMN_VAR = "--sl-slider-label-column";

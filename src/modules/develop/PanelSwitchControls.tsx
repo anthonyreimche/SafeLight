@@ -47,13 +47,21 @@ function PowerOffIcon() {
 const isOff = (panelSwitch: PanelSwitchBodyProps["panelSwitch"]): boolean =>
   !!panelSwitch && (!panelSwitch.enabled || panelSwitch.switchDisabled !== undefined);
 
-/** The power button, as Panel Switches draws its own. Off, it takes the
- *  brighter text colour so a switched-off panel stands out. */
+const BRIGHT = { color: "var(--color-text-primary)" } as const;
+
+/** The power button every panel's header draws, Panel Switches' too. A panel
+ *  at its defaults shows dimmed, as untouched. One switched off with its
+ *  settings kept is crossed out in the brighter text colour, so it stands
+ *  out, or, as Preferences ▸ Interface ▸ Panel switches says, dimmed while a
+ *  switch that's on is bright. */
 export function PanelSwitchButton({ panelSwitch, title }: PanelSwitchButtonProps) {
   const t = useT();
+  const crossedLook = useSettings((s) => s.panelSwitchLook === "crossed");
   if (!panelSwitch) return null;
   const held = panelSwitch.switchDisabled !== undefined;
   const on = !isOff(panelSwitch);
+  const crossedOut = !on && crossedLook && !panelSwitch.atDefaults;
+  const bright = crossedOut || (on && !crossedLook);
   return (
     <Button
       variant="header"
@@ -64,9 +72,10 @@ export function PanelSwitchButton({ panelSwitch, title }: PanelSwitchButtonProps
       title={panelSwitch.switchDisabled ?? effectSwitchTitle(t, title, on)}
       disabled={held}
       onClick={() => panelSwitch.onEnabledChange(!on)}
-      style={on ? undefined : { color: "var(--color-text-primary)" }}
+      className={on || crossedOut ? "" : "opacity-45"}
+      style={bright ? BRIGHT : undefined}
     >
-      {on ? <PowerIcon /> : <PowerOffIcon />}
+      {crossedOut ? <PowerOffIcon /> : <PowerIcon />}
     </Button>
   );
 }

@@ -15,12 +15,15 @@ import { useDevelopStore } from "@/state/develop-store";
 
 const renders = vi.hoisted(() => ({ n: 0 }));
 
-// The settings hook runs once per render of the slider body.
+// The slider body reads its own settings (jumpToCursor and the rest) once per
+// render; its label measure and its translator read the store as well, so
+// only that read is counted.
 vi.mock("@/state/settings-store", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/state/settings-store")>();
   const useSettings = ((select: Parameters<typeof actual.useSettings>[0]) => {
-    renders.n++;
-    return actual.useSettings(select);
+    const selected: unknown = actual.useSettings(select);
+    if (typeof selected === "object" && selected !== null && "jumpToCursor" in selected) renders.n++;
+    return selected;
   }) as typeof actual.useSettings;
   return { ...actual, useSettings: Object.assign(useSettings, actual.useSettings) };
 });

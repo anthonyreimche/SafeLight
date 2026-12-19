@@ -4,7 +4,7 @@
 // be preserved in derived versions.
 
 import { describe, expect, test } from "vitest";
-import { classify, nextRelease, placeAfter, plan } from "./issue-triage.mjs";
+import { classify, placeAfter, plan, weekRelease } from "./issue-triage.mjs";
 
 const DIAGNOSTICS = "<!-- safelight:diagnostics -->\nSafelight 3.2.9, crash log: error fails broken\n<!-- /safelight:diagnostics -->";
 
@@ -55,27 +55,27 @@ describe("classify", () => {
   });
 });
 
-describe("nextRelease", () => {
-  test("is the release after the one being worked on", () => {
+describe("weekRelease", () => {
+  test("is the release being worked on: the lowest open version not yet shipped", () => {
     const milestones = [{ title: "v3.2.10" }, { title: "📋 Backlog" }, { title: "💤 Someday" }];
-    expect(nextRelease({ milestones, latestRelease: "v3.2.9" })).toBe("v3.2.11");
+    expect(weekRelease({ milestones, latestRelease: "v3.2.9" })).toBe("v3.2.10");
   });
 
-  test("takes the lowest open version as the one being worked on", () => {
+  test("takes the lowest of several open versions", () => {
     const milestones = [{ title: "v3.2.11" }, { title: "v3.2.10" }];
-    expect(nextRelease({ milestones, latestRelease: "v3.2.9" })).toBe("v3.2.11");
+    expect(weekRelease({ milestones, latestRelease: "v3.2.9" })).toBe("v3.2.10");
   });
 
-  test("follows the latest release when no version is open", () => {
-    expect(nextRelease({ milestones: [{ title: "📋 Backlog" }], latestRelease: "v3.2.10" })).toBe("v3.2.11");
+  test("is the patch after the latest release when no version is open", () => {
+    expect(weekRelease({ milestones: [{ title: "📋 Backlog" }], latestRelease: "v3.2.10" })).toBe("v3.2.11");
   });
 
   test("never names a release that already shipped", () => {
-    expect(nextRelease({ milestones: [{ title: "v3.2.9" }], latestRelease: "v3.2.10" })).toBe("v3.2.11");
+    expect(weekRelease({ milestones: [{ title: "v3.2.9" }], latestRelease: "v3.2.10" })).toBe("v3.2.11");
   });
 
   test("starts at 0.0.1 with nothing to go on", () => {
-    expect(nextRelease({ milestones: [], latestRelease: null })).toBe("v0.0.1");
+    expect(weekRelease({ milestones: [], latestRelease: null })).toBe("v0.0.1");
   });
 });
 
@@ -83,22 +83,22 @@ describe("plan", () => {
   const milestones = [{ title: "v3.2.10" }, { title: "📋 Backlog" }];
   const base = { milestones, latestRelease: "v3.2.9" };
 
-  test("puts a bug in the next release, Ready, with its priority and size", () => {
+  test("puts a bug in the week's release, Ready, with its priority and size", () => {
     const p = plan({ ...base, issue: { title: "Export crashes", body: "", labels: [], milestone: null } });
-    expect(p.milestone).toEqual({ set: "v3.2.11" });
+    expect(p.milestone).toEqual({ set: "v3.2.10" });
     expect(p.board).toEqual({ status: "Ready", priority: "Urgent", size: "Patch" });
     expect(p.labels.add).toEqual(expect.arrayContaining(["type: bug", "priority: urgent"]));
   });
 
-  test("leaves a request without a release, in the Backlog", () => {
+  test("puts a request in the week's release too, in the Backlog column", () => {
     const p = plan({ ...base, issue: { title: "Please add a sepia preset", body: "", labels: [], milestone: null } });
-    expect(p.milestone).toBeNull();
+    expect(p.milestone).toEqual({ set: "v3.2.10" });
     expect(p.board.status).toBe("Backlog");
   });
 
-  test("takes an issue off an old bucket milestone when it goes to the Backlog", () => {
+  test("leaves an issue parked on a bucket milestone where it is", () => {
     const p = plan({ ...base, issue: { title: "Please add a sepia preset", body: "", labels: [], milestone: "📋 Backlog" } });
-    expect(p.milestone).toEqual({ clear: true });
+    expect(p.milestone).toBeNull();
   });
 
   test("never moves an issue off a release someone chose", () => {

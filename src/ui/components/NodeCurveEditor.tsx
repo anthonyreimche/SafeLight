@@ -7,12 +7,13 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type JSX 
 import type { KeyboardEvent, MouseEvent, PointerEvent } from "react";
 import type { CurvePoint } from "@/catalog/types";
 import { useThemeStore } from "@/extensions/themes";
+import { useT } from "@/i18n";
 import { makeCurveEvaluator } from "@/rendering/curve";
 import { useKeyboardCanvasEditing } from "@/state/accessibility";
 import { useDevelopStore } from "@/state/develop-store";
 import { useSettings } from "@/state/settings-store";
 import { createWheelSteps } from "@/ui/wheel-steps";
-import { readPalette, type Palette } from "./CurveEditor";
+import { readPalette, readSurface, type Palette } from "./CurveEditor";
 import {
   cornerNode,
   crowded,
@@ -191,10 +192,6 @@ function plainNode<N extends CurvePoint>(x: number, y: number): N {
   return { x, y } as N;
 }
 
-function readSurface(): string {
-  return getComputedStyle(document.documentElement).getPropertyValue("--color-surface-0").trim();
-}
-
 const openPhoto = () => useDevelopStore.getState().photoId;
 
 /** A controlled editor for a curve through nodes, such as a hue curve or a
@@ -228,6 +225,7 @@ export function NodeCurveEditor<N extends CurvePoint = CurvePoint>(props: NodeCu
   const [ownSelected, setOwnSelected] = useState(0);
   const [focused, setFocused] = useState(false);
   const [announce, setAnnounce] = useState("");
+  const t = useT();
   // Key and pointer events can arrive before React renders the last state.
   const hoverRef = useRef(-1);
   const selectedRef = useRef(props.selected ?? 0);
@@ -345,7 +343,7 @@ export function NodeCurveEditor<N extends CurvePoint = CurvePoint>(props: NodeCu
   const create = (x: number, y: number): N => (props.createNode ? props.createNode(x, y) : plainNode<N>(x, y));
   const curveAt = (cur: readonly N[], x: number) => clamp01((props.evaluate ?? makeCurveEvaluator(cur))(x));
   const describe = (i: number, p: CurvePoint, count: number) =>
-    `Point ${i + 1} of ${count} at ${p.x.toFixed(2)}, ${p.y.toFixed(2)}`;
+    t("nodes.point", { n: i + 1, count, x: p.x.toFixed(2), y: p.y.toFixed(2) });
 
   // Pointer position in the canvas's layout px, from the client point and the
   // element's rect, which also corrects for Interface scale and CSS stretching.
@@ -559,13 +557,13 @@ export function NodeCurveEditor<N extends CurvePoint = CurvePoint>(props: NodeCu
       cur.length < 2 ? 0.5 : i < cur.length - 1 ? (cur[i].x + cur[i + 1].x) / 2 : (cur[i - 1].x + cur[i].x) / 2;
     const added = insertNode(cur, create(nx, curveAt(cur, nx)), rules);
     if (!added) {
-      setAnnounce("No room for another point here");
+      setAnnounce(t("nodes.noRoom"));
       return;
     }
     change(added.nodes);
     props.onCommit("add");
     setSelected(added.index);
-    setAnnounce(`Added. ${describe(added.index, added.nodes[added.index], added.nodes.length)}`);
+    setAnnounce(t("curve.added", { point: describe(added.index, added.nodes[added.index], added.nodes.length) }));
   };
 
   const removePoint = () => {
@@ -574,17 +572,17 @@ export function NodeCurveEditor<N extends CurvePoint = CurvePoint>(props: NodeCu
     if (i < 0) return;
     const out = takeOut(cur, i);
     if (!out) {
-      setAnnounce(`The curve keeps at least ${minNodes} points`);
+      setAnnounce(t("nodes.minimum", { count: minNodes }));
       return;
     }
     change(out.nodes);
     props.onCommit(out.edit);
     if (out.edit === "flatten") {
-      setAnnounce(`Put back in its corner. ${describe(i, out.nodes[i], out.nodes.length)}`);
+      setAnnounce(t("nodes.corner", { point: describe(i, out.nodes[i], out.nodes.length) }));
       return;
     }
     setSelected(Math.max(0, i - 1));
-    setAnnounce(`Removed point. ${out.nodes.length} points remain`);
+    setAnnounce(t("curve.removed", { count: out.nodes.length }));
   };
 
   const selectIndex = (i: number) => {
@@ -683,16 +681,16 @@ export function NodeCurveEditor<N extends CurvePoint = CurvePoint>(props: NodeCu
   }, []);
 
   const gestures = [
-    "Drag a point to move it",
-    "drag elsewhere to add one",
-    "Ctrl+click to add one on the curve",
-    ...(props.wheelStep !== undefined ? ["Shift+wheel to move one"] : []),
-    ...(props.dragPastRemoves ? ["drag one past a neighbour to remove it"] : []),
-    props.endsToCorners ? "right-click to remove one or put an end back in its corner" : "right-click to remove one",
-    "Ctrl+right-click to put it back on the line",
-    ...(props.onReset ? ["double-click to reset"] : []),
+    t("nodes.drag"),
+    t("nodes.add"),
+    t("nodes.addOnCurve"),
+    ...(props.wheelStep !== undefined ? [t("nodes.wheel")] : []),
+    ...(props.dragPastRemoves ? [t("nodes.dragPast")] : []),
+    t(props.endsToCorners ? "nodes.removeOrCorner" : "nodes.remove"),
+    t("nodes.flatten"),
+    ...(props.onReset ? [t("gesture.reset")] : []),
   ].join(" · ");
-  const keySteps = props.keyStep === undefined ? "" : " (Shift ×10, Ctrl ×0.1)";
+  const focusedKeys = t(props.keyStep === undefined ? "nodes.focused" : "nodes.focused.steps");
 
   return (
     // Positioned so the absolutely placed sr-only text stays within the editor
@@ -706,10 +704,7 @@ export function NodeCurveEditor<N extends CurvePoint = CurvePoint>(props: NodeCu
           role={kbd ? "application" : "img"}
           aria-label={label}
           aria-describedby={kbd ? helpId : undefined}
-          title={
-            gestures +
-            (kbd ? `. Focused: arrows nudge${keySteps}, Page Up/Down select, Enter adds, Delete removes` : "")
-          }
+          title={kbd ? t("gesture.withKeys", { gestures, keys: focusedKeys }) : gestures}
           style={{ width, height, touchAction: "none" }}
           className="block cursor-crosshair rounded bg-surface-0"
           onPointerDown={onPointerDown}
@@ -744,9 +739,7 @@ export function NodeCurveEditor<N extends CurvePoint = CurvePoint>(props: NodeCu
       )}
       {kbd && (
         <p id={helpId} className="sr-only">
-          Curve graph editor. Arrow keys move the selected point; hold Shift for larger steps
-          {props.keyStep === undefined ? "" : " or Ctrl for smaller ones"}. Page Up and Page Down select the next or
-          previous point; Home and End select the first or last. Enter adds a point; Delete removes the selected one.
+          {t(props.keyStep === undefined ? "nodes.help" : "nodes.help.fine")}
         </p>
       )}
       <div aria-live="polite" className="sr-only">

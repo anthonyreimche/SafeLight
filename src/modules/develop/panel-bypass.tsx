@@ -10,7 +10,7 @@ import {
 } from "@/catalog/types";
 import { useRegistry } from "@/extensions/registry";
 import { getAllDescriptors, isComputedParam } from "@/extensions/param-registry";
-import { DEFAULT_PIPELINE, effectivePipelineAmong } from "@/extensions/pipelines";
+import { DEFAULT_PIPELINE } from "@/extensions/pipelines";
 import { same } from "@/catalog/edit-equality";
 
 // Per-panel preview-off ("bypass"): the develop renderer neutralizes a held
@@ -34,16 +34,19 @@ import { same } from "@/catalog/edit-equality";
 //    each uniform's declared default (renderer.ts: `?? b.default`) — the
 //    stage's neutral state. Its stages' texture values (coverage, paint,
 //    atlas), which have no uniform, are dropped with them. No worker change.
-//    When the photo draws with a display transform the extension registers,
-//    it draws with the built-in one instead.
+//    A display transform the extension registers draws at its params'
+//    defaults too: the photo keeps the transform it picked, which is the
+//    status bar's to change, not the panel's (#389).
 //
 // Crop & Straighten and Transform ARE included (people want to see the framed
 // vs unframed image). Bypassing Crop shows the full frame; bypassing Transform
 // shows the original geometry — and also drops the crop, because the crop rect
 // is authored in the *transformed* frame and is meaningless without it, so
-// keeping it would reframe the image to garbage. The interactive crop / guided
-// overlays are hidden while their panel is held (see DevelopCanvas) so stale
-// handles never float over the neutralized image.
+// keeping it would reframe the image to garbage. Transform takes the frame
+// only while it corrects something (PANEL_FRAME_KEYS): a photo that is only
+// cropped and straightened is Crop's alone (#388). The interactive crop /
+// guided overlays are hidden while their panel is held (see DevelopCanvas) so
+// stale handles never float over the neutralized image.
 export const PANEL_BYPASS_PARAM_KEYS: Record<string, (keyof DevelopParams)[]> = {
   "core.white-balance": ["temperature", "tint"],
   "core.basic": [
@@ -64,7 +67,13 @@ export const PANEL_BYPASS_PARAM_KEYS: Record<string, (keyof DevelopParams)[]> = 
   "core.masks": ["masks"],
   "core.retouch": ["retouch"],
   "core.crop": ["crop", "straighten"],
-  "core.transform": ["transform", "straighten", "uprightMode", "guidedLines", "crop"],
+  "core.transform": ["transform", "uprightMode", "guidedLines"],
+};
+
+/** The frame a panel's own params are drawn against, taken with them once any
+ *  of them is off its default, and left alone while none is. */
+const PANEL_FRAME_KEYS: Record<string, (keyof DevelopParams)[]> = {
+  "core.transform": ["straighten", "crop"],
 };
 
 type RegistryState = ReturnType<typeof useRegistry.getState>;
@@ -77,32 +86,21 @@ const panelOwnedParams = (
 ): readonly (keyof DevelopParams)[] | undefined =>
   state.panels[panelId]?.owns ?? PANEL_BYPASS_PARAM_KEYS[panelId];
 
-/** Whether `panelId` owns neither DevelopParams nor bag keys and the photo
- *  draws with a display transform its extension registers. Off, the photo
- *  draws with the built-in transform, named outright: with no pick of its own
- *  a photo follows the Preferences default, which may be that very transform. */
-const drawsOwnTransform = (
+/** The DevelopParams keys taking `panelId` off resets in `params`: its own,
+ *  and its frame while any of its own is off `neutral`'s value. */
+function panelParamKeys(
   panelId: string,
-  displayTransform: DevelopParams["displayTransform"],
+  params: DevelopParams,
+  neutral: (key: keyof DevelopParams) => DevelopParams[keyof DevelopParams],
   state: RegistryState,
-): boolean => {
-  const panel = state.panels[panelId];
-  if (!panel || panel.ownsBag || panelOwnedParams(panelId, state)?.length) return false;
-  const drawn = effectivePipelineAmong(state.pipelines, displayTransform);
-  return drawn !== DEFAULT_PIPELINE && state.pipelines[drawn]?.extensionId === panel.extensionId;
-};
-
-/** The name of the tone mapper the photo draws with while `panelId` is
- *  previewed off, when previewing it off swaps the photo's tone mapper for the
- *  built-in one; null when it doesn't. */
-export function panelOffTransformName(
-  panelId: string,
-  displayTransform: DevelopParams["displayTransform"],
-  state: RegistryState = useRegistry.getState(),
-): string | null {
-  if (!drawsOwnTransform(panelId, displayTransform, state)) return null;
-  return state.pipelines[DEFAULT_PIPELINE]?.name ?? "Built-in";
+): (keyof DevelopParams)[] {
+  const own = panelOwnedParams(panelId, state) ?? [];
+  const frame = PANEL_FRAME_KEYS[panelId];
+  if (!frame || !own.some((key) => !same(params[key], neutral(key)))) return [...own];
+  return [...own, ...frame];
 }
+
+const factoryDefault = (key: keyof DevelopParams): DevelopParams[keyof DevelopParams] => DEFAULT_DEVELOP_PARAMS[key];
 
 // Return a copy of `params` with every bypassed panel's owned keys reset to
 // factory defaults. Returns the same object when no bypassed panel owns any
@@ -113,14 +111,12 @@ export function applyPanelBypass(
   state: RegistryState = useRegistry.getState(),
 ): DevelopParams {
   const held = Object.keys(bypassed).filter((id) => bypassed[id]);
-  const keys = held.flatMap((id) => panelOwnedParams(id, state) ?? []);
-  const transformOff = held.some((id) => drawsOwnTransform(id, params.displayTransform, state));
-  if (keys.length === 0 && !transformOff) return params;
+  const keys = held.flatMap((id) => panelParamKeys(id, params, factoryDefault, state));
+  if (keys.length === 0) return params;
   const next = { ...params };
   for (const k of keys) {
     assignDevelopParam(next, k, structuredClone(DEFAULT_DEVELOP_PARAMS[k]));
   }
-  if (transformOff) next.displayTransform = DEFAULT_PIPELINE;
   return next;
 }
 
@@ -211,18 +207,15 @@ export function switchPanelsOff(
 ): PanelsSwitchedOff {
   const taken: PanelsSwitchedOff["taken"] = { params: {}, paramBag: {} };
   let params = edit.params;
-  for (const key of new Set(panelIds.flatMap((id) => panelOwnedParams(id, state) ?? []))) {
+  const neutralOf = (key: keyof DevelopParams): DevelopParams[keyof DevelopParams] =>
+    key === "temperature" ? asShotTemperature : DEFAULT_DEVELOP_PARAMS[key];
+  for (const key of new Set(panelIds.flatMap((id) => panelParamKeys(id, edit.params, neutralOf, state)))) {
     if (key === "processVersion") continue;
-    const neutral = key === "temperature" ? asShotTemperature : DEFAULT_DEVELOP_PARAMS[key];
+    const neutral = neutralOf(key);
     if (same(edit.params[key], neutral)) continue;
     if (params === edit.params) params = { ...edit.params };
     takeParam(edit.params, taken.params, key);
     assignDevelopParam(params, key, structuredClone(neutral));
-  }
-  if (panelIds.some((id) => drawsOwnTransform(id, edit.params.displayTransform, state))) {
-    if (params === edit.params) params = { ...edit.params };
-    taken.params.displayTransform = edit.params.displayTransform;
-    params.displayTransform = DEFAULT_PIPELINE;
   }
 
   const off = Object.fromEntries(panelIds.map((id) => [id, true]));
