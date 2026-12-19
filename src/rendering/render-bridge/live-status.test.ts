@@ -90,6 +90,35 @@ describe("the live render status", () => {
       off();
     });
 
+    it("writes the last frame it left out once the second is up, with that frame's time", () => {
+      noteLiveFrame({ overflowed: [], frameMs: 5 });
+      vi.setSystemTime(10_400);
+      noteLiveFrame({ overflowed: [], frameMs: 6 });
+      vi.advanceTimersByTime(200);
+      noteLiveFrame({ overflowed: [], frameMs: 7 });
+      vi.advanceTimersByTime(399);
+      expect(live()).toMatchObject({ at: 10_000, frameMs: 5 });
+      vi.advanceTimersByTime(1);
+      expect(live()).toMatchObject({ at: 10_600, frameMs: 7 });
+    });
+
+    it("keeps a frame it left out when the program changes before the second is up", () => {
+      noteLiveFrame({ overflowed: [], frameMs: 5 });
+      vi.setSystemTime(10_400);
+      noteLiveFrame({ overflowed: [], frameMs: 6 });
+      noteProgramStatus({ programStages: ["a"], dormant: [] });
+      expect(live()).toMatchObject({ at: 10_400, frameMs: 6, programStages: ["a"] });
+    });
+
+    it("drops a frame it left out when the renderer is disposed", () => {
+      noteLiveFrame({ overflowed: [], frameMs: 5 });
+      vi.setSystemTime(10_400);
+      noteLiveFrame({ overflowed: [], frameMs: 6 });
+      resetLiveStatus();
+      vi.advanceTimersByTime(1_000);
+      expect(live()).toBeNull();
+    });
+
     it.each([
       ["the overflowed stages", () => noteLiveFrame({ overflowed: ["x"], frameMs: 5 })],
       ["the program", () => noteProgramStatus({ programStages: ["x"], dormant: [] })],

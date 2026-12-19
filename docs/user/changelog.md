@@ -27,6 +27,7 @@ All notable changes to Safelight are documented in this file.
 ### Fixed
 - **A tone mapper's panel switches off without changing the tone mapper** — the preview eye and the on/off switch on a tone mapper's panel, such as **3D Colorimetric Film**, swapped the photo to the **Built-in** tone mapper, which could look much more saturated, and switching it off wrote that swap into the edit (#389). Now they put the panel's settings at their defaults and the photo keeps the tone mapper it uses; pick another from the menu in Develop's bottom bar. For extension authors: `PanelHeaderContext.offTransform` is always null.
 - **An AppImage update from Safelight 3.1 or earlier now sticks** — those versions saved the new AppImage to the temp folder and started it from there, so the copy you launch stayed old: every launch opened the old version again, which couldn't open a project the new one had saved and offered the same update (#400). The new version now takes the old copy's place, found from the Safelight that started it, its launcher, or the folder it was started in, so your next launch opens the new version.
+- **Developer Tools sees the last frame after an edit** — with many extensions installed, `dev wait render` could time out after opening a photo or changing a setting even though the new frame showed (#410). Frames that came within a second of the last one were left out of what Developer Tools reads, so the frame of the edit could go unseen; the last of them is now written once the second is up.
 
 ## [3.2.11] - 2026-12-13
 
