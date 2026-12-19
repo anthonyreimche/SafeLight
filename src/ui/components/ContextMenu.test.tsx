@@ -15,7 +15,9 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { updateSettings } from "@/state/settings-store";
 import { popEscapeHandler, pushEscapeHandler } from "@/ui/escape-stack";
+import { MENU_WIDTH } from "@/ui/floating";
 import { ContextMenu, type ContextMenuEntry } from "./ContextMenu.tsx";
+import { MenuItem, MenuSeparator } from "./Menu.tsx";
 
 const size = { width: 0, height: 0 };
 
@@ -275,5 +277,30 @@ describe("ContextMenu items", () => {
     expect(screen.getByRole("menuitem", { name: "Fuzzy Select" }).getAttribute("title")).toBe(
       "A photo holds at most 4 of these",
     );
+  });
+
+  it("draws the shared menu's panel, rows and dividers", () => {
+    const { container } = render(
+      <div>
+        <MenuItem onClick={() => {}}>Reference</MenuItem>
+        <MenuSeparator />
+      </div>,
+    );
+    render(
+      <ContextMenu
+        x={0}
+        y={0}
+        items={[{ label: "Open", onClick: () => {} }, "separator", { label: "Remove", danger: true, onClick: () => {} }]}
+        onClose={() => {}}
+      />,
+    );
+    const menu = screen.getByRole("menu");
+    expect([...menu.classList]).toEqual(expect.arrayContaining(MENU_WIDTH.split(" ")));
+    const reference = screen.getByRole("menuitem", { name: "Reference" });
+    expect(screen.getByRole("menuitem", { name: "Open" }).className).toBe(reference.className);
+    expect(menu.querySelector('[role="separator"]')?.className).toBe(
+      container.querySelector('[role="separator"]')?.className,
+    );
+    expect(screen.getByRole("menuitem", { name: "Remove" }).className).toContain("bg-danger");
   });
 });

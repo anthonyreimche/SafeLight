@@ -16,9 +16,9 @@ import { useRegistry } from "@/extensions/registry";
 import { DEFAULT_PIPELINE, usePipelineStore } from "@/extensions/pipelines";
 import { useDevelopStore } from "@/state/develop-store";
 import { pushEscapeHandler } from "@/ui/escape-stack";
-import { focusInitialMenuItem, handleMenuKeyDown } from "@/ui/menu-keys";
+import { focusInitialMenuItem } from "@/ui/menu-keys";
 import { STATUS_HIT } from "@/ui/status-button";
-import { MENU_SURFACE } from "@/ui/floating";
+import { MenuItem, MenuPanel } from "@/ui/components/Menu";
 
 function choose(id: string | null) {
   const dev = useDevelopStore.getState();
@@ -75,23 +75,18 @@ export function DisplayTransformControl() {
     id: string | null,
     title?: string,
   ) => (
-    <button
+    <MenuItem
       key={key}
-      role="menuitemradio"
-      aria-checked={checked}
+      radio
+      checked={checked}
       title={title}
       onClick={() => {
         choose(id);
         closeToTrigger();
       }}
-      className={`whitespace-nowrap rounded-sm px-2 py-1 text-left text-[11px] leading-none ${
-        checked
-          ? "bg-surface-3 text-text-primary"
-          : "text-text-muted hover:bg-surface-3 hover:text-text-primary"
-      }`}
     >
       {text}
-    </button>
+    </MenuItem>
   );
 
   return (
@@ -114,12 +109,7 @@ export function DisplayTransformControl() {
       </button>
 
       {open && (
-        <div
-          ref={menuRef}
-          role="menu"
-          onKeyDown={(e) => handleMenuKeyDown(menuRef.current, e, "vertical")}
-          className={`absolute bottom-full left-1/2 mb-1.5 flex min-w-[120px] -translate-x-1/2 flex-col gap-0.5 p-1 ${MENU_SURFACE}`}
-        >
+        <MenuPanel ref={menuRef} label="Display transform" className="absolute bottom-full left-1/2 mb-1.5 -translate-x-1/2">
           {item(
             "default",
             defaultLabel,
@@ -128,7 +118,7 @@ export function DisplayTransformControl() {
             "Follow Preferences ▸ Rendering ▸ Default display transform",
           )}
           {options.map((p) => item(p.id, p.name, p.id === pick, p.id, p.description))}
-        </div>
+        </MenuPanel>
       )}
     </div>
   );

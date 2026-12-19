@@ -9511,6 +9511,18 @@ export interface MenuItemProps {
     /** A setting's or a choice's state, shown as a tick and announced as
      *  checked or not. Leave it out for an action, such as "Manage layouts…". */
     checked?: boolean;
+    /** With `checked`: one of a set of choices, announced as a radio item rather
+     *  than an on/off setting. Needs Safelight 3.2.12. */
+    radio?: boolean;
+    /** A small glyph before the label (about 14 px); decorative, so the label
+     *  alone names the item. Needs Safelight 3.2.12. */
+    icon?: ReactNode;
+    /** Highlight in the danger colour, for an item that removes something.
+     *  Needs Safelight 3.2.12. */
+    danger?: boolean;
+    /** Greyed out and skipped by the arrow keys; `title` can say why.
+     *  Needs Safelight 3.2.12. */
+    disabled?: boolean;
     title?: string;
     /** Muted text at the row's end, such as the item's shortcut. */
     hint?: ReactNode;
@@ -9535,9 +9547,9 @@ export interface MenuNameFieldProps {
     onCancel(): void;
 }
 
-/** A row of a top-bar menu: a tick column, the label cut with an ellipsis, and
- *  an optional hint at the end. */
-declare function MenuItem({ checked, title, hint, onClick, children }: MenuItemProps): import("react").JSX.Element;
+/** A row of a menu: a tick column, an optional icon, the label cut with an
+ *  ellipsis, and an optional hint at the end. */
+declare function MenuItem({ checked, radio, icon, danger, disabled, title, hint, onClick, children }: MenuItemProps): import("react").JSX.Element;
 
 /** A heading over a group of menu items. */
 declare function MenuLabel({ id, children }: MenuLabelProps): import("react").JSX.Element;

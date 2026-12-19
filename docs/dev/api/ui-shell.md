@@ -344,6 +344,10 @@ The section draws below the layouts. With `replacesSavedLayouts`, the menu leave
 ```typescript
 api.components.MenuItem(props: {
   checked?: boolean;    // a tick, announced as checked or not; leave out for an action
+  radio?: boolean;      // with checked: one of a set of choices (3.2.12)
+  icon?: ReactNode;     // a small decorative glyph before the label (3.2.12)
+  danger?: boolean;     // highlights red, for an item that removes something (3.2.12)
+  disabled?: boolean;   // greyed out and skipped by the keys; title can say why (3.2.12)
   title?: string;
   hint?: ReactNode;     // muted, at the row's end, such as the item's shortcut
   onClick(): void;
@@ -359,9 +363,9 @@ api.components.MenuNameField(props: {
 }): JSX.Element;
 ```
 
-The rows of core's own View and Layout menus, so a section looks and behaves as the rest of the menu and follows a change to it. Needs Safelight 3.2.9.
+The rows of every core menu (View, Layout, the right-click menu and the display transform picker), so a section looks and behaves as the rest of the menu and follows a change to it. Needs Safelight 3.2.9. A menu is at least 14rem wide and grows to fit its widest row, up to 24rem.
 
-- `MenuItem` is a row with a tick column and its label cut with an ellipsis. With `checked` it is a checkbox item; without, an action such as "Manage layouts…", with the tick column left empty so the labels line up. The menu's arrow keys, Home and End and type-to-jump reach it, and opening the menu focuses the checked item.
+- `MenuItem` is a row with a tick column, an optional `icon`, its label cut with an ellipsis, and the `hint`, which gives way first when the row runs out of room. With `checked` it is a checkbox item, or with `radio` too, one of a set of choices; without, an action such as "Manage layouts…", with the tick column left empty so the labels line up. The menu's arrow keys, Home and End and type-to-jump reach it, and opening the menu focuses the checked item. A `disabled` item is skipped by them.
 - `MenuLabel` is the small heading over a group. Give it an `id` and wrap the group's items in `<div role="group" aria-labelledby={id}>`.
 - `MenuSeparator` divides your section's groups. The menu draws one above your section already.
 - `MenuNameField` stands in for an item while the person names what it creates, as "Save workspace as…" does: show it in the item's place on a click. It takes focus, and Enter calls `onSubmit` with the name trimmed, never an empty one. Escape, or focus leaving it, calls `onCancel`. Its keys stay in the field, so a letter never jumps to an item, the arrows move the caret, and Escape cancels the name and leaves the menu open. When the menu stays open after Escape or a save, focus goes to the item that takes the field's place, so the menu's keys carry on.

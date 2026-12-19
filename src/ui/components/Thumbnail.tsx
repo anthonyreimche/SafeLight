@@ -16,7 +16,6 @@ import { useCatalogStore } from "@/state/catalog-store";
 import { previewFrameCrop } from "@/state/framed-preview";
 import { revokePreviewUrl } from "@/state/preview-urls";
 import { useSettings } from "@/state/settings-store";
-import { useT } from "@/i18n";
 import { isRecentStandIn } from "@/project/recent-edits";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { Rating } from "./Rating";

@@ -8,8 +8,8 @@ import { createPortal } from "react-dom";
 
 import { pushEscapeHandler } from "@/ui/escape-stack";
 import { uiZoom } from "@/ui/frame-point";
-import { MENU_SURFACE } from "@/ui/floating";
-import { handleMenuKeyDown } from "@/ui/menu-keys";
+import { focusInitialMenuItem } from "@/ui/menu-keys";
+import { MenuItem, MenuPanel, MenuSeparator } from "./Menu";
 
 export interface ContextMenuItem {
   label: string;
@@ -27,11 +27,6 @@ export interface ContextMenuItem {
 
 /** A horizontal divider between groups of items. */
 export type ContextMenuEntry = ContextMenuItem | "separator";
-
-const enabledItems = (menu: HTMLElement | null): HTMLButtonElement[] =>
-  Array.from(
-    menu?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ?? [],
-  );
 
 interface Props {
   x: number;
@@ -90,7 +85,7 @@ export function ContextMenu({ x, y, items, onClose }: Props): JSX.Element {
 
   useEffect(() => {
     const prev = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    enabledItems(ref.current)[0]?.focus();
+    focusInitialMenuItem(ref.current);
     // An item's action may have sent focus somewhere on purpose (a dialogue, a
     // field); only focus stranded on the body by the menu's removal goes back.
     return () => {
@@ -115,46 +110,27 @@ export function ContextMenu({ x, y, items, onClose }: Props): JSX.Element {
       onClick={(e) => e.stopPropagation()}
       onContextMenu={(e) => e.preventDefault()}
     >
-      <div
-        ref={ref}
-        role="menu"
-        className={`sl-enter-fade absolute min-w-[180px] overflow-y-auto overscroll-contain py-1 text-[11px] ${MENU_SURFACE}`}
-        style={{ left: pos.x, top: pos.y, maxHeight: pos.maxHeight }}
-        onKeyDown={(e) => handleMenuKeyDown(ref.current, e, "vertical")}
-      >
+      <MenuPanel ref={ref} className="absolute" style={{ left: pos.x, top: pos.y, maxHeight: pos.maxHeight }}>
         {items.map((item, i) =>
           item === "separator" ? (
-            <div
-              key={`sep-${i}`}
-              role="separator"
-              className="my-1 border-t border-border"
-            />
+            <MenuSeparator key={`sep-${i}`} />
           ) : (
-            <button
+            <MenuItem
               key={item.label}
-              role="menuitem"
+              icon={item.icon}
+              danger={item.danger}
               disabled={item.disabled}
               title={item.title}
-              className={`flex w-full items-center gap-2 px-3 py-1.5 text-left disabled:cursor-not-allowed disabled:opacity-40 ${
-                item.danger
-                  ? "text-text-secondary hover:bg-danger hover:text-on-danger"
-                  : "text-text-secondary hover:bg-surface-3 hover:text-text-primary"
-              }`}
               onClick={() => {
                 item.onClick();
                 onClose();
               }}
             >
-              {item.icon !== undefined && (
-                <span aria-hidden="true" className="flex h-3.5 w-3.5 shrink-0 items-center justify-center">
-                  {item.icon}
-                </span>
-              )}
               {item.label}
-            </button>
+            </MenuItem>
           ),
         )}
-      </div>
+      </MenuPanel>
     </div>,
     document.body,
   );

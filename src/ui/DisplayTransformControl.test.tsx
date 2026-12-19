@@ -22,6 +22,7 @@ import { registerPipeline, useRegistry } from "@/extensions/registry";
 import { DEFAULT_PIPELINE, usePipelineStore } from "@/extensions/pipelines";
 import { useDevelopStore } from "@/state/develop-store";
 import { popEscapeHandler } from "@/ui/escape-stack";
+import { MENU_WIDTH } from "@/ui/floating";
 import { DisplayTransformControl } from "./DisplayTransformControl";
 
 function seedPhoto(displayTransform: string | null = null) {
@@ -57,6 +58,14 @@ describe("DisplayTransformControl", () => {
     usePipelineStore.setState({ activeId: "test.agx" });
     render(<DisplayTransformControl />);
     expect(trigger().textContent).toContain("Default (AgX)");
+  });
+
+  it("opens the shared menu panel", async () => {
+    const user = userEvent.setup();
+    render(<DisplayTransformControl />);
+    await user.click(trigger());
+    const menu = screen.getByRole("menu");
+    expect([...menu.classList]).toEqual(expect.arrayContaining(MENU_WIDTH.split(" ")));
   });
 
   it("picks a transform for this photo as one undoable step", async () => {

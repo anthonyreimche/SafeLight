@@ -3,20 +3,45 @@
 // attribution-preservation term (GPL v3 §7b) — see LICENSE. This notice must
 // be preserved in derived versions.
 
-// The rows of a top-bar menu (TopBarMenu): items, group labels, dividers and a
-// name field that stands in for an item. Core's View and Layout menus use them,
-// and extensions get them for their Layout menu sections (registerLayoutMenu).
+// The app's one command menu: the panel and its rows (items, group labels,
+// dividers and a name field that stands in for an item). The top-bar menus,
+// the context menu and the status-bar drop-ups all draw with these, and
+// extensions get the rows for their Layout menu sections (registerLayoutMenu).
 
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { MENU_SURFACE, MENU_WIDTH } from "@/ui/floating";
+import { handleMenuKeyDown } from "@/ui/menu-keys";
 
 export interface MenuItemProps {
   /** A setting's or a choice's state, shown as a tick and announced as
    *  checked or not. Leave it out for an action, such as "Manage layouts…". */
   checked?: boolean;
+  /** With `checked`: one of a set of choices, announced as a radio item rather
+   *  than an on/off setting. Needs Safelight 3.2.12. */
+  radio?: boolean;
+  /** A small glyph before the label (about 14 px); decorative, so the label
+   *  alone names the item. Needs Safelight 3.2.12. */
+  icon?: ReactNode;
+  /** Highlight in the danger colour, for an item that removes something.
+   *  Needs Safelight 3.2.12. */
+  danger?: boolean;
+  /** Greyed out and skipped by the arrow keys; `title` can say why.
+   *  Needs Safelight 3.2.12. */
+  disabled?: boolean;
   title?: string;
   /** Muted text at the row's end, such as the item's shortcut. */
   hint?: ReactNode;
   onClick(): void;
+  children: ReactNode;
+}
+
+export interface MenuPanelProps {
+  ref: RefObject<HTMLDivElement | null>;
+  /** The menu's accessible name, such as its trigger's label. */
+  label?: string;
+  /** Where the panel sits, such as `absolute left-0 top-full mt-1`. */
+  className?: string;
+  style?: CSSProperties;
   children: ReactNode;
 }
 
@@ -37,23 +62,54 @@ export interface MenuNameFieldProps {
   onCancel(): void;
 }
 
-/** A row of a top-bar menu: a tick column, the label cut with an ellipsis, and
- *  an optional hint at the end. */
-export function MenuItem({ checked, title, hint, onClick, children }: MenuItemProps) {
+/** The panel of a menu: the shared surface and width, scrolling when it is
+ *  taller than its cap, with the arrow keys, Home, End and type-to-jump
+ *  walking its enabled items. Opening, closing and focus stay with the owner. */
+export function MenuPanel({ ref, label, className = "", style, children }: MenuPanelProps) {
+  return (
+    <div
+      ref={ref}
+      role="menu"
+      aria-label={label}
+      onKeyDown={(e) => handleMenuKeyDown(ref.current, e, "vertical")}
+      style={style}
+      className={`sl-enter-fade overflow-y-auto overscroll-contain py-1 ${MENU_WIDTH} ${MENU_SURFACE} ${className}`}
+    >
+      {children}
+    </div>
+  );
+}
+
+const ITEM_HIGHLIGHT =
+  "enabled:hover:bg-surface-3 enabled:hover:text-text-primary focus-visible:bg-surface-3 focus-visible:text-text-primary";
+const DANGER_HIGHLIGHT =
+  "enabled:hover:bg-danger enabled:hover:text-on-danger focus-visible:bg-danger focus-visible:text-on-danger";
+
+/** A row of a menu: a tick column, an optional icon, the label cut with an
+ *  ellipsis, and an optional hint at the end. */
+export function MenuItem({ checked, radio, icon, danger, disabled, title, hint, onClick, children }: MenuItemProps) {
   return (
     <button
       type="button"
-      role={checked === undefined ? "menuitem" : "menuitemcheckbox"}
+      role={checked === undefined ? "menuitem" : radio ? "menuitemradio" : "menuitemcheckbox"}
       // The tick is the only visual cue for state, so expose it as checked
       // state rather than letting it leak into the accessible name as a "✓".
       aria-checked={checked}
+      disabled={disabled}
       onClick={onClick}
       title={title}
-      className="flex w-full items-center gap-2 px-3 py-1 text-left text-[11px] text-text-secondary hover:bg-surface-3 hover:text-text-primary focus-visible:bg-surface-3 focus-visible:text-text-primary"
+      className={`flex w-full items-center gap-2 px-3 py-1 text-left text-[11px] text-text-secondary disabled:cursor-not-allowed disabled:opacity-40 ${
+        danger ? DANGER_HIGHLIGHT : ITEM_HIGHLIGHT
+      }`}
     >
       <span aria-hidden="true" className="w-3 shrink-0 text-slider-fill">
         {checked ? "✓" : ""}
       </span>
+      {icon !== undefined && (
+        <span aria-hidden="true" className="flex h-3.5 w-3.5 shrink-0 items-center justify-center">
+          {icon}
+        </span>
+      )}
       <span className="min-w-0 truncate">{children}</span>
       {hint != null && hint !== false && (
         // When the row runs out of room the hint gives way before the label.

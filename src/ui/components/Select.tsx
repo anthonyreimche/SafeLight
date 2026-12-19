@@ -9,8 +9,9 @@
 // pass `options`, or `groups` for headed sections (the old <optgroup>). The menu
 // is portalled to <body> and fixed-positioned from the trigger rect, so it's
 // never clipped by a scroll container and sits above dialogues. It's at least as
-// wide as the trigger and grows to fit its longest label up to twice that; a
-// label that still doesn't fit shows in full on hover. Keyboard: open with
+// wide as the trigger and grows to fit its longest label up to the menus' shared
+// maximum (MENU_MAX_WIDTH_PX); a label that still doesn't fit shows in full on
+// hover. Keyboard: open with
 // Enter/Space/↑/↓ or by typing, navigate with ↑/↓/Home/End, type to jump
 // (repeat a letter to cycle), Enter to choose, Esc to close. Shift+wheel over the closed trigger picks the next or previous
 // option, and so does the plain wheel when the dropdownWheelSelect preference
@@ -30,7 +31,7 @@ import { createPortal } from "react-dom";
 import { useSettings } from "@/state/settings-store";
 import { pushEscapeHandler } from "@/ui/escape-stack";
 import { uiZoom } from "@/ui/frame-point";
-import { MENU_SURFACE } from "@/ui/floating";
+import { MENU_MAX_WIDTH_PX, MENU_SURFACE } from "@/ui/floating";
 import { createTypeahead, isTypeaheadKey } from "@/ui/typeahead";
 
 export interface SelectOption {
@@ -144,19 +145,21 @@ export function Select({
     const above = r.top / z;
     const up = below < 220 && above > below;
     const maxH = Math.max(120, Math.min(280, (up ? above : below) - 12));
-    // Room for the menu's growth to twice the trigger's width: anchored at the
-    // trigger's left edge, or at its right edge growing leftward when the
-    // window's right side has less room (a trigger in the right panel).
+    // Room for the menu's growth to the menus' shared maximum, or the
+    // trigger's own width when that is wider: anchored at the trigger's left
+    // edge, or at its right edge growing leftward when the window's right side
+    // has less room (a trigger in the right panel).
     const width = r.width / z;
+    const cap = Math.max(width, MENU_MAX_WIDTH_PX);
     const rightRoom = (window.innerWidth - r.left) / z - 8;
     const leftRoom = r.right / z - 8;
-    const leftward = rightRoom < 2 * width && leftRoom > rightRoom;
+    const leftward = rightRoom < cap && leftRoom > rightRoom;
     setPos({
       side: (leftward ? window.innerWidth - r.right : r.left) / z,
       leftward,
       edge: (up ? window.innerHeight - r.top : r.bottom) / z,
       width,
-      maxW: Math.min(2 * width, leftward ? leftRoom : rightRoom),
+      maxW: Math.min(cap, leftward ? leftRoom : rightRoom),
       maxH,
       up,
     });
