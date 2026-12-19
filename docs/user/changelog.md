@@ -12,6 +12,8 @@ All notable changes to Safelight are documented in this file.
 - Camera profile / base tuning controls
 - Stage-by-stage migration of the develop shader to extension-contributed processing stages
 
+## [3.2.12] - 2026-12-19
+
 ### Added
 - **Histogram behind the tone curve** — the **Tone Curve** panel shows the photo's histogram faintly behind the curve: the brightness under the RGB curve, and each colour's own under R, G and B (#397). Turn it off in **Preferences ▸ Tone Curve ▸ Show histogram** (Tone Curve 3.3.0). For extension authors: `api.components.CurveEditor` takes `histogram`.
 - **Recent edits from every folder** — **Recent** in the Library's **Catalogue** list shows the photos you edited last, newest first, from every folder you work in, not just the open one; the filmstrip follows it (#395). Each thumbnail names the folder its photo is in, with the whole path in its tooltip. Opening a photo from another folder in Develop opens that folder, with the photo's edits from its own `.safelight`; a photo whose original has moved shows as missing. Choosing a folder leaves Recent. Set how many it keeps in **Preferences ▸ Library ▸ Photos in Recent** (50 by default; Library Filters 1.4.0). For extension authors: `LibraryFilter.recent`, and `useProjectStore`'s `openRecentEdit`.
