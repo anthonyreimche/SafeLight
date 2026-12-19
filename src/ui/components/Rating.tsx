@@ -3,6 +3,8 @@
 // attribution-preservation term (GPL v3 §7b) — see LICENSE. This notice must
 // be preserved in derived versions.
 
+import { useT } from "@/i18n";
+
 interface RatingProps {
   value: number;
   onChange?: (rating: number) => void;
@@ -11,7 +13,8 @@ interface RatingProps {
 
 export function Rating({ value, onChange, size = "sm" }: RatingProps) {
   const starSize = size === "sm" ? "text-xs" : "text-sm";
-  const label = `Rating: ${value} of 5 stars`;
+  const t = useT();
+  const label = t("rating.label", { value });
 
   // Display-only stars are plain text, not disabled buttons: a disabled button
   // swallows the click, and the tile beneath should still select.
@@ -41,7 +44,7 @@ export function Rating({ value, onChange, size = "sm" }: RatingProps) {
             e.stopPropagation();
             onChange(value === star ? 0 : star);
           }}
-          aria-label={`${star} star${star === 1 ? "" : "s"}`}
+          aria-label={t("rating.star", { count: star })}
           aria-pressed={star <= value}
           className={`flex h-5 w-5 items-center justify-center transition-colors ${starSize} ${
             star <= value ? "text-rating" : "text-text-muted"

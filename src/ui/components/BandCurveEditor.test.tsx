@@ -349,6 +349,25 @@ describe("BandCurveEditor drawing", () => {
     expect(texts).toEqual(expect.arrayContaining(["smooth", "noisy", "coarse", "fine"]));
   });
 
+  it("stands Chinese side labels upright, one character under the next, where Latin ones are turned", () => {
+    setup({ labels: { left: "粗糙", right: "fine" } });
+    const frame = lastFrame();
+    const drawn = (glyph: string) => frame.findIndex((c) => c.op === "fillText" && c.args[0] === glyph);
+    const placed = (at: number) => {
+      const before = frame.slice(0, at).reverse();
+      const t = before.find((c) => c.op === "translate");
+      const turned = before.slice(0, before.indexOf(t!)).some((c) => c.op === "rotate");
+      return { x: Number(t?.args[0]), y: Number(t?.args[1]), turned };
+    };
+    expect(drawn("粗糙")).toBe(-1);
+    const first = placed(drawn("粗"));
+    const second = placed(drawn("糙"));
+    expect(first.turned || second.turned).toBe(false);
+    expect(second.x).toBe(first.x);
+    expect(second.y).toBeGreaterThan(first.y);
+    expect(placed(drawn("fine")).turned).toBe(true);
+  });
+
   it("sets every edge label outside the plot, where no curve, node or shading can reach it", () => {
     const plots: BandCurvePlot[] = [];
     setup({

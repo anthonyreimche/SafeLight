@@ -4,6 +4,7 @@
 // be preserved in derived versions.
 
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
+import { t, useT, type CoreKey } from "@/i18n";
 import type { HistogramData } from "@/rendering/histogram";
 import type { ClippingMask } from "@/state/develop-slices/view-slice";
 import { channelHex, channelRgba } from "./channel-colors";
@@ -54,12 +55,12 @@ function writeHistMode(mode: Mode) {
   try { localStorage.setItem(HIST_MODE_KEY, mode); } catch {}
 }
 
-const ZONES: { zone: HistogramZone; to: number; label: string }[] = [
-  { zone: "blacks", to: 0.1, label: "Blacks" },
-  { zone: "shadows", to: 0.3, label: "Shadows" },
-  { zone: "exposure", to: 0.7, label: "Exposure" },
-  { zone: "highlights", to: 0.9, label: "Highlights" },
-  { zone: "whites", to: 1.0, label: "Whites" },
+const ZONES: { zone: HistogramZone; to: number; label: CoreKey }[] = [
+  { zone: "blacks", to: 0.1, label: "histogram.zone.blacks" },
+  { zone: "shadows", to: 0.3, label: "histogram.zone.shadows" },
+  { zone: "exposure", to: 0.7, label: "histogram.zone.exposure" },
+  { zone: "highlights", to: 0.9, label: "histogram.zone.highlights" },
+  { zone: "whites", to: 1.0, label: "histogram.zone.whites" },
 ];
 
 function zoneAt(frac: number) {
@@ -136,6 +137,7 @@ export function Histogram({
   onSetClipping?: (mode: ClippingMask) => void;
 }) {
   const interactive = !!onAdjust;
+  const tr = useT();
   const [mode, setMode] = useState<Mode>(readHistMode);
   const [hoverZone, setHoverZone] = useState<HistogramZone | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -360,7 +362,7 @@ export function Histogram({
         />
       </div>
       <div className="mt-1.5 flex gap-1">
-        <div role="radiogroup" aria-label="Histogram channel" onKeyDown={radioGroupKeyDown} className="contents">
+        <div role="radiogroup" aria-label={tr("histogram.channels")} onKeyDown={radioGroupKeyDown} className="contents">
           {MODES.map((m, i) => (
             <button
               key={m.key}
@@ -390,7 +392,7 @@ export function Histogram({
                 : "text-text-muted hover:text-text-secondary"
             }`}
             style={showClipping ? { color: "var(--color-danger)" } : undefined}
-            title="Toggle clipping overlay (J)"
+            title={tr("histogram.clipping", { key: "J" })}
           >
             Clip
           </button>
@@ -548,7 +550,7 @@ function drawHistogram(
         ctx.textAlign = "center";
         ctx.textBaseline = "top";
         const from = ZONES[ZONES.indexOf(z) - 1]?.to ?? 0;
-        ctx.fillText(z.label, ((from + z.to) / 2) * w, 3);
+        ctx.fillText(t(z.label), ((from + z.to) / 2) * w, 3);
       }
     }
   }

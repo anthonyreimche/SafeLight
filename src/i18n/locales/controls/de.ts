@@ -1,0 +1,96 @@
+// Safelight — founded and principally authored by Anthony Reimche.
+// Copyright (C) 2026 Anthony Reimche. Licensed under the GNU GPL v3 with an
+// attribution-preservation term (GPL v3 §7b) — see LICENSE. This notice must
+// be preserved in derived versions.
+
+import type { Translation } from "../../catalogue-types";
+import type en from "./en";
+
+export default {
+  "slider.tip": "Ziehen zum Einstellen · Umschalt für Feineinstellung · Umschalt+Mausrad in Schritten · Doppelklick zum Zurücksetzen",
+  "slider.tip.auto": "Ziehen zum Einstellen · Umschalt für Feineinstellung · Umschalt+Mausrad in Schritten · Doppelklick zum Zurücksetzen · Umschalt+Doppelklick für Auto",
+  "slider.tip.jump": "Klicken zum Setzen · Ziehen zum Einstellen · Umschalt für Feineinstellung · Umschalt+Mausrad in Schritten · Doppelklick zum Zurücksetzen",
+  "slider.tip.jump.auto": "Klicken zum Setzen · Ziehen zum Einstellen · Umschalt für Feineinstellung · Umschalt+Mausrad in Schritten · Doppelklick zum Zurücksetzen · Umschalt+Doppelklick für Auto",
+  "slider.value": "{name}: Wert",
+
+  "colour.choose": "Auswählen: {name}",
+  "colour.pick": "{name} aus dem Foto aufnehmen",
+  "colour.pick.tip": "Klicken Sie auf das Foto, um seine Farbe aufzunehmen",
+  "colour.area": "{name}: Farbton und Sättigung",
+  "colour.area.value": "Farbton {hue}°, Sättigung {saturation} %",
+  "colour.hue": "{name}: Farbton",
+  "colour.lightness": "{name}: Helligkeit",
+  "colour.opacity": "{name}: Deckkraft",
+  "colour.hex": "{name}: Hexwert",
+
+  "curve.channels": "Kurvenkanal",
+  "curve.label": "Gradationskurve, Kanal {channel}. {point}.",
+  "curve.point": "Punkt {n} von {count}: Eingabe {input}, Ausgabe {output}",
+  "curve.added": "Hinzugefügt. {point}",
+  "curve.endpoints": "Endpunkte können nicht entfernt werden",
+  "curve.removed": { one: "Punkt entfernt. {count} Punkt bleibt", other: "Punkt entfernt. {count} Punkte bleiben" },
+  "curve.tip": "Klicken, um einen Punkt hinzuzufügen · Ziehen zum Verschieben · Doppelklick zum Entfernen",
+  "curve.tip.keys": "Klicken, um einen Punkt hinzuzufügen · Ziehen zum Verschieben · Doppelklick zum Entfernen. Mit Fokus: Pfeiltasten verschieben, Bild auf/ab wählen, Eingabe fügt hinzu, Entf entfernt",
+  "curve.previous": "Vorherigen Punkt auswählen",
+  "curve.next": "Nächsten Punkt auswählen",
+  "curve.in": "Ein",
+  "curve.out": "Aus",
+  "curve.in.level": "Eingabewert des ausgewählten Punkts (0–255)",
+  "curve.out.level": "Ausgabewert des ausgewählten Punkts (0–255)",
+  "curve.add": "Punkt hinzufügen",
+  "curve.remove": "Ausgewählten Punkt entfernen",
+  "curve.help": "Editor für die Gradationskurve. Die Pfeiltasten verschieben den ausgewählten Punkt; mit Umschalt in größeren Schritten. Bild auf und Bild ab wählen den nächsten oder vorherigen Punkt; Pos1 und Ende wählen den ersten oder letzten. Eingabe fügt einen Punkt hinzu; Entf entfernt den ausgewählten.",
+
+  "nodes.point": "Punkt {n} von {count} bei {x}, {y}",
+  "nodes.noRoom": "Hier ist kein Platz für einen weiteren Punkt",
+  "nodes.minimum": { one: "Die Kurve behält mindestens {count} Punkt", other: "Die Kurve behält mindestens {count} Punkte" },
+  "nodes.corner": "Zurück in seine Ecke. {point}",
+  "nodes.drag": "Ziehen Sie einen Punkt, um ihn zu verschieben",
+  "nodes.add": "an anderer Stelle ziehen, um einen hinzuzufügen",
+  "nodes.addOnCurve": "Strg+Klick fügt einen auf der Kurve hinzu",
+  "nodes.wheel": "Umschalt+Mausrad verschiebt einen",
+  "nodes.dragPast": "einen über seinen Nachbarn ziehen, um ihn zu entfernen",
+  "nodes.remove": "Rechtsklick entfernt einen",
+  "nodes.removeOrCorner": "Rechtsklick entfernt einen oder setzt ein Ende in seine Ecke zurück",
+  "nodes.flatten": "Strg+Rechtsklick setzt ihn zurück auf die Linie",
+  "nodes.focused": "Mit Fokus: Pfeiltasten verschieben, Bild auf/ab wählen, Eingabe fügt hinzu, Entf entfernt",
+  "nodes.focused.steps": "Mit Fokus: Pfeiltasten verschieben (Umschalt ×10, Strg ×0,1), Bild auf/ab wählen, Eingabe fügt hinzu, Entf entfernt",
+  "nodes.help": "Kurveneditor. Die Pfeiltasten verschieben den ausgewählten Punkt; mit Umschalt in größeren Schritten. Bild auf und Bild ab wählen den nächsten oder vorherigen Punkt; Pos1 und Ende wählen den ersten oder letzten. Eingabe fügt einen Punkt hinzu; Entf entfernt den ausgewählten.",
+  "nodes.help.fine": "Kurveneditor. Die Pfeiltasten verschieben den ausgewählten Punkt; mit Umschalt in größeren, mit Strg in kleineren Schritten. Bild auf und Bild ab wählen den nächsten oder vorherigen Punkt; Pos1 und Ende wählen den ersten oder letzten. Eingabe fügt einen Punkt hinzu; Entf entfernt den ausgewählten.",
+  "gesture.reset": "Doppelklick zum Zurücksetzen",
+  "gesture.withKeys": "{gestures}. {keys}",
+
+  "bands.band": "Band {n}",
+  "bands.raise": "Nach oben oder unten ziehen, um die Kurve um den Zeiger anzuheben oder abzusenken",
+  "bands.pull": "Ziehen, um die Kurve zum Zeiger zu ziehen",
+  "bands.reach": "das Mausrad legt fest, wie weit ein Ziehen reicht",
+  "bands.move": "unter dem Diagramm ziehen, um ein Band zu verschieben",
+  "bands.keys": "Mit Fokus: Auf und Ab bewegen das ausgewählte Band (Umschalt für größere Schritte), Links und Rechts, Bild auf und Bild ab wählen",
+  "bands.keys.switch": "Mit Fokus: Auf und Ab bewegen das ausgewählte Band (Umschalt für größere Schritte), Links und Rechts, Bild auf und Bild ab wählen, T wechselt die Kurve",
+  "bands.keys.movable": "Mit Fokus: Auf und Ab bewegen das ausgewählte Band (Umschalt für größere Schritte), Links und Rechts verschieben es, Bild auf und Bild ab wählen",
+  "bands.keys.movable.switch": "Mit Fokus: Auf und Ab bewegen das ausgewählte Band (Umschalt für größere Schritte), Links und Rechts verschieben es, Bild auf und Bild ab wählen, T wechselt die Kurve",
+  "bands.help": "Bandkurven-Editor. Auf und Ab bewegen das ausgewählte Band; mit Umschalt in größeren Schritten. Links und Rechts, Bild auf und Bild ab wählen das nächste oder vorherige Band; Pos1 und Ende wählen das erste oder letzte.",
+  "bands.help.switch": "Bandkurven-Editor. Auf und Ab bewegen das ausgewählte Band; mit Umschalt in größeren Schritten. Links und Rechts, Bild auf und Bild ab wählen das nächste oder vorherige Band; Pos1 und Ende wählen das erste oder letzte. T wechselt zur nächsten Kurve.",
+  "bands.help.movable": "Bandkurven-Editor. Auf und Ab bewegen das ausgewählte Band; mit Umschalt in größeren Schritten. Links und Rechts verschieben es; Bild auf und Bild ab wählen das nächste oder vorherige Band; Pos1 und Ende wählen das erste oder letzte.",
+  "bands.help.movable.switch": "Bandkurven-Editor. Auf und Ab bewegen das ausgewählte Band; mit Umschalt in größeren Schritten. Links und Rechts verschieben es; Bild auf und Bild ab wählen das nächste oder vorherige Band; Pos1 und Ende wählen das erste oder letzte. T wechselt zur nächsten Kurve.",
+
+  "markers.tip": "Ziehen Sie einen Griff, um ihn zu verschieben",
+  "markers.tip.span": "Ziehen Sie einen Griff, um ihn zu verschieben · zwischen den Griffen ziehen, um beide zu verschieben",
+  "markers.span": "{from} bis {to}",
+
+  "histogram.channels": "Histogrammkanal",
+  "histogram.clipping": "Beschneidungsanzeige ein/aus ({key})",
+  "histogram.zone.blacks": "Schwarz",
+  "histogram.zone.shadows": "Tiefen",
+  "histogram.zone.exposure": "Belichtung",
+  "histogram.zone.highlights": "Lichter",
+  "histogram.zone.whites": "Weiß",
+
+  "rating.label": "Bewertung: {value} von 5 Sternen",
+  "rating.star": { one: "{count} Stern", other: "{count} Sterne" },
+
+  "badge.edited": "Bearbeitet",
+  "badge.fileType": "{type}-Datei",
+  "stack.expand": "Stapel mit {count} aufklappen",
+  "stack.collapse": "Stapel mit {count} zuklappen",
+} satisfies Translation<typeof en>;

@@ -10,6 +10,7 @@ import { photoDisplayName } from "@/catalog/copy-name";
 import { missingOriginalTip } from "@/catalog/missing-original";
 import { useEditedAt } from "@/catalog/edit-times";
 import { boundaryKey } from "@/extensions/guard";
+import { useT } from "@/i18n";
 import { useThumbnailBadges } from "@/extensions/registry";
 import { useCatalogStore } from "@/state/catalog-store";
 import { previewFrameCrop } from "@/state/framed-preview";
@@ -222,11 +223,11 @@ function ThumbnailImpl({
             </div>
           ))}
           {showEdited && isEdited && (
-            <ThumbnailBadge title="Edited" fixed>
+            <ThumbnailBadge title={t("badge.edited")} fixed>
               <span aria-hidden="true">✎</span>
             </ThumbnailBadge>
           )}
-          {fileType && <ThumbnailBadge title={`${fileType} file`} fixed>{fileType}</ThumbnailBadge>}
+          {fileType && <ThumbnailBadge title={t("badge.fileType", { type: fileType })} fixed>{fileType}</ThumbnailBadge>}
           {missingTip && (
             <ThumbnailBadge title={missingTip} fixed>
               <span aria-hidden="true">{"⚠"}</span>

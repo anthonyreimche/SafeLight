@@ -5,13 +5,14 @@
 
 import { memo, type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useRegistry } from "@/extensions/registry";
+import { useT } from "@/i18n";
 import { useShallow } from "zustand/react/shallow";
 import { useSettings } from "@/state/settings-store";
 import { useDevelopStore } from "@/state/develop-store";
 import { DISCRETE_WINDOW_MS, EASE_OUT, MOTION_FAST_MS, recentDiscreteChange } from "@/ui/motion";
 import { parseDecimal } from "@/ui/parse-decimal";
-import { textWidth, useFontsVersion } from "@/ui/text-width";
-import { useLabelColumn, useLabelColumnStyle } from "./SliderLabelColumn";
+import { useFontsVersion } from "@/ui/text-width";
+import { useLabelColumn, useLabelColumnStyle, useMeasuredLabel } from "./SliderLabelColumn";
 
 interface SliderProps {
   label: string;
@@ -146,6 +147,7 @@ const SliderView = memo(function SliderView({
   );
   const colour = colourIsValue || colourTracks ? trackBackground : undefined;
   const fontsVersion = useFontsVersion();
+  const t = useT();
   const sliderId = useId();
   const labelRef = useRef<HTMLLabelElement>(null);
   const column = useLabelColumn();
@@ -189,17 +191,7 @@ const SliderView = memo(function SliderView({
     [],
   );
 
-  // The label's one-line width, measured again only when its text or font
-  // changes (largerText, fontsVersion), not on every value tick.
-  const labelTextWidthRef = useRef(0);
-  useLayoutEffect(() => {
-    const el = labelRef.current;
-    if (!el) return;
-    labelTextWidthRef.current = textWidth(el, label);
-    if (!sharesColumn) return;
-    column.report(labelRef, labelTextWidthRef.current);
-    return () => column.report(labelRef, null);
-  }, [label, column, sharesColumn, largerText, fontsVersion]);
+  const labelTextWidthRef = useMeasuredLabel(labelRef, label, sharesColumn);
 
   // Cut short once the column, or the row it may take half of, is narrower.
   useLayoutEffect(() => {
@@ -478,7 +470,7 @@ const SliderView = memo(function SliderView({
           title={
             disabled
               ? undefined
-              : `${jumpToCursor ? "Click to set · drag" : "Drag"} to adjust · hold Shift for fine control · Shift+scroll to step · double-click to reset${hasAuto ? " · Shift+double-click for auto" : ""}`
+              : t(jumpToCursor ? (hasAuto ? "slider.tip.jump.auto" : "slider.tip.jump") : hasAuto ? "slider.tip.auto" : "slider.tip")
           }
           className={`absolute inset-0 h-full w-full opacity-0 ${disabled ? "cursor-default" : "cursor-pointer"}`}
         />
@@ -490,7 +482,7 @@ const SliderView = memo(function SliderView({
           inputMode="decimal"
           disabled={disabled}
           data-own-escape=""
-          aria-label={`${label || ariaLabel || ""} value`.trim()}
+          aria-label={t("slider.value", { name: label || ariaLabel || "" }).trim()}
           value={editing ?? display}
           onFocus={() => {
             typedFromRef.current = value;

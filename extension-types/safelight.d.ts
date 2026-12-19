@@ -4186,7 +4186,8 @@ export interface SafelightAPI {
      *  subject's place in its batch: {seq}, {letter}), `seqStart`, `seqStep`,
      *  `seqPad` (1, 1, 3) and `caseMode`. Needs Safelight 3.2.8. */
     naming: {
-        /** Every token, grouped, with a label and a sample, for a palette. */
+        /** Every token, grouped, with a label and a sample, for a palette. Group
+         *  names and labels are in the app's language as it is when read. */
         tokens: typeof NAME_TOKENS;
         /** A filename-safe base name (no extension); unknown tokens drop out. */
         render: typeof renderName;

@@ -1,0 +1,96 @@
+// Safelight — founded and principally authored by Anthony Reimche.
+// Copyright (C) 2026 Anthony Reimche. Licensed under the GNU GPL v3 with an
+// attribution-preservation term (GPL v3 §7b) — see LICENSE. This notice must
+// be preserved in derived versions.
+
+import type { Translation } from "../../catalogue-types";
+import type en from "./en";
+
+export default {
+  "slider.tip": "拖动以调整 · 按住 Shift 精细调整 · Shift+滚轮步进 · 双击重置",
+  "slider.tip.auto": "拖动以调整 · 按住 Shift 精细调整 · Shift+滚轮步进 · 双击重置 · Shift+双击自动",
+  "slider.tip.jump": "单击以设定 · 拖动以调整 · 按住 Shift 精细调整 · Shift+滚轮步进 · 双击重置",
+  "slider.tip.jump.auto": "单击以设定 · 拖动以调整 · 按住 Shift 精细调整 · Shift+滚轮步进 · 双击重置 · Shift+双击自动",
+  "slider.value": "{name}：数值",
+
+  "colour.choose": "选择：{name}",
+  "colour.pick": "从照片中吸取{name}",
+  "colour.pick.tip": "单击照片以吸取其颜色",
+  "colour.area": "{name}：色相和饱和度",
+  "colour.area.value": "色相 {hue}°，饱和度 {saturation}%",
+  "colour.hue": "{name}：色相",
+  "colour.lightness": "{name}：亮度",
+  "colour.opacity": "{name}：不透明度",
+  "colour.hex": "{name}：十六进制值",
+
+  "curve.channels": "曲线通道",
+  "curve.label": "色调曲线，{channel} 通道。{point}。",
+  "curve.point": "第 {n} 个点，共 {count} 个：输入 {input}，输出 {output}",
+  "curve.added": "已添加。{point}",
+  "curve.endpoints": "无法删除端点",
+  "curve.removed": { other: "已删除点。剩余 {count} 个点" },
+  "curve.tip": "单击添加点 · 拖动移动 · 双击删除",
+  "curve.tip.keys": "单击添加点 · 拖动移动 · 双击删除。聚焦时：方向键微移，Page Up/Down 选择，Enter 添加，Delete 删除",
+  "curve.previous": "选择上一个点",
+  "curve.next": "选择下一个点",
+  "curve.in": "输入",
+  "curve.out": "输出",
+  "curve.in.level": "所选点的输入色阶 (0–255)",
+  "curve.out.level": "所选点的输出色阶 (0–255)",
+  "curve.add": "添加点",
+  "curve.remove": "删除所选点",
+  "curve.help": "色调曲线图编辑器。方向键移动所选点；按住 Shift 加大步长。Page Up 和 Page Down 选择下一个或上一个点；Home 和 End 选择第一个或最后一个。Enter 添加点；Delete 删除所选点。",
+
+  "nodes.point": "第 {n} 个点，共 {count} 个，位于 {x}, {y}",
+  "nodes.noRoom": "此处没有空间再添加点",
+  "nodes.minimum": { other: "曲线至少保留 {count} 个点" },
+  "nodes.corner": "已放回角落。{point}",
+  "nodes.drag": "拖动点以移动",
+  "nodes.add": "拖动其他位置以添加点",
+  "nodes.addOnCurve": "Ctrl+单击在曲线上添加点",
+  "nodes.wheel": "Shift+滚轮移动点",
+  "nodes.dragPast": "将点拖过相邻点即可删除",
+  "nodes.remove": "右键单击删除点",
+  "nodes.removeOrCorner": "右键单击删除点或将端点放回角落",
+  "nodes.flatten": "Ctrl+右键单击将点放回直线上",
+  "nodes.focused": "聚焦时：方向键微移，Page Up/Down 选择，Enter 添加，Delete 删除",
+  "nodes.focused.steps": "聚焦时：方向键微移（Shift ×10，Ctrl ×0.1），Page Up/Down 选择，Enter 添加，Delete 删除",
+  "nodes.help": "曲线图编辑器。方向键移动所选点；按住 Shift 加大步长。Page Up 和 Page Down 选择下一个或上一个点；Home 和 End 选择第一个或最后一个。Enter 添加点；Delete 删除所选点。",
+  "nodes.help.fine": "曲线图编辑器。方向键移动所选点；按住 Shift 加大步长，按住 Ctrl 减小步长。Page Up 和 Page Down 选择下一个或上一个点；Home 和 End 选择第一个或最后一个。Enter 添加点；Delete 删除所选点。",
+  "gesture.reset": "双击重置",
+  "gesture.withKeys": "{gestures}。{keys}",
+
+  "bands.band": "频段 {n}",
+  "bands.raise": "上下拖动以抬高或降低指针附近的曲线",
+  "bands.pull": "拖动以将曲线拉向指针",
+  "bands.reach": "滚轮设置拖动的影响范围",
+  "bands.move": "在图表下方拖动以移动频段",
+  "bands.keys": "聚焦时：上下方向键移动所选频段（Shift 加大步长），左右方向键、Page Up 和 Page Down 选择",
+  "bands.keys.switch": "聚焦时：上下方向键移动所选频段（Shift 加大步长），左右方向键、Page Up 和 Page Down 选择，T 切换曲线",
+  "bands.keys.movable": "聚焦时：上下方向键移动所选频段（Shift 加大步长），左右方向键平移频段，Page Up 和 Page Down 选择",
+  "bands.keys.movable.switch": "聚焦时：上下方向键移动所选频段（Shift 加大步长），左右方向键平移频段，Page Up 和 Page Down 选择，T 切换曲线",
+  "bands.help": "频段曲线编辑器。上下方向键移动所选频段；按住 Shift 加大步长。左右方向键、Page Up 和 Page Down 选择下一个或上一个频段；Home 和 End 选择第一个或最后一个。",
+  "bands.help.switch": "频段曲线编辑器。上下方向键移动所选频段；按住 Shift 加大步长。左右方向键、Page Up 和 Page Down 选择下一个或上一个频段；Home 和 End 选择第一个或最后一个。T 切换到下一条曲线。",
+  "bands.help.movable": "频段曲线编辑器。上下方向键移动所选频段；按住 Shift 加大步长。左右方向键平移频段；Page Up 和 Page Down 选择下一个或上一个频段；Home 和 End 选择第一个或最后一个。",
+  "bands.help.movable.switch": "频段曲线编辑器。上下方向键移动所选频段；按住 Shift 加大步长。左右方向键平移频段；Page Up 和 Page Down 选择下一个或上一个频段；Home 和 End 选择第一个或最后一个。T 切换到下一条曲线。",
+
+  "markers.tip": "拖动手柄以移动",
+  "markers.tip.span": "拖动手柄以移动 · 在手柄之间拖动可同时移动两者",
+  "markers.span": "{from} 至 {to}",
+
+  "histogram.channels": "直方图通道",
+  "histogram.clipping": "切换剪切叠加 ({key})",
+  "histogram.zone.blacks": "黑色色阶",
+  "histogram.zone.shadows": "阴影",
+  "histogram.zone.exposure": "曝光",
+  "histogram.zone.highlights": "高光",
+  "histogram.zone.whites": "白色色阶",
+
+  "rating.label": "星级：{value} 星（满分 5 星）",
+  "rating.star": { other: "{count} 星" },
+
+  "badge.edited": "已编辑",
+  "badge.fileType": "{type} 文件",
+  "stack.expand": "展开 {count} 张的堆叠",
+  "stack.collapse": "折叠 {count} 张的堆叠",
+} satisfies Translation<typeof en>;

@@ -6,6 +6,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type JSX } from "react";
 import type { KeyboardEvent, PointerEvent } from "react";
 import { useThemeStore } from "@/extensions/themes";
+import { useT } from "@/i18n";
 import { useResolvedTokens } from "@/extensions/ui-kit";
 import { useKeyboardCanvasEditing } from "@/state/accessibility";
 import { resolveCursorCss, useCursorStore } from "@/state/cursor-store";
@@ -25,6 +26,8 @@ const RING = 6;
 const MARK_H = 7;
 /** Air round an edge label's line of text. */
 const LABEL_AIR = 4;
+/** The step from one upright character to the next, in text sizes. */
+const UPRIGHT_LINE = 1.15;
 // Arrow-key steps, as fractions of the range (values) or the plot (positions),
 // the node curve editor's; Shift = coarse.
 const STEP = 0.01;
@@ -267,6 +270,7 @@ export function BandCurveEditor(props: BandCurveEditorProps): JSX.Element {
   radiusRef.current = radius;
   const wheelSteps = useMemo(() => createWheelSteps(), []);
   const helpId = useId();
+  const t = useT();
   const kbd = useKeyboardCanvasEditing();
   const showHighlights = useSettings((s) => s.editingHighlights);
   const themeId = useThemeStore((s) => s.activeId);
@@ -543,7 +547,7 @@ export function BandCurveEditor(props: BandCurveEditorProps): JSX.Element {
   };
 
   // ── Readout ───────────────────────────────────────────────────────────────
-  const bandName = (k: number) => props.bandLabels?.[k] ?? `Band ${k + 1}`;
+  const bandName = (k: number) => props.bandLabels?.[k] ?? t("bands.band", { n: k + 1 });
   const formatted = (v: number) => (props.formatValue ? props.formatValue(v) : v.toFixed(2));
   const readoutBand = editing ? editing.band : hover && !hover.strip ? nearestBand(positions, hover.x) : sel;
 
@@ -564,14 +568,14 @@ export function BandCurveEditor(props: BandCurveEditorProps): JSX.Element {
   };
 
   const gestures = [
-    pull.kind === "step" ? "Drag up or down to raise or lower the curve around the pointer" : "Drag to pull the curve toward the pointer",
-    ...(props.onRadiusChange ? ["the wheel sets how far a drag reaches"] : []),
-    ...(movable ? ["drag under the graph to move a band"] : []),
-    ...(props.onReset ? ["double-click to reset"] : []),
+    t(pull.kind === "step" ? "bands.raise" : "bands.pull"),
+    ...(props.onRadiusChange ? [t("bands.reach")] : []),
+    ...(movable ? [t("bands.move")] : []),
+    ...(props.onReset ? [t("gesture.reset")] : []),
   ].join(" · ");
-  const keys = `Focused: Up and Down move the selected band (Shift for larger steps), ${
-    movable ? "Left and Right move it along, Page Up and Page Down select" : "Left and Right, Page Up and Page Down select"
-  }${props.onActiveChange ? ", T switches the curve" : ""}`;
+  const switches = props.onActiveChange !== undefined;
+  const keys = t(movable ? (switches ? "bands.keys.movable.switch" : "bands.keys.movable") : switches ? "bands.keys.switch" : "bands.keys");
+  const help = t(movable ? (switches ? "bands.help.movable.switch" : "bands.help.movable") : switches ? "bands.help.switch" : "bands.help");
   const tip = (props.title ?? gestures) + (kbd ? `\n${keys}` : "");
   const shownValue = values[sel];
 
@@ -629,7 +633,7 @@ export function BandCurveEditor(props: BandCurveEditorProps): JSX.Element {
             inputMode="decimal"
             disabled={disabled}
             data-own-escape=""
-            aria-label={`${bandName(readoutBand)} value`}
+            aria-label={t("slider.value", { name: bandName(readoutBand) })}
             value={editing ? editing.text : formatted(values[readoutBand])}
             onFocus={() => setEditing({ band: readoutBand, text: String(values[readoutBand]) })}
             onChange={(e) => setEditing({ band: editing?.band ?? readoutBand, text: e.target.value })}
@@ -649,9 +653,7 @@ export function BandCurveEditor(props: BandCurveEditorProps): JSX.Element {
       )}
       {kbd && (
         <p id={helpId} className="sr-only">
-          Band curve editor. Up and Down move the selected band; hold Shift for larger steps.{" "}
-          {movable ? "Left and Right move it along; Page Up and Page Down select the next or previous band" : "Left and Right, Page Up and Page Down select the next or previous band"};
-          Home and End select the first or last.{props.onActiveChange ? " T switches to the next curve." : ""}
+          {help}
         </p>
       )}
     </div>
@@ -907,19 +909,30 @@ function labelRoom(labels: BandCurveLabels | undefined, size: number): { top: nu
   };
 }
 
+/** Text in a script written upright down a vertical line (Chinese, Japanese,
+ *  Korean): turned on its side, it reads as a row of glyphs lying down. */
+const UPRIGHT_SCRIPT = /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\s]+$/u;
+
 /** Each label in the margin beside its edge of the plot, in the ticks' type:
  *  the top one above any tick row, the bottom one under the strip, the left
- *  and right ones turned and outside the plot and its ticks. */
+ *  and right ones outside the plot and its ticks, turned, or in an upright
+ *  script one character under the next. */
 function drawLabels(ctx: CanvasRenderingContext2D, s: DrawState, labels: BandCurveLabels): void {
   const { plot, text } = s;
   const half = text.size / 2;
-  const put = (value: string | undefined, x: number, y: number, turned: boolean) => {
-    if (!value) return;
+  const place = (value: string, x: number, y: number, turned: boolean) => {
     ctx.save();
     ctx.translate(x, y);
     if (turned) ctx.rotate(-Math.PI / 2);
     ctx.fillText(value, 0, 0);
     ctx.restore();
+  };
+  const put = (value: string | undefined, x: number, y: number, turned: boolean) => {
+    if (!value) return;
+    if (!turned || !UPRIGHT_SCRIPT.test(value)) return place(value, x, y, turned);
+    const glyphs = [...value.replace(/\s+/g, "")];
+    const line = text.size * UPRIGHT_LINE;
+    glyphs.forEach((glyph, i) => place(glyph, x, y + (i - (glyphs.length - 1) / 2) * line, false));
   };
   ctx.font = text.font;
   ctx.fillStyle = text.colour;

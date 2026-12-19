@@ -5,6 +5,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useThemeStore } from "@/extensions/themes";
+import { useT } from "@/i18n";
 import { makeCurveEvaluator } from "@/rendering/curve";
 import { useKeyboardCanvasEditing } from "@/state/accessibility";
 import { useSettings } from "@/state/settings-store";
@@ -110,6 +111,7 @@ export function CurveEditor({
   const [selected, setSelected] = useState(0);
   const [focused, setFocused] = useState(false);
   const [announce, setAnnounce] = useState("");
+  const t = useT();
   // Raw text while an In/Out field is focused, so intermediate states ("", "1")
   // don't get snapped back to the rounded point value on every keystroke.
   const [editing, setEditing] = useState<{ field: "in" | "out"; raw: string } | null>(null);
@@ -174,7 +176,7 @@ export function CurveEditor({
 
   const update = (next: CurvePoint[]) => onChange(channel, next);
   const describe = (i: number, p: CurvePoint) =>
-    `Point ${i + 1} of ${points.length}: input ${toLevel(p.x)}, output ${toLevel(p.y)}`;
+    t("curve.point", { n: i + 1, count: points.length, input: toLevel(p.x), output: toLevel(p.y) });
 
   // Pointer position in the canvas's `size`-unit space. Derived from clientX/Y
   // and the element rect rather than offsetX/offsetY, which Chromium/Electron
@@ -274,12 +276,12 @@ export function CurveEditor({
     update(next);
     onCommit();
     setSelected(ni);
-    setAnnounce(`Added. ${describe(ni, np)}`);
+    setAnnounce(t("curve.added", { point: describe(ni, np) }));
   };
 
   const removePoint = () => {
     if (isEndpoint) {
-      setAnnounce("Endpoints can't be removed");
+      setAnnounce(t("curve.endpoints"));
       return;
     }
     const i = sel;
@@ -287,7 +289,7 @@ export function CurveEditor({
     update(next);
     onCommit();
     setSelected(Math.max(0, i - 1));
-    setAnnounce(`Removed point. ${next.length} points remain`);
+    setAnnounce(t("curve.removed", { count: next.length }));
   };
 
   const selectIndex = (i: number) => {
@@ -355,7 +357,7 @@ export function CurveEditor({
 
   return (
     <>
-      <div className="mb-2 flex rounded bg-surface-2" role="radiogroup" aria-label="Curve channel" onKeyDown={radioGroupKeyDown}>
+      <div className="mb-2 flex rounded bg-surface-2" role="radiogroup" aria-label={t("curve.channels")} onKeyDown={radioGroupKeyDown}>
         {CHANNELS.map((c, i) => (
           <button
             key={c.key}
@@ -382,14 +384,9 @@ export function CurveEditor({
           tabIndex={kbd ? 0 : undefined}
           data-keyboard-capture={kbd ? "" : undefined}
           role={kbd ? "application" : "img"}
-          aria-label={`Tone curve, ${channelLabel} channel. ${describe(sel, selPoint)}.`}
+          aria-label={t("curve.label", { channel: channelLabel, point: describe(sel, selPoint) })}
           aria-describedby={kbd ? helpId : undefined}
-          title={
-            "Click to add a point · drag to move · double-click to remove" +
-            (kbd
-              ? ". Focused: arrows nudge, Page Up/Down select, Enter adds, Delete removes"
-              : "")
-          }
+          title={t(kbd ? "curve.tip.keys" : "curve.tip")}
           style={{ width: size, height: size, touchAction: "none" }}
           className="cursor-crosshair rounded bg-surface-0"
           onPointerDown={handlePointerDown}
@@ -413,7 +410,7 @@ export function CurveEditor({
         <button
           onClick={() => selectIndex(sel - 1)}
           disabled={sel === 0}
-          aria-label="Select previous point"
+          aria-label={t("curve.previous")}
           className={fieldBtn}
         >
           ‹
@@ -424,12 +421,12 @@ export function CurveEditor({
         <button
           onClick={() => selectIndex(sel + 1)}
           disabled={sel === points.length - 1}
-          aria-label="Select next point"
+          aria-label={t("curve.next")}
           className={fieldBtn}
         >
           ›
         </button>
-        <label className="ml-1 text-text-muted" htmlFor={`${helpId}-in`}>In</label>
+        <label className="ml-1 text-text-muted" htmlFor={`${helpId}-in`}>{t("curve.in")}</label>
         <input
           id={`${helpId}-in`}
           type="text"
@@ -439,10 +436,10 @@ export function CurveEditor({
           onChange={(e) => setInputLevel(e.target.value)}
           onBlur={() => { setEditing(null); onCommit(); }}
           onKeyDown={commitOnEnter}
-          aria-label="Selected point input level (0–255)"
+          aria-label={t("curve.in.level")}
           className={numCls}
         />
-        <label className="text-text-muted" htmlFor={`${helpId}-out`}>Out</label>
+        <label className="text-text-muted" htmlFor={`${helpId}-out`}>{t("curve.out")}</label>
         <input
           id={`${helpId}-out`}
           type="text"
@@ -452,16 +449,16 @@ export function CurveEditor({
           onChange={(e) => setOutputLevel(e.target.value)}
           onBlur={() => { setEditing(null); onCommit(); }}
           onKeyDown={commitOnEnter}
-          aria-label="Selected point output level (0–255)"
+          aria-label={t("curve.out.level")}
           className={numCls}
         />
-        <button onClick={addPoint} aria-label="Add point" className={`${fieldBtn} ml-auto`}>
+        <button onClick={addPoint} aria-label={t("curve.add")} className={`${fieldBtn} ml-auto`}>
           +
         </button>
         <button
           onClick={removePoint}
           disabled={isEndpoint}
-          aria-label="Remove selected point"
+          aria-label={t("curve.remove")}
           className={fieldBtn}
         >
           ×
@@ -474,10 +471,7 @@ export function CurveEditor({
       <div className="relative">
         {kbd && (
           <p id={helpId} className="sr-only">
-            Tone curve graph editor. Arrow keys move the selected point; hold Shift
-            for larger steps. Page Up and Page Down select the next or previous
-            point; Home and End select the first or last. Enter adds a point; Delete
-            removes the selected one.
+            {t("curve.help")}
           </p>
         )}
         <div aria-live="polite" className="sr-only">

@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent, MouseEvent, PointerEvent } from "react";
 import type { MarkerStripProps } from "@/extensions/api/components";
+import { useT } from "@/i18n";
 import { useDevelopStore } from "@/state/develop-store";
 import { useSettings } from "@/state/settings-store";
 
@@ -101,6 +102,7 @@ export function MarkerStrip({
   const valuesRef = useRef(values);
   valuesRef.current = values;
   const [hot, setHot] = useState<number | null>(null);
+  const t = useT();
   const wheelRef = useRef(onWheel);
   wheelRef.current = onWheel;
   const hasWheel = onWheel !== undefined;
@@ -260,7 +262,7 @@ export function MarkerStrip({
   const read = (v: number) => (formatValue ? formatValue(v) : undefined);
   const shown = (i: number) => !handleShown || handleShown(i) || (revealOnHover && i === hot);
   const handleKeysOwned = ownKeys ? `${OWN_KEYS} ${ownKeys}` : OWN_KEYS;
-  const hint = span ? "Drag a handle to move it · drag between the handles to move both" : "Drag a handle to move it";
+  const hint = t(span ? "markers.tip.span" : "markers.tip");
 
   return (
     <div
@@ -311,7 +313,7 @@ export function MarkerStrip({
             aria-valuemin={min}
             aria-valuemax={max}
             aria-valuenow={values[span[0]]}
-            aria-valuetext={`${read(values[span[0]]) ?? values[span[0]]} to ${read(values[span[1]]) ?? values[span[1]]}`}
+            aria-valuetext={t("markers.span", { from: read(values[span[0]]) ?? values[span[0]], to: read(values[span[1]]) ?? values[span[1]] })}
             aria-disabled={disabled || undefined}
             data-strip-span=""
             data-own-keys={OWN_KEYS}
