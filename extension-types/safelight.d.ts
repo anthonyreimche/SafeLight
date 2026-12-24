@@ -5471,6 +5471,10 @@ export interface NativeUpdatesBridge {
      *  itself: Flatpak, Nix, Arch, an AppImage in a folder it can't write, a
      *  non-package Linux install). Optional: absent in older Electron builds. */
     support?(assetNames: string[]): Promise<UpdateSupport>;
+    /** The version of the installed Linux package that started this copy from
+     *  the temp folder, when it is older than this one: the copy an update is
+     *  for. Null otherwise. Optional: absent in older Electron builds. */
+    outdatedPackage?(): Promise<string | null>;
 }
 
 export type UpdateSupport = "install" | "restart" | "release-page";
