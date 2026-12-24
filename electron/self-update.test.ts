@@ -90,6 +90,31 @@ describe("selfInstallMethod", () => {
     ).toBeNull();
   });
 
+  // Its launcher opens the installed copy, so that is the one to update (#458).
+  describe("an AppImage the installed package started from the temp folder", () => {
+    const started = (osRelease: string) =>
+      selfInstallMethod(
+        host({
+          env: { APPIMAGE: "/tmp/Safelight-3.3.0.AppImage" },
+          execPath: "/tmp/.mount_x/safelight",
+          osRelease,
+          startedByPackage: true,
+        }),
+      );
+
+    it.each([
+      ['NAME="Linux Mint"\nID=linuxmint\nID_LIKE="ubuntu debian"\n', ".deb"],
+      ["ID=linuxmint\nID_LIKE=debian\n", ".deb"],
+      ["ID=fedora\n", ".rpm"],
+    ])("takes the distro's own package for %j", (osRelease, ext) => {
+      expect(started(osRelease)).toEqual({ kind: "package", ext, arch: "x64" });
+    });
+
+    it("goes to the release page where Safelight can't open the package", () => {
+      expect(started("ID=arch\n")).toBeNull();
+    });
+  });
+
   it("sends a Nix install to the release page", () => {
     expect(
       selfInstallMethod(host({ execPath: "/nix/store/abc-electron-42/libexec/electron/electron" })),

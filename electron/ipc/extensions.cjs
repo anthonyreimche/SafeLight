@@ -39,12 +39,13 @@ const lockedEntry = (e) => {
  *   listPlugins: () => Promise<unknown[]>,
  *   installReleaseOnce: (repo: string, tag: string) => Promise<void>,
  *   updateHost: () => Parameters<typeof selfInstallMethod>[0],
+ *   outdatedPackage?: string | null,
  *   forgetUninstalled?: (id: string) => Promise<void>,
  *   userData: () => string,
  *   fileWriter: { write(file: string, bytes: Uint8Array): Promise<void> },
  * }} deps
  */
-function extensionChannels({ store, listPlugins, installReleaseOnce, updateHost, forgetUninstalled, userData, fileWriter }) {
+function extensionChannels({ store, listPlugins, installReleaseOnce, updateHost, outdatedPackage = null, forgetUninstalled, userData, fileWriter }) {
   return [
     {
       channel: "releases:fetch",
@@ -87,6 +88,11 @@ function extensionChannels({ store, listPlugins, installReleaseOnce, updateHost,
           selfInstallMethod(updateHost()),
           Array.isArray(assetNames) ? assetNames.map(String) : [],
         ),
+    },
+    {
+      channel: "updates:outdated-package",
+      privileged: true,
+      handler: () => outdatedPackage,
     },
     {
       channel: "plugins:list",
