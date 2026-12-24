@@ -4,7 +4,7 @@
 //
 // Import its types with `import type`. It declares a few of the host's
 // functions for their types only; reach those through `api`.
-// Safelight 3.2.11. GPL-3.0-only.
+// Safelight 3.2.12. GPL-3.0-only.
 
 import type { ButtonHTMLAttributes, CSSProperties, ComponentType, DOMAttributes, DragEvent, InputHTMLAttributes, JSX, KeyboardEvent, MemoExoticComponent, MouseEvent, MouseEventHandler, ReactNode, Ref, RefObject, TextareaHTMLAttributes } from "react";
 import type { StoreApi, UseBoundStore } from "zustand";
@@ -2220,8 +2220,9 @@ export interface PanelHeaderContext {
      *  can leave that panel out. Needs Safelight 3.2.10. */
     hasSwitch: boolean;
     /** In 3.2.11 only, the tone mapper a photo drew with while a tone-mapper
-     *  panel was previewed off. Null from 3.2.12: such a panel previews off as
-     *  its tone mapper at its defaults, keeping the photo's pick.
+     *  panel was previewed off. Null from 3.2.12. From 3.3.0 such a panel
+     *  previews off as the photo without its tone mapper, drawn with the default
+     *  display transform from Preferences.
      *  @deprecated Always null. */
     offTransform: string | null;
 }

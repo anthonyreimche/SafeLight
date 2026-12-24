@@ -4,6 +4,9 @@ All notable changes to Safelight are documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- **A tone mapper's panel previews and switches off again** — holding the eye on a tone mapper's panel, such as **Base Curve** or **3D Colorimetric Film**, showed no change while its settings were at their defaults, and **Panel Switches** showed the panel as off, with a switch that didn't respond, while the photo was using it (#446, #449). The eye now shows the photo without that tone mapper: with your default display transform from **Preferences ▸ Rendering**, as it was before you picked this one, or with the Built-in one when your default is this tone mapper. The switch is on while the photo uses the tone mapper; switching it off puts the photo back on your default, and switching it on brings the tone mapper back with its settings.
+
 ### Planned
 - B&W and HDR image support
 - HDR / focus stacking and photo merge

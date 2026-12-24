@@ -194,7 +194,7 @@ interface PanelHeaderContext { // props, once per panel
 }
 ```
 
-Return `null` to skip a panel, and handle your own pointer events. `previewable` is false for Histogram, Edit, Presets and other panels with no image effect. `hasSwitch` is true for a panel with its own switch (`PanelContribution.switch`): leave an on/off of your own out there. `offTransform` is always null from 3.2.12: a tone mapper's panel previews off as that tone mapper at its defaults, and the photo keeps the tone mapper it picked. In 3.2.11 it named the tone mapper drawn in its place.
+Return `null` to skip a panel, and handle your own pointer events. `previewable` is false for Histogram, Edit, Presets and other panels with no image effect. `hasSwitch` is true for a panel with its own switch (`PanelContribution.switch`): leave an on/off of your own out there. `offTransform` is always null from 3.2.12; in 3.2.11 it named the tone mapper drawn in place of a tone-mapper panel's. From 3.3.0 such a panel previews off as the photo without its tone mapper: with the default display transform from Preferences, or the built-in one where that default is the panel's own.
 
 ## Slots (`registerSlot`)
 
