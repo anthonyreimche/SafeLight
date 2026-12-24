@@ -12,6 +12,9 @@ All notable changes to Safelight are documented in this file.
 - Camera profile / base tuning controls
 - Stage-by-stage migration of the develop shader to extension-contributed processing stages
 
+### Changed
+- **An expanded panel scrolls into view** — expanding a panel in a side column now scrolls the column so the whole panel shows, below any pinned panels (#456). A panel too long to fit opens with its header at the top, so with **Expand one panel at a time** on you no longer have to scroll back to find it. A panel already in view stays where it is.
+
 ## [3.2.12] - 2026-12-19
 
 ### Added

@@ -27,6 +27,7 @@ import {
   type RailState,
 } from "./store";
 import { markLayoutCustom, saveCollapsedToLayout } from "./layouts";
+import { revealPanel } from "./reveal";
 
 export function commit(partial: Partial<DockState>) {
   const s = useDockStore.getState();
@@ -224,7 +225,7 @@ export function toggleDockSide(side: RailState["side"]): void {
 
 function toggleCollapsed(id: string) {
   const s = useDockStore.getState();
-  setCollapsed({ ...s.collapsed, [id]: !s.collapsed[id] });
+  setCollapsed(id, { ...s.collapsed, [id]: !s.collapsed[id] });
 }
 
 /** Expand `id` and collapse the other panels of its rail, except the pinned
@@ -236,7 +237,7 @@ function soloCollapsed(id: string) {
   const pinned = getSettings().pinnedPanels;
   const collapsed = { ...s.collapsed, [id]: false };
   for (const p of rail?.panels ?? []) if (p !== id && !pinned.includes(p)) collapsed[p] = true;
-  setCollapsed(collapsed);
+  setCollapsed(id, collapsed);
 }
 
 /** A click on a panel's header. Alt+click solos the panel; with "Expand one
@@ -252,8 +253,10 @@ export function clickCollapsed(id: string, alt: boolean) {
   else toggleCollapsed(id);
 }
 
-function setCollapsed(collapsed: Record<string, boolean>) {
+/** Apply the flags that expanding or collapsing `id` led to. */
+function setCollapsed(id: string, collapsed: Record<string, boolean>) {
   if (!saveCollapsedToLayout(collapsed)) commit({ collapsed });
+  if (!collapsed[id]) revealPanel(id);
 }
 
 /** Pin `id` to the top of its side column, or unpin it. */
