@@ -8,7 +8,9 @@
 // changed: every launch ran the old version again, which then failed on the
 // catalogue the new one had saved and offered the same update (#400). A copy
 // started that way finds the AppImage it was meant to replace and takes its
-// place, so the next launch runs this version.
+// place, so the next launch runs this version. They updated a .deb or .rpm
+// install the same way (#458); only the system's package manager can replace
+// that one, so this copy offers its package instead (self-update.cjs).
 
 "use strict";
 
@@ -18,6 +20,10 @@ const path = require("node:path");
 
 const APPIMAGE_NAME = /\.appimage$/i;
 const SAFELIGHT_NAME = /safelight/i;
+// Where electron-builder's .deb, .rpm and .pacman install Safelight.
+const PACKAGE_EXE = "/opt/Safelight/safelight";
+const PACKAGE_MANIFEST = "/opt/Safelight/resources/app.asar/package.json";
+const OWN_MANIFEST = path.join(__dirname, "..", "package.json");
 // The old updater starts this copy and quits; a launcher script between it and
 // this process adds a level or two.
 const ANCESTOR_DEPTH = 3;
@@ -37,8 +43,8 @@ function execWords(value) {
   return words;
 }
 
-/** The AppImage a desktop entry starts, or null when it starts something else. */
-function desktopEntryAppImage(text) {
+/** The program a desktop entry starts, or null when it names none. */
+function desktopEntryProgram(text) {
   let inEntry = false;
   for (const line of String(text).split(/\r?\n/)) {
     const group = /^\s*\[(.*)\]\s*$/.exec(line);
@@ -51,7 +57,7 @@ function desktopEntryAppImage(text) {
     const words = execWords(exec[1]);
     if (words[0] === "env") words.shift();
     while (words.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[0])) words.shift();
-    return words[0] && APPIMAGE_NAME.test(words[0]) ? words[0] : null;
+    return words[0] || null;
   }
   return null;
 }
@@ -68,14 +74,15 @@ function parentPid(pid, readText) {
 }
 
 /**
- * $APPIMAGE of the nearest ancestor of `pid` that runs the same program as
- * `ownExe`: the Safelight that started this one, while it is still running.
+ * The nearest ancestor of `pid` that runs the same program as `ownExe`, the
+ * Safelight that started this one, while it is still running: its $APPIMAGE,
+ * or its program file when it isn't an AppImage.
  * @param {number} pid
  * @param {string} ownExe
  * @param {{ readText: (file: string) => string, readLink: (file: string) => string }} proc
  * @returns {string | null}
  */
-function ancestorAppImage(pid, ownExe, { readText, readLink }) {
+function ancestorProgram(pid, ownExe, { readText, readLink }) {
   const program = path.posix.basename(ownExe);
   let current = pid;
   for (let level = 0; level < ANCESTOR_DEPTH; level++) {
@@ -92,19 +99,21 @@ function ancestorAppImage(pid, ownExe, { readText, readLink }) {
       const entry = readText(`/proc/${current}/environ`)
         .split("\0")
         .find((pair) => pair.startsWith("APPIMAGE="));
-      if (entry) return entry.slice("APPIMAGE=".length);
+      return entry ? entry.slice("APPIMAGE=".length) : exe;
     } catch {}
   }
   return null;
 }
 
 /**
- * The AppImage this copy takes the place of, or null. Only a copy running from
- * the temp folder looks. The Safelight that started it is certain; once that
- * has quit, the launcher it was started from, the one desktop entry that
- * starts a Safelight AppImage, or the one Safelight AppImage in the folder it
- * was started from is taken, provided that file is older than this copy, so a
- * newer copy is never replaced by an older one.
+ * The older copy the user launches: the AppImage this one takes the place of,
+ * the installed package to update, or null. Only a copy running from the temp
+ * folder looks. The Safelight that started it is certain; once that has quit,
+ * the launcher it was started from, the one desktop entry that starts a
+ * Safelight AppImage, or the one Safelight AppImage in the folder it was
+ * started from is taken, provided that file is older than this copy, so a
+ * newer copy is never replaced by an older one. With none of those, an
+ * installed package is what started it.
  * @param {{
  *   appImage: string | undefined,
  *   tmpDir: string,
@@ -115,10 +124,13 @@ function ancestorAppImage(pid, ownExe, { readText, readLink }) {
  *   readDesktopFile: (file: string) => string | null,
  *   mtime: (file: string) => number | null,
  *   canWrite: (dir: string) => boolean,
+ *   ownVersion: string,
+ *   packageVersion: () => string | null,
+ *   isPackage: (program: string) => boolean,
  * }} host
- * @returns {string | null}
+ * @returns {{ kind: "appimage", file: string } | { kind: "package", version: string } | null}
  */
-function launcherAppImage({
+function outdatedLauncher({
   appImage,
   tmpDir,
   env,
@@ -128,6 +140,9 @@ function launcherAppImage({
   readDesktopFile,
   mtime,
   canWrite,
+  ownVersion,
+  packageVersion,
+  isPackage,
 }) {
   if (!inTempFolder(appImage, tmpDir)) return null;
   const own = mtime(appImage);
@@ -141,17 +156,30 @@ function launcherAppImage({
   const olderSafelight = (file) =>
     replaceable(file) && SAFELIGHT_NAME.test(path.posix.basename(file)) && own !== null && mtime(file) < own;
 
-  if (replaceable(ancestor)) return ancestor;
+  const inPlaceOf = (file) => ({ kind: "appimage", file });
+  const olderPackage = () => {
+    // Loaded here so it doesn't delay reading the ancestor, which soon quits.
+    const { compareSemver, isSemver } = require("./plugin-releases.cjs");
+    const version = packageVersion();
+    return version && isSemver(version) && compareSemver(version, ownVersion) < 0 ? { kind: "package", version } : null;
+  };
+
+  if (replaceable(ancestor)) return inPlaceOf(ancestor);
+  if (ancestor && isPackage(ancestor)) return olderPackage();
 
   const launchedFrom = env.GIO_LAUNCHED_DESKTOP_FILE || env.BAMF_DESKTOP_FILE_HINT;
-  const launched = launchedFrom ? desktopEntryAppImage(readDesktopFile(launchedFrom) ?? "") : null;
-  if (olderSafelight(launched)) return launched;
+  const launched = launchedFrom ? desktopEntryProgram(readDesktopFile(launchedFrom) ?? "") : null;
+  if (olderSafelight(launched)) return inPlaceOf(launched);
+  if (launched && isPackage(launched)) return olderPackage();
 
   const only = (files) => {
     const found = new Set(files.filter(olderSafelight));
     return found.size === 1 ? [...found][0] : null;
   };
-  return only(desktopEntries.map(desktopEntryAppImage)) ?? only(startFolderAppImages);
+  const found = only(desktopEntries.map(desktopEntryProgram)) ?? only(startFolderAppImages);
+  if (found) return inPlaceOf(found);
+  const startedByAnother = ancestor || (launched && APPIMAGE_NAME.test(launched));
+  return startedByAnother ? null : olderPackage();
 }
 
 const readOrNull = (file) => {
@@ -191,18 +219,38 @@ function folderAppImages(dir) {
   }
 }
 
+/** The version in the package.json `file`, or null. */
+function manifestVersion(file) {
+  try {
+    const { version } = JSON.parse(fs.readFileSync(file, "utf8"));
+    return typeof version === "string" ? version : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Whether `program`, a path or a command name, is the installed package, which
+ *  /usr/bin/safelight links to. */
+function isInstalledPackage(program) {
+  try {
+    return fs.realpathSync(path.posix.resolve("/usr/bin", program)) === PACKAGE_EXE;
+  } catch {
+    return false;
+  }
+}
+
 /**
- * The AppImage this running copy takes the place of, read from this machine.
+ * The older copy this running one was started to update, read from this machine.
  * Run as early as possible: the Safelight that started this copy quits about
  * half a second after starting it.
  */
-function findLauncherAppImage(env = process.env) {
+function findOutdatedLauncher(env = process.env) {
   if (process.platform !== "linux" || !inTempFolder(env.APPIMAGE, os.tmpdir())) return null;
-  return launcherAppImage({
+  return outdatedLauncher({
     appImage: env.APPIMAGE,
     tmpDir: os.tmpdir(),
     env,
-    ancestor: ancestorAppImage(process.pid, process.execPath, {
+    ancestor: ancestorProgram(process.pid, process.execPath, {
       readText: (file) => fs.readFileSync(file, "utf8"),
       readLink: (file) => fs.readlinkSync(file),
     }),
@@ -225,6 +273,9 @@ function findLauncherAppImage(env = process.env) {
         return false;
       }
     },
+    ownVersion: manifestVersion(OWN_MANIFEST) ?? "",
+    packageVersion: () => manifestVersion(PACKAGE_MANIFEST),
+    isPackage: isInstalledPackage,
   });
 }
 
@@ -245,10 +296,10 @@ async function replaceWith(source, target) {
 }
 
 module.exports = {
-  ancestorAppImage,
-  desktopEntryAppImage,
-  findLauncherAppImage,
+  ancestorProgram,
+  desktopEntryProgram,
+  findOutdatedLauncher,
   inTempFolder,
-  launcherAppImage,
+  outdatedLauncher,
   replaceWith,
 };

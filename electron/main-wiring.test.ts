@@ -1063,16 +1063,26 @@ describe("program channels", () => {
 
 // Safelight 3.1 and earlier started an AppImage update from the temp folder,
 // so the copy the user launches stayed old (#400).
-describe("outdated AppImage", () => {
+describe("outdated launcher", () => {
   it("is found before Electron loads, while the copy that started this one may still run", () => {
-    const found = MAIN.indexOf("const outdatedAppImage = findLauncherAppImage();");
+    const found = MAIN.indexOf("const outdated = findOutdatedLauncher();");
     expect(found).toBeGreaterThan(-1);
     expect(found).toBeLessThan(MAIN.indexOf('require("electron")'));
   });
 
   it("restarts and updates from the copy this one replaced", () => {
-    expect(MAIN).toMatch(/replaceWith\(process\.env\.APPIMAGE, outdatedAppImage\)\.then\(\s*\(\) => \{\s*appImagePath = outdatedAppImage;/);
+    expect(MAIN).toMatch(/replaceWith\(process\.env\.APPIMAGE, outdated\.file\)\.then\(\s*\(\) => \{\s*appImagePath = outdated\.file;/);
     expect(MAIN).toMatch(/const relaunchWith = \(rung\) => relaunchOptions\(relaunchArgv\(\), appEnv\(\), rung\);/);
     expect(MAIN).toMatch(/execPath: process\.execPath,\s*env: appEnv\(\),/);
+  });
+
+  it("updates the installed package that started this one, and names its version (#458)", () => {
+    expect(MAIN).toMatch(/const outdatedPackage = outdated\?\.kind === "package" \? outdated\.version : null;/);
+    expect(MAIN).toMatch(/startedByPackage: outdatedPackage !== null,/);
+    expect(MAIN).toMatch(/ipcChannels\(\{[^}]*\boutdatedPackage,/);
+    const { privileged, handler } = entry("updates:outdated-package", { outdatedPackage: "3.1.0" });
+    expect(privileged).toBe(true);
+    expect(handler(NO_EVENT)).toBe("3.1.0");
+    expect(PRELOAD).toMatch(/outdatedPackage: \(\) => ipcRenderer\.invoke\("updates:outdated-package"\)/);
   });
 });

@@ -33,6 +33,8 @@ const privileged = {
         "updates:support",
         Array.isArray(assetNames) ? assetNames.map(String) : [],
       ),
+    // The version of the installed package that started this newer copy.
+    outdatedPackage: () => ipcRenderer.invoke("updates:outdated-package"),
   },
   fs: {
     // The main process answers a missing file with { notFound } instead of
