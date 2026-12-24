@@ -113,6 +113,17 @@ describe("panelChangesPhoto", () => {
     expect(panelChangesPhoto("acme.layers", look({}, { "acme.layers.list": [{ id: "a" }] }), AS_SHOT, s)).toBe(true);
   });
 
+  it("counts the display transform a photo draws with, at its defaults, and not one it doesn't (#446)", () => {
+    registerStageParams("acme.film", "Film", "acme", [{ key: "contrast", glslType: "float", default: 1 }]);
+    const s = {
+      ...state(panel("acme.panel", "acme")),
+      pipelines: { "acme.film": { id: "acme.film", name: "Film", extensionId: "acme" } },
+    };
+    expect(panelChangesPhoto("acme.panel", look({ displayTransform: "acme.film" }), AS_SHOT, s)).toBe(true);
+    expect(panelChangesPhoto("acme.panel", look(), AS_SHOT, s)).toBe(false);
+    expect(panelChangesPhoto("acme.panel", look({}, { "acme.film.contrast": 1.4 }), AS_SHOT, s)).toBe(false);
+  });
+
   it("counts an effect its own switch turns on, untouched, unless its stage is dormant (#388)", () => {
     const sharp: ProcessingStageContribution & { extensionId: string } = {
       ...tint,
