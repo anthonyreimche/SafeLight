@@ -4,6 +4,9 @@ All notable changes to Safelight are documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **Panels that expand and collapse with their switch** — with **Preferences ▸ Panel Switches ▸ Expand and collapse panels with their switch** on, switching a panel on expands it and switching it off collapses it to its header (#457). It's off by default. Undo and Redo leave your panels as they are (Panel Switches 1.4.0). For extension authors: `api.dock.setPanelCollapsed`.
+
 ### Changed
 - **An expanded panel scrolls into view** — expanding a panel in a side column now scrolls the column so the whole panel shows, below any pinned panels (#456). A panel too long to fit opens with its header at the top, so with **Expand one panel at a time** on you no longer have to scroll back to find it. A panel already in view stays where it is.
 

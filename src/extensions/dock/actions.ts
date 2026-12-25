@@ -253,6 +253,14 @@ export function clickCollapsed(id: string, alt: boolean) {
   else toggleCollapsed(id);
 }
 
+/** Collapse an open panel to its header or expand it, as a click on its header
+ *  would. */
+export function setPanelCollapsed(id: string, collapsed: boolean): void {
+  const s = useDockStore.getState();
+  if (!s.open.includes(id) || !!s.collapsed[id] === collapsed) return;
+  clickCollapsed(id, false);
+}
+
 /** Apply the flags that expanding or collapsing `id` led to. */
 function setCollapsed(id: string, collapsed: Record<string, boolean>) {
   if (!saveCollapsedToLayout(collapsed)) commit({ collapsed });
