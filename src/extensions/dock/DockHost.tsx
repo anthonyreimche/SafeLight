@@ -493,6 +493,7 @@ const Rail = memo(function Rail({ rail }: { rail: RailState }) {
       >
         <div
           ref={columnRef}
+          data-dock-scrolls={fillExpanded ? undefined : ""}
           className={
             fillExpanded
               ? "flex h-full flex-col overflow-hidden"

@@ -4,6 +4,9 @@ All notable changes to Safelight are documented in this file.
 
 ## [Unreleased]
 
+### Changed
+- **An expanded panel scrolls into view** — expanding a panel in a side column now scrolls the column so the whole panel shows, below any pinned panels (#456). A panel too long to fit opens with its header at the top, so with **Expand one panel at a time** on you no longer have to scroll back to find it. A panel already in view stays where it is.
+
 ### Fixed
 - **A tone mapper's panel previews and switches off again** — holding the eye on a tone mapper's panel, such as **Base Curve** or **3D Colorimetric Film**, showed no change while its settings were at their defaults, and **Panel Switches** showed the panel as off, with a switch that didn't respond, while the photo was using it (#446, #449). The eye now shows the photo without that tone mapper: with your default display transform from **Preferences ▸ Rendering**, as it was before you picked this one, or with the Built-in one when your default is this tone mapper. The switch is on while the photo uses the tone mapper; switching it off puts the photo back on your default, and switching it on brings the tone mapper back with its settings.
 - **A .deb or .rpm install left behind by Safelight 3.1 or earlier can be updated** — those versions updated an installed copy by starting a new AppImage from the temp folder, so your launcher kept opening the old version and offered the same update again (#458). The new version now notices, says which version is still installed, and its **Download** fetches the .deb or .rpm for your system and opens it in your software installer. Once that is installed, your launcher opens the new version. An AppImage you keep in a folder of your own updates in place as before.
