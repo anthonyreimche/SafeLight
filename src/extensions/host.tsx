@@ -97,6 +97,7 @@ import {
   moduleShowsLayout,
   recordWorkspaceVersions,
   saveUserLayout,
+  setPanelCollapsed,
   showModuleLayout,
   useUserLayouts,
   toggleDockPanel,
@@ -623,6 +624,7 @@ export function makeScopedAPI(
       togglePanel: toggleDockPanel,
       usePanelPlacement: useDockPlacement,
       isPanelOpen: (id) => useDockStore.getState().open.includes(id),
+      setPanelCollapsed,
     },
     themes: { apply: applyTheme },
     layouts: {

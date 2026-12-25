@@ -2819,6 +2819,13 @@ export interface SafelightAPI {
         /** Whether a panel is open in the current dock layout, on a rail or
          *  floating, as the View menu checks it. Non-reactive. */
         isPanelOpen(id: string): boolean;
+        /** Collapse an open panel to its header (`true`) or expand it (`false`),
+         *  as a click on the header would: an expanded panel is scrolled into
+         *  view, and with "Expand one panel at a time" on it collapses the others
+         *  in its column. A view change: the photo's edit and its undo steps stay
+         *  as they are. Does nothing for a panel already that way or not open.
+         *  Needs Safelight 3.3.0. */
+        setPanelCollapsed(id: string, collapsed: boolean): void;
     };
     themes: {
         apply(id: string): void;

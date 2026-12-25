@@ -773,6 +773,60 @@ describe("api.dock.isPanelOpen", () => {
   });
 });
 
+describe("api.dock.setPanelCollapsed", () => {
+  const before = useDockStore.getState();
+  const collapsed = (id: string) => !!useDockStore.getState().collapsed[id];
+  const show = (state: Partial<ReturnType<typeof useDockStore.getState>>) =>
+    useDockStore.setState({
+      module: "develop",
+      rails: [{ id: "r", side: "right", width: 280, panels: ["p.a", "p.b", "p.c"] }],
+      open: ["p.a", "p.b", "p.c"],
+      collapsed: {},
+      ...state,
+    });
+  afterEach(() => {
+    useDockStore.setState(before, true);
+    useSettings.setState({ soloPanels: false, pinnedPanels: [] });
+  });
+
+  it("collapses a panel to its header and expands it again, leaving the others", () => {
+    show({ collapsed: { "p.b": true } });
+    api().dock.setPanelCollapsed("p.a", true);
+    expect(collapsed("p.a")).toBe(true);
+    expect(collapsed("p.b")).toBe(true);
+    api().dock.setPanelCollapsed("p.a", false);
+    expect(collapsed("p.a")).toBe(false);
+    expect(collapsed("p.b")).toBe(true);
+    expect(collapsed("p.c")).toBe(false);
+  });
+
+  it("collapses the rest of the column as it expands one, with Expand one panel at a time on", () => {
+    useSettings.setState({ soloPanels: true, pinnedPanels: ["p.c"] });
+    show({ collapsed: { "p.a": true } });
+    api().dock.setPanelCollapsed("p.a", false);
+    expect(collapsed("p.a")).toBe(false);
+    expect(collapsed("p.b")).toBe(true);
+    expect(collapsed("p.c")).toBe(false);
+  });
+
+  it("changes nothing for a panel already that way, or not open", () => {
+    useSettings.setState({ soloPanels: true });
+    show({ collapsed: { "p.b": true } });
+    const shown = useDockStore.getState();
+    api().dock.setPanelCollapsed("p.a", false);
+    api().dock.setPanelCollapsed("p.b", true);
+    api().dock.setPanelCollapsed("p.closed", true);
+    expect(useDockStore.getState()).toBe(shown);
+  });
+
+  it("is a view change: the photo's edit and its History stay as they were", () => {
+    show({});
+    const edit = useDevelopStore.getState();
+    api().dock.setPanelCollapsed("p.a", true);
+    expect(useDevelopStore.getState()).toBe(edit);
+  });
+});
+
 describe("api.accessibility", () => {
   afterEach(() => api().accessibility.deactivate());
 

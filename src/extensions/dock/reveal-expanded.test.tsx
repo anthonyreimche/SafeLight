@@ -9,7 +9,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { DockHost, useDockStore } from "../dock";
+import { DockHost, setPanelCollapsed, useDockStore } from "../dock";
 import { registerPanel, useRegistry } from "../registry";
 import { registerEssentialModules } from "@/test/essential-modules.test-support";
 import { DEFAULT_SETTINGS, updateSettings, useSettings } from "@/state/settings-store";
@@ -213,6 +213,22 @@ describe("while the body folds open", () => {
     layOut();
     act(() => vi.advanceTimersByTime(1000));
     bodies.B = 900;
+    layOut();
+    expect(column().scrollTop).toBe(0);
+  });
+});
+
+describe("a panel an extension expands (#457)", () => {
+  it("is scrolled into view", () => {
+    mount({ heights: { A: 300, B: 900 }, open: ["A"] });
+    act(() => setPanelCollapsed("t.B", false));
+    layOut();
+    expect(topOf("B")).toBeCloseTo(0);
+  });
+
+  it("stays where it is when it was expanded already", () => {
+    mount({ heights: { A: 300, B: 900 }, open: ["A", "B"] });
+    act(() => setPanelCollapsed("t.B", false));
     layOut();
     expect(column().scrollTop).toBe(0);
   });

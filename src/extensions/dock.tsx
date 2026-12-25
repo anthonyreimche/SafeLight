@@ -50,6 +50,7 @@ export {
 export type { UserLayout } from "./dock/layouts";
 export {
   reopenClosedDockPanel,
+  setPanelCollapsed,
   toggleDockPanel,
   toggleDockPanelFloating,
   toggleDockVisibility,
