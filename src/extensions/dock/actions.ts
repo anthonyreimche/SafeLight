@@ -282,6 +282,11 @@ export function bringToFront(id: string) {
   commit({ zOrder: [...s.zOrder.filter((p) => p !== id), id] });
 }
 
+/** Mark `id` as the panel in use. Not a layout edit, so no commit(). */
+export function setActivePanel(id: string) {
+  if (useDockStore.getState().active !== id) useDockStore.setState({ active: id });
+}
+
 export function setRailWidth(railId: string, width: number) {
   const s = useDockStore.getState();
   commit({

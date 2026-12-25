@@ -55,6 +55,7 @@ import {
 import {
   bringToFront,
   closeDockPanel,
+  setActivePanel,
   setFloatSize,
   setRailHeight,
   setRailWidth,
@@ -380,6 +381,15 @@ function ExpandEnter({
   );
 }
 
+/** Marks the panel last pressed or focused for stylesheets (`.sl-dock-panel`,
+ *  `data-active`). React events bubble out of portals, so a panel's popups
+ *  count as the panel. */
+function usePanelInUse(id: string) {
+  const active = useDockStore((s) => s.active === id);
+  const use = () => setActivePanel(id);
+  return { "data-active": active ? "" : undefined, onPointerDownCapture: use, onFocusCapture: use };
+}
+
 /** `stretch` panels fill the remaining rail space and let the body scroll
  *  itself (fill panels in side rails; every panel in a bottom rail). A pinned
  *  panel gets `stickTop`: the height of the pinned panels above it, where it
@@ -396,6 +406,7 @@ const DockedPanel = memo(function DockedPanel({
   const collapsed = useDockStore((s) => !!s.collapsed[id]);
   const extensionId = useRegistry((s) => s.panels[id]?.extensionId);
   const enter = useExpandedEnter(collapsed);
+  const inUse = usePanelInUse(id);
   const body = (
     <PanelErrorBoundary id={id}>
       <PanelBody id={id} />
@@ -405,7 +416,8 @@ const DockedPanel = memo(function DockedPanel({
     <div
       data-dock-panel={id}
       data-extension={extensionId}
-      className={`border-b border-border ${
+      {...inUse}
+      className={`sl-dock-panel border-b border-border ${
         stretch ? "flex min-h-0 min-w-0 flex-1 flex-col" : "shrink-0"
       } ${stickTop === undefined ? "" : "sticky z-[1] bg-surface-1"}`}
       style={stickTop === undefined ? undefined : { top: stickTop }}
@@ -572,6 +584,7 @@ const FloatingPanel = memo(function FloatingPanel({ id }: { id: string }) {
   const extensionId = useRegistry((s) => s.panels[id]?.extensionId);
   const heightOn = useSettings((s) => s.floatPanelHeight);
   const enter = useExpandedEnter(collapsed);
+  const inUse = usePanelInUse(id);
   const t = useT();
   if (!pos) return null;
   // Given a height, the window holds it and the body fills what the header
@@ -596,8 +609,9 @@ const FloatingPanel = memo(function FloatingPanel({ id }: { id: string }) {
   return (
     <div
       data-extension={extensionId}
+      {...inUse}
       onPointerDown={() => bringToFront(id)}
-      className="sl-floating-panel absolute flex flex-col overflow-hidden rounded border border-border bg-surface-1 shadow-2xl"
+      className="sl-dock-panel sl-floating-panel absolute flex flex-col overflow-hidden rounded border border-border bg-surface-1 shadow-2xl"
       style={{
         ...placement,
         width: pos.width,

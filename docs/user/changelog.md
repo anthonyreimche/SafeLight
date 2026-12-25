@@ -6,6 +6,7 @@ All notable changes to Safelight are documented in this file.
 
 ### Added
 - **Panels that expand and collapse with their switch** — with **Preferences ▸ Panel Switches ▸ Expand and collapse panels with their switch** on, switching a panel on expands it and switching it off collapses it to its header (#457). It's off by default. Undo and Redo leave your panels as they are (Panel Switches 1.4.0). For extension authors: `api.dock.setPanelCollapsed`.
+- **Set the panel in use apart** — **Input Styling** can raise the panel you last clicked, and grey the others slightly, wherever they are docked, pinned or floating (#455). Both are off until you turn them on in **Preferences ▸ Extensions ▸ Input Styling** (Input Styling 1.3.0). For extension authors: the styling hook `.sl-dock-panel` is every dock panel, with `data-active` on the one in use.
 
 ### Changed
 - **An expanded panel scrolls into view** — expanding a panel in a side column now scrolls the column so the whole panel shows, below any pinned panels (#456). A panel too long to fit opens with its header at the top, so with **Expand one panel at a time** on you no longer have to scroll back to find it. A panel already in view stays where it is.
