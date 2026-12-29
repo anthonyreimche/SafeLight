@@ -4,6 +4,16 @@ All notable changes to Safelight are documented in this file.
 
 ## [Unreleased]
 
+### Planned
+- B&W and HDR image support
+- HDR / focus stacking and photo merge
+- Lightroom catalogue import (sql.js)
+- Mobile-responsive viewing
+- Camera profile / base tuning controls
+- Stage-by-stage migration of the develop shader to extension-contributed processing stages
+
+## [3.3.0] - 2026-12-29
+
 ### Added
 - **Panels that expand and collapse with their switch** — with **Preferences ▸ Panel Switches ▸ Expand and collapse panels with their switch** on, switching a panel on expands it and switching it off collapses it to its header (#457). It's off by default. Undo and Redo leave your panels as they are (Panel Switches 1.4.0). For extension authors: `api.dock.setPanelCollapsed`.
 - **Set the panel in use apart** — **Input Styling** can raise the panel you last clicked, and grey the others slightly, wherever they are docked, pinned or floating (#455). Both are off until you turn them on in **Preferences ▸ Extensions ▸ Input Styling** (Input Styling 1.3.0). For extension authors: the styling hook `.sl-dock-panel` is every dock panel, with `data-active` on the one in use.
@@ -14,14 +24,6 @@ All notable changes to Safelight are documented in this file.
 ### Fixed
 - **A tone mapper's panel previews and switches off again** — holding the eye on a tone mapper's panel, such as **Base Curve** or **3D Colorimetric Film**, showed no change while its settings were at their defaults, and **Panel Switches** showed the panel as off, with a switch that didn't respond, while the photo was using it (#446, #449). The eye now shows the photo without that tone mapper: with your default display transform from **Preferences ▸ Rendering**, as it was before you picked this one, or with the Built-in one when your default is this tone mapper. The switch is on while the photo uses the tone mapper; switching it off puts the photo back on your default, and switching it on brings the tone mapper back with its settings.
 - **A .deb or .rpm install left behind by Safelight 3.1 or earlier can be updated** — those versions updated an installed copy by starting a new AppImage from the temp folder, so your launcher kept opening the old version and offered the same update again (#458). The new version now notices, says which version is still installed, and its **Download** fetches the .deb or .rpm for your system and opens it in your software installer. Once that is installed, your launcher opens the new version. An AppImage you keep in a folder of your own updates in place as before.
-
-### Planned
-- B&W and HDR image support
-- HDR / focus stacking and photo merge
-- Lightroom catalogue import (sql.js)
-- Mobile-responsive viewing
-- Camera profile / base tuning controls
-- Stage-by-stage migration of the develop shader to extension-contributed processing stages
 
 ## [3.2.12] - 2026-12-19
 
