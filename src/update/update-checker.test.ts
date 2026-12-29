@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   updates: null as {
     install: (repo: string, tag: string) => Promise<void>;
     support?: (assetNames: string[]) => Promise<"install" | "release-page">;
+    outdatedPackage?: () => Promise<string | null>;
   } | null,
 }));
 
@@ -539,6 +540,31 @@ describe("fetchAllReleases", () => {
     stubNative(bridge("1.0.0", { message: "Not Found" }));
 
     await expect(fetchAllReleases()).rejects.toThrow("Not Found");
+  });
+});
+
+describe("an installed package older than the running copy (#458)", () => {
+  const beside = (outdatedPackage: () => Promise<string | null>) => {
+    mocks.updates = { install: async () => {}, outdatedPackage };
+    stubNative(bridge("3.3.0", [release({ tag_name: "v3.3.0" })]));
+  };
+
+  it("is the version an update is judged against", async () => {
+    beside(async () => "3.1.0");
+    expect(await checkForUpdateFull()).toMatchObject({
+      kind: "update-available",
+      currentVersion: "3.1.0",
+      info: { version: "3.3.0", outdatedPackage: "3.1.0" },
+    });
+  });
+
+  it("changes nothing when there is none, or main can't say", async () => {
+    beside(async () => null);
+    expect((await checkForUpdateFull()).kind).toBe("up-to-date");
+    beside(async () => {
+      throw new Error("no handler");
+    });
+    expect((await checkForUpdateFull()).kind).toBe("up-to-date");
   });
 });
 

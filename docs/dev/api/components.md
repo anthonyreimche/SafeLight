@@ -1077,6 +1077,7 @@ Themes recolour, stylesheets reshape. A [`StylesheetContribution`](contributions
 | `.sl-slider-thumb` | Knob at `left: <pct>%`. **Hidden by default**: set `display: block`, size and shape. A rule for it reaches a colour track's knob and every slider-like control's, all drawn by the `Slider` (3.2.10) |
 | `.sl-slider-marker` | Marks the knob on a colour track (also `.sl-slider-thumb`, so hidden by default). It is the plain knob, sized and shaped only by your rules, filled `--color-text-primary` and edged in `--color-surface-0` at no specificity so any rule replaces them (3.2.10) |
 | `input[type="checkbox"]`, `input[type="text"]`, `input[inputmode="decimal"]`, `input[type="number"]`, `textarea` | Native fields |
+| `.sl-dock-panel` | Every dock panel, in a side column, a bottom strip or floating; `data-active` on the one last pressed or focused. No panel has it until one is used, and it goes when that panel closes or the module changes. To offset one, use margins that cancel out: a pinned panel sticks by its inline `top`, and a `transform` or `translate` traps `position: fixed` content inside it (3.3.0) |
 | `.sl-floating-panel` | A dock panel floated over the workspace (3.2.2) |
 | `.sl-thumbnail-badge` | A `ThumbnailBadge` on a grid or Filmstrip thumbnail, core's edited pencil and file type, and extensions' badges (3.2.6) |
 | `.sl-callout` | A `Callout`; `data-tone` is its tone (3.2.9) |

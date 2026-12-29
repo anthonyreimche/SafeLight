@@ -37,11 +37,12 @@ function linuxPackageExt(osRelease) {
  * How this copy takes an update: `installer` opens the setup or disk image
  * and quits, `package` hands the distro package to the system and stays open,
  * `replace` puts the new AppImage in `target`'s place and restarts. Null when
- * it can't install itself.
- * @param {{ platform: string, arch: string, execPath: string, env: Record<string, string | undefined>, osRelease: string, canWrite: (dir: string) => boolean }} host
+ * it can't install itself. `startedByPackage` marks an AppImage running from
+ * the temp folder for an installed package, which is then the copy to update.
+ * @param {{ platform: string, arch: string, execPath: string, env: Record<string, string | undefined>, osRelease: string, canWrite: (dir: string) => boolean, startedByPackage?: boolean }} host
  * @returns {{ kind: "installer" | "package" | "replace", ext: string, arch: string, target?: string } | null}
  */
-function selfInstallMethod({ platform, arch, execPath, env, osRelease, canWrite }) {
+function selfInstallMethod({ platform, arch, execPath, env, osRelease, canWrite, startedByPackage = false }) {
   if (platform === "win32") return { kind: "installer", ext: ".exe", arch };
   // Safelight quits once the disk image is open, so its copy in Applications
   // can be replaced by the one inside.
@@ -50,7 +51,7 @@ function selfInstallMethod({ platform, arch, execPath, env, osRelease, canWrite 
   if (env.FLATPAK_ID) return null;
   // The next launch runs $APPIMAGE itself, so the new one has to take its
   // place, which needs its folder to be writable.
-  if (env.APPIMAGE) {
+  if (env.APPIMAGE && !startedByPackage) {
     return canWrite(path.posix.dirname(env.APPIMAGE))
       ? { kind: "replace", ext: ".AppImage", arch, target: env.APPIMAGE }
       : null;
@@ -59,7 +60,7 @@ function selfInstallMethod({ platform, arch, execPath, env, osRelease, canWrite 
   if (String(execPath).startsWith("/nix/store/")) return null;
   // electron-builder's .deb and .rpm install under /opt; a tarball or dev run
   // wasn't installed from a package and shouldn't be handed one.
-  if (!String(execPath).startsWith("/opt/")) return null;
+  if (!startedByPackage && !String(execPath).startsWith("/opt/")) return null;
   const ext = linuxPackageExt(osRelease);
   return ext ? { kind: "package", ext, arch } : null;
 }

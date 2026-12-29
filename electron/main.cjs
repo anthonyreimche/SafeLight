@@ -22,8 +22,8 @@ if (process.argv.includes("--engine")) {
 // Safelight 3.1 and earlier started an AppImage update from the temp folder
 // and quit half a second later, so the copy to replace is read before anything
 // else loads, while that one may still be running (appimage-launcher.cjs).
-const { findLauncherAppImage, replaceWith } = require("./appimage-launcher.cjs");
-const outdatedAppImage = findLauncherAppImage();
+const { findOutdatedLauncher, replaceWith } = require("./appimage-launcher.cjs");
+const outdated = findOutdatedLauncher();
 
 const {
   app,
@@ -385,15 +385,18 @@ app.on("browser-window-created", () => {
 // Once this copy has taken the outdated AppImage's place, that is the one the
 // user launches, so restarts and updates go there too.
 let appImagePath = process.env.APPIMAGE;
-if (outdatedAppImage) {
-  replaceWith(process.env.APPIMAGE, outdatedAppImage).then(
+if (outdated?.kind === "appimage") {
+  replaceWith(process.env.APPIMAGE, outdated.file).then(
     () => {
-      appImagePath = outdatedAppImage;
-      console.info(`[update] ${outdatedAppImage} now runs ${app.getVersion()}`);
+      appImagePath = outdated.file;
+      console.info(`[update] ${outdated.file} now runs ${app.getVersion()}`);
     },
-    (e) => console.warn(`[update] couldn't replace ${outdatedAppImage}:`, e instanceof Error ? e.message : e),
+    (e) => console.warn(`[update] couldn't replace ${outdated.file}:`, e instanceof Error ? e.message : e),
   );
 }
+// The installed package the user launches, when that is the older copy: this
+// one can't replace it, so updates go to its package.
+const outdatedPackage = outdated?.kind === "package" ? outdated.version : null;
 const appEnv = () => (appImagePath ? { ...process.env, APPIMAGE: appImagePath } : process.env);
 
 // A relaunch is not a second request to open what the OS first asked for.
@@ -537,6 +540,7 @@ function updateHost() {
     arch: app.runningUnderARM64Translation ? "arm64" : process.arch,
     execPath: process.execPath,
     env: appEnv(),
+    startedByPackage: outdatedPackage !== null,
     osRelease,
     canWrite: (dir) => {
       try {
@@ -634,6 +638,7 @@ async function registerIpcChannels() {
     listPlugins,
     installReleaseOnce,
     updateHost,
+    outdatedPackage,
     userData,
     fileWriter,
     crashLog,

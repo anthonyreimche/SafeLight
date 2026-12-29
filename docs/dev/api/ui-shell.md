@@ -77,6 +77,8 @@ Read where the panel is docked with `api.dock.usePanelPlacement().side` (`"left"
 
 Open or close a panel with `api.dock.togglePanel(id)`. A panel with a `defaultDock` for the current module opens there; any other floats. Pass a placement, `togglePanel(id, { direction: "bottom", height: 240 })`, to open a panel without one in a rail instead, in whichever module is showing: a console a shortcut opens, say. It joins the side's first rail, or a new rail of that width or height (clamped to the rail limits), and a side the person hid is shown again. A panel open on a hidden side is shown rather than closed. The bottom rail still needs `allowBottomDock`; without it the panel floats. Needs Safelight 3.2.5; older builds ignore the placement.
 
+Collapse an open panel to its header with `api.dock.setPanelCollapsed(id, true)` and expand it with `false`. It does what a click on the header does: an expanded panel is scrolled into view, and with **Expand one panel at a time** on it collapses the others in its column. It only changes the view, so it adds no undo step and leaves the photo's edit alone; call it from what the person did, not from a change in the edit, or an undo would move their panels. A panel already that way, or one that isn't open, stays as it is. Needs Safelight 3.3.0.
+
 Notes:
 
 - The dock header and the View menu show `title`, even for your extension's only panel, so name the panel for what it shows. When `title` isn't your extension's name, the header's tooltip and the View menu add "from" and the name, so people can still tell it's yours. A long title is cut short in a narrow rail; the header's tooltip gives it in full. From Safelight 3.2.10; older builds show your extension's name in place of an only panel's title.
@@ -194,7 +196,7 @@ interface PanelHeaderContext { // props, once per panel
 }
 ```
 
-Return `null` to skip a panel, and handle your own pointer events. `previewable` is false for Histogram, Edit, Presets and other panels with no image effect. `hasSwitch` is true for a panel with its own switch (`PanelContribution.switch`): leave an on/off of your own out there. `offTransform` is always null from 3.2.12: a tone mapper's panel previews off as that tone mapper at its defaults, and the photo keeps the tone mapper it picked. In 3.2.11 it named the tone mapper drawn in its place.
+Return `null` to skip a panel, and handle your own pointer events. `previewable` is false for Histogram, Edit, Presets and other panels with no image effect. `hasSwitch` is true for a panel with its own switch (`PanelContribution.switch`): leave an on/off of your own out there. `offTransform` is always null from 3.2.12; in 3.2.11 it named the tone mapper drawn in place of a tone-mapper panel's. From 3.3.0 such a panel previews off as the photo without its tone mapper: with the default display transform from Preferences, or the built-in one where that default is the panel's own.
 
 ## Slots (`registerSlot`)
 

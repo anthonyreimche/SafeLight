@@ -30,6 +30,8 @@ export interface UpdateInfo {
   releasesUrl: string;
   /** The release's asset file names, for deciding what install to offer. */
   assetNames: string[];
+  /** The installed package's version, when it is the older copy this update is for. */
+  outdatedPackage?: string;
 }
 
 /** A single release entry for display in the release history list. */
@@ -166,15 +168,27 @@ async function resolveCurrentVersion(): Promise<string> {
   return __APP_VERSION__;
 }
 
+/** The version of the installed package that started this copy from the temp
+ *  folder, when that package is older, or null. */
+async function outdatedPackageVersion(): Promise<string | null> {
+  try {
+    return (await privilegedUpdates()?.outdatedPackage?.()) ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /** Core check — returns a full `CheckResult` describing every step. */
 export async function checkForUpdateFull(
   channel: UpdateChannel = "stable",
   fresh = false,
 ): Promise<CheckResult> {
-  const [outcome, currentVersion] = await Promise.all([
+  const [outcome, runningVersion, outdatedPackage] = await Promise.all([
     fetchReleases(fresh),
     resolveCurrentVersion(),
+    outdatedPackageVersion(),
   ]);
+  const currentVersion = outdatedPackage ?? runningVersion;
 
   if (!outcome.ok) {
     return outcome.reason === "parse"
@@ -210,6 +224,7 @@ export async function checkForUpdateFull(
       tag: best.tag_name,
       releasesUrl: best.html_url,
       assetNames: assetNames(best),
+      outdatedPackage: outdatedPackage ?? undefined,
     },
   };
 }

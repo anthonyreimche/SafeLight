@@ -64,7 +64,7 @@ Notes:
 | `settings` | `get(key, fallback)`, `set(key, value)`, `onChange(cb)`. Per extension, any window. Kept on disable, deleted on uninstall. |
 | `i18n` | `t(key, values?)`, `useT()`, `language()`, `useLanguage()`, `onChange(listener)`: your text in the app's language, from the `locales/<code>.json` files `languages` declares in `safelight.json`. Needs Safelight 3.2.11. See [Translations](i18n.md). |
 | `params` | `list()`, `get(qualifiedKey)`, `format(qualifiedKey, value)` (3.2.10). Read-only metadata for every stage uniform, with `computed` for a value worked out per photo (3.2.9) and `display` for how its slider shows it (3.2.10). See [`api.params`](stores.md#apiparams). |
-| `dock` | `togglePanel(id, placement?)`, `usePanelPlacement()`, `isPanelOpen(id)`. See [Panels](ui-shell.md#panels-registerpanel). |
+| `dock` | `togglePanel(id, placement?)`, `usePanelPlacement()`, `isPanelOpen(id)`, `setPanelCollapsed(id, collapsed)` (3.3.0). See [Panels](ui-shell.md#panels-registerpanel). |
 | `themes` | `apply(id)` |
 | `layouts` | `apply(id)`, `capture`, `shows`, `show`, `saved` ([UI Shell](ui-shell.md#managing-layouts-apilayouts)) |
 | `pipelines` | `apply(id)` sets the Preferences default. `effectiveId(displayTransform)` is the transform a photo renders with. `paramKeys(id)` lists a transform's bag keys. |

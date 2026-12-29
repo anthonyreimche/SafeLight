@@ -69,6 +69,9 @@ export interface DockState {
   /** Panels the person closed this session, oldest first, for Reopen closed
    *  panel. Never saved: like a browser's closed tabs it ends with the window. */
   closed: ClosedPanel[];
+  /** The panel last pressed or focused, marked `data-active` for stylesheets.
+   *  Never saved. */
+  active: string | null;
 }
 
 /** Where a panel sat when it was closed, so reopening puts it back there. */
@@ -123,7 +126,14 @@ export const useDockStore = create<DockState>(() => ({
   drag: null,
   target: null,
   closed: [],
+  active: null,
 }));
+
+// The panel in use is a panel on screen in the module it was used in.
+useDockStore.subscribe((s, prev) => {
+  if (s.active === null) return;
+  if (s.module !== prev.module || !s.open.includes(s.active)) useDockStore.setState({ active: null });
+});
 
 export const openList = (rails: RailState[], floating: Record<string, FloatState>) => [
   ...rails.flatMap((r) => r.panels),

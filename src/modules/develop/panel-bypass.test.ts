@@ -178,9 +178,10 @@ describe("an Essential's panel that doesn't declare owns", () => {
   });
 });
 
-// The photo's display transform is its pick in the status bar, not the tone
-// mapper panel's effect: off, the panel puts its settings at their defaults
-// and the photo keeps drawing with the transform it picked (#389).
+// A tone mapper's effect is the photo drawing with it, its settings at their
+// defaults too (#446, #449). Off, the photo follows the Preferences default, as
+// it does with no pick: the built-in transform only by that choice, since it can
+// look nothing like what the photo drew with before (#389).
 describe("a panel whose extension registers a display transform", () => {
   const builtin = { id: DEFAULT_PIPELINE, name: "Built-in", extensionId: "core" } as RegisteredPipeline;
   const filmic = { id: "tonemap.filmic", name: "Filmic", extensionId: "tonemap" } as RegisteredPipeline;
@@ -204,26 +205,51 @@ describe("a panel whose extension registers a display transform", () => {
     expect(panelIsPreviewable("core.about", state)).toBe(false);
   });
 
-  it("keeps the photo's transform while held, drawing it with its settings at their defaults", () => {
-    expect(applyPanelBypass(picked, held, state)).toBe(picked);
+  it("draws with the Preferences default while held, as the photo does without the pick", () => {
+    expect(applyPanelBypass(picked, held, state).displayTransform).toBeNull();
+    expect(applyPanelBypass(picked, held, state).exposure).toBe(1);
     expect(bypassParamBag(bag, held, state)).toEqual({ "other.look.amount": 2 });
   });
 
-  it("keeps it too when the photo follows a default that is one of its extension's", () => {
+  it("draws with the built-in transform while held when that default is one of its extension's", () => {
     usePipelineStore.setState({ activeId: filmic.id });
-    expect(applyPanelBypass(edited, held, state)).toBe(edited);
+    expect(applyPanelBypass(edited, held, state).displayTransform).toBe(DEFAULT_PIPELINE);
+    expect(applyPanelBypass(picked, held, state).displayTransform).toBe(DEFAULT_PIPELINE);
   });
 
-  it("switches its settings off for good and leaves the photo's pick alone", () => {
-    const { edit, taken } = switchPanelsOff({ params: picked, paramBag: bag }, ["tonemap.panel"], 5200, state);
-    expect(edit.params).toBe(picked);
-    expect(edit.paramBag).toEqual({ "tonemap.filmic.contrast": 1, "other.look.amount": 2 });
-    expect(taken).toEqual({ params: {}, paramBag: { "tonemap.filmic.contrast": 1.4 } });
+  it("leaves another extension's transform alone", () => {
+    const params = { ...edited, displayTransform: other.id };
+    expect(applyPanelBypass(params, held, state)).toBe(params);
   });
 
-  it("takes nothing while its settings are at their defaults", () => {
+  it("switches off for good with nothing but the pick to take", () => {
     const { edit, taken } = switchPanelsOff({ params: picked, paramBag: {} }, ["tonemap.panel"], 5200, state);
-    expect(edit.params).toBe(picked);
+    expect(edit.params.displayTransform).toBeNull();
+    expect(taken).toEqual({ params: { displayTransform: filmic.id }, paramBag: {} });
+    expect(switchPanelsOff(edit, ["tonemap.panel"], 5200, state).taken).toEqual({ params: {}, paramBag: {} });
+  });
+
+  it("takes its settings with the pick, and hands both back", () => {
+    const { edit, taken } = switchPanelsOff({ params: picked, paramBag: bag }, ["tonemap.panel"], 5200, state);
+    expect(edit.paramBag).toEqual({ "tonemap.filmic.contrast": 1, "other.look.amount": 2 });
+    expect(taken).toEqual({
+      params: { displayTransform: filmic.id },
+      paramBag: { "tonemap.filmic.contrast": 1.4 },
+    });
+  });
+
+  it("switches off for good to the built-in transform when the photo follows a default of its extension's", () => {
+    usePipelineStore.setState({ activeId: filmic.id });
+    const { edit, taken } = switchPanelsOff({ params: edited, paramBag: {} }, ["tonemap.panel"], 5200, state);
+    expect(edit.params.displayTransform).toBe(DEFAULT_PIPELINE);
+    expect(taken.params).toEqual({ displayTransform: null });
+  });
+
+  it("takes nothing while the photo draws with another transform, its own settings changed or not", () => {
+    const params = { ...edited, displayTransform: other.id };
+    const { edit, taken } = switchPanelsOff({ params, paramBag: bag }, ["tonemap.panel"], 5200, state);
+    expect(edit.params).toBe(params);
+    expect(edit.paramBag).toBe(bag);
     expect(taken).toEqual({ params: {}, paramBag: {} });
   });
 });

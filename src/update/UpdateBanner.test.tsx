@@ -114,6 +114,21 @@ describe("when it appears", () => {
     expect(banner()?.textContent).toContain(`Safelight v${NEWER} is available.`);
   });
 
+  // The starter opens the installed copy, so running the newest AppImage
+  // beside it leaves it old (#458).
+  it("offers this version's package while the installed copy is older", async () => {
+    mocks.updates = {
+      install: vi.fn(async () => {}),
+      support: async () => "install",
+      outdatedPackage: async () => "3.1.0",
+    };
+    serve(release(CURRENT));
+    await mount();
+    expect(banner()?.textContent).toContain(`Your installed Safelight is still v3.1.0. Update it to v${CURRENT}.`);
+    await userEvent.setup().click(screen.getByRole("button", { name: "Download" }));
+    expect(mocks.updates.install).toHaveBeenCalledWith("anthonyreimche/SafeLight", `v${CURRENT}`);
+  });
+
   it("holds back a pre-release on the stable channel", async () => {
     serve(release(CURRENT), release(NEWER, true));
     await mount();

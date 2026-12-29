@@ -10,7 +10,7 @@ import {
 } from "@/catalog/types";
 import { useRegistry } from "@/extensions/registry";
 import { getAllDescriptors, isComputedParam } from "@/extensions/param-registry";
-import { DEFAULT_PIPELINE } from "@/extensions/pipelines";
+import { DEFAULT_PIPELINE, effectivePipelineAmong } from "@/extensions/pipelines";
 import { same } from "@/catalog/edit-equality";
 
 // Per-panel preview-off ("bypass"): the develop renderer neutralizes a held
@@ -34,9 +34,10 @@ import { same } from "@/catalog/edit-equality";
 //    each uniform's declared default (renderer.ts: `?? b.default`) — the
 //    stage's neutral state. Its stages' texture values (coverage, paint,
 //    atlas), which have no uniform, are dropped with them. No worker change.
-//    A display transform the extension registers draws at its params'
-//    defaults too: the photo keeps the transform it picked, which is the
-//    status bar's to change, not the panel's (#389).
+//    When the photo draws with a display transform the extension registers,
+//    drawing with it is the panel's effect, its params at their defaults too
+//    (#446, #449), so off the photo draws with the transform it would without
+//    its pick.
 //
 // Crop & Straighten and Transform ARE included (people want to see the framed
 // vs unframed image). Bypassing Crop shows the full frame; bypassing Transform
@@ -102,9 +103,38 @@ function panelParamKeys(
 
 const factoryDefault = (key: keyof DevelopParams): DevelopParams[keyof DevelopParams] => DEFAULT_DEVELOP_PARAMS[key];
 
+/** The extensions `panelIds` stand for whole: those of the panels that own
+ *  neither DevelopParams nor bag keys. */
+function wholeExtensions(panelIds: readonly string[], state: RegistryState): Set<string> {
+  const ids = new Set<string>();
+  for (const panelId of panelIds) {
+    const panel = state.panels[panelId];
+    if (panel && !panel.ownsBag && !panelOwnedParams(panelId, state)?.length) ids.add(panel.extensionId);
+  }
+  return ids;
+}
+
+/** The `displayTransform` that takes a transform `panelIds` stand for off a
+ *  photo picking `displayTransform`: no pick, so the photo follows the
+ *  Preferences default, or the built-in transform where that default is theirs
+ *  too. Undefined when the photo draws with another transform. */
+function transformOff(
+  panelIds: readonly string[],
+  displayTransform: DevelopParams["displayTransform"],
+  state: RegistryState,
+): DevelopParams["displayTransform"] | undefined {
+  const extensions = wholeExtensions(panelIds, state);
+  const drawsTheirs = (pick: DevelopParams["displayTransform"]): boolean => {
+    const drawn = effectivePipelineAmong(state.pipelines, pick);
+    return drawn !== DEFAULT_PIPELINE && extensions.has(state.pipelines[drawn]?.extensionId);
+  };
+  if (!drawsTheirs(displayTransform)) return undefined;
+  return drawsTheirs(null) ? DEFAULT_PIPELINE : null;
+}
+
 // Return a copy of `params` with every bypassed panel's owned keys reset to
-// factory defaults. Returns the same object when no bypassed panel owns any
-// (cheap no-op for the common case).
+// factory defaults and its extension's display transform taken off. Returns the
+// same object when no bypassed panel owns any (cheap no-op for the common case).
 export function applyPanelBypass(
   params: DevelopParams,
   bypassed: Record<string, boolean>,
@@ -112,11 +142,13 @@ export function applyPanelBypass(
 ): DevelopParams {
   const held = Object.keys(bypassed).filter((id) => bypassed[id]);
   const keys = held.flatMap((id) => panelParamKeys(id, params, factoryDefault, state));
-  if (keys.length === 0) return params;
+  const transform = transformOff(held, params.displayTransform, state);
+  if (keys.length === 0 && transform === undefined) return params;
   const next = { ...params };
   for (const k of keys) {
     assignDevelopParam(next, k, structuredClone(DEFAULT_DEVELOP_PARAMS[k]));
   }
+  if (transform !== undefined) next.displayTransform = transform;
   return next;
 }
 
@@ -136,14 +168,9 @@ export function bypassParamBag(
   bypassed: Record<string, boolean>,
   state: RegistryState = useRegistry.getState(),
 ): Record<string, unknown> {
-  const owners = new Set<string>();
-  const ownedKeys: string[] = [];
-  for (const id of Object.keys(bypassed)) {
-    const panel = state.panels[id];
-    if (!bypassed[id] || !panel) continue;
-    if (panel.ownsBag) ownedKeys.push(...panel.ownsBag);
-    else if (!panelOwnedParams(id, state)?.length) owners.add(panel.extensionId);
-  }
+  const held = Object.keys(bypassed).filter((id) => bypassed[id]);
+  const owners = wholeExtensions(held, state);
+  const ownedKeys = held.flatMap((id) => state.panels[id]?.ownsBag ?? []);
   if (owners.size === 0 && ownedKeys.length === 0) return bag;
   const descriptors = getAllDescriptors();
   const stagePrefixes = Object.values(state.processingStages)
@@ -196,9 +223,10 @@ function takeParam<K extends keyof DevelopParams>(
 // The edit with `panelIds` switched off for good, by the rules the preview-off
 // eye draws with, except that temperature goes back to the photo's as shot as
 // the panel's reset does, an extension's computed values stay (they are the
-// photo's, not settings), and a declared stage setting is written at its
-// default rather than dropped, so a paste of the edit carries the switch off
-// over a target's own values.
+// photo's, not settings), a declared stage setting is written at its default
+// rather than dropped, so a paste of the edit carries the switch off over a
+// target's own values, and the settings of a display transform the photo
+// doesn't draw with stay, doing nothing to it.
 export function switchPanelsOff(
   edit: PanelEdit,
   panelIds: readonly string[],
@@ -217,6 +245,12 @@ export function switchPanelsOff(
     takeParam(edit.params, taken.params, key);
     assignDevelopParam(params, key, structuredClone(neutral));
   }
+  const transform = transformOff(panelIds, edit.params.displayTransform, state);
+  if (transform !== undefined) {
+    if (params === edit.params) params = { ...edit.params };
+    taken.params.displayTransform = edit.params.displayTransform;
+    params.displayTransform = transform;
+  }
 
   const off = Object.fromEntries(panelIds.map((id) => [id, true]));
   const kept = bypassParamBag(edit.paramBag, off, state);
@@ -224,13 +258,15 @@ export function switchPanelsOff(
   if (kept !== edit.paramBag) {
     paramBag = {};
     const descriptors = getAllDescriptors();
+    const drawn = effectivePipelineAmong(state.pipelines, edit.params.displayTransform);
     for (const [key, value] of Object.entries(edit.paramBag)) {
       if (key in kept || isComputedParam(key)) {
         paramBag[key] = value;
         continue;
       }
       const declared = descriptors.get(key);
-      if (declared && same(value, declared.default)) {
+      const idle = declared && declared.stageId !== drawn && declared.stageId in state.pipelines;
+      if (idle || (declared && same(value, declared.default))) {
         paramBag[key] = value;
         continue;
       }
