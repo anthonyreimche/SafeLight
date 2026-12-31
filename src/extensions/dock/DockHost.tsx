@@ -534,6 +534,7 @@ const Rail = memo(function Rail({ rail }: { rail: RailState }) {
       <div
         data-rail={rail.id}
         role="region"
+        data-focus-area=""
         aria-label={t(rail.side === "left" ? "dock.leftPanels" : "dock.rightPanels")}
         onMouseDown={noRailAutoscroll}
         className={`relative h-full shrink-0 bg-surface-1 ${
@@ -594,6 +595,7 @@ const BottomRail = memo(function BottomRail({ rail }: { rail: RailState }) {
       <div
         data-rail={rail.id}
         role="region"
+        data-focus-area=""
         aria-label={t("dock.bottomPanels")}
         onMouseDown={noRailAutoscroll}
         className="relative w-full shrink-0 border-t border-border bg-surface-1"
@@ -668,6 +670,7 @@ const FloatingPanel = memo(function FloatingPanel({ id }: { id: string }) {
   return (
     <div
       data-extension={extensionId}
+      data-focus-area=""
       role="group"
       aria-label={title}
       {...inUse}
@@ -819,7 +822,7 @@ export function DockHost({
           {left.map((r) => (
             <Rail key={r.id} rail={r} />
           ))}
-          <div data-dock-main className="flex h-full min-w-0 flex-1 flex-col">
+          <div data-dock-main data-focus-area="" className="flex h-full min-w-0 flex-1 flex-col">
             {children}
           </div>
           {right.map((r) => (
