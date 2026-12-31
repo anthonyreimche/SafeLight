@@ -16,11 +16,11 @@ import { loadPhotoImage, type DecodedImage } from "@/catalog/load-image";
 import { loadSavedEdit, type SavedEdit } from "@/catalog/edit-params";
 import { catchUpOnLearned } from "@/catalog/decode-learned";
 import { EXIF_HEAD_BYTES, readExifEntries, type RawExifIfds } from "@/catalog/exif";
+import { frameCodes, narrowCodes } from "@/rendering/webgl/frame-codes";
 import { WebGLRenderer } from "@/rendering/webgl/renderer";
 import { stageOfCopy } from "@/rendering/webgl/mask-stage-instances";
 import { recordStageFailure } from "@/rendering/render-bridge/stage-failures";
 import { embedColorProfile, buildIccProfile, type ColorSpaceId } from "@/rendering/color-space";
-import type { Sharpen } from "@/rendering/webgl/export-draw";
 import { exportStageVariants, getStageTextures, masksLeftOut, needStageVariants } from "@/rendering/render-bridge";
 import { frameStageBag, MASK_RASTERS_KEY, windowFrameBag } from "@/rendering/stage-bag";
 import { windowDerived } from "@/rendering/window-derive";
@@ -404,12 +404,7 @@ function tiffBlob(
   return new Blob([bytes as BlobPart], { type: "image/tiff" });
 }
 
-/** 16-bit codes as the 8-bit ones nearest them. */
-function narrowed({ data, width, height }: Pixels16): Pixels8 {
-  const bytes = new Uint8ClampedArray(data.length);
-  for (let i = 0; i < data.length; i++) bytes[i] = Math.round(data[i] / 257);
-  return { data: bytes, width, height };
-}
+const narrowed = ({ data, width, height }: Pixels16): Pixels8 => ({ data: narrowCodes(data), width, height });
 
 // Bytes on a 2D canvas for canvas.toBlob. The canvas and the ImageData are
 // both sRGB by default, so putImageData converts nothing.
@@ -423,32 +418,6 @@ function canvasOf({ data, width, height }: Pixels8): HTMLCanvasElement {
 
 /** 16-bit codes, RGBA, top-down, encoded for the export space. */
 type Pixels16 = Pick<ExportFrame, "data" | "width" | "height">;
-
-/** A rendered 16-bit frame. */
-interface Frame16Bit extends Pixels16 {
-  /** Drawn in half float: a version 3 frame on a device with no
-   *  full-precision target. */
-  reduced: boolean;
-}
-
-// The photo's 16 bits from the source its version exports through. Version 3
-// draws into a true 16-bit target where the device has one, sharpened there
-// when asked; versions 1 and 2 quantise their RGBA16F capture as they always
-// have, unsharpened. Null when the device can render neither.
-function render16Bit(
-  renderer: WebGLRenderer,
-  signedOutput: boolean,
-  sharpen: Sharpen | undefined,
-): Frame16Bit | null {
-  if (signedOutput) {
-    const pixels = renderer.exportPixels({ sharpen });
-    if (!pixels) return null;
-    const { data, width, height, target } = pixels;
-    return { data, width, height, reduced: target === "float16" };
-  }
-  const capture = renderer.captureCodes16();
-  return capture && { ...capture, reduced: false };
-}
 
 // 16-bit PNG: the encoder writes the iCCP itself, so the file skips
 // embedColorProfile, whose pass would copy a file of ~100 MB at 24 MP once more.
@@ -1208,7 +1177,7 @@ async function drawOne(
   // device can't render a 16-bit frame.
   let degradedTo8Bit = false;
   if (asks16Bit(settings)) {
-    const rendered = render16Bit(renderer, signedOutput, sharpen);
+    const rendered = frameCodes(renderer, signedOutput, sharpen);
     failIfContextLost(renderer);
     signal?.throwIfAborted();
     if (rendered) {
@@ -1239,7 +1208,7 @@ async function drawOne(
     sharpened = signedOutput && sharpen !== undefined && renderer.renderSharpened(sharpen);
     if (!sharpened) renderer.render();
   } else {
-    const codes = render16Bit(renderer, signedOutput, sharpen);
+    const codes = frameCodes(renderer, signedOutput, sharpen);
     failIfContextLost(renderer);
     if (!codes) throw new MessageError("export.reason.tooLarge");
     frame = canvasOf(narrowed(codes));

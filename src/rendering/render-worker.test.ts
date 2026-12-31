@@ -147,6 +147,7 @@ const { FakeRenderer } = vi.hoisted(() => {
       return FakeRenderer.building;
     }
     settlePrograms() {}
+    canvasHoldsFrame = true;
     /** The window setViewport holds, which each render draws. */
     viewport: { x: number; y: number; w: number; h: number } | null = null;
     /** The size of a frame of the whole image, which a window's frame doesn't have. */
