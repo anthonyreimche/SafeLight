@@ -861,7 +861,8 @@ void main() {
   // they answer for (slFilled) counts as inside wherever it came from.
   bool slFilled = false;
   ${split("if (uSplitAt < 0) {\n  ")}//__CONTRIBUTED_FILL__${split("\n  }")}
-  if (slFilled) sensorUv = srcUv;`)}
+  if (slFilled) sensorUv = srcUv;
+  slPlaceShift = slPlaceUv - srcUv;`)}
   // Content rotated out of frame by straighten reads as neutral dark, so corners
   // stay clean instead of smearing the edge texel. A point outside the photo's
   // frame before the warp is outside too: a stage that zooms in (a lens
