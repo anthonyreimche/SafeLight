@@ -260,6 +260,9 @@ export interface AppSettings {
   /** Make the decorative translucent backgrounds opaque so edges and content
    *  read clearly. */
   reduceTransparency: boolean;
+  /** Write the name of a photo's colour label on its thumbnail and in its list
+   *  row, so labels can be told apart without their colour. */
+  showLabelNames: boolean;
   /** Also follow the OS's own accessibility preferences — reduced motion,
    *  increased contrast, reduced transparency — on top of the toggles above. On
    *  by default; the explicit toggles can only ADD to what the OS asks for (they
@@ -519,6 +522,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   largerControls: false,
   lowercaseHeadings: false,
   reduceTransparency: false,
+  showLabelNames: false,
   syncOSAccessibility: true,
   keyboardCanvasEditing: false,
   colorOverrides: {},
