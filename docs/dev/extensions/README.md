@@ -135,7 +135,7 @@ Safelight's whole extension API is in one generated file, [`extension-types/safe
 
 The file is generated from [`src/extensions/api/`](../../../src/extensions/api/) by [`scripts/build-extension-types.mjs`](../../../scripts/build-extension-types.mjs), so it always matches the app's source. Don't edit your copy: update it instead. An extension that keeps a hand-copied part of the API can switch to it, and TypeScript then checks it against the real shapes. There's no types package on npm yet.
 
-When you update the file, set `minAppVersion` to the oldest Safelight that has every API you use.
+When you update the file, set `minAppVersion` to the oldest Safelight that has every API you use. [API changes and compatibility](api-stability.md) explains how the API changes between releases.
 
 ### Manifest
 
