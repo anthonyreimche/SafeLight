@@ -70,7 +70,7 @@ Yes — the Image Comparison extension (from the open source extension library) 
 
 ### Can I import Lightroom catalogues?
 
-Not yet. You can bring ratings, labels, flags, keywords, your keyword hierarchy and your presets across, but not Lightroom's edits. [Coming from Lightroom or Capture One](coming-from-other-editors.md#moving-from-lightroom) has the steps.
+Yes, with the **Catalogue Import** extension (Safelight 3.3.1 or newer). It brings ratings, flags, colour labels, keywords, collections and develop settings from a `.lrcat` file to the photos in the folder you have open, and shows what can't come across before it changes anything. So far it has only been tested on catalogues made for testing, not on a real one, so try a small folder first. The same develop settings don't draw the same picture in both programs, and masks and spot removal don't come across. [Coming from Lightroom or Capture One](coming-from-other-editors.md#moving-from-lightroom) has the steps. The same extension reads [Capture One session settings and darktable sidecars](coming-from-other-editors.md#moving-from-capture-one-or-darktable).
 
 ### Does Safelight support batch editing or AI masking?
 

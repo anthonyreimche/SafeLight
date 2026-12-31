@@ -21,7 +21,7 @@ If you know Lightroom Classic, Capture One, DxO PhotoLab or darktable, most of S
 | Virtual copy | **Virtual Copies** extension: right-click a photo | Extensions window |
 | History | Undo (**Ctrl+Z**), redo (**Ctrl+Shift+Z**) and reset all edits, also as buttons in the Edit History panel. Every edit is kept with the photo, so undo works after you reopen it. The **History** extension lists every step to click back to, with what each changed. | Develop, Extensions window |
 | Snapshots | Not yet. Save a preset, or use a virtual copy, to keep an alternative. | |
-| Presets, styles | Presets panel. Lightroom `.xmp` presets import with **XMP Tools** or **3rd-Party Preset Tools** (which also reads `.lrtemplate`). Capture One styles don't import. | Develop, Extensions window |
+| Presets, styles | Presets panel. Lightroom `.xmp` presets import with **XMP Tools** or **Lightroom Preset Importer** (which also reads `.lrtemplate`). **Lightroom Preset Importer** also imports Capture One styles (`.costyle`): their exposure and curves come across, and it names what doesn't. | Develop, Extensions window |
 | Copy / paste settings, sync | Right-click in Library: **Copy settings…** picks what to copy, **Paste settings** applies it to the selection. **Batch Tools** adds selective sync and batch Auto. | Library, Extensions window |
 | Before/after | **Image Comparison Tools**: hold to preview, or a draggable split | Extensions window |
 | Masks: brush, linear, radial, range | Masking: brush, linear, radial, luminance range and colour range, combined with add, subtract and intersect. Up to 16 masks and 24 components per photo. | Develop |
@@ -37,18 +37,32 @@ If you know Lightroom Classic, Capture One, DxO PhotoLab or darktable, most of S
 - **AI masks** (Select Subject, Sky, People). Planned. Use brush and range masks for now.
 - **Soft proofing.** Coming with the next processing version.
 - **Tethered capture.**
-- **Lightroom catalogue import.** See below for what you can bring across.
 - **Camera-maker colour profiles (DCP).**
 
 ## Moving from Lightroom
 
-What comes across, and how:
+The **Catalogue Import** extension (Safelight 3.3.1 or newer) reads a Lightroom catalogue (`.lrcat`) and brings its ratings, flags, colour labels, keywords, collections and develop settings to the photos in the folder you have open. So far it has only been tested on catalogues made for testing, not on a real one, so look over its preview and try a small folder first.
+
+1. In Safelight, open the folder your photos are in, and close the catalogue in Lightroom.
+2. Press **Import catalogue…** in the Library toolbar and choose the folder the `.lrcat` file is in.
+3. Look over the preview, which shows what will come across and what can't. Nothing has been changed yet.
+4. Press **Import**.
+
+It works from a copy of the catalogue, and keeps the ratings, flags, labels and edits you made in Safelight unless you choose **Replace**. Collections go into the **Collections** extension (1.2.0 or newer).
+
+Without the catalogue, or for what it doesn't bring:
 
 1. **Ratings, labels, flags and keywords.** In Lightroom, select the photos and choose **Metadata ▸ Save Metadata to File**, which writes `.xmp` sidecars beside your RAW files. Install **XMP Tools** in Safelight, then open the folder. The metadata is read as the photos are added.
 2. **Keyword hierarchy.** Export your keyword list from Lightroom (**Metadata ▸ Export Keywords**) and import the `.txt` file into **Hierarchical Keywording**.
 3. **Presets.** Import your `.xmp` presets in the Presets panel with XMP Tools installed. Tone and colour sliders, sharpening, noise reduction, HSL, tone curves and colour grading are mapped. Crop, transforms, lens corrections and masks aren't.
 
-What doesn't come across: Lightroom's edits themselves. Lightroom's processing is its own, so a photo you edited there opens in Safelight unedited, and you rebuild the look (a converted preset is a good start). Collections, virtual copies and history also stay in Lightroom.
+What doesn't come across: Lightroom's look itself. Its processing is its own, so the same settings don't draw the same picture in Safelight; take imported develop settings as a good start. Masks, spot removal, perspective and lens corrections, smart collections, virtual copies and history stay in Lightroom.
+
+## Moving from Capture One or darktable
+
+Install **Catalogue Import**, open the folder your photos are in, press **Import catalogue…** in the Library toolbar, and choose **Capture One settings (.cos)** or **darktable sidecars (.xmp)**. Ratings, colour labels and keywords come across, with the adjustments that mean the same in Safelight: exposure, curves, and black and white from Capture One; exposure, crop and straighten from darktable. The preview lists what can't. It reads a Capture One session's settings, not a Capture One catalogue.
+
+So far this has only been tested on files made for testing, not on real ones, so look over the preview and try a small folder first.
 
 ## Event and sports shooting
 
