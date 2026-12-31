@@ -10,6 +10,7 @@ These workflows sort new issues onto the project board and turn tags into instal
 | Triage Issues | `triage.yml` | issue opened/reopened, or by hand for one issue | Labels it, puts bugs in the next release, and sets the board's Status, Priority and Size |
 | Pre-release | `prerelease.yml` | by hand only, by the repository's owner, on a `week/vX.Y.Z` branch | Tests and builds the week's work as `vX.Y.Z-beta.N` and publishes it as a pre-release, which Safelight offers to people who chose **All releases** |
 | rerun-unassigned | `rerun-unassigned.yml` | build-safelight ends in failure | Runs a job again when GitHub had no computer for it, up to three times; never one that ran and failed |
+| Cost bars | `cost-bars.yml` | daily, or an edit to `costs.json` on main | Draws the cost bars in the README and `SPONSORS.md` |
 | Release | `release.yml` | push a `v*` tag | Builds Win/mac/Linux installers, attaches to a Release |
 
 ## One-time setup
@@ -62,6 +63,22 @@ Releases build **unsigned** by default (`CSC_IDENTITY_AUTO_DISCOVERY=false`) so 
 To sign Windows builds, add secrets `CSC_LINK` (base64 of your `.pfx`) and `CSC_KEY_PASSWORD`,
 then remove the `CSC_IDENTITY_AUTO_DISCOVERY` line for the Windows leg. macOS notarization needs
 an Apple Developer ID plus `APPLE_ID` / `APPLE_APP_SPECIFIC_PASSWORD` / `APPLE_TEAM_ID` secrets.
+
+## Cost bars
+
+The README and `SPONSORS.md` show what Safelight costs and what donations have covered.
+`build-scripts/cost-bars.mjs` draws them once a day onto the `costs` branch, with totals only.
+
+- **The costs** are in `docs/funding/costs.json`, in the order coffees fill them. `words` are what a donor
+  can write in the note to pick that cost. Set `paid` to true once the bill is paid. For a yearly bill, add
+  the next year as a new cost. All amounts are in the file's one currency, which has to be the currency
+  of the Buy Me a Coffee page.
+- **The coffees** are read from Buy Me a Coffee with the repository secret `BMC_TOKEN`: make a token in its
+  [developer dashboard](https://developers.buymeacoffee.com/dashboard) and add it under **Repo → Settings →
+  Secrets and variables → Actions → Secrets**. It can read your donors' names and emails, so keep it
+  nowhere else.
+- **By hand:** list a donation that came another way under `received`, as `{ "amount": 20, "note": "apple" }`.
+  Without the secret, only these count. The file is public, so leave names out.
 
 ## Tuning the heuristics
 
