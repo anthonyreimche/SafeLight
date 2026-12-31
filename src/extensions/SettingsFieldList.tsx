@@ -105,11 +105,12 @@ function Row({
   );
 }
 
-function ResetButton({ onReset }: { onReset: () => void }) {
+function ResetButton({ label, onReset }: { label: string; onReset: () => void }) {
   return (
     <button
       onClick={onReset}
       title="Reset to default"
+      aria-label={`Reset ${label} to default`}
       className="rounded px-1 text-[10px] leading-none text-text-muted hover:text-text-primary"
     >
       ↺
@@ -138,7 +139,7 @@ function FieldRow({
         <div className="flex items-center justify-between gap-3">
           <span className="inline-flex items-center gap-1.5 text-[11px] text-text-primary">
             {label}
-            {differs && <ResetButton onReset={reset} />}
+            {differs && <ResetButton label={field.label} onReset={reset} />}
           </span>
           <Switch
             checked={checked}
@@ -179,7 +180,7 @@ function FieldRow({
       <Row differs={differs}>
         <span className="inline-flex items-center gap-1.5">
           <span className={labelCls}>{label}</span>
-          {differs && <ResetButton onReset={reset} />}
+          {differs && <ResetButton label={field.label} onReset={reset} />}
         </span>
         <Select
           value={value}
@@ -200,7 +201,7 @@ function FieldRow({
     <Row differs={differs}>
       <span className="inline-flex items-center gap-1.5">
         <span className={labelCls}>{label}</span>
-        {differs && <ResetButton onReset={reset} />}
+        {differs && <ResetButton label={field.label} onReset={reset} />}
       </span>
       <input
         value={value}
@@ -294,6 +295,7 @@ function GenericRow({
         <div className={labelCls}>{key}</div>
         <input
           type="number"
+          aria-label={k}
           value={value}
           onChange={(e) => set(Number(e.target.value))}
           className={`mt-1.5 ${inputCls}`}
@@ -307,6 +309,7 @@ function GenericRow({
       <div>
         <div className={labelCls}>{key}</div>
         <input
+          aria-label={k}
           value={value}
           onChange={(e) => set(e.target.value)}
           spellCheck={false}
