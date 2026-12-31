@@ -172,115 +172,83 @@ function handleCullingKey(e: KeyboardEvent): void {
   const action = matchAction(e, ["Library"]);
   if (!action) return;
 
-  const catalog = useCatalogStore.getState();
-  const targetIds = targetPhotoIds(catalog);
-
-  if (action.startsWith("rate.")) {
-    if (targetIds.length === 0) return;
-    e.preventDefault();
-    catalog.applyRating(targetIds, Number(action.slice(5)));
-    return;
-  }
-
-  if (action in LABELS) {
-    if (targetIds.length === 0) return;
-    e.preventDefault();
-    const color = LABELS[action];
-    // Pressing the same colour again clears it (toggle off).
-    const ids = new Set(targetIds);
-    const allHaveColor = catalog.photos
-      .filter((p) => ids.has(p.id))
-      .every((p) => p.colorLabel === color);
-    catalog.applyColorLabel(targetIds, allHaveColor ? "none" : color);
-    return;
-  }
-
-  if (action in FLAGS) {
-    if (targetIds.length === 0) return;
-    e.preventDefault();
-    catalog.applyFlag(targetIds, FLAGS[action]);
-    return;
-  }
-
   // A held key's repeats remove nothing: the press that took a tool's part
   // leaves the tool wanting none, and its repeats would remove the photo.
-  if (action === "photo.remove") {
-    if (targetIds.length === 0 || e.repeat || canvasToolTakes(e)) return;
-    e.preventDefault();
-    void removeFromCatalog(targetIds);
-    return;
-  }
+  if ((action === "photo.remove" || action === "photo.deleteDisk") && (e.repeat || canvasToolTakes(e))) return;
 
-  if (action === "photo.deleteDisk") {
-    if (targetIds.length === 0 || e.repeat || canvasToolTakes(e)) return;
-    e.preventDefault();
-    const onDisk = withOriginals(targetIds);
-    if (onDisk.length === 0) noteOriginalsUnavailable(targetIds.length);
-    else void confirmAndDeleteFromDisk(onDisk);
-    return;
-  }
+  const run = cullingAction(action);
+  if (!run) return;
+  e.preventDefault();
+  run();
+}
 
-  if (action === "photo.rotateCCW" || action === "photo.rotateCW") {
-    if (targetIds.length === 0) return;
-    e.preventDefault();
-    catalog.rotatePhotos(targetIds, action === "photo.rotateCCW" ? -90 : 90);
-    return;
-  }
+/** What Library action `action` does to the selection (or the active photo),
+ *  or null when it has nothing to act on now. The command palette runs these
+ *  too. */
+export function cullingAction(action: string): (() => void) | null {
+  const catalog = useCatalogStore.getState();
+  const targetIds = targetPhotoIds(catalog);
+  const onTargets = (run: () => void) => (targetIds.length > 0 ? run : null);
 
-  if (action === "grid.smaller" || action === "grid.larger") {
-    if (sizeStepSurfaces === 0) return;
-    e.preventDefault();
-    useUIStore.getState().stepGridSize(action === "grid.smaller" ? -1 : 1);
-    return;
-  }
+  if (action.startsWith("rate.")) return onTargets(() => catalog.applyRating(targetIds, Number(action.slice(5))));
 
-  if (action === "keyword.focus") {
-    e.preventDefault();
-    window.dispatchEvent(new CustomEvent(FOCUS_KEYWORD_INPUT_EVENT));
-    return;
-  }
+  if (action in LABELS)
+    return onTargets(() => {
+      const color = LABELS[action];
+      // Pressing the same colour again clears it (toggle off).
+      const ids = new Set(targetIds);
+      const allHaveColor = catalog.photos.filter((p) => ids.has(p.id)).every((p) => p.colorLabel === color);
+      catalog.applyColorLabel(targetIds, allHaveColor ? "none" : color);
+    });
 
-  if (action === "photo.rename") {
-    const id = catalog.activePhotoId ?? targetIds[0];
-    if (!id) return;
-    e.preventDefault();
-    if (originalMissing(id)) {
-      noteOriginalsUnavailable(1);
-      return;
+  if (action in FLAGS) return onTargets(() => catalog.applyFlag(targetIds, FLAGS[action]));
+
+  switch (action) {
+    case "photo.remove":
+      return onTargets(() => void removeFromCatalog(targetIds));
+    case "photo.deleteDisk":
+      return onTargets(() => {
+        const onDisk = withOriginals(targetIds);
+        if (onDisk.length === 0) noteOriginalsUnavailable(targetIds.length);
+        else void confirmAndDeleteFromDisk(onDisk);
+      });
+    case "photo.rotateCCW":
+    case "photo.rotateCW":
+      return onTargets(() => void catalog.rotatePhotos(targetIds, action === "photo.rotateCCW" ? -90 : 90));
+    case "grid.smaller":
+    case "grid.larger":
+      if (sizeStepSurfaces === 0) return null;
+      return () => useUIStore.getState().stepGridSize(action === "grid.smaller" ? -1 : 1);
+    case "keyword.focus":
+      return () => window.dispatchEvent(new CustomEvent(FOCUS_KEYWORD_INPUT_EVENT));
+    case "photo.rename": {
+      const id = catalog.activePhotoId ?? targetIds[0];
+      if (!id) return null;
+      if (originalMissing(id)) return () => noteOriginalsUnavailable(1);
+      // The photo surface owns the rename dialogue; hand it the photo to edit.
+      return () => window.dispatchEvent(new CustomEvent("sl-rename-photo", { detail: { id } }));
     }
-    // The photo surface owns the rename dialogue; hand it the photo to edit.
-    window.dispatchEvent(new CustomEvent("sl-rename-photo", { detail: { id } }));
-    return;
-  }
-
-  if (action === "photo.copySettings") {
-    if (targetIds.length !== 1) return;
-    e.preventDefault();
-    // The photo surface owns the checklist dialogue, as it does for rename.
-    window.dispatchEvent(new CustomEvent("sl-copy-settings", { detail: { id: targetIds[0] } }));
-    return;
-  }
-
-  if (action === "photo.pasteSettings") {
-    const clip = useDevelopClipboard.getState().clipboard;
-    if (!clip || targetIds.length === 0) return;
-    e.preventDefault();
-    void pasteSettings(targetIds, clip);
-    return;
-  }
-
-  if (action === "photo.reveal") {
-    const id = catalog.activePhotoId ?? targetIds[0];
-    if (!id || !isNativeFS()) return;
-    e.preventDefault();
-    if (originalMissing(id)) noteOriginalsUnavailable(1);
-    else void revealPhoto(id);
-    return;
-  }
-
-  if (action === "photo.prev" || action === "photo.next") {
-    e.preventDefault();
-    moveActivePhoto(action === "photo.prev" ? -1 : 1);
+    case "photo.copySettings":
+      if (targetIds.length !== 1) return null;
+      // The photo surface owns the checklist dialogue, as it does for rename.
+      return () => window.dispatchEvent(new CustomEvent("sl-copy-settings", { detail: { id: targetIds[0] } }));
+    case "photo.pasteSettings": {
+      const clip = useDevelopClipboard.getState().clipboard;
+      return clip ? onTargets(() => void pasteSettings(targetIds, clip)) : null;
+    }
+    case "photo.reveal": {
+      const id = catalog.activePhotoId ?? targetIds[0];
+      if (!id || !isNativeFS()) return null;
+      return () => {
+        if (originalMissing(id)) noteOriginalsUnavailable(1);
+        else void revealPhoto(id);
+      };
+    }
+    case "photo.prev":
+    case "photo.next":
+      return () => moveActivePhoto(action === "photo.prev" ? -1 : 1);
+    default:
+      return null;
   }
 }
 

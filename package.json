@@ -132,6 +132,7 @@
       "electron/self-update.cjs",
       "electron/snap.cjs",
       "electron/socket-access.cjs",
+      "electron/store-copy.cjs",
       "electron/store-search.cjs",
       "electron/text-search.mjs",
       "electron/unzip.cjs",
@@ -170,6 +171,20 @@
           "Safelight"
         ]
       }
+    },
+    "appx": {
+      "applicationId": "Safelight",
+      "displayName": "Safelight",
+      "backgroundColor": "transparent",
+      "minVersion": "10.0.17763.0",
+      "maxVersionTested": "10.0.26100.0",
+      "languages": [
+        "en",
+        "fr",
+        "de",
+        "zh-Hans",
+        "zh-Hant"
+      ]
     },
     "mac": {
       "target": [

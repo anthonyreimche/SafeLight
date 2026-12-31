@@ -105,6 +105,51 @@ const notAllowed = (extensionId: string): DOMException =>
     "NotAllowedError",
   );
 
+/** Run the command registered as `name` in the app, for `from` (an extension's
+ *  id, or SAFELIGHT for the command palette). */
+export async function runRegisteredCommand(
+  from: string,
+  name: string,
+  options: Parameters<CommandsAPI["run"]>[1],
+  over: Partial<CommandHostDeps> = {},
+): ReturnType<CommandsAPI["run"]> {
+  const deps: CommandHostDeps = { ...DEFAULT_DEPS, ...over };
+  const entry = registeredCommand(name);
+  if (!entry) throw new Error(`No extension registered the command "${name}".`);
+  if (!Array.isArray(options.words) || !options.words.every((w) => typeof w === "string")) {
+    throw new TypeError("run: words must be a list of strings");
+  }
+  if (!Array.isArray(options.photos)) throw new TypeError("run: photos must be a list of photos");
+  const saved: string[] = [];
+  let result: unknown;
+  const ctx: CommandRunContext = {
+    words: [...options.words],
+    photos: [...options.photos],
+    caller: "app",
+    from,
+    signal: options.signal ?? new AbortController().signal,
+    print: (text) => options.print(String(text)),
+    info: (text) => options.info(String(text)),
+    warn: (text) => options.warn(String(text)),
+    progress: (text) => options.progress(String(text)),
+    canSaveBeside: (photo) => canSaveBeside(deps, photo),
+    saveBeside: async (photo, data, suffix, ext) => {
+      const savedName = await saveBeside(deps, photo, data, suffix, ext);
+      saved.push(savedName);
+      return savedName;
+    },
+    result: (value) => {
+      result = value;
+    },
+  };
+  await entry.run(ctx);
+  tellCommandRun({ name: entry.name, words: options.words, photoIds: options.photos.map((p) => p.id), extensionId: from });
+  return { result, saved };
+}
+
+/** Who runs a command the person picks in the command palette. */
+export const SAFELIGHT = "safelight";
+
 /** The commands API of extension `extensionId`. */
 export function commandsAPI(extensionId: string, over: Partial<CommandHostDeps> = {}): CommandsAPI {
   const deps: CommandHostDeps = { ...DEFAULT_DEPS, ...over };
@@ -130,37 +175,7 @@ export function commandsAPI(extensionId: string, over: Partial<CommandHostDeps> 
     saveBeside: (photo, data, suffix, ext) => saveBeside(deps, photo, data, suffix, ext),
     run: async (name, options) => {
       if (!mayRunCommands(extensionId)) throw notAllowed(extensionId);
-      const entry = registeredCommand(String(name));
-      if (!entry) throw new Error(`No extension registered the command "${String(name)}".`);
-      if (!Array.isArray(options.words) || !options.words.every((w) => typeof w === "string")) {
-        throw new TypeError("run: words must be a list of strings");
-      }
-      if (!Array.isArray(options.photos)) throw new TypeError("run: photos must be a list of photos");
-      const saved: string[] = [];
-      let result: unknown;
-      const ctx: CommandRunContext = {
-        words: [...options.words],
-        photos: [...options.photos],
-        caller: "app",
-        from: extensionId,
-        signal: options.signal ?? new AbortController().signal,
-        print: (text) => options.print(String(text)),
-        info: (text) => options.info(String(text)),
-        warn: (text) => options.warn(String(text)),
-        progress: (text) => options.progress(String(text)),
-        canSaveBeside: (photo) => canSaveBeside(deps, photo),
-        saveBeside: async (photo, data, suffix, ext) => {
-          const savedName = await saveBeside(deps, photo, data, suffix, ext);
-          saved.push(savedName);
-          return savedName;
-        },
-        result: (value) => {
-          result = value;
-        },
-      };
-      await entry.run(ctx);
-      tellCommandRun({ name: entry.name, words: options.words, photoIds: options.photos.map((p) => p.id), extensionId });
-      return { result, saved };
+      return runRegisteredCommand(extensionId, String(name), options, deps);
     },
   };
 }
