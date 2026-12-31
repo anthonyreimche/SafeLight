@@ -499,6 +499,26 @@ describe("an export", () => {
     expect(project.wrote()).toBe(0);
   });
 
+  it("says why a photo gave no file, and what one was made from instead of its RAW", async () => {
+    const project = fakeProject([photo("a"), photo("b")], []);
+    const renderPhotos = vi.fn(async ([a, b]: CatalogPhoto[]): Promise<RenderedPhoto[]> => [
+      { photo: a, blob: null, width: 0, height: 0, failure: "There isn't enough memory." },
+      { photo: b, blob: new Blob(["x"]), width: 2, height: 1, standIn: "preview" },
+    ]);
+    const engine = session({ openProject: project.openProject, renderPhotos });
+    const { out, events } = recordingOut();
+
+    await engine.export(
+      { id: 1, type: "export", project: PROJECT, photoIds: ["a", "b"], settings: {}, target: { kind: "dir", dir: "/out" } },
+      out,
+    );
+
+    expect(events().filter((e) => e.type !== "progress")).toMatchObject([
+      { type: "error", code: "render", message: "There isn't enough memory.", photoId: "a" },
+      { type: "exported", photoId: "b", standIn: "preview" },
+    ]);
+  });
+
   it("applies the request's look over each photo's step", async () => {
     const project = fakeProject([photo("a")], [editOf("a", { exposure: 1 })]);
     let contrast: number | undefined;

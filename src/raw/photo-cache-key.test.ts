@@ -95,12 +95,12 @@ describe("photoCacheKey with an extension's RAW decoder", () => {
 
   it("names every cache entry and decoder a reimport must drop", () => {
     register();
-    expect(photoDecodeKeys(nef)).toEqual({ entries: ["v6:a.NEF:7:0"], decoders: ["libraw-0.22.1+3", "ext.raw/fast@1.2.0"] });
+    expect(photoDecodeKeys(nef)).toEqual({ entries: ["v6:a.NEF:7:0"], decoders: ["libraw-0.22.1+4", "ext.raw/fast@1.2.0"] });
 
     useSettings.setState({ decoderOrder: { nef: ["ext.raw/fast", "libraw"] } });
     expect(photoDecodeKeys(nef)).toEqual({
       entries: ["v6:a.NEF:7:0:ext.raw/fast@1.2.0>libraw", "v6:a.NEF:7:0"],
-      decoders: ["ext.raw/fast@1.2.0", "libraw-0.22.1+3"],
+      decoders: ["ext.raw/fast@1.2.0", "libraw-0.22.1+4"],
     });
   });
 

@@ -42,6 +42,7 @@ interface Harness {
   raw: Uint8Array[];
   json: unknown[];
   errors: string[];
+  warnings: string[];
   progress: Array<ProgressState | null>;
   lamps: string[];
 }
@@ -56,7 +57,7 @@ function harness(opts: {
   json?: boolean;
   shown?: Array<{ assigns: number }>;
 }): Harness {
-  const h: Harness = { ctx: null as unknown as CommandContext, requests: [], options: [], printed: [], raw: [], json: [], errors: [], progress: [], lamps: [], selected: [] };
+  const h: Harness = { ctx: null as unknown as CommandContext, requests: [], options: [], printed: [], raw: [], json: [], errors: [], warnings: [], progress: [], lamps: [], selected: [] };
   const out = {
     options: { colour: { stdout: false, stderr: false }, unicode: true, width: 80, verbosity: "normal" },
     exported: (e: { path: string }) => `exported ${e.path}`,
@@ -66,7 +67,7 @@ function harness(opts: {
     formatValue: (_i: unknown, v: unknown) => String(v),
     print: (t: string) => h.printed.push(t),
     json: (d: unknown) => h.json.push(d),
-    warn: () => {},
+    warn: (p: { message: string }) => h.warnings.push(p.message),
     error: (p: { message: string }) => h.errors.push(p.message),
     progress: (p: ProgressState | null) => h.progress.push(p),
     working: <T,>(label: string, task: Promise<T>) => { h.lamps.push(label); return task; },
@@ -170,6 +171,21 @@ describe("export command", () => {
       type: "export", photoIds: ["a", "b"], settings: { format: "png" }, target: { kind: "dir", dir: resolve("/o") }, project,
     });
     expect(h.printed).toEqual(["exported /o/a.jpg", "exported /o/b.jpg", "2 photos, 0 failed"]);
+  });
+
+  it("warns of a photo that wasn't made from its RAW in full, and says so in JSON", async () => {
+    const setup = { photos: [photo("a", "a.ARW")], events: (req: EngineRequest): EngineEvent[] => [
+      { id: req.id, type: "exported", photoId: "a", path: "/o/a.jpg", width: 10, height: 5, colourSpace: "srgb", bytes: 99, standIn: "preview" },
+      done(req.id),
+    ] };
+    const args = parse(exportPhotosCommand, ["a.ARW", "-o", "/o"]);
+    const h = harness(setup);
+    expect((await exportPhotosCommand.run(h.ctx, args)).code).toBe(0);
+    expect(h.warnings).toEqual(["a.ARW was exported from the camera's preview: Safelight can't open the RAW yet."]);
+
+    const inJson = harness({ ...setup, json: true });
+    await exportPhotosCommand.run(inJson.ctx, args);
+    expect(inJson.json).toMatchObject([{ photos: [{ photo: "a.ARW", ok: true, standIn: "preview" }] }]);
   });
 
   it("reports each photo's state, size and time, with the folder, while it exports", async () => {

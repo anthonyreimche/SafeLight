@@ -6,6 +6,7 @@
 import { statSync } from "node:fs";
 import { extname, resolve } from "node:path";
 import type { EngineEvent, ExportTarget, ExportWireSettings, LookOverride } from "@/engine/protocol";
+import type { StandInKind } from "@/extensions/api/export";
 import { PHOTO_OPTIONS } from "../args";
 import {
   createExportTracker,
@@ -85,8 +86,16 @@ interface PhotoResult {
   height?: number;
   colourSpace?: string;
   bytes?: number;
+  standIn?: StandInKind;
   error?: string;
 }
+
+/** How a photo was exported, when that wasn't from its original in full. */
+const MADE_FROM: Record<StandInKind, string> = {
+  preview: "from the camera's preview: Safelight can't open the RAW yet.",
+  decoder: "with a backup decoder: the usual one failed, so colours and detail may differ.",
+  smaller: "smaller than asked: it is too large for this computer to read or draw in full.",
+};
 
 export const exportPhotosCommand: CommandSpec = {
   verb: "export",
@@ -191,15 +200,18 @@ export const exportPhotosCommand: CommandSpec = {
 
         function noteExported(item: Extract<EngineEvent, { type: "exported" }>): void {
           if (item.frame !== undefined) stdoutFrames.push(item.frame);
+          const photo = names.get(item.photoId) ?? item.photoId;
           results.push({
-            photo: names.get(item.photoId) ?? item.photoId,
+            photo,
             ok: true,
             path: item.path,
             width: item.width,
             height: item.height,
             colourSpace: item.colourSpace,
             bytes: item.bytes,
+            ...(item.standIn ? { standIn: item.standIn } : {}),
           });
+          if (item.standIn) ctx.out.warn({ message: `${photo} was exported ${MADE_FROM[item.standIn]}` });
           if (item.path !== undefined && !ctx.json) {
             ctx.out.finished(ctx.out.exported({ path: item.path, width: item.width, height: item.height, colourSpace: item.colourSpace, bytes: item.bytes }));
           }

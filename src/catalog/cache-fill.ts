@@ -14,6 +14,7 @@
 import type { CatalogPhoto } from "./types";
 import { bakeRotation, manualRotation, normalizeRotation, rotateFloatRGBA } from "./orient";
 import { decodeRawToFloat } from "@/raw/decode";
+import { worthKeeping } from "@/raw/decode-result";
 import { acceptDecode } from "@/raw/accept-decode";
 import { extractRawPreview } from "@/raw/raw-preview";
 import { decoderMarkerId, hasDecodeMarker, markDecode, rawCacheGeneration, writeCachedPreview } from "@/raw/raw-cache";
@@ -148,7 +149,7 @@ async function decodeIntoCache(
   const preview = await extractRawPreview(file, bytes);
   bytes = undefined; // the whole file, held no longer than the preview needs it
   const { use, cache, match } = await acceptDecode(f, r, preview);
-  if (signal?.aborted) return "nothing";
+  if (signal?.aborted || !worthKeeping(f)) return "nothing";
   // Decoders that changed while the decode was asked for made a frame kept
   // under neither their key nor these; a later pass decodes the photo again.
   const keyed = (f.signature ?? "") === signature;

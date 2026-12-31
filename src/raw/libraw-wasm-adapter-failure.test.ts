@@ -142,6 +142,7 @@ describe("decodeRawFloatViaLibRaw, a page that can't decode right now", () => {
 
     expect(await decodeRawFloatViaLibRaw(rawBytes())).toEqual({
       failure: "transient",
+      outOfMemory: true,
       reason: "decode error: Array buffer allocation failed",
     });
   });
