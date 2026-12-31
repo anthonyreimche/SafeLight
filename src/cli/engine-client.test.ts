@@ -307,11 +307,12 @@ describe("engine client", () => {
 
   it("times an import out only when the engine goes quiet", async () => {
     const child = new FakeChild();
-    const client = createEngineClient(env({ SLU_ENGINE_TIMEOUT: "0.2" }), output(), child.spawn);
+    // Quiet for a fifth of the limit at a time, and longer than it in all.
+    const client = createEngineClient(env({ SLU_ENGINE_TIMEOUT: "1" }), output(), child.spawn);
     const run = collect(client.request(importReq(4)));
     await started(child);
     for (let done = 1; done <= 5; done++) {
-      await new Promise((r) => setTimeout(r, 50));
+      await new Promise((r) => setTimeout(r, 220));
       child.send({ id: 4, type: "progress", phase: "files", done, total: 5 });
     }
     child.send({ id: 4, type: "done" });

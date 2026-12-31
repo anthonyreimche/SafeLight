@@ -196,6 +196,9 @@ function walk() {
 // Lets the open flow run until it is waiting on something the test controls.
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
+// Loaded ahead of the tests, so the first doesn't time what reading it in takes.
+await import("./project-store");
+
 let useProjectStore: typeof import("./project-store").useProjectStore;
 let catalogStorage: typeof import("@/catalog/storage").catalogStorage;
 

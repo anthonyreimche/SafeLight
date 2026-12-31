@@ -11,10 +11,15 @@
 // is stubbed per-test instead, where the expected numbers are visible.
 
 import { afterEach } from "vitest";
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
 
 // `globals` is off, so Testing Library can't install its own auto-cleanup.
 afterEach(cleanup);
+
+// How long findBy and waitFor look before they say what is missing. They answer as
+// soon as it is there; their own limit of 1 s is less than a busy computer can keep a
+// worker waiting. Under the 5 s a test has, so theirs is the message that shows.
+configure({ asyncUtilTimeout: 4_000 });
 
 if (!Element.prototype.scrollIntoView) {
   Element.prototype.scrollIntoView = function scrollIntoView(): void {};
