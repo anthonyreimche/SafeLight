@@ -4,6 +4,8 @@
 // be preserved in derived versions.
 
 import type { DevelopParams, Mask } from "@/catalog/types";
+import { contentsChange } from "@/catalog/file-revision";
+import { photoById, useCatalogStore } from "@/state/catalog-store";
 import { effectivePipelineId, resolvePipelineFor } from "@/extensions/pipelines";
 import { useRegistry } from "@/extensions/registry";
 import { variantTextureKey } from "./webgl/stage-texture-variant";
@@ -53,7 +55,7 @@ const MAX_NAMED_RASTERS = 256;
 const rasterVariants = new Map<string, MaskRasterVariant>();
 const namedFor = new WeakMap<
   readonly Mask[],
-  { photoId: string; kinds: readonly RegisteredMaskComponentKind[]; name: string | null }
+  { photoId: string; contents: string | undefined; kinds: readonly RegisteredMaskComponentKind[]; name: string | null }
 >();
 
 function fileRaster(name: string, variant: MaskRasterVariant): void {
@@ -81,15 +83,18 @@ function rasterOf(masks: readonly Mask[], photoId: string): MaskRasterVariant | 
 
 /** The variant of Masking's raster a frame of photo `photoId` draws: named by
  *  the photo, each extension component's kind, values and inversion in channel
- *  order, and each kind's generation, so new coverage is a new variant. None
+ *  order, each kind's generation, so new coverage is a new variant, and the
+ *  contents saved over the photo's file, which its coverage is made from. None
  *  without extension components, or while Masking declares no raster. */
 function maskRasterNames(params: DevelopParams, photoId: string | undefined): Record<string, string> {
   if (photoId === undefined || params.masks.length === 0) return {};
   const stage = useRegistry.getState().processingStages["safelight.masks.coverage"];
   if (!stage?.textures?.some((t) => `${stage.id}.${t.key}` === MASK_RASTERS_KEY)) return {};
   const kinds = maskComponentKinds();
+  const photo = photoById(useCatalogStore.getState().photos, photoId);
+  const contents = photo && contentsChange(photo);
   const known = namedFor.get(params.masks);
-  if (known?.photoId === photoId && known.kinds === kinds) {
+  if (known?.photoId === photoId && known.kinds === kinds && known.contents === contents) {
     if (known.name === null) return {};
     const variant = rasterVariants.get(known.name);
     if (variant) {
@@ -100,13 +105,12 @@ function maskRasterNames(params: DevelopParams, photoId: string | undefined): Re
   const raster = rasterOf(params.masks, photoId);
   let name: string | null = null;
   if (raster) {
-    const text = JSON.stringify(
-      raster.components.map((c) => [c.type, c.values, c.invert, maskComponentKind(c.type)?.generation ?? null]),
-    );
+    const made = raster.components.map((c) => [c.type, c.values, c.invert, maskComponentKind(c.type)?.generation ?? null]);
+    const text = JSON.stringify(contents ? [made, contents] : made);
     name = `${simpleHash(photoId)}-${simpleHash(text)}-${text.length.toString(36)}`;
     fileRaster(name, raster);
   }
-  namedFor.set(params.masks, { photoId, kinds, name });
+  namedFor.set(params.masks, { photoId, contents, kinds, name });
   return name ? { [MASK_RASTERS_KEY]: name } : {};
 }
 

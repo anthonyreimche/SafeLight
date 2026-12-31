@@ -57,6 +57,7 @@ const GROUP_OF: Record<StampedField, PhotoGroup> = {
   exif: "file",
   metadataPending: "file",
   undatedBy: "file",
+  fileRevision: "file",
   rating: "rating",
   colorLabel: "colorLabel",
   flag: "flag",

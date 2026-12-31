@@ -206,6 +206,7 @@ export type RebuiltChange = Partial<
     | "metadataPending"
     | "undatedBy"
     | "fileReading"
+    | "fileRevision"
   >
 >;
 

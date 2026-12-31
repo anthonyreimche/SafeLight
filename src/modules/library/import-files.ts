@@ -16,7 +16,7 @@ import { fsErrorText } from "@/project/fs-errors";
 import { isNotFound } from "@/project/fs";
 import { folderSegments, isEntryName } from "@/project/entry-names";
 import { importPhoto, isSupportedName } from "./import-record";
-import { reimportPhotos } from "./import-passes";
+import { readFilesAgain } from "./read-files-again";
 
 /** The largest file one call accepts: a blob is held in memory whole while it is
  *  written. */
@@ -330,12 +330,7 @@ async function takeInPlace(root: FileSystemDirectoryHandle, path: string, signal
   const known = photosAt(path);
   const master = known.find((p) => !p.copyOf);
   if (master) {
-    const { ok } = await reimportPhotos(
-      known,
-      undefined,
-      (photo, change) => useCatalogStore.getState().mergeRebuiltPhoto(photo.id, change),
-      signal,
-    );
+    const { ok } = await readFilesAgain(known, signal);
     if (signal.aborted) return fail(PROJECT_CLOSED);
     return ok > 0 ? { path, id: master.id, updated: true } : fail(`“${name}” couldn't be read again.`);
   }

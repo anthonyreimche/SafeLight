@@ -9,6 +9,8 @@
 // view asks for it.
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { rawPhoto } from "@/raw/raw-photo.test-support";
+import { useCatalogStore } from "@/state/catalog-store";
 import { DEFAULT_DEVELOP_PARAMS, type DevelopParams, type Mask, type MaskComponent } from "@/catalog/types";
 import { defaultMaskAdjustments } from "@/catalog/defaults";
 import { registerProcessingStage, unregisterExtension } from "@/extensions/registry";
@@ -54,6 +56,7 @@ beforeEach(() => {
   registerMaskComponentKind("acme.fuzzy", { name: "pick", label: "Pick", create: () => ({}), coverage: async () => null });
 });
 afterEach(() => {
+  useCatalogStore.setState({ photos: [] });
   unregisterMaskComponentKindsOf("acme.fuzzy");
   unregisterExtension(MASKS_EXTENSION_ID);
 });
@@ -97,6 +100,19 @@ describe("the mask raster a frame names", () => {
     expect(named(withMasks([mask("m1", [fuzzy("a", undefined, { invert: true })])]))).not.toBe(name);
     refreshMaskCoverage("acme.fuzzy", "pick");
     expect(named(base)).not.toBe(name);
+  });
+
+  it("changes once the photo's file was saved again with other contents", () => {
+    const base = withMasks([mask("m1", [fuzzy("a")])]);
+    const hold = (fileRevision?: string) =>
+      useCatalogStore.setState({ photos: [{ ...rawPhoto("a.NEF"), id: PHOTO, fileRevision }] });
+    hold();
+    const name = named(base);
+    hold("aa.1");
+    const saved = named(base);
+    expect(saved).not.toBe(name);
+    hold("bb.2");
+    expect(named(base)).not.toBe(saved);
   });
 
   it("doesn't change with the rest of the edit", () => {

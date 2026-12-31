@@ -50,6 +50,7 @@ import {
   type EditState,
   type StoredPhoto,
 } from "@/catalog/types";
+import { resizedRevision } from "@/catalog/file-revision";
 import { historyCursor } from "@/catalog/history-cursor";
 import { heldEditsChanged, type CatalogStorage } from "@/catalog/storage";
 import type { LoadedPreview } from "@/state/thumbnail-loader";
@@ -1596,14 +1597,15 @@ export class ProjectStorage implements CatalogStorage {
 
   /** `photo` at the size the listing gave its file `file`, when that changed: the
    *  file was rewritten in place. Stamped as changed, so the record and what is
-   *  keyed by its size (the RAW cache) follow the file. */
+   *  keyed by its size (the RAW cache) or its contents (what this window decoded
+   *  when it had the project open before) follow the file. */
   private resize(photo: CatalogPhoto, file: ScannedFile): CatalogPhoto {
     if (file.size === undefined || photo.fileSize === file.size) return photo;
     const stamps = { ...this.photoStamps.get(photo.id), file: this.clock.next() };
     this.photoStamps.set(photo.id, stamps);
     this.changedPhotos.add(photo.id);
     this.resized = true;
-    return { ...photo, fileSize: file.size };
+    return { ...photo, fileSize: file.size, fileRevision: resizedRevision(file.size) };
   }
 
   /** Remove the previews of photos this copy holds no record of, which an import

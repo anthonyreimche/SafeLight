@@ -27,7 +27,7 @@ import { visibleStack, visibleStackMembers } from "./photo-navigation";
 import { alertDialog } from "@/ui/components/ConfirmDialog";
 import { isNativeFS } from "@/project/native-fs";
 import { projectPassSignal } from "@/project/project-store";
-import { reimportPhotos } from "./import-photos";
+import { readFilesAgain } from "./read-files-again";
 import { canLocate, locateMissingPhoto } from "@/project/locate-missing";
 import { copySettingsSource, pasteSettings } from "@/catalog/paste-settings";
 import { updateProcessing } from "@/catalog/update-processing";
@@ -229,12 +229,7 @@ export function usePhotoActions(): PhotoActions {
     if (ids.length === 0) return;
     const idSet = new Set(ids);
     const targets = useCatalogStore.getState().photos.filter((p) => idSet.has(p.id));
-    const result = await reimportPhotos(
-      targets,
-      undefined,
-      (p, change) => useCatalogStore.getState().mergeRebuiltPhoto(p.id, change),
-      projectPassSignal(),
-    );
+    const result = await readFilesAgain(targets, projectPassSignal());
     const message = reimportReport(result);
     if (message) await alertDialog({ title: "Re-import", message });
   }, []);

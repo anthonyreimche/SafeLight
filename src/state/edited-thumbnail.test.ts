@@ -66,7 +66,8 @@ vi.mock("@/rendering/render-bridge", () => ({
 }));
 vi.mock("@/catalog/load-image", () => ({
   loadPhotoImage: decode,
-  photoSourceKey: (photo: CatalogPhoto) => `${photo.id}:${photo.rotation}`,
+  photoSourceKey: (photo: CatalogPhoto) =>
+    `${photo.id}:${photo.rotation}${photo.fileRevision ? `:${photo.fileRevision}` : ""}`,
 }));
 vi.mock("./catalog-store", () => ({
   useCatalogStore: { getState: () => catalog },
@@ -74,7 +75,7 @@ vi.mock("./catalog-store", () => ({
 const noteRecentPreview = vi.hoisted(() => vi.fn<(photoId: string, preview: Blob) => Promise<void>>(async () => {}));
 vi.mock("@/project/recent-edits", () => ({ noteRecentPreview }));
 
-import { refreshStoredThumbnails, regenerateEditedThumbnail } from "./edited-thumbnail";
+import { redrawEditedPreview, refreshStoredThumbnails, regenerateEditedThumbnail } from "./edited-thumbnail";
 import { setCatalogStorage, type CatalogStorage } from "@/catalog/storage";
 import { editFingerprint } from "@/catalog/edit-fingerprint";
 import { loadSavedEdit } from "@/catalog/edit-params";
@@ -85,6 +86,7 @@ import { registerProcessingStage, unregisterExtension } from "@/extensions/regis
 import { useSettings } from "./settings-store";
 import { framedPreviewEdit, previewFrameCrop } from "./framed-preview";
 import { useDevelopStore } from "./develop-store";
+import { setLiveViewSource } from "@/rendering/render-bridge/live-status";
 import { AMOUNT, DERIVED_EXT, TWICE, derivedStage } from "./render-look.fixtures";
 
 const PHOTO_ID = "photo-1";
@@ -343,6 +345,24 @@ describe("rendering from the resident source", () => {
     const merged = catalog.mergeRebuiltPhoto.mock.calls[0][1];
     await expect(textOf(merged.thumbnailBlob)).resolves.toBe(`${PHOTO_ID}:90`);
     await expect(textOf(written.at(-1)?.thumbnailBlob)).resolves.toBe(`${PHOTO_ID}:90`);
+  });
+
+  it("renders again, from the file as it is now, a preview whose file was read again while it rendered", async () => {
+    const g = gate();
+    bridge.renderThumbnailFromSource.mockImplementation(async (opts) => {
+      if (!opts.key.includes("aa.1")) await g.wait;
+      return new Blob([opts.key]);
+    });
+    regenerateEditedThumbnail(PHOTO_ID, params(1), 5000);
+    await settle();
+
+    catalog.photos = [photo({ fileRevision: "aa.1" })];
+    g.open();
+    await settle();
+
+    expect(written).toHaveLength(1);
+    await expect(textOf(written[0].thumbnailBlob)).resolves.toContain("aa.1");
+    expect(catalog.mergeRebuiltPhoto).toHaveBeenCalledTimes(1);
   });
 
   it("takes a photo saved with no rotation as unturned, and renders it once", async () => {
@@ -809,6 +829,56 @@ describe("per-photo coalescing", () => {
 
 // SafeLight #297: Paste Settings, Update processing and an extension's write change
 // a stored edit outside Develop, and the grid preview is drawn again from it.
+describe("redrawEditedPreview", () => {
+  const save = (currentIndex: number): void => {
+    const step = (exposure: number) => ({ timestamp: 0, label: "", params: params(exposure), paramBag: {} });
+    savedEdits.set(PHOTO_ID, { photoId: PHOTO_ID, currentIndex, stack: [step(0), step(1)] });
+  };
+
+  beforeEach(() => {
+    bridge.renderThumbnailFromSource.mockResolvedValue(rendered);
+    catalog.photos = [photo()];
+  });
+
+  it("draws the edit over a preview built from the file", async () => {
+    save(1);
+    await redrawEditedPreview(PHOTO_ID);
+    await vi.waitFor(() => expect(catalog.mergeRebuiltPhoto).toHaveBeenCalledTimes(1));
+    expect(bridge.renderThumbnailFromSource.mock.calls[0][0].params.exposure).toBe(1);
+  });
+
+  // Background work passes over a RAW Develop is decoding, and would settle for
+  // the camera's preview of it.
+  it("waits for the decode of a RAW open in Develop", async () => {
+    save(1);
+    useDevelopStore.setState({ photoId: PHOTO_ID });
+    let final = false;
+    setLiveViewSource({ photoId: () => PHOTO_ID, processVersion: () => 3, finalSource: () => final });
+    vi.useFakeTimers();
+    try {
+      const redrawn = redrawEditedPreview(PHOTO_ID);
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(bridge.renderThumbnailFromSource).not.toHaveBeenCalled();
+      final = true;
+      await vi.advanceTimersByTimeAsync(1000);
+      await redrawn;
+    } finally {
+      vi.useRealTimers();
+      setLiveViewSource(null);
+      useDevelopStore.setState({ photoId: null });
+    }
+    await vi.waitFor(() => expect(bridge.renderThumbnailFromSource).toHaveBeenCalled());
+  });
+
+  it("leaves the preview of a photo without an edit, or back at its Original", async () => {
+    await redrawEditedPreview(PHOTO_ID);
+    save(0);
+    await redrawEditedPreview(PHOTO_ID);
+    await settle();
+    expect(bridge.renderThumbnailFromSource).not.toHaveBeenCalled();
+  });
+});
+
 describe("refreshStoredThumbnails", () => {
   const save = (photoId: string, exposure: number, paramBag: Record<string, unknown> = {}): void => {
     savedEdits.set(photoId, {

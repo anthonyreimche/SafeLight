@@ -42,7 +42,7 @@ import { getSettings } from "@/state/settings-store";
 import { convertInputFrame, readFilePicture } from "@/raw/frame-bridge";
 import { isDeepPng } from "@/raw/png-codes";
 import type { CodeDecoder } from "@/raw/profile-frame";
-import { hasCameraMatch, learnedMatch, rememberLearned, rememberSourceFrame, type DecodeLearned } from "./decode-learned";
+import { fileReadAgainSince, hasCameraMatch, learnedMatch, rememberLearned, rememberSourceFrame, type DecodeLearned } from "./decode-learned";
 import { readsOwnCodes } from "./file-reading";
 import { inputProfileKey, resolveInputTransform } from "./input-profiles";
 import { isSourceFile, sourceOriginalHeld } from "@/project/library-sources";
@@ -113,9 +113,10 @@ const NOT_DECODED: Shortfall = { unsupported: false, timedOut: false };
 // profile is read (input-profiles.ts), which a RAW's never do, and a TIFF's or
 // PNG's on whether it is read at its own bit depth (file-reading.ts). A RAW's
 // depend on the decoders that read it once an extension's leads them
-// (rawSignature).
+// (rawSignature). A file saved again holds other pixels (fileRevision).
 export function photoSourceKey(photo: CatalogPhoto): string {
-  const key = `${photo.id}:${photo.rotation ?? 0}`;
+  const revision = photo.fileRevision ? `:f${photo.fileRevision}` : "";
+  const key = `${photo.id}:${photo.rotation ?? 0}${revision}`;
   if (isRawFile({ name: photo.filename } as File)) {
     const signature = rawSignature(photo);
     return signature ? `${key}:d${signature}` : key;
@@ -514,7 +515,7 @@ export async function loadPhotoImage(
             const cachedEdge = cached ? Math.max(cached.width, cached.height) : 0;
             const bestEdge = Math.min(getSettings().rawCacheMaxEdge, Math.max(r.width, r.height));
             const incomplete = cached !== null && cached.full === null;
-            if (cache && keyed && (cachedEdge < bestEdge || incomplete)) {
+            if (cache && keyed && !fileReadAgainSince(photo) && (cachedEdge < bestEdge || incomplete)) {
               const verdicts = f.decoder === undefined ? undefined : { markerKey, decoder: f.decoder };
               writeCachedPreview(cacheKey, r.data, r.width, r.height, cacheGeneration, f.entry, verdicts);
             }

@@ -116,6 +116,23 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe("useDevelopPhotoLoad when the open photo's file is saved again", () => {
+  it("loads the photo again, once for each change of contents", async () => {
+    bindSource.mockResolvedValue(true);
+    const view = renderHook((photo: CatalogPhoto) => useDevelopPhotoLoad({ ...args, photo }), { initialProps: PHOTO });
+    await settle();
+    view.rerender({ ...PHOTO, rating: 3 });
+    await settle();
+    expect(bindSource).toHaveBeenCalledTimes(1);
+
+    view.rerender({ ...PHOTO, fileRevision: "aa.1" });
+    await settle();
+    view.rerender({ ...PHOTO, fileRevision: "bb.2" });
+    await settle();
+    expect(new Set(bindSource.mock.calls.map(([key]) => key)).size).toBe(3);
+  });
+});
+
 describe("useDevelopPhotoLoad when the load fails outside the decode", () => {
   it("stops loading and says it can't show the photo", async () => {
     bindSource.mockRejectedValue(new Error("bridge disposed"));

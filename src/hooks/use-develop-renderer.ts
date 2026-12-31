@@ -659,12 +659,13 @@ export function useDevelopRenderer(
     pushRef.current();
   }, [view, pipelineId, asShotTemperature, viewAspect, bypassedPanels, viewValues, maskViewValues]);
 
-  // A new photo starts from metadata aspect until a frame of its source is drawn,
-  // so a failed/slow decode never leaves the previous photo's aspect in place.
+  // A new photo, or one whose file was saved again, starts from metadata aspect until
+  // a frame of its source is drawn, so a failed/slow decode never leaves the previous
+  // source's aspect in place, and what follows sourceSize sees a new source arrive.
   useEffect(() => {
     setSourceSize({ width: 0, height: 0 });
     useDevelopStore.getState().setSourceSize(0, 0);
-  }, [photo?.id]);
+  }, [photo?.id, photo?.fileRevision]);
 
   useEffect(() => {
     const bridge = bridgeRef.current;
