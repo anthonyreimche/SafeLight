@@ -7,6 +7,7 @@
 // Requests go to the engine as JSON lines; events and image frames come back framed.
 
 import type { DevelopParams } from "@/catalog/types";
+import type { StandInKind } from "@/extensions/api/export";
 import type { LockInfo, MovedPhoto } from "@/project/storage-options";
 
 export const ENGINE_PROTOCOL = 3;
@@ -62,7 +63,8 @@ export type EngineEvent =
   /** `text` is a command's progress line, "" when it is done with it; a command's progress without
    *  `text` only says it is still running. */
   | { id: number; type: "progress"; phase?: "files" | "camera-data"; done: number; total: number; photoId?: string; text?: string }
-  | { id: number; type: "exported"; photoId: string; path?: string; frame?: number; width: number; height: number; colourSpace: string; bytes: number }
+  /** `standIn`: what it was made from, when that isn't its original in full. */
+  | { id: number; type: "exported"; photoId: string; path?: string; frame?: number; width: number; height: number; colourSpace: string; bytes: number; standIn?: StandInKind }
   | { id: number; type: "frame"; frame: number; width: number; height: number; encoding: "png" | "rgba"; photoId?: string }
   | { id: number; type: "import-plan"; workingDir: string; location: "in-folder" | "external"; created: boolean; newFiles: number }
   | { id: number; type: "import-file"; relPath: string; photoId?: string; state: "ok" | "no-preview" | "failed"; error?: string }

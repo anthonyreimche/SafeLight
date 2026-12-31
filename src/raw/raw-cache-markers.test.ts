@@ -292,7 +292,7 @@ describe("markers of each decoder", () => {
     const decoder = { id: "fast", label: "Fast", extensions: [".nef"], decode: async () => null };
     const extension = { id: "ext.raw/fast", owner: "ext.raw", label: "Fast", version: "1.2.0", formats: ["nef"], decoder };
 
-    expect(DECODER_ID).toBe("libraw-0.22.1+3");
+    expect(DECODER_ID).toBe("libraw-0.22.1+4");
     expect(decoderMarkerId({ id: "libraw", owner: "core", label: "Built-in" })).toBe(DECODER_ID);
     expect(decoderMarkerId(extension)).toBe(EXTENSION);
   });

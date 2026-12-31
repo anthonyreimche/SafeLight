@@ -86,7 +86,7 @@ vi.mock("@/state/catalog-store", () => ({
 import { fillCacheEntry } from "./cache-fill";
 
 const EXTENSION = "ext.raw/fast@1.2.0";
-const LIBRAW = "libraw-0.22.1+3";
+const LIBRAW = "libraw-0.22.1+4";
 const SIGNATURE = `${EXTENSION}>libraw`;
 const KEY = "v6:a.NEF:64:0";
 

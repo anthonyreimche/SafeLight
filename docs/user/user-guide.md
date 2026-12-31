@@ -144,7 +144,9 @@ Exports render through the same worker WebGL pipeline as the Develop view, so ou
 
 When in doubt, use sRGB: it's what nearly every screen, phone and website expects.
 
-When a photo can't be exported, the panel counts it, and lists it with the reason where that is known. An edited photo is skipped with "The original isn't available." when its original can't be reached (a drive unplugged, or access not granted) and all Safelight has of it is its stored preview, which already shows the edit. Reconnect the original and export it again.
+When a photo can't be exported, the panel counts it, and lists it with the reason where that is known. An edited photo is skipped with "The original isn't available." when its original can't be reached (a drive unplugged, or access not granted) and all Safelight has of it is its stored preview, which already shows the edit. Reconnect the original and export it again. A RAW is skipped, too, when there isn't enough memory to read it at the export's size, or when reading it took too long: close other apps and try again, or export it smaller.
+
+When a photo wasn't made from its original in full, the panel names it and says why: from the camera's preview, for a RAW Safelight can't open yet; smaller than asked, for a photo too large for the computer to read or draw in full; or with a backup decoder, when the usual one failed.
 
 To edit and export from a terminal or a script instead, see [Safelight Unplugged](unplugged.md).
 

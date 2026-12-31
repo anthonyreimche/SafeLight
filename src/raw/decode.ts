@@ -43,6 +43,7 @@ import { decodeRawFloatViaLibRaw } from "./libraw-wasm-adapter";
 import { decodeLinearDngFrame, finishLinearFrame, isAbandoned } from "./frame-bridge";
 import { linearDngKind, type LinearDngResult } from "./linear-dng";
 import type { BuiltFrame } from "./frame-job";
+import { isOutOfMemory } from "./out-of-memory";
 import { decoderMarkerId } from "./raw-cache";
 import {
   acceptsVerdict,
@@ -297,9 +298,11 @@ async function decodeFloat(
       : await decodeWithLibRaw(file, request, id, bytes);
     const decoder = decoderMarkerId(entry);
     if (!("failure" in decoded)) {
+      const insteadOf = failures.find((f) => f.failure === "transient" && !f.declined);
       return {
         ...decoded,
         decoder,
+        ...(insteadOf ? { insteadOf } : {}),
         ...(unsupportedBy.length > 0 ? { unsupportedBy } : {}),
         ...(signature ? { signature } : {}),
       };
@@ -315,6 +318,7 @@ async function decodeFloat(
     failure: unsupported ? "unsupported" : "transient",
     ...(reason ? { reason } : {}),
     ...(failures.some((f) => f.timedOut) ? { timedOut: true } : {}),
+    ...(failures.some((f) => f.outOfMemory) ? { outOfMemory: true } : {}),
     ...(unsupported && failures.some((f) => f.tooLarge) ? { tooLarge: true } : {}),
     unsupportedBy,
   };
@@ -330,7 +334,7 @@ async function decodeWithLibRaw(
   try {
     buffer = typeof bytes === "function" ? await bytes() : (bytes ?? (await file.arrayBuffer()));
   } catch (e) {
-    return { failure: "transient", reason: `couldn't read the file (${describeError(e)})` };
+    return failedForNow(`couldn't read the file (${describeError(e)})`, e);
   }
 
   // A floating-point linear DNG is the in-house decoder's alone.
@@ -354,10 +358,12 @@ async function decodeWithLibRaw(
   // (sensor-native orientation). A file they can't take either keeps libraw's
   // verdict.
   if (transfer) return viaLib;
+  const insteadOf = viaLib.failure === "transient" ? { insteadOf: viaLib } : {};
   if (linear === "integer") {
     const own = await decodeWithLinearDng(buffer, !bytes, request, id);
-    if (!("failure" in own) || own.failure === "aborted") return own;
-    return { ...viaLib, reason: `${viaLib.reason ?? "no decoder took the file"} (in-house decode: ${own.reason})` };
+    if (!("failure" in own)) return { ...own, ...insteadOf };
+    if (own.failure === "aborted") return own;
+    return neither(viaLib, own.reason ?? "no reason given", own.outOfMemory);
   }
   try {
     const reader = new TiffReader(buffer);
@@ -366,10 +372,20 @@ async function decodeWithLibRaw(
     const plane = readSensorPlane(reader, info);
     if (!plane) return viaLib;
     const data = developRawPlaneFloat(plane.samples, plane.options);
-    return { data, width: info.width, height: info.height, oriented: false };
+    return { data, width: info.width, height: info.height, oriented: false, ...insteadOf };
   } catch (e) {
-    return { ...viaLib, reason: `${viaLib.reason ?? "no decoder took the file"} (in-house decode: ${describeError(e)})` };
+    return neither(viaLib, describeError(e), isOutOfMemory(e));
   }
+}
+
+/** libraw's verdict on a file the in-house decoder couldn't read either, for
+ *  `reason`: one that ran out of memory over it might yet. */
+function neither(viaLib: DecodeFailure, reason: string, outOfMemory = false): DecodeFailure {
+  return {
+    ...viaLib,
+    ...(outOfMemory ? { failure: "transient", outOfMemory } : {}),
+    reason: `${viaLib.reason ?? "no decoder took the file"} (in-house decode: ${reason})`,
+  };
 }
 
 /** A linear DNG by the in-house decoder (linear-dng.ts), in the frame worker.
@@ -394,10 +410,10 @@ async function decodeWithLinearDng(
     );
   } catch (e) {
     if (isAbandoned(e)) return ABORTED;
-    return { failure: "transient", reason: `linear DNG decode: ${describeError(e)}` };
+    return failedForNow(`linear DNG decode: ${describeError(e)}`, e);
   }
   if ("rejected" in result) {
-    if (result.transient) return { failure: "transient", reason: result.rejected };
+    if (result.transient) return { failure: "transient", reason: result.rejected, outOfMemory: true };
     return { failure: "unsupported", reason: result.rejected, ...(result.tooLarge ? { tooLarge: true } : {}) };
   }
   if (id !== undefined) unanswered.delete(id);
@@ -456,7 +472,8 @@ async function decodeWithExtension(
   if (!outcome.ok) {
     if (outcome.aborted) return ABORTED;
     // Passed on unread, or a failure that may pass: nothing held against the file.
-    if (outcome.declined || outcome.transient) return { failure: "transient", reason: outcome.reason };
+    if (outcome.declined) return { failure: "transient", reason: outcome.reason, declined: true };
+    if (outcome.transient) return failedForNow(outcome.reason, outcome.reason);
     if (!outcome.timedOut) return { failure: "unsupported", reason: outcome.reason };
     if (key !== undefined) markUnanswered(key);
     return { failure: "transient", reason: outcome.reason, timedOut: true };
@@ -482,7 +499,7 @@ async function decodeWithExtension(
     );
   } catch (e) {
     if (isAbandoned(e)) return ABORTED;
-    return { failure: "transient", reason: `${entry.label}: the frame couldn't be finished (${describeError(e)})` };
+    return failedForNow(`${entry.label}: the frame couldn't be finished (${describeError(e)})`, e);
   }
   const sourceWidth = frameSide(image.sourceWidth, image.width);
   const sourceHeight = frameSide(image.sourceHeight, image.height);
@@ -498,6 +515,12 @@ async function decodeWithExtension(
     ...(built.entry ? { entry: built.entry } : {}),
   };
 }
+
+const failedForNow = (reason: string, error: unknown): DecodeFailure => ({
+  failure: "transient",
+  reason,
+  ...(isOutOfMemory(error) ? { outOfMemory: true } : {}),
+});
 
 const describeError = (e: unknown): string =>
   e instanceof Error ? `${e.name}: ${e.message}` : String(e);

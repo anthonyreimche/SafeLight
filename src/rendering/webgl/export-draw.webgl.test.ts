@@ -614,3 +614,21 @@ describe("version 3's output sharpening", () => {
     }
   });
 });
+
+// Past 5760² pixels Chromium hands a canvas a smaller buffer without a word, and
+// a frame drawn at the canvas's size loses its edges.
+describe("a frame larger than the canvas's own buffer", () => {
+  it("is known before it is drawn, so an export can draw it elsewhere", () => {
+    const { canvas } = glHarness();
+    const size = { width: canvas.width, height: canvas.height };
+    withRenderer(undefined, (renderer) => {
+      canvas.width = 640;
+      canvas.height = 480;
+      expect(renderer.canvasHoldsFrame).toBe(true);
+      canvas.width = 8000;
+      canvas.height = 6000;
+      expect(renderer.canvasHoldsFrame).toBe(false);
+    });
+    Object.assign(canvas, size);
+  });
+});

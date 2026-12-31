@@ -26,6 +26,11 @@ const shortfalls = result({
   withoutEffectsTooMany: ["Relight"],
   missing: ["a.dng", "b.dng"],
   masksLeftOut: ["1", "2", "3", "4", "5", "6"].map((n) => ({ filename: `${n}.dng`, effects: ["AI Select"] })),
+  standIns: [
+    { filename: "7.dng", used: "preview" },
+    { filename: "8.dng", used: "smaller" },
+    { filename: "9.dng", used: "decoder" },
+  ],
   zipFellBack: true,
 });
 
@@ -68,8 +73,17 @@ describe("exportStatus", () => {
     expect(exportStatus(shortfalls)).toContain("(its size didn't match the photo): 1.dng, 2.dng, 3.dng, 4.dng and 2 more.");
   });
 
+  it("names the photos made from less than their full RAW, with why", () => {
+    updateSettings({ language: "en" });
+    expect(exportStatus(shortfalls)).toContain(
+      "Exported from the camera's preview (Safelight can't open the RAW yet): 7.dng. " +
+        "Exported smaller than asked (too large for this computer to read or draw in full): 8.dng. " +
+        "Exported with a backup decoder (the usual one failed, so colours and detail may differ): 9.dng.",
+    );
+  });
+
   it.each(LANGUAGES.filter((l) => l.code !== "en").map((l) => l.code))("leaves no English in %s", (language) => {
     updateSettings({ language });
-    expect(exportStatus(shortfalls)).not.toMatch(/exported|Exported|effect'|mask |skipped|delivered|\{\w+\}/);
+    expect(exportStatus(shortfalls)).not.toMatch(/exported|Exported|effect'|mask |camera's|backup|skipped|delivered|\{\w+\}/);
   });
 });

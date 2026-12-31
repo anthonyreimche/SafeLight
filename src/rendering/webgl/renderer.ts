@@ -1255,6 +1255,14 @@ export class WebGLRenderer {
     return this.caps.maxTextureSize;
   }
 
+  /** Whether the canvas's own buffer is as large as the canvas, which is sized for
+   *  the current frame. Chromium gives a large canvas a smaller buffer without a
+   *  word (at most 5760² pixels, about 33 MP), and a frame drawn into it is cut
+   *  off at its edges. */
+  get canvasHoldsFrame(): boolean {
+    return this.gl.drawingBufferWidth >= this.canvas.width && this.gl.drawingBufferHeight >= this.canvas.height;
+  }
+
   /** Whether the GL context is lost: every frame drawn since reads back blank. */
   get contextLost(): boolean {
     return this.gl.isContextLost();

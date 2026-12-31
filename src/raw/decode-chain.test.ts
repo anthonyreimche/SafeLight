@@ -37,7 +37,7 @@ vi.mock("./libraw-wasm-adapter", () => ({
 import { decodeRawToBitmap, decodeRawToFloat } from "./decode";
 
 const EXTENSION = "ext.raw/fast@1.2.0";
-const LIBRAW = "libraw-0.22.1+3";
+const LIBRAW = "libraw-0.22.1+4";
 
 const raw = (name: string): File => new File([name], name, { lastModified: 1 });
 
@@ -112,6 +112,28 @@ describe("decodeRawToFloat while libraw leads", () => {
 
     expect(h.extension.map((e) => e.name)).toEqual(["A2.NEF"]);
     expect(image).toMatchObject({ width: 3, height: 2, decoder: EXTENSION, unsupportedBy: [LIBRAW] });
+  });
+});
+
+describe("a frame made after a decoder failed for now", () => {
+  it.each([
+    ["libraw's", (): void => {}, (): void => void (h.librawAnswer = noAnswer)],
+    ["an extension's", extensionFirst, (): void => void (h.extensionAnswer = () => Promise.reject(new RangeError("Array buffer allocation failed")))],
+  ])("names %s failure", async (_, order, fail) => {
+    order();
+    fail();
+
+    expect(await decodeRawToFloat(raw("I1.NEF"))).toMatchObject({ insteadOf: { failure: "transient" } });
+  });
+
+  it("names none after a decoder that can't read the file, or leaves it to the next", async () => {
+    extensionFirst();
+    h.extensionAnswer = () => Promise.resolve(null);
+    expect(await decodeRawToFloat(raw("I2.NEF"))).not.toHaveProperty("insteadOf");
+
+    dropImageDecoders("ext.raw");
+    registerImageDecoder("ext.raw", { id: "fast", label: "Fast", extensions: [".nef"], accepts: () => false, decode: async () => null });
+    expect(await decodeRawToFloat(raw("I3.NEF"))).not.toHaveProperty("insteadOf");
   });
 });
 

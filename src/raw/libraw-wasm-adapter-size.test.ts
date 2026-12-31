@@ -156,13 +156,17 @@ describe("decodeRawFloatViaLibRaw, a frame past libraw's heap", () => {
     });
   });
 
-  it("counts this page running out of memory for such a frame as too large", async () => {
+  // The computer's state, not the file's: with more memory free it may decode.
+  it.each([
+    ["this page", new RangeError("Array buffer allocation failed")],
+    ["libraw's worker", "out of memory"],
+  ])("leaves %s running out of memory for such a frame as transient", async (_, error) => {
     h.metadata = { ...h.metadata, ...HUGE };
-    h.imageError = new RangeError("Array buffer allocation failed");
+    h.imageError = error;
 
     expect(await decodeRawFloatViaLibRaw(new ArrayBuffer(2 * MIB))).toMatchObject({
-      failure: "unsupported",
-      tooLarge: true,
+      failure: "transient",
+      outOfMemory: true,
     });
   });
 
@@ -171,6 +175,7 @@ describe("decodeRawFloatViaLibRaw, a frame past libraw's heap", () => {
 
     expect(await decodeRawFloatViaLibRaw(new ArrayBuffer(2 * MIB))).toEqual({
       failure: "transient",
+      outOfMemory: true,
       reason: "decode error: Array buffer allocation failed",
     });
   });

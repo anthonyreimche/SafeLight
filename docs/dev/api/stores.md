@@ -384,7 +384,7 @@ renderPhotos(
   settings?: Partial<ExportSettings>,  // merged over the defaults
   onProgress?: (p: { done; total; filename }) => void,
   options?: { paramBag?; signal?; processors? }, // this render only
-): Promise<RenderedPhoto[]>;           // { photo; blob; width; height; stagesDrawnWithout? }
+): Promise<RenderedPhoto[]>;           // { photo; blob; width; height; failure?; standIn?; stagesDrawnWithout? }
 exportPhotos(
   photos: CatalogPhoto[],
   settings: ExportSettings,            // the whole of them, not merged
@@ -404,7 +404,8 @@ onExport(cb: (run: { extensionId; photoIds; jobs: { settings; folder }[]; result
 **Notes**
 
 - A PNG renders at 8 bits whatever the Preference says, unless you pass `pngBitDepth: 16` (3.1.0).
-- `blob` is `null` for a photo that couldn't be decoded, or an edited photo whose original is out of reach.
+- `blob` is `null` for a photo that couldn't be decoded, or whose original is out of reach. `failure` then says why, worded for the user, where that is known (3.3.1).
+- `standIn` says what an image was made from when that isn't the photo's original in full: `"preview"`, the camera's preview inside a RAW Safelight can't open; `"decoder"`, another decoder's reading, the usual one having failed, so colours and detail may differ; `"smaller"`, a frame smaller than the size you asked for, because the whole one is too large for this computer to read or draw. It is absent for a photo rendered in full. Say so to the person when you hand them the image. A photo that would come out complete another time (no memory left, a decode that took too long, a file that can't be read right now) has no image instead: before 3.3.1 it could be rendered from the camera's preview or a smaller cached copy without a word. Needs Safelight 3.3.1.
 - `width` and `height` include a `processPixels` mat. If a `process(blob)` resizes the file, read the size from the blob.
 - `stagesDrawnWithout` lists, by stage id, the effects the photo's edit calls for that its render went without because they couldn't run on this graphics card: a shader that failed to build, or no room on the GPU for a stage's result. It is absent when every effect drew. Check it before you ship or reuse a render: such a photo doesn't look as it does in Develop. Needs Safelight 3.2.10.
 - Export processors (a watermark, say) run on every `renderPhotos` render, as they do on an export. Pass `processors: false` to run none, for a frame you use as source pixels rather than as a delivered file (Safelight 3.2.0).
@@ -421,6 +422,7 @@ onExport(cb: (run: { extensionId; photoIds; jobs: { settings; folder }[]; result
 - `withoutEffectsAtSize` lists those of `withoutEffects` that only ever missed out for the export's size: the graphics card refused a target or layer that large for their result. A smaller export may keep them, and `exportStatus(result)` says the export's size kept them from running. Needs Safelight 3.2.10.
 - `withoutEffectsTooMany` lists those that missed out because too many effects were on at once: no texture unit was left for their result, or a program couldn't hold a copy for every mask. Fewer effects may keep them, at any size, and `exportStatus(result)` says so. Needs Safelight 3.2.10.
 - `masksLeftOut` lists the exported photos drawn without an extension's mask because the size its `coverage` gave didn't match its data (see `registerMaskComponentKind`), each as `{ filename, effects }` with the names of the extensions. Only masks that apply are listed, and `describeResult(result)` names the photos and the extensions. Needs Safelight 3.3.1.
+- `standIns` lists the exported photos that weren't made from their originals in full, each as `{ filename, used }` with the same words as a render's `standIn`, and `describeResult(result)` names them with why. Needs Safelight 3.3.1.
 - A photo whose original is missing (`photo.missing`: the folder's last open didn't find its file) is never drawn from a stand-in. `exportPhotos` skips it and lists its file name in `missing`, which `describeResult` counts; `renderPhotos` returns a null blob for it. Needs Safelight 3.2.10.
 - With a list of jobs, `exportPhotos` decodes each photo once, at the largest size any job asks for, and draws it once per job, photo by photo, into each job's own folder with its own settings, names and numbering. Progress counts every file of every job (`total` is photos × jobs) and `job` is the index of the job the file was for. A job that stops on its own (its disk is full) leaves the others running; a graphics driver reset stops them all. A `signal` stops every job, the photo in flight included (3.2.10; before, at the next file), and each result says `cancelled`. A ZIP delivery makes one archive per job.
 - `onExport` calls you after each `exportPhotos` run in this window ends, whichever extension made it, for a tool that keeps what the person does, such as a recorder of actions. It gives the photos, each job's settings and how it went; `folder` is the path the job wrote into (`null` for another delivery, or outside the desktop app), not a handle you could write through. A stopped run says `cancelled` in its results, and one that rejects isn't told. Returns the unsubscribe function, and stops with your extension. Needs Safelight 3.3.1.

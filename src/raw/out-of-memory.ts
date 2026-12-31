@@ -17,8 +17,10 @@ export class OutOfMemoryError extends Error {
 /** Whether `e` is a refused allocation: this module's error, or how the engine words
  *  one for a buffer, an ImageData, an
  *  ImageBitmap, a texture (webgl/renderer.ts) or an answer from another process. The RangeErrors a damaged
- *  file's lengths and offsets cause are worded otherwise. */
+ *  file's lengths and offsets cause are worded otherwise. A worker that answers
+ *  with the words alone (libraw's) is known by them too. */
 export function isOutOfMemory(e: unknown): boolean {
   if (e instanceof OutOfMemoryError) return true;
-  return e instanceof Error && /allocation failed|out of (GPU )?memory|could not be allocated|unable to deserialize cloned data/i.test(e.message);
+  const message = e instanceof Error ? e.message : e;
+  return typeof message === "string" && /allocation failed|out of (GPU )?memory|could not be allocated|unable to deserialize cloned data/i.test(message);
 }

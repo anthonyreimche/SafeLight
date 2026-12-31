@@ -13,6 +13,7 @@ import {
 import { decodeNetpbm } from "@/raw/netpbm";
 import { decodeTiff } from "@/raw/tiff-image";
 import { decodeRawToBitmap, decodeRawToFloat, decodeUnderWay, type RawDecodeRequest } from "@/raw/decode";
+import { worthKeeping, type DecodeFailure } from "@/raw/decode-result";
 import { acceptDecode, matchCameraPreview } from "@/raw/accept-decode";
 import { samplePreview, type PreviewSample } from "@/raw/preview-sample";
 import { halfLumaSamples } from "@/raw/camera-match";
@@ -67,17 +68,8 @@ import { convertLinearFrame, decodeHeifFrame } from "@/raw/heif-bridge";
 import type { HalfFrame } from "@/raw/profile-frame";
 import { isOutOfMemory } from "@/raw/out-of-memory";
 
-/** What a load settled on in place of the photo's own pixels, and why. */
-export interface Fallback {
-  /** Which preview, when the original couldn't be read or nothing in it decoded:
-   *  - "embedded": the camera's preview inside the RAW;
-   *  - "stored": the photo's stored preview, rendered with no edit;
-   *  - "stored-edited": the stored preview rendered with the edit `photo.previewEdit`
-   *    names. It already shows that edit, so it is never a source to render an edit
-   *    over: that would apply the edit twice. */
-  from: "embedded" | "stored" | "stored-edited";
-  /** The original couldn't be read: no handle on it, no access, or the file is gone. */
-  offline: boolean;
+/** Why a load's first choice gave nothing. */
+interface Shortfall {
   /** The RAW is marked unsupported: decoding it again won't help until the decoder
    *  changes. */
   unsupported: boolean;
@@ -89,29 +81,58 @@ export interface Fallback {
   reason?: string;
 }
 
+/** What a load settled on in place of the photo's own pixels, and why. */
+export interface Fallback extends Shortfall {
+  /** Which preview, when the original couldn't be read or nothing in it decoded:
+   *  - "embedded": the camera's preview inside the RAW;
+   *  - "stored": the photo's stored preview, rendered with no edit;
+   *  - "stored-edited": the stored preview rendered with the edit `photo.previewEdit`
+   *    names. It already shows that edit, so it is never a source to render an edit
+   *    over: that would apply the edit twice. */
+  from: "embedded" | "stored" | "stored-edited";
+  /** The original couldn't be read: no handle on it, no access, or the file is gone. */
+  offline: boolean;
+}
+
+/** The photo's own pixels, but not as they were asked for, and why:
+ *  - "copy": the RAW cache's, smaller than `minEdge`, as the original gave nothing;
+ *  - "decoder": as a decoder behind the photo's usual one reads them, that one
+ *    having failed for now. Colours and detail may differ. */
+export interface StandIn extends Shortfall {
+  by: "copy" | "decoder";
+}
+
 // A decoded image for the renderer: a linear float buffer (full sensor precision,
 // HDR-capable), the cached develop preview (the same linear scene RGBA as
 // binary16 bit patterns), or an 8-bit sRGB bitmap (a JPEG, or a fallback).
-export type DecodedImage =
+export type DecodedImage = (
   | {
       kind: "float";
       data: Float32Array;
       width: number;
       height: number;
       isFallbackPreview?: boolean;
+      /** The photo's full frame, when the decode is a smaller one: at full size it
+       *  needs more memory than there is, or than the decoder can take. */
+      wholeFrame?: { width: number; height: number };
       baselineExposure?: number;
       baselineShadows?: number;
     }
   | Float16Source
-  | { kind: "bitmap"; bitmap: ImageBitmap; fallback?: Fallback };
+  | { kind: "bitmap"; bitmap: ImageBitmap; fallback?: Fallback }
+) & { standIn?: StandIn };
 
-/** What the decode of a RAW said, for a fallback served after it. */
-type Shortfall = Omit<Fallback, "from" | "offline">;
 const NOT_DECODED: Shortfall = { unsupported: false, timedOut: false };
-const shortOfMemory = (e: unknown): Shortfall => ({
+const brokeOff = (e: unknown): Shortfall => ({
   ...NOT_DECODED,
-  outOfMemory: true,
+  ...(isOutOfMemory(e) ? { outOfMemory: true } : {}),
   reason: e instanceof Error ? e.message : String(e),
+});
+const shortfallOf = ({ failure, timedOut, outOfMemory, reason }: DecodeFailure): Shortfall => ({
+  unsupported: failure === "unsupported",
+  timedOut: timedOut ?? false,
+  ...(outOfMemory ? { outOfMemory } : {}),
+  reason,
 });
 
 // Stable key for a photo's decoded source pixels, used by the GPU source cache.
@@ -549,12 +570,10 @@ export async function loadPhotoImage(
             return loadPhotoImage(photo, opts);
           }
           if (f.failure === "unsupported" && !f.unsupportedBy) remember("unsupported");
-          shortfall = {
-            unsupported: f.failure === "unsupported",
-            timedOut: f.timedOut ?? false,
-            reason: f.reason,
-          };
+          shortfall = shortfallOf(f);
         } else if (f) {
+          const standIn: { standIn?: StandIn } = f.insteadOf ? { standIn: { by: "decoder", ...shortfallOf(f.insteadOf) } } : {};
+          const lasting = worthKeeping(f);
           // What the decode learned (as-shot WB, the exposure bias a Fujifilm
           // DR mode left in the raw, the camera match below) goes on the
           // photo's EXIF and is stored, so the cached-preview fast path has it
@@ -589,7 +608,7 @@ export async function loadPhotoImage(
           const keyed = (f.signature ?? "") === signature;
           // A photo keeps the first match it learns, so its look doesn't move
           // between a cached open and a larger export's fresh decode.
-          if (use && keyed && !hasCameraMatch(photo, signature)) {
+          if (use && keyed && lasting && !hasCameraMatch(photo, signature)) {
             Object.assign(learned, learnedMatch(match, photo, signature));
           }
           rememberLearned(photo, learned);
@@ -604,7 +623,7 @@ export async function loadPhotoImage(
             const cachedEdge = cached ? Math.max(cached.width, cached.height) : 0;
             const bestEdge = Math.min(getSettings().rawCacheMaxEdge, Math.max(r.width, r.height));
             const incomplete = cached !== null && cached.full === null;
-            if (cache && keyed && !fileReadAgainSince(photo) && (cachedEdge < bestEdge || incomplete)) {
+            if (cache && keyed && lasting && !fileReadAgainSince(photo) && (cachedEdge < bestEdge || incomplete)) {
               const verdicts = f.decoder === undefined ? undefined : { markerKey, decoder: f.decoder };
               writtenHere.add(cacheKey);
               writeCachedPreview(cacheKey, r.data, r.width, r.height, cacheGeneration, f.entry, verdicts);
@@ -612,8 +631,16 @@ export async function loadPhotoImage(
             if (!cache) remember("suspicious", f.decoder);
             const full = fullFrame(f, r);
             rememberSourceFrame(photo, full.width, full.height);
-            if (again) return float16Of(again, photo, signature);
-            return { kind: "float", data: r.data, width: r.width, height: r.height, ...cameraBaseline(photo, signature) };
+            if (again) return { ...float16Of(again, photo, signature), ...standIn };
+            return {
+              kind: "float",
+              data: r.data,
+              width: r.width,
+              height: r.height,
+              ...(f.halfSize ? { wholeFrame: full } : {}),
+              ...cameraBaseline(photo, signature),
+              ...standIn,
+            };
           }
           console.warn("[load] RAW colour mismatch vs embedded JPEG — using JPEG fallback");
           remember("unsupported", f.decoder);
@@ -629,7 +656,10 @@ export async function loadPhotoImage(
         // (smaller than the caller asked for): prefer it over the embedded
         // JPEG. It is the exact linear source Develop rendered the edit
         // against, so colours stay consistent even if resolution falls short.
-        if (cached) return float16Of(cached, photo, signature);
+        if (cached) {
+          const image = float16Of(cached, photo, signature);
+          return largeEnough(cached) ? image : { ...image, standIn: { by: "copy", ...shortfall } };
+        }
 
         // libraw failed or produced bad colors: fall back to the embedded JPEG
         // preview as an 8-bit bitmap. We deliberately do NOT route it through
@@ -652,14 +682,14 @@ export async function loadPhotoImage(
       }
     } catch (e) {
       // on to the bitmap path
-      if (isOutOfMemory(e)) shortfall = shortOfMemory(e);
+      shortfall = brokeOff(e);
     }
   }
   if (signal?.aborted) return null;
   if (original) {
     const own = await decodeNonRaw(photo, original, opts).catch((e: unknown) => {
       if (!isOutOfMemory(e)) throw e;
-      shortfall = shortOfMemory(e);
+      shortfall = brokeOff(e);
       return null;
     });
     if (own?.kind === "float16") rememberSourceFrame(photo, own.fullWidth ?? own.width, own.fullHeight ?? own.height);
@@ -677,7 +707,7 @@ export async function loadPhotoImage(
   if (!fallback && !isRaw) rememberSourceFrame(photo, bitmap.width, bitmap.height);
   return fallback
     ? { kind: "bitmap", bitmap, fallback: { ...fallback, ...shortfall } }
-    : { kind: "bitmap", bitmap };
+    : { kind: "bitmap", bitmap, standIn: { by: "decoder", ...shortfall } };
 }
 
 /** The full frame a float decode stands for, turned as `upright` is: a decode
@@ -739,6 +769,8 @@ const CODE_DECODERS: ReadonlySet<string> = new Set<CodeDecoder>(["browser", "tif
 
 const isCodeDecoder = (id: string): id is CodeDecoder => CODE_DECODERS.has(id);
 
+/** Told of a reading of the photo that failed for now, before the next is tried. */
+type NoteFailure = (why: Shortfall) => void;
 
 /** A non-RAW photo's own pixels from the first of its format's decoders, in
  *  the person's order, that reads `file`; null when none does. */
@@ -748,10 +780,11 @@ async function decodeNonRaw(
   opts: LoadImageOptions | undefined,
 ): Promise<DecodedImage | null> {
   const format = formatOf(file.name);
+  const failed: Shortfall[] = [];
   for (const entry of format ? decoderChain(format.id) : [UNNAMED_FORMAT_DECODER]) {
     if (opts?.signal?.aborted) return null;
-    const decoded = await decodeNonRawWith(entry, photo, file, opts);
-    if (decoded) return decoded;
+    const decoded = await decodeNonRawWith(entry, photo, file, opts, (why) => failed.push(why));
+    if (decoded) return failed.length > 0 ? { ...decoded, standIn: { by: "decoder", ...failed[0] } } : decoded;
   }
   return null;
 }
@@ -779,6 +812,7 @@ async function decodeNonRawWith(
   photo: CatalogPhoto,
   file: File,
   opts: LoadImageOptions | undefined,
+  note: NoteFailure,
 ): Promise<DecodedImage | null> {
   const background = opts?.background ?? false;
   const signal = opts?.signal;
@@ -792,7 +826,10 @@ async function decodeNonRawWith(
       background,
       ...(signal ? { signal } : {}),
     });
-    if (!outcome.ok) return null;
+    if (!outcome.ok) {
+      if (outcome.timedOut || outcome.transient) note({ ...brokeOff(outcome.reason), timedOut: outcome.timedOut ?? false });
+      return null;
+    }
     const image = outcome.image;
     const turn = image.oriented ? manualRotation(rotation, photo.exif?.orientation) : rotation;
     if (image.kind === "linear") {
@@ -833,10 +870,10 @@ async function decodeNonRawWith(
   }
   if (!isCodeDecoder(entry.id)) return null;
   const ownDepth = await hasOwnCodes(photo, file, entry.id);
-  const converted = await convertedImage(photo, file, entry.id, ownDepth, opts);
+  const converted = await convertedImage(photo, file, entry.id, ownDepth, opts, note);
   if (converted || signal?.aborted) return converted;
   if (ownDepth) {
-    const own = await ownImage(photo, file, entry.id, opts);
+    const own = await ownImage(photo, file, entry.id, opts, note);
     if (own || signal?.aborted) return own;
   }
   try {
@@ -864,6 +901,7 @@ async function ownImage(
   file: File,
   decoder: CodeDecoder,
   opts: LoadImageOptions | undefined,
+  note: NoteFailure,
 ): Promise<DecodedImage | null> {
   const turn = photo.rotation ?? 0;
   try {
@@ -879,6 +917,7 @@ async function ownImage(
   } catch (e) {
     if (isOutOfMemory(e)) throw e;
     if (!opts?.signal?.aborted) console.warn("[load] reading the file at its own bit depth failed; decoding at 8 bits:", e);
+    note(brokeOff(e));
     return null;
   }
 }
@@ -893,6 +932,7 @@ async function convertedImage(
   decoder: CodeDecoder,
   ownDepth: boolean,
   opts: LoadImageOptions | undefined,
+  note: NoteFailure,
 ): Promise<Float16Source | null> {
   const transform = await resolveInputTransform(photo, file);
   if (!transform || opts?.signal?.aborted) return null;
@@ -912,6 +952,7 @@ async function convertedImage(
   } catch (e) {
     if (isOutOfMemory(e)) throw e;
     if (!opts?.signal?.aborted) console.warn("[load] input profile conversion failed; decoding as sRGB:", e);
+    note(brokeOff(e));
     return null;
   }
 }
