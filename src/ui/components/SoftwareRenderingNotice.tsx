@@ -9,29 +9,27 @@
 // again. Software the user picked in Preferences needs no notice.
 
 import { useEffect, useState } from "react";
+import { sentences, useT, type CoreKey } from "@/i18n";
 import { detachedModule } from "@/state/detach";
 import {
-  GRAPHICS_CHANGE_FAILED,
-  RESTART_FAILED,
-  SOFTWARE_REASON,
   chooseGraphicsBackend,
   dismissSoftwareNotice,
   readGpuBackend,
   restartSafelight,
+  softwareReason,
   useGraphics,
 } from "@/state/graphics-store";
 import { openReportIssue } from "./report-issue-store";
 import { DismissButton } from "./DismissButton";
 
-const SLOWER = "Editing is much slower than on the graphics card.";
-
 export function SoftwareRenderingNotice() {
+  const t = useT();
   const main = detachedModule() === null;
   const webgl2 = useGraphics((s) => s.webgl2);
   const software = useGraphics((s) => s.software);
   const reason = useGraphics((s) => s.softwareReason);
   const dismissed = useGraphics((s) => s.softwareNoticeDismissed);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [problem, setProblem] = useState<CoreKey | null>(null);
 
   useEffect(() => {
     if (main) void readGpuBackend();
@@ -44,7 +42,7 @@ export function SoftwareRenderingNotice() {
     setProblem(null);
     chooseGraphicsBackend(null).catch((err: unknown) => {
       console.warn("[safelight] couldn't change the graphics backend setting", err);
-      setProblem(GRAPHICS_CHANGE_FAILED);
+      setProblem("graphics.changeFailed");
     });
   };
 
@@ -52,15 +50,15 @@ export function SoftwareRenderingNotice() {
     setProblem(null);
     restartSafelight().catch((err: unknown) => {
       console.warn("[safelight] couldn't restart", err);
-      setProblem(RESTART_FAILED);
+      setProblem("graphics.restartFailed");
     });
   };
 
   // `reason` is null once the next launch goes back to the graphics card.
   const text =
     reason === null
-      ? `Safelight is drawing in software. ${SLOWER} It tries the graphics card again when you restart Safelight.`
-      : `${SOFTWARE_REASON[reason]} ${SLOWER}`;
+      ? t("graphics.software")
+      : sentences([softwareReason(t, reason), t("graphics.software.slower")]);
 
   return (
     <div
@@ -70,14 +68,14 @@ export function SoftwareRenderingNotice() {
     >
       <div className="flex min-w-0 flex-1 flex-col gap-2">
         <p className="break-words text-text-primary">{text}</p>
-        {problem && <p>{problem}</p>}
+        {problem && <p>{t(problem)}</p>}
         <div className="flex flex-wrap gap-2">
           {reason !== null && (
             <button
               onClick={tryGraphicsCard}
               className="rounded border border-border px-2.5 py-1 text-[11px] text-text-primary hover:bg-surface-3"
             >
-              Try the graphics card again
+              {t("graphics.tryCard")}
             </button>
           )}
           {reason === null && (
@@ -85,14 +83,14 @@ export function SoftwareRenderingNotice() {
               onClick={restartNow}
               className="rounded border border-border px-2.5 py-1 text-[11px] text-text-primary hover:bg-surface-3"
             >
-              Restart Safelight
+              {t("prefs.rendering.graphicsBackend.restart")}
             </button>
           )}
           <button
             onClick={() => void openReportIssue({ title: "Safelight switched to software rendering" })}
             className="rounded border border-border px-2.5 py-1 text-[11px] text-text-primary hover:bg-surface-3"
           >
-            Report an issue
+            {t("shell.reportIssue")}
           </button>
         </div>
       </div>

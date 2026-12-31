@@ -8,6 +8,7 @@
 // the words below, so the user hears one explanation wherever it shows.
 
 import { create } from "zustand";
+import { inEnglish, type Translate } from "@/i18n";
 import { privilegedGpu } from "@/native/privileged";
 import type { NativeGpuBackendState } from "@/extensions/types";
 
@@ -52,51 +53,41 @@ export const useGraphics = create<GraphicsState>(() => ({
 /** Preferences' Automatic entry, as the GPU bridge names it. */
 export const AUTOMATIC = "auto";
 
-const BACKEND_LABEL: Record<string, string> = {
-  [AUTOMATIC]: "Automatic",
+const BACKEND_NAME: Record<string, string> = {
   gl: "OpenGL",
   gles: "OpenGL ES",
   vulkan: "Vulkan",
   d3d11: "Direct3D 11",
   d3d11on12: "Direct3D 11 on 12",
-  "d3d11-warp": "WARP (processor)",
   metal: "Metal",
-  swiftshader: "SwiftShader (processor)",
+};
+
+/** Backends that draw on the processor. */
+const PROCESSOR_BACKEND: Record<string, string> = {
+  "d3d11-warp": "WARP",
+  swiftshader: "SwiftShader",
 };
 
 /** A graphics backend, or Automatic, as Preferences names it. */
-export const backendLabel = (backend: string): string => BACKEND_LABEL[backend] ?? backend;
+export function backendLabel(t: Translate, backend: string): string {
+  if (backend === AUTOMATIC) return t("prefs.rendering.graphicsBackend.automatic");
+  const processor = PROCESSOR_BACKEND[backend];
+  return processor ? t("graphics.backend.processor", { backend: processor }) : (BACKEND_NAME[backend] ?? backend);
+}
 
 /** What the user reads once a backend change was undone. */
-export function revertSentence(from: string, to: string, because: "failed" | "unkept"): string {
-  const what =
-    because === "unkept" ? `${backendLabel(from)} wasn't kept within 20 seconds` : `${backendLabel(from)} didn't work on this computer`;
-  return `${what}, so Safelight went back to ${backendLabel(to)}.`;
-}
+export const revertSentence = (t: Translate, from: string, to: string, because: "failed" | "unkept"): string =>
+  t(`graphics.revert.${because}`, { from: backendLabel(t, from), to: backendLabel(t, to) });
 
 /** Software Safelight moved to by itself, as against software the user picked. */
 export type SoftwareFallback = Exclude<NativeGpuBackendState["reason"], "chosen" | null>;
 
-export const SOFTWARE_REASON: Record<SoftwareFallback, string> = {
-  "webgl2-unavailable": "Safelight switched to software because the graphics card couldn't run WebGL2.",
-  "gpu-crashes": "Safelight switched to software because the graphics driver kept crashing.",
-  "renderer-failed": "Safelight switched to software because the graphics driver couldn't run its photo renderer.",
-};
-
-export const GRAPHICS_CHANGE_FAILED = "Couldn't change the graphics setting.";
-
-export const RESTART_FAILED = "Couldn't restart Safelight. Close it and open it again.";
-
-export const GRAPHICS_UNAVAILABLE = "This computer can't run Safelight's image engine.";
+export const softwareReason = (t: Translate, reason: SoftwareFallback): string => t(`graphics.software.${reason}`);
 
 /** The browser's own words for why WebGL2 didn't start: for a tooltip or a
  *  report, not the sentence the user reads. */
-export function graphicsUnavailableDetail(reason: string | null): string {
-  return `WebGL2 couldn't start${reason ? `: ${reason}` : ""}.`;
-}
-
-export const GRAPHICS_STILL_WORKS =
-  "You can still browse, rate and organize photos; editing and export need graphics support.";
+export const graphicsUnavailableDetail = (t: Translate, reason: string | null): string =>
+  reason ? t("graphics.detailBecause", { reason }) : t("graphics.detail");
 
 /** Tries a WebGL2 context. A missing WebGL2 is kept for the session; one that
  *  started is looked at again, since a GPU process that gives up takes it away. */
@@ -117,7 +108,7 @@ export function probeGraphics(): GraphicsState {
   } catch (err) {
     reason ||= err instanceof Error ? err.message : String(err);
   }
-  if (!gl) console.warn(`[graphics] ${graphicsUnavailableDetail(reason || "WebGL2 not supported")}`);
+  if (!gl) console.warn(`[graphics] ${graphicsUnavailableDetail(inEnglish, reason || "WebGL2 not supported")}`);
   useGraphics.setState(
     gl ? { webgl2: "yes", reason: null } : { webgl2: "no", reason: reason || "WebGL2 not supported" },
   );

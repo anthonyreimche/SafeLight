@@ -9,6 +9,7 @@
 // The user can dismiss it; it won't reappear for the same version.
 
 import { useEffect, useRef, useState } from "react";
+import { useT } from "@/i18n";
 import { useSettings } from "@/state/settings-store";
 import {
   checkForUpdate,
@@ -79,6 +80,7 @@ function BannerInstall({
   update: UpdateInfo;
   onDismiss: (skip: boolean) => void;
 }) {
+  const t = useT();
   const [dlState, setDlState] = useState<"idle" | "downloading" | "opened" | "error">("idle");
   const [support, setSupport] = useState<UpdateSupport | null>(null);
 
@@ -114,12 +116,12 @@ function BannerInstall({
     >
       <span className="text-text-primary font-medium">
         {update.outdatedPackage
-          ? `Your installed Safelight is still v${update.outdatedPackage}. Update it to v${update.version}.`
-          : `Safelight v${update.version} is available.`}
+          ? t("update.outdatedPackage", { installed: update.outdatedPackage, version: update.version })
+          : t("update.available", { version: update.version })}
       </span>
       {dlState === "error" && (
         <span role="alert" className="text-danger">
-          Couldn't download the update. Try again, or use View release.
+          {t("update.failed", { viewRelease: t("prefs.updates.viewRelease") })}
         </span>
       )}
       {support === "release-page" ? (
@@ -127,42 +129,42 @@ function BannerInstall({
           onClick={() => openUrl(update.releasesUrl)}
           className="rounded bg-slider-fill px-2.5 py-1 text-[11px] font-medium text-on-accent hover:opacity-90"
         >
-          Open release page
+          {t("prefs.updates.openReleasePage")}
         </button>
       ) : (
         <button
           onClick={() => openUrl(update.releasesUrl)}
           className="rounded border border-border px-2.5 py-1 text-[11px] text-text-primary hover:bg-surface-3"
         >
-          View release
+          {t("prefs.updates.viewRelease")}
         </button>
       )}
       {(support === "install" || support === "restart") &&
         (dlState === "downloading" ? (
-          <span className="text-[11px] text-text-muted">Downloading…</span>
+          <span className="text-[11px] text-text-muted">{t("prefs.updates.downloading")}</span>
         ) : dlState === "opened" ? (
           <span className="text-[11px] text-text-muted">
-            {support === "restart" ? "Restarting…" : "Opened in your software installer"}
+            {t(support === "restart" ? "prefs.updates.restarting" : "prefs.updates.openedInInstaller")}
           </span>
         ) : (
           <button
             onClick={handleDownload}
             className="rounded bg-slider-fill px-2.5 py-1 text-[11px] font-medium text-on-accent hover:opacity-90"
           >
-            {support === "restart" ? "Update & restart" : "Download"}
+            {t(support === "restart" ? "prefs.updates.updateAndRestart" : "prefs.updates.download")}
           </button>
         ))}
       <DismissButton
         onClick={() => onDismiss(false)}
-        label="Close update notification"
-        title="Close — will remind you again next launch"
+        label={t("update.close")}
+        title={t("update.close.tooltip")}
       />
       <button
         onClick={() => onDismiss(true)}
         className="text-[10px] text-text-muted hover:text-text-primary"
-        title="Won't notify about this version automatically again (manual check still shows it)"
+        title={t("update.skip.tooltip")}
       >
-        Skip this release
+        {t("update.skip")}
       </button>
     </div>
   );

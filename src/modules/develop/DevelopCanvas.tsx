@@ -24,8 +24,6 @@ import type { OverlayRect } from "@/extensions/develop-host";
 import { getRenderBridge } from "@/rendering/render-bridge";
 import { useRegistry } from "@/extensions/registry";
 import {
-  GRAPHICS_STILL_WORKS,
-  GRAPHICS_UNAVAILABLE,
   graphicsUnavailableDetail,
   probeGraphics,
   useGraphics,
@@ -87,6 +85,7 @@ export function DevelopCanvas({
   zoom: number | null;
   onZoomChange: (zoom: number | null) => void;
 }) {
+  const t = useT();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   // The crossfade overlay over the canvas: the renderer fades one tier of the photo
   // into the next on it, and a discrete edit or the Presets hover into its look.
@@ -96,6 +95,7 @@ export function DevelopCanvas({
     availability,
     availabilityReason,
     status,
+    statusLoading,
     fullPending,
     renderStalled,
     overflowedStages,
@@ -111,14 +111,14 @@ export function DevelopCanvas({
     pictureCanvas,
   } = useDevelopRenderer(canvasRef, photo, fadeCanvasRef);
   const processingStages = useRegistry((s) => s.processingStages);
-  const notice = overflowNotice(overflowedStages, processingStages);
+  const notice = overflowNotice(t, overflowedStages, processingStages);
   const stalled = availability !== "starting" && availability !== "ready";
   // The thin bar along the frame's top: the full image still coming, once that has
   // lasted, or a render that has had no frame for a while (which has waited already).
   const loadingBar = useDelayedFlag(fullPending) || renderStalled;
   const shownStatus = useMemo(
-    () => (status === "Loading…" ? <LoadingDots label="Loading" /> : status),
-    [status],
+    () => (statusLoading ? <LoadingDots label={t("develop.loading")} /> : status),
+    [status, statusLoading, t],
   );
   const noWebGL2 = useGraphics((s) => s.webgl2 === "no");
   const graphicsReason = useGraphics((s) => s.reason);
@@ -343,7 +343,8 @@ export function DevelopCanvas({
             <DevelopOverlayProvider value={overlayState}>
               <ErrorBoundary
                 key={canvasToolKey}
-                what={`Canvas tool "${canvasToolOwner}"`}
+                part="canvasTool"
+                id={canvasToolOwner}
                 className="text-[11px] text-danger"
               >
                 <canvasTool.overlay rect={rect} />
@@ -364,8 +365,8 @@ export function DevelopCanvas({
             className="max-h-[calc(80vh/var(--sl-ui-scale,1))] max-w-full object-contain opacity-80"
           />
         )}
-        <p className="text-xs">Can't show edits on this computer. Showing the unedited preview.</p>
-        {availabilityReason && <p className="text-[10px]">Reason: {availabilityReason}</p>}
+        <p className="text-xs">{t("develop.cantShowEdits")}</p>
+        {availabilityReason && <p className="text-[10px]">{t("develop.reason", { reason: availabilityReason })}</p>}
       </div>
     );
   }
@@ -377,24 +378,24 @@ export function DevelopCanvas({
         <div className="max-w-md rounded bg-surface-2 px-3 py-2 text-center text-xs text-text-muted">
           {noWebGL2 ? (
             <>
-              <p className="break-words" title={graphicsUnavailableDetail(graphicsReason)}>
-                {GRAPHICS_UNAVAILABLE}
+              <p className="break-words" title={graphicsUnavailableDetail(t, graphicsReason)}>
+                {t("graphics.unavailable")}
               </p>
-              <p className="mt-1 text-[10px]">{GRAPHICS_STILL_WORKS}</p>
+              <p className="mt-1 text-[10px]">{t("graphics.stillWorks")}</p>
             </>
           ) : (
             <>
               <p>
                 {availability === "failed"
-                  ? "Can't show images right now. Restart Safelight."
+                  ? t("develop.engine.failed")
                   : availability === "unresponsive"
-                    ? "The graphics engine isn't responding. Waiting for it…"
+                    ? t("develop.engine.unresponsive")
                     : availability === "lost"
-                      ? "The graphics engine was reset. Waiting for it…"
-                      : "Can't show images right now. Trying again…"}
+                      ? t("develop.engine.lost")
+                      : t("develop.engine.retrying")}
               </p>
               {availabilityReason && (
-                <p className="mt-1 break-words text-[10px]">Reason: {availabilityReason}</p>
+                <p className="mt-1 break-words text-[10px]">{t("develop.reason", { reason: availabilityReason })}</p>
               )}
             </>
           )}
@@ -404,7 +405,7 @@ export function DevelopCanvas({
     {loadingBar && (
       <div
         role="progressbar"
-        aria-label="Loading the full image"
+        aria-label={t("develop.loadingFull")}
         className="sl-enter-fade pointer-events-none absolute inset-x-0 top-0 z-10 h-0.5 overflow-hidden"
       >
         <div className="sl-indeterminate absolute inset-y-0 w-1/3 bg-slider-fill" />

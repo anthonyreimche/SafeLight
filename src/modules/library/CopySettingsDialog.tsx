@@ -4,6 +4,7 @@
 // be preserved in derived versions.
 
 import { useId, useMemo, useState } from "react";
+import { useT } from "@/i18n";
 import type { DevelopParams } from "@/catalog/types";
 import { transformPresetField } from "@/extensions/pipelines";
 import { Checkbox } from "@/extensions/ui-kit";
@@ -36,6 +37,7 @@ export function CopySettingsDialog({
   onCopy,
   onCancel,
 }: Props) {
+  const t = useT();
   // The Display transform row is pre-checked for a photo's own pick alone: the
   // Extension stages row already carries the settings of the transform a photo
   // without one follows, so a pre-checked row would add only "follow the
@@ -47,7 +49,9 @@ export function CopySettingsDialog({
         ...transformPresetField(params.displayTransform, paramBag),
         changed: false,
       }),
-    [params, paramBag],
+    // The fields are named in the language in use.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [params, paramBag, t],
   );
   const hasBag = Object.keys(paramBag).length > 0;
   const titleId = useId();
@@ -98,24 +102,24 @@ export function CopySettingsDialog({
     >
       <div className="border-b border-border p-3">
         <div id={titleId} className="text-[10px] uppercase tracking-widest text-text-muted">
-          Copy settings
+          {t("shortcuts.photo.copySettings")}
         </div>
         <div className="mt-0.5 truncate text-[11px] text-text-muted">
-          from {sourceName}
+          {t("copySettings.from", { photo: sourceName })}
         </div>
       </div>
 
       <div className="flex items-center justify-between px-3 py-1.5 text-[10px] uppercase tracking-widest text-text-muted">
-        <span>Include</span>
+        <span>{t("copySettings.include")}</span>
         <span className="normal-case tracking-normal">
-          <Checkbox checked={showAll} onChange={setShowAll} label="Show all" />
+          <Checkbox checked={showAll} onChange={setShowAll} label={t("copySettings.showAll")} />
         </span>
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
         {visible.length === 0 && !hasBag ? (
           <div className="px-1 py-2 text-[11px] text-text-muted">
-            No adjustments on this photo. Enable “Show all” to copy defaults.
+            {t("copySettings.none", { showAll: t("copySettings.showAll") })}
           </div>
         ) : (
           <>
@@ -139,7 +143,7 @@ export function CopySettingsDialog({
             ))}
             {hasBag && (
               <div className="rounded px-1 py-1 hover:bg-surface-2">
-                <Checkbox checked={includeBag} onChange={() => toggle(BAG_FIELD)} label="Extension stages" />
+                <Checkbox checked={includeBag} onChange={() => toggle(BAG_FIELD)} label={t("copySettings.stages")} />
               </div>
             )}
           </>
@@ -151,14 +155,14 @@ export function CopySettingsDialog({
           className="rounded bg-surface-2 px-3 py-1 text-[11px] text-text-secondary hover:bg-surface-3"
           onClick={onCancel}
         >
-          Cancel
+          {t("common.cancel")}
         </button>
         <button
           disabled={!canCopy}
           className="rounded bg-slider-fill px-3 py-1 text-[11px] font-medium text-on-accent hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
           onClick={submit}
         >
-          Copy
+          {t("copySettings.copy")}
         </button>
       </div>
     </Dialog>

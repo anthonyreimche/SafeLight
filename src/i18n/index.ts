@@ -47,6 +47,15 @@ export const t: Translate = (key, values) => translatorFor(spokenOnly() ?? curre
 /** `key` in English whatever the language, for a log or an issue report. */
 export const inEnglish: Translate = (key, values) => translatorFor(SOURCE_LANGUAGE)(key, values);
 
+/** An object with the same fields as `keys`, each its message in the language in
+ *  use when it is read: names core hands to extensions as plain objects. */
+export function translatedLabels<K extends string>(keys: Readonly<Record<K, CoreKey>>): Readonly<Record<K, string>> {
+  const labels = {} as Record<K, string>;
+  for (const name of Object.keys(keys) as K[])
+    Object.defineProperty(labels, name, { enumerable: true, get: () => t(keys[name]) });
+  return Object.freeze(labels);
+}
+
 /** What `error` says, in the language in use when it was made from a catalogue
  *  message (message-error.ts); any other's message as it came. */
 export function shownMessage(error: unknown): string {
@@ -64,6 +73,12 @@ export function shownMessage(error: unknown): string {
  *  comma before "and"). */
 export const listed = (names: readonly string[], language: LanguageCode = spokenOnly() ?? currentLanguage()): string =>
   new Intl.ListFormat(language === "en" ? "en-CA" : language, { type: "conjunction" }).format(names);
+
+/** "A", "A or B", "A, B or C", in the language in use. */
+export const listedOr = (names: readonly string[]): string => {
+  const language = spokenOnly() ?? currentLanguage();
+  return new Intl.ListFormat(language === "en" ? "en-CA" : language, { type: "disjunction" }).format(names);
+};
 
 /** A date and time, worded in `language`. */
 export const dateTimeText = (ms: number, language: LanguageCode = spokenOnly() ?? currentLanguage()): string =>

@@ -10,6 +10,7 @@
 // launch that went back.
 
 import { useEffect } from "react";
+import { inEnglish, useT } from "@/i18n";
 import { detachedModule } from "@/state/detach";
 import {
   backendLabel,
@@ -22,6 +23,7 @@ import { openReportIssue } from "./report-issue-store";
 import { DismissButton } from "./DismissButton";
 
 export function GraphicsRevertNotice() {
+  const t = useT();
   const main = detachedModule() === null;
   const revert = useGraphics((s) => s.revert);
   const dismissed = useGraphics((s) => s.revertNoticeDismissed);
@@ -39,13 +41,13 @@ export function GraphicsRevertNotice() {
       className="sl-enter-rise mx-4 mb-2 flex max-w-xl self-center items-start gap-3 rounded border border-border bg-surface-2 px-4 py-3 text-[11px] text-text-secondary shadow-(--shadow-overlay)"
     >
       <div className="flex min-w-0 flex-1 flex-col gap-2">
-        <p className="break-words text-text-primary">{revertSentence(revert.from, revert.to, revert.because)}</p>
+        <p className="break-words text-text-primary">{revertSentence(t, revert.from, revert.to, revert.because)}</p>
         <div className="flex flex-wrap gap-2">
           <button
-            onClick={() => void openReportIssue({ title: `Graphics backend ${backendLabel(revert.from)} didn't work` })}
+            onClick={() => void openReportIssue({ title: `Graphics backend ${backendLabel(inEnglish, revert.from)} didn't work` })}
             className="rounded border border-border px-2.5 py-1 text-[11px] text-text-primary hover:bg-surface-3"
           >
-            Report an issue
+            {t("shell.reportIssue")}
           </button>
         </div>
       </div>

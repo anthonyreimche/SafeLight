@@ -7,6 +7,7 @@
 // that replaces them is installed (its manifest's `supersedes`). They stay
 // installed; Manage extensions opens the one turned off, to turn it back on.
 
+import { listed, sentences, useT, type Translate } from "@/i18n";
 import {
   dismissSupersededNotes,
   useSupersededNotes,
@@ -15,21 +16,17 @@ import {
 import { openExtensions, openExtensionsOn } from "./extensions-dialog-store";
 import { DismissButton } from "./DismissButton";
 
-const listed = (names: string[]): string =>
-  names.length <= 1
-    ? (names[0] ?? "")
-    : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
-
 /** One sentence per extension that replaced others, in the order noted. */
-function sentences(notes: SupersededNote[]): string[] {
+function replacements(t: Translate, notes: SupersededNote[]): string[] {
   const bySuccessor = new Map<string, string[]>();
   for (const n of notes) bySuccessor.set(n.by, [...(bySuccessor.get(n.by) ?? []), n.name]);
   return [...bySuccessor].map(
-    ([by, names]) => `${listed(names)} ${names.length === 1 ? "was" : "were"} disabled — replaced by ${by}.`,
+    ([by, names]) => t("essentials.superseded", { count: names.length, extensions: listed(names), by }),
   );
 }
 
 export function SupersededNotice() {
+  const t = useT();
   const notes = useSupersededNotes((s) => s.notes);
   if (notes.length === 0) return null;
   const manage = () => {
@@ -39,12 +36,12 @@ export function SupersededNotice() {
   };
   return (
     <div role="status" className="flex items-center gap-2 text-[11px] text-text-secondary">
-      <span className="text-text-primary">{sentences(notes).join(" ")}</span>
+      <span className="text-text-primary">{sentences(replacements(t, notes))}</span>
       <button
         onClick={manage}
         className="rounded border border-border px-2.5 py-1 text-[11px] text-text-primary hover:bg-surface-3"
       >
-        Manage extensions
+        {t("extensions.manage")}
       </button>
       <DismissButton onClick={dismissSupersededNotes} />
     </div>

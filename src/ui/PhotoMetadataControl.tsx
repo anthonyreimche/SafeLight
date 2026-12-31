@@ -10,28 +10,29 @@
 // "develop-photo-metadata" slot after the count. Handed to the Develop module
 // as api.components.PhotoMetadataControl; nothing at all with no photo open.
 
+import { useT, type CoreKey } from "@/i18n";
 import type { ColorLabel, FlagStatus } from "@/catalog/types";
 import { Slot } from "@/extensions/Slot";
 import { useCatalogStore } from "@/state/catalog-store";
 import { useActivePhoto } from "@/state/use-active-photo";
-import { labelNames } from "@/extensions/ui-kit";
 import { Rating } from "@/ui/components/Rating";
 import { ColourMark } from "@/ui/components/ColourMark";
 import { TagIcon } from "@/ui/components/TagIcon";
 import { STATUS_HIT } from "@/ui/status-button";
 
-const LABELS: { value: Exclude<ColorLabel, "none">; name: string; colour: string }[] = [
-  { value: "red", name: labelNames.red, colour: "var(--color-label-red)" },
-  { value: "yellow", name: labelNames.yellow, colour: "var(--color-label-yellow)" },
-  { value: "green", name: labelNames.green, colour: "var(--color-label-green)" },
-  { value: "blue", name: labelNames.blue, colour: "var(--color-label-blue)" },
-  { value: "purple", name: labelNames.purple, colour: "var(--color-label-purple)" },
+const LABELS: { value: Exclude<ColorLabel, "none">; name: CoreKey; colour: string }[] = [
+  { value: "red", name: "develop.label.red", colour: "var(--color-label-red)" },
+  { value: "yellow", name: "develop.label.yellow", colour: "var(--color-label-yellow)" },
+  { value: "green", name: "develop.label.green", colour: "var(--color-label-green)" },
+  { value: "blue", name: "develop.label.blue", colour: "var(--color-label-blue)" },
+  { value: "purple", name: "develop.label.purple", colour: "var(--color-label-purple)" },
 ];
 
 const toggleCls = (on: boolean, onColour: string) =>
   `${STATUS_HIT} text-[10px] ${on ? onColour : "text-text-muted hover:text-text-primary"}`;
 
 export function PhotoMetadataControl() {
+  const t = useT();
   const photo = useActivePhoto();
   const setRating = useCatalogStore((s) => s.setRating);
   const setFlag = useCatalogStore((s) => s.setFlag);
@@ -46,8 +47,8 @@ export function PhotoMetadataControl() {
       <div className="flex items-center gap-1">
         <button
           onClick={() => flag("pick")}
-          title={photo.flag === "pick" ? "Picked: click to unflag" : "Flag as a pick"}
-          aria-label="Pick"
+          title={t(photo.flag === "pick" ? "develop.flag.picked.tooltip" : "develop.flag.pick.tooltip")}
+          aria-label={t("photos.flag.pick")}
           aria-pressed={photo.flag === "pick"}
           className={toggleCls(photo.flag === "pick", "text-flag-pick")}
         >
@@ -55,8 +56,8 @@ export function PhotoMetadataControl() {
         </button>
         <button
           onClick={() => flag("reject")}
-          title={photo.flag === "reject" ? "Rejected: click to unflag" : "Reject"}
-          aria-label="Reject"
+          title={t(photo.flag === "reject" ? "develop.flag.rejected.tooltip" : "develop.flag.reject")}
+          aria-label={t("develop.flag.reject")}
           aria-pressed={photo.flag === "reject"}
           className={toggleCls(photo.flag === "reject", "text-label-red")}
         >
@@ -71,8 +72,8 @@ export function PhotoMetadataControl() {
             <button
               key={value}
               onClick={() => void setColorLabel(photo.id, on ? "none" : value)}
-              title={on ? `${name} label: click to take it off` : `${name} label`}
-              aria-label={`${name} label`}
+              title={on ? t("develop.label.remove", { label: t(name) }) : t(name)}
+              aria-label={t(name)}
               aria-pressed={on}
               className={`${STATUS_HIT} flex items-center`}
             >
@@ -84,7 +85,7 @@ export function PhotoMetadataControl() {
       {count > 0 && (
         <span
           role="img"
-          aria-label={`${count} keyword${count === 1 ? "" : "s"}`}
+          aria-label={t("develop.keywords", { count })}
           title={photo.keywords.join(", ")}
           className="flex items-center gap-0.5 text-[10px] text-text-muted"
         >

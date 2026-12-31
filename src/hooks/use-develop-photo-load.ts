@@ -34,7 +34,7 @@ import {
 import { holdSourceOriginals } from "@/project/library-sources";
 import { useDevelopStore } from "@/state/develop-store";
 import { showsEdit, standsForPhoto } from "@/state/fallback-rules";
-import { t } from "@/i18n";
+import { t, type CoreKey } from "@/i18n";
 import { getSettings } from "@/state/settings-store";
 import { previewShowsEdit } from "./preview-shows-edit";
 import {
@@ -43,7 +43,6 @@ import {
   keptPreview,
   noteSource,
   prefetchNeighbors,
-  ORIGINAL_UNAVAILABLE,
   previewReason,
   refreshHeldSource,
   shownAsSdr,
@@ -78,19 +77,19 @@ export interface PhotoLoadArgs {
    *  take its source, or there is no picture of it to show (holdEditedPreview). */
   setCantShow: Dispatch<SetStateAction<string | null>>;
   /** Why the load settled on a preview for good (previewReason), for the label. */
-  setSettledReason: Dispatch<SetStateAction<string | null>>;
+  setSettledReason: Dispatch<SetStateAction<CoreKey | null>>;
   /** What the corner says of the photo's own pixels when nothing else is
    *  said: an HDR photo shown as SDR. */
-  setSourceNotice: Dispatch<SetStateAction<string | null>>;
+  setSourceNotice: Dispatch<SetStateAction<CoreKey | null>>;
   /** Draws the source just handed over (sent, or bound from the GPU cache) with the
    *  photo's edit. */
   drawSourceRef: RefObject<(bridge: RenderBridge, photo: CatalogPhoto) => void>;
 }
 
-const HDR_SHOWN_AS_SDR = "HDR shown as SDR";
+const HDR_SHOWN_AS_SDR: CoreKey = "develop.hdrAsSdr";
 /** A photo whose original is missing (CatalogPhoto.missing) drawn from its cached
- *  decode, in the words the corner uses for a preview standing in for it. */
-const MISSING_ORIGINAL = `Cached copy (${ORIGINAL_UNAVAILABLE})`;
+ *  decode. */
+const MISSING_ORIGINAL: CoreKey = "develop.cachedCopy";
 
 export function useDevelopPhotoLoad({
   photo,

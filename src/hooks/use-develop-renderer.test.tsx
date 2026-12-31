@@ -60,7 +60,8 @@ import { ViewportImage, assessMatPx } from "@/ui/ViewportImage";
 import type { ImageWindow } from "@/ui/viewport-view";
 import { endHandover } from "@/ui/canvas-handover";
 import { DevelopCanvas } from "@/modules/develop/DevelopCanvas";
-import { GRAPHICS_STILL_WORKS, GRAPHICS_UNAVAILABLE, useGraphics } from "@/state/graphics-store";
+import { inEnglish } from "@/i18n";
+import { useGraphics } from "@/state/graphics-store";
 import { DevelopStage } from "@/modules/develop/DevelopStage";
 import { ProofToggle } from "@/modules/develop/view-toggles";
 import { setPickDrag, usePickDragStore, type PickDragTool } from "@/modules/develop/pick-drag";
@@ -3772,18 +3773,18 @@ describe("useTierLabel", () => {
     after(299);
     expect(view.result.current).toBeNull();
     after(1);
-    expect(view.result.current).toBe("Preview");
+    expect(view.result.current).toBe("preview");
     view.rerender({ tier: "preview", loading: true, photoId: "a" });
-    expect(view.result.current).toBe("Preview");
+    expect(view.result.current).toBe("preview");
   });
 
   it("says Full quality for about a second when the full image replaces a Preview", () => {
     const view = label({ tier: "stored" });
     after(300);
     view.rerender({ tier: "final", loading: false, photoId: "a" });
-    expect(view.result.current).toBe("Full quality");
+    expect(view.result.current).toBe("fullQuality");
     after(999);
-    expect(view.result.current).toBe("Full quality");
+    expect(view.result.current).toBe("fullQuality");
     after(1);
     expect(view.result.current).toBeNull();
   });
@@ -3802,13 +3803,13 @@ describe("useTierLabel", () => {
     after(300);
     view.rerender({ tier: "preview", loading: false, photoId: "a" });
     after(5000);
-    expect(view.result.current).toBe("Preview");
+    expect(view.result.current).toBe("preview");
   });
 
   it("says Loading… while nothing of the photo shows, and nothing once that load fails", () => {
     const view = label();
     after(300);
-    expect(view.result.current).toBe("Loading…");
+    expect(view.result.current).toBe("loading");
     view.rerender({ tier: null, loading: false, photoId: "a" });
     expect(view.result.current).toBeNull();
   });
@@ -3817,11 +3818,11 @@ describe("useTierLabel", () => {
     const view = label();
     after(300);
     view.rerender({ tier: "preview", loading: true, photoId: "a" });
-    expect(view.result.current).toBe("Preview");
+    expect(view.result.current).toBe("preview");
 
     const quick = label();
     after(300);
-    expect(quick.result.current).toBe("Loading…");
+    expect(quick.result.current).toBe("loading");
     quick.rerender({ tier: "final", loading: false, photoId: "a" });
     expect(quick.result.current).toBeNull();
   });
@@ -3829,7 +3830,7 @@ describe("useTierLabel", () => {
   it("starts over for the next photo", () => {
     const view = label({ tier: "preview" });
     after(300);
-    expect(view.result.current).toBe("Preview");
+    expect(view.result.current).toBe("preview");
 
     view.rerender({ tier: null, loading: true, photoId: "b" });
     expect(view.result.current).toBeNull();
@@ -3837,7 +3838,7 @@ describe("useTierLabel", () => {
     after(299);
     expect(view.result.current).toBeNull();
     after(1);
-    expect(view.result.current).toBe("Preview");
+    expect(view.result.current).toBe("preview");
   });
 });
 
@@ -3882,8 +3883,8 @@ describe("DevelopCanvas saying why it shows no edits", () => {
     try {
       render(develop);
       act(() => renderWorker().reply({ type: "initError", message: "WebGL2 not supported" }));
-      expect(says(GRAPHICS_UNAVAILABLE)).toBe(true);
-      expect(says(GRAPHICS_STILL_WORKS)).toBe(true);
+      expect(says(inEnglish("graphics.unavailable"))).toBe(true);
+      expect(says(inEnglish("graphics.stillWorks"))).toBe(true);
       expect(says("Can't show images right now")).toBe(false);
     } finally {
       useGraphics.setState({ webgl2: "unknown", reason: null });
@@ -3902,7 +3903,7 @@ describe("DevelopCanvas saying why it shows no edits", () => {
     try {
       render(develop);
       act(() => renderWorker().reply({ type: "initError", message: "WebGL2 not supported" }));
-      expect(says(GRAPHICS_UNAVAILABLE)).toBe(true);
+      expect(says(inEnglish("graphics.unavailable"))).toBe(true);
       expect(says("Can't show images right now")).toBe(false);
     } finally {
       useGraphics.setState({ webgl2: "unknown", reason: null });

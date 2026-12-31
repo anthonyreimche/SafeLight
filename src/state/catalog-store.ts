@@ -21,6 +21,7 @@ import { mapLimit } from "@/project/fs";
 import { broadcast, WINDOW_ID } from "./broadcast";
 import { revokePreviewUrl } from "./preview-urls";
 import { emitMetadataChange, emitPhotoRemove } from "@/extensions/registry";
+import { t } from "@/i18n";
 import { notifyCore } from "./notification-store";
 import {
   describeMetadataStep,
@@ -964,14 +965,14 @@ export const useCatalogStore = create<CatalogState>((set, get) => {
     async undoMetadata() {
       const step = takeUndoStep();
       if (!step) return false;
-      notifyCore("metadata-undo", `Undid ${describeMetadataStep(step)}`);
+      notifyCore("metadata-undo", t("undo.undid", { step: describeMetadataStep(step) }));
       await playStep(step, "undo");
       return true;
     },
     async redoMetadata() {
       const step = takeRedoStep();
       if (!step) return false;
-      notifyCore("metadata-undo", `Redid ${describeMetadataStep(step)}`);
+      notifyCore("metadata-undo", t("undo.redid", { step: describeMetadataStep(step) }));
       await playStep(step, "redo");
       return true;
     },

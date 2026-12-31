@@ -21,6 +21,7 @@ import {
   useExtensionActions,
   useKeybindings,
 } from "@/state/keybindings-store";
+import { listed, t, useT } from "@/i18n";
 import { getExtensionName } from "@/extensions/param-registry";
 
 const PRETTY_KEYS: Record<string, string> = {
@@ -28,7 +29,6 @@ const PRETTY_KEYS: Record<string, string> = {
   ArrowRight: "→",
   ArrowUp: "↑",
   ArrowDown: "↓",
-  " ": "Space",
 };
 
 /** A combo as the Shortcuts list shows it: arrows as arrows, "None" for none. */
@@ -36,9 +36,9 @@ export const prettyCombo = (combo: string) =>
   combo
     ? combo
         .split("+")
-        .map((p) => PRETTY_KEYS[p] ?? p)
+        .map((p) => (p === " " ? t("shortcuts.space") : (PRETTY_KEYS[p] ?? p)))
         .join("+")
-    : "None";
+    : t("shortcuts.none");
 
 export interface ShortcutFieldProps {
   /** A built-in action's id, or one an extension registered. */
@@ -46,6 +46,7 @@ export interface ShortcutFieldProps {
 }
 
 export function ShortcutField({ actionId }: ShortcutFieldProps) {
+  const t = useT();
   const overrides = useKeybindings((s) => s.overrides);
   // The whole map, so a clash with an extension that loads later shows up.
   const extensions = useExtensionActions((s) => s.actions);
@@ -55,7 +56,7 @@ export function ShortcutField({ actionId }: ShortcutFieldProps) {
   const root = useRef<HTMLSpanElement>(null);
 
   const def = builtin?.def ?? extension?.def ?? "";
-  const label = builtin?.label ?? extension?.label ?? actionId;
+  const label = (builtin && t(builtin.label)) ?? extension?.label ?? actionId;
   const wheel = (builtin?.kind ?? extension?.kind) === "wheel";
   const combo = overrides[actionId] ?? def;
   const overridden = actionId in overrides;
@@ -63,7 +64,9 @@ export function ShortcutField({ actionId }: ShortcutFieldProps) {
   const conflict = clashes.length > 0;
   const holder = conflict ? extensionKeysHolder(actionId, overrides) : null;
   const named = (a: { label: string; extensionId?: string }) =>
-    a.extensionId ? `${a.label} (${getExtensionName(a.extensionId)})` : a.label;
+    a.extensionId
+      ? t("shortcuts.ofExtension", { action: a.label, extension: getExtensionName(a.extensionId) })
+      : a.label;
 
   // While recording, the global handlers stand down (they also listen in the
   // capture phase) and the next keydown is recorded. A wheel action takes a
@@ -106,14 +109,14 @@ export function ShortcutField({ actionId }: ShortcutFieldProps) {
     <span ref={root} className="inline-flex items-center gap-1">
       <button
         type="button"
-        aria-label={`Shortcut for ${label}`}
+        aria-label={t("shortcuts.field", { action: label })}
         aria-pressed={capturing}
         onClick={() => setCapturing((c) => !c)}
         title={
           conflict
-            ? `Conflicts with ${clashes.map(named).join(", ")}.${
-                holder ? ` ${named(holder)} has these keys.` : ""
-              } Click to choose other keys.`
+            ? holder
+              ? t("shortcuts.conflict.holder", { actions: listed(clashes.map(named)), holder: named(holder) })
+              : t("shortcuts.conflict", { actions: listed(clashes.map(named)) })
             : undefined
         }
         className={`rounded px-2 py-0.5 text-[11px] font-medium ${
@@ -126,15 +129,15 @@ export function ShortcutField({ actionId }: ShortcutFieldProps) {
                 : "bg-surface-2 text-text-muted hover:bg-surface-3"
         }`}
       >
-        {capturing ? (wheel ? "Roll wheel…" : "Press keys…") : prettyCombo(combo)}
+        {capturing ? t(wheel ? "shortcuts.rollWheel" : "shortcuts.pressKeys") : prettyCombo(combo)}
       </button>
       <span className="w-4 text-right">
         {overridden && !capturing && (
           <button
             type="button"
             onClick={() => resetBinding(actionId)}
-            aria-label={`Reset to ${prettyCombo(def)}`}
-            title={`Reset to ${prettyCombo(def)}`}
+            aria-label={t("shortcuts.resetTo", { keys: prettyCombo(def) })}
+            title={t("shortcuts.resetTo", { keys: prettyCombo(def) })}
             className="rounded px-1 text-text-muted hover:text-text-primary"
           >
             ↺

@@ -24,7 +24,7 @@ const ONE_LINE_SLOTS: ReadonlySet<SlotName> = new Set(["develop-toolbar"]);
 
 function SlotItem({ item: { id, component: C } }: { item: RegisteredSlot }) {
   return (
-    <ErrorBoundary key={boundaryKey(id, C)} what={`Slot item "${id}"`} className="text-[11px] text-danger">
+    <ErrorBoundary key={boundaryKey(id, C)} part="slotItem" id={id} className="text-[11px] text-danger">
       <C />
     </ErrorBoundary>
   );

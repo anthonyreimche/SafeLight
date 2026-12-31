@@ -63,7 +63,8 @@ function OpenedDialog({ entry }: { entry: OpenDialog }) {
   const { component: Content, close } = entry;
   return (
     <ErrorBoundary
-      what={`Dialogue from "${entry.extensionId}"`}
+      part="dialog"
+      id={entry.extensionId}
       className="text-[11px] text-danger"
       frame={(notice) => (
         <Dialog

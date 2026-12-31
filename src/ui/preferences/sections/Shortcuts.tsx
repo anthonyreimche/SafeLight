@@ -54,13 +54,14 @@ export function ShortcutsSection() {
     </tr>
   );
 
+  const builtins = KEY_ACTIONS.map((a) => ({ id: a.id, category: a.category, label: t(a.label) }));
   const extVisible = extActions.filter((a) => matches(a.label));
   const fixedVisible = VIEWPORT_FIXED.map(([combo, key]): [string, string] => [combo, t(key)]).filter(([, label]) =>
     matches(label),
   );
   usePrefHit(
     !!filter &&
-      (KEY_ACTIONS.some((a) => matches(a.label)) || extVisible.length > 0 || fixedVisible.length > 0),
+      (builtins.some((a) => matches(a.label)) || extVisible.length > 0 || fixedVisible.length > 0),
   );
 
   return (
@@ -77,7 +78,7 @@ export function ShortcutsSection() {
         </p>
       )}
       {CATEGORIES.map(({ category, label }) => {
-        const acts = KEY_ACTIONS.filter(
+        const acts = builtins.filter(
           (a) => a.category === category && matches(a.label),
         );
         if (acts.length === 0) return null;

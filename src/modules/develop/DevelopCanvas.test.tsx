@@ -563,6 +563,7 @@ describe("DevelopCanvas's loading bar", () => {
 
   it("says Loading with stepping dots", () => {
     said.status = "Loading…";
+    said.statusLoading = true;
     const { container } = render(<DevelopCanvas photo={PHOTO} zoom={null} onZoomChange={() => {}} />);
     expect(container.querySelector(".sl-dots")).not.toBeNull();
     expect(screen.getByText("Loading")).toBeTruthy();

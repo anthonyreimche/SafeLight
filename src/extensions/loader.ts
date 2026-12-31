@@ -686,8 +686,8 @@ export function startLockedCopy(copy: LockedCopy): Promise<void> {
   return queueEnablement(async () => {
     const manifest = lockedRunManifest(copy);
     const { id } = manifest;
-    if (isInstanceLive(id, "dev")) throw new Error(`your developer copy of ${manifest.name} is running`);
-    if (refuseIfBanned(manifest, "blocked")) throw new Error(`${manifest.name} is blocked by Safelight`);
+    if (isInstanceLive(id, "dev")) throw new MessageError("workspace.devCopyRunning", { name: manifest.name });
+    if (refuseIfBanned(manifest, "blocked")) throw new MessageError("workspace.isBlocked", { name: manifest.name });
     const shown = shownModuleOf(id);
     const hadInstalled = isInstanceLive(id, "installed");
     stopInstance(id);

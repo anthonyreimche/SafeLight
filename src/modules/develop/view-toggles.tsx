@@ -3,6 +3,7 @@
 // attribution-preservation term (GPL v3 §7b) — see LICENSE. This notice must
 // be preserved in derived versions.
 
+import { useT } from "@/i18n";
 import { useDevelopStore } from "@/state/develop-store";
 import { usesSignedOutput } from "@/catalog/types";
 import { StatusButton } from "@/extensions/ui-kit";
@@ -11,16 +12,17 @@ import { StatusButton } from "@/extensions/ui-kit";
 
 /** Toggle for ISO 12646 colour assessment (also bound to a shortcut). */
 export function AssessmentToggle() {
+  const t = useT();
   const on = useDevelopStore((s) => s.colorAssessment);
   const toggle = useDevelopStore((s) => s.toggleColorAssessment);
   return (
     <StatusButton
       onClick={toggle}
-      title="Colour assessment (ISO 12646): white frame + middle-grey surround"
-      aria-label="Toggle colour assessment"
+      title={t("develop.assess.tooltip")}
+      aria-label={t("shortcuts.develop.colorAssessment")}
       pressed={on}
     >
-      Assess
+      {t("develop.assess")}
     </StatusButton>
   );
 }
@@ -28,6 +30,7 @@ export function AssessmentToggle() {
 /** Toggle for the soft proof (also bound to a shortcut). Only a photo with the
  *  version 3 output stage has one, so only it shows the button. */
 export function ProofToggle() {
+  const t = useT();
   const signed = useDevelopStore((s) => usesSignedOutput(s.params));
   const on = useDevelopStore((s) => s.proof);
   const toggle = useDevelopStore((s) => s.toggleProof);
@@ -35,11 +38,11 @@ export function ProofToggle() {
   return (
     <StatusButton
       onClick={toggle}
-      title="Soft proof (S): preview the export colour space"
-      aria-label="Toggle soft proof"
+      title={t("develop.proof.tooltip", { key: "S" })}
+      aria-label={t("shortcuts.develop.toggleProof")}
       pressed={on}
     >
-      Proof
+      {t("develop.proof")}
     </StatusButton>
   );
 }
