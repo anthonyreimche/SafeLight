@@ -152,8 +152,9 @@ export async function renderPhotoFloatFrame(
     size,
     seen,
   );
-  if (!frame || !mask) return frame;
-  return { ...frame, inputKey: photoMaskInputKey(photoId, params, opts.paramBag) ?? "", finalSource: seen.final };
+  if (!frame) return null;
+  const drawn = { ...frame, finalSource: seen.final };
+  return mask ? { ...drawn, inputKey: photoMaskInputKey(photoId, params, opts.paramBag) ?? "" } : drawn;
 }
 
 /** measureFrom with the frame's whole stage bag, `paramBag` as a render

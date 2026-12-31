@@ -451,7 +451,7 @@ describe("a float frame of a photo", () => {
   it("resolves the frame the resident source renders, small, at the point and in the space asked for", async () => {
     h.resident.add(KEY);
 
-    await expect(floats(FLOAT)).resolves.toBe(FRAME);
+    await expect(floats(FLOAT)).resolves.toEqual({ ...FRAME, finalSource: true });
 
     expect(h.requests).toEqual([
       { call: "float", request: expect.objectContaining({ key: KEY, params, maxEdge: 640, float: FLOAT }) },
@@ -464,7 +464,7 @@ describe("a float frame of a photo", () => {
   it("decodes, uploads and renders again from the source on a miss", async () => {
     h.decoded = { kind: "float", data: new Float32Array(4), width: 2, height: 2 };
 
-    await expect(floats(FLOAT)).resolves.toBe(FRAME);
+    await expect(floats(FLOAT)).resolves.toEqual({ ...FRAME, finalSource: true });
 
     expect(h.decodes).toBe(1);
     expect(h.resident.has(KEY)).toBe(true);
@@ -478,7 +478,7 @@ describe("a float frame of a photo", () => {
     const preview = fellBack({ from: "embedded", ...NONE, timedOut: true });
     h.decoded = preview;
 
-    await expect(floats(FLOAT)).resolves.toBe(FRAME);
+    await expect(floats(FLOAT)).resolves.toEqual({ ...FRAME, finalSource: false });
 
     expect(h.resident.size).toBe(0);
     expect(h.requests.at(-1)).toEqual({

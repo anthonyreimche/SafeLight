@@ -74,9 +74,10 @@ export interface FloatFrame {
    *  from (maskInputKey's key for the frame's params and source). Needs
    *  Safelight 3.2.8. */
   inputKey?: string;
-  /** For a "mask" frame: false while it was drawn from a stand-in for the
-   *  photo (the camera preview before a RAW decodes), true from the photo's
-   *  own decode. Needs Safelight 3.2.8. */
+  /** False while the frame was drawn from a stand-in for the photo (the camera
+   *  preview before a RAW decodes, or while its original is out of reach), true
+   *  from the photo's own decode. On a "mask" frame since Safelight 3.2.8, and
+   *  on every renderPhotoFloatFrame frame since 3.3.1. */
   finalSource?: boolean;
 }
 
