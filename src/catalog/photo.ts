@@ -81,11 +81,20 @@ export interface CatalogPhoto {
    *  Safelight 3.3.1. */
   fileReading?: number;
   /** Names the contents of the photo's file, and moves when the file is read
-   *  again (Re-import, api.library.importInPlace) with others in it, or opens at
-   *  another size (file-revision.ts): decoded pixels, and anything an extension
-   *  works out from them, are out of date then. Undefined until the first of
-   *  these. Needs Safelight 3.3.1. */
+   *  again (Re-import, api.library.importInPlace, or an open that finds it saved
+   *  since) with others in it, or opens at another size (file-revision.ts):
+   *  decoded pixels are out of date then. Undefined until the first of these. For
+   *  what is costly to make again, keep api.catalog.contentsRevision(photo)
+   *  instead. Needs Safelight 3.3.1. */
   fileRevision?: string;
+  /** When the photo's file was last written, as of its last read (ms since the
+   *  epoch): an open that finds it at another time looks whether it changed.
+   *  Undefined on a photo from before 3.3.1, one whose file an open found at
+   *  another size and nothing has read yet, and a library source's. */
+  fileModified?: number;
+  /** A hash of what the file held at that read, when it was read whole
+   *  (hashContents), so a file with a new time alone isn't taken for changed. */
+  fileHash?: string;
   /** Set on a library source's photo: the key the source names it by, which
    *  follows it through renamed albums and names (see library-sources.ts). */
   sourceKey?: string;

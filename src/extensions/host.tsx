@@ -342,6 +342,7 @@ import { useActivePhoto } from "@/state/use-active-photo";
 import { photoDisplayName } from "@/catalog/copy-name";
 import { stackOf } from "@/catalog/stacks";
 import { editedAt, useEditedAt } from "@/catalog/edit-times";
+import { contentsRevision } from "@/catalog/file-revision";
 import { openExtensions } from "@/ui/components/extensions-dialog-store";
 import { commitsAs, openingAnotherPhoto, useDevelopStore } from "@/state/develop-store";
 import { useCatalogStore } from "@/state/catalog-store";
@@ -867,6 +868,7 @@ export function makeScopedAPI(
         return groupMetadataUndo(label, run, { onUndo: guarded("onUndo"), onRedo: guarded("onRedo") });
       },
       stackOf: (id) => stackOf(useCatalogStore.getState().photos, id),
+      contentsRevision,
       editedAt,
       useEditedAt,
       photoDisplayName,

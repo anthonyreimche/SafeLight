@@ -323,11 +323,20 @@ export interface CatalogPhoto {
      *  Safelight 3.3.1. */
     fileReading?: number;
     /** Names the contents of the photo's file, and moves when the file is read
-     *  again (Re-import, api.library.importInPlace) with others in it, or opens at
-     *  another size (file-revision.ts): decoded pixels, and anything an extension
-     *  works out from them, are out of date then. Undefined until the first of
-     *  these. Needs Safelight 3.3.1. */
+     *  again (Re-import, api.library.importInPlace, or an open that finds it saved
+     *  since) with others in it, or opens at another size (file-revision.ts):
+     *  decoded pixels are out of date then. Undefined until the first of these. For
+     *  what is costly to make again, keep api.catalog.contentsRevision(photo)
+     *  instead. Needs Safelight 3.3.1. */
     fileRevision?: string;
+    /** When the photo's file was last written, as of its last read (ms since the
+     *  epoch): an open that finds it at another time looks whether it changed.
+     *  Undefined on a photo from before 3.3.1, one whose file an open found at
+     *  another size and nothing has read yet, and a library source's. */
+    fileModified?: number;
+    /** A hash of what the file held at that read, when it was read whole
+     *  (hashContents), so a file with a new time alone isn't taken for changed. */
+    fileHash?: string;
     /** Set on a library source's photo: the key the source names it by, which
      *  follows it through renamed albums and names (see library-sources.ts). */
     sourceKey?: string;
@@ -3898,6 +3907,16 @@ export interface SafelightAPI {
          *  colorSpaceConversion: "none", imageOrientation: "none" })` to read it as
          *  the camera wrote it (since 3.2.8). */
         embeddedPreview(photoId: string): Promise<Blob | null>;
+        /** Whether a photo's file still holds what a result was made from. Keep what
+         *  this returns, undefined included, with anything costly you make from a
+         *  photo's pixels (a model's mask, an analysis); once it returns something
+         *  else for the photo, another program has saved other contents over the file
+         *  and the result is out of date. It stays the same for a file only read
+         *  again, moved or, as far as Safelight can tell, given a new date, so little
+         *  is made twice from the same pixels. A virtual copy gives its original's. A turn or an edit doesn't
+         *  move it. Undefined for a file that never changed since its import. Needs
+         *  Safelight 3.3.1. */
+        contentsRevision(photo: Pick<CatalogPhoto, "fileRevision">): string | undefined;
         /** The Library's photo right-click menu, for a surface that lists photos.
          *  Wire `onContextMenu` to each cell and render `overlays` inside the
          *  surface; the menu carries the built-in actions (open, rename, copy/paste
@@ -4997,7 +5016,7 @@ export type LoadedPreview = Blob & {
 };
 
 /** What a background rebuild of a photo changed (see mergeRebuiltPhoto). */
-export type RebuiltChange = Partial<Pick<CatalogPhoto, "thumbnailBlob" | "thumbnailUrl" | "previewEdit" | "width" | "height" | "rotation" | "exif" | "decodeError" | "fileSize" | "mimeType" | "dateCreated" | "metadataPending" | "undatedBy" | "fileReading" | "fileRevision">>;
+export type RebuiltChange = Partial<Pick<CatalogPhoto, "thumbnailBlob" | "thumbnailUrl" | "previewEdit" | "width" | "height" | "rotation" | "exif" | "decodeError" | "fileSize" | "mimeType" | "dateCreated" | "metadataPending" | "undatedBy" | "fileReading" | "fileRevision" | "fileModified" | "fileHash">>;
 
 export interface CatalogState {
     photos: CatalogPhoto[];
@@ -5546,12 +5565,14 @@ export interface NativeFsBridge {
     /** A folder's entries. A link is listed as what it points to, and a broken one
      *  as a folder whose own listing fails; a folder link back above `path`, or into
      *  the project folder `root` when given, is left out. With `withSizes`, `size` is
-     *  a file's size in bytes, when it could be read; without it the files aren't
-     *  stat'ed, which saves a round trip each on a network share. */
+     *  a file's size in bytes and `mtimeMs` when it was last written, when they could
+     *  be read; without it the files aren't stat'ed, which saves a round trip each on
+     *  a network share. */
     list(path: string, root?: string, withSizes?: boolean): Promise<{
         name: string;
         kind: "file" | "directory";
         size?: number;
+        mtimeMs?: number;
     }[]>;
     mkdir(path: string): Promise<void>;
     /** Resolve a separate .safelight working directory for a project folder, under

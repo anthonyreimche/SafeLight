@@ -537,6 +537,17 @@ describe("api.project", () => {
   });
 });
 
+describe("api.catalog.contentsRevision", () => {
+  it("tells a result made from other contents, through a read that found the same ones", () => {
+    const { contentsRevision } = api().catalog;
+    const made = contentsRevision({});
+    expect(contentsRevision({ fileRevision: "c7028d94d949fde5" })).toBe(made);
+    const saved = contentsRevision({ fileRevision: "05bc46639c409371.mybb2exm" });
+    expect(saved).not.toBe(made);
+    expect(contentsRevision({ fileRevision: "c7028d94d949fde5.mybb2eqc" })).not.toBe(saved);
+  });
+});
+
 describe("api.library's EXIF readings", () => {
   it("are core's capture time and shutter speed", () => {
     expect(api().library.captureTimeMs).toBe(captureTimeMs);

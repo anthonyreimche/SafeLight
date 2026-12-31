@@ -7,7 +7,7 @@
 // was before another program saved it again (#493).
 
 import { describe, expect, it } from "vitest";
-import { contentsChange, hashContents, nextFileRevision } from "./file-revision";
+import { contentsRevision, hashContents, nextFileRevision, resizedRevision, writtenSince } from "./file-revision";
 
 const bytes = (...values: number[]) => new Uint8Array(values).buffer;
 const IMPORTED = 1_000;
@@ -51,12 +51,50 @@ describe("nextFileRevision", () => {
   });
 });
 
-describe("contentsChange", () => {
+describe("nextFileRevision of a photo whose contents were hashed before (#496)", () => {
+  const hashed = { ...photo, fileModified: IMPORTED, fileHash: "aa" };
+
+  it("knows the same contents by the hash alone, whenever the file was written", () => {
+    expect(contentsRevision({ fileRevision: nextFileRevision(hashed, file, "aa", 5) })).toBeUndefined();
+    expect(contentsRevision({ fileRevision: nextFileRevision(hashed, file, "bb", 5) })).toBeDefined();
+  });
+
+  it("goes by the time the file had when no hash was kept, not by the import's clock", () => {
+    const ahead = { ...photo, fileModified: IMPORTED + 500 };
+    expect(contentsRevision({ fileRevision: nextFileRevision(ahead, file, "aa", 5) })).toBeUndefined();
+  });
+
+  it("keeps the revision an open gave a resized file until its contents were read", () => {
+    const resized = { ...photo, fileRevision: resizedRevision(file.size) };
+    expect(nextFileRevision(resized, file, "aa", 5)).toBe(resized.fileRevision);
+    const read = { ...resized, fileModified: file.lastModified, fileHash: "aa" };
+    expect(nextFileRevision(read, file, "aa", 6)).toBe(resized.fileRevision);
+    expect(nextFileRevision(read, file, "bb", 6)).not.toBe(resized.fileRevision);
+  });
+});
+
+describe("writtenSince", () => {
+  it("compares with the time the file had when it was read, give or take a file system's rounding", () => {
+    const read = { ...photo, fileModified: 100_000 };
+    expect(writtenSince(read, 100_000)).toBe(false);
+    expect(writtenSince(read, 102_000)).toBe(false);
+    expect(writtenSince(read, 98_000)).toBe(false);
+    expect(writtenSince(read, 103_000)).toBe(true);
+    expect(writtenSince(read, 90_000)).toBe(true);
+  });
+
+  it("compares with the import for a photo from an earlier version", () => {
+    expect(writtenSince(photo, IMPORTED)).toBe(false);
+    expect(writtenSince(photo, IMPORTED + 1)).toBe(true);
+  });
+});
+
+describe("contentsRevision", () => {
   const read = (over: Partial<typeof file>) =>
-    contentsChange({ fileRevision: nextFileRevision(photo, { ...file, ...over }, "aa", 5) });
+    contentsRevision({ fileRevision: nextFileRevision(photo, { ...file, ...over }, "aa", 5) });
 
   it("is none for a photo never read again, or read again as it was imported", () => {
-    expect(contentsChange({})).toBeUndefined();
+    expect(contentsRevision({})).toBeUndefined();
     expect(read({ lastModified: IMPORTED - 1 })).toBeUndefined();
   });
 

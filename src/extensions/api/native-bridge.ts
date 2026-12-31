@@ -58,13 +58,14 @@ export interface NativeFsBridge {
   /** A folder's entries. A link is listed as what it points to, and a broken one
    *  as a folder whose own listing fails; a folder link back above `path`, or into
    *  the project folder `root` when given, is left out. With `withSizes`, `size` is
-   *  a file's size in bytes, when it could be read; without it the files aren't
-   *  stat'ed, which saves a round trip each on a network share. */
+   *  a file's size in bytes and `mtimeMs` when it was last written, when they could
+   *  be read; without it the files aren't stat'ed, which saves a round trip each on
+   *  a network share. */
   list(
     path: string,
     root?: string,
     withSizes?: boolean,
-  ): Promise<{ name: string; kind: "file" | "directory"; size?: number }[]>;
+  ): Promise<{ name: string; kind: "file" | "directory"; size?: number; mtimeMs?: number }[]>;
   mkdir(path: string): Promise<void>;
   /** Resolve a separate .safelight working directory for a project folder, under
    *  `baseOverride` or the app's data dir, keyed by the source path so each folder

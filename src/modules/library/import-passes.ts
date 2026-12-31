@@ -15,7 +15,7 @@ import {
   normalizeRotation,
   orientationToRotation,
 } from "@/catalog/orient";
-import { hashContents, nextFileRevision, resizedRevision } from "@/catalog/file-revision";
+import { hashContents, nextFileRevision, resizedRevision, writtenSince } from "@/catalog/file-revision";
 import { CURRENT_FILE_READING, hasFileReading, LEGACY_FILE_READING, readsOwnCodes } from "@/catalog/file-reading";
 import { writeInTurn } from "@/catalog/edit-writes";
 import { losesAt8Bits } from "@/raw/file-probe";
@@ -356,7 +356,9 @@ async function readMetadataOf(
     try {
       const file = await photo.fileHandle.getFile();
       if (signal?.aborted) return;
-      const meta = await readRawMetadata(file, request);
+      const bytes = await rawBytesOf(file);
+      const hash = await hashContents(bytes ?? file);
+      const meta = await readRawMetadata(file, request, bytes);
       if (signal?.aborted) return;
 
       const current = held(photo.id);
@@ -369,11 +371,13 @@ async function readMetadataOf(
       if (meta?.rawExposureBias !== undefined) exif.rawExposureBias = meta.rawExposureBias;
       const manual = manualRotation(current.rotation, current.exif.orientation);
       const { width, height } = meta?.frame ? turned(meta.frame, manual) : current;
+      const asImported = file.size === current.fileSize && !writtenSince(current, file.lastModified);
       const updated = await storeOnCurrent(current, {
         width,
         height,
         exif,
         metadataPending: undefined,
+        ...(hash !== null && asImported ? { fileHash: hash } : {}),
       }, DERIVED_AGAIN);
       if (updated) onRead?.(updated.photo, updated.change);
 
@@ -499,6 +503,11 @@ async function reimportSourcePhoto(
   });
 }
 
+export interface ReadAgainOptions {
+  background?: boolean;
+  ifChanged?: boolean;
+}
+
 // The last read of each photo's file that reimportPhotos began: two calls can
 // have the same photo at once, and the one that read the file first may end last.
 let reads = 0;
@@ -524,12 +533,17 @@ const latestRead = new Map<string, number>();
  * neither. A library source's photos take what the source lists of them now,
  * and their previews are left to the grid, which reads each again as it comes
  * into view; `refetched` says how many (left out for a folder project).
+ * `background`: nobody waits on it, so what the person opens is decoded first; a
+ * photo whose decode is passed over for that keeps everything, and counts as
+ * neither. `ifChanged`: a file that holds what it did when it was last read
+ * (fileHash) has only its new time kept, and counts as re-imported.
  */
 export async function reimportPhotos(
   photos: CatalogPhoto[],
   onProgress?: (done: number, total: number) => void,
   onReimported?: (photo: CatalogPhoto, change: RebuiltChange) => void,
   signal?: AbortSignal,
+  { background = false, ifChanged = false }: ReadAgainOptions = {},
 ): Promise<{ ok: number; failed: number; refetched?: number }> {
   const all = photos.filter((p) => p.fileHandle);
   const fromSource = all.filter((p) => isSourceFile(p.fileHandle));
@@ -555,7 +569,7 @@ export async function reimportPhotos(
     done += fromSource.length;
     onProgress?.(done, all.length);
   }
-  const request: DecodeRequest = { signal };
+  const request: DecodeRequest = background ? { background, signal } : { signal };
   const readAt = Date.now();
   for (const photo of todo) {
     if (signal?.aborted) break;
@@ -572,6 +586,19 @@ export async function reimportPhotos(
       // Checked in the step that sends the delete: the next project's cache,
       // which may hold the same key, is set only after its open stops this.
       if (signal?.aborted) break;
+      const current = () => photoById(useCatalogStore.getState().photos, photo.id) ?? photo;
+      const bytes = await rawBytesOf(file);
+      const hash = await hashContents(bytes ?? file);
+      if (signal?.aborted) break;
+      if (ifChanged && hash !== null && hash === current().fileHash) {
+        const updated = await storeOnCurrent(photo, { fileModified: file.lastModified }, DERIVED_AGAIN);
+        if (updated) {
+          onReimported?.(updated.photo, updated.change);
+          ok++;
+        }
+        onProgress?.(++done, all.length);
+        continue;
+      }
 
       // Drop the stale develop-preview cache entry, and any marker that the
       // decoder can't use the file, so the next Develop open re-decodes from
@@ -587,8 +614,6 @@ export async function reimportPhotos(
         const xmp = await parseXmp(file);
         if (xmp.title) exif.imageDescription = xmp.title;
       }
-      const bytes = await rawBytesOf(file);
-      const hash = await hashContents(bytes ?? file);
       const rawMeta = await readRawMetadata(file, request, bytes);
       if (rawMeta?.colorTemperature && !exif.colorTemperature) {
         exif.colorTemperature = rawMeta.colorTemperature;
@@ -601,12 +626,9 @@ export async function reimportPhotos(
         mimeType: file.type || mimeTypeFromName(file.name) || photo.mimeType,
         exif,
         dateCreated: parseExifDate(exif.dateTimeOriginal) ?? file.lastModified,
-        fileRevision: nextFileRevision(
-          photoById(useCatalogStore.getState().photos, photo.id) ?? photo,
-          file,
-          hash,
-          readAt,
-        ),
+        fileRevision: nextFileRevision(current(), file, hash, readAt),
+        fileModified: file.lastModified,
+        fileHash: hash ?? undefined,
       };
 
       const decoded = await decodeImportBitmap(
@@ -625,6 +647,11 @@ export async function reimportPhotos(
       if (overtaken()) {
         if (decoded && !("failure" in decoded)) decoded.bitmap.close();
         ok++;
+        onProgress?.(++done, all.length);
+        continue;
+      }
+      if (background && decoded?.passedOver) {
+        if (!("failure" in decoded)) decoded.bitmap.close();
         onProgress?.(++done, all.length);
         continue;
       }

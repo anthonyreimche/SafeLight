@@ -23,6 +23,7 @@ import {
   repairMissingPreviews,
   settleFileReadings,
 } from "@/modules/library/import-photos";
+import { changesWhileClosed, refreshChangedFiles } from "@/modules/library/changed-files";
 import { setRawCacheDir } from "@/raw/raw-cache";
 import { warmDecodePool } from "@/raw/decode-pool";
 import { detachedModule } from "@/state/detach";
@@ -963,40 +964,52 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       await catalogStorage().flush?.();
       // A popped-out window shows the main window's project; that one runs them.
       if (detachedModule() === null) {
+        // Background: read the files another program changed while the project was
+        // closed. The other passes leave the ones certain to have changed alone, as
+        // that read covers what each of them would do.
+        const changed = changesWhileClosed(photos);
+        const resaved = new Set(changed.resaved);
+        const rest = photos.filter((p) => !resaved.has(p));
+        const refreshed = refreshChangedFiles(changed, passes).catch((error: unknown) =>
+          console.warn("[project] changed files weren't read again:", error),
+        );
         // Background: fill in previews for any records imported without one (decode
         // failed at scan time), updating them in place so they're never re-imported.
         void repairMissingPreviews(
-          photos,
+          rest,
           (p, change) => useCatalogStore.getState().mergeRebuiltPhoto(p.id, change),
           passes,
         );
         // Background: read the capture times an earlier version's import missed.
         const dated = readMissingCaptureTimes(
-          photos,
+          rest,
           (p, change) => useCatalogStore.getState().mergeRebuiltPhoto(p.id, change),
           passes,
         );
         // Background: settle how the TIFFs and PNGs of an earlier version are read.
         void settleFileReadings(
-          photos,
+          rest,
           (p, change) => useCatalogStore.getState().mergeRebuiltPhoto(p.id, change),
           passes,
         );
-        // Background: once the capture times are in, as both write a photo's exif, read the
-        // RAW metadata the import left pending (frame size, as-shot white
-        // balance), then pre-decode RAWs so first Develop open is instant. A cached decode is served without libraw, so a photo is cached
-        // only once its as-shot white balance is known. Pass the full set (not just
+        // Background: once the capture times and the changed files are in, as all of
+        // these write a photo's exif, read the RAW metadata the import left pending
+        // (frame size, as-shot white balance), then pre-decode RAWs so first Develop
+        // open is instant. A cached decode is served without libraw, so a photo is
+        // cached only once its as-shot white balance is known. Pass the full set (not just
         // newPhotos) so any RAW left unread or uncached by an interrupted earlier
         // run is done now; the per-photo checks skip ones already done. The
         // warm-up can outlast this project: one left meanwhile starts no pass.
-        void Promise.all([warmOnce(), dated]).then(async () => {
+        void Promise.all([warmOnce(), dated, refreshed]).then(async () => {
           if (passes.aborted) return;
           await readPendingMetadata(
             photos,
             (p, change) => useCatalogStore.getState().mergeRebuiltPhoto(p.id, change),
             passes,
           );
-          if (!passes.aborted) await preDecodeRawsForCache(photos, { signal: passes });
+          // As the catalogue holds them now: a changed file's decode has another key.
+          if (!passes.aborted)
+            await preDecodeRawsForCache(useCatalogStore.getState().photos, { signal: passes });
         });
       }
     } catch (e) {

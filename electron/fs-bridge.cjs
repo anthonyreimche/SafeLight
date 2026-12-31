@@ -66,8 +66,9 @@ async function walkedAnyway(dir, link, root) {
 // it points to; a broken one as a folder, whose own listing then fails, so the scan
 // marks it unreadable instead of dropping what it held. A folder link the walk
 // would find anyway is left out (walkedAnyway). With `withSizes`, files carry their
-// size, for telling a photo's file from another of the same name; it costs a stat
-// per file, a round trip each on a network share, so only the scan asks.
+// size and modification time, for telling a photo's file from another of the same
+// name or from what it held before; it costs a stat per file, a round trip each on
+// a network share, so only the scan asks.
 async function listEntry(dir, d, root, withSizes) {
   const full = path.join(dir, d.name);
   if (d.isDirectory()) return { name: d.name, kind: "directory" };
@@ -78,7 +79,10 @@ async function listEntry(dir, d, root, withSizes) {
   } catch {
     return d.isSymbolicLink() ? { name: d.name, kind: "directory" } : { name: d.name, kind: "file" };
   }
-  if (!st.isDirectory()) return withSizes ? { name: d.name, kind: "file", size: st.size } : { name: d.name, kind: "file" };
+  if (!st.isDirectory())
+    return withSizes
+      ? { name: d.name, kind: "file", size: st.size, mtimeMs: st.mtimeMs }
+      : { name: d.name, kind: "file" };
   return (await walkedAnyway(dir, full, root)) ? null : { name: d.name, kind: "directory" };
 }
 
@@ -173,7 +177,7 @@ function createFsBridge({ userData, baseOverride, writer }) {
     },
 
     // `root` is the project folder the listing is for, if any (walkedAnyway).
-    // `withSizes` asks for each file's size (listEntry).
+    // `withSizes` asks for each file's size and time (listEntry).
     async list(p, root, withSizes) {
       let ents;
       try {

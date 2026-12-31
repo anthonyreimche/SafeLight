@@ -581,6 +581,24 @@ describe.each(BUILDS)("ProjectStorage ($label)", (cfg) => {
       expect(labelsOnDisk(p)).toEqual({ [first.photos[0].id]: "Levels" });
     });
 
+    it("has a re-saved file and its virtual copies marked as not read since (#496)", async () => {
+      const p = mount(cfg, { "scan.png": "scanned" });
+      const first = await open(p);
+      const read = { ...first.photos[0], fileModified: 5, fileHash: "aa" };
+      await first.storage.putPhotos([read, { ...read, id: "copy", copyOf: read.id }]);
+      await first.storage.flush();
+
+      p.fs.put(`${p.rootPath}/scan.png`, "scanned, re-saved");
+      const { photos } = await open(p);
+
+      expect(photos).toHaveLength(2);
+      for (const photo of photos) {
+        expect(photo.fileSize).toBe("scanned, re-saved".length);
+        expect(photo.fileRevision).toBe(photos[0].fileRevision);
+        expect([photo.fileModified, photo.fileHash]).toEqual([undefined, undefined]);
+      }
+    });
+
     it("takes a file of another size and another shot for a new photo", async () => {
       const p = mount(cfg);
       p.fs.putBytes(`${p.rootPath}/x.dng`, shotAt("2024:05:01 10:00:00"));

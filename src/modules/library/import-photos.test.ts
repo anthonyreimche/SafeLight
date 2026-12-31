@@ -54,6 +54,8 @@ const h = vi.hoisted(() => ({
   cacheWrites: [] as [string, number, number][],
   /** How the full float decode fails when it gives no image. */
   floatFailure: "unsupported" as "unsupported" | "transient",
+  /** Whether that decode was passed over as background work. */
+  passedOver: false,
   /** What libraw's metadata-only open yields for a RAW; undefined = can't read it. */
   rawMeta: undefined as RawMetadata | undefined,
   /** How many times that metadata-only open ran. */
@@ -154,7 +156,7 @@ vi.mock("@/raw/decode", () => ({
           asShotMultipliers: h.rawFloat.asShotMultipliers,
           suspicious: h.rawFloat.suspicious,
         }
-      : { failure: h.floatFailure, reason: "unsupported model" };
+      : { failure: h.floatFailure, reason: "unsupported model", ...(h.passedOver ? { passedOver: true } : {}) };
   },
 }));
 
@@ -244,6 +246,7 @@ import {
   repairMissingPreviews,
 } from "./import-photos";
 import { EXIF_READER } from "@/catalog/exif";
+import { contentsRevision, hashContents } from "@/catalog/file-revision";
 import { nativeDirectoryHandle } from "@/project/native-fs";
 
 // ── canvas/bitmap stand-ins ──────────────────────────────────────────────────
@@ -385,6 +388,7 @@ beforeEach(() => {
   h.floatDecodes = [];
   h.floatSignals = [];
   h.floatFailure = "unsupported";
+  h.passedOver = false;
   h.saved = [];
   h.dropped = [];
   h.droppedAtStore = 0;
@@ -668,6 +672,14 @@ describe("buildPhoto", () => {
   it("never opens libraw for a file that isn't RAW", async () => {
     await buildPhoto(file("a.jpg", "image/jpeg"), null, null);
     expect(h.libRawReads).toBe(0);
+  });
+
+  // What an open compares the file with, to tell whether it changed meanwhile (#496).
+  it.each(["a.jpg", "a.NEF"])("keeps the time and the hash of %s", async (name) => {
+    h.fs = new MemoryFs().putBytes("/photos/any", new Uint8Array(1));
+    const listed = await nativeDirectoryHandle("/photos").getFileHandle("any");
+    const photo = (await buildPhoto(file(name, "", 7_000), null, listed))!;
+    expect(photo).toMatchObject({ fileModified: 7_000, fileHash: await hashContents(new ArrayBuffer(64)) });
   });
 
   it("carries the handles it was opened with onto the record", async () => {
@@ -1001,6 +1013,12 @@ describe("readPendingMetadata", () => {
     });
     expect(h.saved[0].metadataPending).toBeUndefined();
     expect(read.map((p) => p.id)).toEqual(["id:a.RAF"]);
+  });
+
+  it("keeps the hash of the file it reads whole, unless it was written since its import", async () => {
+    const pending = (name: string, fileModified: number) => record(name, { metadataPending: true, fileModified });
+    await readPendingMetadata([pending("a.RAF", 1_600_000_000_000), pending("b.RAF", 1_500_000_000_000)]);
+    expect(h.saved.map((p) => p.fileHash)).toEqual([await hashContents(new ArrayBuffer(64)), undefined]);
   });
 
   it("hands on the fields it changed, the mark's clearing among them", async () => {
@@ -1442,6 +1460,53 @@ describe("reimportPhotos on a file saved again", () => {
     expect(h.dropped.slice(h.droppedAtStore)).toContain("a.NEF:64:0");
   });
 
+  it("keeps the time and the hash of what it read, for a later open to compare with", async () => {
+    await reimportPhotos([saved("a.jpg", () => 1)]);
+    expect(h.saved[0]).toMatchObject({ fileModified: 5_000, fileHash: await hashContents(new Uint8Array(64).fill(1).buffer) });
+  });
+
+  describe("asked to, if its contents changed", () => {
+    const ifChanged = (photo: CatalogPhoto, changes: RebuiltChange[] = []) =>
+      reimportPhotos([photo], undefined, (_p, change) => changes.push(change), undefined, { background: true, ifChanged: true });
+
+    it("takes on the time alone of a file that holds what it did", async () => {
+      const fileHash = (await hashContents(new Uint8Array(64).fill(1).buffer))!;
+      const photo = saved("a.NEF", () => 1, { fileHash, fileModified: 1_000 });
+      const changes: RebuiltChange[] = [];
+
+      expect(await ifChanged(photo, changes)).toEqual({ ok: 1, failed: 0 });
+
+      expect(changes).toEqual([{ fileModified: 5_000 }]);
+      expect(h.dropped).toEqual([]);
+      expect(h.libRawReads).toBe(0);
+    });
+
+    it("reads a file that holds something else, as a re-import does", async () => {
+      h.embedded = new Blob(["embedded-jpeg"]);
+      const changes: RebuiltChange[] = [];
+      await ifChanged(saved("a.NEF", () => 2, { fileHash: "aa", fileModified: 1_000 }), changes);
+      expect(contentsRevision(changes[0])).toBeDefined();
+      expect(changes[0].thumbnailBlob).toBeDefined();
+    });
+
+    it("reads a file whose contents nothing tells of", async () => {
+      const changes: RebuiltChange[] = [];
+      await ifChanged(saved("a.jpg", () => 1), changes);
+      expect(changes[0].thumbnailBlob).toBeDefined();
+    });
+  });
+
+  it("leaves a RAW whose decode was passed over in the background for a later open", async () => {
+    h.passedOver = true;
+    h.floatFailure = "transient";
+    const photo = saved("a.NEF", () => 1);
+
+    expect(await reimportPhotos([photo], undefined, undefined, undefined, { background: true })).toEqual({ ok: 0, failed: 0 });
+
+    expect(h.saved).toEqual([]);
+    expect(h.floatDecodes).toEqual([true]);
+  });
+
   it("stores nothing of a read that a later one of the same file overtook", async () => {
     let contents = 1;
     let release = () => {};
@@ -1608,7 +1673,7 @@ describe("what a pass hands on to the catalogue", () => {
 
     await reimportPhotos([photo], undefined, (_photo, change) => changes.push(change));
 
-    expect(keys(changes)).toEqual([["exif", "fileRevision", "thumbnailBlob", "thumbnailUrl"]]);
+    expect(keys(changes)).toEqual([["exif", "fileHash", "fileModified", "fileRevision", "thumbnailBlob", "thumbnailUrl"]]);
   });
 
   // A preview built from the file shows no edit, whatever the one it replaces

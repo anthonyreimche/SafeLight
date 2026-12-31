@@ -4,12 +4,13 @@
 // be preserved in derived versions.
 
 // Bringing photos the catalogue holds up to date with their files on disk, for
-// the photo menu's Re-import and api.library.importInPlace.
+// the photo menu's Re-import, api.library.importInPlace and an open that finds
+// files saved since (changed-files.ts).
 
 import type { CatalogPhoto } from "@/catalog/types";
 import { useCatalogStore } from "@/state/catalog-store";
 import { redrawEditedPreview } from "@/state/edited-thumbnail";
-import { reimportPhotos } from "./import-passes";
+import { reimportPhotos, type ReadAgainOptions } from "./import-passes";
 
 /** `photos` and every other photo of the same files: a file's virtual copies
  *  show its pixels too. */
@@ -25,6 +26,7 @@ function withSameFiles(photos: readonly CatalogPhoto[]): CatalogPhoto[] {
 export function readFilesAgain(
   photos: readonly CatalogPhoto[],
   signal: AbortSignal | undefined,
+  options?: ReadAgainOptions,
 ): ReturnType<typeof reimportPhotos> {
   return reimportPhotos(
     withSameFiles(photos),
@@ -34,5 +36,6 @@ export function readFilesAgain(
       if (change.thumbnailBlob) void redrawEditedPreview(photo.id);
     },
     signal,
+    options,
   );
 }

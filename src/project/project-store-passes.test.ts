@@ -27,6 +27,12 @@ const h = vi.hoisted(() => ({
   metadataReads: [] as (AbortSignal | undefined)[],
   /** Holds each pending-metadata pass until it settles. */
   metadataDone: (): Promise<void> => Promise.resolve(),
+  /** The signal each read of changed files was handed, in order. */
+  refreshes: [] as (AbortSignal | undefined)[],
+  /** Holds each read of changed files until it settles. */
+  refreshDone: (): Promise<void> => Promise.resolve(),
+  /** The ids each other pass but the last two was given, by pass. */
+  given: {} as Record<string, string[]>,
   readings: [] as (AbortSignal | undefined)[],
   /** What the file reading pass reports for each photo it settles. */
   fileReading: null as null | { id: string; change: Record<string, unknown> },
@@ -42,21 +48,24 @@ const h = vi.hoisted(() => ({
 vi.mock("@/state/detach", () => ({ detachedModule: () => h.detached }));
 vi.mock("@/raw/decode-pool", () => ({ warmDecodePool: async () => {} }));
 vi.mock("@/modules/library/import-photos", () => ({
-  repairMissingPreviews: async (_photos: unknown, _onRepaired: unknown, signal?: AbortSignal) => {
+  repairMissingPreviews: async (photos: { id: string }[], _onRepaired: unknown, signal?: AbortSignal) => {
+    h.given.repair = photos.map((p) => p.id);
     h.repairs.push(signal);
   },
   preDecodeRawsForCache: async (_photos: unknown, opts?: { signal?: AbortSignal }) => {
     h.preDecodes.push(opts?.signal);
   },
-  readMissingCaptureTimes: async (_photos: unknown, _onRead: unknown, signal?: AbortSignal) => {
+  readMissingCaptureTimes: async (photos: { id: string }[], _onRead: unknown, signal?: AbortSignal) => {
+    h.given.dated = photos.map((p) => p.id);
     h.captureReads.push(signal);
     await h.captureDone();
   },
   settleFileReadings: async (
-    _photos: unknown,
+    photos: { id: string }[],
     onSettled: (photo: { id: string }, change: Record<string, unknown>) => void,
     signal?: AbortSignal,
   ) => {
+    h.given.settle = photos.map((p) => p.id);
     h.readings.push(signal);
     if (h.fileReading) onSettled({ id: h.fileReading.id }, h.fileReading.change);
   },
@@ -68,6 +77,17 @@ vi.mock("@/modules/library/import-photos", () => ({
     h.metadataReads.push(signal);
     if (h.metadataRead) onRead?.({ id: h.metadataRead.id }, h.metadataRead.change);
     await h.metadataDone();
+  },
+}));
+vi.mock("@/modules/library/changed-files", () => ({
+  changesWhileClosed: (photos: { id: string }[]) => ({
+    resaved: photos.filter((p) => p.id === "resaved"),
+    touched: [],
+    restamped: [],
+  }),
+  refreshChangedFiles: async (_changes: unknown, signal?: AbortSignal) => {
+    h.refreshes.push(signal);
+    await h.refreshDone();
   },
 }));
 vi.mock("./project-storage", () => ({
@@ -93,6 +113,7 @@ vi.mock("@/state/thumbnail-loader", () => ({
 }));
 vi.mock("@/state/settings-store", () => ({ getSettings: () => ({}) }));
 vi.mock("@/state/catalog-store", () => ({
+  photoById: () => undefined,
   setLastProjectOpener: () => {},
   useCatalogStore: {
     getState: () => ({
@@ -149,6 +170,9 @@ beforeEach(async () => {
   h.metadataReads = [];
   h.captureReads = [];
   h.captureDone = () => Promise.resolve();
+  h.refreshes = [];
+  h.refreshDone = () => Promise.resolve();
+  h.given = {};
   h.metadataDone = () => Promise.resolve();
   h.metadataRead = null;
   h.readings = [];
@@ -204,6 +228,27 @@ describe("the background passes of an open project", () => {
     finish();
     await settle();
     expect(h.metadataReads).toEqual(h.captureReads);
+  });
+
+  it("leave a file saved again while the project was closed to the read of changed files (#496)", async () => {
+    h.open.mockImplementation(async () => ({
+      ...opened(),
+      storage: { ...opened().storage, heldPhoto: () => undefined },
+      photos: [{ id: "a" }, { id: "resaved" }],
+    }));
+    let done = () => {};
+    h.refreshDone = () => new Promise<void>((resolve) => (done = resolve));
+
+    await openProject("A");
+    await settle();
+    expect(h.refreshes).toEqual([projectPassSignal()]);
+    expect(h.given).toEqual({ repair: ["a"], dated: ["a"], settle: ["a"] });
+    expect(h.metadataReads).toHaveLength(0);
+
+    done();
+    await settle();
+    expect(h.metadataReads).toHaveLength(1);
+    expect(h.preDecodes).toHaveLength(1);
   });
 
   it("show the metadata they read on the photos in the catalogue", async () => {

@@ -207,6 +207,8 @@ export type RebuiltChange = Partial<
     | "undatedBy"
     | "fileReading"
     | "fileRevision"
+    | "fileModified"
+    | "fileHash"
   >
 >;
 

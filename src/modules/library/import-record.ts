@@ -7,6 +7,7 @@
 // file into a catalogue record with its grid preview, EXIF and orientation.
 
 import type { CatalogPhoto, ExifData, LoadedPreview } from "@/catalog/types";
+import { hashContents } from "@/catalog/file-revision";
 import { CURRENT_FILE_READING, hasFileReading, readsOwnCodes } from "@/catalog/file-reading";
 import { formatOf } from "@/catalog/image-decoders";
 import { parseExifDate, type XmpData } from "@/catalog/exif";
@@ -22,7 +23,7 @@ import photoTypes from "../../../electron/photo-types.json";
 import { isTiffName } from "@/raw/tiff-image";
 import type { DecodeFailure } from "@/raw/decode";
 import { getSettings } from "@/state/settings-store";
-import { readFileSlice, type FileSlice } from "@/project/native-fs";
+import { nativePathOf, readFileSlice, type FileSlice } from "@/project/native-fs";
 import { isSourceFile, readSourcePreview, sourceItemOf } from "@/project/library-sources";
 import { createThumbnail } from "./import-thumb-task";
 import {
@@ -169,6 +170,7 @@ function newRecord(
     keywords: xmp.keywords ?? [],
     dateCreated: parseExifDate(exif.dateTimeOriginal) ?? file.lastModified,
     dateImported: Date.now(),
+    fileModified: file.lastModified,
     exif,
     ...(hasFileReading(file.name) ? { fileReading: CURRENT_FILE_READING } : {}),
   };
@@ -279,6 +281,7 @@ async function importSourcePhoto(
   const sized = width > 0 && height > 0;
   return {
     ...newRecord(named, item.size ?? 0, { exif, xmp: { rating, keywords: item.keywords } }, directoryHandle, fileHandle),
+    fileModified: undefined,
     thumbnailBlob: null,
     thumbnailUrl: null,
     width: sized ? width : 0,
@@ -287,6 +290,11 @@ async function importSourcePhoto(
     sourceKey: item.key,
   };
 }
+
+/** The largest file an import hashes: hashing holds a second copy of it, and an
+ *  import reads eight files at once. Only the desktop build does, where the file
+ *  is in memory by then and an open can tell when it was written since. */
+const HASHED_BYTES = 64 * 2 ** 20;
 
 /** Build a catalogue record for a file: thumbnail, EXIF, orientation. The caller
  *  fills in relPath/folder (they're project-relative). */
@@ -305,9 +313,10 @@ export async function buildPhoto(
   // parseExif already covers DNG via AsShotNeutral) and the pixel stage run
   // concurrently: the pass needs a libraw slot on the main side while the
   // worker pool decodes/orients/encodes off-thread.
-  const [rawMeta, pix] = await Promise.all([
+  const [rawMeta, pix, hash] = await Promise.all([
     readRawMetadata(file, undefined, bytes),
     workerThumb(file, exif.orientation, bytes),
+    nativePathOf(fileHandle) !== null && file.size <= HASHED_BYTES ? hashContents(bytes ?? file) : null,
   ]);
   if (rawMeta?.colorTemperature && !exif.colorTemperature) {
     exif.colorTemperature = rawMeta.colorTemperature;
@@ -315,7 +324,10 @@ export async function buildPhoto(
   if (rawMeta?.asShotMultipliers && !exif.asShotMultipliers) exif.asShotMultipliers = rawMeta.asShotMultipliers;
   if (rawMeta?.rawExposureBias !== undefined) exif.rawExposureBias = rawMeta.rawExposureBias;
 
-  const base = newRecord(file, file.size, tags, directoryHandle, fileHandle);
+  const base = {
+    ...newRecord(file, file.size, tags, directoryHandle, fileHandle),
+    ...(hash !== null ? { fileHash: hash } : {}),
+  };
 
   if (pix) {
     // The worker sized the record by what it thumbnailed — see catalogSize.

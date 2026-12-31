@@ -81,13 +81,14 @@ describe("fs:list", () => {
     (event: unknown, p: string, root?: string, withSizes?: boolean) => Promise<{ name: string; kind: string }[]>
   >("fs:list");
 
-  it("gives each file its size when asked", async () => {
+  it("gives each file its size and time when asked", async () => {
     const root = tempDir();
     fs.writeFileSync(path.join(root, "a.jpg"), "12345");
+    fs.utimesSync(path.join(root, "a.jpg"), 1_600_000_000, 1_600_000_000);
     fs.mkdirSync(path.join(root, "sub"));
     const listed = await sizedList({}, root, undefined, true);
     expect(listed.sort((a, b) => a.name.localeCompare(b.name))).toEqual([
-      { name: "a.jpg", kind: "file", size: 5 },
+      { name: "a.jpg", kind: "file", size: 5, mtimeMs: 1_600_000_000_000 },
       { name: "sub", kind: "directory" },
     ]);
   });

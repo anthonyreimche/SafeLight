@@ -1079,9 +1079,11 @@ export class ProjectStorage implements CatalogStorage {
           thumbnailUrl: null,
           ...(master.missing ? { missing: true } : {}),
         };
+        const file = fileOf.get(master.id);
+        const sized = file ? storage.resize(copy, file) : copy;
         const arr = copiesByMaster.get(master.id);
-        if (arr) arr.push(copy);
-        else copiesByMaster.set(master.id, [copy]);
+        if (arr) arr.push(sized);
+        else copiesByMaster.set(master.id, [sized]);
       }
 
       // Final list: each disk master (in scan order) followed by its virtual copies.
@@ -1606,14 +1608,21 @@ export class ProjectStorage implements CatalogStorage {
   /** `photo` at the size the listing gave its file `file`, when that changed: the
    *  file was rewritten in place. Stamped as changed, so the record and what is
    *  keyed by its size (the RAW cache) or its contents (what this window decoded
-   *  when it had the project open before) follow the file. */
+   *  when it had the project open before) follow the file. Its preview and
+   *  metadata are still the old ones: it awaits a read (awaitsRead). */
   private resize(photo: CatalogPhoto, file: ScannedFile): CatalogPhoto {
     if (file.size === undefined || photo.fileSize === file.size) return photo;
     const stamps = { ...this.photoStamps.get(photo.id), file: this.clock.next() };
     this.photoStamps.set(photo.id, stamps);
     this.changedPhotos.add(photo.id);
     this.resized = true;
-    return { ...photo, fileSize: file.size, fileRevision: resizedRevision(file.size) };
+    return {
+      ...photo,
+      fileSize: file.size,
+      fileRevision: resizedRevision(file.size),
+      fileModified: undefined,
+      fileHash: undefined,
+    };
   }
 
   /** Remove the previews of photos this copy holds no record of, which an import
