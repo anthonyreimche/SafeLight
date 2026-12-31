@@ -152,6 +152,13 @@ describe("the saved catalogues of a project", () => {
     expect(list.map((copy) => copy.at)).toEqual(list.map((copy) => copy.at).sort((x, y) => y - x));
   });
 
+  it("are found where a session begun since moved them", async () => {
+    await worked();
+    const first = await savedAs("session");
+    await session(change("c", { rating: 2 }));
+    expect(new TextDecoder().decode(await readSavedCopy(bridge, first))).toBe(text("catalog.bak-1.json"));
+  });
+
   it("dates a session's backup by the last change in it, not by when it was copied", async () => {
     await session(change("a", { rating: 2 }));
     const lastChange = Math.max(...Object.values(catalog().changed.photos.a as Record<string, [number, string]>).map(([ms]) => ms));

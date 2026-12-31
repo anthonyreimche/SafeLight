@@ -137,12 +137,19 @@ export async function listSavedCopies(
 }
 
 /** The file of a saved catalogue the person was shown. A restore works from these
- *  bytes: saving the open project first may write over a session's backup. */
-export async function readSavedCopy(fs: Pick<NativeFsBridge, "read">, { path, hash }: SavedCopy): Promise<Uint8Array> {
-  const read = await readIfThere(fs, path);
-  if (!read || (await sha256(read.data)) !== hash)
-    throw new CatalogSwapError("changed", "the saved catalogue changed since it was listed");
-  return read.data;
+ *  bytes: saving the open project first may write over a session's backup. A backup
+ *  that a session begun since moved down a place is found there. */
+export async function readSavedCopy(
+  fs: Pick<NativeFsBridge, "read">,
+  { path, hash, why }: Pick<SavedCopy, "path" | "hash" | "why">,
+): Promise<Uint8Array> {
+  const dir = path.slice(0, path.lastIndexOf("/"));
+  const places = why === "session" ? [path, ...[BACKUP, ...OLDER_BACKUPS].map((name) => `${dir}/${name}`)] : [path];
+  for (const place of places) {
+    const read = await readIfThere(fs, place);
+    if (read && (await sha256(read.data)) === hash) return read.data;
+  }
+  throw new CatalogSwapError("changed", "the saved catalogue changed since it was listed");
 }
 
 /** Delete a saved catalogue, and the data files saved with it, for good. */
