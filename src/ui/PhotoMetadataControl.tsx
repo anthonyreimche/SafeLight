@@ -14,18 +14,18 @@ import type { ColorLabel, FlagStatus } from "@/catalog/types";
 import { Slot } from "@/extensions/Slot";
 import { useCatalogStore } from "@/state/catalog-store";
 import { useActivePhoto } from "@/state/use-active-photo";
-import { labelNames } from "@/extensions/ui-kit";
+import { useT } from "@/i18n";
 import { Rating } from "@/ui/components/Rating";
 import { ColourMark } from "@/ui/components/ColourMark";
 import { TagIcon } from "@/ui/components/TagIcon";
 import { STATUS_HIT } from "@/ui/status-button";
 
-const LABELS: { value: Exclude<ColorLabel, "none">; name: string; colour: string }[] = [
-  { value: "red", name: labelNames.red, colour: "var(--color-label-red)" },
-  { value: "yellow", name: labelNames.yellow, colour: "var(--color-label-yellow)" },
-  { value: "green", name: labelNames.green, colour: "var(--color-label-green)" },
-  { value: "blue", name: labelNames.blue, colour: "var(--color-label-blue)" },
-  { value: "purple", name: labelNames.purple, colour: "var(--color-label-purple)" },
+const LABELS: { value: Exclude<ColorLabel, "none">; colour: string }[] = [
+  { value: "red", colour: "var(--color-label-red)" },
+  { value: "yellow", colour: "var(--color-label-yellow)" },
+  { value: "green", colour: "var(--color-label-green)" },
+  { value: "blue", colour: "var(--color-label-blue)" },
+  { value: "purple", colour: "var(--color-label-purple)" },
 ];
 
 const toggleCls = (on: boolean, onColour: string) =>
@@ -36,6 +36,7 @@ export function PhotoMetadataControl() {
   const setRating = useCatalogStore((s) => s.setRating);
   const setFlag = useCatalogStore((s) => s.setFlag);
   const setColorLabel = useCatalogStore((s) => s.setColorLabel);
+  const t = useT();
   if (!photo) return null;
 
   const flag = (f: Exclude<FlagStatus, "none">) => void setFlag(photo.id, photo.flag === f ? "none" : f);
@@ -46,8 +47,8 @@ export function PhotoMetadataControl() {
       <div className="flex items-center gap-1">
         <button
           onClick={() => flag("pick")}
-          title={photo.flag === "pick" ? "Picked: click to unflag" : "Flag as a pick"}
-          aria-label="Pick"
+          title={t(photo.flag === "pick" ? "flag.pick.clear" : "flag.pick.set")}
+          aria-label={t("photos.flag.pick")}
           aria-pressed={photo.flag === "pick"}
           className={toggleCls(photo.flag === "pick", "text-flag-pick")}
         >
@@ -55,8 +56,8 @@ export function PhotoMetadataControl() {
         </button>
         <button
           onClick={() => flag("reject")}
-          title={photo.flag === "reject" ? "Rejected: click to unflag" : "Reject"}
-          aria-label="Reject"
+          title={t(photo.flag === "reject" ? "flag.reject.clear" : "flag.reject.set")}
+          aria-label={t("flag.reject")}
           aria-pressed={photo.flag === "reject"}
           className={toggleCls(photo.flag === "reject", "text-label-red")}
         >
@@ -65,14 +66,15 @@ export function PhotoMetadataControl() {
       </div>
       <Rating value={photo.rating} onChange={(r) => void setRating(photo.id, r)} size="sm" />
       <div className="flex items-center gap-1">
-        {LABELS.map(({ value, name, colour }) => {
+        {LABELS.map(({ value, colour }) => {
           const on = photo.colorLabel === value;
+          const name = t(`label.${value}`);
           return (
             <button
               key={value}
               onClick={() => void setColorLabel(photo.id, on ? "none" : value)}
-              title={on ? `${name} label: click to take it off` : `${name} label`}
-              aria-label={`${name} label`}
+              title={t(on ? "label.clear" : "label.title", { name })}
+              aria-label={t("label.title", { name })}
               aria-pressed={on}
               className={`${STATUS_HIT} flex items-center`}
             >
@@ -84,7 +86,7 @@ export function PhotoMetadataControl() {
       {count > 0 && (
         <span
           role="img"
-          aria-label={`${count} keyword${count === 1 ? "" : "s"}`}
+          aria-label={t("keywords.count", { count })}
           title={photo.keywords.join(", ")}
           className="flex items-center gap-0.5 text-[10px] text-text-muted"
         >
