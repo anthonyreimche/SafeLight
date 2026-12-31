@@ -14,6 +14,7 @@
 //     --plugins <folder>  where the official extensions are copied from
 //     --photos <folder>   your own photos instead of the standard set (copied, never opened in place)
 //     --work <folder>     where the profile and photos go (default: a temporary folder, removed after)
+//     --no-times          leave the times out: other programs are working on this computer
 //     --out <file>        the record (default: hardware-check-<date>-<settings>.json here)
 //
 // It has its own profile and folder, so it never touches the Safelight you use.
@@ -72,6 +73,28 @@ function program(options) {
   return { file: createRequire(path.join(core, "package.json"))("electron"), first: [core] };
 }
 
+/** The commit a source checkout stands on: its version is still the last release's. */
+function commitOf(core) {
+  if (!core) return null;
+  const git = spawnSync("git", ["-C", path.resolve(core), "rev-parse", "--short=7", "HEAD"], { encoding: "utf8", windowsHide: true });
+  return git.status === 0 ? git.stdout.trim() : null;
+}
+
+/** An empty folder to work in. One named with --work is emptied of an earlier
+ *  check, and refused when it holds anything else. */
+function workFolder(named) {
+  if (!named) return fs.mkdtempSync(path.join(os.tmpdir(), "safelight-check-"));
+  const work = path.resolve(named);
+  const mark = path.join(work, "made-by-hardware-check.txt");
+  if (fs.existsSync(work) && fs.readdirSync(work).length > 0 && !fs.existsSync(mark)) {
+    fail(`${work} holds other files: name an empty folder with --work`);
+  }
+  for (const old of ["profile", "photos", "config"]) fs.rmSync(path.join(work, old), { recursive: true, force: true });
+  fs.mkdirSync(work, { recursive: true });
+  fs.writeFileSync(mark, "The hardware check empties this folder each time it runs.\n");
+  return work;
+}
+
 function makeProfile(profile, plugins, backend) {
   fs.mkdirSync(path.join(profile, "plugins"), { recursive: true });
   const official = fs.existsSync(plugins)
@@ -81,7 +104,7 @@ function makeProfile(profile, plugins, backend) {
     fail(`no official extensions in ${plugins}: start Safelight once and finish its setup, or name a folder with --plugins`);
   }
   for (const id of official) fs.cpSync(path.join(plugins, id), path.join(profile, "plugins", id), { recursive: true });
-  fs.cpSync(path.join(HERE, "probe"), path.join(profile, "plugins", "safelight.devtools"), { recursive: true });
+  fs.cpSync(path.join(HERE, "probe"), path.join(profile, "plugins", "hardware-check"), { recursive: true });
   if (backend) fs.writeFileSync(path.join(profile, "gpu-backend"), `${backend}\nchosen\n`);
 }
 
@@ -95,19 +118,8 @@ function makePhotos(folder, from) {
   }
   for (const photo of STANDARD_SET) {
     const file = path.join(folder, photo.name);
-    if (!fs.existsSync(file)) fs.writeFileSync(file, syntheticRaw(photo));
+    fs.writeFileSync(file, syntheticRaw(photo));
   }
-}
-
-/** What the project keeps beside its photos: the catalogue and the preview cache. */
-function projectMB(folder) {
-  const project = path.join(folder, ".safelight");
-  if (!fs.existsSync(project)) return 0;
-  let bytes = 0;
-  for (const entry of fs.readdirSync(project, { recursive: true, withFileTypes: true })) {
-    if (entry.isFile()) bytes += fs.statSync(path.join(entry.parentPath, entry.name)).size;
-  }
-  return Math.round(bytes / 1024 / 1024);
 }
 
 function freePort() {
@@ -175,18 +187,21 @@ class Page {
 async function windowWithPhotos(port, alive, wanted) {
   const deadline = Date.now() + LAUNCH_LIMIT_MS;
   let page = null;
+  let waitingFor = "";
   while (Date.now() < deadline) {
-    if (!alive()) fail("Safelight closed while it was starting");
+    if (!alive()) throw new Error("Safelight closed while it was starting");
     try {
       page ??= await Page.find(port);
       const photos = await page.call("photos");
       if (photos.length >= wanted) return { page, photos };
-    } catch {
+      waitingFor = `${photos.length} of ${wanted} photos listed`;
+    } catch (e) {
       // The window or its extensions are still starting.
+      waitingFor = e.message;
     }
     await sleep(250);
   }
-  fail(`Safelight didn't show the photos within ${LAUNCH_LIMIT_MS / 1000} s`);
+  throw new Error(`Safelight didn't show the photos within ${LAUNCH_LIMIT_MS / 1000} s (${waitingFor})`);
 }
 
 function machine() {
@@ -213,6 +228,12 @@ function machine() {
   } catch {
     return about;
   }
+}
+
+async function busyNow() {
+  const before = os.cpus();
+  await sleep(3_000);
+  return busyPercent(before, os.cpus());
 }
 
 const settled = (promise) => promise.catch((e) => ({ error: e.message }));
@@ -251,27 +272,27 @@ async function session(page, photos, memory) {
 
 async function main() {
   const { values: options } = parseArgs({
-    options: Object.fromEntries(
-      ["app", "core", "settings", "backend", "plugins", "photos", "work", "out"].map((name) => [name, { type: "string" }]),
-    ),
+    options: {
+      ...Object.fromEntries(
+        ["app", "core", "settings", "backend", "plugins", "photos", "work", "out"].map((name) => [name, { type: "string" }]),
+      ),
+      "no-times": { type: "boolean", default: false },
+    },
   });
   const settings = options.settings ?? "default";
   if (!Object.hasOwn(SETTINGS, settings)) fail(`--settings is ${Object.keys(SETTINGS).join(" or ")}`);
   const { file, first } = program(options);
   if (!fs.existsSync(file)) fail(`no Safelight at ${file}: name it with --app`);
 
-  const work = path.resolve(options.work ?? fs.mkdtempSync(path.join(os.tmpdir(), "safelight-check-")));
+  const work = workFolder(options.work);
   const profile = path.join(work, "profile");
   const folder = path.join(work, "photos");
-  for (const old of [profile, path.join(folder, ".safelight")]) fs.rmSync(old, { recursive: true, force: true });
   console.log("Making the photos…");
   makeProfile(profile, options.plugins ?? installedPlugins(), options.backend);
   makePhotos(folder, options.photos);
 
   const about = machine();
-  const cpus = os.cpus();
-  await sleep(3_000);
-  const busyBefore = busyPercent(cpus, os.cpus());
+  const busyBefore = await busyNow();
   if (busyBefore > BUSY_LIMIT_PERCENT) {
     console.log(`Other programs are using ${busyBefore}% of the processor, so this run's times won't be comparable.`);
   }
@@ -284,6 +305,12 @@ async function main() {
   const launched = Date.now();
   const app = spawn(file, [...first, `--user-data-dir=${profile}`, `--remote-debugging-port=${port}`, folder], { env, stdio: "ignore" });
   const alive = () => app.exitCode === null && app.signalCode === null;
+  const close = async () => {
+    if (!alive()) return;
+    const closed = new Promise((resolve) => app.once("exit", resolve));
+    app.kill();
+    await Promise.race([closed, sleep(10_000)]);
+  };
   const memory = watchMemory(app.pid);
   try {
     const wanted = fs.readdirSync(folder, { withFileTypes: true }).filter((e) => e.isFile()).length;
@@ -293,20 +320,24 @@ async function main() {
     console.log("Opening, editing and exporting. Leave the window in front and the computer alone.");
     const window = await page.call("about");
     const run = await session(page, photos, memory);
+    const held = peakOf(memory.since(0));
+    memory.stop();
+    await close();
+    const busyAfter = await busyNow();
     const record = {
       check: 1,
       date: new Date().toISOString().slice(0, 10),
       settings,
       backend: options.backend ?? null,
+      commit: commitOf(options.core),
       photoSet: options.photos ? "own" : "standard",
       machine: about,
       about: window,
-      busyBeforePercent: busyBefore,
-      timesComparable: busyBefore <= BUSY_LIMIT_PERCENT,
+      busyPercent: { before: busyBefore, after: busyAfter },
+      timesComparable: !options["no-times"] && Math.max(busyBefore, busyAfter) <= BUSY_LIMIT_PERCENT,
       startMs,
       ...run,
-      memory: peakOf(memory.since(0)),
-      projectMB: projectMB(folder),
+      memory: held,
       problems: problemsOf(run),
     };
     const out = path.resolve(options.out ?? `hardware-check-${record.date}-${settings}.json`);
@@ -316,13 +347,9 @@ async function main() {
     process.exitCode = record.problems.length ? 1 : 0;
   } finally {
     memory.stop();
-    if (alive()) {
-      const closed = new Promise((resolve) => app.once("exit", resolve));
-      app.kill();
-      await Promise.race([closed, sleep(10_000)]);
-    }
+    await close();
     if (!options.work) fs.rmSync(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
   }
 }
 
-await main();
+await main().catch((e) => fail(e.message));

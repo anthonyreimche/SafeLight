@@ -3,10 +3,8 @@
 // attribution-preservation term (GPL v3 §7b) — see LICENSE. This notice must
 // be preserved in derived versions.
 
-// The hardware check's hands inside Safelight. It takes Developer Tools' id in
-// the check's own profile, which has no other copy, because only that id is
-// given the reads the check records (graphics limits, refused stages, render
-// errors).
+// The hardware check's hands inside Safelight: an extension like any other, so
+// it reads and does only what every extension can.
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
@@ -36,10 +34,37 @@ const EDIT = {
   colorNR: 30,
 };
 
+function graphics() {
+  const gl = document.createElement("canvas").getContext("webgl2");
+  if (!gl) return null;
+  const names = gl.getExtension("WEBGL_debug_renderer_info");
+  const found = {
+    renderer: gl.getParameter(names ? names.UNMASKED_RENDERER_WEBGL : gl.RENDERER),
+    maxTexture: gl.getParameter(gl.MAX_TEXTURE_SIZE),
+    textureUnits: gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS),
+    fragmentUniformVectors: gl.getParameter(gl.MAX_FRAGMENT_UNIFORM_VECTORS),
+    colorBufferFloat: !!gl.getExtension("EXT_color_buffer_float"),
+  };
+  gl.getExtension("WEBGL_lose_context")?.loseContext();
+  return found;
+}
+
 function createCheck(api) {
   const { useCatalogStore, useDevelopStore, useSettings } = api.stores;
-  const live = () => api.devtools?.render?.live.get() ?? null;
+  const native = window.safelightNative;
   const errors = [];
+  const warnings = [];
+  // A tool the graphics card refuses and a render that fails are logged, one as
+  // an error or the other as a warning, so both lists go in the record.
+  const listen = (level, list) => {
+    const log = console[level];
+    console[level] = (...args) => {
+      list.push(args.map((a) => String(a?.message ?? a)).join(" ").slice(0, 300));
+      log(...args);
+    };
+  };
+  listen("error", errors);
+  listen("warn", warnings);
   window.addEventListener("error", (e) => errors.push(String(e.message)));
   window.addEventListener("unhandledrejection", (e) => errors.push(String(e.reason?.message ?? e.reason)));
 
@@ -63,14 +88,15 @@ function createCheck(api) {
     async about() {
       const settings = useSettings.getState();
       return {
-        safelight: (await api.devtools?.appVersion()) ?? null,
-        graphics: api.devtools?.webglInfo() ?? null,
-        backend: (await window.safelightNative?.diagnostics?.gpuInfo())?.webgl ?? null,
+        safelight: (await native?.appVersion()) ?? null,
+        electron: native?.versions.electron ?? null,
+        graphics: graphics(),
+        webgl: (await native?.diagnostics?.gpuInfo())?.webgl ?? null,
         threads: navigator.hardwareConcurrency,
         screen: { width: screen.width, height: screen.height, dpr: devicePixelRatio },
         window: { width: innerWidth, height: innerHeight },
-        extensions: (api.devtools?.extensions?.get() ?? [])
-          .filter((e) => e.running && e.source !== "builtin" && e.id !== api.extensionId)
+        extensions: ((await native?.plugins?.list()) ?? [])
+          .filter((e) => e.id !== api.extensionId)
           .map((e) => `${e.id} ${e.version}`)
           .sort(),
         settings: {
@@ -99,16 +125,10 @@ function createCheck(api) {
     async edit(ms, reads) {
       const store = useDevelopStore.getState();
       for (const [key, value] of Object.entries(EDIT)) store.setParam(key, value);
-      const answers = [];
       const started = performance.now();
-      let readAt = started;
       while (performance.now() - started < ms) {
         store.setParam("exposure", Math.sin((performance.now() - started) / 400));
         await nextFrame();
-        if (performance.now() - readAt < 1_000) continue;
-        readAt = performance.now();
-        const answered = live()?.frameMs;
-        if (typeof answered === "number") answers.push(answered);
       }
       const drawn = [];
       for (let i = 0; i < reads; i++) {
@@ -118,8 +138,8 @@ function createCheck(api) {
       }
       store.setParam("exposure", EDIT.exposure);
       await store.commitEdit("Hardware check");
-      const round = (v) => (v === null ? null : Math.round(v * 10) / 10);
-      return { liveMs: round(median(answers)), drawAndReadMs: round(median(drawn)), drawn: drawn.length, asked: reads };
+      const took = median(drawn);
+      return { drawAndReadMs: took === null ? null : Math.round(took * 10) / 10, drawn: drawn.length, asked: reads };
     },
 
     /** Develop's 100% view, held for `ms` while its detail arrives. */
@@ -128,13 +148,14 @@ function createCheck(api) {
         window.dispatchEvent(
           new KeyboardEvent("keydown", { key, code: `Digit${key}`, ctrlKey: true, bubbles: true, cancelable: true }),
         );
-      const before = document.querySelector("[data-canvas-area] canvas:not([aria-hidden])")?.getBoundingClientRect().width ?? 0;
+      const chosen = () =>
+        document.querySelector('[role="radiogroup"][aria-label="Zoom"] [aria-checked="true"]')?.textContent?.trim() ?? null;
       press("1");
       await sleep(ms);
-      const after = document.querySelector("[data-canvas-area] canvas:not([aria-hidden])")?.getBoundingClientRect().width ?? 0;
+      const shown = chosen();
       const read = await drawAndRead();
       press("0");
-      return { drawn: read !== null, before: Math.round(before), after: Math.round(after) };
+      return { drawn: read !== null, shown };
     },
 
     /** One photo rendered as the Export panel would at full size. */
@@ -155,11 +176,9 @@ function createCheck(api) {
 
     async health() {
       return {
-        crashes: ((await window.safelightNative?.diagnostics?.crashes?.()) ?? []).map((c) => `${c.process}: ${c.reason}`),
-        renderError: live()?.lastError?.message ?? null,
-        drawnWithout: [...(live()?.overflowed ?? [])],
-        refusedStages: Object.keys(api.devtools?.render?.stageFailures.get() ?? {}),
-        pageErrors: [...errors],
+        crashes: ((await native?.diagnostics?.crashes?.()) ?? []).map((c) => `${c.process}: ${c.reason}`),
+        errors: [...errors],
+        warnings: warnings.slice(-20),
       };
     },
   };

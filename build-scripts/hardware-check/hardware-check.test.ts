@@ -5,6 +5,7 @@
 
 import { describe, expect, test } from "vitest";
 import { INTEGRATED_GRAPHICS as appPreset } from "../../src/diagnostics/integrated-gpu";
+import { findJpegEnd, jpegDimensions } from "../../src/raw/raw-preview";
 import { parseSmapsRollup, parseWindowsSample, peakOf, processTree } from "./memory.mjs";
 import { INTEGRATED_GRAPHICS, busyPercent, problemsOf, tableRow } from "./record.mjs";
 import { STANDARD_SET, syntheticRaw } from "./synthetic-raw.mjs";
@@ -21,11 +22,11 @@ const photo = {
   opened: { ms: 1500, width: 6000, height: 4000 },
   exported: { ms: 900, width: 6000, height: 4000, bytes: 5, failure: null, standIn: null, drawnWithout: [] as string[] },
 };
-const healthy = { crashes: [] as string[], renderError: null, drawnWithout: [], refusedStages: [], pageErrors: [] };
+const healthy = { crashes: [] as string[], errors: [] as string[] };
 const passed = {
   photos: [photo],
-  edit: { liveMs: 9, drawAndReadMs: 12, drawn: 20, asked: 20 },
-  zoom: { drawn: true },
+  edit: { drawAndReadMs: 12, drawn: 20, asked: 20 },
+  zoom: { drawn: true, shown: "100%" },
   health: healthy,
 };
 
@@ -51,6 +52,13 @@ describe("the photos", () => {
     expect(ids).toEqual([...ids].sort((a, b) => a - b));
     expect([tags.get(256), tags.get(257), tags.get(262)]).toEqual([64, 48, 32803]);
     expect(tags.get(273)! + tags.get(279)!).toBe(file.length);
+  });
+
+  test("the preview it carries is a JPEG ahead of the samples", () => {
+    const file = syntheticRaw(small);
+    const at = file.indexOf(Buffer.from([0xff, 0xd8, 0xff]));
+    expect(jpegDimensions(file, at)).toEqual({ width: 1536, height: 1152 });
+    expect(findJpegEnd(file, at)).toBeLessThanOrEqual(file.length - 64 * 48 * 2);
   });
 
   test("the standard set has three 24-megapixel frames and one of 45", () => {
@@ -123,9 +131,11 @@ describe("the record", () => {
     expect(made({ drawnWithout: ["safelight.masks"] })).toEqual(["a.dng was exported without safelight.masks"]);
   });
 
-  test("a crash, a failed edit and a window that stopped answering are problems", () => {
+  test("a crash, an error, a failed edit and a window that stopped answering are problems", () => {
     expect(problemsOf({ ...passed, health: { ...healthy, crashes: ["GPU: crashed"] } })).toEqual(["a process ended: GPU: crashed"]);
+    expect(problemsOf({ ...passed, health: { ...healthy, errors: ["shader failed"] } })).toEqual(["an error in the window: shader failed"]);
     expect(problemsOf({ ...passed, edit: { ...passed.edit, drawn: 18 } })).toEqual(["2 of 20 edits didn't draw"]);
+    expect(problemsOf({ ...passed, zoom: { drawn: true, shown: "Fit" } })).toEqual(["the 100% view didn't draw (the zoom was Fit)"]);
     expect(problemsOf({ ...passed, health: { error: "the window closed" } })).toEqual(["Safelight stopped answering: the window closed"]);
   });
 
@@ -145,5 +155,8 @@ describe("the record", () => {
       "| 2026-12-31 | 3.3.1 | Test CPU, 8.0 GB | Intel(R) UHD Graphics 620 | default | passed | 2.0 GB | 1.0 GB | 1.5 s | 12 ms |",
     );
     expect(tableRow({ ...record, timesComparable: false })).toContain("| not comparable | not comparable |");
+    const software = { renderer: "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)" };
+    expect(tableRow({ ...record, about: { ...record.about, graphics: software } })).toContain("| SwiftShader Device (Subzero) |");
+    expect(tableRow({ ...record, commit: "abc1234" })).toContain("| 3.3.1 at abc1234 |");
   });
 });

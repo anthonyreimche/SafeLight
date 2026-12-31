@@ -51,23 +51,27 @@ export function problemsOf({ photos, edit, zoom, health }) {
   if (edit?.error) problems.push(`editing failed: ${edit.error}`);
   else if (edit && edit.drawn < edit.asked) problems.push(`${edit.asked - edit.drawn} of ${edit.asked} edits didn't draw`);
   if (zoom?.error) problems.push(`the 100% view failed: ${zoom.error}`);
-  else if (zoom && !zoom.drawn) problems.push("the 100% view didn't draw");
+  else if (zoom && !(zoom.drawn && zoom.shown === "100%")) problems.push(`the 100% view didn't draw (the zoom was ${zoom.shown})`);
   if (health.error) problems.push(`Safelight stopped answering: ${health.error}`);
   for (const crash of health.crashes ?? []) problems.push(`a process ended: ${crash}`);
-  if (health.renderError) problems.push(`the last render failed: ${health.renderError}`);
-  if (health.drawnWithout?.length) problems.push(`Develop drew without ${health.drawnWithout.join(", ")}`);
-  if (health.refusedStages?.length) problems.push(`the graphics card refused ${health.refusedStages.join(", ")}`);
-  for (const error of health.pageErrors ?? []) problems.push(`an error in the window: ${error}`);
+  for (const error of health.errors ?? []) problems.push(`an error in the window: ${error}`);
   return problems;
 }
 
 const gb = (mb) => (mb === null || mb === undefined ? "not read" : `${(mb / 1024).toFixed(1)} GB`);
 
+/** The graphics device's name inside WebGL's renderer text, which ANGLE wraps
+ *  with its maker, its number and the interface it draws through. */
+function deviceName(renderer) {
+  const device = /^ANGLE \([^,]*, (.*), [^,]*\)$/.exec(renderer)?.[1] ?? renderer;
+  return device.replace(/^Vulkan [\d.]+ \(/, "").replace(/ \(0x[0-9A-Fa-f]+\).*$/, "");
+}
+
 /** The record's row of the table in docs/dev/hardware-check.md. Times are left
  *  out where other programs were taking the processor. */
 export function tableRow(record) {
   const { machine, about, memory, photos, edit } = record;
-  const graphics = /^ANGLE \([^,]*, (.*?)(?: \(0x| Direct3D|, )/.exec(about.graphics?.renderer ?? "")?.[1] ?? about.graphics?.renderer ?? "unknown";
+  const graphics = about.graphics ? deviceName(about.graphics.renderer) : "no WebGL2";
   const times = record.timesComparable
     ? [
         photos.map((p) => (p.opened ? `${(p.opened.ms / 1000).toFixed(1)} s` : "—")).join(" / "),
@@ -76,7 +80,7 @@ export function tableRow(record) {
     : ["not comparable", "not comparable"];
   const cells = [
     record.date,
-    about.safelight,
+    record.commit ? `${about.safelight} at ${record.commit}` : about.safelight,
     `${machine.processor}, ${gb(machine.memoryMB)}`,
     record.backend ? `${graphics} (${record.backend})` : graphics,
     record.settings,

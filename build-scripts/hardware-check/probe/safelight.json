@@ -1,5 +1,5 @@
 {
-  "id": "safelight.devtools",
+  "id": "hardware-check",
   "name": "Hardware check",
   "version": "1.0.0",
   "description": "Opens, edits and exports the hardware check's photos. Lives only in the check's own profile.",
