@@ -38,7 +38,8 @@ export const SPLIT_CATALOG = `${AT_SPLIT}/catalog.json`;
 export const SPLIT_REFS = `${AT_SPLIT}/refs.json`;
 
 /** Paths under a working dir that stay behind: the RAW cache (rebuilt from the
- *  photos), the writer lock and git's lock files (another computer's), and the
+ *  photos), the catalogues saved before another replaced them (saved-catalogs.ts
+ *  lists each where it is), the writer lock and git's lock files (another computer's), and the
  *  history's open marker, which would read as a crash on the next open. */
 const LEFT_BEHIND = [
   /^raw$/,
@@ -48,7 +49,7 @@ const LEFT_BEHIND = [
   /^\.seeded$/,
   /^\.writetest$/,
   /^at-split$/,
-  /^before-merge-/,
+  /^(catalog\.)?before-(merge|restore)-/,
   new RegExp(`^\\${KEPT_MARK}$|^\\${KEPT_RECORD}$|^\\${MOVED_BACK_MARK}$`),
 ];
 const leftBehind = (rel: string) => LEFT_BEHIND.some((re) => re.test(rel));

@@ -17,6 +17,8 @@ import {
 } from "@/modules/library/import-photos";
 import { btnCls, Field, inputCls, labelCls, OptionRow, ToggleField } from "@/ui/preferences/fields";
 import type { PrefSection } from "@/ui/preferences/section-model";
+import { DifferentFolderAnswers, useDifferentFolderAnswers } from "./DifferentFolderAnswers";
+import { EarlierCataloguesField } from "./EarlierCataloguesField";
 import { OfflineCopiesField } from "./OfflineCopiesField";
 import { StoredCatalogsField } from "./StoredCatalogsField";
 import { t, useT, type Translate } from "@/i18n";
@@ -75,6 +77,7 @@ export function PreviewsSection() {
   const kept = useProjectStore((p) => p.keptOnThisComputer);
   const moveBack = useProjectStore((p) => p.moveCatalogueToFolder);
   const fromSource = useProjectStore((p) => isSourceRoot(p.root));
+  const answers = useDifferentFolderAnswers();
   const cacheMode: CacheMode = !s.rawCacheEnabled
     ? "off"
     : s.rawCachePrefetch
@@ -281,8 +284,13 @@ export function PreviewsSection() {
               )}
             </Field>
           )}
+          {answers.length > 0 && (
+            <Field label={t("prefs.previews.catalogueLocation")}>
+              <DifferentFolderAnswers answers={answers} />
+            </Field>
+          )}
           <Field
-            label={kept ? t("prefs.previews.catalogueLocation.newFolders") : t("prefs.previews.catalogueLocation")}
+            label={kept || answers.length > 0 ? t("prefs.previews.catalogueLocation.newFolders") : t("prefs.previews.catalogueLocation")}
             hint={t("prefs.previews.catalogueLocation.hint")}
           >
             <OptionRow
@@ -329,6 +337,7 @@ export function PreviewsSection() {
               )}
             </div>
           </Field>
+          <EarlierCataloguesField />
           <StoredCatalogsField />
           <ProjectHistoryFields />
         </>
@@ -419,6 +428,11 @@ export const previewsSection: PrefSection = {
     "catalog location",
     "stored catalogs",
     "orphaned catalog",
+    "restore catalogue",
+    "restore catalog",
+    "backup",
+    "different folder",
+    "same folder",
     "history",
     "git",
     "snapshot",

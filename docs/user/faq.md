@@ -44,7 +44,23 @@ A project can also keep its catalogue on this computer, for a folder several com
 
 Open the project with its drive connected, then choose **Preferences ▸ Previews ▸ Move it back to the folder**. Your ratings and edits go into the folder's catalogue. If another computer changed that one meanwhile, Safelight shows what changed in both places, keeps all of it, and asks whose change stays for a photo changed in both.
 
-Nothing is deleted. The folder's catalogue as it was is in its `.safelight/` as `catalog.before-merge-` followed by the date and time, with the masks and previews that were replaced in a folder of the same date. This computer's is listed under **Preferences ▸ Previews ▸ Stored catalogues**. To go back to either, close the project and copy that catalogue over `catalog.json` in the folder's `.safelight/`, with its `blobs/` if it has any.
+Nothing is deleted. Both catalogues, as they were before, are listed under **Preferences ▸ Previews ▸ This project's earlier catalogues**, where you can restore either.
+
+### I told Safelight a folder was a different one. Can I change that?
+
+Yes. Open the project and choose **It's the same folder** under **Preferences ▸ Previews ▸ Catalogue location**. The project then opens with the ratings and edits this computer keeps for that folder. The ones it had aren't deleted: they stay in the folder's own catalogue, and **Move it back to the folder** brings the two together. The button is off while the original folder is connected too, as this one is then a copy.
+
+### How do I go back to an earlier catalogue?
+
+Open the project and choose **Preferences ▸ Previews ▸ This project's earlier catalogues ▸ Show them**. Each one says when and why it was saved and how many photos it holds. **Restore** shows what will change before it changes anything:
+
+- Photos get back the ratings and edits they had then, and photos you removed since come back.
+- Photos you added since stay, with their edits, and a photo you renamed or moved stays where it is.
+- The catalogue you have now is saved first, so you can undo a restore by restoring that one.
+
+If a restore can't be finished, because the disk is full or the drive was unplugged, the project is as it was before.
+
+Safelight saves the catalogue before anything replaces it, and keeps every one of those, and any it found damaged, until you delete it from the list. It also keeps the catalogue from the last three sessions that changed something; a newer session replaces the oldest of these. What an extension stores in files of its own beside a photo, such as a warp, goes back only where it was saved with the catalogue.
 
 ### Does Safelight modify my original files?
 

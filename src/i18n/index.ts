@@ -62,6 +62,10 @@ export function shownMessage(error: unknown): string {
 export const listed = (names: readonly string[], language: LanguageCode = spokenOnly() ?? currentLanguage()): string =>
   new Intl.ListFormat(language === "en" ? "en-CA" : language, { type: "conjunction" }).format(names);
 
+/** A date and time, worded in `language`. */
+export const dateTimeText = (ms: number, language: LanguageCode = spokenOnly() ?? currentLanguage()): string =>
+  new Intl.DateTimeFormat(language === "en" ? "en-CA" : language, { dateStyle: "medium", timeStyle: "short" }).format(ms);
+
 /** Whole sentences run together, spaced as the language spaces them. */
 export const sentences = (parts: readonly string[]): string => parts.join(t("common.sentenceGap"));
 

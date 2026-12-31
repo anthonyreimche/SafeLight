@@ -47,12 +47,34 @@ import { shouldWarmDecodePool } from "./warm-decode";
 import { ReadOnlyProjectError, type WorkingDirLocation } from "./working-dir";
 import { APP_LOCK, ProjectHeldElsewhereError, type StorageLock } from "./storage-options";
 import { alertDialog, choiceDialog } from "@/ui/components/ConfirmDialog";
-import { sentences, shownMessage, t } from "@/i18n";
+import { dateTimeText, sentences, shownMessage, t } from "@/i18n";
 import { workerDropKept } from "@/raw/cache-bridge";
 import { keepHere, keptWorkingDir } from "./kept-here";
-import { bindKept, KeptFolderUnsureError, refuseKept, whereKeptFolderIs } from "./kept-match";
+import {
+  bindKept,
+  KeptFolderUnsureError,
+  refusedCatalogs,
+  refuseKept,
+  whereKeptFolderIs,
+  type KeptCatalog,
+  type RefusedCatalog,
+} from "./kept-match";
 import { moveBack, planMoveBack, type MovedBack } from "./move-back";
 import { askMoveBack, tellMoveBackFailed, tellMoveBackRefused } from "./move-back-dialogs";
+import {
+  askRestore,
+  askSameFolder,
+  tellNothingToRestore,
+  tellRestoreFailed,
+  tellRestoreRefused,
+  tellSameFolderFailed,
+} from "./restore-dialogs";
+import { planRestore, restoreCatalog } from "./restore-catalog";
+import { lastChange, listSavedCopies, readSavedCopy, type SavedCopy } from "./saved-catalogs";
+import { CATALOG, openSavedCopy } from "./catalog-file";
+import { CatalogSwapError } from "./catalog-swap";
+import { photoDataWritten } from "@/state/photo-blob-store";
+import { refreshStoredThumbnails } from "@/state/edited-thumbnail";
 import { watchFolderReturn } from "./folder-return";
 import { SourceUnavailableError, onSourceBack, sourceOffline, sourceRefOf, stopSourceRoot } from "./library-sources";
 import { getSettings } from "@/state/settings-store";
@@ -532,14 +554,18 @@ function showAgain(shown: ShownPhotos): void {
  *  again once the new one is read; `lock` is the writer lock the open takes. */
 let reopening: { beforeRead?: () => Promise<void>; shown?: ShownPhotos; lock?: StorageLock } | null = null;
 
-/** Where the open project's catalogue is, as its open found it: null with none. */
-let openOn: { location: WorkingDirLocation; externalPath: string | null } | null = null;
+/** Where the open project's catalogue is, as its open found it: null with none.
+ *  `workingDir` is its .safelight, wherever that is; null in the browser build. */
+let openOn: { location: WorkingDirLocation; externalPath: string | null; workingDir: string | null } | null = null;
 
 /** The keepOnThisComputer run in progress. */
 let keeping: Promise<boolean> | null = null;
 
 /** The moveCatalogueToFolder run in progress. */
 let movingBack: Promise<boolean> | null = null;
+
+/** The restoreEarlierCatalogue run in progress. */
+let restoring: Promise<boolean> | null = null;
 
 /** The open project's storage once Safelight elsewhere took its catalogue over (Open
  *  anyway there): it saves nothing more to it, and a catalogue kept on this computer
@@ -634,11 +660,141 @@ async function moveOpenProjectBack(): Promise<boolean> {
   const done = moved as MovedBack | null;
   if (done === null) return false;
   const { storageNotice } = useProjectStore.getState();
-  const notice = done.keptAs
-    ? t("dialogs.moveBack.done", { name, file: done.keptAs })
-    : t("dialogs.moveBack.doneNoFile", { name });
-  useProjectStore.setState({ storageNotice: storageNotice ? `${notice} ${storageNotice}` : notice });
+  const notice = t(done.keptAs ? "dialogs.moveBack.done" : "dialogs.moveBack.doneNoFile", { name });
+  useProjectStore.setState({ storageNotice: storageNotice ? sentences([notice, storageNotice]) : notice });
   return true;
+}
+
+const separateBase = () => getSettings().externalCatalogDir.trim() || null;
+
+/** Whether another window shows the open project too, or this is that window. */
+const inSeveralWindows = () => useUIStore.getState().detached.size > 0 || detachedModule() !== null;
+
+/** The catalogues saved for the open project, for the person to go back to one
+ *  (saved-catalogs.ts); none with no project open, or in the browser build. */
+export async function earlierCatalogues(): Promise<SavedCopy[]> {
+  const fs = nativeFs();
+  const sl = openOn?.workingDir;
+  if (!fs || !sl) return [];
+  return listSavedCopies(fs, { sl, rootPath: nativePathOf(useProjectStore.getState().root), base: separateBase() });
+}
+
+/** How long a restore waits for the catalogue left to have written all it had to. */
+const RETIRE_WITHIN_MS = 15_000;
+
+/** Resolves once nothing more is written to the catalogue of `storage`, which the
+ *  window has left; rejects when its last changes still can't be saved. */
+async function retired(storage: ReturnType<typeof catalogStorage>): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new CatalogSwapError("saving", "the catalogue's last changes aren't saved yet")),
+      RETIRE_WITHIN_MS,
+    );
+  });
+  try {
+    await Promise.race([Promise.all([storage.retire?.(), photoDataWritten()]), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function restoreIntoOpenProject(copy: SavedCopy): Promise<boolean> {
+  await untilOpened();
+  const { root, name } = useProjectStore.getState();
+  const fs = nativeFs();
+  const sl = openOn?.workingDir;
+  const storage = catalogStorage();
+  if (!root || !fs || !sl || lockTakenFrom === storage) return false;
+  if (inSeveralWindows()) return tellRestoreRefused("windows");
+  const gen = openGen;
+  let edited: string[] | null = null;
+  let failure: unknown = null;
+  try {
+    // Before the save, which may write over a session's backup.
+    const bytes = await readSavedCopy(fs, copy);
+    await storage.flush?.();
+    if (useProjectStore.getState().saveError !== null) return tellRestoreRefused("saving");
+    const plan = await planRestore(fs, sl, bytes);
+    if (plan.goBack + plan.comeBack === 0) {
+      await tellNothingToRestore();
+      return false;
+    }
+    if (!(await askRestore(name, copy.at, plan)) || gen !== openGen) return false;
+    reopening = {
+      beforeRead: async () => {
+        try {
+          await retired(storage);
+          edited = await restoreCatalog(fs, sl, bytes, copy.files);
+        } catch (error) {
+          failure = error;
+        }
+      },
+      shown: shownPhotos(),
+    };
+  } catch (error) {
+    return tellRestoreFailed(error);
+  }
+  await useProjectStore.getState().openProject(root);
+  if (failure !== null) return tellRestoreFailed(failure);
+  const restored = edited as string[] | null;
+  if (restored === null) return false;
+  refreshStoredThumbnails(restored);
+  const { storageNotice } = useProjectStore.getState();
+  const notice = t("dialogs.restore.done", { name, date: dateTimeText(copy.at) });
+  useProjectStore.setState({ storageNotice: storageNotice ? sentences([notice, storageNotice]) : notice });
+  return true;
+}
+
+/** Go back to a catalogue saved for the open project (earlierCatalogues): the person
+ *  is shown what that does and asked, the catalogue open now is saved among them
+ *  (restore-catalog.ts), and the project opens again. True once it is restored;
+ *  false when they said no or it couldn't be, which they are told. Calls made while
+ *  one runs share it. */
+export function restoreEarlierCatalogue(copy: SavedCopy): Promise<boolean> {
+  restoring ??= restoreIntoOpenProject(copy).finally(() => (restoring = null));
+  return restoring;
+}
+
+/** The catalogues this computer keeps that the person said aren't the open
+ *  project's (answerKeptFolder), while the project isn't on one kept here. */
+export async function differentFolderAnswers(): Promise<RefusedCatalog[]> {
+  const fs = nativeFs();
+  const { root, keptOnThisComputer, folderAway } = useProjectStore.getState();
+  const path = nativePathOf(root);
+  if (!fs || path === null || openOn === null || keptOnThisComputer || folderAway) return [];
+  return refusedCatalogs(fs, path, separateBase());
+}
+
+/** Take back having said the open project's folder isn't the one `kept` is for: the
+ *  person is told what that changes and asked, and the project opens again on that
+ *  catalogue; its own stays as it is. False when they said no or it couldn't be,
+ *  which they are told. */
+export async function takeKeptCatalogue({ kept, here }: RefusedCatalog): Promise<boolean> {
+  await untilOpened();
+  const { root } = useProjectStore.getState();
+  const fs = nativeFs();
+  const path = nativePathOf(root);
+  if (!root || !fs || path === null || openOn === null) return false;
+  if (inSeveralWindows()) return tellSameFolderFailed("windows");
+  const gen = openGen;
+  try {
+    const held = openSavedCopy((await fs.read(`${kept.dir}/${CATALOG}`)).data);
+    if (!held) throw new CatalogSwapError("unreadable", "the kept catalogue is damaged");
+    const yes = await askSameFolder({
+      path,
+      last: kept.path,
+      photos: held.file.photos.length,
+      changedAt: lastChange(held.file) || kept.record.seenAt,
+      inFolder: openOn?.location === "in-folder",
+    });
+    if (!yes || gen !== openGen) return false;
+    await bindKept(fs, kept, path, here);
+  } catch (error) {
+    return tellSameFolderFailed(error);
+  }
+  await openAsKept(root, kept);
+  return useProjectStore.getState().keptOnThisComputer;
 }
 
 export const useProjectStore = create<ProjectState>((set, get) => ({
@@ -900,7 +1056,11 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       });
       // The storage, raw cache and name went in once the catalogue was read
       // (onSkeletons); the folder tree is known only now.
-      openOn = { location: opened.storageLocation, externalPath: opened.externalPath };
+      openOn = {
+        location: opened.storageLocation,
+        externalPath: opened.externalPath,
+        workingDir: opened.workingDir,
+      };
       set({
         tree: shownTree(opened.tree, photos),
         keptOnThisComputer: opened.storageLocation === "this-computer" || opened.storageLocation === "source",
@@ -1252,9 +1412,18 @@ async function answerKeptFolder(
     return;
   }
   if (gen !== openGen) return;
+  if (choice === "same") await openAsKept(handle, kept);
+  else await useProjectStore.getState().openProject(handle);
+}
+
+/** Open the folder `handle` on the catalogue `kept`, which was just bound to it. */
+async function openAsKept(handle: FileSystemDirectoryHandle, kept: KeptCatalog): Promise<void> {
+  const path = nativePathOf(handle);
+  const shown = useProjectStore.getState().root === handle ? shownPhotos() : null;
+  if (shown) reopening = { shown };
   await useProjectStore.getState().openProject(handle);
   // The answer moved the catalogue to this path itself, so the open sees no move.
-  if (choice !== "same" || kept.path === path || nativePathOf(useProjectStore.getState().root) !== path) return;
+  if (path === null || kept.path === path || nativePathOf(useProjectStore.getState().root) !== path) return;
   await removeRecentProject(kept.path);
   await moveRecentEdits(kept.path, { key: path, name: handle.name, path });
 }

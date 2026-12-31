@@ -279,8 +279,9 @@ function createFsBridge({ userData, baseOverride, writer }) {
     // The catalogues this computer keeps for a folder (src/project/kept-here.ts)
     // under `baseOverride` or the app data dir, each with the folder's path its
     // mark holds, what it recorded of the folder, and when it was marked. One moved
-    // back to its folder is no longer kept.
-    async keptCatalogs(override) {
+    // back to its folder is no longer kept; with `movedBack`, those are the ones
+    // listed instead, with the folder's path and the time from the mark of the move.
+    async keptCatalogs(override, movedBack) {
       const base = baseFor(override);
       const names = await fs.promises.readdir(base).catch(() => []);
       const found = await mapLimit(
@@ -289,9 +290,10 @@ function createFsBridge({ userData, baseOverride, writer }) {
         async (name) => {
           const dir = path.join(base, name, ".safelight");
           const there = (file) => fs.promises.access(path.join(dir, file)).then(() => true, () => false);
-          const mark = path.join(dir, ".kept-here");
+          const mark = path.join(dir, movedBack === true ? ".moved-back" : ".kept-here");
           const st = await fs.promises.stat(mark).catch(() => null);
-          if (!st || (await there(".moved-back")) || !(await there("catalog.json"))) return null;
+          if (!st || !(await there("catalog.json"))) return null;
+          if (movedBack !== true && (await there(".moved-back"))) return null;
           const folder = await fs.promises
             .readFile(path.join(dir, ".kept-folder.json"), "utf8")
             .then((text) => JSON.parse(text))
