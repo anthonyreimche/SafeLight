@@ -61,15 +61,16 @@ vi.mock("@/state/ui-store", () => ({
 }));
 
 const root = { name: "Trip" } as FileSystemDirectoryHandle;
-const opened = (skipped: Record<string, number>) => ({
-  storage: { readPreview: async () => null, close: () => {} },
-  rawCacheDir: {},
-  tree: null,
-  unreadable: [],
-  skipped,
-  photos: [],
-  storageLocation: "in-folder",
-});
+const storage = { readPreview: async () => null, close: () => {}, heldPhoto: () => undefined };
+
+/** ProjectStorage.open for a folder whose scan leaves `skipped` out. */
+const opens =
+  (skipped: Record<string, number>, walked: Promise<void> = Promise.resolve()) =>
+  async (_root: unknown, _deps: unknown, _onPhoto: unknown, onRead: (...args: unknown[]) => void) => {
+    onRead(storage, {}, []);
+    await walked;
+    return { storage, rawCacheDir: {}, tree: null, unreadable: [], skipped, photos: [], storageLocation: "in-folder" };
+  };
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 let store: typeof import("./project-store").useProjectStore;
@@ -81,8 +82,8 @@ beforeEach(async () => {
   vi.resetModules();
   h.active = null;
   h.open.mockReset();
-  h.open.mockResolvedValue(opened({}));
-  h.open.mockResolvedValueOnce(opened({ ".mov": 2, ".txt": 1 }));
+  h.open.mockImplementation(opens({}));
+  h.open.mockImplementationOnce(opens({ ".mov": 2, ".txt": 1 }));
   vi.stubGlobal("window", { addEventListener: () => {}, requestIdleCallback: (run: () => void) => run() });
   vi.stubGlobal("requestAnimationFrame", () => 0);
   ({ useProjectStore: store } = await import("./project-store"));
@@ -95,6 +96,8 @@ describe("a file type registered with a project open", () => {
     h.active = "p1";
     register(".mov");
     register(".mts");
+    await vi.waitFor(() => expect(h.open).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(store.getState().opening).toBe(false));
     await settle();
     expect(h.open).toHaveBeenCalledTimes(2);
     expect(store.getState().root).toBe(root);
@@ -104,16 +107,15 @@ describe("a file type registered with a project open", () => {
   it("waits for an open under way", async () => {
     let finish = () => {};
     h.open.mockReset();
-    h.open.mockImplementationOnce(() => new Promise((resolve) => (finish = () => resolve(opened({ ".mov": 1 })))));
-    h.open.mockResolvedValue(opened({}));
+    h.open.mockImplementationOnce(opens({ ".mov": 1 }, new Promise((resolve) => (finish = resolve))));
+    h.open.mockImplementation(opens({}));
     const opening = store.getState().openProject(root);
     register(".mov");
     await settle();
     expect(h.open).toHaveBeenCalledTimes(1);
     finish();
     await opening;
-    await settle();
-    expect(h.open).toHaveBeenCalledTimes(2);
+    await vi.waitFor(() => expect(h.open).toHaveBeenCalledTimes(2));
   });
 
   it("leaves a project alone that holds none of its files", async () => {

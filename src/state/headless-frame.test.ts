@@ -89,7 +89,10 @@ vi.mock("@/catalog/load-image", () => ({
   photoSourceKey: (photo: CatalogPhoto) => `${photo.id}:${photo.rotation ?? 0}`,
 }));
 const startup = vi.hoisted(() => ({ starting: (_startedBy?: string): Promise<boolean> | null => null }));
-vi.mock("@/extensions/startup", () => ({ extensionsStarting: (startedBy?: string) => startup.starting(startedBy) }));
+vi.mock("@/extensions/startup", async (original) => ({
+  ...(await original<typeof import("@/extensions/startup")>()),
+  extensionsStarting: (startedBy?: string) => startup.starting(startedBy),
+}));
 vi.mock("./catalog-store", () => ({
   useCatalogStore: { getState: () => ({ photos: h.photos }) },
 }));

@@ -116,6 +116,7 @@ describe("a file an extension gives a still of, in Develop", () => {
   it("opens as its still, without reading the file", async () => {
     const still = vi.fn(async () => ({ image: new Blob(["png"], { type: "image/png" }), mimeType: "video/mp4" }));
     registerFileType("ext.clips", { id: "clip", label: "Video", extensions: [".mp4"], still });
+    vi.stubGlobal("window", {});
     const p = photo("a.mp4");
     const read = vi.spyOn(p.fileHandle!, "getFile");
     expect(await loadPhotoImage(p)).toMatchObject({ kind: "bitmap", bitmap: { width: 30, height: 20 } });

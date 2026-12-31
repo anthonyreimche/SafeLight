@@ -428,7 +428,10 @@ vi.mock("@/raw/frame-bridge", () => ({
     return { data: new Uint16Array(0), width: Math.round(width * scale), height: Math.round(height * scale) };
   },
 }));
-vi.mock("@/extensions/startup", () => ({ extensionsStarting: (startedBy?: string) => h.starting(startedBy) }));
+vi.mock("@/extensions/startup", async (original) => ({
+  ...(await original<typeof import("@/extensions/startup")>()),
+  extensionsStarting: (startedBy?: string) => h.starting(startedBy),
+}));
 vi.mock("@/modules/library/import-passes", () => ({
   settlePendingMetadata: async (ids: string[]) => {
     h.catalog = h.catalog.map((p) =>

@@ -45,6 +45,7 @@ async function launch() {
 
 beforeEach(() => {
   store.clear();
+  vi.stubGlobal("window", {});
   vi.stubGlobal("localStorage", localStorage);
   vi.spyOn(console, "warn").mockImplementation(() => {});
 });
@@ -67,7 +68,7 @@ describe("a registered file type", () => {
     expect(m.hasRunningFileType("a.jpg")).toBe(false);
     expect(m.hasRunningFileType("a.mov")).toBe(true);
     expect(m.hasRunningFileType("a.avi")).toBe(false);
-    expect(console.warn).toHaveBeenCalledTimes(5);
+    expect(console.warn).toHaveBeenCalledTimes(6);
   });
 });
 

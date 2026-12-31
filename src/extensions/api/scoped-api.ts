@@ -99,6 +99,7 @@ import type {
 } from "./export";
 import type {
   CullingShortcutOptions,
+  FileTypeContribution,
   ImageDecoderContribution,
   ImageDecoderInfo,
   KeptDirectory,

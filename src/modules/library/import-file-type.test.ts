@@ -15,8 +15,8 @@ vi.mock("./import-thumb-task", () => ({
   createThumbnail: async () => new Blob(["jpeg"], { type: "image/jpeg" }),
 }));
 vi.mock("./import-thumb-pool", () => ({
-  processThumb: async (file: File) =>
-    file.size === 0 ? null : { thumb: new Blob(["jpeg"]), width: 1920, height: 1080, rotation: 0 },
+  processThumb: async ({ buffer }: { buffer: ArrayBuffer }) =>
+    buffer.byteLength === 0 ? { ok: false } : { ok: true, thumb: new Blob(["jpeg"]), width: 1920, height: 1080 },
 }));
 
 import { dropFileTypes, registerFileType } from "@/catalog/file-types";
@@ -35,6 +35,7 @@ const handle = {
 beforeEach(() => {
   still = { image: new Blob(["png"], { type: "image/png" }), mimeType: "video/quicktime", taken: 1_600_000_000_000, exif: { cameraModel: "EOS R6" } };
   registerFileType("ext", { id: "clips", label: "Video", extensions: [".mov"], still: async () => still });
+  vi.stubGlobal("window", {});
   vi.stubGlobal("createImageBitmap", async () => {
     throw new Error("nothing to decode");
   });
