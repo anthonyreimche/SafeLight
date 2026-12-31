@@ -13,6 +13,7 @@ import {
   keepAfterInstall,
   keepsVersion,
   latestFull,
+  noVersionHere,
   releaseBlock,
   releasesBetween,
   runnableReleases,
@@ -138,6 +139,27 @@ describe("installBlock", () => {
     expect(installBlock(latest(), "3.0.0")).toBeNull();
     expect(installBlock(null, "3.0.0")).toBeNull();
     expect(installBlock(undefined, "3.0.0")).toBeNull();
+  });
+});
+
+// #565: the one rule for whether the store offers an install.
+describe("noVersionHere", () => {
+  const listed: RegistryVersions = { latest: { version: "2.0.0", from: "release", minAppVersion: "3.3.1" } };
+  const reason = "Needs Safelight 3.3.1 or newer";
+
+  it("names what the only version needs", () => {
+    expect(noVersionHere(listed, { version: "2.0.0", minAppVersion: "3.3.1", compatible: null }, "3.3.0")).toBe(reason);
+  });
+
+  it("goes by the registry until the repo has answered, and by the repo when the registry says nothing", () => {
+    expect(noVersionHere(listed, undefined, "3.3.0")).toBe(reason);
+    expect(noVersionHere(undefined, { version: "2.0.0", minAppVersion: "3.3.1", compatible: null }, "3.3.0")).toBe(reason);
+  });
+
+  it("is null when the latest or an older version runs here, or nothing is known", () => {
+    expect(noVersionHere(listed, { version: "2.0.0", minAppVersion: "3.3.1", compatible: "1.4.0" }, "3.3.0")).toBeNull();
+    expect(noVersionHere(listed, undefined, "3.3.1")).toBeNull();
+    expect(noVersionHere(undefined, undefined, "3.3.0")).toBeNull();
   });
 });
 

@@ -264,6 +264,15 @@ function createReleases({ net, userData, fileWriter, registryVersionsFor, appVer
     });
   }
 
+  // Whether some version of `repo` runs on this Safelight, for offering it in a
+  // starter kit. True when the registry has no record of it; false when its
+  // latest needs a newer Safelight and no older one is known to run.
+  async function runsHere(repo) {
+    if (!(await registryVersionsFor(repo))) return true;
+    const remote = await fetchRemoteManifest(repo).catch(() => null);
+    return !!remote && remote.compatible !== null;
+  }
+
   // A repo's releases for the store's version picker and release notes, without
   // the download URLs. A branch source the registry lists answers [] without an
   // API call, unless `force` (the store's ↻) asks GitHub whether it has just
@@ -309,6 +318,7 @@ function createReleases({ net, userData, fileWriter, registryVersionsFor, appVer
     releaseLists,
     fetchReleases,
     fetchRemoteManifest,
+    runsHere,
     fetchReleasesForStore,
     fetchReleaseManifest,
   };

@@ -22,20 +22,23 @@ const shownName = (r: ExtensionSearchResult | undefined, repo: string): string =
   r?.name ?? repo.split("/")[1] ?? repo;
 
 /** The registry's word on `repo` from the store's catalogue, or null when it
- *  isn't discontinued (or the catalogue doesn't list it). */
+ *  isn't discontinued (or the catalogue doesn't list it). A replacement
+ *  `runsHere` turns down isn't named: no version of it exists on this build. */
 export function discontinuedFor(
   repo: string | null,
   catalog: readonly ExtensionSearchResult[],
   isInstalledRepo: (repo: string) => boolean,
+  runsHere: (r: ExtensionSearchResult) => boolean,
 ): Discontinued | null {
   if (!repo) return null;
   const find = (name: string) => catalog.find((r) => r.fullName.toLowerCase() === name.toLowerCase());
   const mark = find(repo)?.deprecated;
   if (!mark) return null;
-  const by = mark.replacedBy;
+  const listed = mark.replacedBy ? find(mark.replacedBy) : undefined;
+  const by = listed && !runsHere(listed) ? null : mark.replacedBy;
   return {
     message: mark.message,
-    replacement: by ? { repo: by, name: shownName(find(by), by), installed: isInstalledRepo(by) } : null,
+    replacement: by ? { repo: by, name: shownName(listed, by), installed: isInstalledRepo(by) } : null,
   };
 }
 

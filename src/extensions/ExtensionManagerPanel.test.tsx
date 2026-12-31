@@ -1717,3 +1717,116 @@ describe("ExtensionManagerPanel discontinued extensions", () => {
     expect(names).toEqual(["Framing / Border", "Old Border"]);
   });
 });
+
+// #565: an extension with no version this build can run is offered nowhere in
+// the store; one with an older version that runs here is, and installs that.
+describe("ExtensionManagerPanel extensions made for a newer Safelight", () => {
+  const listed = (fullName: string, over: Partial<ExtensionSearchResult> = {}): ExtensionSearchResult => ({
+    fullName,
+    description: null,
+    stars: 1,
+    createdAt: "2026-01-01T00:00:00Z",
+    updatedAt: "2026-01-01T00:00:00Z",
+    source: "registry",
+    categories: ["tone"],
+    ...over,
+  });
+  const tooNew = { latest: { version: "2.0.0", from: "release", minAppVersion: "99.0.0" } } as const;
+  const runs = listed("acme/runs", { versions: { latest: { version: "1.0.0", from: "release" } } });
+  const older = listed("acme/older", { versions: tooNew });
+  const none = listed("acme/none", { versions: tooNew });
+  let catalog: ExtensionSearchResult[];
+  let remoteManifest: Mock;
+
+  beforeEach(() => {
+    useExtStoreUI.setState({ vocabulary: FALLBACK_VOCABULARY, kits: null, meta: {}, releases: {}, readme: {} });
+    catalog = [runs, older, none];
+    remoteManifest = vi.fn(async (repo: string) => ({
+      version: "2.0.0",
+      minAppVersion: "99.0.0",
+      compatible: repo === "acme/older" ? "1.4.0" : null,
+    }));
+    vi.stubGlobal("safelightNative", {
+      plugins: {
+        list: async () => [],
+        search: async (q: string) => catalog.filter((r) => r.fullName.includes(q)),
+        remoteManifest,
+      },
+    });
+  });
+
+  it("offers only those with a version that runs here, on the shelves and in a search", async () => {
+    const user = userEvent.setup();
+    mountStore();
+    await screen.findAllByText("older");
+    screen.getAllByText("runs");
+    expect(screen.queryByText("none")).toBeNull();
+    expect(screen.queryByText(/99\.0\.0/)).toBeNull();
+    expect(remoteManifest).not.toHaveBeenCalledWith("acme/runs");
+
+    await user.type(screen.getByLabelText("Search official extensions"), "acme");
+    await waitFor(() => expect(screen.getAllByRole("button", { name: "Install" })).toHaveLength(2));
+    expect(screen.queryByText("none")).toBeNull();
+  });
+
+  it("leaves no empty place for one it doesn't offer, and doesn't count it", async () => {
+    useExtStoreUI.setState({ browse: "all" });
+    mountStore();
+    const card = (await screen.findByText("older")).closest("div.border")!;
+    expect(card.parentElement!.children).toHaveLength(2);
+    expect(screen.getAllByText("2").length).toBeGreaterThan(0);
+    expect(screen.queryByText("3")).toBeNull();
+  });
+
+  it("offers nothing it can't be sure of when the repo can't be read", async () => {
+    remoteManifest.mockRejectedValue(new Error("offline"));
+    mountStore();
+    await screen.findAllByText("runs");
+    await waitFor(() => expect(remoteManifest).toHaveBeenCalledWith("acme/older"));
+    expect(screen.queryByText("older")).toBeNull();
+  });
+
+  it("says why on the page a link opens, without an Install button", async () => {
+    useExtStoreUI.setState({ view: "detail", selected: "acme/none" });
+    mountStore();
+    await screen.findByText("Needs Safelight 99.0.0 or newer");
+    expect(screen.queryByRole("button", { name: /^Install/ })).toBeNull();
+  });
+
+  it("has no Import button while the field names one", async () => {
+    const user = userEvent.setup();
+    mountStore();
+    await screen.findAllByText("runs");
+    const field = screen.getByLabelText("Install extension from GitHub (owner/repo, branch, or URL)");
+    await user.type(field, "Acme/None{Enter}");
+    screen.getByText("Needs Safelight 99.0.0 or newer");
+    expect(screen.queryByRole("button", { name: "Import" })).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await user.clear(field);
+    await user.type(field, "acme/older");
+    screen.getByRole("button", { name: "Import" });
+  });
+
+  it("doesn't offer a replacement that can't run here", async () => {
+    catalog = [
+      listed("acme/old", { name: "Old", deprecated: { replacedBy: "acme/none", message: "Retired" } }),
+      none,
+    ];
+    vi.stubGlobal("safelightNative", {
+      plugins: {
+        list: async () => [
+          { id: "acme.old", name: "Old", version: "1.0.0", main: "index.js", repository: "acme/old" },
+        ],
+        search: async () => catalog,
+        remoteManifest,
+      },
+    });
+    const user = userEvent.setup();
+    mountStore();
+    await user.click(screen.getByRole("radio", { name: "Installed" }));
+    const bar = await screen.findByRole("note", { name: "Discontinued" });
+    within(bar).getByText("Retired");
+    within(bar).getByRole("button", { name: "Uninstall" });
+    expect(within(bar).queryByRole("button", { name: "Install replacement" })).toBeNull();
+  });
+});

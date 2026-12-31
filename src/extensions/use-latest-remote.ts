@@ -4,7 +4,9 @@
 // be preserved in derived versions.
 
 import { useEffect, useState } from "react";
-import type { RemoteManifest } from "./types";
+import { mapLimit } from "@/project/fs";
+import { installBlock, noVersionHere } from "./release-picks";
+import type { ExtensionSearchResult, RemoteManifest } from "./types";
 
 /** The repo's latest version as the update check reads it, with the newest
  *  version that runs here when the latest can't; fetched while `wanted`.
@@ -27,4 +29,33 @@ export function useLatestRemote(repo: string | null, wanted: boolean): RemoteMan
   }, [repo, wanted]);
   if (repo && wanted && !window.safelightNative?.plugins?.remoteManifest) return null;
   return latest && latest.repo === repo ? latest.remote : undefined;
+}
+
+type Results = readonly ExtensionSearchResult[] | null;
+
+/** noVersionHere for the extensions in `catalog` and `results`. Only those whose
+ *  latest needs a newer Safelight are asked for an older version that runs here;
+ *  until one is known, they count as having none. */
+export function useNoVersionHere(
+  catalog: Results,
+  results: Results,
+): (r: ExtensionSearchResult) => string | null {
+  const [remotes, setRemotes] = useState<ReadonlyMap<string, RemoteManifest | null>>(new Map());
+  useEffect(() => {
+    const remoteManifest = window.safelightNative?.plugins?.remoteManifest;
+    if (!remoteManifest) return;
+    const blocked = [...(catalog ?? []), ...(results ?? [])]
+      .filter((r) => installBlock(r.versions, __APP_VERSION__) !== null)
+      .map((r) => r.fullName);
+    let alive = true;
+    void mapLimit([...new Set(blocked)], 4, async (repo) => {
+      if (!alive) return;
+      const remote = await remoteManifest(repo).catch(() => undefined);
+      if (alive && remote !== undefined) setRemotes((known) => new Map(known).set(repo, remote));
+    });
+    return () => {
+      alive = false;
+    };
+  }, [catalog, results]);
+  return (r) => noVersionHere(r.versions, remotes.get(r.fullName), __APP_VERSION__);
 }
