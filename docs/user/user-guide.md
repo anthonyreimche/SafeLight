@@ -146,7 +146,7 @@ When in doubt, use sRGB: it's what nearly every screen, phone and website expect
 
 When a photo can't be exported, the panel counts it, and lists it with the reason where that is known. An edited photo is skipped with "The original isn't available." when its original can't be reached (a drive unplugged, or access not granted) and all Safelight has of it is its stored preview, which already shows the edit. Reconnect the original and export it again. A RAW is skipped, too, when there isn't enough memory to read it at the export's size, or when reading it took too long: close other apps and try again, or export it smaller.
 
-When a photo wasn't made from its original in full, the panel names it and says why: from the camera's preview, for a RAW Safelight can't open yet; smaller than asked, for a photo too large for the computer to read or draw in full; or with a backup decoder, when the usual one failed.
+When a photo wasn't made from its original in full, the panel names it and says why: from the camera's preview, for a RAW Safelight can't open yet; smaller than asked, for a photo too large for the computer to read or draw in full; with a backup decoder, when the usual one failed; or from what could be read, for a RAW whose file is cut short on disk, such as a copy that stopped partway. Copy that one again from the card.
 
 To edit and export from a terminal or a script instead, see [Safelight Unplugged](unplugged.md).
 
@@ -192,7 +192,7 @@ Preferences is organized into sections: **Interface**, **Library**, **Previews**
 - **Export** — default format, TIFF and PNG bit depth, quality, long edge, colour space, metadata and location, and ZIP bundling. Export presets are saved from the Export panel, not here.
 - **Shortcuts** — rebind every action; single-letter shortcuts (G/D/F…) can be disabled, while Tab and Ctrl-combos always work.
 - **Extensions** — each installed extension's settings, the GitHub topic used to discover official extensions, and update preferences. This includes the built-in **Accessibility** extension (below).
-- **Updates** — check for updates and choose the patch/minor channel.
+- **Updates** — check for updates, and choose whether Safelight offers you full releases only (**Stable only**, the default) or [pre-releases](installation.md#pre-releases) too (**All releases**).
 
 The built-in **Accessibility** extension (under **Extensions**) adds opt-in accommodations that layer on top of the active theme without changing it: match the OS's accessibility settings, **High contrast** (a maximal-contrast WCAG-AA palette), interface scale up to 200%, larger text and controls, Title-Case headings, a strong keyboard-focus indicator, reduced transparency and motion, **colour-vision simulation** (protanopia / deuteranopia / tritanopia), **keyboard canvas editing** (drive the tone curve and masks with the arrow keys plus a numeric editor), and per-colour overrides. Disable the extension entirely if you don't need any of it.
 
@@ -203,6 +203,7 @@ The built-in **Accessibility** extension (under **Extensions**) adds opt-in acco
 | Go to Library / Develop | **G / D** | General |
 | Open folder | **Ctrl+O** | General |
 | Hide/show all panels | **Tab** | General |
+| Move the focus to the next / previous area | **Ctrl+F6 / Ctrl+Shift+F6** | General |
 | Reopen closed panel | **Ctrl+Shift+T** | General |
 | Fullscreen | **F** | General |
 | Preferences | **Ctrl+,** | General |
@@ -218,6 +219,8 @@ The built-in **Accessibility** extension (under **Extensions**) adds opt-in acco
 | Rate, label, flag, navigate, rotate, remove, keyword | see [Culling](#culling) | Library |
 
 Develop and Library shortcuts only fire in their module, so the same key can serve both (e.g. **[ ]** resizes the brush in Develop while **Alt+[ ]** rotates in Library). Extensions can add their own rebindable shortcuts.
+
+**Ctrl+F6** is the way into the window from the keyboard: it moves the focus between the top bar, the panels on each side, the main view, floating panels and the status bar, and returns to the control you left in each. From there **Tab** goes from control to control. (While nothing has the focus, or after a click, **Tab** hides the panels instead.)
 
 **F1** opens help for whatever the pointer is over. Over a panel, it opens that panel's own help page when its extension gives one, or else the README of the repository the extension came from; anywhere else it opens this guide. Like every shortcut it does nothing while you are typing in a text field.
 

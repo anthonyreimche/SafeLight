@@ -1,0 +1,147 @@
+name: Pre-release
+
+# Builds a pre-release of the week's work for testers, such as v3.4.0-beta.2.
+# Safelight offers it only to people who chose All releases in Preferences ▸
+# Updates; everyone else, the website and "Latest" stay on the last full release.
+#
+# Runs only when the repository's owner starts it: Actions ▸ Pre-release ▸ Run
+# workflow, with the week branch (week/vX.Y.Z) picked. It never runs on a push, a
+# schedule or a milestone. The version is set for the build alone; package.json on
+# the branch stays as it is.
+#
+# The release is made last, once every system has built, so testers never see one
+# without their download. Its tag is made with GITHUB_TOKEN, which doesn't start
+# release.yml.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: prerelease
+  cancel-in-progress: false
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  version:
+    if: github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.next.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Number the pre-release
+        id: next
+        env:
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          VERSION=$(git tag --list | node build-scripts/prerelease.mjs next "$BRANCH")
+          echo "Building v$VERSION"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Typecheck and test
+        run: |
+          npm ci
+          npx tsc --noEmit
+          npm test
+
+  build:
+    needs: version
+    strategy:
+      matrix:
+        include:
+          - os: windows-latest
+            name: windows
+            flags: --win
+          - os: macos-latest
+            name: macos
+            flags: --mac
+          - os: ubuntu-latest
+            name: linux
+            flags: --linux appimage deb pacman rpm flatpak
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Flatpak tools
+        if: matrix.name == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder libarchive-tools
+          sudo flatpak remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+          sudo flatpak install -y flathub org.freedesktop.Platform//26.08 org.freedesktop.Sdk//26.08
+          sudo flatpak install -y flathub org.electronjs.Electron2.BaseApp//26.08
+
+      - name: Set the version for this build
+        run: node build-scripts/prerelease.mjs set "${{ needs.version.outputs.version }}"
+
+      - name: Build renderer + main
+        run: npm run build
+
+      - name: Generate icons
+        run: npm run icon
+
+      - name: Build installers (${{ matrix.name }})
+        run: npx --no-install electron-builder ${{ matrix.flags }} --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installers-${{ matrix.name }}
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            release/*.exe
+            release/*.dmg
+            release/*.AppImage
+            release/*.deb
+            release/*.pacman
+            release/*.rpm
+            release/*.flatpak
+
+  publish:
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: installers
+          merge-multiple: true
+
+      - name: Publish the pre-release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          node build-scripts/prerelease.mjs notes "$VERSION" > notes.md
+          gh release create "v$VERSION" installers/* \
+            --target "$GITHUB_SHA" \
+            --title "Safelight v$VERSION" \
+            --notes-file notes.md \
+            --prerelease \
+            --latest=false
