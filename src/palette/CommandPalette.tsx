@@ -129,6 +129,13 @@ function WordsFor({ name }: { name: string }) {
       ? [{ item: { id, title: words, where, run: () => setLine(words + more) }, marks: [], showAlias: false }]
       : [];
   const verb = `${name} `;
+  // The list below says what may come first; the forms show for the one typed.
+  const [start] = typed.split(/\s+/);
+  const forms = start
+    ? command.usage.filter((form) => form.toLowerCase().startsWith(verb + start))
+    : command.subcommands?.length
+      ? []
+      : command.usage;
   const rows = [
     ...(command.subcommands ?? []).flatMap((s) => fill(`word:${s.name}`, s.name, s.summary, " ")),
     ...(command.examples ?? []).flatMap((e) =>
@@ -138,12 +145,12 @@ function WordsFor({ name }: { name: string }) {
   return (
     <PaletteBox
       label={t("palette.words", { name })}
-      placeholder={command.usage[0] ?? name}
+      placeholder={(command.usage[0] ?? "").replace(verb, "")}
       prefix={name}
       query={line}
       onQuery={setLine}
       sections={rows.length > 0 ? [{ id: "commands", rows, count: rows.length }] : []}
-      note={command.usage}
+      note={forms}
       startsUnpicked
       onPick={(item) => item.run()}
       onEnter={() => {
@@ -264,9 +271,9 @@ function PaletteBox({
         aria-label={label}
         className={`sl-enter-fade absolute left-1/2 top-[46px] flex w-[560px] max-w-[calc(100%-2rem)] -translate-x-1/2 flex-col overflow-hidden ${MENU_SURFACE}`}
       >
-        <div className="flex shrink-0 items-center gap-2 border-b border-border-subtle px-3">
+        <div className="flex shrink-0 items-center gap-2 p-1.5">
           {prefix !== undefined && (
-            <span aria-hidden="true" className="shrink-0 text-[13px] text-text-secondary">
+            <span aria-hidden="true" className="shrink-0 pl-1.5 text-[13px] text-text-secondary">
               {prefix}
             </span>
           )}
@@ -281,14 +288,14 @@ function PaletteBox({
             aria-controls={`${id}-list`}
             aria-autocomplete="list"
             aria-activedescendant={picked >= 0 && flat[picked] ? `${id}-${picked}` : undefined}
-            aria-describedby={note ? `${id}-note` : undefined}
+            aria-describedby={note?.length ? `${id}-note` : undefined}
             spellCheck={false}
             autoComplete="off"
-            className="h-9 min-w-0 flex-1 bg-transparent text-[13px] text-text-primary outline-none placeholder:text-text-muted"
+            className="min-w-0 flex-1 rounded-sm bg-surface-1 px-1.5 py-1 text-[13px] text-text-primary outline-none placeholder:text-text-muted"
           />
         </div>
-        {note && (
-          <div id={`${id}-note`} className="shrink-0 px-3 py-1.5 text-[11px] text-text-muted">
+        {note !== undefined && note.length > 0 && (
+          <div id={`${id}-note`} className="shrink-0 px-3 pb-1.5 text-[11px] text-text-muted">
             {note.map((form) => (
               <div key={form} className="truncate" title={form}>
                 {form}
@@ -301,7 +308,7 @@ function PaletteBox({
           id={`${id}-list`}
           role="listbox"
           aria-label={label}
-          className={`max-h-[calc(60vh/var(--sl-ui-scale,1))] overflow-y-auto overscroll-contain ${flat.length > 0 ? "py-1" : ""}`}
+          className={`max-h-[calc(60vh/var(--sl-ui-scale,1))] overflow-y-auto overscroll-contain ${flat.length > 0 ? "pb-1" : ""}`}
         >
           {sections.map((s) => (
             <div key={s.id} role="group" aria-labelledby={s.heading && `${id}-${s.id}`} className="not-first:mt-1">
@@ -326,7 +333,6 @@ function PaletteBox({
                     index={index}
                     row={row}
                     active={index === picked}
-                    keysColumn={s.id === "recent" || s.id === "commands"}
                     onPoint={() => index !== picked && setActive(index)}
                     onPick={() => onPick(row.item)}
                   />
@@ -335,7 +341,7 @@ function PaletteBox({
             </div>
           ))}
         </div>
-        {flat.length === 0 && empty && <p className="px-3 py-2 text-[11px] text-text-muted">{empty}</p>}
+        {flat.length === 0 && empty && <p className="px-3 pb-2 pt-0.5 text-[11px] text-text-muted">{empty}</p>}
         <div role="status" className="sr-only">
           {query.trim() !== "" && (flat.length === 0 ? empty : t("palette.results", { count: flat.length }))}
         </div>
@@ -363,7 +369,6 @@ function Row({
   index,
   row: { item, marks, showAlias },
   active,
-  keysColumn,
   onPoint,
   onPick,
 }: {
@@ -371,7 +376,6 @@ function Row({
   index: number;
   row: PaletteRow;
   active: boolean;
-  keysColumn: boolean;
   onPoint(): void;
   onPick(): void;
 }) {
@@ -398,12 +402,10 @@ function Row({
       </span>
       <span className={`min-w-0 truncate ${item.disabled ? "opacity-40" : ""}`}>
         <Marked text={item.title} marks={marks} />
-        {showAlias && <span className="pl-2 text-text-muted">{item.alias}</span>}
+        {showAlias && ` · ${item.alias}`}
       </span>
-      <span className="ml-auto min-w-0 shrink-[4] truncate pl-2 text-text-muted">{item.where}</span>
-      {keysColumn && (
-        <span className="w-24 shrink-0 text-right">{item.combo ? prettyCombo(item.combo) : ""}</span>
-      )}
+      <span className="max-w-[70%] shrink-0 truncate text-text-muted">{item.where}</span>
+      {item.combo && <span className="ml-auto shrink-0">{prettyCombo(item.combo)}</span>}
     </div>
   );
 }

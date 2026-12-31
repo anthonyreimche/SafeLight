@@ -47,8 +47,9 @@ const RECENT_ROWS = 6;
 const RECENT_WORTH = 15;
 /** What leading adds to a heading's best match. */
 const LEAD_WORTH = 25;
-/** A command that can't run now goes under those that can. */
-const DISABLED_COST = 1000;
+/** A command that can't run now goes under those that match as well and can,
+ *  but not under worse matches: Enter would run one of those instead. */
+const DISABLED_COST = 10;
 
 const plain = (item: PaletteItem): PaletteRow => ({ item, marks: [], showAlias: false });
 

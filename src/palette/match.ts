@@ -91,7 +91,15 @@ const WORD_START = 80;
 const ACROSS_WORDS = 60;
 const INSIDE = 45;
 
-/** How well `word` matches `text`, with the places that do. A single letter
+/** What `text` is worth when a word of it starts with `word`. */
+function besideScore(word: string, text: string | undefined, worth: number): number {
+  if (text === undefined) return 0;
+  const folded = fold(text);
+  for (let i = folded.indexOf(word); i >= 0; i = folded.indexOf(word, i + 1)) if (startsWord(text, i)) return WORD_START * worth;
+  return 0;
+}
+
+/** How well `word` matches a name, with the places that do. A single letter
  *  only matches where a word starts; it is in nearly everything. */
 function wordScore(word: string, text: string, folded: string): { score: number; at: number[] } | null {
   let inside = -1;
@@ -128,9 +136,7 @@ export function closeMatch(words: readonly string[], item: Searchable): Match | 
       else byAlias = true;
       continue;
     }
-    const beside =
-      (wordScore(word, item.where, fold(item.where))?.score ?? 0) * WHERE ||
-      (item.terms === undefined ? 0 : (wordScore(word, item.terms, fold(item.terms))?.score ?? 0) * TERMS);
+    const beside = besideScore(word, item.where, WHERE) || besideScore(word, item.terms, TERMS);
     if (beside === 0) return null;
     score += beside;
   }

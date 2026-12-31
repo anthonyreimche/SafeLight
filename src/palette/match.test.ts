@@ -64,6 +64,12 @@ describe("closeMatch", () => {
     expect(found("layout", items)[0]).toBe("Layout");
   });
 
+  it("takes no letters run together from words that don't show", () => {
+    const item = row("Interface", { where: "Preferences", terms: "surround theme accent colour" });
+    expect(closeMatch(queryWords("stac"), item)).toBeNull();
+    expect(closeMatch(queryWords("accent"), item)).not.toBeNull();
+  });
+
   it("marks the letters that matched", () => {
     expect(closeMatch(queryWords("curve"), row("Tone Curve"))?.marks).toEqual([5, 6, 7, 8, 9]);
     expect(closeMatch(queryWords("tc"), row("Tone Curve"))?.marks).toEqual([0, 5]);

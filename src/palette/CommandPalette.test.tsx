@@ -236,7 +236,7 @@ describe("commands", () => {
     updateSettings({ language: "de" });
     render(<App />);
     await search("rotate right");
-    expect(rows()[0]).toBe("Nach rechts drehenRotate right");
+    expect(rows()[0]).toBe("Nach rechts drehen · Rotate right");
   });
 
   it("puts what was used last first, before typing and among equal matches", async () => {
@@ -371,6 +371,7 @@ describe("what extensions add", () => {
     expect(run).not.toHaveBeenCalled();
     await user.keyboard("{ArrowDown}{Enter}");
     expect((box() as HTMLInputElement).value).toBe("find ");
+    expect(screen.getByText("dust find <size>")).toBeTruthy();
     await user.type(box(), '"very small"');
     await user.keyboard("{Enter}");
     expect(run.mock.calls[0][0].words).toEqual(["find", "very small"]);
