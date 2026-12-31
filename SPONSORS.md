@@ -10,6 +10,18 @@ thanks, a coffee is always appreciated:
 
 - ☕ **[Buy Me a Coffee](https://buymeacoffee.com/anthonyreimche)**
 
+## Where it goes
+
+These are Safelight's bills, and what coffees have covered of each. Name one in your
+note and your coffee counts towards it. Otherwise it goes to the first open one.
+
+<a href="https://github.com/anthonyreimche/SafeLight/tree/costs">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/anthonyreimche/SafeLight/costs/costs-dark.svg">
+    <img alt="Bars showing what each cost is and how much of it donations have covered. The same as text is behind the link." src="https://raw.githubusercontent.com/anthonyreimche/SafeLight/costs/costs-light.svg" width="480">
+  </picture>
+</a>
+
 Everyone who chips in is thanked in [SUPPORTERS.md](SUPPORTERS.md). If you'd
 rather stay anonymous or go by a handle, mention it in your note.
 

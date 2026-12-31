@@ -1,0 +1,45 @@
+name: Cost bars
+
+# Draws what Safelight costs and what donations have covered, for the README and SPONSORS.md.
+# The pictures go to the `costs` branch, as main only takes pull requests. Setup: AUTOMATION.md.
+
+on:
+  schedule:
+    - cron: '17 9 * * *'
+  push:
+    branches: [main]
+    paths: [docs/funding/costs.json, build-scripts/cost-bars.mjs, .github/workflows/cost-bars.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: cost-bars
+
+jobs:
+  draw:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Draw the bars
+        run: node build-scripts/cost-bars.mjs "$RUNNER_TEMP/costs"
+        env:
+          BMC_TOKEN: ${{ secrets.BMC_TOKEN }}
+
+      # One commit that replaces the last, so the branch keeps no history of who gave when.
+      - name: Publish them if they changed
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git switch --orphan costs
+          cp "$RUNNER_TEMP"/costs/* .
+          git add README.md costs-light.svg costs-dark.svg
+          if git fetch --depth=1 origin costs && git diff --cached --quiet FETCH_HEAD; then
+            echo "Nothing changed."
+          else
+            git commit -m "Draw the cost bars"
+            git push --force origin costs
+          fi
