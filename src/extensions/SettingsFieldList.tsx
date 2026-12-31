@@ -23,6 +23,7 @@ import {
   setExtSetting,
   useExtSettings,
 } from "./ext-settings";
+import { useT } from "@/i18n";
 import type { SettingsField } from "./types";
 import { Select } from "@/ui/components/Select";
 import { Slider } from "@/ui/components/Slider";
@@ -106,10 +107,11 @@ function Row({
 }
 
 function ResetButton({ onReset }: { onReset: () => void }) {
+  const t = useT();
   return (
     <button
       onClick={onReset}
-      title="Reset to default"
+      title={t("extensions.resetSetting")}
       className="rounded px-1 text-[10px] leading-none text-text-muted hover:text-text-primary"
     >
       ↺
@@ -234,6 +236,7 @@ function GenericFields({
   extensionId: string;
   query: string;
 }) {
+  const t = useT();
   const filter = usePrefFilter();
   const values = getAllExtSettings(extensionId);
   const keys = Object.keys(values)
@@ -243,7 +246,7 @@ function GenericFields({
   if (keys.length === 0) {
     return filter ? null : (
       <p className="text-[11px] leading-relaxed text-text-muted">
-        This extension has no settings.
+        {t("extensions.noSettings")}
       </p>
     );
   }

@@ -12,6 +12,7 @@
 // that hangs once hangs for every item.
 
 import type { ExtensionManifest } from "@/extensions/types";
+import { shownMessage, t } from "@/i18n";
 import type { ReviewCheck } from "@/extensions/install-gate";
 import type { KitExtension } from "./kits";
 
@@ -41,9 +42,9 @@ export interface InstallDeps {
   install(repo: string): Promise<ExtensionManifest>;
   rememberSource(id: string, repo: string): void;
   timeoutMs: number;
-  /** Where the person can try again, named in skip and timeout reasons:
-   *  "Extensions" (the default, for setup) or "its page" (in the store). */
-  where?: string;
+  /** Where the person can try again, named in skip and timeout reasons: the
+   *  Extensions window (the default, for setup) or the extension's page there. */
+  where?: "store" | "page";
 }
 
 export const SETUP_INSTALL_TIMEOUT_MS = 120_000;
@@ -65,7 +66,7 @@ export async function installOne(
   deps: InstallDeps,
 ): Promise<InstallRow> {
   const { repo } = row;
-  const where = deps.where ?? "Extensions";
+  const where = deps.where ?? "store";
   let timer: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<typeof TIMED_OUT>((resolve) => {
     timer = setTimeout(() => resolve(TIMED_OUT), deps.timeoutMs);
@@ -73,32 +74,31 @@ export async function installOne(
   try {
     const banned = deps.bannedReason(repo);
     if (banned)
-      return { ...row, status: "skipped", detail: `Blocked: ${banned}.` };
+      return { ...row, status: "skipped", detail: t("extensions.queue.banned", { reason: banned }) };
     if (!deps.isVerified(repo))
       return {
         ...row,
         status: "skipped",
-        detail: "Not on the verified list any more.",
+        detail: t("extensions.queue.notVerified"),
       };
     const review = await Promise.race([deps.checkReview(repo), deadline]);
     if (review === TIMED_OUT)
       return {
         ...row,
         status: "timed-out",
-        detail:
-          "Couldn't confirm the reviewed version in time, so nothing was downloaded.",
+        detail: t("extensions.queue.reviewTimedOut"),
       };
     if (!review.confirmed)
       return {
         ...row,
         status: "skipped",
-        detail: `Couldn't confirm the reviewed version right now. You can install it from ${where}.`,
+        detail: t(`extensions.queue.unconfirmed.${where}`),
       };
     if (review.stale)
       return {
         ...row,
         status: "skipped",
-        detail: `The newest version hasn't been reviewed yet (reviewed up to ${review.reviewedVersion}). You can install it from ${where}.`,
+        detail: t(`extensions.queue.stale.${where}`, { version: review.reviewedVersion ?? "" }),
       };
     const work = deps.install(repo);
     // Recorded however late the download lands, so a timed-out install that
@@ -112,7 +112,7 @@ export async function installOne(
       return {
         ...row,
         status: "timed-out",
-        detail: `Still downloading. It may finish in the background; check ${where} later.`,
+        detail: t(`extensions.queue.downloading.${where}`),
       };
     return {
       ...row,
@@ -124,7 +124,7 @@ export async function installOne(
     return {
       ...row,
       status: "failed",
-      detail: e instanceof Error ? e.message : String(e),
+      detail: shownMessage(e),
     };
   } finally {
     clearTimeout(timer);
@@ -147,7 +147,7 @@ export async function runSetupInstalls(
       result = {
         ...row,
         status: "skipped",
-        detail: `GitHub isn't responding. Try again from ${deps.where ?? "Extensions"}.`,
+        detail: t(`extensions.queue.offline.${deps.where ?? "store"}`),
       };
     } else {
       onRow({ ...row, status: "installing" });

@@ -8,12 +8,14 @@
 // few that do it.
 
 import { useContext } from "react";
+import { useT } from "@/i18n";
 import { StoreExpanded } from "./StoreCards";
 import { groupsUnder } from "./store-categories";
-import { useExtStoreUI } from "./store-ui";
+import { useExtStoreUI, useStoreVocabulary } from "./store-ui";
 
 export function StoreIndex({ counts }: { counts: ReadonlyMap<string, number> }) {
-  const vocabulary = useExtStoreUI((s) => s.vocabulary);
+  const t = useT();
+  const vocabulary = useStoreVocabulary();
   const openCategory = useExtStoreUI((s) => s.openCategory);
   const wide = useContext(StoreExpanded);
   const has = (slug: string) => (counts.get(slug) ?? 0) > 0;
@@ -21,7 +23,7 @@ export function StoreIndex({ counts }: { counts: ReadonlyMap<string, number> }) 
   // In the pop-up the columns sit over the picture cards below: four of w-44, 8 px apart.
   return (
     <nav
-      aria-label="Extensions by what they do"
+      aria-label={t("store.nav.byJob")}
       className={wide ? "columns-5 gap-4" : "max-w-[45.5rem] columns-4 gap-2"}
     >
       {vocabulary.categories

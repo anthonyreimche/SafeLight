@@ -25,10 +25,11 @@ import prefsMore from "./locales/prefs-more";
 import project from "./locales/project";
 import settings from "./locales/settings";
 import shell from "./locales/shell";
+import store from "./locales/store";
 import welcome from "./locales/welcome";
 
 // A new area goes in both: the spread keeps English's key types.
-const AREAS = [common, settings, shell, dialogs, dock, extensions, kit, controls, naming, preferences, prefsInterface, prefsLibrary, prefsMore, project, photos, exporting, welcome];
+const AREAS = [common, settings, shell, dialogs, dock, extensions, store, kit, controls, naming, preferences, prefsInterface, prefsLibrary, prefsMore, project, photos, exporting, welcome];
 const ENGLISH = {
   ...common.en,
   ...settings.en,
@@ -36,6 +37,7 @@ const ENGLISH = {
   ...dialogs.en,
   ...dock.en,
   ...extensions.en,
+  ...store.en,
   ...kit.en,
   ...controls.en,
   ...naming.en,

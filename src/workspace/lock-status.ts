@@ -9,6 +9,7 @@
 import type { LockedExtension } from "@/extensions/types";
 import type { WorkspaceLockScope } from "@/state/settings-store";
 import { appBlock } from "@/extensions/release-picks";
+import { t } from "@/i18n";
 import { compareSemver } from "@/update/semver";
 import { canBringBack } from "./record";
 
@@ -40,7 +41,7 @@ export function blockFor(
   appVersion: string,
   bannedReason?: (repo: string | null) => string | null,
 ): { short: string; reason: string } | null {
-  const tooNew = appBlock(entry.minAppVersion, appVersion);
+  const tooNew = appBlock(t, entry.minAppVersion, appVersion);
   if (tooNew) return { short: `needs Safelight ${entry.minAppVersion}`, reason: `${tooNew}.` };
   const banned = bannedReason?.(entry.repo);
   if (banned) return { short: "blocked", reason: `Blocked by Safelight: ${banned}.` };

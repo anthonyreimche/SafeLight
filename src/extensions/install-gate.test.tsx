@@ -7,10 +7,10 @@
 // the welcome setup: the one-time third-party acknowledgement, and whether a
 // pinned verified repo has moved past the version a maintainer reviewed.
 
+import { inEnglish } from "@/i18n";
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import {
   checkReview,
-  EXTENSION_RISK_NOTICE,
   hasAckedExtensionRisk,
   RISK_ACK_KEY,
   setAckedExtensionRisk,
@@ -56,9 +56,10 @@ describe("extension risk acknowledgement", () => {
   });
 
   it("says extensions are third-party code with full access", () => {
-    expect(EXTENSION_RISK_NOTICE).toMatch(/third-party software/);
-    expect(EXTENSION_RISK_NOTICE).toMatch(/full access/);
-    expect(EXTENSION_RISK_NOTICE).toMatch(/at your own risk/);
+    const notice = inEnglish("extensions.risk.notice");
+    expect(notice).toMatch(/third-party software/);
+    expect(notice).toMatch(/full access/);
+    expect(notice).toMatch(/at your own risk/);
   });
 });
 

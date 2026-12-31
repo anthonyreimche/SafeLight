@@ -94,7 +94,7 @@ describe("MissingAdjustmentsNotice", () => {
   });
 
   it("says an installed essential refused for needing a newer Safelight needs one", () => {
-    recordAppBlock("safelight.effects", "Needs Safelight 9.0.0 or newer.");
+    recordAppBlock("safelight.effects", "9.0.0");
     setup();
     expect(screen.getByRole("status").textContent).toContain(
       "This photo uses adjustments from Effects, which needs a newer version of Safelight.",

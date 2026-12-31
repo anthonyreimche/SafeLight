@@ -1352,7 +1352,7 @@ describe("ExtensionManagerPanel start failures", () => {
 
   it("says which Safelight one left unstarted needs", async () => {
     useStartFailures.setState(
-      { [installed.id]: { reason: "needs app", message: "Needs Safelight 99.0.0 or newer" } },
+      { [installed.id]: { reason: "needs app", message: "Needs Safelight 99.0.0 or newer", version: "99.0.0" } },
       true,
     );
     const user = userEvent.setup();

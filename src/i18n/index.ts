@@ -44,6 +44,9 @@ function translatorFor(language: LanguageCode): Translate {
 /** `key` in the language in use now. Not reactive: in a component, use useT. */
 export const t: Translate = (key, values) => translatorFor(spokenOnly() ?? currentLanguage())(key, values);
 
+/** `key` in English whatever the language, for a log or an issue report. */
+export const inEnglish: Translate = (key, values) => translatorFor(SOURCE_LANGUAGE)(key, values);
+
 /** What `error` says, in the language in use when it was made from a catalogue
  *  message (message-error.ts); any other's message as it came. */
 export function shownMessage(error: unknown): string {
