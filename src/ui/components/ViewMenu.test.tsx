@@ -12,6 +12,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { registerPanel, useRegistry } from "@/extensions/registry";
 import { setExtensionName } from "@/extensions/param-registry";
+import { closePalette, usePaletteStore } from "@/palette/palette-store";
 import { ViewMenu } from "./ViewMenu";
 
 const Body = () => null;
@@ -40,5 +41,18 @@ describe("View menu panels", () => {
     await userEvent.setup().click(screen.getByRole("button", { name: "View" }));
     expect(screen.getByRole("menuitemcheckbox", { name: "Dream Smoothing" }).textContent).toContain("G'MIC");
     expect(screen.getByRole("menuitemcheckbox", { name: "Glow" }).textContent).toBe("Glow");
+  });
+});
+
+describe("the command palette", () => {
+  it("opens from the menu, which shows its shortcuts", async () => {
+    render(<ViewMenu />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "View" }));
+    expect(screen.getByRole("menuitem", { name: /^Command palette/ }).textContent).toContain("Ctrl+Shift+P");
+    await user.click(screen.getByRole("menuitem", { name: /^Go to a folder or photo/ }));
+    expect(usePaletteStore.getState().open).toBe("places");
+    expect(screen.queryByRole("menu")).toBeNull();
+    closePalette();
   });
 });

@@ -8,14 +8,14 @@
 
 import { create } from "zustand";
 
-export const usePreferencesStore = create<{ open: boolean; target?: string }>(
+export const usePreferencesStore = create<{ open: boolean; target?: string; search?: string }>(
   () => ({ open: false }),
 );
 /** Open Preferences, optionally deep-linked to a section id (a core section's
- *  id or an extension id). */
-export const openPreferences = (sectionId?: string) =>
-  usePreferencesStore.setState({ open: true, target: sectionId });
+ *  id or an extension id), with `search` typed into its search box. */
+export const openPreferences = (sectionId?: string, search?: string) =>
+  usePreferencesStore.setState({ open: true, target: sectionId, search });
 export const closePreferences = () =>
-  usePreferencesStore.setState({ open: false, target: undefined });
+  usePreferencesStore.setState({ open: false, target: undefined, search: undefined });
 export const togglePreferences = () =>
-  usePreferencesStore.setState((s) => ({ open: !s.open, target: undefined }));
+  usePreferencesStore.setState((s) => ({ open: !s.open, target: undefined, search: undefined }));

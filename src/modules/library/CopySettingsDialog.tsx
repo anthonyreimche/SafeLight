@@ -102,7 +102,7 @@ export function CopySettingsDialog({
     >
       <div className="border-b border-border p-3">
         <div id={titleId} className="text-[10px] uppercase tracking-widest text-text-muted">
-          {t("shortcuts.photo.copySettings")}
+          {t("action.photo.copySettings")}
         </div>
         <div className="mt-0.5 truncate text-[11px] text-text-muted">
           {t("copySettings.from", { photo: sourceName })}

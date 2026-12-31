@@ -6,7 +6,7 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { recordError } from "@/diagnostics/error-log";
 import type { ReportCrash } from "@/diagnostics/report-sections";
-import { inEnglish, useT, type CoreKey, type Translate } from "@/i18n";
+import { tEnglish, useT, type CoreKey, type Translate } from "@/i18n";
 import { openReportIssue } from "./report-issue-store";
 
 type PartOf<K> = K extends `crash.${infer Part}` ? Exclude<Part, "notice" | "report"> : never;
@@ -86,7 +86,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, { error: unknow
   }
   /** What crashed, in English for the log and the report. */
   private what(): string {
-    return inEnglish(`crash.${this.props.part}`, { id: this.props.id });
+    return tEnglish(`crash.${this.props.part}`, { id: this.props.id });
   }
   componentDidCatch(error: unknown, info: ErrorInfo) {
     const message = messageOf(error);
@@ -100,7 +100,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, { error: unknow
     };
     recordError(
       "exception",
-      crashText(inEnglish, this.props.part, this.props.id, error),
+      crashText(tEnglish, this.props.part, this.props.id, error),
       [
         ...linesOf(stack).slice(0, STACK_FRAMES),
         "Component stack:",
@@ -111,7 +111,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, { error: unknow
   private report = () => {
     const message = messageOf(this.state.error);
     void openReportIssue({
-      title: crashText(inEnglish, this.props.part, this.props.id, this.state.error).slice(0, 200),
+      title: crashText(tEnglish, this.props.part, this.props.id, this.state.error).slice(0, 200),
       crash: this.crash ?? { what: this.what(), message },
     });
   };

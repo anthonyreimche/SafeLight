@@ -22,6 +22,7 @@ import {
   useKeybindings,
 } from "@/state/keybindings-store";
 import { listed, t, useT, type CoreKey } from "@/i18n";
+import { actionName } from "@/i18n/action-names";
 import { getExtensionName } from "@/extensions/param-registry";
 
 const PRETTY_KEYS: Record<string, string> = {
@@ -67,7 +68,7 @@ export function ShortcutField({ actionId }: ShortcutFieldProps) {
   const root = useRef<HTMLSpanElement>(null);
 
   const def = builtin?.def ?? extension?.def ?? "";
-  const label = (builtin && t(builtin.label)) ?? extension?.label ?? actionId;
+  const label = (builtin && actionName(builtin, t)) ?? extension?.label ?? actionId;
   const wheel = (builtin?.kind ?? extension?.kind) === "wheel";
   const combo = overrides[actionId] ?? def;
   const overridden = actionId in overrides;

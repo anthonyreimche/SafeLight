@@ -14,6 +14,7 @@ import { updateSettings, useSettings } from "@/state/settings-store";
 import { btnCls, labelCls, ToggleField, usePrefFilter, usePrefHit } from "@/ui/preferences/fields";
 import type { PrefSection } from "@/ui/preferences/section-model";
 import { t, useT, type CoreKey, type Translate } from "@/i18n";
+import { actionName } from "@/i18n/action-names";
 
 // Fixed viewport gestures shown (read-only) at the bottom of the Shortcuts
 // section. [combo, description].
@@ -68,14 +69,13 @@ export function ShortcutsSection() {
     </tr>
   );
 
-  const builtins = KEY_ACTIONS.map((a) => ({ id: a.id, category: a.category, label: t(a.label) }));
   const extVisible = extActions.filter((a) => matches(a.label));
   const fixedVisible = VIEWPORT_FIXED.map(([combo, key]): [string, string] => [shownGesture(t, combo), t(key)]).filter(([, label]) =>
     matches(label),
   );
   usePrefHit(
     !!filter &&
-      (builtins.some((a) => matches(a.label)) || extVisible.length > 0 || fixedVisible.length > 0),
+      (KEY_ACTIONS.some((a) => matches(actionName(a, t))) || extVisible.length > 0 || fixedVisible.length > 0),
   );
 
   return (
@@ -92,15 +92,15 @@ export function ShortcutsSection() {
         </p>
       )}
       {CATEGORIES.map(({ category, label }) => {
-        const acts = builtins.filter(
-          (a) => a.category === category && matches(a.label),
+        const acts = KEY_ACTIONS.filter(
+          (a) => a.category === category && matches(actionName(a, t)),
         );
         if (acts.length === 0) return null;
         return (
           <div key={category}>
             <div className={labelCls}>{t(label)}</div>
             <table className="mt-1 w-full text-[11px]">
-              <tbody>{acts.map(bindingRow)}</tbody>
+              <tbody>{acts.map((a) => bindingRow({ id: a.id, label: actionName(a, t) }))}</tbody>
             </table>
           </div>
         );

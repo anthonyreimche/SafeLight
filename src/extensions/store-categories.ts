@@ -9,7 +9,7 @@
 // registry index; FALLBACK_VOCABULARY is a copy of safelight-registry's
 // categories.json for when it can't be read, so keep the two in step.
 
-import { isCoreKey, inEnglish, type Translate } from "@/i18n";
+import { isCoreKey, tEnglish, type Translate } from "@/i18n";
 import type { ExtensionSearchResult, StoreCategory, StoreGroup, StoreType, StoreVocabulary } from "./types";
 
 export const MAX_CATEGORIES = 3;
@@ -39,7 +39,7 @@ export const FALLBACK_VOCABULARY: StoreVocabulary = {
 function worded(t: Translate, key: string, text: string): string {
   if (!isCoreKey(key)) return text;
   const translated = t(key);
-  return translated === inEnglish(key) ? text : translated;
+  return translated === tEnglish(key) ? text : translated;
 }
 
 /** `category` as the store shows it: ALL, OTHER or one of the registry's. */

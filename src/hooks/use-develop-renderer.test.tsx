@@ -60,7 +60,7 @@ import { ViewportImage, assessMatPx } from "@/ui/ViewportImage";
 import type { ImageWindow } from "@/ui/viewport-view";
 import { endHandover } from "@/ui/canvas-handover";
 import { DevelopCanvas } from "@/modules/develop/DevelopCanvas";
-import { inEnglish } from "@/i18n";
+import { tEnglish } from "@/i18n";
 import { useGraphics } from "@/state/graphics-store";
 import { DevelopStage } from "@/modules/develop/DevelopStage";
 import { ProofToggle } from "@/modules/develop/view-toggles";
@@ -3891,8 +3891,8 @@ describe("DevelopCanvas saying why it shows no edits", () => {
     try {
       render(develop);
       act(() => renderWorker().reply({ type: "initError", message: "WebGL2 not supported" }));
-      expect(says(inEnglish("graphics.unavailable"))).toBe(true);
-      expect(says(inEnglish("graphics.stillWorks"))).toBe(true);
+      expect(says(tEnglish("graphics.unavailable"))).toBe(true);
+      expect(says(tEnglish("graphics.stillWorks"))).toBe(true);
       expect(says("Can't show images right now")).toBe(false);
     } finally {
       useGraphics.setState({ webgl2: "unknown", reason: null });
@@ -3911,7 +3911,7 @@ describe("DevelopCanvas saying why it shows no edits", () => {
     try {
       render(develop);
       act(() => renderWorker().reply({ type: "initError", message: "WebGL2 not supported" }));
-      expect(says(inEnglish("graphics.unavailable"))).toBe(true);
+      expect(says(tEnglish("graphics.unavailable"))).toBe(true);
       expect(says("Can't show images right now")).toBe(false);
     } finally {
       useGraphics.setState({ webgl2: "unknown", reason: null });

@@ -12,8 +12,16 @@ import { panelSource, panelTitle, useRegistry } from "@/extensions/registry";
 import { allowsModule, toggleDockPanelFloating, useDockStore } from "@/extensions/dock";
 import { applyTheme, useThemeStore } from "@/extensions/themes";
 import { useT } from "@/i18n";
+import { openPalette, type PaletteLead } from "@/palette/palette-store";
+import { getBinding, useKeybindings } from "@/state/keybindings-store";
 import { MenuItem, MenuLabel, MenuSeparator } from "./Menu";
+import { prettyCombo } from "./ShortcutField";
 import { TopBarMenu } from "./TopBarMenu";
+
+function openFrom(close: () => void, lead: PaletteLead) {
+  close();
+  openPalette(lead);
+}
 
 export function ViewMenu() {
   const panels = useRegistry((s) => s.panels);
@@ -22,6 +30,9 @@ export function ViewMenu() {
   const module = useDockStore((s) => s.module);
   const activeTheme = useThemeStore((s) => s.activeId);
   const t = useT();
+  useKeybindings((s) => s.overrides);
+  const commandKeys = getBinding("app.commands");
+  const goToKeys = getBinding("app.goTo");
 
   const panelList = Object.values(panels)
     .filter((p) => !module || allowsModule(p, module))
@@ -33,8 +44,15 @@ export function ViewMenu() {
 
   return (
     <TopBarMenu label={t("shell.view")}>
-      {() => (
+      {(close) => (
         <>
+          <MenuItem hint={commandKeys && prettyCombo(commandKeys)} onClick={() => openFrom(close, "commands")}>
+            {t("action.app.commands")}
+          </MenuItem>
+          <MenuItem hint={goToKeys && prettyCombo(goToKeys)} onClick={() => openFrom(close, "places")}>
+            {t("action.app.goTo")}
+          </MenuItem>
+          <MenuSeparator />
           <MenuLabel>{t("shell.view.panels")}</MenuLabel>
           {panelList.map((p) => (
             <MenuItem

@@ -19,7 +19,7 @@ export function AssessmentToggle() {
     <StatusButton
       onClick={toggle}
       title={t("develop.assess.tooltip")}
-      aria-label={t("shortcuts.develop.colorAssessment")}
+      aria-label={t("action.develop.colorAssessment")}
       pressed={on}
     >
       {t("develop.assess")}
@@ -39,7 +39,7 @@ export function ProofToggle() {
     <StatusButton
       onClick={toggle}
       title={t("develop.proof.tooltip", { key: "S" })}
-      aria-label={t("shortcuts.develop.toggleProof")}
+      aria-label={t("action.develop.toggleProof")}
       pressed={on}
     >
       {t("develop.proof")}

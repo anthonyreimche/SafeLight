@@ -10,7 +10,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { inEnglish } from "@/i18n";
+import { tEnglish } from "@/i18n";
 import { openPreferences, PreferencesDialog } from "./PreferencesDialog";
 import { buildIccProfile } from "@/rendering/color-space";
 import {
@@ -127,6 +127,6 @@ describe("Preferences ▸ Rendering ▸ Display profile", () => {
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
     act(() => updateSettings({ displayProfilePath: "/gone.icc" }));
     showRendering();
-    expect(await screen.findByText(inEnglish(READ_ERROR))).toBeTruthy();
+    expect(await screen.findByText(tEnglish(READ_ERROR))).toBeTruthy();
   });
 });

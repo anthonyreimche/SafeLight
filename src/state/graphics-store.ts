@@ -8,7 +8,7 @@
 // the words below, so the user hears one explanation wherever it shows.
 
 import { create } from "zustand";
-import { inEnglish, type Translate } from "@/i18n";
+import { tEnglish, type Translate } from "@/i18n";
 import { privilegedGpu } from "@/native/privileged";
 import type { NativeGpuBackendState } from "@/extensions/types";
 
@@ -108,7 +108,7 @@ export function probeGraphics(): GraphicsState {
   } catch (err) {
     reason ||= err instanceof Error ? err.message : String(err);
   }
-  if (!gl) console.warn(`[graphics] ${graphicsUnavailableDetail(inEnglish, reason || "WebGL2 not supported")}`);
+  if (!gl) console.warn(`[graphics] ${graphicsUnavailableDetail(tEnglish, reason || "WebGL2 not supported")}`);
   useGraphics.setState(
     gl ? { webgl2: "yes", reason: null } : { webgl2: "no", reason: reason || "WebGL2 not supported" },
   );

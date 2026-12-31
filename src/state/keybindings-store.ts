@@ -12,7 +12,8 @@
 // uppercased ("G", ",", "["), named keys as-is ("Tab", "ArrowLeft", "Delete").
 
 import { create } from "zustand";
-import { t, type CoreKey } from "@/i18n";
+import { t } from "@/i18n";
+import { actionName } from "@/i18n/action-names";
 import { extensionLabel, onAnyExtensionLanguageChange } from "@/i18n/extension-messages";
 
 export type ActionCategory = "General" | "Develop" | "Library";
@@ -24,7 +25,8 @@ export type KeyActionKind = "press" | "hold" | "wheel";
 
 export interface KeyAction {
   id: string;
-  label: CoreKey;
+  /** Its English name; actionName (i18n/action-names.ts) is the one shown. */
+  label: string;
   category: ActionCategory;
   /** Default combo. */
   def: string;
@@ -39,83 +41,85 @@ export interface KeyAction {
 // their module, so the same combo may appear in both without conflict.
 export const KEY_ACTIONS: KeyAction[] = [
   // ── General ──
-  { id: "module.library", label: "shortcuts.module.library", category: "General", def: "G" },
-  { id: "module.develop", label: "shortcuts.module.develop", category: "General", def: "D" },
-  { id: "panels.toggle", label: "shortcuts.panels.toggle", category: "General", def: "Tab" },
-  { id: "panels.toggleLeft", label: "shortcuts.panels.toggleLeft", category: "General", def: "" },
-  { id: "panels.toggleRight", label: "shortcuts.panels.toggleRight", category: "General", def: "" },
-  { id: "panels.toggleBottom", label: "shortcuts.panels.toggleBottom", category: "General", def: "" },
-  { id: "panels.reopenClosed", label: "shortcuts.panels.reopenClosed", category: "General", def: "Ctrl+Shift+T" },
-  { id: "focus.nextArea", label: "shortcuts.focus.nextArea", category: "General", def: "Ctrl+F6" },
-  { id: "focus.previousArea", label: "shortcuts.focus.previousArea", category: "General", def: "Ctrl+Shift+F6" },
-  { id: "view.fullscreen", label: "shortcuts.view.fullscreen", category: "General", def: "F" },
-  { id: "app.preferences", label: "prefs.title", category: "General", def: "Ctrl+," },
-  { id: "app.extensions", label: "shell.extensions", category: "General", def: "Ctrl+Shift+X" },
-  { id: "app.reportIssue", label: "shell.reportIssue", category: "General", def: "F8" },
-  { id: "app.help", label: "shortcuts.app.help", category: "General", def: "F1" },
-  { id: "app.openFolder", label: "shortcuts.app.openFolder", category: "General", def: "Ctrl+O" },
+  { id: "app.commands", label: "Command palette", category: "General", def: "Ctrl+Shift+P" },
+  { id: "app.goTo", label: "Go to a folder or photo", category: "General", def: "Ctrl+P" },
+  { id: "module.library", label: "Go to Library", category: "General", def: "G" },
+  { id: "module.develop", label: "Go to Develop", category: "General", def: "D" },
+  { id: "panels.toggle", label: "Hide / show all panels", category: "General", def: "Tab" },
+  { id: "panels.toggleLeft", label: "Hide / show left panels", category: "General", def: "" },
+  { id: "panels.toggleRight", label: "Hide / show right panels", category: "General", def: "" },
+  { id: "panels.toggleBottom", label: "Hide / show bottom panels", category: "General", def: "" },
+  { id: "panels.reopenClosed", label: "Reopen closed panel", category: "General", def: "Ctrl+Shift+T" },
+  { id: "focus.nextArea", label: "Move the focus to the next area", category: "General", def: "Ctrl+F6" },
+  { id: "focus.previousArea", label: "Move the focus to the previous area", category: "General", def: "Ctrl+Shift+F6" },
+  { id: "view.fullscreen", label: "Fullscreen", category: "General", def: "F" },
+  { id: "app.preferences", label: "Preferences", category: "General", def: "Ctrl+," },
+  { id: "app.extensions", label: "Extensions", category: "General", def: "Ctrl+Shift+X" },
+  { id: "app.reportIssue", label: "Report an issue", category: "General", def: "F8" },
+  { id: "app.help", label: "Help on what's under the pointer", category: "General", def: "F1" },
+  { id: "app.openFolder", label: "Open folder", category: "General", def: "Ctrl+O" },
   // The wheel-zoom gesture over the image viewport (Develop). Same
   // combo grammar with "Wheel" as the key, so it can carry a modifier
   // ("Alt+Wheel") or be cleared to disable wheel zoom entirely. Ctrl/⌘+Wheel
   // stays a fixed gesture on top (trackpad pinch + overlay passthrough).
-  { id: "viewport.wheelZoom", label: "shortcuts.viewport.wheelZoom", category: "General", def: "Wheel", kind: "wheel" },
+  { id: "viewport.wheelZoom", label: "Zoom with scroll wheel", category: "General", def: "Wheel", kind: "wheel" },
   // ── Develop ──
-  { id: "develop.undo", label: "shortcuts.develop.undo", category: "Develop", def: "Ctrl+Z" },
-  { id: "develop.redo", label: "shortcuts.develop.redo", category: "Develop", def: "Ctrl+Shift+Z", altDef: "Ctrl+Y" },
-  { id: "develop.reset", label: "shortcuts.develop.reset", category: "Develop", def: "Ctrl+Shift+R" },
+  { id: "develop.undo", label: "Undo edit", category: "Develop", def: "Ctrl+Z" },
+  { id: "develop.redo", label: "Redo edit", category: "Develop", def: "Ctrl+Shift+Z", altDef: "Ctrl+Y" },
+  { id: "develop.reset", label: "Reset all edits", category: "Develop", def: "Ctrl+Shift+R" },
   // Photoshop's zoom set. The quartet drives whichever viewport is registered
   // in viewport-zoom-commands; with none mounted the combos fall through.
-  { id: "develop.zoomIn", label: "shortcuts.develop.zoomIn", category: "Develop", def: "Ctrl+=", altDef: "Ctrl++" },
-  { id: "develop.zoomOut", label: "shortcuts.develop.zoomOut", category: "Develop", def: "Ctrl+-" },
-  { id: "develop.zoomFit", label: "shortcuts.develop.zoomFit", category: "Develop", def: "Ctrl+0" },
-  { id: "develop.zoom100", label: "shortcuts.develop.zoom100", category: "Develop", def: "Ctrl+1" },
-  { id: "develop.toggleClipping", label: "shortcuts.develop.toggleClipping", category: "Develop", def: "J" },
-  { id: "develop.toggleProof", label: "shortcuts.develop.toggleProof", category: "Develop", def: "S" },
-  { id: "develop.colorAssessment", label: "shortcuts.develop.colorAssessment", category: "Develop", def: "Ctrl+B" },
-  { id: "develop.surroundDarker", label: "shortcuts.develop.surroundDarker", category: "Develop", def: "Ctrl+Shift+[", altDef: "Ctrl+Shift+{" },
-  { id: "develop.surroundLighter", label: "shortcuts.develop.surroundLighter", category: "Develop", def: "Ctrl+Shift+]", altDef: "Ctrl+Shift+}" },
-  { id: "brush.smaller", label: "shortcuts.brush.smaller", category: "Develop", def: "[" },
-  { id: "brush.larger", label: "shortcuts.brush.larger", category: "Develop", def: "]" },
-  { id: "brush.wheelSize", label: "shortcuts.brush.wheelSize", category: "Develop", def: "Shift+Wheel", kind: "wheel" },
-  { id: "brush.featherDown", label: "shortcuts.brush.featherDown", category: "Develop", def: "Shift+[", altDef: "Shift+{" },
-  { id: "brush.featherUp", label: "shortcuts.brush.featherUp", category: "Develop", def: "Shift+]", altDef: "Shift+}" },
-  { id: "brush.opacityDown", label: "shortcuts.brush.opacityDown", category: "Develop", def: "," },
-  { id: "brush.opacityUp", label: "shortcuts.brush.opacityUp", category: "Develop", def: "." },
-  { id: "brush.flowDown", label: "shortcuts.brush.flowDown", category: "Develop", def: "Shift+,", altDef: "Shift+<" },
-  { id: "brush.flowUp", label: "shortcuts.brush.flowUp", category: "Develop", def: "Shift+.", altDef: "Shift+>" },
-  { id: "mask.delete", label: "shortcuts.mask.delete", category: "Develop", def: "Delete", altDef: "Backspace" },
+  { id: "develop.zoomIn", label: "Zoom in", category: "Develop", def: "Ctrl+=", altDef: "Ctrl++" },
+  { id: "develop.zoomOut", label: "Zoom out", category: "Develop", def: "Ctrl+-" },
+  { id: "develop.zoomFit", label: "Zoom to fit", category: "Develop", def: "Ctrl+0" },
+  { id: "develop.zoom100", label: "Zoom to 100%", category: "Develop", def: "Ctrl+1" },
+  { id: "develop.toggleClipping", label: "Toggle clipping overlay", category: "Develop", def: "J" },
+  { id: "develop.toggleProof", label: "Toggle soft proof", category: "Develop", def: "S" },
+  { id: "develop.colorAssessment", label: "Toggle colour assessment", category: "Develop", def: "Ctrl+B" },
+  { id: "develop.surroundDarker", label: "Surround darker", category: "Develop", def: "Ctrl+Shift+[", altDef: "Ctrl+Shift+{" },
+  { id: "develop.surroundLighter", label: "Surround lighter", category: "Develop", def: "Ctrl+Shift+]", altDef: "Ctrl+Shift+}" },
+  { id: "brush.smaller", label: "Shrink brush", category: "Develop", def: "[" },
+  { id: "brush.larger", label: "Grow brush", category: "Develop", def: "]" },
+  { id: "brush.wheelSize", label: "Resize brush with scroll wheel", category: "Develop", def: "Shift+Wheel", kind: "wheel" },
+  { id: "brush.featherDown", label: "Less brush feather", category: "Develop", def: "Shift+[", altDef: "Shift+{" },
+  { id: "brush.featherUp", label: "More brush feather", category: "Develop", def: "Shift+]", altDef: "Shift+}" },
+  { id: "brush.opacityDown", label: "Less brush opacity", category: "Develop", def: "," },
+  { id: "brush.opacityUp", label: "More brush opacity", category: "Develop", def: "." },
+  { id: "brush.flowDown", label: "Less brush flow", category: "Develop", def: "Shift+,", altDef: "Shift+<" },
+  { id: "brush.flowUp", label: "More brush flow", category: "Develop", def: "Shift+.", altDef: "Shift+>" },
+  { id: "mask.delete", label: "Delete mask component", category: "Develop", def: "Delete", altDef: "Backspace" },
   // ── Library ──
   // Ratings, flags, labels, keywords and turns (state/metadata-undo.ts). In
   // Develop, develop.undo and develop.redo take these steps as well.
-  { id: "library.undo", label: "shortcuts.library.undo", category: "Library", def: "Ctrl+Z" },
-  { id: "library.redo", label: "shortcuts.library.redo", category: "Library", def: "Ctrl+Shift+Z", altDef: "Ctrl+Y" },
-  { id: "rate.0", label: "shortcuts.rate.0", category: "Library", def: "0" },
-  { id: "rate.1", label: "shortcuts.rate.1", category: "Library", def: "1" },
-  { id: "rate.2", label: "shortcuts.rate.2", category: "Library", def: "2" },
-  { id: "rate.3", label: "shortcuts.rate.3", category: "Library", def: "3" },
-  { id: "rate.4", label: "shortcuts.rate.4", category: "Library", def: "4" },
-  { id: "rate.5", label: "shortcuts.rate.5", category: "Library", def: "5" },
-  { id: "label.red", label: "shortcuts.label.red", category: "Library", def: "6" },
-  { id: "label.yellow", label: "shortcuts.label.yellow", category: "Library", def: "7" },
-  { id: "label.green", label: "shortcuts.label.green", category: "Library", def: "8" },
-  { id: "label.blue", label: "shortcuts.label.blue", category: "Library", def: "9" },
-  { id: "flag.pick", label: "shortcuts.flag.pick", category: "Library", def: "P" },
-  { id: "flag.reject", label: "shortcuts.flag.reject", category: "Library", def: "X" },
-  { id: "flag.unflag", label: "shortcuts.flag.unflag", category: "Library", def: "U" },
-  { id: "photo.prev", label: "shortcuts.photo.prev", category: "Library", def: "ArrowLeft" },
-  { id: "photo.next", label: "shortcuts.photo.next", category: "Library", def: "ArrowRight" },
-  { id: "photo.rotateCCW", label: "shortcuts.photo.rotateCCW", category: "Library", def: "Alt+[" },
-  { id: "photo.rotateCW", label: "shortcuts.photo.rotateCW", category: "Library", def: "Alt+]" },
-  { id: "photo.remove", label: "photos.remove.title", category: "Library", def: "Delete", altDef: "Backspace" },
+  { id: "library.undo", label: "Undo metadata change", category: "Library", def: "Ctrl+Z" },
+  { id: "library.redo", label: "Redo metadata change", category: "Library", def: "Ctrl+Shift+Z", altDef: "Ctrl+Y" },
+  { id: "rate.0", label: "Clear rating", category: "Library", def: "0" },
+  { id: "rate.1", label: "Rating ★", category: "Library", def: "1" },
+  { id: "rate.2", label: "Rating ★★", category: "Library", def: "2" },
+  { id: "rate.3", label: "Rating ★★★", category: "Library", def: "3" },
+  { id: "rate.4", label: "Rating ★★★★", category: "Library", def: "4" },
+  { id: "rate.5", label: "Rating ★★★★★", category: "Library", def: "5" },
+  { id: "label.red", label: "Red label", category: "Library", def: "6" },
+  { id: "label.yellow", label: "Yellow label", category: "Library", def: "7" },
+  { id: "label.green", label: "Green label", category: "Library", def: "8" },
+  { id: "label.blue", label: "Blue label", category: "Library", def: "9" },
+  { id: "flag.pick", label: "Flag as pick", category: "Library", def: "P" },
+  { id: "flag.reject", label: "Flag as reject", category: "Library", def: "X" },
+  { id: "flag.unflag", label: "Remove flag", category: "Library", def: "U" },
+  { id: "photo.prev", label: "Previous photo", category: "Library", def: "ArrowLeft" },
+  { id: "photo.next", label: "Next photo", category: "Library", def: "ArrowRight" },
+  { id: "photo.rotateCCW", label: "Rotate left", category: "Library", def: "Alt+[" },
+  { id: "photo.rotateCW", label: "Rotate right", category: "Library", def: "Alt+]" },
+  { id: "photo.remove", label: "Remove from catalogue", category: "Library", def: "Delete", altDef: "Backspace" },
   // Ships unbound: deleting files from disk is opt-in even as a shortcut.
-  { id: "photo.deleteDisk", label: "photos.delete.title", category: "Library", def: "" },
-  { id: "photo.rename", label: "photos.rename.title", category: "Library", def: "F2" },
-  { id: "photo.reveal", label: "photos.show.title", category: "Library", def: "Ctrl+R" },
-  { id: "photo.copySettings", label: "shortcuts.photo.copySettings", category: "Library", def: "Ctrl+Shift+C" },
-  { id: "photo.pasteSettings", label: "photos.menu.pasteSettings", category: "Library", def: "Ctrl+Shift+V" },
-  { id: "keyword.focus", label: "shortcuts.keyword.focus", category: "Library", def: "K" },
-  { id: "grid.smaller", label: "shortcuts.grid.smaller", category: "Library", def: "-" },
-  { id: "grid.larger", label: "shortcuts.grid.larger", category: "Library", def: "=", altDef: "+" },
+  { id: "photo.deleteDisk", label: "Delete from disk", category: "Library", def: "" },
+  { id: "photo.rename", label: "Rename photo", category: "Library", def: "F2" },
+  { id: "photo.reveal", label: "Show in folder", category: "Library", def: "Ctrl+R" },
+  { id: "photo.copySettings", label: "Copy settings", category: "Library", def: "Ctrl+Shift+C" },
+  { id: "photo.pasteSettings", label: "Paste settings", category: "Library", def: "Ctrl+Shift+V" },
+  { id: "keyword.focus", label: "Focus keyword input", category: "Library", def: "K" },
+  { id: "grid.smaller", label: "Smaller thumbnails", category: "Library", def: "-" },
+  { id: "grid.larger", label: "Larger thumbnails", category: "Library", def: "=", altDef: "+" },
 ];
 
 const DEFAULTS: Record<string, string> = Object.fromEntries(
@@ -188,7 +192,7 @@ export function listBindings(): BindingInfo[] {
   return [
     ...KEY_ACTIONS.map((a): BindingInfo => ({
       id: a.id,
-      label: t(a.label),
+      label: actionName(a, t),
       category: a.category,
       combo: overrides[a.id] ?? a.def,
       kind: a.kind ?? "press",
@@ -235,6 +239,7 @@ interface ExtensionActionEntry {
   kind: KeyActionKind;
   handler: () => void;
   onRelease?: () => void;
+  enabled?: () => boolean;
 }
 
 /** Reactive store so Preferences ▸ Shortcuts re-renders when extensions load. */
@@ -252,6 +257,7 @@ export function registerExtensionAction(
     kind?: KeyActionKind;
     handler: () => void;
     onRelease?: () => void;
+    enabled?: () => boolean;
   },
 ): void {
   const holder = Object.hasOwn(DEFAULTS, c.id) ? "Safelight" : useExtensionActions.getState().actions.get(c.id)?.extensionId;
@@ -271,6 +277,7 @@ export function registerExtensionAction(
       kind: c.kind === "hold" || c.kind === "wheel" ? c.kind : "press",
       handler: c.handler,
       ...(typeof c.onRelease === "function" ? { onRelease: c.onRelease } : {}),
+      ...(typeof c.enabled === "function" ? { enabled: c.enabled } : {}),
     });
     return { actions: next };
   });
@@ -288,7 +295,7 @@ onAnyExtensionLanguageChange((extensionId) =>
   }),
 );
 
-const actionName = (a: { id: string; extensionId?: string }): string => `${a.extensionId ?? "Safelight"} ("${a.id}")`;
+const actionAndOwner = (a: { id: string; extensionId?: string }): string => `${a.extensionId ?? "Safelight"} ("${a.id}")`;
 
 /** Name, for the extension's developer, every other action on `combo` and the
  *  one that has the keys (keysHolder). All stay registered. */
@@ -300,8 +307,8 @@ function warnIfComboHeld(extensionId: string, id: string, combo: string): void {
   const holder = keysHolder(combo, overrides);
   if (!holder) return;
   console.warn(
-    `[extensions] ${extensionId}: "${id}" defaults to ${combo}, which ${held.map(actionName).join(", ")} already uses. ` +
-      `${actionName(holder)} has the key: the person's own keys come first, then Safelight's, ` +
+    `[extensions] ${extensionId}: "${id}" defaults to ${combo}, which ${held.map(actionAndOwner).join(", ")} already uses. ` +
+      `${actionAndOwner(holder)} has the key: the person's own keys come first, then Safelight's, ` +
       `then official or verified extensions', then by extension id. Rebind one in Preferences ▸ Shortcuts to use both.`,
   );
 }
@@ -844,7 +851,7 @@ function liveCombos(overrides: Record<string, string>): LiveCombo[] {
   return [
     ...KEY_ACTIONS.map((a) => ({
       id: a.id,
-      label: t(a.label),
+      label: actionName(a, t),
       category: a.category,
       combo: overrides[a.id] ?? a.def,
       global: false,
@@ -853,7 +860,7 @@ function liveCombos(overrides: Record<string, string>): LiveCombo[] {
     // under their action's id so an alias collision surfaces too.
     ...KEY_ACTIONS.flatMap((a) =>
       a.altDef !== undefined && overrides[a.id] === undefined
-        ? [{ id: a.id, label: t(a.label), category: a.category, combo: a.altDef, global: false }]
+        ? [{ id: a.id, label: actionName(a, t), category: a.category, combo: a.altDef, global: false }]
         : [],
     ),
     ...Array.from(useExtensionActions.getState().actions.values()).map((e) => ({

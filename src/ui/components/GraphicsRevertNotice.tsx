@@ -10,7 +10,7 @@
 // launch that went back.
 
 import { useEffect } from "react";
-import { inEnglish, useT } from "@/i18n";
+import { tEnglish, useT } from "@/i18n";
 import { detachedModule } from "@/state/detach";
 import {
   backendLabel,
@@ -44,7 +44,7 @@ export function GraphicsRevertNotice() {
         <p className="break-words text-text-primary">{revertSentence(t, revert.from, revert.to, revert.because)}</p>
         <div className="flex flex-wrap gap-2">
           <button
-            onClick={() => void openReportIssue({ title: `Graphics backend ${backendLabel(inEnglish, revert.from)} didn't work` })}
+            onClick={() => void openReportIssue({ title: `Graphics backend ${backendLabel(tEnglish, revert.from)} didn't work` })}
             className="rounded border border-border px-2.5 py-1 text-[11px] text-text-primary hover:bg-surface-3"
           >
             {t("shell.reportIssue")}

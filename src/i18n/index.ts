@@ -44,9 +44,6 @@ function translatorFor(language: LanguageCode): Translate {
 /** `key` in the language in use now. Not reactive: in a component, use useT. */
 export const t: Translate = (key, values) => translatorFor(spokenOnly() ?? currentLanguage())(key, values);
 
-/** `key` in English whatever the language, for a log or an issue report. */
-export const inEnglish: Translate = (key, values) => translatorFor(SOURCE_LANGUAGE)(key, values);
-
 /** An object with the same fields as `keys`, each its message in the language in
  *  use when it is read: names core hands to extensions as plain objects. */
 export function translatedLabels<K extends string>(keys: Readonly<Record<K, CoreKey>>): Readonly<Record<K, string>> {
@@ -55,6 +52,10 @@ export function translatedLabels<K extends string>(keys: Readonly<Record<K, Core
     Object.defineProperty(labels, name, { enumerable: true, get: () => t(keys[name]) });
   return Object.freeze(labels);
 }
+
+/** `key` in English, for a search that takes a thing's English name in every
+ *  language, for a log and for an issue report. */
+export const tEnglish: Translate = (key, values) => translatorFor(SOURCE_LANGUAGE)(key, values);
 
 /** What `error` says, in the language in use when it was made from a catalogue
  *  message (message-error.ts); any other's message as it came. */

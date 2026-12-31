@@ -98,8 +98,8 @@ describe("a hold shortcut", () => {
   // macOS sends no key-up for a key let go while Cmd is down, so Cmd coming
   // up is the last sign of it.
   it("releases a Cmd combo when Cmd comes up, where the key's own key-up never arrives", () => {
-    setBinding(ID, "Ctrl+P");
-    send("keydown", { key: "p", code: "KeyP", metaKey: true });
+    setBinding(ID, "Ctrl+Alt+P");
+    send("keydown", { key: "p", code: "KeyP", metaKey: true, altKey: true });
     send("keyup", { key: "Meta", code: "MetaLeft" });
     expect(handler).toHaveBeenCalledTimes(1);
     expect(onRelease).toHaveBeenCalledTimes(1);

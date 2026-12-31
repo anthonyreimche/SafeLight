@@ -12,7 +12,7 @@
 // driver), so only the window's own probe, GraphicsNotice's, sees it.
 
 import { useEffect, useState } from "react";
-import { inEnglish, useT } from "@/i18n";
+import { tEnglish, useT } from "@/i18n";
 import { detachedModule } from "@/state/detach";
 import {
   backendLabel,
@@ -47,7 +47,7 @@ export function GraphicsKeepNotice() {
   const trying = keep !== null;
   useEffect(() => {
     if (!main || !trying || webgl2 !== "no") return;
-    failGraphicsChange(graphicsUnavailableDetail(inEnglish, reason)).catch((err: unknown) => {
+    failGraphicsChange(graphicsUnavailableDetail(tEnglish, reason)).catch((err: unknown) => {
       console.warn("[safelight] couldn't report the graphics change as failed", err);
     });
   }, [main, trying, webgl2, reason]);

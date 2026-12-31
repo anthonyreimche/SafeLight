@@ -19,7 +19,7 @@ const h = vi.hoisted(() => ({
 
 vi.mock("@/native/privileged", () => ({ privilegedGpu: () => h.gpu }));
 
-import { inEnglish } from "@/i18n";
+import { tEnglish } from "@/i18n";
 import {
   graphicsUnavailableDetail,
   probeGraphics,
@@ -129,17 +129,17 @@ describe("the software backend", () => {
 
 describe("the words for a missing WebGL2", () => {
   it("say it plainly, with no browser message", () => {
-    expect(inEnglish("graphics.unavailable")).toBe("This computer can't run Safelight's image engine.");
+    expect(tEnglish("graphics.unavailable")).toBe("This computer can't run Safelight's image engine.");
   });
 
   it("keep WebGL2 and the reason for the detail", () => {
-    expect(graphicsUnavailableDetail(inEnglish, "WebGL2 not supported")).toBe(
+    expect(graphicsUnavailableDetail(tEnglish, "WebGL2 not supported")).toBe(
       "WebGL2 couldn't start: WebGL2 not supported.",
     );
   });
 
   it("says what still works", () => {
-    expect(inEnglish("graphics.stillWorks")).toBe(
+    expect(tEnglish("graphics.stillWorks")).toBe(
       "You can still browse, rate and organize photos; editing and export need graphics support.",
     );
   });

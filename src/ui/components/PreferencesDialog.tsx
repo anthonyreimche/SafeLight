@@ -78,6 +78,7 @@ export function PreferencesDialog() {
   const open = usePreferencesStore((s) => s.open);
   const maximized = useSettings((s) => s.preferencesMaximized);
   const target = usePreferencesStore((s) => s.target);
+  const search = usePreferencesStore((s) => s.search);
   const extSettings = useRegistry((s) => s.settings);
   const [sectionId, setSectionId] = useState<string>("Interface");
   const [query, setQuery] = useState("");
@@ -160,13 +161,14 @@ export function PreferencesDialog() {
   const q = query.trim().toLowerCase();
   const prepared = useMemo(() => (q ? preparePrefQuery(q) : null), [q]);
 
-  // Deep-link: when opened with a target id, jump there and clear any search.
+  // Deep-link: when opened with a target id, jump there with the search it
+  // came with, or none.
   useEffect(() => {
     if (open && target) {
       setSectionId(target);
-      setQuery("");
+      setQuery(search ?? "");
     }
-  }, [open, target]);
+  }, [open, target, search]);
 
   // Keep the selection valid when an extension that owned the open section is
   // uninstalled.

@@ -3,7 +3,7 @@
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { inEnglish, shownMessage, t } from "@/i18n";
+import { tEnglish, shownMessage, t } from "@/i18n";
 import { MessageError } from "@/i18n/message-error";
 import { textIn } from "@/i18n/i18n.test-support";
 import { updateSettings } from "@/state/settings-store";
@@ -54,7 +54,7 @@ describe("the store's categories", () => {
       ...FALLBACK_VOCABULARY,
       categories: [{ slug: "tone", label: "Light", description: "Brightness." }],
     };
-    expect(shownVocabulary(inEnglish, vocabulary).categories).toEqual(vocabulary.categories);
+    expect(shownVocabulary(tEnglish, vocabulary).categories).toEqual(vocabulary.categories);
   });
 });
 
@@ -64,8 +64,8 @@ describe("why an extension isn't running", () => {
     render(<FailureNotes id="acme.x" />);
     screen.getByText("Nécessite Safelight 99.0.0 ou une version plus récente");
     expect(shownMessage(error)).toBe("Nécessite Safelight 99.0.0 ou une version plus récente");
-    expect(startFailureText(inEnglish, useStartFailures.getState()["acme.x"])).toBe("Needs Safelight 99.0.0 or newer");
-    expect(callbackFailureText(inEnglish, { kind: "grid filter", error: "boom" })).toBe(
+    expect(startFailureText(tEnglish, useStartFailures.getState()["acme.x"])).toBe("Needs Safelight 99.0.0 or newer");
+    expect(callbackFailureText(tEnglish, { kind: "grid filter", error: "boom" })).toBe(
       "Its grid filter kept failing and is off: boom",
     );
   });

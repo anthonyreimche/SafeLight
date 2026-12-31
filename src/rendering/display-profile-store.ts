@@ -9,7 +9,7 @@
 // recalibrated in place is picked up by choosing it again.
 
 import { create } from "zustand";
-import { inEnglish, type CoreKey } from "@/i18n";
+import { tEnglish, type CoreKey } from "@/i18n";
 import { privilegedFs } from "@/native/privileged";
 import { getSettings, useSettings } from "@/state/settings-store";
 import {
@@ -78,7 +78,7 @@ async function load(path: string): Promise<void> {
     parsed = { ok: false, error: PROFILE_ERROR.notIcc };
   }
   if (!parsed.ok) {
-    console.warn(`[display-profile] can't use ${path}: ${inEnglish(parsed.error)}`);
+    console.warn(`[display-profile] can't use ${path}: ${tEnglish(parsed.error)}`);
     useDisplayProfile.setState({ status: "error", path, error: parsed.error }, true);
     return;
   }

@@ -18,6 +18,7 @@ import { useReportIssue } from "@/ui/components/report-issue-store";
 import { prettyCombo } from "@/ui/components/ShortcutField";
 import { ShortcutsSection } from "@/ui/preferences/sections/Shortcuts";
 import { blockFor } from "@/workspace/lock-status";
+import { actionName } from "./action-names";
 import { t } from ".";
 
 beforeEach(() => updateSettings({ language: "fr" }));
@@ -35,7 +36,7 @@ describe("names core hands out", () => {
   it("cover every shortcut", () => {
     const named = new Map(listBindings().map((b) => [b.id, b.label]));
     expect(named.get("develop.zoomIn")).toBe("Zoom avant");
-    expect(KEY_ACTIONS.filter((a) => named.get(a.id) !== t(a.label))).toEqual([]);
+    expect(KEY_ACTIONS.filter((a) => named.get(a.id) !== actionName(a, t))).toEqual([]);
     expect(prettyCombo("Ctrl+ ")).toBe("Ctrl+Espace");
     expect(prettyCombo("Shift+Wheel")).toBe("Shift+Molette");
     render(<ShortcutsSection />);
