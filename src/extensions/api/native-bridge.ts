@@ -114,9 +114,9 @@ export interface NativeFsBridge {
   pickKeptFolder?(id: string, replacing: string | null): Promise<{ token: string; path: string } | null>;
   /** The folder `token` names for extension `id`, or why it can't be used.
    *  "unwritable" is not found for a Windows folder whose permissions refuse
-   *  writes (nothing is written to check). Rejects when the record of kept
-   *  folders can't be read just now. */
-  keptFolder?(id: string, token: string): Promise<{ path: string } | { error: "unknown" | "gone" | "unwritable" }>;
+   *  writes (nothing is written to check), and never with `toRead`. Rejects when
+   *  the record of kept folders can't be read just now. */
+  keptFolder?(id: string, token: string, toRead: boolean): Promise<{ path: string } | { error: "unknown" | "gone" | "unwritable" }>;
   forgetKeptFolder?(id: string, token: string): Promise<void>;
   /** Pick one file with the OS dialogue; null when cancelled. Absent on older
    *  Electron builds — feature-detect. */

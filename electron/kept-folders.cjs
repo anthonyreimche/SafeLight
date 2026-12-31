@@ -95,18 +95,20 @@ function createKeptFolders({ userData, fileWriter, pickPath }) {
    *  share isn't connected) or "unwritable". Nothing is written to find that
    *  out, and libuv's access(W_OK) passes any folder on Windows, so there a
    *  folder whose permissions refuse writes reads as usable: the first write
-   *  into it reports it. Rejects, caching nothing, when the record can't be
-   *  read just now. */
-  async function open(id, token) {
+   *  into it reports it. With `toRead` the folder is only going to be read (a
+   *  camera's read-only share), so one that can't be written into opens too.
+   *  Rejects, caching nothing, when the record can't be read just now. */
+  async function open(id, token, toRead = false) {
     const entry = owned(id, token);
     if (!entry) return { error: "unknown" };
     let stat;
     try {
       stat = await fs.promises.stat(entry.path);
     } catch (e) {
-      return { error: e && REFUSED.has(e.code) ? "unwritable" : "gone" };
+      return { error: !toRead && e && REFUSED.has(e.code) ? "unwritable" : "gone" };
     }
     if (!stat.isDirectory()) return { error: "gone" };
+    if (toRead) return { path: entry.path };
     try {
       await fs.promises.access(entry.path, fs.constants.W_OK);
     } catch {

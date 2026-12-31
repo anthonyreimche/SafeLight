@@ -4057,8 +4057,13 @@ export interface SafelightAPI {
          *  written there fails (an export stops with the reason), and that is when
          *  to offer another folder. Rejects when Safelight can't read its record
          *  of kept folders just now (another program holds the file); try again
-         *  later. Uninstalling the extension forgets its kept folders. */
-        openKeptDirectory(token: string): Promise<KeptDirectory>;
+         *  later. Uninstalling the extension forgets its kept folders.
+         *  With `toRead` you are only going to read it (a folder you watch), so one
+         *  that can't be written into opens as well, and the only problems are
+         *  "gone" and "unknown". Needs Safelight 3.3.1. */
+        openKeptDirectory(token: string, options?: {
+            toRead?: boolean;
+        }): Promise<KeptDirectory>;
         /** Let a kept folder go once nothing of yours uses its token. */
         forgetKeptDirectory(token: string): Promise<void>;
         /** The absolute path behind a desktop folder handle, else null. */
@@ -5595,9 +5600,9 @@ export interface NativeFsBridge {
     } | null>;
     /** The folder `token` names for extension `id`, or why it can't be used.
      *  "unwritable" is not found for a Windows folder whose permissions refuse
-     *  writes (nothing is written to check). Rejects when the record of kept
-     *  folders can't be read just now. */
-    keptFolder?(id: string, token: string): Promise<{
+     *  writes (nothing is written to check), and never with `toRead`. Rejects when
+     *  the record of kept folders can't be read just now. */
+    keptFolder?(id: string, token: string, toRead: boolean): Promise<{
         path: string;
     } | {
         error: "unknown" | "gone" | "unwritable";

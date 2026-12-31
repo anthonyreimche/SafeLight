@@ -48,10 +48,10 @@ export function keptDirectoriesAPI(extensionId: string, deps: KeptDeps = DEFAULT
       pagePicked.set(token, { extensionId, folder });
       return { token, folder };
     },
-    openKeptDirectory: async (token) => {
+    openKeptDirectory: async (token, options) => {
       const native = desktop();
       if (native) {
-        const kept = await native.open(extensionId, token);
+        const kept = await native.open(extensionId, token, options?.toRead === true);
         return "path" in kept ? { folder: deps.handleFor(kept.path) } : { problem: kept.error };
       }
       const held = pagePicked.get(token);
