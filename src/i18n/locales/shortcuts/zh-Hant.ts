@@ -87,4 +87,7 @@ export default {
   "cursors.crop-resize-ns": "調整大小（↕）",
   "cursors.crop-resize-ew": "調整大小（↔）",
   "cursors.crop-rotate": "旋轉",
+  "shortcuts.wheel": "滾輪",
+  "shortcuts.click": "按一下",
+  "shortcuts.drag": "拖曳",
 } satisfies Translation<typeof en>;

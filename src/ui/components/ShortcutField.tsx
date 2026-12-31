@@ -21,7 +21,7 @@ import {
   useExtensionActions,
   useKeybindings,
 } from "@/state/keybindings-store";
-import { listed, t, useT } from "@/i18n";
+import { listed, t, useT, type CoreKey } from "@/i18n";
 import { getExtensionName } from "@/extensions/param-registry";
 
 const PRETTY_KEYS: Record<string, string> = {
@@ -31,12 +31,23 @@ const PRETTY_KEYS: Record<string, string> = {
   ArrowDown: "↓",
 };
 
+/** The keys that go by a word, which is the language's own. */
+const WORDED_KEYS: Record<string, CoreKey> = {
+  " ": "shortcuts.space",
+  Wheel: "shortcuts.wheel",
+};
+
+const prettyKey = (key: string): string => {
+  const word = WORDED_KEYS[key];
+  return word ? t(word) : (PRETTY_KEYS[key] ?? key);
+};
+
 /** A combo as the Shortcuts list shows it: arrows as arrows, "None" for none. */
 export const prettyCombo = (combo: string) =>
   combo
     ? combo
         .split("+")
-        .map((p) => (p === " " ? t("shortcuts.space") : (PRETTY_KEYS[p] ?? p)))
+        .map(prettyKey)
         .join("+")
     : t("shortcuts.none");
 

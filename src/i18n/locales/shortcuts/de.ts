@@ -87,4 +87,7 @@ export default {
   "cursors.crop-resize-ns": "Größe ändern (↕)",
   "cursors.crop-resize-ew": "Größe ändern (↔)",
   "cursors.crop-rotate": "Drehen",
+  "shortcuts.wheel": "Mausrad",
+  "shortcuts.click": "Klicken",
+  "shortcuts.drag": "Ziehen",
 } satisfies Translation<typeof en>;

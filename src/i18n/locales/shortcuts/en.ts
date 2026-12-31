@@ -84,4 +84,7 @@ export default {
   "cursors.crop-resize-ns": "Resize (↕)",
   "cursors.crop-resize-ew": "Resize (↔)",
   "cursors.crop-rotate": "Rotate",
+  "shortcuts.wheel": "Wheel",
+  "shortcuts.click": "Click",
+  "shortcuts.drag": "Drag",
 } as const;

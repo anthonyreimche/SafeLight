@@ -87,4 +87,7 @@ export default {
   "cursors.crop-resize-ns": "Redimensionner (↕)",
   "cursors.crop-resize-ew": "Redimensionner (↔)",
   "cursors.crop-rotate": "Faire pivoter",
+  "shortcuts.wheel": "Molette",
+  "shortcuts.click": "Clic",
+  "shortcuts.drag": "Glisser",
 } satisfies Translation<typeof en>;

@@ -16,6 +16,7 @@ import { updateSettings } from "@/state/settings-store";
 import { ErrorBoundary } from "@/ui/components/ErrorBoundary";
 import { useReportIssue } from "@/ui/components/report-issue-store";
 import { prettyCombo } from "@/ui/components/ShortcutField";
+import { ShortcutsSection } from "@/ui/preferences/sections/Shortcuts";
 import { blockFor } from "@/workspace/lock-status";
 import { t } from ".";
 
@@ -36,6 +37,10 @@ describe("names core hands out", () => {
     expect(named.get("develop.zoomIn")).toBe("Zoom avant");
     expect(KEY_ACTIONS.filter((a) => named.get(a.id) !== t(a.label))).toEqual([]);
     expect(prettyCombo("Ctrl+ ")).toBe("Ctrl+Espace");
+    expect(prettyCombo("Shift+Wheel")).toBe("Shift+Molette");
+    render(<ShortcutsSection />);
+    screen.getByText("Espace + Glisser");
+    screen.getByText("Ctrl/⌘ + Clic");
   });
 
   it("cover the adjustments a preset or a copy carries", () => {

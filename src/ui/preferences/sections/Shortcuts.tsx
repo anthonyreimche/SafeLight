@@ -13,7 +13,7 @@ import { ShortcutField } from "@/ui/components/ShortcutField";
 import { updateSettings, useSettings } from "@/state/settings-store";
 import { btnCls, labelCls, ToggleField, usePrefFilter, usePrefHit } from "@/ui/preferences/fields";
 import type { PrefSection } from "@/ui/preferences/section-model";
-import { t, useT, type CoreKey } from "@/i18n";
+import { t, useT, type CoreKey, type Translate } from "@/i18n";
 
 // Fixed viewport gestures shown (read-only) at the bottom of the Shortcuts
 // section. [combo, description].
@@ -25,6 +25,20 @@ const VIEWPORT_FIXED: [string, CoreKey][] = [
   ["Ctrl/⌘ + Drag", "prefs.shortcuts.fixed.pan"],
   ["Ctrl/⌘ + Wheel", "prefs.shortcuts.fixed.zoomWheel"],
 ];
+
+/** The parts of those combos that are words. */
+const GESTURES: Record<string, CoreKey> = {
+  Space: "shortcuts.space",
+  Drag: "shortcuts.drag",
+  Click: "shortcuts.click",
+  Wheel: "shortcuts.wheel",
+};
+
+const shownGesture = (t: Translate, combo: string): string =>
+  combo
+    .split(" + ")
+    .map((part) => (GESTURES[part] ? t(GESTURES[part]) : part))
+    .join(" + ");
 
 const CATEGORIES: { category: ActionCategory; label: CoreKey }[] = [
   { category: "General", label: "prefs.group.general" },
@@ -56,7 +70,7 @@ export function ShortcutsSection() {
 
   const builtins = KEY_ACTIONS.map((a) => ({ id: a.id, category: a.category, label: t(a.label) }));
   const extVisible = extActions.filter((a) => matches(a.label));
-  const fixedVisible = VIEWPORT_FIXED.map(([combo, key]): [string, string] => [combo, t(key)]).filter(([, label]) =>
+  const fixedVisible = VIEWPORT_FIXED.map(([combo, key]): [string, string] => [shownGesture(t, combo), t(key)]).filter(([, label]) =>
     matches(label),
   );
   usePrefHit(
