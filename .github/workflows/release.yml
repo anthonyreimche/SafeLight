@@ -113,6 +113,19 @@ jobs:
           fail_on_unmatched_files: false
           files: ${{ matrix.artifacts }}
 
+      # Skipped until the Store identity exists (AUTOMATION.md, "Microsoft Store").
+      - name: Package for the Microsoft Store
+        if: matrix.name == 'windows'
+        run: node build-scripts/package-store.mjs
+
+      - name: Keep the Store package for its submission
+        if: matrix.name == 'windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: microsoft-store
+          path: release/*.appx
+          if-no-files-found: ignore
+
   # NixOS: build the flake package and attach a portable closure export.
   # Install on NixOS with:
   #   gunzip -c safelight-<version>-nixos-x86_64.nar.gz | nix-store --import
