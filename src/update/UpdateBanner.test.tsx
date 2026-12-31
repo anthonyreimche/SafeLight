@@ -150,6 +150,15 @@ describe("when it appears", () => {
     expect(banner()).toBeNull();
   });
 
+  // A version can be on GitHub for days before the Store has it.
+  it("never looks for a release the Microsoft Store will bring", async () => {
+    mocks.updates = { install: vi.fn(), support: vi.fn(async () => "microsoft-store" as const) };
+    serve(release(NEWER));
+    await mount();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(banner()).toBeNull();
+  });
+
   it("retires a banner already on screen when the preference is turned off", async () => {
     serve(release(NEWER));
     await mount();

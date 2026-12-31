@@ -227,6 +227,24 @@ describe("Preferences ▸ Updates ▸ Manual check", () => {
     expect(screen.getByRole("button", { name: "Open release page" })).toBeTruthy();
   });
 
+  it("says who updates a copy from the Microsoft Store, and offers no check of its own", async () => {
+    desktop("microsoft-store");
+    render(<PreferencesDialog />);
+    act(() => openPreferences("Updates"));
+
+    expect(await screen.findByText("The Microsoft Store keeps this copy of Safelight up to date.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Check now" })).toBeNull();
+    expect(screen.queryByText("Check for updates on startup")).toBeNull();
+    expect(screen.queryByText("Update channel")).toBeNull();
+  });
+
+  it("still shows a copy from the Microsoft Store what each release brought", async () => {
+    desktop("microsoft-store");
+    await showReleases();
+    expect(screen.getByRole("button", { name: "View release" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Download" })).toBeNull();
+  });
+
   it("sends a snap to its store", async () => {
     desktop("store");
     const user = userEvent.setup();

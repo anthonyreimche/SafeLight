@@ -128,6 +128,11 @@ describe("selfInstallMethod", () => {
     ).toBeNull();
   });
 
+  it("leaves a copy from the Microsoft Store to the Store", () => {
+    expect(selfInstallMethod(host({ platform: "win32", windowsStore: true }))).toEqual({ kind: "microsoft-store" });
+    expect(selfInstallMethod(host({ platform: "win32" }))).toEqual({ kind: "installer", ext: ".exe", arch: "x64" });
+  });
+
   // snapd keeps a snap up to date, and nothing inside one can be written.
   describe("a snap", () => {
     const SNAP = { SNAP: "/snap/safelight/12", SNAP_NAME: "safelight" };
@@ -244,6 +249,11 @@ describe("updateSupport", () => {
 
   it("points at the release page when this copy can't install itself", () => {
     expect(updateSupport(null, ASSETS)).toBe("release-page");
+  });
+
+  it("offers a copy from the Microsoft Store nothing, whatever the release carries", () => {
+    expect(updateSupport({ kind: "microsoft-store" }, ASSETS)).toBe("microsoft-store");
+    expect(pickAsset(ASSETS.map((name) => ({ name })), { kind: "microsoft-store" })).toBeNull();
   });
 
   it("points a snap at its store, whatever the release carries", () => {

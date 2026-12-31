@@ -5761,10 +5761,10 @@ export interface NativeUpdatesBridge {
     install(repo: string, tag: string): Promise<void>;
     /** What this copy can offer for a release with these asset names: install
      *  it, replace itself and restart (an AppImage), the store that updates it
-     *  (a snap), or its release page (no asset for this platform and processor,
-     *  or a copy that can't install itself: Flatpak, Nix, Arch, an AppImage in a
-     *  folder it can't write, a non-package Linux install). Optional: absent in
-     *  older Electron builds. */
+     *  (a snap, or a copy from the Microsoft Store), or its release page (no
+     *  asset for this platform and processor, or a copy that can't install
+     *  itself: Flatpak, Nix, Arch, an AppImage in a folder it can't write, a
+     *  non-package Linux install). Optional: absent in older Electron builds. */
     support?(assetNames: string[]): Promise<UpdateSupport>;
     /** The version of the installed Linux package that started this copy from
      *  the temp folder, when it is older than this one: the copy an update is
@@ -5772,7 +5772,7 @@ export interface NativeUpdatesBridge {
     outdatedPackage?(): Promise<string | null>;
 }
 
-export type UpdateSupport = "install" | "restart" | "store" | "release-page";
+export type UpdateSupport = "install" | "restart" | "store" | "microsoft-store" | "release-page";
 
 /** Window capture for the Report an issue dialogue. Privileged so extensions
  *  can't take silent captures of the whole window. */
@@ -5857,6 +5857,8 @@ export interface NativeWindowBridge {
     /** Resolves true when the window now draws the material; null clears it.
      *  False on a system or backend that can't draw it. */
     setMaterial(material: "acrylic" | "mica" | null): Promise<boolean>;
+    /** Tells the main process the language setting, for its own prompts and errors. */
+    setLanguage(setting: string): Promise<void>;
     /** Opens the pop-out, or brings it forward when it is open already. The main
      *  process opens it: a page that opened it itself would hold its object. */
     openApp(kind: "module", module: string): Promise<void>;

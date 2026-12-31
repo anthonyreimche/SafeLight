@@ -112,6 +112,7 @@ export default {
 
   "prefs.updates.openReleasePage": "Release-Seite öffnen",
   "prefs.updates.openSnapStore": "Snap Store öffnen",
+  "prefs.updates.byMicrosoftStore": "Der Microsoft Store hält diese Kopie von Safelight aktuell.",
   "prefs.updates.viewRelease": "Release ansehen",
   "prefs.updates.downloading": "Wird heruntergeladen…",
   "prefs.updates.restarting": "Wird neu gestartet…",

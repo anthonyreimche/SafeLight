@@ -8,7 +8,8 @@
 // that takes, whether the download is the file GitHub published, and when the
 // app may quit for the installer. Everything else (Flatpak, Nix, Arch, an
 // AppImage in a folder it can't write, a copy not installed from a .deb or
-// .rpm) is sent to the release page, and a snap to its store.
+// .rpm) is sent to the release page, a snap to its store, and a copy from the
+// Microsoft Store is left to it.
 
 "use strict";
 
@@ -41,10 +42,12 @@ function linuxPackageExt(osRelease) {
  * leaves it to the store the copy came from. Null when it can't install
  * itself. `startedByPackage` marks an AppImage running from
  * the temp folder for an installed package, which is then the copy to update.
- * @param {{ platform: string, arch: string, execPath: string, env: Record<string, string | undefined>, osRelease: string, canWrite: (dir: string) => boolean, startedByPackage?: boolean }} host
- * @returns {{ kind: "installer" | "package" | "replace", ext: string, arch: string, target?: string } | { kind: "store" } | null}
+ * @param {{ platform: string, arch: string, execPath: string, env: Record<string, string | undefined>, osRelease: string, canWrite: (dir: string) => boolean, startedByPackage?: boolean, windowsStore?: boolean }} host
+ * @returns {{ kind: "installer" | "package" | "replace", ext: string, arch: string, target?: string } | { kind: "store" | "microsoft-store" } | null}
  */
-function selfInstallMethod({ platform, arch, execPath, env, osRelease, canWrite, startedByPackage = false }) {
+function selfInstallMethod({ platform, arch, execPath, env, osRelease, canWrite, startedByPackage = false, windowsStore = false }) {
+  // Windows updates it, and a release reaches GitHub before the Store has it.
+  if (windowsStore) return { kind: "microsoft-store" };
   if (platform === "win32") return { kind: "installer", ext: ".exe", arch };
   // Safelight quits once the disk image is open, so its copy in Applications
   // can be replaced by the one inside.
@@ -93,10 +96,10 @@ function pickAsset(assets, method) {
 
 /**
  * What the update banner can offer for a release with these asset names.
- * @returns {"install" | "restart" | "store" | "release-page"}
+ * @returns {"install" | "restart" | "store" | "microsoft-store" | "release-page"}
  */
 function updateSupport(method, assetNames) {
-  if (method?.kind === "store") return "store";
+  if (method?.kind === "store" || method?.kind === "microsoft-store") return method.kind;
   if (!pickAsset(assetNames.map((name) => ({ name })), method)) return "release-page";
   return method.kind === "replace" ? "restart" : "install";
 }

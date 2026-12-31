@@ -18,7 +18,7 @@ is sent directly to GitHub, whose terms govern it.
 
 | Feature | Endpoint | When | Default | How to turn off |
 |---|---|---|---|---|
-| App update check | `api.github.com/.../releases` | On launch, then every 3h | **On** | Preferences → Updates → "Check for updates" |
+| App update check | `api.github.com/.../releases` | On launch, then every 3h | **On**, never in a copy from the Microsoft Store | Preferences → Updates → "Check for updates" |
 | Extension update check | `api.github.com` (per installed extension) | On launch, then every 3h | **On** | Preferences → Extensions → "Check for extension updates" |
 | Extension trust list | `raw.githubusercontent.com/.../safelight-registry` | On launch, if any extension is installed | **On**, gated by the extension-update setting above | Same toggle as extension updates |
 | Browsing the open source extension library | `api.github.com/search`, plus thumbnails from `github.com`, `cdn.jsdelivr.net`, and avatar hosts | Only when you open the Extensions window and search | User-initiated | Don't open the Extensions window |
