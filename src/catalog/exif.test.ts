@@ -1088,6 +1088,21 @@ describe("parseExif — DNG UniqueCameraModel", () => {
     });
     expect([exif.cameraMake, exif.cameraModel]).toEqual(["Canon", "Canon EOS 6D"]);
   });
+
+  it("hands an export the camera it names as Make and Model, only when they are missing", async () => {
+    const texts = async (ifd0: TiffSpec["ifd0"]) =>
+      (await readExifEntries(blobOf(buildTiff({ le: true, ifd0 }))))?.ifd0.map((e) => [
+        e.tag,
+        new TextDecoder("latin1").decode(e.value),
+      ]);
+    expect(await texts([[UNIQUE_CAMERA_MODEL, ascii("NIKON D3400")]])).toEqual([
+      [T.Make, "NIKON\0"],
+      [T.Model, "NIKON D3400\0"],
+    ]);
+    expect(await texts([[T.Model, ascii("Canon EOS 6D")], [UNIQUE_CAMERA_MODEL, ascii("Canon EOS 6D (merged)")]])).toEqual([
+      [T.Model, "Canon EOS 6D\0"],
+    ]);
+  });
 });
 
 const SIGNED = { le: true, ifd0: [[T.Make, ascii("Panasonic")], [T.Model, ascii("DC-G9M2")]] } as const satisfies TiffSpec;

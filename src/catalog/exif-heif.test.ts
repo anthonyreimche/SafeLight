@@ -7,7 +7,7 @@
 // the file, not at its head as a JPEG or TIFF does.
 
 import { describe, expect, it } from "vitest";
-import { HEIF_P3_10, HEIF_SRGB8, heifBlob, heifBytes } from "@/raw/heif-fixtures.test-support";
+import { HEIF_P3_10, HEIF_SRGB8, heifBlob, heifWithFarExif } from "@/raw/heif-fixtures.test-support";
 import { parseExif, parseXmp, readExifEntries } from "./exif";
 
 const XMP =
@@ -51,29 +51,6 @@ function xmpHeif(xmp: string): Blob {
   ]);
 }
 
-/** srgb8 with its Exif item moved past 2 MiB: the item's iloc extent is
- *  rewritten and its bytes appended after a free box. */
-function farItems(): Blob {
-  const src = heifBytes(HEIF_SRGB8);
-  const view = new DataView(src.buffer);
-  // srgb8's iloc (version 0, 4-byte base offsets, offsets and lengths) lists
-  // item 2, the Exif item, last, with one extent: base offset, extent count,
-  // extent offset and length close the box.
-  const iloc = src.findIndex((_, i) => String.fromCharCode(...src.subarray(i, i + 4)) === "iloc");
-  const ilocEnd = iloc - 4 + view.getUint32(iloc - 4);
-  const base = view.getUint32(ilocEnd - 14);
-  const exifAt = base + view.getUint32(ilocEnd - 8);
-  const exifLength = view.getUint32(ilocEnd - 4);
-  const exif = src.slice(exifAt, exifAt + exifLength);
-  const far = (2 << 20) + 17;
-  view.setUint32(ilocEnd - 8, far - base);
-  const out = new Uint8Array(far + exif.length);
-  out.set(src);
-  out.set([...u32(far - src.length), 0x66, 0x72, 0x65, 0x65], src.length);
-  out.set(exif, far);
-  return new Blob([out]);
-}
-
 describe("HEIF metadata", () => {
   it("reads the Exif item of a HEIC", async () => {
     const exif = await parseExif(heifBlob(HEIF_SRGB8));
@@ -87,7 +64,7 @@ describe("HEIF metadata", () => {
   });
 
   it("reads an Exif item that sits past 1 MiB", async () => {
-    const exif = await parseExif(farItems());
+    const exif = await parseExif(new Blob([heifWithFarExif()]));
     expect(exif.cameraMake).toBe("Apple");
     expect(exif.iso).toBe(125);
   });

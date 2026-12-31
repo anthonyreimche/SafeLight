@@ -489,6 +489,7 @@ describe("api.project", () => {
     expect(project.pathOf).toBe(nativeFs.nativePathOf);
     expect(project.reveal).toBe(nativeFs.revealNativePath);
     expect(project.holds).toBe(projectFs.folderHolds);
+    expect(project.fileInfo).toBe(nativeFs.fileInfo);
     expect(project.trashPhotos).toBe(deleteFromDisk.confirmAndDeleteFromDisk);
     expect(project.canTrashPhotos).toBe(deleteFromDisk.diskTrashAvailable);
   });

@@ -5,7 +5,8 @@
 
 // Ingest: files an extension hands over (a tether, a watch folder, a download)
 // become photos of the open project. Each is written into a folder of the
-// project, then imported the way the project scan imports a new file.
+// project, then imported the way the project scan imports a new file. A file
+// another program saved there itself is imported, or read again, where it is.
 
 import type { CatalogPhoto } from "@/catalog/types";
 import { useCatalogStore } from "@/state/catalog-store";
@@ -15,6 +16,7 @@ import { fsErrorText } from "@/project/fs-errors";
 import { isNotFound } from "@/project/fs";
 import { folderSegments, isEntryName } from "@/project/entry-names";
 import { importPhoto, isSupportedName } from "./import-record";
+import { reimportPhotos } from "./import-passes";
 
 /** The largest file one call accepts: a blob is held in memory whole while it is
  *  written. */
@@ -44,6 +46,9 @@ export interface IngestOptions {
 export type IngestResult =
   | { name: string; id: string; savedAs?: string }
   | { name: string; error: string };
+
+/** `updated` marks a file the catalogue held already, read again. */
+export type InPlaceResult = { path: string; id: string; updated?: true } | { path: string; error: string };
 
 const PROJECT_CLOSED = "The project was closed.";
 
@@ -131,6 +136,13 @@ function cleanKeywords(raw: unknown): string[] {
   return [...new Set(words.map((k) => k.trim()).filter(Boolean))];
 }
 
+/** The catalogue's records of the file at `relPath`: its photo and that photo's
+ *  virtual copies. */
+function photosAt(relPath: string): CatalogPhoto[] {
+  const wanted = relPath.toLowerCase();
+  return useCatalogStore.getState().photos.filter((p) => p.relPath.toLowerCase() === wanted);
+}
+
 async function ingestOne(
   root: FileSystemDirectoryHandle,
   segments: string[],
@@ -146,8 +158,7 @@ async function ingestOne(
 
   const folder = segments.join("/");
   const relPath = joinRel(folder, name);
-  const taken = (p: CatalogPhoto) => !p.copyOf && p.relPath.toLowerCase() === relPath.toLowerCase();
-  if (useCatalogStore.getState().photos.some(taken)) {
+  if (photosAt(relPath).some((p) => !p.copyOf)) {
     return fail(`“${name}” already exists in this folder.`);
   }
 
@@ -254,6 +265,13 @@ async function uniqueNames(
 
 let queue: Promise<unknown> = Promise.resolve();
 
+/** Run `work` once every import asked for before it is done. */
+function inTurn<T>(work: () => Promise<T>): Promise<T> {
+  const next = queue.then(work, work);
+  queue = next.catch(() => {});
+  return next;
+}
+
 /** Write each file into the open project and import it as a photo. Results come
  *  back in the order given; a file that can't be taken, whatever the reason, is
  *  reported and leaves the rest unaffected. Nothing is overwritten and nothing
@@ -297,7 +315,65 @@ export function importFiles(
     if (!signal.aborted && results.some((r) => "id" in r)) await useProjectStore.getState().refreshTree();
     return results;
   };
-  const next = queue.then(run, run);
-  queue = next.catch(() => {});
-  return next;
+  return inTurn(run);
+}
+
+async function takeInPlace(root: FileSystemDirectoryHandle, path: string, signal: AbortSignal): Promise<InPlaceResult> {
+  const fail = (error: string): InPlaceResult => ({ path, error });
+  if (typeof path !== "string") return fail("Each path must be text.");
+  const slash = path.lastIndexOf("/");
+  const name = path.slice(slash + 1);
+  const segments = slash === -1 ? [] : folderSegments(path.slice(0, slash) || null);
+  if (!segments || !isEntryName(name)) return fail("The path must be a plain path inside the project.");
+  if (!isSupportedName(name)) return fail("This type of file isn't supported.");
+
+  const known = photosAt(path);
+  const master = known.find((p) => !p.copyOf);
+  if (master) {
+    const { ok } = await reimportPhotos(
+      known,
+      undefined,
+      (photo, change) => useCatalogStore.getState().mergeRebuiltPhoto(photo.id, change),
+      signal,
+    );
+    if (signal.aborted) return fail(PROJECT_CLOSED);
+    return ok > 0 ? { path, id: master.id, updated: true } : fail(`“${name}” couldn't be read again.`);
+  }
+
+  try {
+    let dir = root;
+    for (const segment of segments) dir = await dir.getDirectoryHandle(segment);
+    const built = await importPhoto(await dir.getFileHandle(name), dir);
+    if (!built) return fail("No decoder could read this file.");
+    if (signal.aborted) return fail(PROJECT_CLOSED);
+    // The project's own scan can take a new file while this one is decoded.
+    const scanned = photosAt(path).find((p) => !p.copyOf);
+    if (scanned) return { path, id: scanned.id };
+    await useCatalogStore.getState().addPhotos([{ ...built, relPath: path, folder: segments.join("/") }]);
+    return { path, id: built.id };
+  } catch (error) {
+    return fail(`Couldn't import “${name}”: ${fsErrorText(error, { op: "read" })}.`);
+  }
+}
+
+/** Bring the catalogue up to date with files already in the open project, by
+ *  their paths relative to its root: a file another program put there is
+ *  imported as a photo, and one the catalogue holds is read again as Re-import
+ *  reads it, its curation and edits kept. The files are never written or
+ *  removed. One result per path, in order; one that fails leaves the rest
+ *  unaffected. Calls run one after another, with importFiles'. */
+export function importInPlace(paths: readonly string[]): Promise<InPlaceResult[]> {
+  if (!Array.isArray(paths)) return Promise.resolve([]);
+  return inTurn(async () => {
+    const root = useProjectStore.getState().root;
+    const signal = projectPassSignal();
+    const results: InPlaceResult[] = [];
+    for (const path of paths) {
+      if (!root || !signal) results.push({ path, error: "No project is open." });
+      else if (signal.aborted) results.push({ path, error: PROJECT_CLOSED });
+      else results.push(await takeInPlace(root, path, signal));
+    }
+    if (signal && !signal.aborted && results.some((r) => "id" in r && !r.updated)) await useProjectStore.getState().refreshTree();
+    return results;
+  });
 }

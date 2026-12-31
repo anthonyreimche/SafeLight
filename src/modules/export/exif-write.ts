@@ -15,7 +15,7 @@
 // source; the GPS block is the catalogue's position, written only when the
 // export opts in.
 
-import type { RawExifEntry, RawExifIfds } from "@/catalog/exif";
+import { asciiEntry, type RawExifEntry, type RawExifIfds } from "@/catalog/exif";
 import type { ExifData } from "@/catalog/types";
 import { addWebpChunk, concat, pngChunk, readU32 } from "@/rendering/color-space";
 
@@ -79,17 +79,6 @@ export interface ExportExifOptions {
     ExifData,
     "artist" | "copyright" | "imageDescription" | "gpsLatitude" | "gpsLongitude" | "gpsAltitude"
   >;
-}
-
-export function asciiEntry(tag: number, text: string): RawExifEntry {
-  // EXIF ASCII values are byte strings; Latin-1 matches asciiTag's decoding on
-  // re-import. Full Unicode belongs to XMP, not this tag type.
-  const value = new Uint8Array(text.length + 1);
-  for (let i = 0; i < text.length; i++) {
-    const c = text.charCodeAt(i);
-    value[i] = c <= 0xff ? c : 0x3f; // '?'
-  }
-  return { tag, type: 2, count: value.length, value };
 }
 
 export function shortEntry(tag: number, v: number): RawExifEntry {

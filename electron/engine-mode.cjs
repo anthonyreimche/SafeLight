@@ -85,7 +85,8 @@ const ALLOWED_PERMISSIONS = new Set([
   "persistent-storage",
 ]);
 
-/** Channels that would change the app's own settings or install a new app.
+/** Channels that would change the app's own settings, install a new app or
+ *  open a program's windows on the person's screen.
  *  The app alone writes its settings mirror, descriptors and disabled list;
  *  the engine reads them from the app's userData like every other channel. */
 const ENGINE_REFUSED = new Set([
@@ -95,6 +96,7 @@ const ENGINE_REFUSED = new Set([
   "plugins:writeDisabled",
   "devtools:sync-dev-folder",
   "programs:forget",
+  "programs:open",
 ]);
 
 const refuse = async () => {

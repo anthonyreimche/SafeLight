@@ -102,6 +102,11 @@ function programChannels({ BrowserWindow, dialog, userData, fileWriter, listPlug
       handler: (e, id, runId, token, args, options) => access.run(e, String(id), String(runId), String(token), args, options),
     },
     {
+      channel: "programs:open",
+      privileged: true,
+      handler: (_e, id, token, files) => access.open(String(id), String(token), files),
+    },
+    {
       channel: "programs:cancel",
       privileged: true,
       handler: (e, runId) => access.cancel(e, String(runId)),

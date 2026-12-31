@@ -444,7 +444,7 @@ export interface NativeSocketsBridge {
  *  core hears what a program prints. The answers are read as untrusted
  *  (src/extensions/programs.ts checks them). */
 export interface NativeProgramsBridge {
-  pick(id: string, options: { title?: string; replacing: string | null }): Promise<unknown>;
+  pick(id: string, options: { title?: string; replacing: string | null; toOpen?: boolean }): Promise<unknown>;
   locate(id: string, name: string): Promise<unknown>;
   list(id: string): Promise<unknown[]>;
   forget(id: string, token: string): Promise<void>;
@@ -457,6 +457,8 @@ export interface NativeProgramsBridge {
     args: string[],
     options: { files?: Record<string, Uint8Array>; outputs?: string[]; timeoutMs?: number; stream: boolean },
   ): Promise<unknown>;
+  /** Resolves once the program has started. */
+  open(id: string, token: string, files: string[]): Promise<void>;
   cancel(runId: string): Promise<void>;
   onOutput(cb: (event: { runId: unknown; stream: unknown; text: unknown }) => void): () => void;
 }
