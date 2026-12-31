@@ -31,6 +31,7 @@ export default {
   "common.maximize": "Maximize",
   "common.restore": "Restore",
   "common.percent": "{value}%",
+  "common.sentenceGap": " ",
   "scaleStepper.decrease": "Decrease {name}",
   "scaleStepper.increase": "Increase {name}",
   "module.library": "Library",

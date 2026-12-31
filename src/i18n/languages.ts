@@ -23,6 +23,16 @@ export type LanguageCode = (typeof LANGUAGES)[number]["code"];
 /** The language of the source catalogue, and the last link of every chain. */
 export const SOURCE_LANGUAGE: LanguageCode = "en";
 
+let onlyLanguage: LanguageCode | null = null;
+
+/** Have core's own text outside React speak `language` whatever the setting says:
+ *  `slu` and its engine print English. Null follows the setting again. */
+export function speakOnly(language: LanguageCode | null): void {
+  onlyLanguage = language;
+}
+
+export const spokenOnly = (): LanguageCode | null => onlyLanguage;
+
 /** The language setting: "system" follows the system's languages, or a code. */
 export type LanguageSetting = "system" | LanguageCode;
 

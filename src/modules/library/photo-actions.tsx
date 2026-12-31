@@ -21,6 +21,7 @@ import { useGridMenuItems } from "@/extensions/registry";
 import { guardCallback } from "@/extensions/guard";
 import { exportPhotoDataReport, renamePhoto, revealPhoto } from "@/project/folder-ops";
 import { confirmAndDeleteFromDisk, diskTrashAvailable } from "./delete-from-disk";
+import { sentences, t, useT } from "@/i18n";
 import { originalMissing, unavailableReason, withOriginals } from "@/catalog/missing-originals";
 import { removeFromCatalog } from "./use-culling-shortcuts";
 import { visibleStack, visibleStackMembers } from "./photo-navigation";
@@ -63,18 +64,17 @@ function withHiddenMembers(ids: readonly string[]): string[] {
  *  from disk. A library source's photos (`refetched`) took what their server
  *  lists now, and their previews download again as they come into view. */
 export function reimportReport({ ok, failed, refetched }: { ok: number; failed: number; refetched?: number }): string | null {
-  const photos = (n: number) => `${n} photo${n === 1 ? "" : "s"}`;
-  if (refetched)
-    return (
-      (ok === 1
-        ? `Re-imported 1 photo from what its server lists now. Its preview downloads again when it comes into view.`
-        : `Re-imported ${photos(ok)} from what their server lists now. Their previews download again as they come into view.`) +
-      (failed > 0 ? ` ${failed} couldn't be re-imported.` : "")
-    );
-  return failed > 0 ? `Re-imported ${photos(ok)}. ${failed} couldn't be read or decoded from disk.` : null;
+  if (refetched) {
+    const done = t("photos.reimport.source", { count: ok });
+    return failed > 0 ? sentences([done, t("photos.reimport.sourceFailed", { count: failed })]) : done;
+  }
+  return failed > 0
+    ? sentences([t("photos.reimport.done", { count: ok }), t("photos.reimport.failed", { count: failed })])
+    : null;
 }
 
 export function usePhotoActions(): PhotoActions {
+  const tr = useT();
   const select = useCatalogStore((s) => s.select);
   const rotatePhotos = useCatalogStore((s) => s.rotatePhotos);
   const setActivePhoto = useCatalogStore((s) => s.setActivePhoto);
@@ -116,7 +116,7 @@ export function usePhotoActions(): PhotoActions {
 
   const handleExportData = useCallback(async (ids: string[]) => {
     if (ids.length === 0) return;
-    const photos = `photo${ids.length === 1 ? "" : "s"}`;
+    const selected = ids.length === 1 ? "one" : "many";
     let report = { written: 0, failed: ids.length };
     try {
       report = await exportPhotoDataReport(ids);
@@ -124,17 +124,13 @@ export function usePhotoActions(): PhotoActions {
       console.error("[photo-actions] export data failed:", e);
     }
     const { written, failed } = report;
-    const wrote = `Wrote ${written} sidecar file${written === 1 ? "" : "s"} (“<name>.safelight.json”) next to the selected ${photos}.`;
-    const guidance =
-      "Move the photos with their sidecars and the next project to scan them will pick up the ratings, labels and edits.";
+    const parts = [t(`photos.data.wrote.${selected}`, { count: written })];
+    if (failed > 0) parts.push(t("photos.data.someFailed", { count: failed }));
+    parts.push(t("photos.data.guidance"));
     await alertDialog({
-      title: "Export data",
+      title: t("photos.data.title"),
       message:
-        failed === 0
-          ? `${wrote} ${guidance}`
-          : written === 0
-            ? `Couldn't write the sidecar file${failed === 1 ? "" : "s"} next to the selected ${photos}. Check that the folder isn't read-only or full, then try again.`
-            : `${wrote} Couldn't write ${failed}. ${guidance}`,
+        failed > 0 && written === 0 ? t(`photos.data.failed.${selected}`, { count: failed }) : sentences(parts),
     });
   }, []);
 
@@ -177,7 +173,7 @@ export function usePhotoActions(): PhotoActions {
       }
       const res = await renamePhoto(target.id, value);
       if (!res.ok)
-        await alertDialog({ title: "Rename photo", message: res.reason });
+        await alertDialog({ title: t("photos.rename.title"), message: res.reason });
     },
     [],
   );
@@ -217,8 +213,8 @@ export function usePhotoActions(): PhotoActions {
     const result = await revealPhoto(id);
     if (!result.ok)
       await alertDialog({
-        title: "Show in folder",
-        message: `Couldn't open the folder. ${result.reason}`,
+        title: t("photos.show.title"),
+        message: t("photos.show.failed", { reason: result.reason }),
       });
   }, []);
 
@@ -231,7 +227,7 @@ export function usePhotoActions(): PhotoActions {
     const targets = useCatalogStore.getState().photos.filter((p) => idSet.has(p.id));
     const result = await readFilesAgain(targets, projectPassSignal());
     const message = reimportReport(result);
-    if (message) await alertDialog({ title: "Re-import", message });
+    if (message) await alertDialog({ title: t("photos.reimport"), message });
   }, []);
 
   const handleRemove = useCallback(async (ids: string[]) => {
@@ -281,12 +277,11 @@ export function usePhotoActions(): PhotoActions {
     const { ids, target } = menu;
     const { setStack, clearStack, selectAll } = useCatalogStore.getState();
     const n = ids.length;
-    const suffix = n > 1 ? ` (${n})` : "";
+    const counted = (action: string, count = n) => (count > 1 ? tr("photos.menu.counted", { action, count }) : action);
     const missing = originalMissing(target);
     // The actions on files act on the photos whose originals are there.
     const onDisk = withOriginals(ids);
     const diskCount = onDisk.length > 0 ? onDisk.length : n;
-    const diskSuffix = diskCount > 1 ? ` (${diskCount})` : "";
     const unavailable = (none: boolean, count: number) =>
       none ? { disabled: true, title: unavailableReason(count) } : {};
     const targetGone = unavailable(missing, 1);
@@ -294,78 +289,78 @@ export function usePhotoActions(): PhotoActions {
     return [
       ...(missing && canLocate()
         ? [
-            { label: "Locate…", onClick: () => void locateMissingPhoto(target) } satisfies ContextMenuEntry,
+            { label: tr("project.locate"), onClick: () => void locateMissingPhoto(target) } satisfies ContextMenuEntry,
             "separator" as const,
           ]
         : []),
       {
-        label: "Open in Develop",
+        label: tr("photos.menu.openInDevelop"),
         onClick: () => {
           setActivePhoto(target);
           setActiveModule("develop");
         },
       },
       {
-        label: "Rename…",
+        label: tr("photos.menu.rename"),
         ...targetGone,
         onClick: () => openRename(target),
       },
       {
-        label: "Show in folder",
+        label: tr("photos.show.title"),
         disabled: !isNativeFS(),
         ...targetGone,
         onClick: () => void handleReveal(target),
       },
       "separator",
       {
-        label: "Copy settings…",
+        label: tr("photos.menu.copySettings"),
         onClick: () => void handleCopySettings(target),
       },
       {
         label: clipboard
-          ? `Paste settings${suffix}`
-          : "Paste settings (nothing copied)",
+          ? counted(tr("photos.menu.pasteSettings"))
+          : tr("photos.menu.pasteNothing"),
         disabled: !clipboard,
         onClick: () => void handlePasteSettings(ids),
       },
       {
-        label: `Update processing${suffix}`,
+        label: counted(tr("photos.menu.updateProcessing")),
         disabled: n === 0,
         onClick: () => void updateProcessing(ids),
       },
       "separator",
-      { label: `Rotate clockwise${suffix}`, onClick: () => rotatePhotos(ids, 90) },
+      { label: counted(tr("photos.menu.rotateClockwise")), onClick: () => rotatePhotos(ids, 90) },
       {
-        label: `Rotate counter-clockwise${suffix}`,
+        label: counted(tr("photos.menu.rotateCounterClockwise")),
         onClick: () => rotatePhotos(ids, -90),
       },
       "separator",
       {
-        label: `Stack${suffix}`,
+        label: counted(tr("photos.menu.stack")),
         disabled: n < 2,
         onClick: () => void setStack(ids, { cover: target }),
       },
       {
-        label: `Unstack${suffix}`,
+        label: counted(tr("photos.menu.unstack")),
         disabled: !inStack,
         onClick: () => void clearStack(withHiddenMembers(ids)),
       },
       {
-        label: "Select stack",
+        label: tr("photos.menu.selectStack"),
         disabled: !visibleStack(target),
         onClick: () => selectAll(visibleStackMembers(target)),
       },
       "separator",
-      { label: `Re-import${diskSuffix}`, ...allGone, onClick: () => void handleReimport(onDisk) },
-      { label: `Export data…${suffix}`, onClick: () => void handleExportData(ids) },
+      { label: counted(tr("photos.reimport"), diskCount), ...allGone, onClick: () => void handleReimport(onDisk) },
+      { label: counted(tr("photos.menu.exportData")), onClick: () => void handleExportData(ids) },
       "separator",
-      { label: `Remove${suffix}`, danger: true, onClick: () => void handleRemove(ids) },
+      { label: counted(tr("common.remove")), danger: true, onClick: () => void handleRemove(ids) },
       // Files go to the OS trash, so this stays recoverable; unavailable in
       // the plain-browser build, which has no path-level fs access.
       ...(diskTrashAvailable()
         ? [
             {
-              label: `Delete from disk…${diskSuffix}`,
+              label: counted(tr("photos.menu.deleteFromDisk"), diskCount),
               danger: true,
               ...allGone,
               onClick: () => void confirmAndDeleteFromDisk(onDisk),
@@ -395,6 +390,7 @@ export function usePhotoActions(): PhotoActions {
     ];
   }, [
     menu,
+    tr,
     clipboard,
     gridMenuItems,
     openRename,
@@ -435,11 +431,11 @@ export function usePhotoActions(): PhotoActions {
       {renameTarget &&
         (renameTarget.isCopy ? (
           <RenamePhotoDialog
-            title="Rename copy"
+            title={tr("photos.rename.titleCopy")}
             value={renameTarget.copyName}
             prefix={`${splitFilename(renameTarget.filename)[0]}_`}
             suffix={splitFilename(renameTarget.filename)[1]}
-            placeholder="copy"
+            placeholder={tr("photos.rename.copyName")}
             takenNames={takenRenameNames}
             onSubmit={(v) =>
               void handleRename({ id: renameTarget.id, isCopy: true }, v)
@@ -448,10 +444,10 @@ export function usePhotoActions(): PhotoActions {
           />
         ) : (
           <RenamePhotoDialog
-            title="Rename photo"
+            title={tr("photos.rename.title")}
             value={splitFilename(renameTarget.filename)[0]}
             suffix={splitFilename(renameTarget.filename)[1]}
-            placeholder="File name"
+            placeholder={tr("photos.rename.fileName")}
             takenNames={takenRenameNames}
             onSubmit={(v) =>
               void handleRename({ id: renameTarget.id, isCopy: false }, v)

@@ -12,7 +12,9 @@ import type { CatalogPhoto } from "@/catalog/types";
 import { useCatalogStore } from "@/state/catalog-store";
 import { projectPassSignal, useProjectStore } from "@/project/project-store";
 import { nativeFs, nativePathOf } from "@/project/native-fs";
-import { fsErrorText } from "@/project/fs-errors";
+import { t } from "@/i18n";
+import { MessageError } from "@/i18n/message-error";
+import { fsErrorText, unended } from "@/project/fs-errors";
 import { isNotFound } from "@/project/fs";
 import { folderSegments, isEntryName } from "@/project/entry-names";
 import { importPhoto, isSupportedName } from "./import-record";
@@ -49,9 +51,6 @@ export type IngestResult =
 
 /** `updated` marks a file the catalogue held already, read again. */
 export type InPlaceResult = { path: string; id: string; updated?: true } | { path: string; error: string };
-
-const FOLDER_AWAY = "The project's folder isn't available.";
-const PROJECT_CLOSED = "The project was closed.";
 
 function entryName(entry: unknown): string {
   return typeof entry === "object" && entry !== null && "name" in entry && typeof entry.name === "string"
@@ -153,30 +152,30 @@ async function ingestOne(
 ): Promise<IngestResult> {
   const { name } = file;
   const fail = (error: string): IngestResult => ({ name, error });
-  if (!isEntryName(name)) return fail("The file name isn't a plain name.");
-  if (!isSupportedName(name)) return fail("This type of file isn't supported.");
-  if (file.data.size > MAX_IMPORT_BYTES) return fail("The file is too large to import this way.");
+  if (!isEntryName(name)) return fail(t("photos.import.name"));
+  if (!isSupportedName(name)) return fail(t("photos.import.type"));
+  if (file.data.size > MAX_IMPORT_BYTES) return fail(t("photos.import.tooLarge"));
 
   const folder = segments.join("/");
   const relPath = joinRel(folder, name);
   if (photosAt(relPath).some((p) => !p.copyOf)) {
-    return fail(`“${name}” already exists in this folder.`);
+    return fail(t("photos.nameTaken", { name }));
   }
 
   let dir: FileSystemDirectoryHandle;
   let handle: FileSystemFileHandle;
   try {
     dir = await folderHandle(root, segments);
-    if (await fileExists(dir, name)) return fail(`“${name}” already exists in this folder.`);
+    if (await fileExists(dir, name)) return fail(t("photos.nameTaken", { name }));
     await writeNew(dir, name, file.data);
     handle = await dir.getFileHandle(name);
   } catch (error) {
-    return fail(`Couldn't write “${name}”: ${fsErrorText(error)}.`);
+    return fail(t("photos.import.writeFailed", { name, reason: unended(fsErrorText(error)) }));
   }
 
   try {
     const built = await importPhoto(handle, dir);
-    if (!built) throw new Error("No decoder could read this file.");
+    if (!built) throw new MessageError("photos.decode.none");
     const photo: CatalogPhoto = {
       ...built,
       relPath,
@@ -184,12 +183,12 @@ async function ingestOne(
       keywords: withKeywords(built, keywords),
     };
     // The file stays: it is in the left project's folder, whose next scan takes it.
-    if (signal.aborted) return fail(PROJECT_CLOSED);
+    if (signal.aborted) return fail(t("photos.projectClosed"));
     await useCatalogStore.getState().addPhotos([photo]);
     return { name, id: photo.id };
   } catch (error) {
     await dir.removeEntry(name).catch(() => {});
-    return fail(`Couldn't import “${name}”: ${fsErrorText(error, { op: "read" })}.`);
+    return fail(t("photos.import.failed", { name, reason: unended(fsErrorText(error, { op: "read" })) }));
   }
 }
 
@@ -289,9 +288,9 @@ export function importFiles(
     const segments = folderSegments(options?.folder);
     const refuse = (error: string): IngestResult[] =>
       files.map((file) => ({ name: entryName(file), error }));
-    if (!root || !signal) return refuse("No project is open.");
-    if (folderAway) return refuse(FOLDER_AWAY);
-    if (!segments) return refuse("The folder must be a plain path inside the project.");
+    if (!root || !signal) return refuse(t("photos.noProject"));
+    if (folderAway) return refuse(t("photos.folderAway"));
+    if (!segments) return refuse(t("photos.import.folder"));
 
     const keywords = cleanKeywords(options?.keywords);
     let renamed: (string | null)[] = [];
@@ -299,13 +298,13 @@ export function importFiles(
       try {
         renamed = await uniqueNames(root, segments, files);
       } catch (error) {
-        return files.map((file) => ({ name: entryName(file), error: `Couldn't read the folder: ${fsErrorText(error)}.` }));
+        return refuse(t("photos.import.folderUnread", { reason: unended(fsErrorText(error)) }));
       }
     }
     const results: IngestResult[] = [];
     for (const [i, file] of files.entries()) {
       const savedAs = renamed[i];
-      if (signal.aborted) results.push({ name: entryName(file), error: PROJECT_CLOSED });
+      if (signal.aborted) results.push({ name: entryName(file), error: t("photos.projectClosed") });
       else if (!isIngestFile(file))
         results.push({ name: entryName(file), error: "Each file needs a name and its data as a Blob." });
       else if (!savedAs) results.push(await ingestOne(root, segments, file, keywords, signal));
@@ -326,30 +325,30 @@ async function takeInPlace(root: FileSystemDirectoryHandle, path: string, signal
   const slash = path.lastIndexOf("/");
   const name = path.slice(slash + 1);
   const segments = slash === -1 ? [] : folderSegments(path.slice(0, slash) || null);
-  if (!segments || !isEntryName(name)) return fail("The path must be a plain path inside the project.");
-  if (!isSupportedName(name)) return fail("This type of file isn't supported.");
+  if (!segments || !isEntryName(name)) return fail(t("photos.import.path"));
+  if (!isSupportedName(name)) return fail(t("photos.import.type"));
 
   const known = photosAt(path);
   const master = known.find((p) => !p.copyOf);
   if (master) {
     const { ok } = await readFilesAgain(known, signal);
-    if (signal.aborted) return fail(PROJECT_CLOSED);
-    return ok > 0 ? { path, id: master.id, updated: true } : fail(`“${name}” couldn't be read again.`);
+    if (signal.aborted) return fail(t("photos.projectClosed"));
+    return ok > 0 ? { path, id: master.id, updated: true } : fail(t("photos.import.notReadAgain", { name }));
   }
 
   try {
     let dir = root;
     for (const segment of segments) dir = await dir.getDirectoryHandle(segment);
     const built = await importPhoto(await dir.getFileHandle(name), dir);
-    if (!built) return fail("No decoder could read this file.");
-    if (signal.aborted) return fail(PROJECT_CLOSED);
+    if (!built) return fail(t("photos.decode.none"));
+    if (signal.aborted) return fail(t("photos.projectClosed"));
     // The project's own scan can take a new file while this one is decoded.
     const scanned = photosAt(path).find((p) => !p.copyOf);
     if (scanned) return { path, id: scanned.id };
     await useCatalogStore.getState().addPhotos([{ ...built, relPath: path, folder: segments.join("/") }]);
     return { path, id: built.id };
   } catch (error) {
-    return fail(`Couldn't import “${name}”: ${fsErrorText(error, { op: "read" })}.`);
+    return fail(t("photos.import.failed", { name, reason: unended(fsErrorText(error, { op: "read" })) }));
   }
 }
 
@@ -366,9 +365,9 @@ export function importInPlace(paths: readonly string[]): Promise<InPlaceResult[]
     const signal = projectPassSignal();
     const results: InPlaceResult[] = [];
     for (const path of paths) {
-      if (!root || !signal) results.push({ path, error: "No project is open." });
-      else if (folderAway) results.push({ path, error: FOLDER_AWAY });
-      else if (signal.aborted) results.push({ path, error: PROJECT_CLOSED });
+      if (!root || !signal) results.push({ path, error: t("photos.noProject") });
+      else if (folderAway) results.push({ path, error: t("photos.folderAway") });
+      else if (signal.aborted) results.push({ path, error: t("photos.projectClosed") });
       else results.push(await takeInPlace(root, path, signal));
     }
     if (signal && !signal.aborted && results.some((r) => "id" in r && !r.updated)) await useProjectStore.getState().refreshTree();

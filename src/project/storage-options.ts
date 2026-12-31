@@ -7,6 +7,8 @@
 // The app and `slu` never write one catalogue at once: whoever saves last would
 // replace the other's whole catalog.json.
 
+import { MessageError } from "@/i18n/message-error";
+
 export type LockOwner = "safelight" | "slu";
 /** Who holds a writer lock. `machine` is the system it was taken on, absent from
  *  locks written before 3.2.10. */
@@ -62,17 +64,17 @@ export interface MissingPhoto { id: string; relPath: string }
 
 /** Another writer took the writer lock over from a storage opened with
  *  `verifyBeforeWrite`, so it stopped writing. */
-export class LockLostError extends Error {
+export class LockLostError extends MessageError {
   constructor() {
-    super("another writer took the catalogue's writer lock over");
+    super("reason.lockLost");
     this.name = "LockLostError";
   }
 }
 
-export class ProjectLockedError extends Error {
+export class ProjectLockedError extends MessageError {
   readonly heldBy: LockInfo;
   constructor(heldBy: LockInfo) {
-    super(`project held by ${heldBy.app}`);
+    super("reason.heldBy", { app: heldBy.app });
     this.heldBy = heldBy;
   }
 }

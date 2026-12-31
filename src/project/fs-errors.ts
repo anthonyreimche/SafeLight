@@ -7,6 +7,8 @@
 // a Node error on with its own prefix and keeps the errno only in the message;
 // the browser's file API names its failures instead.
 
+import { shownMessage, t } from "@/i18n";
+import { saidBy } from "@/i18n/message-error";
 import { failureReason } from "./catalog-errors";
 
 /** What the failed operation was, where the errno alone reads two ways: a read
@@ -16,20 +18,21 @@ export interface FsErrorContext {
   target?: "file" | "folder";
 }
 
-/** Why a file operation failed, worded for the user. A write to a folder unless
+/** A reason without its full stop, to go inside another sentence. */
+export const unended = (reason: string): string => reason.replace(/[.。]$/, "");
+
+/** Why a file operation failed, worded for the user, in their language. A write to a folder unless
  *  `context` says otherwise. */
 export function fsErrorText(error: unknown, context: FsErrorContext = {}): string {
+  if (saidBy(error)) return shownMessage(error);
   const reason = failureReason(error);
   if (reason === "EPERM" || reason === "EBUSY" || reason === "EACCES")
-    return context.op === "read" ? "the file is locked or can't be read" : "the file is locked or not writable";
-  if (reason === "ENOSPC" || reason === "QuotaExceededError") return "the disk is full";
-  if (reason === "EROFS") return "the folder is read-only";
-  if (reason === "ENOENT")
-    return context.target === "file"
-      ? "the file is no longer there"
-      : "the folder is gone, or its drive or network share is disconnected";
+    return t(context.op === "read" ? "reason.locked.read" : "reason.locked.write");
+  if (reason === "ENOSPC" || reason === "QuotaExceededError") return t("reason.diskFull");
+  if (reason === "EROFS") return t("reason.readOnly");
+  if (reason === "ENOENT") return t(context.target === "file" ? "reason.fileGone" : "reason.folderGone");
   if (reason === "ENODEV" || reason === "EIO" || reason === "ENOTCONN" || reason === "ESTALE")
-    return "the drive or network share is disconnected";
+    return t("reason.disconnected");
   const message = error instanceof Error ? error.message : String(error);
   return message.replace(/^Error invoking remote method '[^']*': (?:\w*Error: )?/, "");
 }

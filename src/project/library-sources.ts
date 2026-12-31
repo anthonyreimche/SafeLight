@@ -27,6 +27,7 @@ import type {
   LibrarySourceItem,
   LibrarySourceListing,
 } from "@/extensions/api/sources";
+import { MessageError, messageException } from "@/i18n/message-error";
 import { isNotFound, isPlainObject, readJSON, removeEntry, safeName, writeBlob, writeJSON } from "./fs";
 import { nativePathOf, nativeSizeOf, readFileSlice, type FileSlice } from "./native-fs";
 import type { ScannedFile } from "./scan";
@@ -52,14 +53,14 @@ export interface LibrarySourceRef {
 }
 
 /** The source couldn't be reached and has no listing kept from an earlier open. */
-export class SourceUnavailableError extends Error {
+export class SourceUnavailableError extends MessageError {
   readonly sourceName: string;
   readonly reason: string;
   readonly cause?: unknown;
 
   constructor(sourceName: string, cause: unknown) {
     const reason = cause instanceof Error ? cause.message : String(cause);
-    super(`Couldn't reach “${sourceName}” (${reason}).`);
+    super("source.unavailable", { name: sourceName, reason: cause instanceof Error ? cause : reason });
     this.name = "SourceUnavailableError";
     this.sourceName = sourceName;
     this.reason = reason;
@@ -295,13 +296,10 @@ export function sourceRoot(id: string): FileSystemDirectoryHandle | null {
   return dirHandle(state, null);
 }
 
-function refused(what: string): DOMException {
-  return new DOMException(`${what}: photos from a library source can't be changed from Safelight.`, "NoModificationAllowedError");
-}
+const refused = (what: "create" | "remove" | "write", name: string) =>
+  messageException(`source.refused.${what}`, { name }, "NoModificationAllowedError");
 
-function notFound(name: string): DOMException {
-  return new DOMException(`A requested file or directory could not be found: ${name}`, "NotFoundError");
-}
+const notFound = (name: string) => messageException("reason.nameNotFound", { name }, "NotFoundError");
 
 /** `node` null: the root, listed afresh on each walk. */
 function dirHandle(state: RootState, node: Node | null): FileSystemDirectoryHandle {
@@ -322,15 +320,15 @@ function dirHandle(state: RootState, node: Node | null): FileSystemDirectoryHand
     async getDirectoryHandle(name: string, opts?: { create?: boolean }) {
       const folder = (await current()).folders.find((f) => f.name === name);
       if (folder) return dirHandle(state, folder);
-      throw opts?.create ? refused(`Creating “${name}”`) : notFound(name);
+      throw opts?.create ? refused("create", name) : notFound(name);
     },
     async getFileHandle(name: string, opts?: { create?: boolean }) {
       const file = (await current()).files.find((f) => f.name === name);
       if (file) return fileHandle(state, file.item, file.name);
-      throw opts?.create ? refused(`Creating “${name}”`) : notFound(name);
+      throw opts?.create ? refused("create", name) : notFound(name);
     },
     async removeEntry(name: string) {
-      throw refused(`Removing “${name}”`);
+      throw refused("remove", name);
     },
   };
   const branded = node ? handle : Object.assign(handle, { [ROOT]: state });
@@ -347,7 +345,7 @@ function fileHandle(state: RootState, item: LibrarySourceItem, name: string): Fi
       return new File([blob], name, { type: item.mimeType ?? blob.type, lastModified: item.modified ?? 0 });
     },
     async createWritable() {
-      throw refused(`Writing “${name}”`);
+      throw refused("write", name);
     },
   };
   return handle as unknown as FileSystemFileHandle;
@@ -355,26 +353,38 @@ function fileHandle(state: RootState, item: LibrarySourceItem, name: string): Fi
 
 // ── listing ──────────────────────────────────────────────────────────────────
 
+/** What a source is asked for, and the photo's file it is for. */
+type SourceRead = { what: "list" } | { what: "original" | "preview"; name: string };
+
+const timedOut = (read: SourceRead, seconds: number) =>
+  messageException(
+    `source.timeout.${read.what}`,
+    read.what === "list" ? { seconds } : { name: read.name, seconds },
+    "TimeoutError",
+  );
+
+const stoppedRead = () => new DOMException("The read was stopped", "AbortError");
+
 /** Run `work` with a signal that aborts after `ms`, or when `outer` aborts,
  *  rejecting then too. */
 async function bounded<T>(
   work: (signal: AbortSignal) => Promise<T>,
   ms: number,
-  what: string,
+  read: SourceRead,
   outer?: AbortSignal,
 ): Promise<T> {
-  if (outer?.aborted) throw new DOMException(`${what} was stopped`, "AbortError");
+  if (outer?.aborted) throw stoppedRead();
   const ac = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let stopped: (() => void) | undefined;
   const late = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
       ac.abort();
-      reject(new DOMException(`${what} took longer than ${Math.round(ms / 1000)} s`, "TimeoutError"));
+      reject(timedOut(read, Math.round(ms / 1000)));
     }, ms);
     stopped = () => {
       ac.abort();
-      reject(new DOMException(`${what} was stopped`, "AbortError"));
+      reject(stoppedRead());
     };
     outer?.addEventListener("abort", stopped, { once: true });
   });
@@ -394,9 +404,9 @@ async function bounded<T>(
 function contribution(state: RootState): RegisteredLibrarySource {
   const held = useSourceStore.getState().sources[state.ref.id];
   if (!held || held.extensionId !== state.ref.extensionId)
-    throw new Error(`the extension that adds “${state.ref.name}” isn't running`);
+    throw new MessageError("source.notRunning", { name: state.ref.name });
   if ((held.library ?? "") !== state.ref.library)
-    throw new Error(`“${state.ref.name}” is connected to another library now`);
+    throw new MessageError("source.otherLibrary", { name: state.ref.name });
   return held;
 }
 
@@ -528,7 +538,7 @@ async function listSource(state: RootState): Promise<Node> {
   try {
     const src = contribution(state);
     listing = cleanListing(
-      await bounded((signal) => src.list({ signal }), LIST_TIMEOUT_MS, "Listing the photos", state.stop.signal),
+      await bounded((signal) => src.list({ signal }), LIST_TIMEOUT_MS, { what: "list" }, state.stop.signal),
     );
     answered(state);
     if (state.cache) {
@@ -599,11 +609,11 @@ async function heldOriginal(state: RootState, item: LibrarySourceItem): Promise<
 
 async function fetchOriginal(state: RootState, item: LibrarySourceItem): Promise<Blob> {
   const src = contribution(state);
-  const blob = await bounded((signal) => src.readOriginal(item, { signal }), ORIGINAL_TIMEOUT_MS, `Reading ${item.name}`);
-  if (!(blob instanceof Blob)) throw new TypeError(`the source gave no file for ${item.name}`);
+  const blob = await bounded((signal) => src.readOriginal(item, { signal }), ORIGINAL_TIMEOUT_MS, { what: "original", name: item.name });
+  if (!(blob instanceof Blob)) throw new MessageError("source.noFile", { name: item.name });
   answered(state);
   if (item.size && blob.size !== item.size)
-    throw new Error(`the original of ${item.name} arrived incomplete (${blob.size} of ${item.size} bytes)`);
+    throw new MessageError("source.incomplete", { name: item.name, got: blob.size, size: item.size });
   const sl = state.cache;
   if (sl) {
     const catalog = catalogKey(state.ref);
@@ -1026,14 +1036,14 @@ export async function readSourcePreview(
   if (!file) throw new TypeError("not a library source file");
   // Each cell on screen would wait out its own time limit on a server the open
   // already found unreachable: none is asked until the next open.
-  if (file.state.offline) throw new Error(`“${file.state.ref.name}” can't be reached`);
+  if (file.state.offline) throw new MessageError("source.offline", { name: file.state.ref.name });
   const src = contribution(file.state);
   const blob = await bounded(
     (inner) => src.readPreview(file.item, { maxEdge, signal: inner }),
     PREVIEW_TIMEOUT_MS,
-    `Reading the preview of ${file.name}`,
+    { what: "preview", name: file.name },
     signal,
   );
-  if (!(blob instanceof Blob)) throw new TypeError(`the source gave no preview for ${file.name}`);
+  if (!(blob instanceof Blob)) throw new MessageError("source.noPreview", { name: file.name });
   return blob;
 }

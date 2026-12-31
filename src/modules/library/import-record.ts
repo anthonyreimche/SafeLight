@@ -9,6 +9,7 @@
 import type { CatalogPhoto, ExifData, LoadedPreview } from "@/catalog/types";
 import { hashContents } from "@/catalog/file-revision";
 import { CURRENT_FILE_READING, hasFileReading, readsOwnCodes } from "@/catalog/file-reading";
+import { savedReason } from "@/catalog/decode-reason";
 import { formatOf } from "@/catalog/image-decoders";
 import { parseExifDate, type XmpData } from "@/catalog/exif";
 import { readTags } from "./read-metadata";
@@ -136,12 +137,12 @@ function mapColorLabel(
 export function decodeFailureReason(file: File, failure: DecodeFailure | null): string {
   if (isRawFile(file)) {
     return failure?.failure === "unsupported"
-      ? "This RAW file can't be decoded."
-      : "This RAW file couldn't be read this time.";
+      ? savedReason("rawUnsupported")
+      : savedReason("rawUnread");
   }
-  if (isTiffName(file.name)) return "This kind of TIFF file isn't supported.";
-  if (formatOf(file.name)?.id === "heif") return "This HEIC file can't be decoded.";
-  return "No decoder could read this file.";
+  if (isTiffName(file.name)) return savedReason("tiff");
+  if (formatOf(file.name)?.id === "heif") return savedReason("heic");
+  return savedReason("none");
 }
 
 /** The fields a new record starts with, whatever built its preview. A supported

@@ -11,7 +11,8 @@
 
 import { useCatalogStore } from "@/state/catalog-store";
 import { nativeFs, nativePathOf } from "@/project/native-fs";
-import { ORIGINAL_UNAVAILABLE } from "@/catalog/missing-originals";
+import { unavailableReason } from "@/catalog/missing-originals";
+import { t } from "@/i18n";
 import { deletePhotoDecodes } from "@/raw/photo-cache-key";
 import { SIDECAR_SUFFIX } from "@/project/folder-ops";
 import { alertDialog, confirmDialog } from "@/ui/components/ConfirmDialog";
@@ -38,7 +39,7 @@ export function diskTrashAvailable(): boolean {
 /** OS-correct name for where trashed files go. */
 export function trashLabel(): string {
   const platform = typeof navigator === "undefined" ? "" : navigator.platform;
-  return /^win/i.test(platform) ? "Recycle Bin" : "Trash";
+  return /^win/i.test(platform) ? t("photos.delete.recycleBin") : t("photos.delete.trash");
 }
 
 export async function deletePhotosFromDisk(
@@ -69,20 +70,20 @@ export async function deletePhotosFromDisk(
       }
       // Its path may hold another file by now.
       if (photo.missing) {
-        result.failed.push({ filename: photo.filename, message: ORIGINAL_UNAVAILABLE });
+        result.failed.push({ filename: photo.filename, message: unavailableReason(1) });
         continue;
       }
       if (signal?.aborted) {
         result.failed.push({
           filename: photo.filename,
-          message: "The project was closed before this photo was deleted.",
+          message: t("photos.delete.projectClosed"),
         });
         continue;
       }
       if (typeof fs?.trash !== "function") {
         result.failed.push({
           filename: photo.filename,
-          message: "Deleting from disk isn't available in this build.",
+          message: t("photos.delete.notInBuild"),
         });
         continue;
       }
@@ -90,7 +91,7 @@ export async function deletePhotosFromDisk(
       if (!path) {
         result.failed.push({
           filename: photo.filename,
-          message: "The file's location on disk is unknown.",
+          message: t("photos.delete.unknownPlace"),
         });
         continue;
       }
@@ -141,16 +142,12 @@ export async function confirmAndDeleteFromDisk(
   ids: string[],
 ): Promise<DeleteFromDiskResult | null> {
   if (ids.length === 0 || !diskTrashAvailable() || confirmOpen) return null;
-  const n = ids.length;
   const bin = trashLabel();
   confirmOpen = true;
   const ok = await confirmDialog({
-    title: "Delete from disk",
-    message:
-      n === 1
-        ? `Move 1 photo to the ${bin}? It'll also be removed from the catalogue; the file can be restored from the ${bin}.`
-        : `Move ${n} photos to the ${bin}? They'll also be removed from the catalogue; the files can be restored from the ${bin}.`,
-    confirmLabel: `Move to ${bin}`,
+    title: t("photos.delete.title"),
+    message: t("photos.delete.ask", { count: ids.length, bin }),
+    confirmLabel: t("photos.delete.confirm", { bin }),
     variant: "danger",
   }).finally(() => {
     confirmOpen = false;
@@ -159,16 +156,16 @@ export async function confirmAndDeleteFromDisk(
   const r = await deletePhotosFromDisk(ids);
   const notes: string[] = [];
   if (r.skippedCopies > 0)
-    notes.push(
-      `Skipped ${r.skippedCopies} virtual ${r.skippedCopies === 1 ? "copy" : "copies"}. A copy shares its master's file. Use Remove to take copies out of the catalogue.`,
-    );
+    notes.push(t("photos.delete.skippedCopies", { count: r.skippedCopies }));
   if (r.failed.length > 0)
     notes.push(
-      `Couldn't delete ${r.failed.length} file${r.failed.length === 1 ? "" : "s"}:\n` +
-        r.failed.map((f) => `• ${f.filename}: ${f.message}`).join("\n") +
-        `\n${r.failed.length === 1 ? "This photo stays" : "These photos stay"} in the catalogue.`,
+      [
+        t("photos.delete.failed", { count: r.failed.length }),
+        ...r.failed.map((f) => `• ${t("photos.fileReason", { file: f.filename, reason: f.message })}`),
+        t("photos.delete.stay", { count: r.failed.length }),
+      ].join("\n"),
     );
   if (notes.length > 0)
-    await alertDialog({ title: "Delete from disk", message: notes.join("\n\n") });
+    await alertDialog({ title: t("photos.delete.title"), message: notes.join("\n\n") });
   return r;
 }

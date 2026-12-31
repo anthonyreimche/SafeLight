@@ -8,6 +8,7 @@
 
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
+import { speakOnly } from "@/i18n/languages";
 import { findCommand, parseArgs } from "./args";
 import { DEFAULT_FACTORIES, createContext, type ServiceFactories } from "./context";
 import { cliEnv } from "./env";
@@ -230,6 +231,7 @@ function flushed(stream: NodeJS.WriteStream): Promise<void> {
 // Defined only by vite.cli.config.ts, so importing this module (tests) runs nothing.
 declare const __SLU_BIN__: boolean | undefined;
 if (typeof __SLU_BIN__ !== "undefined" && __SLU_BIN__) {
+  speakOnly("en");
   const code = await main(process.argv.slice(2), processIO(fileURLToPath(import.meta.url)));
   await Promise.all([flushed(process.stdout), flushed(process.stderr)]);
   process.exit(code);

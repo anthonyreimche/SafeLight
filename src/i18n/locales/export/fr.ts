@@ -1,0 +1,36 @@
+// Safelight — founded and principally authored by Anthony Reimche.
+// Copyright (C) 2026 Anthony Reimche. Licensed under the GNU GPL v3 with an
+// attribution-preservation term (GPL v3 §7b) — see LICENSE. This notice must
+// be preserved in derived versions.
+
+import type { Translation } from "../../catalogue-types";
+import type en from "./en";
+
+export default {
+  "export.done": { one: "{count} photo exportée.", other: "{count} photos exportées." },
+  "export.someFailed": "Exportées : {exported} ; échecs : {failed}.",
+  "export.stopped.none": "Exportation interrompue avant la première photo : {reason}.",
+  "export.stopped.after": { one: "Exportation interrompue après {count} photo : {reason}.", other: "Exportation interrompue après {count} photos : {reason}." },
+  "export.cancelled.none": "Exportation annulée avant la première photo.",
+  "export.cancelled.after": { one: "Exportation annulée après {count} photo.", other: "Exportation annulée après {count} photos." },
+  "export.as8Bit": "Exportées en 8 bits : {count} (cet appareil ne peut pas faire de rendu en 16 bits).",
+  "export.reducedPrecision": "Exportées en 16 bits avec une précision réduite : {count} (cet appareil ne peut pas faire de rendu en pleine précision).",
+  "export.missing": { "=1": "{count} ignorée : son original est introuvable.", other: "{count} ignorées : leurs originaux sont introuvables." },
+  "export.zipTooLarge": "Le ZIP dépassait 4 Gio ; fichiers livrés séparément.",
+  "export.without.unnamed": "Exportées sans l'effet d'une extension : {count} (il n'a pas pu s'exécuter sur cette carte graphique).",
+  "export.without.one.card": "Exportées sans l'effet de {effect} : {count} (il n'a pas pu s'exécuter sur cette carte graphique).",
+  "export.without.one.crowded": "Exportées sans l'effet de {effect} : {count} (il n'a pas pu s'exécuter avec autant d'effets à la fois).",
+  "export.without.one.size": "Exportées sans l'effet de {effect} : {count} (il n'a pas pu s'exécuter à cette taille d'exportation).",
+  "export.without.many.card": "Exportées sans les effets de {effects} : {count} (ils n'ont pas pu s'exécuter sur cette carte graphique).",
+  "export.without.many.crowded": "Exportées sans les effets de {effects} : {count} (ils n'ont pas pu s'exécuter avec autant d'effets à la fois).",
+  "export.without.many.size": "Exportées sans les effets de {effects} : {count} (ils n'ont pas pu s'exécuter à cette taille d'exportation).",
+  "export.without.mixed": "Exportées sans les effets de {effects} : {count} ({why}).",
+  "export.without.why.card": { one: "{effects} n'a pas pu s'exécuter sur cette carte graphique", other: "{effects} n'ont pas pu s'exécuter sur cette carte graphique" },
+  "export.without.why.crowded": { one: "{effects} n'a pas pu s'exécuter avec autant d'effets à la fois", other: "{effects} n'ont pas pu s'exécuter avec autant d'effets à la fois" },
+  "export.without.why.size": { one: "{effects} n'a pas pu s'exécuter à cette taille d'exportation", other: "{effects} n'ont pas pu s'exécuter à cette taille d'exportation" },
+  "export.without.whyGap": " ; ",
+  "export.starting": "Les extensions de Safelight sont encore en cours de démarrage. Réessayez dans un instant.",
+  "export.noGraphics": "Cet ordinateur ne peut pas exécuter le moteur d'image de Safelight.",
+  "export.reason.graphicsReset": "le pilote graphique s'est réinitialisé",
+  "export.reason.render": "échec du rendu",
+} satisfies Translation<typeof en>;

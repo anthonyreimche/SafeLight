@@ -11,6 +11,7 @@
 // The folder's own .safelight is only ever read: other computers may still use it.
 
 import type { NativeFsBridge } from "@/extensions/api/native-bridge";
+import { MessageError } from "@/i18n/message-error";
 import { isNotFound } from "./fs";
 import { bindKept, KEPT_MARK, KEPT_RECORD, matchKept, stripSlash, type MatchBridge } from "./kept-match";
 import { catalogVariantDir, MOVED_BACK_MARK, separateCatalogs } from "./separate-catalogs";
@@ -129,13 +130,13 @@ export async function keepHere(
   const already = await keptWorkingDir(fs, rootPath, base);
   if (already) return already;
   if (typeof fs.externalCatalogDir !== "function")
-    throw new Error("This build of Safelight can't keep a catalogue on this computer.");
+    throw new MessageError("project.error.keepNotInBuild");
   let dir = openOn;
   if (dir === null) {
     const kept = await separateCatalogs(fs, rootPath, base);
     const next = Math.max(0, ...kept.map((k) => k.variant)) + 1;
     dir = await catalogVariantDir(fs, rootPath, base, true, next);
-    if (!dir) throw new Error("Safelight couldn't make a catalogue folder in its data.");
+    if (!dir) throw new MessageError("project.error.keepNoFolder");
   }
   dir = stripSlash(dir);
   const shared = `${stripSlash(rootPath)}/.safelight`;

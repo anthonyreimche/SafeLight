@@ -50,6 +50,8 @@ import {
   type EditState,
   type StoredPhoto,
 } from "@/catalog/types";
+import { t } from "@/i18n";
+import { MessageError } from "@/i18n/message-error";
 import { resizedRevision } from "@/catalog/file-revision";
 import { historyCursor } from "@/catalog/history-cursor";
 import { heldEditsChanged, type CatalogStorage } from "@/catalog/storage";
@@ -200,7 +202,7 @@ export function onLockLost(listener: LockLostListener): () => void {
 
 /** Why a catalog.json write failed, worded for the user. */
 function saveFailureReason(error: unknown): string {
-  if (error instanceof RangeError) return "the catalogue is too large to save as one file";
+  if (error instanceof RangeError) return t("reason.catalogueTooLarge");
   return fsErrorText(error);
 }
 
@@ -210,7 +212,7 @@ function saveFailureReason(error: unknown): string {
  *  later save of the whole file, so a record holding one never enters a copy. */
 function savable<T>(
   records: readonly T[],
-  what: string,
+  what: "import metadata" | "photo record" | "edit",
   idOf: (record: T) => string,
   saved: (record: T) => unknown = (record) => record,
 ): { records: T[]; refused: Error | null } {
@@ -229,7 +231,9 @@ function savable<T>(
   return {
     records: kept,
     refused:
-      refused.length > 0 ? new Error(`the ${what} of ${refused.join(", ")} can't be saved`) : null,
+      refused.length > 0
+        ? new MessageError(what === "edit" ? "reason.editsRefused" : "reason.photosRefused", { ids: refused.join(", ") })
+        : null,
   };
 }
 
@@ -577,7 +581,7 @@ export class ProjectStorage implements CatalogStorage {
   /** How many catalog.json writes in a row have failed, which sets the wait before
    *  the next try (retryLater), and why the last one did. */
   private failures = 0;
-  private lastFailure = "it couldn't be written";
+  private lastFailure: string | null = null;
   /** How many tries again of a failed write have started since the window left. */
   private retriesAfterClose = 0;
   /** When this copy began taking on the other windows' records (listen). */
@@ -2090,7 +2094,7 @@ export class ProjectStorage implements CatalogStorage {
     stop();
     if (this.unsavedSince === null) return;
     this.send({ unsaved: true }, this.unsavedSince);
-    this.report({ ok: false, reason: this.lastFailure, gaveUp: true });
+    this.report({ ok: false, reason: this.lastFailure ?? t("reason.notWritten"), gaveUp: true });
   }
 
   /** Count a change that entered this copy at `since` among those no landed write

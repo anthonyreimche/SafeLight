@@ -20,6 +20,7 @@
 // failure anywhere before it loses nothing.
 
 import type { NativeFsBridge } from "@/extensions/api/native-bridge";
+import { MessageError } from "@/i18n/message-error";
 import { catalogText } from "./catalog-json";
 import { CATALOG, catalogIdOf, readSavedCatalog, type OpenedCatalog } from "./catalog-file";
 import { CATALOG_VERSION } from "./catalog-errors";
@@ -333,7 +334,7 @@ async function writeInto(
   const write = async (rel: string, data: Uint8Array) => {
     await fs.write(`${sl}/${rel}`, data);
     const landed = await bytesOf(fs, `${sl}/${rel}`);
-    if (!landed || !bytesEqual(landed.data, data)) throw new Error(`${rel} didn't read back as it was written`);
+    if (!landed || !bytesEqual(landed.data, data)) throw new MessageError("project.error.moveReadBack", { file: rel });
   };
   const journal: MoveJournal = { time, replaced: [], added: [], hadCatalog: before !== null };
   const needed: FileChange[] = [];
@@ -356,10 +357,10 @@ async function writeInto(
     }
     await stillOurs();
     await write(CATALOG, catalog);
-    if (!isPlainObject(parseJSONObject(catalog))) throw new Error("the merged catalogue can't be opened");
+    if (!isPlainObject(parseJSONObject(catalog))) throw new MessageError("project.error.moveMerged");
     await stillOurs();
     await fs.remove(`${sl}/${MOVE_JOURNAL}`);
-    if (await fs.exists(`${sl}/${MOVE_JOURNAL}`)) throw new Error("the move couldn't be finished in the folder");
+    if (await fs.exists(`${sl}/${MOVE_JOURNAL}`)) throw new MessageError("project.error.moveUnfinished");
   } catch (error) {
     await recoverInterruptedMove(fs, sl);
     throw error;

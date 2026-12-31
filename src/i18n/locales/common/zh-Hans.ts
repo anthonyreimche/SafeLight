@@ -34,6 +34,7 @@ export default {
   "common.maximize": "最大化",
   "common.restore": "还原",
   "common.percent": "{value}%",
+  "common.sentenceGap": "",
   "scaleStepper.decrease": "减小：{name}",
   "scaleStepper.increase": "增大：{name}",
   "module.library": "图库",

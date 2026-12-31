@@ -13,19 +13,22 @@ import common from "./locales/common";
 import controls from "./locales/controls";
 import dialogs from "./locales/dialogs";
 import dock from "./locales/dock";
+import exporting from "./locales/export";
 import extensions from "./locales/extensions";
 import kit from "./locales/kit";
 import naming from "./locales/naming";
+import photos from "./locales/photos";
 import preferences from "./locales/preferences";
 import prefsInterface from "./locales/prefs-interface";
 import prefsLibrary from "./locales/prefs-library";
 import prefsMore from "./locales/prefs-more";
+import project from "./locales/project";
 import settings from "./locales/settings";
 import shell from "./locales/shell";
 import welcome from "./locales/welcome";
 
 // A new area goes in both: the spread keeps English's key types.
-const AREAS = [common, settings, shell, dialogs, dock, extensions, kit, controls, naming, preferences, prefsInterface, prefsLibrary, prefsMore, welcome];
+const AREAS = [common, settings, shell, dialogs, dock, extensions, kit, controls, naming, preferences, prefsInterface, prefsLibrary, prefsMore, project, photos, exporting, welcome];
 const ENGLISH = {
   ...common.en,
   ...settings.en,
@@ -40,6 +43,9 @@ const ENGLISH = {
   ...prefsInterface.en,
   ...prefsLibrary.en,
   ...prefsMore.en,
+  ...project.en,
+  ...photos.en,
+  ...exporting.en,
   ...welcome.en,
 };
 

@@ -12,6 +12,7 @@
 
 import type { CatalogPhoto } from "@/catalog/types";
 import { editedAt } from "@/catalog/edit-times";
+import { t } from "@/i18n";
 import { useCatalogStore } from "@/state/catalog-store";
 import { alertDialog, choiceDialog, confirmDialog } from "@/ui/components/ConfirmDialog";
 import { resolveDir } from "./folder-ops";
@@ -36,8 +37,6 @@ export interface LocateDeps {
   fileAt(relPath: string): Promise<PickedFile | null>;
   hasEdits(id: string): boolean;
 }
-
-const TITLE = "Locate original";
 
 const folderOf = (relPath: string) => relPath.slice(0, Math.max(0, relPath.lastIndexOf("/")));
 const nameOf = (relPath: string) => relPath.slice(relPath.lastIndexOf("/") + 1);
@@ -64,8 +63,8 @@ export async function locateMissingPhoto(id: string, deps: LocateDeps = defaultD
   if (picked === null) return;
   if (picked === "outside") {
     await alertDialog({
-      title: TITLE,
-      message: `Pick a file inside the project folder, “${useProjectStore.getState().name}”. A photo's original has to be in its project.`,
+      title: t("project.locate.title"),
+      message: t("project.locate.outside", { name: useProjectStore.getState().name }),
     });
     return;
   }
@@ -89,26 +88,20 @@ async function mergeInto(missing: CatalogPhoto, other: CatalogPhoto, deps: Locat
   const { removePhotos } = useCatalogStore.getState();
   if (!deps.hasEdits(other.id)) {
     const merge = await confirmDialog({
-      title: TITLE,
-      message:
-        `“${other.relPath}” is already in the catalogue as a separate photo, with no edits. ` +
-        `Merge it into the missing photo “${missing.relPath}”? The missing photo takes the file and keeps its ` +
-        `edits, ratings and keywords, and the separate photo leaves the catalogue.`,
-      confirmLabel: "Merge",
+      title: t("project.locate.title"),
+      message: t("project.locate.merge", { other: other.relPath, missing: missing.relPath }),
+      confirmLabel: t("project.locate.merge.confirm"),
     });
     if (!merge) return false;
     await removePhotos([other.id]);
     return true;
   }
   const keep = await choiceDialog({
-    title: TITLE,
-    message:
-      `“${other.relPath}” is already in the catalogue as a separate photo, and it and the missing photo ` +
-      `“${missing.relPath}” both have edits. Which photo's edits, ratings and keywords should the file keep? ` +
-      `The other photo leaves the catalogue.`,
+    title: t("project.locate.title"),
+    message: t("project.locate.keep", { other: other.relPath, missing: missing.relPath }),
     choices: [
-      { value: "other", label: `Keep ${nameOf(other.relPath)}` },
-      { value: "missing", label: `Keep ${nameOf(missing.relPath)} (missing)` },
+      { value: "other", label: t("project.locate.keep.other", { file: nameOf(other.relPath) }) },
+      { value: "missing", label: t("project.locate.keep.missing", { file: nameOf(missing.relPath) }) },
     ],
   });
   if (keep === null) return false;
@@ -142,13 +135,11 @@ async function relinkFolderMates(located: CatalogPhoto, picked: PickedFile, deps
     )
   ).flat();
   if (found.length === 0) return;
-  const n = found.length;
+  const count = found.length;
   const relinkAll = await confirmDialog({
-    title: TITLE,
-    message:
-      `${n} other photo${n === 1 ? "" : "s"} missing from “${shownFolder(from)}” ${n === 1 ? "is" : "are"} in ` +
-      `“${shownFolder(to)}” under the same name. Relink ${n === 1 ? "it" : "them"} there too?`,
-    confirmLabel: `Relink ${n}`,
+    title: t("project.locate.title"),
+    message: t("project.locate.mates", { count, from: shownFolder(from), to: shownFolder(to) }),
+    confirmLabel: t("project.locate.mates.confirm", { count }),
   });
   if (relinkAll) await relink(found);
 }
@@ -208,8 +199,8 @@ async function pickInProject(photo: CatalogPhoto): Promise<PickedFile | "outside
   const fs = nativeFs();
   if (rootPath !== null && fs?.pickFile) {
     const path = await fs.pickFile([
-      ...(ext ? [{ name: `${ext.toUpperCase()} files`, extensions: [ext] }] : []),
-      { name: "All files", extensions: ["*"] },
+      ...(ext ? [{ name: t("project.locate.filesOfType", { type: ext.toUpperCase() }), extensions: [ext] }] : []),
+      { name: t("project.locate.allFiles"), extensions: ["*"] },
     ]);
     if (path === null) return null;
     const relPath = relativeTo(rootPath, path);

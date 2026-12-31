@@ -17,6 +17,7 @@
 
 import { historyCursor } from "@/catalog/history-cursor";
 import type { EditSnapshot, EditState } from "@/catalog/types";
+import { MessageError, saidBy } from "@/i18n/message-error";
 import { failureReason } from "./catalog-errors";
 import { readChangeStamps, type ChangeStamp } from "./change-stamps";
 import {
@@ -167,14 +168,14 @@ function editFor(photoId: string, bytes: Uint8Array): EditFile | null {
 
 /** A photo's edit file is there but couldn't be read, even after waiting a few
  *  seconds, or holds another photo's edit. */
-export class EditUnreadableError extends Error {
+export class EditUnreadableError extends MessageError {
   readonly photoId: string;
   readonly reason: string;
   readonly cause?: unknown;
 
   constructor(photoId: string, cause: unknown) {
     const reason = failureReason(cause);
-    super(`The edit of ${photoId} can't be read (${reason}).`);
+    super("project.error.editUnreadable", { photo: photoId, reason: saidBy(cause) && cause instanceof Error ? cause : reason });
     this.name = "EditUnreadableError";
     this.photoId = photoId;
     this.reason = reason;
@@ -184,14 +185,14 @@ export class EditUnreadableError extends Error {
 
 /** A photo's edit file is damaged, and the copy of it that would have been kept
  *  before it is replaced couldn't be written. */
-export class EditDamagedError extends Error {
+export class EditDamagedError extends MessageError {
   readonly photoId: string;
   readonly reason: string;
   readonly cause?: unknown;
 
   constructor(photoId: string, cause: unknown) {
     const reason = failureReason(cause);
-    super(`The edit of ${photoId} is damaged and a copy of it couldn't be kept (${reason}).`);
+    super("project.error.editDamaged", { photo: photoId, reason });
     this.name = "EditDamagedError";
     this.photoId = photoId;
     this.reason = reason;
@@ -201,12 +202,12 @@ export class EditDamagedError extends Error {
 
 /** The file a photo's edit would be written to holds another photo's edit: their ids
  *  share a file name. Written over, that photo's history would be lost. */
-export class EditNameClashError extends Error {
+export class EditNameClashError extends MessageError {
   readonly photoId: string;
   readonly holder: string;
 
   constructor(photoId: string, holder: string) {
-    super(`The edit of ${photoId} can't be stored: its file holds the edit of ${holder}.`);
+    super("project.error.editNameClash", { photo: photoId, holder });
     this.name = "EditNameClashError";
     this.photoId = photoId;
     this.holder = holder;
@@ -214,14 +215,12 @@ export class EditNameClashError extends Error {
 }
 
 /** A photo's edit file was saved by a newer Safelight. */
-export class EditTooNewError extends Error {
+export class EditTooNewError extends MessageError {
   readonly photoId: string;
   readonly format: number;
 
   constructor(photoId: string, format: number) {
-    super(
-      `The edit of ${photoId} was saved by a newer version of Safelight (edit format ${format}).`,
-    );
+    super("project.error.editTooNew", { photo: photoId, format });
     this.name = "EditTooNewError";
     this.photoId = photoId;
     this.format = format;
@@ -337,7 +336,7 @@ export class EditFiles {
       if (parsed.edit.photoId !== photoId)
         throw new EditUnreadableError(
           photoId,
-          new Error(`it holds the edit of ${parsed.edit.photoId}`),
+          new MessageError("project.error.editOfAnother", { photo: parsed.edit.photoId }),
         );
       if (parsed.partial) {
         const seen = await this.seeDamaged(photoId, shard, name, bytes);

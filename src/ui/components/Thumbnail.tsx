@@ -7,6 +7,7 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "rea
 import type { CropRect } from "@/catalog/types";
 import type { CatalogPhoto } from "@/catalog/types";
 import { photoDisplayName } from "@/catalog/copy-name";
+import { shownReason } from "@/catalog/decode-reason";
 import { missingOriginalTip } from "@/catalog/missing-original";
 import { useEditedAt } from "@/catalog/edit-times";
 import { boundaryKey } from "@/extensions/guard";
@@ -82,7 +83,8 @@ function ThumbnailImpl({
   const isReject = photo.flag === "reject";
   // A photo whose original is missing recedes the same way, beside its badge.
   const dimmed = isReject || photo.missing === true;
-  const missingTip = photo.missing ? missingOriginalTip(photo) : null;
+  const t = useT();
+  const missingTip = photo.missing ? missingOriginalTip(t, photo) : null;
 
   // Virtual copies show "base_<copyName>.ext" so they read distinctly from the
   // master they share a file with.
@@ -145,7 +147,6 @@ function ThumbnailImpl({
   const badges = useThumbnailBadges();
   // The Recent scope shows photos from every folder, so each says which it is in.
   const place = useRecentPlace(photo.id);
-  const t = useT();
 
   // The cell clips what it draws to its rounded corners; an expanded stack's
   // tray sits behind it, in a wrapper that doesn't, so it can reach into the gap.
@@ -182,10 +183,10 @@ function ThumbnailImpl({
           // pulsing skeleton that reads as "still loading".
           <div
             className="flex h-full w-full flex-col items-center justify-center gap-1 bg-surface-2 text-text-secondary"
-            title={`${photo.filename}: ${photo.decodeError}`}
+            title={t("photos.fileReason", { file: photo.filename, reason: shownReason(t, photo.decodeError) })}
           >
             <span aria-hidden="true" className="text-lg leading-none">{"⚠"}</span>
-            <span className="line-clamp-3 px-1 text-center text-[10px] leading-tight">{photo.decodeError}</span>
+            <span className="line-clamp-3 px-1 text-center text-[10px] leading-tight">{shownReason(t, photo.decodeError)}</span>
           </div>
         ) : missingTip ? (
           // No stored preview, and no original to build one from: a still mark.
@@ -235,7 +236,7 @@ function ThumbnailImpl({
           {(photo.flag === "pick" || photo.flag === "reject") && (
             <div
               role="img"
-              aria-label={isReject ? "Rejected" : "Pick"}
+              aria-label={t(isReject ? "photos.flag.rejected" : "photos.flag.pick")}
               className={`shrink-0 rounded bg-black/50 px-1 text-[10px] leading-tight ${
                 isReject ? "text-label-red" : "text-flag-pick"
               }`}

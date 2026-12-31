@@ -35,13 +35,15 @@ import { CORE_EXTENSION_ID } from "@/extensions/core-extension";
 import type { ExportFrame, ExportProcessorContext, ExportProcessorContribution } from "@/extensions/types";
 import { getSettings } from "@/state/settings-store";
 import { showsEdit } from "@/state/fallback-rules";
-import { GRAPHICS_UNAVAILABLE, probeGraphics } from "@/state/graphics-store";
+import { probeGraphics } from "@/state/graphics-store";
 import { buildExportIfds, embedExif, serializeExifTiff, type ExportIfds } from "./exif-write";
 import { encodePng16 } from "./png16";
 import { applyOutputSharpening } from "./sharpen";
 import { encodeTiff } from "./tiff";
 import { photoGeometry } from "@/rendering/photo-geometry";
 import { ZipWriter } from "./zip";
+import { listed, sentences, t } from "@/i18n";
+import { MessageError } from "@/i18n/message-error";
 import { failsEveryWrite, fsErrorText, mayFailEveryWrite } from "@/project/fs-errors";
 import { nativeFs, nativePathOf, readFileSlice } from "@/project/native-fs";
 import { isHeifHead } from "@/raw/heif-container";
@@ -173,14 +175,9 @@ export interface ExportResult {
   missing?: string[];
 }
 
-/** "Glow", "Glow and Lens Blur", "Glow, Lens Blur and Relight". */
-function listed(names: readonly string[]): string {
-  return names.length < 3 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
-}
-
-const ON_THIS_CARD = "couldn't run on this graphics card";
-const AT_THIS_SIZE = "couldn't run at this export size";
-const TOO_MANY = "couldn't run with so many effects at once";
+/** Why an effect missed out: the graphics card can't run it, it had no room among
+ *  so many effects, or none at the export's size. */
+type MissedFor = "card" | "crowded" | "size";
 
 function withoutEffectsText(
   count: number,
@@ -188,21 +185,22 @@ function withoutEffectsText(
   atSize: readonly string[] = [],
   tooMany: readonly string[] = [],
 ): string {
-  if (!names || names.length === 0) {
-    return `${count} exported without an extension's effect (it ${ON_THIS_CARD}).`;
-  }
-  const sized = new Set(atSize);
-  const crowded = new Set(tooMany);
-  const groups: [string[], string][] = [
-    [names.filter((name) => !sized.has(name) && !crowded.has(name)), ON_THIS_CARD],
-    [names.filter((name) => crowded.has(name)), TOO_MANY],
-    [names.filter((name) => sized.has(name) && !crowded.has(name)), AT_THIS_SIZE],
-  ];
-  const present = groups.filter(([group]) => group.length > 0);
-  if (names.length === 1) return `${count} exported without ${names[0]}'s effect (it ${present[0][1]}).`;
-  const why =
-    present.length > 1 ? present.map(([group, cause]) => `${listed(group)} ${cause}`).join("; ") : `they ${present[0][1]}`;
-  return `${count} exported without the effects of ${listed(names)} (${why}).`;
+  if (!names || names.length === 0) return t("export.without.unnamed", { count });
+  const why = (name: string): MissedFor =>
+    tooMany.includes(name) ? "crowded" : atSize.includes(name) ? "size" : "card";
+  if (names.length === 1) return t(`export.without.one.${why(names[0])}`, { count, effect: names[0] });
+  const groups = (["card", "crowded", "size"] as const)
+    .map((cause) => ({ cause, group: names.filter((name) => why(name) === cause) }))
+    .filter(({ group }) => group.length > 0);
+  const effects = listed(names);
+  if (groups.length === 1) return t(`export.without.many.${groups[0].cause}`, { count, effects });
+  return t("export.without.mixed", {
+    count,
+    effects,
+    why: groups
+      .map(({ cause, group }) => t(`export.without.why.${cause}`, { count: group.length, effects: listed(group) }))
+      .join(t("export.without.whyGap")),
+  });
 }
 
 /** The name of the extension a stage, or a mask copy of one, came from, or a
@@ -218,40 +216,39 @@ function errorReason(e: unknown): string {
   return fsErrorText(e);
 }
 
-const CONTEXT_LOST = "the graphics driver reset";
-
 // A lost context draws and reads back blank frames, which must never be written.
 function failIfContextLost(renderer: WebGLRenderer): void {
-  if (renderer.contextLost) throw new Error(CONTEXT_LOST);
+  if (renderer.contextLost) throw new MessageError("export.reason.graphicsReset");
 }
 
 /** The Export panel's line on a finished batch: how many photos it exported,
  *  and any that fell short of what was asked. */
 export function exportStatus(result: ExportResult): string {
-  const photos = `${result.exported} photo${result.exported === 1 ? "" : "s"}`;
-  const when = result.exported === 0 ? "before exporting any photos" : `after exporting ${photos}`;
-  let msg: string;
-  if (result.stopped) msg = `Stopped: ${result.stopped}, ${when}.`;
-  else if (result.cancelled) msg = `Cancelled ${when}.`;
-  else if (result.failed.length === 0) msg = `Exported ${photos}.`;
-  else msg = `Exported ${result.exported}; ${result.failed.length} could not be exported.`;
-  if (result.degradedTo8Bit > 0) {
-    msg += ` ${result.degradedTo8Bit} exported as 8-bit (device can't render 16-bit).`;
-  }
-  if (result.reducedPrecision > 0) {
-    msg += ` ${result.reducedPrecision} exported at reduced 16-bit precision (device can't render full precision).`;
-  }
-  if (result.withoutStages) {
-    msg += ` ${withoutEffectsText(result.withoutStages, result.withoutEffects, result.withoutEffectsAtSize, result.withoutEffectsTooMany)}`;
-  }
-  const missing = result.missing?.length ?? 0;
-  if (missing > 0) {
-    msg += ` ${missing} skipped: ${missing === 1 ? "its original is" : "their originals are"} missing.`;
-  }
-  if (result.zipFellBack) {
-    msg += " ZIP exceeded 4 GiB; delivered as individual files.";
-  }
-  return msg;
+  const { exported: count, failed, stopped, cancelled } = result;
+  const lines: string[] = [];
+  if (stopped)
+    lines.push(
+      count === 0
+        ? t("export.stopped.none", { reason: stopped })
+        : t("export.stopped.after", { reason: stopped, count }),
+    );
+  else if (cancelled) lines.push(count === 0 ? t("export.cancelled.none") : t("export.cancelled.after", { count }));
+  else if (failed.length === 0) lines.push(t("export.done", { count }));
+  else lines.push(t("export.someFailed", { exported: count, failed: failed.length }));
+  if (result.degradedTo8Bit > 0) lines.push(t("export.as8Bit", { count: result.degradedTo8Bit }));
+  if (result.reducedPrecision > 0) lines.push(t("export.reducedPrecision", { count: result.reducedPrecision }));
+  if (result.withoutStages)
+    lines.push(
+      withoutEffectsText(
+        result.withoutStages,
+        result.withoutEffects,
+        result.withoutEffectsAtSize,
+        result.withoutEffectsTooMany,
+      ),
+    );
+  if (result.missing?.length) lines.push(t("export.missing", { count: result.missing.length }));
+  if (result.zipFellBack) lines.push(t("export.zipTooLarge"));
+  return sentences(lines);
 }
 
 type BitDepthSettings = Pick<ExportSettings, "format" | "tiffBitDepth" | "pngBitDepth">;
@@ -844,9 +841,6 @@ function withValues(saved: SavedEdit, values: Record<string, unknown> | null): S
   return values && Object.keys(values).length > 0 ? { ...saved, paramBag: { ...saved.paramBag, ...values } } : saved;
 }
 
-/** Why nothing is exported when extensionsStarting gives up. */
-const STILL_STARTING = "Safelight's extensions are still starting. Try again in a moment.";
-
 async function preparePhoto(
   photo: CatalogPhoto,
   settings: DecodeNeeds,
@@ -1081,9 +1075,7 @@ async function drawOne(
   // picture, and with an edit rendered into it the edit would apply twice.
   const offline = image.kind === "bitmap" && image.fallback?.offline === true;
   if (offline || showsEdit(image)) {
-    const failure = offline
-      ? "The original isn't available."
-      : "The original can't be read.";
+    const failure = t(offline ? "project.originalUnavailable" : "project.originalUnreadable");
     return { blob: null, width: 0, height: 0, degradedTo8Bit: false, reducedPrecision: false, failure };
   }
   const { w, h } = sizeOf(image);
@@ -1262,7 +1254,7 @@ async function makeBatchRenderer(
     const graphics = renderer ? null : probeGraphics();
     return {
       unavailable:
-        graphics?.webgl2 === "no" ? GRAPHICS_UNAVAILABLE : errorReason(err),
+        graphics?.webgl2 === "no" ? t("export.noGraphics") : errorReason(err),
     };
   }
   return { renderer, canvas };
@@ -1507,7 +1499,7 @@ class JobRun {
     try {
       for await (const entry of listNames(this.destDir)) this.usedNames.add(nameKey(entry));
     } catch (e) {
-      console.warn("[export] the folder can't be listed; checking each name as it is written:", errorReason(e));
+      console.warn("[export] the folder can't be listed; checking each name as it is written:", e);
     }
   }
 
@@ -1610,7 +1602,7 @@ class JobRun {
         await useCatalogStore.getState().addPhotos([{ ...built, relPath, folder }]);
         added = true;
       } catch (e) {
-        console.warn(`[export] "${relPath}" was written but couldn't be added to the catalogue; the project's next scan adds it:`, errorReason(e));
+        console.warn(`[export] "${relPath}" was written but couldn't be added to the catalogue; the project's next scan adds it:`, e);
       }
     }
     return added;
@@ -1690,7 +1682,7 @@ async function exportJobs(
     }));
   const pass = projectPassSignal();
   const starting = extensionsStarting(startedBy);
-  if (starting && !(await starting)) return failAll(STILL_STARTING);
+  if (starting && !(await starting)) return failAll(t("export.starting"));
   const ahead = new DecodeAhead(photos, decodeNeedsOf(jobs), signal, startedBy);
   const made = await makeBatchRenderer(jobs[0].settings, photos[0], ahead);
   if ("unavailable" in made) {
@@ -1789,7 +1781,7 @@ async function exportJobs(
               // The export's own canvas never gets its context back: every job's
               // later frames would come out blank.
               if (renderer.contextLost) {
-                for (const other of live()) other.stopped = CONTEXT_LOST;
+                for (const other of live()) other.stopped = t("export.reason.graphicsReset");
                 blameLostContext();
               }
             } finally {
@@ -1803,7 +1795,7 @@ async function exportJobs(
             cancel();
             break photos;
           }
-          if (!blob) run.fail(photo, renderReason ?? "render failed");
+          if (!blob) run.fail(photo, renderReason ?? t("export.reason.render"));
           onProgress?.({ done: ++done, total, filename: photo.filename, job: k });
         }
       } finally {
@@ -1829,7 +1821,7 @@ async function exportJobs(
       await useProjectStore
         .getState()
         .refreshTree()
-        .catch((e: unknown) => console.warn("[export] the folder list couldn't be refreshed:", errorReason(e)));
+        .catch((e: unknown) => console.warn("[export] the folder list couldn't be refreshed:", e));
     }
   }
   return runs.map((run) => run.finish());

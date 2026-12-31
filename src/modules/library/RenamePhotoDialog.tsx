@@ -5,6 +5,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Dialog } from "@/ui/components/Dialog";
+import { useT } from "@/i18n";
 
 // Characters no Windows/macOS/Linux filesystem accepts in a path segment, plus
 // control chars — the same name reaches the on-disk rename verbatim.
@@ -46,6 +47,7 @@ export function RenamePhotoDialog({
   onSubmit,
   onCancel,
 }: Props) {
+  const t = useT();
   const [name, setName] = useState(initial);
   const inputRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -60,9 +62,9 @@ export function RenamePhotoDialog({
   );
   const trimmed = name.trim();
   const error = ILLEGAL_CHARS.test(name)
-    ? 'Name can\'t contain / \\ : * ? " < > |.'
+    ? t("photos.rename.characters")
     : trimmed !== "" && taken.has(trimmed.toLowerCase())
-      ? `“${trimmed}” is already taken.`
+      ? t("photos.rename.taken", { name: trimmed })
       : null;
   const canSave = trimmed.length > 0 && !error;
   const submit = () => {
@@ -85,7 +87,7 @@ export function RenamePhotoDialog({
             ref={inputRef}
             type="text"
             value={name}
-            placeholder={placeholder ?? "Name"}
+            placeholder={placeholder ?? t("photos.rename.name")}
             aria-label={title}
             onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => {
@@ -106,14 +108,14 @@ export function RenamePhotoDialog({
           className="rounded bg-surface-2 px-3 py-1 text-[11px] text-text-secondary hover:bg-surface-3"
           onClick={onCancel}
         >
-          Cancel
+          {t("common.cancel")}
         </button>
         <button
           disabled={!canSave}
           className="rounded bg-slider-fill px-3 py-1 text-[11px] font-medium text-on-accent hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
           onClick={submit}
         >
-          Rename
+          {t("photos.rename.confirm")}
         </button>
       </div>
     </Dialog>

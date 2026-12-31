@@ -18,7 +18,8 @@ import { mapLimit, writeJSON } from "./fs";
 import type { CatalogPhoto } from "@/catalog/types";
 import { SIDECAR_SUFFIX, type PhotoSidecar } from "./sidecar";
 import { isSourceRoot } from "./library-sources";
-import { ORIGINAL_UNAVAILABLE } from "@/catalog/missing-originals";
+import { unavailableReason } from "@/catalog/missing-originals";
+import { t } from "@/i18n";
 
 export { SIDECAR_SUFFIX };
 
@@ -410,18 +411,18 @@ export async function revealPhoto(
 ): Promise<{ ok: true } | { ok: false; reason: string }> {
   const rootHandle = root();
   const photo = useCatalogStore.getState().photos.find((p) => p.id === id);
-  if (!rootHandle || !photo) return { ok: false, reason: "The photo isn't in the open folder." };
-  if (photo.missing) return { ok: false, reason: ORIGINAL_UNAVAILABLE };
+  if (!rootHandle || !photo) return { ok: false, reason: t("photos.show.notHere") };
+  if (photo.missing) return { ok: false, reason: unavailableReason(1) };
   // Prefer the file handle's own absolute path; fall back to root + relPath.
   let filePath = nativePathOf(photo.fileHandle);
   if (!filePath) {
     const rootPath = nativePathOf(rootHandle);
     filePath = rootPath ? `${rootPath.replace(/[/\\]+$/, "")}/${photo.relPath}` : null;
   }
-  if (!filePath) return { ok: false, reason: "Showing a file in its folder needs the desktop app." };
+  if (!filePath) return { ok: false, reason: t("photos.show.desktop") };
   return (await revealNativePath(filePath))
     ? { ok: true }
-    : { ok: false, reason: "The file may have moved or been deleted." };
+    : { ok: false, reason: t("photos.show.moved") };
 }
 
 export type RenamePhotoResult =
@@ -438,42 +439,42 @@ export async function renamePhoto(
 ): Promise<RenamePhotoResult> {
   const rootHandle = root();
   if (!rootHandle) {
-    if (useProjectStore.getState().folderAway) return { ok: false, reason: ORIGINAL_UNAVAILABLE };
+    if (useProjectStore.getState().folderAway) return { ok: false, reason: unavailableReason(1) };
     const source = isSourceRoot(useProjectStore.getState().root);
     return {
       ok: false,
-      reason: source ? "Photos from a library source can't be renamed from Safelight." : "No project is open.",
+      reason: t(source ? "photos.rename.source" : "photos.noProject"),
     };
   }
   const photo = useCatalogStore.getState().photos.find((p) => p.id === id);
-  if (!photo) return { ok: false, reason: "Photo not found." };
-  if (photo.missing) return { ok: false, reason: ORIGINAL_UNAVAILABLE };
+  if (!photo) return { ok: false, reason: t("photos.rename.notFound") };
+  if (photo.missing) return { ok: false, reason: unavailableReason(1) };
   // A virtual copy owns no file — renaming would hit the master's actual file.
   // Its display name is changed via setCopyName instead (handled by the caller).
   if (photo.copyOf) {
     return {
       ok: false,
-      reason: "A virtual copy shares its original's file; rename the original instead.",
+      reason: t("photos.rename.virtualCopy"),
     };
   }
 
   const [, ext] = splitExt(photo.filename);
   // The original extension is always re-appended, so only the base is cleaned.
   const cleanBase = cleanEntryName(newBaseName);
-  if (!cleanBase) return { ok: false, reason: "Name can't be empty." };
+  if (!cleanBase) return { ok: false, reason: t("photos.rename.empty") };
   const newFilename = cleanBase + ext;
   if (newFilename === photo.filename) return { ok: true, filename: photo.filename };
 
   const newRel = joinRel(photo.folder, newFilename);
   if (await nameTaken(rootHandle, photo.relPath, newRel, "file")) {
-    return { ok: false, reason: `“${newFilename}” already exists in this folder.` };
+    return { ok: false, reason: t("photos.nameTaken", { name: newFilename }) };
   }
 
   try {
     await moveOnDisk(rootHandle, photo.relPath, newRel, "file");
   } catch (e) {
     console.error(`[folder-ops] rename ${photo.relPath} → ${newRel} failed:`, e);
-    return { ok: false, reason: "Couldn't rename the file on disk." };
+    return { ok: false, reason: t("photos.rename.failed") };
   }
 
   await carrySidecar(
@@ -505,7 +506,7 @@ export async function deleteFolder(rel: string): Promise<void> {
   } catch (e) {
     console.error(`[folder-ops] delete ${rel} failed:`, e);
     await useProjectStore.getState().refreshTree();
-    throw new Error(`Couldn't delete the folder “${rel}”.`, { cause: e });
+    throw new Error(t("photos.deleteFolder.failed", { folder: rel }), { cause: e });
   }
 
   const ids = useCatalogStore

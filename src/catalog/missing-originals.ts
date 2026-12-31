@@ -8,14 +8,13 @@
 // (CatalogPhoto.missing). The photo menu turns them off with these words as its
 // tooltip; a key that asks for one says them in a notice.
 
+import { t } from "@/i18n";
 import { useCatalogStore } from "@/state/catalog-store";
 import { notifyCore } from "@/state/notification-store";
 
-export const ORIGINAL_UNAVAILABLE = "The original isn't available.";
-export const ORIGINALS_UNAVAILABLE = "The originals aren't available.";
-
 /** Why a file action can't run on `count` photos whose originals are missing. */
-export const unavailableReason = (count: number): string => (count > 1 ? ORIGINALS_UNAVAILABLE : ORIGINAL_UNAVAILABLE);
+export const unavailableReason = (count: number): string => 
+  t(count > 1 ? "project.originalsUnavailable" : "project.originalUnavailable");
 
 export function originalMissing(id: string): boolean {
   return useCatalogStore.getState().photos.some((p) => p.id === id && p.missing === true);
