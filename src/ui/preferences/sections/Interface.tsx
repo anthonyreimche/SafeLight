@@ -11,6 +11,7 @@ import { detachedModule } from "@/state/detach";
 import { openSetup } from "@/modules/welcome/setup/setup-store";
 import {
   DEFAULT_SETTINGS,
+  PANEL_DIM_MAX,
   updateSettings,
   useSettings,
   UI_FONT_PRESETS,
@@ -86,6 +87,7 @@ export function InterfaceSection() {
         checked={floatPanelHeight}
         onChange={(v) => updateSettings({ floatPanelHeight: v })}
       />
+      <PanelDimField />
       <ToggleField
         label={t("prefs.interface.panelEffectDots")}
         hint={t("prefs.interface.panelEffectDots.hint")}
@@ -181,6 +183,30 @@ export function InterfaceSection() {
       <FontField />
       <ChipStyleField />
       <SelectedRowField />
+    </div>
+  );
+}
+
+function PanelDimField() {
+  const t = useT();
+  const panelDim = useSettings((s) => s.panelDim);
+  const label = t("prefs.interface.panelDim");
+  if (!useFieldVisible(label)) return null;
+  return (
+    <div>
+      <SliderField
+        label={label}
+        title={t("prefs.interface.percent")}
+        value={Math.round(panelDim * 100)}
+        defaultValue={DEFAULT_SETTINGS.panelDim * 100}
+        min={0}
+        max={PANEL_DIM_MAX * 100}
+        step={5}
+        onChange={(v) => updateSettings({ panelDim: v / 100 })}
+      />
+      <p className="mt-1 text-[10px] leading-relaxed text-text-muted">
+        {t("prefs.interface.panelDim.hint")}
+      </p>
     </div>
   );
 }
@@ -368,6 +394,6 @@ export const interfaceSection: PrefSection = {
     return t("prefs.section.interface");
   },
   group: "General",
-  keywords: ["surround", "background", "grey", "gray", "neutral", "assessment", "proof", "mat", "border", "dim", "darken", "window", "preferences", "modal", "slider", "jump", "cursor", "click", "drag", "dropdown", "scroll", "wheel", "suggestion", "autocomplete", "complete", "enter", "solo", "accordion", "collapse", "expand", "panel", "chip", "pill", "tag", "keyword", "selected", "selection", "row", "list", "highlight", "effect", "switched", "off", "disabled", "hide", "grey", "gray", "dim", "power", "cross", "crossed", "strike", "bright"],
+  keywords: ["surround", "background", "grey", "gray", "neutral", "assessment", "proof", "mat", "border", "dim", "darken", "fade", "focus", "window", "preferences", "modal", "slider", "jump", "cursor", "click", "drag", "dropdown", "scroll", "wheel", "suggestion", "autocomplete", "complete", "enter", "solo", "accordion", "collapse", "expand", "panel", "chip", "pill", "tag", "keyword", "selected", "selection", "row", "list", "highlight", "effect", "switched", "off", "disabled", "hide", "grey", "gray", "dim", "power", "cross", "crossed", "strike", "bright"],
   render: () => <InterfaceSection />,
 };
