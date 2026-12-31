@@ -315,6 +315,9 @@ export type WorkerResponse =
   // failure falls through to the generic "error" response, which isn't tied to a
   // request, so renderThumbnailAsync hangs forever and wedges the caller.
   | { type: "thumbnailError"; requestId: string; message: string }
+  // A frame of this size is more than the graphics card can draw whole, so none
+  // was: asking again gets the same.
+  | { type: "thumbnailTooLarge"; requestId: string; width: number; height: number }
   | { type: "sourceBound"; reqId: number; hit: boolean }
   | { type: "captured"; reqId: number; bitmap: ImageBitmap }
   // null: no renderer, no source, no float render targets, or the draw threw.

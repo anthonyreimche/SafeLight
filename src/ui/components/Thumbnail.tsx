@@ -22,6 +22,7 @@ import { ErrorBoundary } from "./ErrorBoundary";
 import { Rating } from "./Rating";
 import { StackBadge, StackTray } from "./StackBadge";
 import { BadgeRowShortLabels, ThumbnailBadge, useBadgeRowShortLabels } from "./ThumbnailBadge";
+import { useColourLabel } from "./colour-label";
 import { usePhotoOption } from "./use-photo-option";
 import { usePreviewFade } from "./use-preview-fade";
 import { usePreviewRequest } from "./use-preview-request";
@@ -71,9 +72,7 @@ function ThumbnailImpl({
 
   // Colour label drives a solid bottom bar + a faint cell tint so a labelled photo
   // reads at a glance while scanning, instead of a single 2px corner dot.
-  const labelBar = photo.colorLabel !== "none" ? colorLabelClasses[photo.colorLabel] : null;
-  const labelTint =
-    photo.colorLabel !== "none" ? colorLabelTints[photo.colorLabel] : "bg-surface-1";
+  const label = useColourLabel(photo.colorLabel);
 
   // Rejected photos recede: dim only the image so they read as rejected while
   // the flag/rating badges stay crisp. No desaturation — dimming, not B&W.
@@ -147,6 +146,7 @@ function ThumbnailImpl({
   const badges = useThumbnailBadges();
   // The Recent scope shows photos from every folder, so each says which it is in.
   const place = useRecentPlace(photo.id);
+  const flagName = t(isReject ? "photos.flag.rejected" : "photos.flag.pick");
 
   // The cell clips what it draws to its rounded corners; an expanded stack's
   // tray sits behind it, in a wrapper that doesn't, so it can reach into the gap.
@@ -157,7 +157,7 @@ function ThumbnailImpl({
         ref={cellRef}
         {...optionProps}
         data-photo-id={photo.id}
-        className={`group relative cursor-pointer overflow-hidden rounded ${labelTint} ${borderClass}`}
+        className={`group relative cursor-pointer overflow-hidden rounded ${label?.tint ?? "bg-surface-1"} ${borderClass}`}
         style={{ width: size, height: size }}
         draggable={!!onDragStart}
         onDragStart={onDragStart ? (e) => onDragStart(photo.id, e) : undefined}
@@ -205,9 +205,10 @@ function ThumbnailImpl({
           <CropFrame crop={frameCrop} width={natural.width} height={natural.height} style={turnStyle} />
         )}
 
-        {/* Extension badges by order, then edited, the file type and the flag in the
-            corner. The row is held inside the cell: in a small one the extension
-            badges narrow first, so nothing spills past the cell's left edge. */}
+        {/* Extension badges by order, then edited, the file type, the colour label's
+            name and the flag in the corner. The row is held inside the cell: in a
+            small one the extension badges narrow first, so nothing spills past the
+            cell's left edge. */}
         <div ref={badgeRow.ref} data-thumbnail-badges="" className="absolute top-1 right-1 left-1 flex items-start justify-end gap-0.5 overflow-hidden">
           <BadgeRowShortLabels value={badgeRow.short}>
           {place && <ThumbnailBadge title={t("library.recentPlace", { place: place.place })}>{place.folder}</ThumbnailBadge>}
@@ -233,10 +234,16 @@ function ThumbnailImpl({
               <span aria-hidden="true">{"⚠"}</span>
             </ThumbnailBadge>
           )}
+          {label?.name && (
+            <ThumbnailBadge title={label.title} short={label.name.short} fixed>
+              {label.name.full}
+            </ThumbnailBadge>
+          )}
           {(photo.flag === "pick" || photo.flag === "reject") && (
             <div
               role="img"
-              aria-label={t(isReject ? "photos.flag.rejected" : "photos.flag.pick")}
+              aria-label={flagName}
+              title={flagName}
               className={`shrink-0 rounded bg-black/50 px-1 text-[10px] leading-tight ${
                 isReject ? "text-label-red" : "text-flag-pick"
               }`}
@@ -265,11 +272,18 @@ function ThumbnailImpl({
 
         {photo.stackId && <StackBadge photoId={photo.id} />}
 
-        {labelBar && (
-          <div className={`pointer-events-none absolute inset-x-0 bottom-0 h-[3px] ${labelBar}`} />
+        {label && (
+          <div
+            {...(label.name ? { "aria-hidden": true } : { role: "img", "aria-label": label.title })}
+            className={`pointer-events-none absolute inset-x-0 bottom-0 h-[3px] ${label.strip}`}
+          />
         )}
 
-        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent p-1.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+        {/* The hover strip lies over the label's bar, so it holds the bar's tooltip. */}
+        <div
+          title={label?.title}
+          className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent p-1.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+        >
           <Rating
             value={photo.rating}
             onChange={onRatingChange ? (r) => onRatingChange(photo.id, r) : undefined}
@@ -339,21 +353,3 @@ function fileTypeOf(filename: string): string | null {
   const dot = filename.lastIndexOf(".");
   return dot > 0 && dot < filename.length - 1 ? filename.slice(dot + 1).toUpperCase() : null;
 }
-
-const colorLabelClasses: Record<string, string> = {
-  red: "bg-label-red",
-  yellow: "bg-label-yellow",
-  green: "bg-label-green",
-  blue: "bg-label-blue",
-  purple: "bg-label-purple",
-};
-
-// Faint wash behind the (object-contain) thumbnail so the label colour reads in
-// the letterbox margins as well as on the bottom bar.
-const colorLabelTints: Record<string, string> = {
-  red: "bg-label-red/20",
-  yellow: "bg-label-yellow/20",
-  green: "bg-label-green/20",
-  blue: "bg-label-blue/20",
-  purple: "bg-label-purple/20",
-};
