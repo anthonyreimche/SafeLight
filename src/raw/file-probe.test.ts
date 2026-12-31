@@ -84,6 +84,31 @@ describe("losesAt8Bits", () => {
     expect(await loses(encodeTiff(BIG, 400, 300, { bitDepth: 8, icc }))).toBe(true);
   });
 
+  it("is true for 8 bits of Lab, of CMYK with a profile, and of channels stored apart", async () => {
+    const page = (photometric: number, planar: number, profile?: Uint8Array) =>
+      loses(
+        new Uint8Array(
+          buildTiff([
+            {
+              fields: [
+                field(258, TYPE.SHORT, 8, 8, 8),
+                field(262, TYPE.SHORT, photometric),
+                field(277, TYPE.SHORT, 3),
+                field(284, TYPE.SHORT, planar),
+                ...(profile ? [field(34675, TYPE.UNDEFINED, ...profile)] : []),
+              ],
+            },
+          ]),
+        ),
+      );
+
+    expect(await page(2, 1)).toBe(false);
+    expect(await page(2, 2)).toBe(true);
+    expect(await page(8, 1)).toBe(true);
+    expect(await page(5, 1)).toBe(false);
+    expect(await page(5, 1, lutIccProfile({ tag: "mft2", pcs: "Lab ", inks: true, gridPoints: [5, 5, 5] }))).toBe(true);
+  });
+
   it("passes on a read that fails", async () => {
     await expect(losesAt8Bits("a.tif", () => Promise.reject(new Error("EBUSY")))).rejects.toThrow("EBUSY");
   });

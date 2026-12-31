@@ -7,16 +7,20 @@
 // it, told from the parts of the file that say so. A file on the desktop is read
 // in pieces, so a scan of hundreds of megabytes costs a few small reads.
 
-import { embeddedInputColour, readsAsSrgb } from "@/rendering/input-colour";
+import { embeddedInkColour, embeddedInputColour, readsAsSrgb } from "@/rendering/input-colour";
 import { isDeepPng, isDeepPngHead, PNG_HEADER_BYTES } from "./png-codes";
 import { isDeepNetpbmHead, isNetpbmName, NETPBM_HEADER_BYTES } from "./netpbm";
 import type { CodeDecoder } from "./profile-frame";
 import { isTiffName } from "./tiff-image";
+import { PHOTOMETRIC } from "./tiff-samples";
 
 /** Bytes `[start, end)` of the file, fewer where it ends. */
 export type ReadRange = (start: number, end: number) => Promise<Uint8Array>;
 
 const BITS_PER_SAMPLE = 258;
+const PHOTOMETRIC_KIND = 262;
+const SAMPLES_PER_PIXEL = 277;
+const PLANAR_CONFIGURATION = 284;
 const ICC_PROFILE = 34675;
 const ENTRY_BYTES = 12;
 const SHORT_BYTES = 2;
@@ -31,8 +35,10 @@ async function exactly(read: ReadRange, start: number, length: number): Promise<
   return new DataView(bytes.buffer, bytes.byteOffset, length);
 }
 
-/** Whether any page of a TIFF holds over 8 bits a channel or a profile that
- *  isn't sRGB; true as well for a file whose structure can't be followed. */
+const SEPARATE_PLANES = 2;
+
+/** Whether any page of a TIFF holds over 8 bits a channel, a profile that isn't
+ *  sRGB, Lab, or its channels apart; true as well for a file whose structure can't be followed. */
 async function tiffLosesAt8Bits(read: ReadRange): Promise<boolean> {
   try {
     const header = await exactly(read, 0, 8);
@@ -44,6 +50,7 @@ async function tiffLosesAt8Bits(read: ReadRange): Promise<boolean> {
       if (page === MAX_PAGES) return true;
       const count = (await exactly(read, at, 2)).getUint16(0, le);
       const ifd = await exactly(read, at + 2, count * ENTRY_BYTES + 4);
+      let channels = 1;
       for (let entry = 0; entry < count * ENTRY_BYTES; entry += ENTRY_BYTES) {
         const tag = ifd.getUint16(entry, le);
         const length = ifd.getUint32(entry + 4, le);
@@ -54,9 +61,17 @@ async function tiffLosesAt8Bits(read: ReadRange): Promise<boolean> {
             ? ifd.getUint16(entry + 8, le)
             : (await exactly(read, valueAt, SHORT_BYTES)).getUint16(0, le);
           if (bits > 8) return true;
+        } else if (tag === PHOTOMETRIC_KIND) {
+          const kind = ifd.getUint16(entry + 8, le);
+          if (kind === PHOTOMETRIC.cieLab || kind === PHOTOMETRIC.iccLab) return true;
+        } else if (tag === SAMPLES_PER_PIXEL) {
+          channels = ifd.getUint16(entry + 8, le);
+        } else if (tag === PLANAR_CONFIGURATION) {
+          if (channels > 1 && ifd.getUint16(entry + 8, le) === SEPARATE_PLANES) return true;
         } else if (tag === ICC_PROFILE && length > 4) {
-          const colour = embeddedInputColour(await read(valueAt, valueAt + length));
-          if (colour && !readsAsSrgb(colour)) return true;
+          const profile = await read(valueAt, valueAt + length);
+          const colour = embeddedInputColour(profile);
+          if (colour ? !readsAsSrgb(colour) : embeddedInkColour(profile)) return true;
         }
       }
       at = ifd.getUint32(count * ENTRY_BYTES, le);
