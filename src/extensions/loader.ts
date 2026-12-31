@@ -55,12 +55,13 @@ import {
 import { keptVersion, setKept } from "./pins";
 import { appBlock, runnableVersion } from "./release-picks";
 import { useRunningPlugins } from "./running-plugins";
+import { noteExtensionsStarting, useExternalPluginsSettled } from "./startup";
 import { recordAppBlock } from "./start-failures";
 import { noteCommandPermission } from "./command-permissions";
 import { noteGitPermission } from "./git-permission";
 import { followSupersededNotes, noteSuperseded, takeSuperseded } from "./supersedes";
 
-export { useRunningPlugins };
+export { useExternalPluginsSettled, useRunningPlugins };
 
 /** Whether an installed extension is running in this window. */
 export const isPluginRunning = (id: string): boolean => isInstanceLive(id);
@@ -89,13 +90,6 @@ function loadDisabled(): string[] {
 
 export const useDisabledExtensions = create<{ ids: string[] }>(() => ({
   ids: loadDisabled(),
-}));
-
-/** False until the first pass over installed plugins has finished (or was
- *  skipped: no bridge). A detached window shows a "waiting" placeholder for a
- *  registered module until then, and "unavailable" after. */
-export const useExternalPluginsSettled = create<{ settled: boolean }>(() => ({
-  settled: false,
 }));
 
 /** The ids of the installed external plugins, as the launch pass listed them;
@@ -764,8 +758,10 @@ function modulesFirst(list: ExtensionManifest[]): ExtensionManifest[] {
 }
 
 export async function loadExternalPlugins(): Promise<void> {
+  const pass = queueEnablement(loadExternalPluginsOnce);
+  noteExtensionsStarting(pass);
   try {
-    await queueEnablement(loadExternalPluginsOnce);
+    await pass;
   } finally {
     useExternalPluginsSettled.setState({ settled: true });
   }

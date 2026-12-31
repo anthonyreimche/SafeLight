@@ -88,6 +88,8 @@ vi.mock("@/catalog/load-image", () => ({
   },
   photoSourceKey: (photo: CatalogPhoto) => `${photo.id}:${photo.rotation ?? 0}`,
 }));
+const startup = vi.hoisted(() => ({ starting: (_startedBy?: string): Promise<boolean> | null => null }));
+vi.mock("@/extensions/startup", () => ({ extensionsStarting: (startedBy?: string) => startup.starting(startedBy) }));
 vi.mock("./catalog-store", () => ({
   useCatalogStore: { getState: () => ({ photos: h.photos }) },
 }));
@@ -141,6 +143,23 @@ describe("measuring a photo off-screen", () => {
     expect(h.requests).toEqual([]);
     expect(h.decodes).toBe(0);
     expect(release).toHaveBeenCalledTimes(1);
+  });
+
+  // Batch Auto commits what it measures, so a frame short of an effect would
+  // leave wrong values on the photo.
+  it("isn't drawn until the extensions have started, on behalf of the one that asked", async () => {
+    const asked: (string | undefined)[] = [];
+    startup.starting = (startedBy) => {
+      asked.push(startedBy);
+      return Promise.resolve(false);
+    };
+    try {
+      expect(await renderPhotoFrame(ID, normalizeParams({}), {}, { startedBy: "batch" })).toBeNull();
+      expect(asked).toEqual(["batch"]);
+      expect(h.requests).toHaveLength(0);
+    } finally {
+      startup.starting = () => null;
+    }
   });
 
   it("holds the stage textures its bag names across every source it tries", async () => {
@@ -201,7 +220,7 @@ describe("measuring a photo off-screen", () => {
     await measure();
     await renderPhotoFrame("r", normalizeParams({ exposure: 1 }));
 
-    expect(asked).toEqual([{ background: true, targetEdge: 1280 }, { background: true }]);
+    expect(asked).toEqual([{ background: true, repeatable: true, targetEdge: 1280 }, { background: true, repeatable: true }]);
   });
 
   it("keeps a full decode as the photo's source", async () => {
@@ -565,7 +584,7 @@ describe("a frame at the size asked for", () => {
 
     await expect(renderPhotoFrame(ID, params, undefined, { maxEdge: 4000 })).resolves.toBe(frame);
 
-    expect(asked).toEqual([{ background: true, targetEdge: 4000 }]);
+    expect(asked).toEqual([{ background: true, repeatable: true, targetEdge: 4000 }]);
     expect(h.uploads).toEqual([{ key: `${KEY}@4000`, maxEdge: 4000 }]);
     expect(h.requests.map(({ request }) => [request.key, request.maxEdge])).toEqual([
       [`${KEY}@4000`, 4000],
@@ -585,8 +604,8 @@ describe("a frame at the size asked for", () => {
     await renderPhotoFrame(ID, params, undefined, { maxEdge: Infinity });
 
     expect(asked).toEqual([
-      { background: true, minEdge: 5011 },
-      { background: true, minEdge: Infinity },
+      { background: true, repeatable: true, minEdge: 5011 },
+      { background: true, repeatable: true, minEdge: Infinity },
     ]);
   });
 
@@ -609,7 +628,7 @@ describe("a frame at the size asked for", () => {
 
     await renderPhotoFrame(ID, params, undefined, { maxEdge: Infinity, lossless: true });
 
-    expect(asked).toEqual([{ background: true }]);
+    expect(asked).toEqual([{ background: true, repeatable: true }]);
     expect(h.uploads).toEqual([{ key: `${KEY}@full`, maxEdge: Infinity }]);
     for (const { request } of h.requests) expect(request).toMatchObject({ maxEdge: Infinity, lossless: true });
   });

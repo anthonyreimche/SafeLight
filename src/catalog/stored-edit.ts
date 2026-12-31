@@ -23,6 +23,7 @@ import { broadcast } from "@/state/broadcast";
 import { emitEditCommit } from "@/extensions/registry";
 import { normalizeParamBag } from "@/extensions/param-registry";
 import { refreshStoredThumbnails } from "@/state/edited-thumbnail";
+import { settlePendingMetadata } from "@/modules/library/import-passes";
 import type { StoredLook } from "./stored-edit-look";
 
 export type { StoredLook } from "./stored-edit-look";
@@ -60,6 +61,13 @@ export function storedSnapshotTargets(ids: string[]): StoredSnapshotTarget[] {
     if (!photo) return [];
     return [{ photoId, asShot: photo.exif.colorTemperature ?? NEUTRAL_TEMPERATURE_K }];
   });
+}
+
+/** storedSnapshotTargets once the as-shot white balance a RAW's import may have left
+ *  for the background pass is read: a photo never edited starts from it. */
+export async function settledSnapshotTargets(ids: string[]): Promise<StoredSnapshotTarget[]> {
+  await settlePendingMetadata(ids);
+  return storedSnapshotTargets(ids);
 }
 
 /** `target`'s stored edit with the look `next` returns appended as `label`, or null
@@ -163,7 +171,7 @@ export async function applyBagPatch(
 ): Promise<boolean> {
   if (typeof patch !== "object" || patch === null || Array.isArray(patch))
     throw new Error("applyBagPatch: the patch must be an object of bag keys");
-  const [target] = storedSnapshotTargets([photoId]);
+  const [target] = await settledSnapshotTargets([photoId]);
   if (!target) throw new Error(`applyBagPatch: photo ${photoId} is not in the catalogue`);
   const values = normalizeParamBag(patch);
   const changed = await appendStoredSnapshots(

@@ -28,7 +28,7 @@ vi.mock("./libraw-wasm-adapter", () => ({
   },
 }));
 
-import { decodeRawToFloat } from "./decode";
+import { decodeRawToFloat, decodeUnderWay } from "./decode";
 
 const raw = (name: string, lastModified = 1): File => new File([name], name, { lastModified });
 
@@ -199,5 +199,24 @@ describe("decodeRawToFloat, background work and a file being decoded already", (
     });
     expect(afterBoth).toMatchObject({ width: 1, height: 1 });
     expect(h.asked).toEqual(["G.ARW", "G.ARW", "G.ARW"]);
+  });
+});
+
+describe("decodeUnderWay", () => {
+  it("resolves once no decode of the file is running", async () => {
+    const held = heldOpen();
+    const running = decodeRawToFloat(raw("W.ARW"), { background: true }, "shoot/W.ARW");
+    let ended = false;
+    const waiting = decodeUnderWay(raw("W.ARW"), "shoot/W.ARW").then(() => (ended = true));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(ended).toBe(false);
+
+    held.finish();
+    await Promise.all([running, waiting]);
+    expect(ended).toBe(true);
+  });
+
+  it("resolves at once for a file nothing is decoding", async () => {
+    await expect(decodeUnderWay(raw("X.ARW"))).resolves.toBeUndefined();
   });
 });

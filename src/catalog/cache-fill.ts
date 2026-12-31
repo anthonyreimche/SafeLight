@@ -46,6 +46,13 @@ async function ruledOutOf(markerKey: string, decoders: readonly ChainEntry[]): P
   return new Set(ids.filter((_, i) => marked[i]));
 }
 
+const filling = new Map<string, Promise<unknown>>();
+
+/** Resolves once the photo's entry isn't being filled: written, or given up on. */
+export async function fillUnderWay(photo: CatalogPhoto): Promise<void> {
+  await filling.get(photo.id)?.catch(() => undefined);
+}
+
 /** Decode the photo and write its cache entry, or mark what the decode showed.
  *  `generation` is the cache's when the work began (rawCacheGeneration), so the
  *  write and any marker land only in the project the work began in. `signal`
@@ -56,6 +63,21 @@ export async function fillCacheEntry(
   generation: number,
   signal?: AbortSignal,
   keep = false,
+): Promise<CacheFillResult> {
+  const fill = decodeIntoCache(photo, generation, signal, keep);
+  filling.set(photo.id, fill);
+  try {
+    return await fill;
+  } finally {
+    if (filling.get(photo.id) === fill) filling.delete(photo.id);
+  }
+}
+
+async function decodeIntoCache(
+  photo: CatalogPhoto,
+  generation: number,
+  signal: AbortSignal | undefined,
+  keep: boolean,
 ): Promise<CacheFillResult> {
   if (!photo.fileHandle) return "nothing";
   // Background work never fetches a library source's original.

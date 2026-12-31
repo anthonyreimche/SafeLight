@@ -15,6 +15,7 @@ import { autoToneStep, autoWhiteBalanceStep } from "@/rendering/auto-adjust";
 import { computeHistogram, type HistogramData } from "@/rendering/histogram";
 import type { StartedBy } from "@/extensions/photo-work";
 import { renderPhotoFrame } from "./headless-frame";
+import { settlePendingMetadata } from "@/modules/library/import-passes";
 import { useCatalogStore } from "./catalog-store";
 import { useDevelopStore } from "./develop-store";
 
@@ -79,6 +80,8 @@ async function startingPoint(
  *  asked for. Null for a photo the catalogue doesn't hold, or when any frame
  *  can't be rendered, so nothing that wasn't measured comes back. */
 export async function autoAdjustPhoto(photoId: string, options: PhotoAutoAdjustOptions & StartedBy): Promise<PhotoAutoAdjustResult | null> {
+  // A RAW's import may have left its as-shot white balance to be read later.
+  await settlePendingMetadata([photoId]);
   const photo = useCatalogStore.getState().photos.find((p) => p.id === photoId);
   if (!photo) return null;
   const tone = options.tone === true;

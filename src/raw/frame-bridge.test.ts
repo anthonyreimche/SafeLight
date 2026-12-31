@@ -11,6 +11,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { averageFrame, type AverageJob } from "./area-average";
 import {
   buildFrame,
   buildLinearFrame,
@@ -516,5 +517,17 @@ describe("decodeLinearDngFrame through the worker", () => {
     const out = await decodeLinearDngFrame({ buffer: new ArrayBuffer(64), turn: 0 });
 
     expect(out).toEqual({ rejected: expect.any(String) });
+  });
+});
+
+describe("averageFrameDown through the worker", () => {
+  const job = (): AverageJob => ({ data: Uint16Array.from({ length: 6 * 4 * 4 }, (_, i) => 0x3000 + i), width: 6, height: 4, maxEdge: 5 });
+
+  it("averages in the worker as averageFrame does inline, handing the frame over", async () => {
+    const { averageFrameDown } = await load();
+    const sent = job();
+    expect(await averageFrameDown(sent)).toEqual(averageFrame(job()));
+    expect(FakeWorker.all).toHaveLength(1);
+    expect(sent.data.buffer.byteLength).toBe(0);
   });
 });

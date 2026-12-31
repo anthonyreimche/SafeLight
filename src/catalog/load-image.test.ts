@@ -13,10 +13,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CatalogPhoto } from "./types";
 import { CAMERA_MATCH_VERSION } from "@/raw/camera-match";
-import type { RawFloatImage } from "@/raw/decode";
+import type { DecodeFailure, RawFloatImage } from "@/raw/decode";
 import type { DecodeVerdict } from "@/raw/accept-decode";
 import type { DecodedImage } from "./load-image";
-import type { CachedPreview } from "@/raw/cache-encode";
+import { encodeCacheEntry, type CachedPreview, type EncodedEntry } from "@/raw/cache-encode";
 import type { StoredSample } from "@/rendering/source-sample";
 import type { HalfFrame, ProfileJob } from "@/raw/profile-frame";
 import type { FramePriority } from "@/raw/frame-bridge";
@@ -42,7 +42,11 @@ const h = vi.hoisted(() => ({
   fileReads: 0,
   /** Whether each full decode was asked for as background work, in order. */
   decodes: [] as (boolean | undefined)[],
-  decodeResult: (): Promise<RawFloatImage | null> => Promise.resolve(null),
+  /** The edge each full decode was asked to build its cache entry at, in order. */
+  entryEdges: [] as (number | undefined)[],
+  /** What is waited on, in order, while the file is decoded for another request. */
+  waits: [] as string[],
+  decodeResult: (): Promise<RawFloatImage | DecodeFailure | null> => Promise.resolve(null),
   previewResult: (): Promise<Blob | null> => Promise.resolve(null),
   saved: [] as CatalogPhoto[],
   /** The catalogue's photos as the store holds them when a decode finishes. */
@@ -80,8 +84,10 @@ vi.mock("@/raw/raw-cache", () => ({
     h.cacheReadSample.push(opts?.sample ?? false);
     return h.cached;
   },
-  writeCachedPreview: async (key: string, _data: Float32Array, w: number, ht: number) => {
+  writeCachedPreview: async (key: string, _data: Float32Array, w: number, ht: number, _gen: number, entry?: EncodedEntry) => {
     h.cacheWrites.push([key, w, ht]);
+    // The cache's worker takes the entry's buffers with it.
+    if (entry) structuredClone(entry, { transfer: [entry.preview.data.buffer, entry.sample.data.buffer] });
   },
   hasDecodeMarker: async (_key: string, kind: string) => h.marked.has(kind),
   markDecode: async () => {},
@@ -91,6 +97,9 @@ vi.mock("./cache-fill", () => ({
   completeCachedEntry: (photo: CatalogPhoto) => {
     h.completions.push(photo.id);
   },
+  fillUnderWay: async (photo: CatalogPhoto) => {
+    h.waits.push(`fill ${photo.id}`);
+  },
 }));
 
 vi.mock("@/raw/decode", () => ({
@@ -98,9 +107,13 @@ vi.mock("@/raw/decode", () => ({
     h.bitmapDecodes++;
     return h.bitmapDecodeResult();
   },
-  decodeRawToFloat: (_file: Blob, priority?: { background?: boolean }) => {
+  decodeRawToFloat: (_file: Blob, priority?: { background?: boolean; cacheEdge?: number }) => {
     h.decodes.push(priority?.background);
+    h.entryEdges.push(priority?.cacheEdge);
     return h.decodeResult();
+  },
+  decodeUnderWay: async (_file: Blob, path?: string) => {
+    h.waits.push(`decode ${path}`);
   },
 }));
 
@@ -365,6 +378,8 @@ beforeEach(() => {
   h.permission = true;
   h.fileReads = 0;
   h.decodes = [];
+  h.entryEdges = [];
+  h.waits = [];
   h.decodeResult = () => Promise.resolve(null);
   h.previewResult = () => Promise.resolve(null);
   h.saved = [];
@@ -1648,5 +1663,127 @@ describe("photoSourceKey", () => {
     expect(before).toBe("j1:180");
     expect(after).toBe(`j1:180:in${inputProfileRevision()}:`);
     expect(new Set([before, after, tokened]).size).toBe(3);
+  });
+});
+
+// An export, a stored preview or a measurement comes out the same whether the
+// photo was decoded for it or the RAW cache already held it (#511).
+describe("loadPhotoImage for a render that must repeat", () => {
+  const scene = (): RawFloatImage => {
+    const decode = rampDecode();
+    return { ...decode, entry: encodeCacheEntry(decode.data, 4, 2, 3072) };
+  };
+  const cachedOf = ({ preview, fullWidth, fullHeight, sample }: EncodedEntry): CachedPreview => ({
+    ...preview,
+    full: { width: fullWidth, height: fullHeight },
+    sample,
+  });
+  const small = (exif: CatalogPhoto["exif"] = {}) => rawPhoto({ width: 4, height: 2, exif });
+  const matched = { baselineExposure: 0.4, baselineShadows: 10, cameraMatchVersion: CAMERA_MATCH_VERSION };
+
+  it("hands a decode over as a later load takes it from the cache", async () => {
+    h.decodeResult = async () => scene();
+    const first = await loadPhotoImage(small(matched), { repeatable: true, sample: true, minEdge: 3 });
+    expect(h.cacheWrites).toHaveLength(1);
+
+    h.cached = cachedOf(encodeCacheEntry(rampDecode().data, 4, 2, 3072));
+    const later = await loadPhotoImage(small(matched), { repeatable: true, sample: true, minEdge: 3 });
+
+    expect(h.decodes).toHaveLength(1);
+    expect(first).toMatchObject({ kind: "float16", width: 4, height: 2 });
+    expect(first).toEqual(later);
+  });
+
+  it("does so with the cache off, and for a decoder that builds no entry", async () => {
+    h.decodeResult = async () => rampDecode();
+    const image = await loadPhotoImage(rawPhoto(), { repeatable: true });
+    expect(h.entryEdges).toEqual([3072]);
+    expect(image).toMatchObject({ kind: "float16", width: 4, height: 2, fullWidth: 4, fullHeight: 2 });
+    expect(image).not.toHaveProperty("sample");
+  });
+
+  it("hands over the whole decode when more is asked for than the cache keeps", async () => {
+    h.decodeResult = async () => scene();
+    const image = await loadPhotoImage(rawPhoto(), { repeatable: true, minEdge: Infinity });
+    expect(image).toMatchObject({ kind: "float", width: 4 });
+  });
+
+  it("decodes again for an entry that lacks the sample it asks for", async () => {
+    h.cached = { data: new Uint16Array(4 * 2 * 4), width: 4, height: 2, full: null, sample: null };
+    h.decodeResult = async () => scene();
+    const image = await loadPhotoImage(rawPhoto(), { repeatable: true, sample: true });
+    expect(h.decodes).toHaveLength(1);
+    expect(image).toHaveProperty("sample");
+  });
+
+  // A RAW too large for libraw's memory decodes at half size every time, which
+  // looks like the entries a pooled decoder once halved.
+  it("decodes a photo that only comes out halved once a session", async () => {
+    h.decodeResult = async () => scene();
+    const huge = () => rawPhoto({ relPath: "huge.RAF", exif: matched });
+    const first = await loadPhotoImage(huge(), { repeatable: true, sample: true });
+    h.cached = cachedOf(encodeCacheEntry(rampDecode().data, 4, 2, 3072));
+    expect(await loadPhotoImage(huge(), { repeatable: true, sample: true })).toEqual(first);
+    expect(h.decodes).toHaveLength(1);
+  });
+
+  it("takes that entry as it is when the original is out of reach", async () => {
+    const cached: CachedPreview = { data: new Uint16Array(4 * 2 * 4), width: 4, height: 2, full: null, sample: null };
+    h.cached = cached;
+    h.permission = false;
+    expect(await loadPhotoImage(rawPhoto(), { repeatable: true, sample: true })).toEqual(float16(cached));
+  });
+
+  it("waits for a decode of the file under way, then takes what it left in the cache", async () => {
+    const entry = scene().entry;
+    if (!entry) throw new Error("no entry");
+    h.decodeResult = async () => {
+      h.cached = cachedOf(entry);
+      return { failure: "transient", passedOver: true, busy: true };
+    };
+    const image = await loadPhotoImage(rawPhoto(), { repeatable: true, background: true });
+    expect(h.waits).toEqual(["decode DSCF0001.RAF", "fill p1"]);
+    expect(h.decodes).toHaveLength(1);
+    expect(image).toMatchObject({ kind: "float16", width: 4, height: 2 });
+  });
+});
+
+// A caller's record is a copy of the catalogue's as it was: a batch holds its
+// photos for minutes, while the cache pass and the metadata read go on.
+describe("loadPhotoImage and what was learned of the photo meanwhile", () => {
+  it("renders with the match the catalogue's record has since", async () => {
+    h.cached = { data: new Uint16Array(4 * 2 * 4), width: 4, height: 2, full: null, sample: null };
+    const taken = rawPhoto({ metadataPending: true });
+    h.catalog = [{ ...taken, exif: { colorTemperature: 5200, baselineExposure: 1.1, baselineShadows: 55, cameraMatchVersion: CAMERA_MATCH_VERSION } }];
+
+    expect(await loadPhotoImage(taken)).toMatchObject({ baselineExposure: 1.1, baselineShadows: 55 });
+    expect(taken.exif.colorTemperature).toBe(5200);
+    expect(h.saved).toEqual([]);
+  });
+
+  it("leaves what it learned on the record the catalogue shows", async () => {
+    h.decodeResult = () => Promise.resolve(floatDecode({ colorTemperature: 5200 }));
+    h.verdict = { use: true, cache: true, match: { exposure: 0.9, shadows: 10 } };
+    const taken = rawPhoto();
+    const shown = { ...taken, exif: {} };
+    h.catalog = [shown];
+
+    await loadPhotoImage(taken);
+
+    expect(shown.exif).toMatchObject({ colorTemperature: 5200, baselineExposure: 0.9, baselineShadows: 10 });
+  });
+
+  it("keeps the match another decode of the photo stored first", async () => {
+    const taken = rawPhoto();
+    const shown: CatalogPhoto = { ...taken, exif: {} };
+    h.catalog = [shown];
+    h.verdict = { use: true, cache: true, match: { exposure: 0.9, shadows: 10 } };
+    h.decodeResult = async () => {
+      shown.exif = { baselineExposure: 1.2, baselineShadows: 30, cameraMatchVersion: CAMERA_MATCH_VERSION };
+      return floatDecode();
+    };
+
+    expect(await loadPhotoImage(taken)).toMatchObject({ baselineExposure: 1.2, baselineShadows: 30 });
+    expect(shown.exif.baselineExposure).toBe(1.2);
   });
 });

@@ -8,6 +8,7 @@ import { CURRENT_PROCESS_VERSION, MAX_BRUSH_MASKS } from "@/catalog/types";
 import type { HistogramData } from "../histogram";
 import { geometryKeys, imageGeometry, regionOutputSize, type GeometryKeys } from "../geometry";
 import { bindUniformByType, boundValue, imageSpaceValue } from "./uniform-values";
+import { averageFrame } from "@/raw/area-average";
 import {
   shaderVariantFor,
   variantKey,
@@ -194,6 +195,10 @@ interface LinearImage {
 }
 
 type SourceImage = ImageBitmap | LinearImage | Float16Source;
+
+/** A cached preview averaged down for an export: its pixels are floats when the
+ *  graphics card averaged them. */
+type AveragedSource = Omit<Float16Source, "data"> & { data: Uint16Array | Float32Array };
 
 type StageSet = ProcessingStageContribution[] | Record<string, ProcessingStageContribution>;
 const NO_STAGES: StageSet = [];
@@ -1255,12 +1260,39 @@ export class WebGLRenderer {
     this.adoptSource(this.buildSource(image, maxEdge, isFallbackPreview, capFloat16));
   }
 
+  /** setImage for an export. A cached preview is averaged down to `sourceEdge` by
+   *  exact areas first, as a larger decode is before it gets here (area-average.ts),
+   *  so the frame samples either one to one: minified through its mips, the export
+   *  came out a third softer from the cache than from a decode. The frame's long
+   *  edge is at most `outputEdge`, smaller than the source's where a crop is drawn. */
+  setExportImage(image: SourceImage, sourceEdge: number, outputEdge: number, isFallbackPreview: boolean): void {
+    this.releaseSource();
+    const source = "kind" in image && image.kind === "float16" ? this.averagedSource(image, sourceEdge) : image;
+    this.adoptSource({ ...this.buildSource(source, sourceEdge, isFallbackPreview, true), maxEdge: outputEdge });
+  }
+
+  private averagedSource(image: Float16Source, maxEdge: number): SourceImage | AveragedSource {
+    const { data, width, height } = image;
+    const scale = Math.min(maxEdge, this.maxTextureEdge) / Math.max(width, height);
+    if (scale >= 1) return image;
+    const size = { w: Math.max(1, Math.round(width * scale)), h: Math.max(1, Math.round(height * scale)) };
+    const fits = Math.max(width, height) <= this.maxTextureEdge;
+    const averaged = fits ? this.readback.averagedHalves(data, { w: width, h: height }, size) : null;
+    if (this.program) this.gl.useProgram(this.program);
+    return {
+      ...image,
+      ...(averaged ? { data: averaged, width: size.w, height: size.h } : averageFrame({ data, width, height, maxEdge: Math.max(size.w, size.h) })),
+      fullWidth: image.fullWidth ?? width,
+      fullHeight: image.fullHeight ?? height,
+    };
+  }
+
   // Uploads `image` into a texture of its own and returns it with the state it
   // is drawn with, under an epoch of its own. Nothing drawn changes: no source
   // epoch, canvas size or texture binding, so a neighbour decoded ahead leaves
   // the open photo and its prepass results as they were.
   private buildSource(
-    image: SourceImage,
+    image: SourceImage | AveragedSource,
     maxEdge: number,
     isFallbackPreview: boolean,
     capFloat16: boolean,
@@ -1314,7 +1346,7 @@ export class WebGLRenderer {
   // display-referred: already toned, and as large as its file, so it is capped
   // like a live decode and takes no base curve, baseline or sample.
   private uploadLinear(
-    image: LinearImage | Float16Source,
+    image: LinearImage | Float16Source | AveragedSource,
     maxEdge: number,
     isFallbackPreview: boolean,
     capFloat16: boolean,
@@ -1331,7 +1363,7 @@ export class WebGLRenderer {
     // the develop cap.
     const cap = fromCache && !capFloat16 ? this.maxTextureEdge : Math.min(maxEdge, this.maxTextureEdge);
     const fimg =
-      image.kind === "float16"
+      image.data instanceof Uint16Array
         ? capHalfToEdge(image.data, image.width, image.height, cap)
         : capFloatToEdge(image.data, image.width, image.height, cap);
     const fallback = image.kind === "float16" ? false : (image.isFallbackPreview ?? isFallbackPreview);

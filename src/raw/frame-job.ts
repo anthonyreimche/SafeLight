@@ -12,6 +12,7 @@
 // turned before its entry is built. Imports nothing that touches the DOM or React.
 
 import { normalizeRotation } from "@/catalog/orient";
+import { averageFrame, type AverageJob, type AveragedFrame } from "./area-average";
 import { encodeCacheEntry, type EncodedEntry } from "./cache-encode";
 import { halfBits } from "./half-float";
 import type { LinearDngJob, LinearDngResult } from "./linear-dng";
@@ -63,7 +64,8 @@ export type SyncFrameRequest =
   | { id: number; op: "linear"; job: LinearFrameJob }
   | { id: number; op: "srgb8"; data: Float32Array }
   | { id: number; op: "luma"; data: Float32Array }
-  | { id: number; op: "native"; data: Float32Array };
+  | { id: number; op: "native"; data: Float32Array }
+  | { id: number; op: "average"; job: AverageJob };
 
 export type FrameRequest =
   | SyncFrameRequest
@@ -78,6 +80,7 @@ export type FrameReply =
   | { id: number; op: "srgb8"; bytes: Uint8ClampedArray<ArrayBuffer> }
   | { id: number; op: "luma"; data: Uint16Array<ArrayBuffer> }
   | { id: number; op: "native"; luma: Uint16Array<ArrayBuffer>; rgb: Uint16Array<ArrayBuffer> }
+  | { id: number; op: "average"; frame: AveragedFrame }
   | { id: number; op: "profile"; frame: HalfFrame }
   | { id: number; op: "file"; picture: FilePicture | null }
   | { id: number; op: "preview"; preview: FilePreview | null }
@@ -312,6 +315,10 @@ export function handleFrameRequest(req: SyncFrameRequest): { reply: FrameReply; 
     if (req.op === "native") {
       const { luma, rgb } = nativeHalves(req.data);
       return { reply: { id: req.id, op: "native", luma, rgb }, transfer: [luma.buffer, rgb.buffer] };
+    }
+    if (req.op === "average") {
+      const frame = averageFrame(req.job);
+      return { reply: { id: req.id, op: "average", frame }, transfer: [frame.data.buffer] };
     }
     if (req.op === "linear") {
       const result = buildLinearFrame(req.job);

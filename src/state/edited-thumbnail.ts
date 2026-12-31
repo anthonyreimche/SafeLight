@@ -32,6 +32,8 @@ import { getSettings } from "@/state/settings-store";
 import { catalogStorage, type CatalogStorage } from "@/catalog/storage";
 import { hasLiveView, liveSourceIsFinal } from "@/rendering/render-bridge/live-status";
 import { isRawFile } from "@/raw/raw-preview";
+import { extensionsStarting } from "@/extensions/startup";
+import { settlePendingMetadata } from "@/modules/library/import-passes";
 import { useCatalogStore } from "./catalog-store";
 import { useDevelopStore } from "./develop-store";
 import { noteRecentPreview } from "@/project/recent-edits";
@@ -186,6 +188,8 @@ async function refreshStored(
   force = false,
   prefixes: readonly string[] | null = null,
 ): Promise<void> {
+  // A RAW's import may have left its as-shot white balance to be read later.
+  await settlePendingMetadata([photoId]);
   const photo = useCatalogStore.getState().photos.find((p) => p.id === photoId);
   if (!photo) return;
   const asShot = photo.exif.colorTemperature ?? NEUTRAL_TEMPERATURE_K;
@@ -211,6 +215,9 @@ async function run(
   paramBag?: Record<string, unknown>,
   leaving?: LeftPhoto,
 ): Promise<void> {
+  // Without them it would name an edit it doesn't show, and stay.
+  const starting = extensionsStarting();
+  if (starting && !(await starting)) return;
   const photo = leaving?.photo ?? useCatalogStore.getState().photos.find((p) => p.id === photoId);
   if (!photo) return;
   const drawnBag = await renderBag(photo, paramBag ?? {});
@@ -274,6 +281,7 @@ async function renderAndStore(
   if (!blob) {
     const decoded = await loadPhotoImage(photo, {
       background: true,
+      repeatable: true,
       ...convertedTargetEdge(photo, THUMB_SOURCE_MAX_EDGE),
     });
     if (decoded?.kind === "bitmap" && isStoredPreview(decoded)) {

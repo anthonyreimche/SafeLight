@@ -20,6 +20,7 @@ import {
   type FrameResult,
   type LinearFrameJob,
 } from "./frame-job";
+import type { AverageJob, AveragedFrame } from "./area-average";
 import type { LinearDngJob, LinearDngResult } from "./linear-dng";
 import type { FilePicture, FilePreview } from "./file-codes";
 import {
@@ -309,4 +310,14 @@ export async function encodeFrameHalves(
   if (error) throw error;
   if (reply.op !== "native") throw new Error("the frame worker answered another request");
   return { luma: reply.luma, rgb: reply.rgb };
+}
+
+/** The frame averaged down to `job.maxEdge` by exact areas, as halves
+ *  (area-average.ts), off the main thread; `job.data` is handed to the worker. */
+export async function averageFrameDown(job: AverageJob, priority?: FramePriority): Promise<AveragedFrame> {
+  const reply = await submit((id) => ({ id, op: "average", job }), [job.data.buffer], priority);
+  const error = failure(reply);
+  if (error) throw error;
+  if (reply.op !== "average") throw new Error("the frame worker answered another request");
+  return reply.frame;
 }

@@ -49,6 +49,39 @@ export function learnedMatch(match: CameraMatch | undefined, photo: CatalogPhoto
   };
 }
 
+type CameraMatchFields = Pick<ExifData, "baselineExposure" | "baselineShadows" | "cameraMatchVersion" | "cameraMatchDecoders">;
+
+const cameraMatchOf = ({ baselineExposure, baselineShadows, cameraMatchVersion, cameraMatchDecoders }: ExifData): CameraMatchFields => ({
+  baselineExposure,
+  baselineShadows,
+  cameraMatchVersion,
+  ...(cameraMatchDecoders !== undefined ? { cameraMatchDecoders } : {}),
+});
+
+/** The catalogue's record of `photo` as it is now, unless its file was read
+ *  again since: what is known of the one then says nothing of the other. */
+function currentRecord(photo: CatalogPhoto): CatalogPhoto | undefined {
+  const current = useCatalogStore.getState().photos.find((p) => p.id === photo.id);
+  return current?.fileRevision === photo.fileRevision ? current : undefined;
+}
+
+/** Gives `photo`, a copy its caller took from the catalogue earlier, what the
+ *  catalogue has learned of it since: a batch holds its photos for minutes while
+ *  the metadata read and the cache pass go on. */
+export function catchUpOnLearned(photo: CatalogPhoto): void {
+  const now = currentRecord(photo)?.exif;
+  const had = photo.exif;
+  if (!now || now === had) return;
+  const since: DecodeLearned = {};
+  if (had?.colorTemperature === undefined && now.colorTemperature !== undefined) since.colorTemperature = now.colorTemperature;
+  if (had?.asShotMultipliers === undefined && now.asShotMultipliers !== undefined) since.asShotMultipliers = now.asShotMultipliers;
+  if (had?.rawExposureBias === undefined && now.rawExposureBias !== undefined) since.rawExposureBias = now.rawExposureBias;
+  if (now.cameraMatchVersion === CAMERA_MATCH_VERSION && !hasCameraMatch(photo, now.cameraMatchDecoders ?? "")) {
+    Object.assign(since, cameraMatchOf(now));
+  }
+  if (Object.keys(since).length > 0) photo.exif = { ...had, ...since };
+}
+
 /** Whether the photo's file was read again since `photo` was taken from the
  *  catalogue: a decode of it may be of contents the file no longer has. */
 export function fileReadAgainSince(photo: CatalogPhoto): boolean {
@@ -58,21 +91,26 @@ export function fileReadAgainSince(photo: CatalogPhoto): boolean {
 
 /** Puts what the decode learned on `photo` for the load in hand, and on the
  *  catalogue's record of it as the record is now: a decode takes seconds, and
- *  another window may have changed the photo meanwhile. A photo that left the
- *  catalogue in that time, or whose file was read again, gets nothing stored. */
-export function rememberLearned(photo: CatalogPhoto, learned: DecodeLearned): void {
-  if (Object.keys(learned).length === 0) return;
+ *  another window may have changed the photo meanwhile. Of two decodes at once,
+ *  the first's camera match stands. A photo that left the catalogue in that
+ *  time, or whose file was read again, gets nothing stored. */
+export function rememberLearned(photo: CatalogPhoto, decoded: DecodeLearned): void {
+  if (Object.keys(decoded).length === 0) return;
+  const current = currentRecord(photo);
+  const matchedFirst =
+    decoded.cameraMatchVersion !== undefined && current !== undefined && hasCameraMatch(current, decoded.cameraMatchDecoders ?? "");
+  const learned = matchedFirst ? { ...decoded, ...cameraMatchOf(current.exif) } : decoded;
+  if (current) {
+    const exif = { ...current.exif, ...learned };
+    // Stored first: the storage may hold the very record shown, and finds what
+    // changed by comparing the two. Lazy: a decode learns it again if the save is lost.
+    void catalogStorage().putPhoto({ ...current, exif }, { lazy: true });
+    // The record shown takes it too: the next load or metadata read starts from that.
+    current.exif = exif;
+  }
   // A new exif, not the one in hand changed in place: the catalogue's records,
   // a virtual copy's among them, may share it, and its save text is kept per record.
   photo.exif = { ...photo.exif, ...learned };
-  const current = useCatalogStore.getState().photos.find((p) => p.id === photo.id);
-  // Lazy: a decode learns it again if the save is lost.
-  if (current && !fileReadAgainSince(photo)) {
-    void catalogStorage().putPhoto(
-      { ...current, exif: { ...current.exif, ...learned } },
-      { lazy: true },
-    );
-  }
 }
 
 /** A library source's photo listed without a size is catalogued at its grid

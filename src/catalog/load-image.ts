@@ -12,14 +12,14 @@ import {
 } from "@/raw/raw-preview";
 import { decodeNetpbm } from "@/raw/netpbm";
 import { decodeTiff } from "@/raw/tiff-image";
-import { decodeRawToBitmap, decodeRawToFloat, type RawDecodeRequest } from "@/raw/decode";
+import { decodeRawToBitmap, decodeRawToFloat, decodeUnderWay, type RawDecodeRequest } from "@/raw/decode";
 import { acceptDecode, matchCameraPreview } from "@/raw/accept-decode";
 import { samplePreview, type PreviewSample } from "@/raw/preview-sample";
 import { halfLumaSamples } from "@/raw/camera-match";
 import { baselineExposureFor } from "@/rendering/baseline-tone";
 import type { Float16Source, StoredSample } from "@/rendering/source-sample";
-import type { CachedPreview } from "@/raw/cache-encode";
-import { completeCachedEntry } from "./cache-fill";
+import { encodeCacheEntry, type CachedPreview, type EncodedEntry } from "@/raw/cache-encode";
+import { completeCachedEntry, fillUnderWay } from "./cache-fill";
 import {
   bakeRotation,
   manualRotation,
@@ -42,7 +42,7 @@ import { getSettings } from "@/state/settings-store";
 import { convertInputFrame, readFilePicture } from "@/raw/frame-bridge";
 import { isDeepPng } from "@/raw/png-codes";
 import type { CodeDecoder } from "@/raw/profile-frame";
-import { fileReadAgainSince, hasCameraMatch, learnedMatch, rememberLearned, rememberSourceFrame, type DecodeLearned } from "./decode-learned";
+import { catchUpOnLearned, fileReadAgainSince, hasCameraMatch, learnedMatch, rememberLearned, rememberSourceFrame, type DecodeLearned } from "./decode-learned";
 import { readsOwnCodes } from "./file-reading";
 import { inputProfileKey, resolveInputTransform } from "./input-profiles";
 import { isSourceFile, sourceOriginalHeld } from "@/project/library-sources";
@@ -162,7 +162,18 @@ export interface LoadImageOptions {
   // Default: full size. A load that writes the RAW cache must stay full size:
   // the entry's centre sample is read as native resolution.
   targetEdge?: number;
+  // For a render that must come out the same whenever it is made: an export, a
+  // stored preview, a measurement. A RAW decoded now is handed over as the RAW
+  // cache keeps it, so it draws as the cached one a later load serves (a decode
+  // of more than the cache keeps, asked for by `minEdge`, as it is). An entry
+  // without the centre sample `sample` asks for is decoded again rather than
+  // served, and a background load waits for a decode of the file under way
+  // instead of resolving null.
+  repeatable?: boolean;
 }
+
+/** Whether the RAW cache keeps photos large enough for a load that asks for `minEdge`. */
+const rawCacheReaches = (minEdge = 0): boolean => getSettings().rawCacheMaxEdge >= minEdge;
 
 /** What to ask of the decode of `photo`'s RAW: the manual turns baked in, the
  *  cache entry built if this load will write one, the edge it may stop at, the
@@ -177,6 +188,7 @@ function decodeRequestFor(
   const { rawCacheEnabled, rawCacheMaxEdge } = getSettings();
   const cachedEdge = cached ? Math.max(cached.width, cached.height) : 0;
   const fills = rawCacheEnabled && (cached === null || cached.full === null || cachedEdge < rawCacheMaxEdge);
+  const handsOverEntry = opts?.repeatable === true && rawCacheReaches(opts.minEdge);
   const targetEdge = opts?.targetEdge;
   const orientation = photo.exif?.orientation;
   const turn = manualRotation(photo.rotation ?? 0, orientation);
@@ -185,7 +197,7 @@ function decodeRequestFor(
     background: opts?.background,
     signal: opts?.signal,
     ...(turn ? { turn } : {}),
-    ...(fills ? { cacheEdge: rawCacheMaxEdge } : {}),
+    ...(fills || handsOverEntry ? { cacheEdge: rawCacheMaxEdge } : {}),
     ...(targetEdge ? { targetEdge } : {}),
     ...(orientation !== undefined ? { orientation } : {}),
     ...(asShotMultipliers ? { asShotMultipliers } : {}),
@@ -298,13 +310,17 @@ async function learnFromEntry(photo: CatalogPhoto, cached: CachedPreview, signat
   }
 }
 
+/** The keys of the entries this session's loads wrote. */
+const writtenHere = new Set<string>();
+
 /** An entry as far as it can be trusted. Before 3.2.9 a pooled LibRaw instance
  *  kept a half-size setting from the decode before, so full-size decodes came
  *  back halved and their entries hold a frame well short of the photo's own:
  *  such an entry keeps its preview but stands as one from before 3.1.0, with
- *  neither the decoded size nor a native sample, and is completed as one is. */
+ *  neither the decoded size nor a native sample, and is completed as one is.
+ *  One written by this session's decode is as large as the photo decodes. */
 function trustedEntry(cached: CachedPreview | null, photo: CatalogPhoto): CachedPreview | null {
-  if (!cached?.full) return cached;
+  if (!cached?.full || writtenHere.has(photoCacheKey(photo))) return cached;
   const photoEdge = Math.max(photo.width ?? 0, photo.height ?? 0);
   const frameEdge = Math.max(cached.full.width, cached.full.height);
   return photoEdge > 0 && 4 * frameEdge < 3 * photoEdge ? { ...cached, full: null, sample: null } : cached;
@@ -357,6 +373,23 @@ function float16Of(cached: CachedPreview, photo: CatalogPhoto, signature: string
   return image;
 }
 
+/** A decode as readCachedPreview gives it back once it is cached, turned upright
+ *  in `r`. Copied: the write to the cache takes the entry's buffers with it. */
+function asCached(
+  entry: EncodedEntry | undefined,
+  r: { data: Float32Array; width: number; height: number },
+  withSample = false,
+): CachedPreview {
+  const { preview, fullWidth, fullHeight, sample } =
+    entry ?? encodeCacheEntry(r.data, r.width, r.height, getSettings().rawCacheMaxEdge);
+  return {
+    ...preview,
+    data: preview.data.slice(),
+    full: { width: fullWidth, height: fullHeight },
+    sample: withSample ? { ...sample, data: sample.data.slice() } : null,
+  };
+}
+
 /** Ask for the entry's rewrite unless the decoder already failed on the photo
  *  or doubted it, which would only mark it again. Settles behind the caller.
  *  An entry old enough to need it was written while libraw led, so libraw's
@@ -396,6 +429,7 @@ export async function loadPhotoImage(
   // needs more pixels than it holds (export at "Original"/large sizes), fall
   // through to the full decode below.
   const isRaw = isRawFile({ name: photo.filename } as File);
+  if (isRaw) catchUpOnLearned(photo);
   // A leading decoder that checks files first keys the photo by its answer,
   // which an earlier session may have kept.
   const cacheGeneration = rawCacheGeneration();
@@ -409,8 +443,10 @@ export async function loadPhotoImage(
   let verdicts = isRaw ? verdictsOn(markerKey, rawDecoders(photo)) : Promise.resolve(NO_VERDICTS);
   let unsupportedLookup = verdicts.then((v) => v.unsupported);
   // The entry, when it holds as many pixels as the caller needs.
-  const servable = (entry: CachedPreview | null): CachedPreview | null =>
+  const largeEnough = (entry: CachedPreview | null): CachedPreview | null =>
     entry && Math.max(entry.width, entry.height) >= (opts?.minEdge ?? 0) ? entry : null;
+  const servable = (entry: CachedPreview | null): CachedPreview | null =>
+    opts?.repeatable && opts.sample && !entry?.sample ? null : largeEnough(entry);
   const serve = async (entry: CachedPreview): Promise<Float16Source> => {
     // An entry from before 3.1.0 kept neither the decoded size nor the centre
     // sample. It serves as it is, and the photo is decoded again behind the
@@ -428,16 +464,22 @@ export async function loadPhotoImage(
   const hit = servable(cached);
   if (hit) return serve(hit);
   if (isRaw && photo.missing) {
-    const turned = servable(await turnedEntry(photo));
+    const turned = largeEnough(await turnedEntry(photo));
     if (turned) return float16Of(turned, photo, signature);
   }
 
   const signal = opts?.signal;
   if (signal?.aborted) return null;
+  // With the original out of reach, an entry passed by for what it lacks still
+  // holds the photo's own pixels.
+  const lesser = () => {
+    const entry = largeEnough(cached);
+    return entry && float16Of(entry, photo, signature);
+  };
   // A library source's original comes over the network: only a load someone
   // waits on fetches it.
   if (opts?.background && isSourceFile(photo.fileHandle) && !(await sourceOriginalHeld(photo.fileHandle)))
-    return null;
+    return lesser();
 
   let shortfall = NOT_DECODED;
   // A non-RAW original, read once here for the resolver and kept for the
@@ -492,7 +534,12 @@ export async function loadPhotoImage(
           // Passed over (background work only): the file is being decoded for another
           // request, or gave no answer earlier this session. The camera's preview served
           // instead would stand for the photo where the caller keeps what it loads.
-          if (f.passedOver) return null;
+          if (f.passedOver) {
+            if (!opts?.repeatable || !f.busy) return null;
+            await decodeUnderWay(file, photo.relPath);
+            await fillUnderWay(photo);
+            return loadPhotoImage(photo, opts);
+          }
           if (f.failure === "unsupported" && !f.unsupportedBy) remember("unsupported");
           shortfall = {
             unsupported: f.failure === "unsupported",
@@ -539,6 +586,8 @@ export async function loadPhotoImage(
           }
           rememberLearned(photo, learned);
           if (use) {
+            const again =
+              opts?.repeatable && rawCacheReaches(opts.minEdge) ? largeEnough(asCached(f.entry, r, opts.sample)) : null;
             // Write the cache when the photo has no entry yet, upgrade one
             // written under a smaller rawCacheMaxEdge than the current setting
             // allows, and complete one from before 3.1.0, which kept neither the
@@ -549,11 +598,13 @@ export async function loadPhotoImage(
             const incomplete = cached !== null && cached.full === null;
             if (cache && keyed && !fileReadAgainSince(photo) && (cachedEdge < bestEdge || incomplete)) {
               const verdicts = f.decoder === undefined ? undefined : { markerKey, decoder: f.decoder };
+              writtenHere.add(cacheKey);
               writeCachedPreview(cacheKey, r.data, r.width, r.height, cacheGeneration, f.entry, verdicts);
             }
             if (!cache) remember("suspicious", f.decoder);
             const full = fullFrame(f, r);
             rememberSourceFrame(photo, full.width, full.height);
+            if (again) return float16Of(again, photo, signature);
             return { kind: "float", data: r.data, width: r.width, height: r.height, ...cameraBaseline(photo, signature) };
           }
           console.warn("[load] RAW colour mismatch vs embedded JPEG — using JPEG fallback");
@@ -602,6 +653,8 @@ export async function loadPhotoImage(
     else if (own?.kind === "bitmap") rememberSourceFrame(photo, own.bitmap.width, own.bitmap.height);
     if (own || signal?.aborted) return own;
   }
+  const kept = lesser();
+  if (kept) return kept;
   // The bitmap path reads a RAW's original again and decodes it outside the
   // pool; for any other photo it is left with the stored preview.
   const loaded = await loadBitmap(photo, opts, original);

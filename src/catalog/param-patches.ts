@@ -10,9 +10,10 @@
 
 import { catalogStorage } from "./storage";
 import { currentLook } from "./edit-steps";
-import { appendStoredSnapshots, storedSnapshotTargets, type StoredLook } from "./stored-edit";
+import { appendStoredSnapshots, settledSnapshotTargets, storedSnapshotTargets, type StoredLook } from "./stored-edit";
 import { freshParams, type DevelopParams } from "./types";
 import { normalizeParamBag } from "@/extensions/param-registry";
+import { settlePendingMetadata } from "@/modules/library/import-passes";
 
 /** New values for some of one photo's settings, and for some of its bag keys
  *  ("{stageId}.{key}", from 3.2.9). */
@@ -35,6 +36,13 @@ export async function storedLook(photoId: string): Promise<StoredLook> {
   const [target] = storedSnapshotTargets([photoId]);
   if (!target) throw new Error(`getLook: photo ${photoId} is not in the catalogue`);
   return currentLook(await catalogStorage().getEditState(photoId), target.asShot);
+}
+
+/** storedLook for a caller that goes on to measure or edit the photo: the as-shot
+ *  defaults of a RAW just imported are read from its file first. */
+export async function settledLook(photoId: string): Promise<StoredLook> {
+  await settlePendingMetadata([photoId]);
+  return storedLook(photoId);
 }
 
 /** Why `params` can't be committed, or null. A key must be one of the settings,
@@ -82,7 +90,7 @@ export async function applyParamPatches(patches: ParamPatch[], label: string, so
       paramBag: { ...before?.paramBag, ...normalizeParamBag(patch.paramBag) },
     });
   }
-  const targets = storedSnapshotTargets([...merged.keys()]);
+  const targets = await settledSnapshotTargets([...merged.keys()]);
   if (targets.length !== merged.size) {
     const held = new Set(targets.map((t) => t.photoId));
     const missing = [...merged.keys()].find((id) => !held.has(id));

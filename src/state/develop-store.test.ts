@@ -38,9 +38,24 @@ const bridge = vi.hoisted(() => ({
   },
 }));
 vi.mock("@/rendering/render-bridge", () => ({ getRenderBridge: () => bridge }));
+// Reading a RAW's pending metadata needs libraw; here it finds 7150 K, once `metadata.read` is through.
+const metadata = vi.hoisted(() => ({ read: Promise.resolve(), asked: [] as string[] }));
+vi.mock("@/modules/library/import-passes", () => ({
+  settlePendingMetadata: async (ids: string[]) => {
+    metadata.asked.push(...ids);
+    await metadata.read;
+    const { useCatalogStore: store } = await import("./catalog-store");
+    store.setState((s) => ({
+      photos: s.photos.map((p) =>
+        ids.includes(p.id) && p.metadataPending ? { ...p, metadataPending: undefined, exif: { ...p.exif, colorTemperature: 7150 } } : p,
+      ),
+    }));
+  },
+}));
 
 import { closeOpenPhoto, flushPendingThumbnails, useDevelopStore } from "./develop-store";
 import { broadcast } from "./broadcast";
+import { setLiveViewSource } from "@/rendering/render-bridge/live-status";
 import { regenerateEditedThumbnail } from "./edited-thumbnail";
 import { useCatalogStore } from "./catalog-store";
 import { undoTakesMetadata } from "./metadata-undo";
@@ -127,6 +142,43 @@ beforeEach(() => {
 afterEach(() => {
   setCatalogStorage(null);
   useRegistry.setState({ catalogHooks: {} });
+});
+
+// A Library batch walks its photos through loadEdit and commitEdit: begun as an
+// import ended, it stored 6500 K on every RAW whose metadata was still to be read (#511).
+describe("loadEdit of a RAW whose white balance its import left for later", () => {
+  beforeEach(() => {
+    metadata.asked = [];
+    metadata.read = Promise.resolve();
+    useCatalogStore.setState({ photos: [{ ...photo(PHOTO_ID), metadataPending: true, exif: {} }, photo("other")] });
+  });
+  afterEach(() => {
+    setLiveViewSource(null);
+    useCatalogStore.setState({ photos: [] });
+  });
+
+  it("reads it first with no Develop view open", async () => {
+    await s().loadEdit(PHOTO_ID);
+    expect(s()).toMatchObject({ photoId: PHOTO_ID, asShotTemperature: 7150, params: { temperature: 7150 } });
+    expect(s().history[0].params.temperature).toBe(7150);
+  });
+
+  it("gives way to a photo opened meanwhile", async () => {
+    let read = (): void => {};
+    metadata.read = new Promise((resolve) => (read = resolve));
+    const first = s().loadEdit(PHOTO_ID);
+    await s().loadEdit("other", 5000);
+    read();
+    await first;
+    expect(s()).toMatchObject({ photoId: "other", asShotTemperature: 5000 });
+  });
+
+  it("doesn't hold up a photo Develop opens, which learns it from its decode", async () => {
+    setLiveViewSource({ photoId: () => PHOTO_ID, processVersion: () => CURRENT_PROCESS_VERSION, finalSource: () => false });
+    await s().loadEdit(PHOTO_ID);
+    expect(metadata.asked).toEqual([]);
+    expect(s().photoId).toBe(PHOTO_ID);
+  });
 });
 
 describe("loadEdit", () => {

@@ -189,6 +189,43 @@ function drawAcross(
   }
 }
 
+/** Halves as the RAW cache keeps them, `from`'s size, averaged down to `to`'s by the
+ *  same passes with nothing converted: floats, rows in the order given, alpha 1.
+ *  Null when a target can't be had. The bindings, the viewport and the program are
+ *  left as drawDownsampled leaves them. */
+export function averageHalves(
+  gl: WebGL2RenderingContext,
+  programs: DownsamplePrograms,
+  data: Uint16Array,
+  from: Size,
+  to: Size,
+): Float32Array | null {
+  const viewport: Int32Array = gl.getParameter(gl.VIEWPORT);
+  const source = allocateChecked(gl, gl.RGBA16F, gl.HALF_FLOAT, from.w, from.h);
+  let across: ColourTarget | null = null;
+  try {
+    if (!source.ok) return null;
+    gl.activeTexture(gl.TEXTURE0 + SCRATCH_UNIT);
+    gl.bindTexture(gl.TEXTURE_2D, source.target.tex);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, from.w, from.h, gl.RGBA, gl.HALF_FLOAT, data);
+    if (ranOutOfMemory(gl)) return null;
+    const allocated = allocateChecked(gl, gl.RGBA32F, gl.FLOAT, to.w, from.h);
+    across = allocated.target;
+    if (!allocated.ok) return null;
+    const { program, wide, linear } = programs.horizontal;
+    gl.useProgram(program);
+    gl.uniform1i(wide, 0);
+    gl.uniform1i(linear, 0);
+    drawPass(gl, programs.horizontal, source.target.tex, across.fbo, { w: to.w, h: from.h });
+    if (ranOutOfMemory(gl)) return null;
+    return to.h === from.h ? readBack(gl, across, to) : drawDown(gl, programs.vertical, across, to);
+  } finally {
+    if (across) releaseTarget(gl, across);
+    releaseTarget(gl, source.target);
+    gl.viewport(viewport[0], viewport[1], viewport[2], viewport[3]);
+  }
+}
+
 // `across` averaged down into a full-float target of `to`'s size, read back.
 function drawDown(gl: WebGL2RenderingContext, pass: Pass, across: ColourTarget, to: Size): Float32Array | null {
   const down = allocateChecked(gl, gl.RGBA32F, gl.FLOAT, to.w, to.h);

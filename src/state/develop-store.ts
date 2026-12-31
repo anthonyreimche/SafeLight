@@ -41,6 +41,8 @@ import { regenerateEditedThumbnail, type LeftPhoto } from "./edited-thumbnail";
 import { recordRecentEdit } from "@/project/recent-edits";
 import { previewIsWanted } from "./framed-preview";
 import { getRenderBridge } from "@/rendering/render-bridge";
+import { hasLiveView } from "@/rendering/render-bridge/live-status";
+import { settlePendingMetadata } from "@/modules/library/import-passes";
 import { noteDiscreteChange } from "@/ui/motion";
 import { localHistory, localLook, localMoveLabel } from "./local-history";
 import { noteDevelopChange } from "./metadata-undo";
@@ -764,7 +766,16 @@ export const useDevelopStore = create<DevelopState>()((set, get, store) => ({
     }),
 
   async loadEdit(photoId: string, asShotTemperature?: number) {
-    const asShot = asShotTemperature ?? NEUTRAL_TEMPERATURE_K;
+    let asShot = asShotTemperature ?? NEUTRAL_TEMPERATURE_K;
+    // A Library batch commits the look it opens here, so a RAW whose import left its
+    // white balance to be read later is read first. Develop learns it as it decodes.
+    const record = () => photoById(useCatalogStore.getState().photos, photoId);
+    if (asShotTemperature === undefined && record()?.metadataPending && !hasLiveView()) {
+      const asked = ++loadGen;
+      await settlePendingMetadata([photoId]);
+      if (asked !== loadGen) return;
+      asShot = record()?.exif.colorTemperature ?? asShot;
+    }
     // The commit takes the leaving photo's values now, before the set below.
     const leaving = get().photoId !== photoId;
     if (leaving) for (const handler of [...leaveHandlers]) handler();

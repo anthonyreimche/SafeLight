@@ -73,6 +73,23 @@ vi.mock("./catalog-store", () => ({
   useCatalogStore: { getState: () => catalog },
 }));
 const noteRecentPreview = vi.hoisted(() => vi.fn<(photoId: string, preview: Blob) => Promise<void>>(async () => {}));
+const opening = vi.hoisted(() => ({
+  /** What extensionsStarting answers. */
+  starting: (): Promise<boolean> | null => null,
+  /** Each photo whose pending metadata was asked for, in order. */
+  settled: [] as string[],
+  /** What that read finds: its as-shot temperature. */
+  temperature: 7150,
+}));
+vi.mock("@/extensions/startup", () => ({ extensionsStarting: () => opening.starting() }));
+vi.mock("@/modules/library/import-passes", () => ({
+  settlePendingMetadata: async (ids: string[]) => {
+    opening.settled.push(...ids);
+    catalog.photos = catalog.photos.map((p) =>
+      ids.includes(p.id) && p.metadataPending ? { ...p, metadataPending: undefined, exif: { colorTemperature: opening.temperature } } : p,
+    );
+  },
+}));
 vi.mock("@/project/recent-edits", () => ({ noteRecentPreview }));
 
 import { redrawEditedPreview, refreshStoredThumbnails, regenerateEditedThumbnail } from "./edited-thumbnail";
@@ -601,7 +618,7 @@ describe("source ladder", () => {
     await settle();
     expect(decode).toHaveBeenCalledWith(
       expect.objectContaining({ id: PHOTO_ID }),
-      { background: true },
+      { background: true, repeatable: true },
     );
   });
 
@@ -614,7 +631,7 @@ describe("source ladder", () => {
     await settle();
     expect(decode).toHaveBeenCalledWith(
       expect.objectContaining({ id: PHOTO_ID }),
-      { background: true, targetEdge: 1280 },
+      { background: true, repeatable: true, targetEdge: 1280 },
     );
   });
 });
@@ -907,6 +924,46 @@ describe("refreshStoredThumbnails", () => {
     expect(drawn().sort()).toEqual([1, 2]);
     const second = bridge.renderThumbnailFromSource.mock.calls.find(([o]) => o.params.exposure === 2);
     expect(second?.[0].contributedParams).toMatchObject({ "x.y": 1 });
+  });
+
+  // A preview stored while its project opened stayed wrong until the photo's next
+  // edit (#511): cooler or warmer than the edit asks, or without an effect whose
+  // extension was yet to start.
+  describe("while the project is still opening", () => {
+    afterEach(() => {
+      opening.starting = () => null;
+    });
+
+    it("draws a RAW against the white balance its import left for later", async () => {
+      catalog.photos = [photo({ metadataPending: true })];
+      save(PHOTO_ID, 1);
+      refreshStoredThumbnails([PHOTO_ID]);
+      await vi.waitFor(() => expect(catalog.mergeRebuiltPhoto).toHaveBeenCalled());
+      expect(bridge.renderThumbnailFromSource.mock.calls[0][0].asShotTemperature).toBe(7150);
+    });
+
+    it("waits for the extensions to start", async () => {
+      let start = (_yes: boolean): void => {};
+      const started = new Promise<boolean>((resolve) => (start = resolve));
+      opening.starting = () => started;
+      catalog.photos = [photo()];
+      save(PHOTO_ID, 1);
+      refreshStoredThumbnails([PHOTO_ID]);
+      await settle();
+      expect(bridge.renderThumbnailFromSource).not.toHaveBeenCalled();
+      start(true);
+      await vi.waitFor(() => expect(catalog.mergeRebuiltPhoto).toHaveBeenCalled());
+    });
+
+    it("keeps the preview there is when they don't", async () => {
+      opening.starting = async () => false;
+      catalog.photos = [photo()];
+      save(PHOTO_ID, 1);
+      refreshStoredThumbnails([PHOTO_ID]);
+      await settle();
+      expect(bridge.renderThumbnailFromSource).not.toHaveBeenCalled();
+      expect(written).toHaveLength(0);
+    });
   });
 
   it("draws two photos at a time", async () => {

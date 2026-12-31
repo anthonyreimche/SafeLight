@@ -110,7 +110,7 @@ describe("the source of a render drawn from a source it holds", () => {
     expect(source.sourceSize).toEqual({ width: 6000, height: 4000 });
     expect(decode).not.toHaveBeenCalled();
     await expect(source.readSourceSample()).resolves.toBeNull();
-    expect(decode).toHaveBeenCalledWith(expect.objectContaining({ id: "p" }), { sample: true, background: true });
+    expect(decode).toHaveBeenCalledWith(expect.objectContaining({ id: "p" }), { sample: true, background: true, repeatable: true });
   });
 
   it("takes the size from the decode while the catalogue doesn't know it yet", async () => {
