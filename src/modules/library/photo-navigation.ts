@@ -9,7 +9,14 @@
 // two modules stay in sync.
 
 import { useMemo, useSyncExternalStore } from "react";
-import { fieldChanges, photoById, structureVersion, useCatalogStore } from "@/state/catalog-store";
+import {
+  fieldChanges,
+  photoById,
+  setRangeFilter,
+  structureVersion,
+  useCatalogStore,
+} from "@/state/catalog-store";
+import { shownModule } from "@/state/detach";
 import { useUIStore } from "@/state/ui-store";
 import { getSettings, useSettings } from "@/state/settings-store";
 import { editTimesVersion, subscribeEditTimes } from "@/catalog/edit-times";
@@ -27,11 +34,13 @@ import {
   visibleRecent,
   type LibraryFilter,
 } from "./visible-photos";
+import { groupPhotos, groupsOf, photoGrouping, type PhotoGroup, type PhotoGrouping } from "./photo-groups";
 import {
   useGridFilters,
   useLibrarySorts,
   useRegistry,
   type RegisteredGridFilter,
+  type RegisteredLibraryGrouping,
   type RegisteredLibrarySort,
 } from "@/extensions/registry";
 import { guardCallback } from "@/extensions/guard";
@@ -48,7 +57,8 @@ export interface VisiblePhotosOptions {
 interface Shown {
   /** The photos that pass the filters, every stack member among them. */
   filtered: CatalogPhoto[];
-  /** `filtered` with each collapsed stack down to its cover: what is shown. */
+  /** `filtered` with each collapsed stack down to its cover, gathered into the
+   *  Library's groups: what is shown. */
   list: CatalogPhoto[];
   stacks: ReadonlyMap<string, StackView>;
   positions: Map<string, number> | null;
@@ -76,9 +86,13 @@ interface Derived extends Shown {
   order: number[];
   /** The photos `filtered` holds: `order` read against them. */
   photos: CatalogPhoto[];
-  /** What `list` and `stacks` were collapsed from. */
+  /** What `collapsed` and `stacks` were collapsed from. */
   collapsedFrom: { filtered: CatalogPhoto[]; expanded: ReadonlySet<string> } | null;
+  /** `filtered` with each collapsed stack down to its cover. */
+  collapsed: CatalogPhoto[];
   stacks: ReadonlyMap<string, StackView>;
+  /** What `list` was gathered from; it is `collapsed` itself without a grouping. */
+  groupedFrom: { collapsed: CatalogPhoto[]; grouping: PhotoGrouping | null } | null;
 }
 
 // One derive shared by the grid, the filmstrip, the counts, extensions and
@@ -127,6 +141,21 @@ function editsRead(
   return reads ? editTimesVersion() : 0;
 }
 
+let lastGrouping: PhotoGrouping | null = null;
+
+/** The chosen grouping in the sort's direction: one object while neither changes,
+ *  so what was gathered by it can be told to still hold. */
+function groupingFor(
+  registered: RegisteredLibraryGrouping | undefined,
+  direction: SortDirection,
+): PhotoGrouping | null {
+  if (!registered) return null;
+  if (lastGrouping?.registered !== registered || lastGrouping.direction !== direction) {
+    lastGrouping = photoGrouping(registered, direction);
+  }
+  return lastGrouping;
+}
+
 function deriveVisible(
   photos: CatalogPhoto[],
   filter: LibraryFilter,
@@ -136,6 +165,7 @@ function deriveVisible(
   filters: readonly RegisteredGridFilter[],
   sort: RegisteredLibrarySort | undefined,
   expanded: ReadonlySet<string>,
+  grouping: PhotoGrouping | null,
 ): Derived {
   const structure = structureVersion(photos);
   const subfolders = getSettings().showSubfolderPhotos;
@@ -186,8 +216,10 @@ function deriveVisible(
       photos,
       filtered: order.map((i) => photos[i]),
       collapsedFrom: null,
-      list: [],
+      collapsed: [],
       stacks: new Map(),
+      groupedFrom: null,
+      list: [],
       positions: null,
     };
     // A handful of filter variants at most (a surface leaving out its own filter).
@@ -200,10 +232,16 @@ function deriveVisible(
   if (entry.collapsedFrom?.filtered !== entry.filtered || entry.collapsedFrom.expanded !== expanded) {
     const hadStacks = entry.stacks.size > 0;
     const collapsed = collapseStacks(entry.filtered, expanded);
-    entry.list = collapsed.list;
+    entry.collapsed = collapsed.list;
     entry.stacks = collapsed.stacks;
     entry.collapsedFrom = { filtered: entry.filtered, expanded };
     if (hadStacks || collapsed.stacks.size > 0) entry.positions = null;
+  }
+  // Groups gather the photos last, so choosing one derives and sorts nothing again.
+  if (entry.groupedFrom?.collapsed !== entry.collapsed || entry.groupedFrom.grouping !== grouping) {
+    if (grouping || entry.groupedFrom?.grouping) entry.positions = null;
+    entry.list = grouping ? groupPhotos(entry.collapsed, entry.stacks, grouping) : entry.collapsed;
+    entry.groupedFrom = { collapsed: entry.collapsed, grouping };
   }
   return entry;
 }
@@ -260,6 +298,8 @@ function useVisible<T>(
   const gridFilters = useGridFilters();
   const librarySorts = useLibrarySorts();
   const sort = librarySorts.find((s) => s.id === sortField);
+  const groupBy = useUIStore((s) => s.groupBy);
+  const registeredGrouping = useRegistry((s) => (groupBy === null ? undefined : s.libraryGroupings[groupBy]));
   // Likewise for a stored edit, while the filter or sort reads edit times.
   const readEdits = () => editsRead(filter, sortField, gridFilters, sort);
   const edits = useSyncExternalStore(subscribeEditTimes, readEdits, readEdits);
@@ -274,11 +314,21 @@ function useVisible<T>(
       return pick(
         filter.recent
           ? deriveRecent(photos, filter, filters)
-          : deriveVisible(photos, filter, sortField, sortDirection, activeFolder, filters, sort, expandedStacks),
+          : deriveVisible(
+              photos,
+              filter,
+              sortField,
+              sortDirection,
+              activeFolder,
+              filters,
+              sort,
+              expandedStacks,
+              groupingFor(registeredGrouping, sortDirection),
+            ),
       );
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [photos, filter, sortField, sortDirection, activeFolder, expandedStacks, showSubfolderPhotos, edits, recent, recentLimit, gridFilters, sort, withoutKey, pickKey],
+    [photos, filter, sortField, sortDirection, activeFolder, expandedStacks, showSubfolderPhotos, edits, recent, recentLimit, gridFilters, sort, registeredGrouping, withoutKey, pickKey],
   );
 }
 
@@ -368,6 +418,7 @@ function currentVisible(): Shown {
     Object.values(registry.gridFilters),
     registry.librarySorts[ui.sortField],
     ui.expandedStacks,
+    groupingFor(ui.groupBy === null ? undefined : registry.libraryGroupings[ui.groupBy], ui.sortDirection),
   );
 }
 
@@ -406,39 +457,120 @@ function visibleBefore(id: string): number {
   const photos = useCatalogStore.getState().photos;
   const photo = photoById(photos, id);
   if (!photo) return -1;
-  const sort = useRegistry.getState().librarySorts[ui.sortField];
-  return placeAmongShown(
+  const { librarySorts, libraryGroupings } = useRegistry.getState();
+  const sort = librarySorts[ui.sortField];
+  let shown = visibleList();
+  let before = 0;
+  const groups = groupsOf(shown);
+  const grouping = groupingFor(ui.groupBy === null ? undefined : libraryGroupings[ui.groupBy], ui.sortDirection);
+  if (groups && grouping) {
+    const own = grouping.groupOf(photo)?.id ?? null;
+    const next = groups.findIndex((g) => grouping.compare(g.id, own) >= 0);
+    const group = next === -1 ? undefined : groups[next];
+    before = group ? group.start : shown.length;
+    shown = group?.id === own ? shown.slice(group.start, group.start + group.count) : [];
+  }
+  const place = placeAmongShown(
     photos,
     photo,
-    visibleList(),
+    shown,
     ui.sortField,
     ui.sortDirection,
     ui.activeFolder,
     sort && guardCallback(sort.extensionId, "library sort", sort.compare, 0, sort),
   );
+  return place === -1 ? -1 : before + place;
 }
 
+/** The groups whose photos the Library's grid draws, or null when it draws no
+ *  headings: the list isn't grouped, or this window shows another module, whose
+ *  photo surfaces run through every group. */
+function openGroups(): PhotoGroup[] | null {
+  if (shownModule() !== "library") return null;
+  const { closedGroups } = useUIStore.getState();
+  return groupsOf(visibleList())?.filter((g) => !closedGroups.has(g.key)) ?? null;
+}
+
+/** The photos with a cell to land on: visibleList(), less the groups closed in
+ *  the Library while it shows. */
+export function gridList(): CatalogPhoto[] {
+  const list = visibleList();
+  const open = openGroups();
+  if (!open || open.length === groupsOf(list)?.length) return list;
+  return open.flatMap((g) => list.slice(g.start, g.start + g.count));
+}
+
+/** How many photos of gridList() come before place `index` of visibleList(), and
+ *  whether the photo there is one of them. */
+function placeInGrid(index: number): { before: number; shown: boolean } {
+  const open = openGroups();
+  if (!open) return { before: index, shown: true };
+  let before = 0;
+  for (const g of open) {
+    if (index < g.start) break;
+    if (index < g.start + g.count) return { before: before + index - g.start, shown: true };
+    before += g.count;
+  }
+  return { before, shown: false };
+}
+
+// A Shift-range across a closed group selects none of the photos folded away in it.
+setRangeFilter((ids) => {
+  const drawn = gridList();
+  if (drawn === visibleList()) return ids;
+  const shown = new Set(drawn.map((p) => p.id));
+  return ids.filter((id) => shown.has(id) || visibleIndex(id) === -1);
+});
+
 /**
- * Move the active photo by `step` positions within the visible list (negative =
- * earlier, e.g. -columns to jump up a grid row). Clamps to the ends; with no
- * active photo it lands on the last (stepping back) or first (stepping forward).
- * An active photo the filter has dropped counts as sitting between its visible
- * neighbours, so stepping forward lands on the one that took its place.
+ * Move the active photo by `step` positions within gridList() (negative =
+ * earlier). Clamps to the ends; with no active photo it lands on the last
+ * (stepping back) or first (stepping forward). An active photo the filter has
+ * dropped, or in a closed group, counts as sitting between its shown neighbours,
+ * so stepping forward lands on the one that took its place.
  */
 export function moveActivePhoto(step: number): void {
   const catalog = useCatalogStore.getState();
-  const list = visibleList();
+  const list = gridList();
   if (list.length === 0) return;
   const id = catalog.activePhotoId;
-  const curIdx = id ? visibleIndex(id) : -1;
-  const hiddenAt = id && curIdx === -1 ? visibleBefore(id) : -1;
+  const visibleAt = id ? visibleIndex(id) : -1;
+  const at = id && visibleAt === -1 ? visibleBefore(id) : visibleAt;
+  const { before, shown } = placeInGrid(at);
   const nextIdx =
-    curIdx !== -1
-      ? Math.max(0, Math.min(list.length - 1, curIdx + step))
-      : hiddenAt !== -1
-        ? Math.max(0, Math.min(list.length - 1, hiddenAt + (step > 0 ? step - 1 : step)))
-        : step < 0
-          ? list.length - 1
-          : 0;
-  catalog.select(list[nextIdx].id);
+    at === -1
+      ? step < 0
+        ? list.length - 1
+        : 0
+      : before + (step > 0 && !(shown && visibleAt !== -1) ? step - 1 : step);
+  catalog.select(list[Math.max(0, Math.min(list.length - 1, nextIdx))].id);
+}
+
+/** Move the active photo a grid row down (1) or up (-1), the grid being `columns`
+ *  wide. A group's last row may be short: the step then lands on its last photo. */
+export function moveActiveRow(direction: 1 | -1, columns: number): void {
+  const groups = openGroups();
+  const { activePhotoId, select } = useCatalogStore.getState();
+  const index = activePhotoId ? visibleIndex(activePhotoId) : -1;
+  const own = groups?.findIndex((g) => index >= g.start && index < g.start + g.count) ?? -1;
+  if (!groups || own === -1) {
+    moveActivePhoto(groups ? direction : direction * columns);
+    return;
+  }
+  const lastRow = (g: PhotoGroup) => Math.ceil(g.count / columns) - 1;
+  const at = (g: PhotoGroup, row: number, column: number) =>
+    g.start + Math.min(g.count - 1, row * columns + column);
+  const group = groups[own];
+  const row = Math.floor((index - group.start) / columns) + direction;
+  const column = (index - group.start) % columns;
+  const beyond = groups[own + direction];
+  const next =
+    row >= 0 && row <= lastRow(group)
+      ? at(group, row, column)
+      : beyond
+        ? at(beyond, direction > 0 ? 0 : lastRow(beyond), column)
+        : direction > 0
+          ? group.start + group.count - 1
+          : group.start;
+  select(visibleList()[next].id);
 }

@@ -3,7 +3,11 @@
 // attribution-preservation term (GPL v3 §7b) — see LICENSE. This notice must
 // be preserved in derived versions.
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { groupsOf } from "@/modules/library/photo-groups";
+import { useUIStore } from "@/state/ui-store";
+import { GROUP_HEADING_HEIGHT, flatLayout, groupedLayout } from "./grid-layout";
+import { PhotoGroupHeading } from "./PhotoGroupHeading";
 
 /** The grid's client box: its size inside the scrollbar. */
 export interface VirtualGridViewport {
@@ -16,6 +20,9 @@ export interface VirtualGridViewport {
 export type VirtualGridCellSize = number | ((viewport: VirtualGridViewport) => number);
 
 export interface VirtualGridProps<T> {
+  /** What the cells draw. A vertical grid given the list useVisiblePhotos
+   *  returned draws a heading over each of the Library's groups; a copy of the
+   *  list has none. Headings need Safelight 3.3.1. */
   items: T[];
   /** "vertical" (the default) fills rows across and scrolls down. "horizontal"
    *  fills columns downward and scrolls across, for a strip in a bottom rail,
@@ -52,15 +59,6 @@ export interface VirtualGridProps<T> {
   /** ARIA role of the scroll container, e.g. "listbox" when cells render as options. */
   role?: "listbox";
   "aria-label"?: string;
-}
-
-/** The tracks (rows, or columns across) a viewport of `extent` px at `scroll` touches. */
-function visibleTracks(scroll: number, extent: number, padding: number, stride: number) {
-  if (stride <= 0) return { first: 0, last: -1 };
-  return {
-    first: Math.floor((scroll - padding) / stride),
-    last: Math.floor((scroll + extent - padding) / stride),
-  };
 }
 
 const resolve = (size: VirtualGridCellSize, viewport: VirtualGridViewport) =>
@@ -109,8 +107,8 @@ export function VirtualGrid<T>({
   const cellHeight = resolve(cellHeightProp, viewport);
 
   // The main axis is the one the grid scrolls along. A track is a row of a
-  // vertical grid or a column of a horizontal one; a line is a cell's place
-  // across it.
+  // vertical grid or a column of a horizontal one (see grid-layout); a line is a
+  // cell's place across it.
   const mainCell = horizontal ? cellWidth : cellHeight;
   const crossCell = horizontal ? cellHeight : cellWidth;
   const crossExtent = horizontal ? viewport.height : viewport.width;
@@ -133,19 +131,26 @@ export function VirtualGrid<T>({
     if (!horizontal && !unmeasured) onColumnsChange?.(lines);
   }, [horizontal, lines, onColumnsChange, unmeasured]);
 
-  const totalTracks = Math.ceil(items.length / lines);
   const stride = mainCell + gap;
-  const totalMain = totalTracks > 0 ? totalTracks * stride - gap + 2 * padding : 0;
+  const count = items.length;
+  const groups = horizontal ? undefined : groupsOf(items);
+  const closedGroups = useUIStore((s) => s.closedGroups);
+  const layout = useMemo(() => {
+    const sizes = { lines, stride, gap, padding };
+    return groups
+      ? groupedLayout(groups.map((g) => ({ ...g, open: !closedGroups.has(g.key) })), sizes)
+      : flatLayout(count, sizes);
+  }, [groups, closedGroups, count, lines, stride, gap, padding]);
 
   // The tracks the viewport touches. Held as state in place of the scroll offset
   // so a scroll event that stays within the same tracks renders nothing.
-  const [visible, setVisible] = useState(() => visibleTracks(0, 0, padding, stride));
+  const [visible, setVisible] = useState(() => layout.touched(0, 0));
   const syncVisible = useCallback(() => {
     const el = containerRef.current;
     if (!el) return;
-    const next = visibleTracks(horizontal ? el.scrollLeft : el.scrollTop, mainExtent, padding, stride);
+    const next = layout.touched(horizontal ? el.scrollLeft : el.scrollTop, mainExtent);
     setVisible((prev) => (prev.first === next.first && prev.last === next.last ? prev : next));
-  }, [horizontal, mainExtent, padding, stride]);
+  }, [horizontal, mainExtent, layout]);
 
   useEffect(syncVisible, [syncVisible]);
 
@@ -164,18 +169,28 @@ export function VirtualGrid<T>({
   }, [horizontal]);
 
   const startTrack = Math.max(0, visible.first - overscan);
-  const endTrack = Math.min(totalTracks - 1, visible.last + overscan);
+  const endTrack = Math.min(layout.tracks - 1, visible.last + overscan);
+
+  // Read through a ref, so closing a group above the active item doesn't pull the
+  // grid back to it.
+  const layoutRef = useRef(layout);
+  layoutRef.current = layout;
 
   // Scroll active item into view.
   useEffect(() => {
     const el = containerRef.current;
     if (scrollToIndex == null || scrollToIndex < 0 || !el) return;
-    const start = Math.floor(scrollToIndex / lines) * stride + padding;
+    const { trackOf, startOf, at } = layoutRef.current;
+    const track = trackOf(scrollToIndex);
+    if (track == null) return;
+    const start = startOf(track);
     const end = start + mainCell;
     const scroll = horizontal ? el.scrollLeft : el.scrollTop;
     const extent = horizontal ? el.clientWidth : el.clientHeight;
     let next: number | null = null;
-    if (start < scroll) next = start - padding;
+    // A group's first row comes back with the heading over it.
+    const top = track > 0 && "heading" in at(track - 1) ? startOf(track - 1) : start;
+    if (top < scroll) next = top - padding;
     else if (end > scroll + extent) next = end - extent + padding;
     if (next == null) return;
     if (horizontal) el.scrollLeft = next;
@@ -186,11 +201,25 @@ export function VirtualGrid<T>({
   const cellSize = { width: horizontal ? cellWidth : effectiveCellWidth, height: cellHeight };
   const cells: React.ReactNode[] = [];
   for (let track = startTrack; track <= endTrack; track++) {
-    for (let line = 0; line < lines; line++) {
-      const index = track * lines + line;
-      if (index >= items.length) break;
+    const along = layout.startOf(track);
+    const drawn = layout.at(track);
+    if ("heading" in drawn) {
+      const group = groups?.[drawn.heading];
+      if (!group) continue;
+      cells.push(
+        <div
+          key={`group ${group.key}`}
+          role="presentation"
+          style={{ position: "absolute", top: along, left: padding, right: padding, height: GROUP_HEADING_HEIGHT }}
+        >
+          <PhotoGroupHeading group={group} open={!closedGroups.has(group.key)} />
+        </div>,
+      );
+      continue;
+    }
+    for (let index = drawn.from; index < drawn.to; index++) {
+      const line = index - drawn.from;
       const item = items[index];
-      const along = track * stride + padding;
       const across = isSingleColumn ? 0 : line * (crossCell + gap) + padding;
 
       cells.push(
@@ -241,8 +270,8 @@ export function VirtualGrid<T>({
       <div
         style={
           horizontal
-            ? { width: totalMain, height: lines * (crossCell + gap) - gap + 2 * padding, position: "relative", ...trayVars }
-            : { height: totalMain, position: "relative", ...trayVars }
+            ? { width: layout.extent, height: lines * (crossCell + gap) - gap + 2 * padding, position: "relative", ...trayVars }
+            : { height: layout.extent, position: "relative", ...trayVars }
         }
       >
         {cells}

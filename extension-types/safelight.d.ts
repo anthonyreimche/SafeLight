@@ -4,7 +4,7 @@
 //
 // Import its types with `import type`. It declares a few of the host's
 // functions for their types only; reach those through `api`.
-// Safelight 3.2.12. GPL-3.0-only.
+// Safelight 3.3.0. GPL-3.0-only.
 
 import type { ButtonHTMLAttributes, CSSProperties, ComponentType, DOMAttributes, DragEvent, InputHTMLAttributes, JSX, KeyboardEvent, MemoExoticComponent, MouseEvent, MouseEventHandler, ReactNode, Ref, RefObject, TextareaHTMLAttributes } from "react";
 import type { StoreApi, UseBoundStore } from "zustand";
@@ -2082,6 +2082,35 @@ export interface LibrarySortContribution {
     readsEdits?: boolean;
 }
 
+/** The group a photo belongs to. */
+export interface LibraryPhotoGroup {
+    /** The same for every photo of the group. Groups come in the order of their
+     *  ids, with the numbers in them read as numbers, so give a date's as
+     *  "2026-12-30". */
+    id: string;
+    /** The heading over the group's photos. */
+    label: string;
+}
+
+/** A way to gather the Library's photos into groups, in force while
+ *  useUIStore's `groupBy` is its id. Photos keep the sort's order inside their
+ *  group, and an expanded stack stays whole in its cover's group. Needs
+ *  Safelight 3.3.1. */
+export interface LibraryGroupingContribution {
+    /** Globally unique, also the persisted choice, e.g. "my-ext.month". */
+    id: string;
+    /** Names the grouping where it is picked, e.g. "Month". */
+    label: string;
+    /** The photo's group, or null when the photo doesn't have the information:
+     *  those come last, under Unknown. Core keeps the answer until the photo's
+     *  record changes, so read nothing but the photo; register again when
+     *  something else you use changes, such as the language of the labels. */
+    groupOf(photo: CatalogPhoto): LibraryPhotoGroup | null;
+    /** Keep the groups ascending whichever way the photos are sorted, as names
+     *  read A to Z. Left out, the toolbar's direction turns the groups too. */
+    alwaysAscending?: boolean;
+}
+
 /** An item appended to the Library grid's right-click context menu. Core groups
  *  extension items below its built-in actions (Open, Rename, …) behind a
  *  separator. `ids` are the targeted photos: the right-clicked photo, or the
@@ -2412,6 +2441,10 @@ export interface SafelightAPI {
     registerCursor(c: CursorContribution): void;
     /** Add a sort order to the Library toolbar's sort dropdown. */
     registerLibrarySort(c: LibrarySortContribution): void;
+    /** Add a way to group the Library's photos, such as by month. It takes effect
+     *  while `useUIStore`'s `groupBy` is its id, which a control of yours sets.
+     *  Needs Safelight 3.3.1. */
+    registerLibraryGrouping(c: LibraryGroupingContribution): void;
     /** Draw a badge in the corner of every Library grid and Filmstrip thumbnail
      *  (see ThumbnailBadgeContribution). Re-registering the same id replaces it. */
     registerThumbnailBadge(c: ThumbnailBadgeContribution): void;
@@ -3797,7 +3830,8 @@ export interface SafelightAPI {
          *  active folder, filters, sort direction, extension grid filters and
          *  extension sorts all applied. React hook; the same list core's ←/→
          *  photo navigation walks, so a strip built on it always agrees with the
-         *  grid. `without` names grid-filter contribution ids to leave out, for a
+         *  grid. Photos of a group closed in the Library stay in it: only the
+         *  Library folds them away. `without` names grid-filter contribution ids to leave out, for a
          *  surface that registers a filter and must not narrow itself by it. */
         useVisiblePhotos(options?: {
             without?: readonly string[];
@@ -4968,6 +5002,15 @@ export interface UIState {
     sortField: string;
     sortDirection: SortDirection;
     setSort: (field: string, direction: SortDirection) => void;
+    /** The id of the registerLibraryGrouping grouping the Library's photos are
+     *  gathered by, null for none. Kept between sessions, and while the extension
+     *  that registered it is off. Needs Safelight 3.3.1. */
+    groupBy: string | null;
+    setGroupBy: (id: string | null) => void;
+    /** The groups closed in the Library, by a key core makes; per session, a
+     *  group starts open. Needs Safelight 3.3.1. */
+    closedGroups: ReadonlySet<string>;
+    toggleGroup: (key: string) => void;
     filter: LibraryFilter;
     setFilter: (patch: Partial<LibraryFilter>) => void;
     clearFilters: () => void;
@@ -9310,6 +9353,9 @@ export interface VirtualGridViewport {
 export type VirtualGridCellSize = number | ((viewport: VirtualGridViewport) => number);
 
 export interface VirtualGridProps<T> {
+    /** What the cells draw. A vertical grid given the list useVisiblePhotos
+     *  returned draws a heading over each of the Library's groups; a copy of the
+     *  list has none. Headings need Safelight 3.3.1. */
     items: T[];
     /** "vertical" (the default) fills rows across and scrolls down. "horizontal"
      *  fills columns downward and scrolls across, for a strip in a bottom rail,
@@ -9862,6 +9908,10 @@ export interface RegisteredPanelHeaderAccessory extends PanelHeaderAccessoryCont
     extensionId: string;
 }
 
+export interface RegisteredLibraryGrouping extends LibraryGroupingContribution {
+    extensionId: string;
+}
+
 export interface RegisteredLibrarySort extends LibrarySortContribution {
     extensionId: string;
 }
@@ -9920,6 +9970,9 @@ export interface RegistryState {
     panelHeaderAccessories: Record<string, RegisteredPanelHeaderAccessory>;
     /** Keyed by contribution id. Extra Library sort orders. */
     librarySorts: Record<string, RegisteredLibrarySort>;
+    /** Keyed by contribution id. Ways to group the Library's photos. Needs
+     *  Safelight 3.3.1. */
+    libraryGroupings: Record<string, RegisteredLibraryGrouping>;
     /** Keyed by contribution id. Badges drawn on grid and Filmstrip thumbnails. */
     thumbnailBadges: Record<string, RegisteredThumbnailBadge>;
     /** Keyed by contribution id, in registration order. CSS applied to every

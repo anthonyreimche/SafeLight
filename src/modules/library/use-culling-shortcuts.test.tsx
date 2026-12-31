@@ -37,10 +37,13 @@ import { alertDialog, ConfirmDialogHost } from "@/ui/components/ConfirmDialog";
 import { ContextMenu } from "@/ui/components/ContextMenu";
 import { usePhotoOption } from "@/ui/components/use-photo-option";
 import { normalizeParams } from "@/catalog/types";
+import { registerLibraryGrouping, unregisterExtension } from "@/extensions/registry";
 import { List, ListRow } from "@/extensions/ui-kit";
 import { CopySettingsDialog } from "./CopySettingsDialog";
 import { RenamePhotoDialog } from "./RenamePhotoDialog";
 import { NO_FILTER } from "./visible-photos";
+import { groupsOf } from "./photo-groups";
+import { visibleList } from "./photo-navigation";
 import {
   cullingShortcutsMounted,
   FOCUS_KEYWORD_INPUT_EVENT,
@@ -843,6 +846,22 @@ describe("culling shortcuts: focus and select-all", () => {
       null,
     );
     expect(fire(document.body, "Ctrl+a")).toBe(true);
+    expect([...useCatalogStore.getState().selectedIds].sort()).toEqual(["a", "c"]);
+  });
+
+  it("leaves a group closed in the Library out of Ctrl+A", () => {
+    registerLibraryGrouping("ext", {
+      id: "ext.name",
+      label: "Name",
+      groupOf: (p) => ({ id: p.id, label: p.id }),
+    });
+    useUIStore.setState({ activeModule: "library", activeFolder: null, filter: NO_FILTER, groupBy: "ext.name" });
+    seed([photo("a"), photo("b"), photo("c")], [], null);
+    const closed = groupsOf(visibleList())?.find((g) => g.id === "b");
+    useUIStore.setState({ closedGroups: new Set([closed?.key ?? ""]) });
+    fire(document.body, "Ctrl+a");
+    useUIStore.setState({ groupBy: null, closedGroups: new Set() });
+    unregisterExtension("ext");
     expect([...useCatalogStore.getState().selectedIds].sort()).toEqual(["a", "c"]);
   });
 });

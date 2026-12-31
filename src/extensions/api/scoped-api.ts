@@ -19,6 +19,7 @@ import type {
   ExtensionFile,
   SavedLayout,
   SavedLayoutInput,
+  LibraryGroupingContribution,
   LibrarySortContribution,
   ModuleContribution,
   ModuleId,
@@ -294,6 +295,10 @@ export interface SafelightAPI {
   registerCursor(c: CursorContribution): void;
   /** Add a sort order to the Library toolbar's sort dropdown. */
   registerLibrarySort(c: LibrarySortContribution): void;
+  /** Add a way to group the Library's photos, such as by month. It takes effect
+   *  while `useUIStore`'s `groupBy` is its id, which a control of yours sets.
+   *  Needs Safelight 3.3.1. */
+  registerLibraryGrouping(c: LibraryGroupingContribution): void;
   /** Draw a badge in the corner of every Library grid and Filmstrip thumbnail
    *  (see ThumbnailBadgeContribution). Re-registering the same id replaces it. */
   registerThumbnailBadge(c: ThumbnailBadgeContribution): void;
@@ -1712,7 +1717,8 @@ export interface SafelightAPI {
      *  active folder, filters, sort direction, extension grid filters and
      *  extension sorts all applied. React hook; the same list core's ←/→
      *  photo navigation walks, so a strip built on it always agrees with the
-     *  grid. `without` names grid-filter contribution ids to leave out, for a
+     *  grid. Photos of a group closed in the Library stay in it: only the
+     *  Library folds them away. `without` names grid-filter contribution ids to leave out, for a
      *  surface that registers a filter and must not narrow itself by it. */
     useVisiblePhotos(options?: {
       without?: readonly string[];

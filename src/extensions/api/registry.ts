@@ -14,6 +14,7 @@ import type {
   GridFilterContribution,
   GridMenuItemContribution,
   LayoutContribution,
+  LibraryGroupingContribution,
   LibrarySortContribution,
   ModuleContribution,
   PanelContribution,
@@ -82,6 +83,9 @@ export interface RegisteredPanelHeaderAccessory
   extends PanelHeaderAccessoryContribution {
   extensionId: string;
 }
+export interface RegisteredLibraryGrouping extends LibraryGroupingContribution {
+  extensionId: string;
+}
 export interface RegisteredLibrarySort extends LibrarySortContribution {
   extensionId: string;
 }
@@ -133,6 +137,9 @@ export interface RegistryState {
   panelHeaderAccessories: Record<string, RegisteredPanelHeaderAccessory>;
   /** Keyed by contribution id. Extra Library sort orders. */
   librarySorts: Record<string, RegisteredLibrarySort>;
+  /** Keyed by contribution id. Ways to group the Library's photos. Needs
+   *  Safelight 3.3.1. */
+  libraryGroupings: Record<string, RegisteredLibraryGrouping>;
   /** Keyed by contribution id. Badges drawn on grid and Filmstrip thumbnails. */
   thumbnailBadges: Record<string, RegisteredThumbnailBadge>;
   /** Keyed by contribution id, in registration order. CSS applied to every

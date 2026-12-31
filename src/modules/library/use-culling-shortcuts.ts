@@ -35,7 +35,7 @@ import {
 import { confirmAndDeleteFromDisk } from "./delete-from-disk";
 import { noteOriginalsUnavailable, originalMissing, withOriginals } from "@/catalog/missing-originals";
 import { confirmDialog, isDialogOpen } from "@/ui/components/ConfirmDialog";
-import { moveActivePhoto, visibleList } from "./photo-navigation";
+import { gridList, moveActivePhoto, moveActiveRow } from "./photo-navigation";
 import { revealPhoto } from "@/project/folder-ops";
 import { recountMissingPhotos } from "@/project/project-store";
 import { isNativeFS } from "@/project/native-fs";
@@ -142,8 +142,8 @@ function handleCullingKey(e: KeyboardEvent): void {
   // row's F2, a focused slider's or tab strip's arrows.
   if (typesIntoField(e) || ownsKey(e)) return;
 
-  // Ctrl/Cmd+A selects every photo currently shown (active folder + filters),
-  // not the whole catalogue. A text field kept its own select-all above
+  // Ctrl/Cmd+A selects every photo currently shown (active folder + filters, less
+  // the groups closed in the Library), not the whole catalogue. A text field kept its own select-all above
   // (typesIntoField); a control that types no text (a dropdown, a curve
   // canvas) gives it to the photos.
   if (
@@ -153,7 +153,7 @@ function handleCullingKey(e: KeyboardEvent): void {
     (e.key === "a" || e.key === "A")
   ) {
     e.preventDefault();
-    useCatalogStore.getState().selectAll(visibleList().map((p) => p.id));
+    useCatalogStore.getState().selectAll(gridList().map((p) => p.id));
     return;
   }
 
@@ -163,8 +163,7 @@ function handleCullingKey(e: KeyboardEvent): void {
   const bare = !e.ctrlKey && !e.metaKey && !e.altKey;
   if (bare && rowStepSurfaces > 0 && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
     e.preventDefault();
-    const cols = Math.max(1, useUIStore.getState().gridColumns);
-    moveActivePhoto(e.key === "ArrowUp" ? -cols : cols);
+    moveActiveRow(e.key === "ArrowUp" ? -1 : 1, Math.max(1, useUIStore.getState().gridColumns));
     return;
   }
 

@@ -94,4 +94,8 @@ export default {
   "badge.fileType": "{type} file",
   "stack.expand": "Expand stack of {count}",
   "stack.collapse": "Collapse stack of {count}",
+  "photoGroup.unknown": "Unknown",
+  "photoGroup.name": { one: "{label}, {count} photo", other: "{label}, {count} photos" },
+  "photoGroup.open": "Show this group's photos",
+  "photoGroup.close": "Hide this group's photos",
 } as const;

@@ -43,6 +43,27 @@ function persistSort(field: string, direction: SortDirection): void {
 
 const storedSort = loadStoredSort();
 
+// Last-used grouping, restored on boot like the sort. It is an extension's id: with
+// the extension away the grid shows ungrouped, and the choice holds until it is back.
+const GROUP_KEY = "sl_group_by_v1";
+
+function loadStoredGroupBy(): string | null {
+  try {
+    return localStorage.getItem(GROUP_KEY) || null;
+  } catch {
+    return null;
+  }
+}
+
+function persistGroupBy(id: string | null): void {
+  try {
+    if (id === null) localStorage.removeItem(GROUP_KEY);
+    else localStorage.setItem(GROUP_KEY, id);
+  } catch {
+    /* quota/private mode — the session keeps working, only persistence is lost */
+  }
+}
+
 // The range the toolbar thumbnail slider exposes; the keyboard stepper walks
 // the same scale one slider stop per press.
 export const GRID_SIZE_MIN = 100;
@@ -83,6 +104,14 @@ interface UIState {
   sortField: string;
   sortDirection: SortDirection;
   setSort: (field: string, direction: SortDirection) => void;
+
+  /** The registered Library grouping the photos are gathered by, null for none. */
+  groupBy: string | null;
+  setGroupBy: (id: string | null) => void;
+  /** The groups closed in the Library, by PhotoGroup key. Per session: a group
+   *  starts open. */
+  closedGroups: ReadonlySet<string>;
+  toggleGroup: (key: string) => void;
 
   filter: LibraryFilter;
   setFilter: (patch: Partial<LibraryFilter>) => void;
@@ -125,6 +154,19 @@ export const useUIStore = create<UIState>((set) => ({
     persistSort(field, direction);
     set({ sortField: field, sortDirection: direction });
   },
+
+  groupBy: loadStoredGroupBy(),
+  setGroupBy: (id) => {
+    persistGroupBy(id);
+    set({ groupBy: id });
+  },
+  closedGroups: new Set<string>(),
+  toggleGroup: (key) =>
+    set((s) => {
+      const next = new Set(s.closedGroups);
+      if (!next.delete(key)) next.add(key);
+      return { closedGroups: next };
+    }),
 
   filter: NO_FILTER,
   setFilter: (patch) => set((s) => ({ filter: { ...s.filter, ...patch } })),

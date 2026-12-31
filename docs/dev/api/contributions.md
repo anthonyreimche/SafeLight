@@ -6,7 +6,7 @@ Signatures for every `register*` call except the UI-mount ones (modules, panels,
 
 For where GPU code runs and what values it sees, read [How a photo is rendered](../rendering.md) first.
 
-**Jump to:** [Theme](#themecontribution) · [SliderIcon](#slidericoncontribution) · [Pipeline](#pipelinecontribution--display-transform) · [ProcessingStage](#processingstagecontribution--gpu-stage) · [KeyAction](#keyactioncontribution) · [Settings](#settingscontribution) · [ExportProcessor](#exportprocessorcontribution) · [FilenameTemplate](#filenametemplatecontribution) · [CatalogHooks](#cataloghookscontribution) · [PresetImporter](#presetimportercontribution) · [GridFilter](#gridfiltercontribution) · [LibrarySort](#librarysortcontribution) · [GridMenuItem](#gridmenuitemcontribution) · [Cursor](#cursorcontribution) · [Stylesheet](#stylesheetcontribution)
+**Jump to:** [Theme](#themecontribution) · [SliderIcon](#slidericoncontribution) · [Pipeline](#pipelinecontribution--display-transform) · [ProcessingStage](#processingstagecontribution--gpu-stage) · [KeyAction](#keyactioncontribution) · [Settings](#settingscontribution) · [ExportProcessor](#exportprocessorcontribution) · [FilenameTemplate](#filenametemplatecontribution) · [CatalogHooks](#cataloghookscontribution) · [PresetImporter](#presetimportercontribution) · [GridFilter](#gridfiltercontribution) · [LibrarySort](#librarysortcontribution) · [LibraryGrouping](#librarygroupingcontribution) · [GridMenuItem](#gridmenuitemcontribution) · [Cursor](#cursorcontribution) · [Stylesheet](#stylesheetcontribution)
 
 ## `ThemeContribution`
 
@@ -710,6 +710,42 @@ interface LibrarySortContribution {
 ```
 
 Adds an entry to the Library toolbar's sort menu. Set `reads` and `readsEdits` as for a grid filter: while your sort is the one in use, the grid then sorts again only when one of those fields changes, or an edit is stored.
+
+## `LibraryGroupingContribution`
+
+```typescript
+interface LibraryGroupingContribution {  // 3.3.1
+  id: string; label: string;          // id is also the saved choice
+  groupOf(photo: CatalogPhoto): { id: string; label: string } | null; // null: Unknown
+  alwaysAscending?: boolean;          // keep A to Z whichever way the photos are sorted
+}
+```
+
+Gathers the Library's photos into groups, such as by month or camera. Register it with `api.registerLibraryGrouping`; it takes effect while `useUIStore`'s `groupBy` is its id, which a control of yours sets with `setGroupBy`. Core draws a heading over each group in the grid and the list, with its name and how many photos it shows, and clicking one closes or opens the group.
+
+```typescript
+api.registerLibraryGrouping({
+  id: "my-ext.day",
+  label: "Day",
+  groupOf: ({ dateCreated }) => {
+    if (!dateCreated) return null;
+    const day = new Date(dateCreated);
+    const two = (n: number) => String(n).padStart(2, "0");
+    return {
+      id: `${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}`,
+      label: day.toLocaleDateString(api.i18n.language(), { dateStyle: "long" }),
+    };
+  },
+});
+api.stores.useUIStore.getState().setGroupBy("my-ext.day");
+```
+
+- Groups come in the order of their `id`, with the numbers in it read as numbers, and the toolbar's direction turns them unless you set `alwaysAscending`. Photos keep the sort's order inside a group. Photos you return `null` for come last, under Unknown.
+- Core asks for a photo's group once and keeps the answer until the photo's record changes, so read nothing but the photo. Register the same `id` again when something else changes, such as the language of your labels (`api.i18n.onChange`).
+- A stack is one photo to a group while it is collapsed. Expanded, it stays whole in its cover's group.
+- `api.catalog.useVisiblePhotos` returns every photo in the groups' order, those of closed groups included: the filmstrip and other surfaces show them all. In the Library, the arrow keys, Select all and a Shift-range pass over closed groups.
+- The Recent scope keeps its own order, newest edit first, and has no headings.
+- With your extension off, the grid shows ungrouped and the choice is kept for when it is back.
 
 ## `ThumbnailBadgeContribution`
 

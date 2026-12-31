@@ -9,6 +9,7 @@ type UIStoreModule = typeof import("./ui-store");
 
 const SORT_KEY = "sl_sort_v1";
 const GRID_KEY = "sl_grid_size_v1";
+const GROUP_KEY = "sl_group_by_v1";
 
 function memoryStorage(seed: Record<string, string> = {}): Storage {
   const m = new Map(Object.entries(seed));
@@ -164,5 +165,22 @@ describe("grid size stepping", () => {
     useUIStore.getState().setGridSize(GRID_SIZE_MIN);
     useUIStore.getState().stepGridSize(-1);
     expect(useUIStore.getState().gridSize).toBe(GRID_SIZE_MIN);
+  });
+});
+
+describe("grouping persistence", () => {
+  it("starts with no grouping", async () => {
+    const { useUIStore } = await boot();
+    expect(useUIStore.getState().groupBy).toBeNull();
+  });
+
+  it("comes back with the grouping chosen last, or none", async () => {
+    const { useUIStore } = await boot();
+    useUIStore.getState().setGroupBy("my-ext.year");
+    const stored = { [GROUP_KEY]: localStorage.getItem(GROUP_KEY) ?? "" };
+    expect((await boot(stored)).useUIStore.getState().groupBy).toBe("my-ext.year");
+
+    useUIStore.getState().setGroupBy(null);
+    expect(localStorage.getItem(GROUP_KEY)).toBeNull();
   });
 });
