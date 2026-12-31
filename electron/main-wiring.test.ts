@@ -824,7 +824,7 @@ describe("in-app updater", () => {
 
   it("refuses a release with no published checksum before downloading", () => {
     const s = source();
-    expect(s).toMatch(/const expected = sha256Digest\(asset\.digest\);\s*if \(!expected\) throw new Error\("[^"]*no published checksum/);
+    expect(s).toMatch(/const expected = sha256Digest\(asset\.digest\);\s*if \(!expected\) throw new Error\(say\("update\.noChecksum"\)\)/);
     expect(s.indexOf("sha256Digest(")).toBeLessThan(s.indexOf("browser_download_url"));
   });
 
@@ -886,9 +886,23 @@ describe("in-app updater", () => {
 // (copy and paste in text fields).
 describe("application menu", () => {
   it("keeps the standard app, edit and window menus on macOS only", () => {
-    expect(MAIN).toMatch(/process\.platform === "darwin"\s*\?\s*Menu\.buildFromTemplate\(MAC_MENU\)\s*:\s*null/);
-    expect(MAIN).toMatch(/\{ role: "appMenu" \}, \{ role: "editMenu" \}, \{ role: "windowMenu" \}/);
+    expect(MAIN).toMatch(/process\.platform === "darwin"\s*\?\s*Menu\.buildFromTemplate\(macMenu\(app\.name\)\)\s*:\s*null/);
+    expect(MAIN).toMatch(/app\.whenReady\(\)\.then\(async \(\) => \{\s*cacheWorkingBackend\(\);\s*setMenu\(\);/);
     expect(MAIN).not.toMatch(/Menu\.setApplicationMenu\(null\)/);
+  });
+
+  it("is built again when the language changes", () => {
+    expect(MAIN).toMatch(/if \(languageSetting\.choose\(setting\)\) setMenu\(\);/);
+  });
+});
+
+// A prompt can come before any window, so the kept setting is what main speaks
+// from the start; the window only reports a change of it.
+describe("the main process's language", () => {
+  it("is the kept setting from the start, and the window's once it reports", () => {
+    expect(MAIN).toMatch(/speak\(languageSetting\.language\);/);
+    expect(MAIN.indexOf("speak(languageSetting.language)")).toBeLessThan(MAIN.indexOf("app.whenReady()"));
+    expect(MAIN).toMatch(/^    chooseLanguage,$/m);
   });
 });
 

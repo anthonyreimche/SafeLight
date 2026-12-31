@@ -8,17 +8,22 @@
 // macOS menu and an update's error are worded in it.
 
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { placeholders } from "../src/i18n/format";
 import { LANGUAGES, resolveLanguage as interfaceLanguage } from "../src/i18n/languages";
-import { createLanguageSetting, resolveLanguage, say, speak } from "./language.cjs";
-import { restartPrompt } from "./crash-recovery.cjs";
-import { limitMessage } from "./github-limit.cjs";
-import { macMenu } from "./mac-menu.cjs";
-import { oneAtATime } from "./self-update.cjs";
+
+// Loaded as the main process loads them, so they share one language.cjs: an
+// import here would make a second copy, with a language of its own.
+const load = createRequire(import.meta.url);
+const { createLanguageSetting, resolveLanguage, say, speak } = load("./language.cjs");
+const { restartPrompt } = load("./crash-recovery.cjs");
+const { limitMessage } = load("./github-limit.cjs");
+const { macMenu } = load("./mac-menu.cjs");
+const { oneAtATime } = load("./self-update.cjs");
 
 const LOCALES = fileURLToPath(new URL("./locales", import.meta.url));
 const table = (code: string): Record<string, string> =>
