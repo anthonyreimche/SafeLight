@@ -170,6 +170,25 @@ describe("ExtensionManagerPanel status footer", () => {
   });
 });
 
+// A window opened on an installed extension finds its page once the installed
+// list has been read; Browse must not flash up in the meantime (#471).
+describe("ExtensionManagerPanel opened on an installed extension", () => {
+  it("waits for the installed list rather than showing Browse first", async () => {
+    let answer: (list: object[]) => void = () => {};
+    vi.stubGlobal("safelightNative", {
+      plugins: { list: () => new Promise((resolve) => (answer = resolve)) },
+    });
+    useExtStoreUI.setState({ pendingDetail: "acme.widget" });
+    mountStore();
+    expect(screen.queryByRole("button", { name: /^Browse/ })).toBeNull();
+    await act(async () =>
+      answer([{ id: "acme.widget", name: "Widget", version: "1.0.0", main: "index.js" }]),
+    );
+    screen.getByText("Widget");
+    screen.getByRole("button", { name: "← Back" });
+  });
+});
+
 // The Updates tab must tell the user about a newer version this build can't run
 // without offering a doomed Update button or a badge they cannot clear.
 describe("ExtensionManagerPanel Updates tab", () => {

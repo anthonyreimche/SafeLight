@@ -19,7 +19,7 @@ import {
   type RefObject,
 } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { ContextMenu } from "@/ui/components/ContextMenu";
+import { ContextMenu, type ContextMenuEntry } from "@/ui/components/ContextMenu";
 import { ErrorBoundary } from "@/ui/components/ErrorBoundary";
 import { Button } from "../ui-kit";
 import {
@@ -65,10 +65,11 @@ import {
   togglePinned,
 } from "./actions";
 import { startFloatResize, startHeaderDrag, startResize } from "./dnd";
+import { usePanelExtensionItems } from "./panel-extension-menu";
 import { prewarmPanel } from "./prewarm";
 import { EASE_OUT, MOTION_FAST_MS } from "@/ui/motion";
 import { reducedMotion } from "@/ui/reduced-motion";
-import { useT, type CoreKey } from "@/i18n";
+import { useT } from "@/i18n";
 
 function PanelErrorBoundary({ id, children }: { id: string; children: ReactNode }) {
   return (
@@ -209,16 +210,17 @@ function PanelHeader({ id }: { id: string }) {
   const returnable = useDockStore(
     (s) => id in s.floating && (!!s.floating[id].home || (!!module && module === s.module)),
   );
-  const menuItems = [
+  const extensionItems = usePanelExtensionItems(extensionId);
+  const panelItems = [
     ...(returnable ? [{ label: t("dock.returnToPlace"), onClick: () => void returnToPlace(id) }] : []),
     ...(pinnable ? [{ label: t(pinned ? "dock.unpin" : "dock.pin"), onClick: () => togglePinned(id) }] : []),
     ...(onReset ? [{ label: t("dock.resetDefaults"), onClick: onReset }] : []),
   ];
-  const menuHint: CoreKey | null =
-    pinnable && onReset ? "dock.header.menuPinOrReset"
-    : pinnable ? "dock.header.menuPin"
-    : onReset ? "dock.header.menuReset"
-    : null;
+  const menuItems: ContextMenuEntry[] = [
+    ...panelItems,
+    ...(panelItems.length && extensionItems.length ? (["separator"] as const) : []),
+    ...extensionItems,
+  ];
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   // Led by the full title, which the rail's width may cut short.
   const headerTip = [
@@ -227,7 +229,7 @@ function PanelHeader({ id }: { id: string }) {
       clickHint,
       ...(returnable ? [t(onMac() ? "dock.header.returnMac" : "dock.header.return")] : []),
       t("dock.header.drag"),
-      ...(menuHint ? [t(menuHint)] : []),
+      ...(menuItems.length ? [t("dock.header.menu")] : []),
     ].join(" · "),
   ].join("\n");
   return (

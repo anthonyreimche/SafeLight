@@ -193,6 +193,7 @@ export function ExtensionManagerPanel() {
   const extSettings = useRegistry((s) => s.settings);
   const view = useExtStoreUI((s) => s.view);
   const selected = useExtStoreUI((s) => s.selected);
+  const pendingDetail = useExtStoreUI((s) => s.pendingDetail);
   const browse = useExtStoreUI((s) => s.browse);
   const vocabulary = useExtStoreUI((s) => s.vocabulary);
   const kits = useExtStoreUI((s) => s.kits);
@@ -212,6 +213,7 @@ export function ExtensionManagerPanel() {
     : "flex flex-col gap-1.5";
 
   const [list, setList] = useState<ExtensionManifest[]>([]);
+  const [listed, setListed] = useState(!native);
   const [results, setResults] = useState<ExtensionSearchResult[] | null>(null);
   // What an empty query returns, whatever Browse's query is now: the detail
   // page's chips, Works with and More shelves draw on it. `catalogFor` is the
@@ -309,7 +311,8 @@ export function ExtensionManagerPanel() {
         setList(l);
         pruneSources(l);
       })
-      .catch(() => setList([]));
+      .catch(() => setList([]))
+      .finally(() => setListed(true));
   };
   // A kit run ending re-reads the list too, also one this window didn't start.
   useEffect(refresh, [reloadNonce, kitRunning]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -893,6 +896,11 @@ export function ExtensionManagerPanel() {
       </div>
     );
   }
+
+  // The page asked for may be an installed extension's, known once the list is
+  // in: nothing until then, rather than a flash of Browse.
+  if (!listed && (pendingDetail !== null || (view === "detail" && selected)))
+    return <div className="min-h-0 min-w-0 flex-1" />;
 
   // ── List view ──────────────────────────────────────────────────────────────
   return (
