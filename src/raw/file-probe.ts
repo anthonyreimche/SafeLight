@@ -1,0 +1,74 @@
+// Safelight — founded and principally authored by Anthony Reimche.
+// Copyright (C) 2026 Anthony Reimche. Licensed under the GNU GPL v3 with an
+// attribution-preservation term (GPL v3 §7b) — see LICENSE. This notice must
+// be preserved in derived versions.
+
+// Whether the older reading of a TIFF or PNG (file-reading.ts) loses anything of
+// it, told from the parts of the file that say so. A file on the desktop is read
+// in pieces, so a scan of hundreds of megabytes costs a few small reads.
+
+import { embeddedInputColour, readsAsSrgb } from "@/rendering/input-colour";
+import { isDeepPngHead, PNG_HEADER_BYTES } from "./png-codes";
+import { isTiffName } from "./tiff-image";
+
+/** Bytes `[start, end)` of the file, fewer where it ends. */
+export type ReadRange = (start: number, end: number) => Promise<Uint8Array>;
+
+const BITS_PER_SAMPLE = 258;
+const ICC_PROFILE = 34675;
+const ENTRY_BYTES = 12;
+const SHORT_BYTES = 2;
+/** More pages than this are a document's, not a photo's. */
+const MAX_PAGES = 64;
+
+class NotATiff extends Error {}
+
+async function exactly(read: ReadRange, start: number, length: number): Promise<DataView> {
+  const bytes = await read(start, start + length);
+  if (bytes.length < length) throw new NotATiff();
+  return new DataView(bytes.buffer, bytes.byteOffset, length);
+}
+
+/** Whether any page of a TIFF holds over 8 bits a channel or a profile that
+ *  isn't sRGB; true as well for a file whose structure can't be followed. */
+async function tiffLosesAt8Bits(read: ReadRange): Promise<boolean> {
+  try {
+    const header = await exactly(read, 0, 8);
+    const order = header.getUint16(0);
+    if (order !== 0x4949 && order !== 0x4d4d) return true;
+    const le = order === 0x4949;
+    let at = header.getUint32(4, le);
+    for (let page = 0; at !== 0; page++) {
+      if (page === MAX_PAGES) return true;
+      const count = (await exactly(read, at, 2)).getUint16(0, le);
+      const ifd = await exactly(read, at + 2, count * ENTRY_BYTES + 4);
+      for (let entry = 0; entry < count * ENTRY_BYTES; entry += ENTRY_BYTES) {
+        const tag = ifd.getUint16(entry, le);
+        const length = ifd.getUint32(entry + 4, le);
+        const valueAt = ifd.getUint32(entry + 8, le);
+        if (tag === BITS_PER_SAMPLE) {
+          const inline = length * SHORT_BYTES <= 4;
+          const bits = inline
+            ? ifd.getUint16(entry + 8, le)
+            : (await exactly(read, valueAt, SHORT_BYTES)).getUint16(0, le);
+          if (bits > 8) return true;
+        } else if (tag === ICC_PROFILE && length > 4) {
+          const colour = embeddedInputColour(await read(valueAt, valueAt + length));
+          if (colour && !readsAsSrgb(colour)) return true;
+        }
+      }
+      at = ifd.getUint32(count * ENTRY_BYTES, le);
+    }
+    return false;
+  } catch (error) {
+    if (error instanceof NotATiff) return true;
+    throw error;
+  }
+}
+
+/** Whether reading the file called `name` at its own bit depth and through its
+ *  profile can give more than reading it at 8 bits. Rejects when `read` does. */
+export async function losesAt8Bits(name: string, read: ReadRange): Promise<boolean> {
+  if (isTiffName(name)) return tiffLosesAt8Bits(read);
+  return isDeepPngHead(await read(0, PNG_HEADER_BYTES));
+}

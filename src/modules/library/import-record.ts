@@ -7,6 +7,7 @@
 // file into a catalogue record with its grid preview, EXIF and orientation.
 
 import type { CatalogPhoto, ExifData, LoadedPreview } from "@/catalog/types";
+import { CURRENT_FILE_READING, hasFileReading, readsOwnCodes } from "@/catalog/file-reading";
 import { formatOf } from "@/catalog/image-decoders";
 import { parseExifDate, type XmpData } from "@/catalog/exif";
 import { readTags } from "./read-metadata";
@@ -84,6 +85,8 @@ export async function buildPreviewBlob(
       { background: true, signal },
       undefined,
       photo.relPath,
+      undefined,
+      readsOwnCodes(photo),
     );
     if (!decoded || "failure" in decoded) return null;
     const { bitmap, oriented } = decoded;
@@ -167,6 +170,7 @@ function newRecord(
     dateCreated: parseExifDate(exif.dateTimeOriginal) ?? file.lastModified,
     dateImported: Date.now(),
     exif,
+    ...(hasFileReading(file.name) ? { fileReading: CURRENT_FILE_READING } : {}),
   };
 }
 

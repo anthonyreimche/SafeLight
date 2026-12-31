@@ -5,7 +5,16 @@
 
 import { describe, expect, it } from "vitest";
 import { buildIccProfile } from "./color-space";
-import { heifInputColour, iccInputColour, nclxInputColour, type InputColour } from "./input-colour";
+import { grayIccProfile } from "./icc.test-support";
+import {
+  embeddedInputColour,
+  heifInputColour,
+  iccInputColour,
+  nclxInputColour,
+  readsAsSrgb,
+  SRGB_INPUT,
+  type InputColour,
+} from "./input-colour";
 
 const apply = (m: readonly number[], [r, g, b]: [number, number, number]) => [
   m[0] * r + m[1] * g + m[2] * b,
@@ -104,5 +113,48 @@ describe("heifInputColour", () => {
     const none = heifInputColour({ nclx: null, icc: null });
     expectClose(none.toRec709, IDENTITY, 1e-9);
     expectSrgbCurves(none);
+  });
+});
+
+describe("embeddedInputColour", () => {
+  it("reads a matrix profile as iccInputColour does", () => {
+    const icc = buildIccProfile("prophoto-rgb");
+    expect(embeddedInputColour(icc)?.toRec709).toEqual(iccInputColour(icc)?.toRec709);
+  });
+
+  it("reads a greyscale profile's one curve, with no matrix", () => {
+    const colour = embeddedInputColour(grayIccProfile(1.8));
+    expect(colour?.toRec709).toEqual(IDENTITY);
+    for (const curve of colour?.curves ?? []) expect(curve(0.5)).toBeCloseTo(Math.pow(0.5, 1.8), 2);
+  });
+
+  it("refuses primaries that aren't red, green and blue", () => {
+    const icc = buildIccProfile("adobe-rgb").slice();
+    const text = new TextDecoder("latin1").decode(icc.subarray(0, 300));
+    const [r, b] = [text.indexOf("rXYZ"), text.indexOf("bXYZ")];
+    icc[r] = "b".charCodeAt(0);
+    icc[b] = "r".charCodeAt(0);
+    expect(iccInputColour(icc)).not.toBeNull();
+    expect(embeddedInputColour(icc)).toBeNull();
+  });
+
+  it("refuses a curve that would flatten the photo", () => {
+    expect(embeddedInputColour(grayIccProfile(0))).toBeNull();
+  });
+
+  it("refuses bytes that aren't a profile", () => {
+    expect(embeddedInputColour(new Uint8Array(400))).toBeNull();
+    expect(embeddedInputColour(new Uint8Array(3))).toBeNull();
+  });
+});
+
+describe("readsAsSrgb", () => {
+  it("knows sRGB by what a profile does, not by its name", () => {
+    const of = (id: Parameters<typeof buildIccProfile>[0]) => readsAsSrgb(embeddedInputColour(buildIccProfile(id))!);
+    expect(readsAsSrgb(SRGB_INPUT)).toBe(true);
+    expect(of("srgb")).toBe(true);
+    expect(of("display-p3")).toBe(false);
+    expect(of("adobe-rgb")).toBe(false);
+    expect(readsAsSrgb(embeddedInputColour(grayIccProfile(2.2))!)).toBe(false);
   });
 });

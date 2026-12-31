@@ -4,8 +4,10 @@
 // be preserved in derived versions.
 
 // The one resolver an extension registers to turn non-RAW photos into linear
-// Rec.709 (api.develop.registerInputProfiles). Core parses neither containers
-// nor profiles: it asks the resolver for a transform and applies it (load-image.ts).
+// Rec.709 (api.develop.registerInputProfiles). Core asks the resolver for a
+// transform and applies it (load-image.ts); without one a TIFF or 16-bit PNG goes
+// through the profile it carries (file-codes.ts), and any other file is the
+// browser's to convert.
 // The revision counts every change that can make a converted source stale (a
 // resolver come or gone, or one that says its answers changed), and goes into
 // the source key of every non-RAW photo, so the GPU source caches never serve
@@ -15,7 +17,7 @@ import type { InputProfileResolver, InputTransform } from "@/extensions/api/deve
 import { isRawFile } from "@/raw/raw-preview";
 import type { CatalogPhoto } from "./types";
 
-/** How long a resolve may take before the photo takes the browser's decode. */
+/** How long a resolve may take before the photo takes core's own reading. */
 export const RESOLVE_TIMEOUT_MS = 3000;
 
 const MAX_TRC_SAMPLES = 65536;
@@ -131,7 +133,7 @@ export function inputTransformProblem(value: unknown): string | null {
 }
 
 /** The registered resolver's transform for `photo`, whose original is `file`,
- *  or null for the browser's decode: with no resolver, and when the resolver
+ *  or null for core's own reading: with no resolver, and when the resolver
  *  throws, rejects, takes longer than RESOLVE_TIMEOUT_MS, answers null or
  *  answers something that isn't a valid transform. Never rejects. */
 export async function resolveInputTransform(photo: CatalogPhoto, file: Blob): Promise<InputTransform | null> {

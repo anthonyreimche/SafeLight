@@ -165,6 +165,7 @@ function deps(walk: Walk, over: Partial<ImportDeps> = {}) {
       for (const p of photos)
         if (!p.exif.dateTimeOriginal) onRead?.(p, { exif: { dateTimeOriginal: "2026:06:11 20:33:49" } });
     }),
+    settleFileReadings: vi.fn(async () => {}),
     readPendingMetadata: vi.fn(async (photos: CatalogPhoto[], onRead) => {
       for (const p of photos) onRead?.(p, { metadataPending: undefined, exif: { colorTemperature: 5000 } });
     }),
@@ -287,6 +288,12 @@ describe("an import", () => {
     const d = deps({ known: [photo("old.RW2"), photo("Day 3/far.RW2")] });
     await run(d, request({ kind: "some", files: ["old.RW2"], folders: [] }));
     expect(vi.mocked(d.deps.readMissingCaptureTimes).mock.calls.map(([photos]) => photos.map((p) => p.relPath))).toEqual([["old.RW2"]]);
+  });
+
+  it("settles how the TIFFs and PNGs of an earlier version are read, in scope alone", async () => {
+    const d = deps({ known: [photo("old.tif"), photo("Day 3/far.tif")] });
+    await run(d, request({ kind: "some", files: ["old.tif"], folders: [] }));
+    expect(vi.mocked(d.deps.settleFileReadings).mock.calls.map(([photos]) => photos.map((p) => p.relPath))).toEqual([["old.tif"]]);
   });
 
   it("leaves the camera data to read when asked not to read it, and counts it", async () => {

@@ -4,7 +4,7 @@
 // be preserved in derived versions.
 
 // Undo for catalogue metadata: the ratings, flags, colour labels, keywords and
-// turns this window makes. A develop edit has a history per photo (develop-store);
+// turns this window makes, and the file readings it updates. A develop edit has a history per photo (develop-store);
 // these changes belong to the catalogue, so each window keeps one stack of them,
 // where a change made to many photos at once is one step. catalog-store records
 // the steps as its setters write and plays them back (undoMetadata, redoMetadata).
@@ -41,6 +41,7 @@ export interface PhotoChange {
   rating?: Swap<number>;
   flag?: Swap<FlagStatus>;
   colorLabel?: Swap<ColorLabel>;
+  fileReading?: Swap<number | undefined>;
   /** The keywords the step put on the photo, and those it took off. */
   keywords?: { added: string[]; removed: string[] };
 }
@@ -90,6 +91,7 @@ export function photoChange(before: CatalogPhoto, after: CatalogPhoto): PhotoCha
   if (before.rating !== after.rating) change.rating = { from: before.rating, to: after.rating };
   if (before.flag !== after.flag) change.flag = { from: before.flag, to: after.flag };
   if (before.colorLabel !== after.colorLabel) change.colorLabel = { from: before.colorLabel, to: after.colorLabel };
+  if (before.fileReading !== after.fileReading) change.fileReading = { from: before.fileReading, to: after.fileReading };
   const added = after.keywords.filter((k) => !before.keywords.includes(k));
   const removed = before.keywords.filter((k) => !after.keywords.includes(k));
   if (added.length > 0 || removed.length > 0) change.keywords = { added, removed };
@@ -104,6 +106,7 @@ export function withChange(photo: CatalogPhoto, change: PhotoChange, direction: 
   if (change.rating) next.rating = end(change.rating);
   if (change.flag) next.flag = end(change.flag);
   if (change.colorLabel) next.colorLabel = end(change.colorLabel);
+  if (change.fileReading) next.fileReading = end(change.fileReading);
   if (change.keywords) {
     const { added, removed } = change.keywords;
     const [put, take] = direction === "undo" ? [removed, added] : [added, removed];
@@ -163,6 +166,7 @@ const FIELD_NAMES: Record<keyof PhotoChange, string> = {
   rating: "rating",
   flag: "flag",
   colorLabel: "colour label",
+  fileReading: "file reading",
   keywords: "keywords",
 };
 

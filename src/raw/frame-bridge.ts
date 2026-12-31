@@ -4,7 +4,7 @@
 // be preserved in derived versions.
 
 // The main thread's side of frame-worker.ts. A decode's pixel work (frame-job.ts,
-// and profile-frame.ts for a non-RAW photo read through its input profile)
+// and profile-frame.ts for a non-RAW photo read through a colour profile)
 // goes to a small pool of dedicated workers, its buffers transferred each way, so
 // no loop over a frame's pixels and no copy of the frame runs here. Not the cache
 // worker, which serializes gzip and serves Develop's reads, and not the libraw
@@ -21,7 +21,15 @@ import {
   type LinearFrameJob,
 } from "./frame-job";
 import type { LinearDngJob, LinearDngResult } from "./linear-dng";
-import { answerFrameRequest, type HalfFrame, type ProfileJob } from "./profile-frame";
+import type { FilePicture, FilePreview } from "./file-codes";
+import {
+  answerFrameRequest,
+  decodesFile,
+  type FileJob,
+  type HalfFrame,
+  type PreviewJob,
+  type ProfileJob,
+} from "./profile-frame";
 
 const POOL_SIZE = 2;
 // Background work (Cache all, the import pass) leaves one worker free for the
@@ -85,7 +93,7 @@ function stop(worker: Worker): void {
 
 function runInline(task: Task): void {
   const { request } = task;
-  if (request.op === "profile" || request.op === "dng") {
+  if (decodesFile(request)) {
     void answerFrameRequest(request).then(({ reply }) => task.settle(reply));
   } else task.settle(handleFrameRequest(request).reply);
 }
@@ -256,6 +264,27 @@ export async function convertInputFrame(job: ProfileJob, priority?: FramePriorit
   if (error) throw error;
   if (reply.op !== "profile") throw new Error("the frame worker answered another request");
   return reply.frame;
+}
+
+/** A TIFF or 16-bit PNG read at its own bit depth and through its own profile
+ *  (file-codes.ts), averaged down to `job.targetEdge` and turned, off the main
+ *  thread; a bitmap, neither averaged nor turned, where 8-bit sRGB holds all of
+ *  it, and null for a file to decode another way. */
+export async function readFilePicture(job: FileJob, priority?: FramePriority): Promise<FilePicture | null> {
+  const reply = await submit((id) => ({ id, op: "file", job }), [], priority);
+  const error = failure(reply);
+  if (error) throw error;
+  if (reply.op !== "file") throw new Error("the frame worker answered another request");
+  return reply.picture;
+}
+
+/** The same file's thumbnail (file-codes.ts readFilePreview), or null. */
+export async function readFileThumb(job: PreviewJob, priority?: FramePriority): Promise<FilePreview | null> {
+  const reply = await submit((id) => ({ id, op: "preview", job }), [], priority);
+  const error = failure(reply);
+  if (error) throw error;
+  if (reply.op !== "preview") throw new Error("the frame worker answered another request");
+  return reply.preview;
 }
 
 /** The linear luminance of the RGBA frame `data`, one binary16 pattern per

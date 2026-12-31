@@ -23,6 +23,7 @@ import { setCatalogStorage } from "./storage";
 import {
   CURRENT_PROCESS_VERSION,
   LEGACY_PROCESS_VERSION,
+  type CatalogPhoto,
   type EditSnapshot,
   type EditState,
 } from "./types";
@@ -164,6 +165,48 @@ describe("updateProcessing", () => {
     expect(labelsOf(develop.history)).toEqual(["Original", "Exposure", "Update processing"]);
     expect(develop.historyIndex).toBe(2);
     expect(develop.asShotTemperature).toBe(4300);
+  });
+});
+
+describe("updateProcessing — photos on the older reading of their file", () => {
+  const scan = (id: string, fileReading?: number): CatalogPhoto => ({ ...photo(id), filename: `${id}.tif`, fileReading });
+  const readings = () => useCatalogStore.getState().photos.map((p) => p.fileReading);
+
+  beforeEach(() => {
+    useCatalogStore.setState({ photos: [scan("a", 1), scan("b", 1), scan("c", 2)] });
+    vi.mocked(refreshStoredThumbnails).mockClear();
+  });
+
+  it("reads them in full from now on, draws them again and counts each photo once", async () => {
+    installMemoryStorage(edit([olderSnapshot("Exposure", 1)], 0, "a"), edit([snapshot("Exposure", {})], 0, "b"));
+
+    expect(await updateProcessing(["a", "b", "c"])).toBe(2);
+
+    expect(readings()).toEqual([2, 2, 2]);
+    expect(refreshStoredThumbnails).toHaveBeenCalledWith(["a", "b"], { force: true });
+  });
+
+  it("can be taken back and made again, as one step", async () => {
+    installMemoryStorage(edit([snapshot("Exposure", {})], 0, "a"), edit([snapshot("Exposure", {})], 0, "b"));
+    await updateProcessing(["a", "b", "c"]);
+    vi.mocked(refreshStoredThumbnails).mockClear();
+
+    await useCatalogStore.getState().undoMetadata();
+    expect(readings()).toEqual([1, 1, 2]);
+    expect(refreshStoredThumbnails).toHaveBeenCalledWith(["a", "b"], { force: true });
+
+    await useCatalogStore.getState().redoMetadata();
+    expect(readings()).toEqual([2, 2, 2]);
+  });
+
+  it("updates the photo open in Develop the same way", async () => {
+    installMemoryStorage(edit([olderSnapshot("Exposure", 1)], 0, "a"));
+    await useDevelopStore.getState().loadEdit("a");
+
+    await useDevelopStore.getState().updateProcessing();
+
+    expect(readings()).toEqual([2, 1, 2]);
+    expect(useDevelopStore.getState().params.processVersion).toBe(CURRENT_PROCESS_VERSION);
   });
 });
 

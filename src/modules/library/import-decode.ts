@@ -9,7 +9,8 @@
 import { decodeRawToFloat, decodeRawToBitmap, type DecodeFailure } from "@/raw/decode";
 import { extractRawMetadata, type RawMetadata } from "@/raw/libraw-wasm-adapter";
 import type { DecodeRequest } from "@/raw/decode-pool";
-import { encodeSrgb8 } from "@/raw/frame-bridge";
+import { encodeSrgb8, readFileThumb } from "@/raw/frame-bridge";
+import { isDeepPng } from "@/raw/png-codes";
 import {
   distrustsEmbeddedPreview,
   extractRawPreviewDecoded,
@@ -209,6 +210,9 @@ export async function decodeImportBitmap(
   source: PreviewSource = getSettings().previewSource,
   relPath?: string,
   bytes?: ArrayBuffer,
+  /** Whether a TIFF or PNG is read at its own bit depth and through its profile,
+   *  as a new photo's is (file-reading.ts readsOwnCodes for one held already). */
+  ownCodes = true,
 ): Promise<DecodedImport | DecodeFailure | null> {
   // Bring an embedded camera preview (already decoded sensor-native by
   // extractRawPreviewDecoded) upright using the master RAW's EXIF orientation —
@@ -337,7 +341,7 @@ export async function decodeImportBitmap(
     }
     return "failure" in f ? f : null;
   }
-  return largeDecodeSlot(file, () => decodeImageBitmap(file, request));
+  return largeDecodeSlot(file, () => decodeImageBitmap(file, ownCodes, request));
 }
 
 /** The core decoders the import worker pool runs itself (import-thumb-task.ts). */
@@ -356,19 +360,51 @@ function pooled(file: File): boolean {
  *  first image any of them gives. Core's own decode sensor-native (the caller
  *  bakes EXIF orientation); the HEIF decoder and extension decoders answer at
  *  the thumbnail size, with the full size they stand for. */
-async function decodeImageBitmap(file: File, request?: DecodeRequest): Promise<DecodedImport | null> {
+async function decodeImageBitmap(
+  file: File,
+  ownCodes: boolean,
+  request?: DecodeRequest,
+): Promise<DecodedImport | null> {
   const format = formatOf(file.name);
   for (const entry of format ? decoderChain(format.id) : [UNNAMED_FORMAT_DECODER]) {
     if (request?.signal?.aborted) return null;
-    const decoded = await decodeWith(entry, file, request);
+    const decoded = await decodeWith(entry, file, ownCodes, request);
     if (decoded) return decoded;
   }
   return null;
 }
 
+/** A TIFF or 16-bit PNG at the thumbnail size, read at its own bit depth and
+ *  through its profile; null for a file to decode at 8 bits. */
+async function ownPreview(
+  file: File,
+  decoder: "tiff" | "browser",
+  request: DecodeRequest | undefined,
+): Promise<DecodedImport | null> {
+  try {
+    if (decoder === "browser" && !(await isDeepPng(file))) return null;
+    const maxEdge = getSettings().thumbMaxEdge;
+    const preview = await readFileThumb(
+      { source: file, decoder, maxEdge },
+      { background: request?.background, signal: request?.signal },
+    );
+    return (
+      preview && {
+        bitmap: preview.bitmap,
+        oriented: false,
+        sourceWidth: preview.width,
+        sourceHeight: preview.height,
+      }
+    );
+  } catch {
+    return null;
+  }
+}
+
 async function decodeWith(
   entry: ChainEntry,
   file: File,
+  ownCodes: boolean,
   request: DecodeRequest | undefined,
 ): Promise<DecodedImport | null> {
   const background = request?.background ?? false;
@@ -393,6 +429,10 @@ async function decodeWith(
       sourceWidth: full ? (sourceWidth ?? width) : width,
       sourceHeight: full ? (sourceHeight ?? height) : height,
     };
+  }
+  if (ownCodes && (entry.id === "tiff" || entry.id === "browser")) {
+    const own = await ownPreview(file, entry.id, request);
+    if (own || signal?.aborted) return own;
   }
   switch (entry.id) {
     case "heif": {

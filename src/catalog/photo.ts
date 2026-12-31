@@ -74,6 +74,12 @@ export interface CatalogPhoto {
    *  (api.catalog.setInputProfile). Opaque to core, which only keys the
    *  photo's converted source by it. */
   inputProfile?: string;
+  /** How a TIFF's or PNG's codes are read (file-reading.ts): 1 at 8 bits a
+   *  channel with a TIFF's profile unread, on a photo edited that way; 2 at the
+   *  file's bit depth and through its profile. Undefined on a photo from before
+   *  3.3.1 not looked at yet, which reads as 1, and on every other format. Needs
+   *  Safelight 3.3.1. */
+  fileReading?: number;
   /** Set on a library source's photo: the key the source names it by, which
    *  follows it through renamed albums and names (see library-sources.ts). */
   sourceKey?: string;

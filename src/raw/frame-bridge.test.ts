@@ -22,7 +22,8 @@ import {
   type FrameRequest,
   type LinearFrameJob,
 } from "./frame-job";
-import { answerFrameRequest, linearizeCodes, type ProfileJob } from "./profile-frame";
+import { encodeTiff } from "@/modules/export/tiff";
+import { answerFrameRequest, decodesFile, linearizeCodes, type ProfileJob } from "./profile-frame";
 
 class FakeWorker {
   static all: FakeWorker[] = [];
@@ -52,7 +53,7 @@ class FakeWorker {
       const data = structuredClone(reply, { transfer });
       setTimeout(() => this.onmessage?.({ data }));
     };
-    if (req.op === "profile" || req.op === "dng") void answerFrameRequest(req).then(send);
+    if (decodesFile(req)) void answerFrameRequest(req).then(send);
     else send(handleFrameRequest(req));
   }
 
@@ -334,6 +335,28 @@ describe("convertInputFrame", () => {
     await expect(convertInputFrame(profileJob(), { signal: gone.signal })).rejects.toMatchObject({
       name: "AbortError",
     });
+  });
+});
+
+describe("readFilePicture", () => {
+  const deepTiff = () =>
+    new Blob([encodeTiff(Uint16Array.from({ length: 3 * 2 * 4 }, (_, i) => i * 999), 3, 2, { bitDepth: 16 }).slice()]);
+
+  it("reads a 16-bit TIFF in the worker, averaged down and turned", async () => {
+    const { readFilePicture } = await load();
+
+    const picture = await readFilePicture({ source: deepTiff(), decoder: "tiff", turn: 90, targetEdge: 2 });
+
+    expect(FakeWorker.all).toHaveLength(1);
+    expect(picture?.frame).toMatchObject({ width: 1, height: 2, fullWidth: 2, fullHeight: 3 });
+  });
+
+  it("answers null for a file it has no codes of", async () => {
+    const { readFilePicture, readFileThumb } = await load();
+    const source = new Blob([new Uint8Array(40)]);
+
+    expect(await readFilePicture({ source, decoder: "tiff", turn: 0 })).toBeNull();
+    expect(await readFileThumb({ source, decoder: "browser", maxEdge: 9 })).toBeNull();
   });
 });
 

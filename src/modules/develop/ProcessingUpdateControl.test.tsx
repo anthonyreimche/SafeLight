@@ -23,6 +23,9 @@ import {
   LEGACY_PROCESS_VERSION,
   normalizeParams,
 } from "@/catalog/types";
+import { CURRENT_FILE_READING, LEGACY_FILE_READING } from "@/catalog/file-reading";
+import { photo as catalogPhoto } from "@/catalog/stored-edit.fixtures";
+import { useCatalogStore } from "@/state/catalog-store";
 import { useDevelopStore } from "@/state/develop-store";
 import { ProcessingUpdateControl } from "./ProcessingUpdateControl";
 
@@ -60,7 +63,18 @@ const topLabel = () => {
   return history[historyIndex].label;
 };
 
-beforeEach(() => useDevelopStore.setState(INITIAL, true));
+const READING_TOOLTIP =
+  "This photo was edited with its file read at 8 bits a channel, without the file's colour profile. " +
+  "Update it to use all of the file. Its look can change. Undo puts it back.";
+
+function seedReading(fileReading: number | undefined) {
+  useCatalogStore.setState({ photos: [{ ...catalogPhoto("photo-1"), filename: "scan.tif", fileReading }] });
+}
+
+beforeEach(() => {
+  useDevelopStore.setState(INITIAL, true);
+  useCatalogStore.setState({ photos: [] });
+});
 
 describe("ProcessingUpdateControl", () => {
   it("renders nothing with no photo open", () => {
@@ -90,6 +104,28 @@ describe("ProcessingUpdateControl", () => {
     seedPhoto(LEGACY_PROCESS_VERSION);
     render(<ProcessingUpdateControl />);
     expect(update().getAttribute("title")).toBe(TOOLTIP);
+  });
+
+  it("offers the update on a photo edited on the older reading of its file, and goes away with it", async () => {
+    seedPhoto(CURRENT_PROCESS_VERSION);
+    seedReading(LEGACY_FILE_READING);
+    const user = userEvent.setup();
+    render(<ProcessingUpdateControl />);
+    expect(update().getAttribute("title")).toBe(READING_TOOLTIP);
+
+    await user.click(update());
+
+    expect(useCatalogStore.getState().photos[0].fileReading).toBe(CURRENT_FILE_READING);
+    expect(maybeUpdate()).toBeNull();
+    await act(async () => void (await useCatalogStore.getState().undoMetadata()));
+    expect(maybeUpdate()).not.toBeNull();
+  });
+
+  it.each([undefined, CURRENT_FILE_READING])("renders nothing for a file reading of %s", (reading) => {
+    seedPhoto(CURRENT_PROCESS_VERSION);
+    seedReading(reading);
+    const { container } = render(<ProcessingUpdateControl />);
+    expect(container.firstChild).toBeNull();
   });
 
   it("asks the store to update the photo when clicked", async () => {

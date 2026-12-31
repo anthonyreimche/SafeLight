@@ -10,7 +10,7 @@
 // Codes it doesn't describe, or describes as PQ or HLG, read as sRGB.
 
 import type { Xyz } from "./color-space";
-import { readCurve, readTagTable, readXyz } from "./display-profile";
+import { plausiblePrimaries, readCurve, readTagTable, readXyz } from "./display-profile";
 
 export type DecodeCurve = (encoded: number) => number;
 
@@ -128,16 +128,27 @@ export function nclxInputColour({ primaries, transfer }: NclxCodes): InputColour
 const fourcc = (bytes: Uint8Array, at: number): string =>
   String.fromCharCode(bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]);
 
-/** The colour an ICC matrix/TRC profile describes, or null when `bytes`
- *  isn't one. */
-export function iccInputColour(bytes: Uint8Array): InputColour | null {
+/** The tags of the ICC profile `bytes` for images in `space` ("RGB ", "GRAY"),
+ *  or null when it isn't one. */
+function profileTags(bytes: Uint8Array, space: string) {
+  if (bytes.length < 132) return null;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const size = view.getUint32(0);
+  if (fourcc(bytes, 36) !== "acsp" || fourcc(bytes, 16) !== space || size < 132 || size > bytes.length) return null;
+  const tags = readTagTable(bytes, view, size);
+  return tags && { view, tags };
+}
+
+interface MatrixColour extends InputColour {
+  /** The red, green and blue primaries in XYZ, as the profile gives them. */
+  colorants: readonly [Xyz, Xyz, Xyz];
+}
+
+function matrixColour(bytes: Uint8Array): MatrixColour | null {
   try {
-    if (bytes.length < 132) return null;
-    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    const size = view.getUint32(0);
-    if (fourcc(bytes, 36) !== "acsp" || fourcc(bytes, 16) !== "RGB " || size < 132 || size > bytes.length) return null;
-    const tags = readTagTable(bytes, view, size);
-    if (!tags) return null;
+    const profile = profileTags(bytes, "RGB ");
+    if (!profile) return null;
+    const { view, tags } = profile;
     const colorants: Xyz[] = [];
     const curves: DecodeCurve[] = [];
     for (const channel of ["r", "g", "b"]) {
@@ -150,14 +161,64 @@ export function iccInputColour(bytes: Uint8Array): InputColour | null {
       colorants.push(colorant);
       curves.push(curve);
     }
-    const toXyz = columns(colorants[0], colorants[1], colorants[2]);
+    const [r, g, b] = colorants;
+    const toXyz = columns(r, g, b);
     if (!invert(toXyz)) return null;
     const toRec709 = multiply(XYZ_TO_REC709, multiply(D50_TO_D65, toXyz));
     if (!toRec709.every(Number.isFinite)) return null;
-    return { curves: [curves[0], curves[1], curves[2]], toRec709, hdr: false };
+    return { curves: [curves[0], curves[1], curves[2]], toRec709, hdr: false, colorants: [r, g, b] };
   } catch {
     return null;
   }
+}
+
+/** The colour an ICC matrix/TRC profile describes, or null when `bytes`
+ *  isn't one. */
+export function iccInputColour(bytes: Uint8Array): InputColour | null {
+  const colour = matrixColour(bytes);
+  return colour && { curves: colour.curves, toRec709: colour.toRec709, hdr: colour.hdr };
+}
+
+/** The colour a greyscale ICC profile describes: its one curve for all three
+ *  channels. */
+function greyColour(bytes: Uint8Array): InputColour | null {
+  try {
+    const profile = profileTags(bytes, "GRAY");
+    const tag = profile?.tags.get("kTRC");
+    const curve = profile && tag ? readCurve(bytes, profile.view, tag) : null;
+    return typeof curve === "function" ? { curves: [curve, curve, curve], toRec709: IDENTITY, hdr: false } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Whether a curve takes black to near black and white to near white: a damaged
+ *  profile's can send a whole photo to one value. */
+const spansBlackToWhite = (curve: DecodeCurve): boolean => curve(0) < 0.25 && curve(1) > 0.75 && curve(1) < 1.25;
+
+/** The colour the ICC profile inside a TIFF or PNG describes, or null when it
+ *  can't be converted from here: a damaged one, one for CMYK or Lab, one made
+ *  of lookup tables alone, or one whose primaries aren't a red, green and blue. */
+export function embeddedInputColour(bytes: Uint8Array): InputColour | null {
+  const matrix = matrixColour(bytes);
+  if (matrix && !plausiblePrimaries(...matrix.colorants)) return null;
+  const colour = matrix ? { curves: matrix.curves, toRec709: matrix.toRec709, hdr: false } : greyColour(bytes);
+  return colour?.curves.every(spansBlackToWhite) ? colour : null;
+}
+
+// Within these a profile gives every 8-bit code to a fraction of a step of what
+// sRGB gives.
+const MATRIX_TOLERANCE = 2e-3;
+const CURVE_TOLERANCE = 1e-3;
+
+/** Whether `colour` is sRGB in all but its rounding. */
+export function readsAsSrgb(colour: InputColour): boolean {
+  if (colour.toRec709.some((v, i) => Math.abs(v - IDENTITY[i]) > MATRIX_TOLERANCE)) return false;
+  for (let code = 0; code <= 255; code++) {
+    const v = code / 255;
+    if (colour.curves.some((curve) => !(Math.abs(curve(v) - srgb(v)) <= CURVE_TOLERANCE))) return false;
+  }
+  return true;
 }
 
 /** A HEIF's colour: its ICC profile when readable, else its NCLX codes, else

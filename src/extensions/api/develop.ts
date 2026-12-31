@@ -277,7 +277,7 @@ export interface PhotoGeometry {
   forward: number[];
 }
 
-/** How a non-RAW photo's 8-bit codes become linear Rec.709
+/** How a non-RAW photo's codes, 8-bit or 16-bit, become linear Rec.709
  *  (api.develop.registerInputProfiles). Nothing is clamped, so a colour
  *  outside sRGB arrives as negative channels, as it does from a RAW. */
 export interface InputTransform {
@@ -301,7 +301,8 @@ export interface InputProfilePhoto {
  *  (api.develop.registerInputProfiles). */
 export interface InputProfileResolver {
   /** The transform for `photo`, whose original is `file`; null leaves the
-   *  photo to the browser's own decode (sRGB, as without a resolver). A
+   *  photo to Safelight's own reading, as without a resolver: a TIFF or 16-bit
+   *  PNG through the profile it carries, any other file as sRGB. A
    *  throw, an answer later than 3 s or an invalid transform counts as null. */
   resolve(photo: InputProfilePhoto, file: Blob): Promise<InputTransform | null>;
 }

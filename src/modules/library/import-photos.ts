@@ -12,6 +12,7 @@ export {
   repairMissingPreviews,
   readMissingCaptureTimes,
   readPendingMetadata,
+  settleFileReadings,
   settlePendingMetadata,
   settleSelectedPhoto,
   rebuildThumbnails,
