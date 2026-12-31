@@ -8,13 +8,13 @@
 // reads them.
 
 import type { ExifData } from "@/catalog/types";
-import { parseExif, parseExifDate, parseXmp, type XmpData } from "@/catalog/exif";
+import { parseExif, parseExifDate, parseXmp, readsPastHead, type XmpData } from "@/catalog/exif";
 import { isSupportedName } from "@/catalog/photo-names";
-import { isHeifHead } from "@/raw/heif-container";
-import { readFileSlice } from "@/project/native-fs";
+import type { FileParts } from "@/raw/file-parts";
+import { partsOf, readFileSlice } from "@/project/native-fs";
 
 /** How much of a file is read for its metadata: EXIF and XMP lie in the first
- *  MiB of every format Safelight imports but HEIF. */
+ *  MiB of every format Safelight imports but HEIF, X3F and CRW. */
 export const METADATA_HEAD_BYTES = 2 ** 20;
 
 /** How much of a file handle is read first: enough for the EXIF of nearly
@@ -32,14 +32,15 @@ export interface FileMetadata {
   size: number;
 }
 
-/** A file's EXIF and XMP, both read from its first MiB. EXIF is independent of
+/** A file's EXIF and XMP, both read from its first MiB, or the parts that hold
+ *  them in a format that keeps them elsewhere. EXIF is independent of
  *  the pixel decode, so even a file that can't be decoded yet gets its date and
  *  orientation. XMP carries the camera/editor-written star rating, colour label,
  *  keywords and title (Nikon stores the in-camera rating here, not in an EXIF tag
  *  — it's what Windows Explorer surfaces). These seed the catalogue's editable
  *  fields; a SafeLight sidecar, if present, overrides them on import (see
  *  project-storage). */
-export async function readTags(file: Blob): Promise<{ exif: ExifData; xmp: XmpData }> {
+export async function readTags(file: FileParts): Promise<{ exif: ExifData; xmp: XmpData }> {
   const exif = await parseExif(file);
   const xmp = await parseXmp(file);
   if (!exif.imageDescription && xmp.title) exif.imageDescription = xmp.title;
@@ -63,31 +64,28 @@ interface Read {
 
 async function readBlob(file: Blob): Promise<Read> {
   const lastModified = file instanceof File ? file.lastModified : undefined;
-  const head = file.slice(0, METADATA_HEAD_BYTES);
-  const whole = isHeifHead(new Uint8Array(await head.slice(0, 4096).arrayBuffer()));
-  return { tags: await readTags(whole ? file : head), size: file.size, lastModified };
+  return { tags: await readTags(file), size: file.size, lastModified };
 }
 
 /** A file handle's tags from its first part, read on to the first MiB when no
- *  capture time turned up there, or from the whole file for HEIF, which keeps
- *  its EXIF in an item anywhere. A card of thousands of photos is planned from
+ *  capture time turned up there, or from the parts that hold them in a format
+ *  that keeps them elsewhere. A card of thousands of photos is planned from
  *  a quarter of what reading each one's first MiB would take. */
 async function readHandle(file: FileSystemFileHandle): Promise<Read> {
   const head = await readFileSlice(file, 0, METADATA_FIRST_BYTES);
   const { size, lastModified } = head;
-  if (head.data.length < size && isHeifHead(head.data)) {
-    const whole = await file.getFile();
-    return { tags: await readTags(whole), size: whole.size, lastModified: whole.lastModified };
+  if (!readsPastHead(head.data) || head.data.length >= size) {
+    const tags = await readTags(new Blob([head.data]));
+    if (tags.exif.dateTimeOriginal || head.data.length >= size) return { tags, size, lastModified };
   }
-  const tags = await readTags(new Blob([head.data]));
-  if (tags.exif.dateTimeOriginal || head.data.length >= size) return { tags, size, lastModified };
   const rest = await readFileSlice(file, head.data.length, METADATA_HEAD_BYTES);
-  return { tags: await readTags(new Blob([head.data, rest.data])), size, lastModified };
+  const data = new Uint8Array(await new Blob([head.data, rest.data]).arrayBuffer());
+  return { tags: await readTags(partsOf(file, { ...head, data })), size, lastModified };
 }
 
 /** The EXIF and XMP Safelight reads when it imports `file`, read now, before
  *  it is imported: a desktop file handle reads only as much of the file's first
- *  MiB as its capture time needs (a HEIF file is read whole). Null for a file of a type Safelight doesn't import
+ *  MiB as its capture time needs, and the parts that hold it in a HEIF, X3F or CRW. Null for a file of a type Safelight doesn't import
  *  (by its name; a Blob without one is read), or one that can't be read. */
 export async function readMetadata(file: FileSystemFileHandle | Blob): Promise<FileMetadata | null> {
   const name = isFileHandle(file) ? file.name : file instanceof File ? file.name : undefined;

@@ -22,6 +22,7 @@
 
 import { parseExif } from "@/catalog/exif";
 import type { NativeFsBridge } from "@/extensions/types";
+import { filePartsOf } from "@/raw/file-parts";
 import { isNotFound, isPlainObject, parseJSONObject } from "./fs";
 
 /** How many of a catalogue's photos its print samples. */
@@ -126,8 +127,12 @@ async function printOf(fs: PrintReader, slDir: string): Promise<Sampled[]> {
 /** A file's EXIF capture time, or undefined when it has none. Throws when the file
  *  can't be read. */
 async function shotOf(fs: PrintReader, path: string): Promise<string | undefined> {
-  const { data } = await fs.read(path, { start: 0, end: EXIF_BYTES });
-  return (await parseExif(new Blob([data as BlobPart]))).dateTimeOriginal;
+  const read = async (start: number, end: number) => {
+    const { data, size } = await fs.read(path, { start, end });
+    return { data: new Uint8Array(data), size };
+  };
+  const head = await read(0, EXIF_BYTES);
+  return (await parseExif(filePartsOf(head, async (start, end) => (await read(start, end)).data))).dateTimeOriginal;
 }
 
 /** What one sampled photo says: its file is it, is another photo, is gone, or
