@@ -1089,3 +1089,127 @@ describe("parseExif — DNG UniqueCameraModel", () => {
     expect([exif.cameraMake, exif.cameraModel]).toEqual(["Canon", "Canon EOS 6D"]);
   });
 });
+
+const SIGNED = { le: true, ifd0: [[T.Make, ascii("Panasonic")], [T.Model, ascii("DC-G9M2")]] } as const satisfies TiffSpec;
+
+/** `spec` as a TIFF whose version word is a RAW maker's own. */
+function withVersion(version: number, spec: TiffSpec): Bytes {
+  const bytes = buildTiff(spec);
+  new DataView(bytes.buffer).setUint16(2, version, spec.le);
+  return bytes;
+}
+
+// Panasonic and Olympus write TIFF structures under a version word of their own.
+describe.each([
+  { format: "Panasonic RW2", version: 0x55, le: true },
+  { format: "Olympus ORF (IIRO)", version: 0x4f52, le: true },
+  { format: "Olympus ORF (IIRS)", version: 0x5352, le: true },
+  { format: "Olympus ORF (MMOR)", version: 0x4f52, le: false },
+])("a TIFF with its maker's version word — $format", ({ version, le }) => {
+  const bytes = withVersion(version, {
+    le,
+    ifd0: [
+      [T.Make, ascii("Maker")],
+      [T.Model, ascii("Model 1")],
+      [T.Orientation, short(6)],
+      [T.Xmp, utf8(1, xmpPacket("<xmp:Rating>3</xmp:Rating>"))],
+    ],
+    exif: [
+      [T.DateTimeOriginal, ascii("2026:06:11 20:33:49")],
+      [T.SubSecTimeOriginal, ascii("697")],
+    ],
+  });
+
+  it("gives its camera, capture time and orientation", async () => {
+    expect(await parseExif(blobOf(bytes))).toMatchObject({
+      cameraMake: "Maker",
+      cameraModel: "Model 1",
+      orientation: 6,
+      dateTimeOriginal: "2026:06:11 20:33:49",
+      subSecTimeOriginal: "697",
+    });
+  });
+
+  it("gives its star rating", async () => {
+    expect((await parseXmp(blobOf(bytes))).rating).toBe(3);
+  });
+
+  it("hands its entries to an export", async () => {
+    const entries = await readExifEntries(blobOf(bytes));
+    expect(entries?.ifd0.map((e) => e.tag)).toEqual([T.Make, T.Model]);
+    expect(entries?.exif.map((e) => e.tag)).toEqual([T.DateTimeOriginal, T.SubSecTimeOriginal]);
+  });
+});
+
+// Older Panasonic bodies keep most of the EXIF in the JPEG the RW2 embeds.
+describe("a Panasonic RW2's embedded JPEG", () => {
+  const JPG_FROM_RAW = 0x002e;
+  const embedded = jpeg([
+    segment(
+      APP1,
+      exifPayload(
+        buildTiff({
+          le: true,
+          ifd0: [[T.Make, ascii("Panasonic")], [T.Model, ascii("From the JPEG")], [T.Orientation, short(8)]],
+          exif: [[T.DateTimeOriginal, ascii("2009:05:01 10:11:12")], [T.ISO, short(80)]],
+        }),
+      ),
+    ),
+  ]);
+
+  function rw2(jpg: Bytes): Bytes {
+    const spec = (at: number): TiffSpec => ({
+      ...SIGNED,
+      ifd0: [[JPG_FROM_RAW, pointer(7, jpg.length, at)], ...SIGNED.ifd0],
+      exif: [[T.ISO, short(400)]],
+    });
+    const at = buildTiff(spec(0)).length;
+    return concat([withVersion(0x55, spec(at)), jpg]);
+  }
+
+  it("fills in what the RW2's own tags leave out, but not its orientation", async () => {
+    const exif = await parseExif(blobOf(rw2(embedded)));
+    expect(exif).toMatchObject({ cameraModel: "DC-G9M2", iso: 400, dateTimeOriginal: "2009:05:01 10:11:12" });
+    expect(exif.orientation).toBeUndefined();
+  });
+
+  it("hands an export the entries the RW2's own tags leave out", async () => {
+    const entries = await readExifEntries(blobOf(rw2(embedded)));
+    expect(entries?.exif.map((e) => e.tag)).toEqual([T.ISO, T.DateTimeOriginal]);
+    expect(entries?.exif[0].value).toEqual(Uint8Array.from([0x90, 0x01]));
+  });
+
+  it("is passed over when it is cut off or holds an RW2 again", async () => {
+    const cut = rw2(embedded).slice(0, -embedded.length);
+    expect((await parseExif(blobOf(cut))).cameraModel).toBe("DC-G9M2");
+    const nested = jpeg([segment(APP1, exifPayload(withVersion(0x55, SIGNED)))]);
+    expect((await parseExif(blobOf(rw2(nested)))).cameraModel).toBe("DC-G9M2");
+  });
+});
+
+// TIFF/EP, which the first DNGs follow, puts the capture time in IFD0: a Leica
+// M8 writes no DateTimeOriginal in its Exif IFD.
+describe("a capture time in IFD0", () => {
+  const spec: TiffSpec = {
+    le: true,
+    ifd0: [[T.Model, ascii("M8 Digital Camera")], [T.DateTimeOriginal, ascii("2026:09:13 13:20:58")]],
+    exif: [[T.ISO, short(160)]],
+  };
+
+  it("is read when the Exif IFD has none", async () => {
+    expect(await fromTiff(spec)).toMatchObject({ iso: 160, dateTimeOriginal: "2026:09:13 13:20:58" });
+  });
+
+  it("gives way to the Exif IFD's", async () => {
+    const both = { ...spec, exif: [[T.DateTimeOriginal, ascii("2026:09:13 13:20:59")]] } satisfies TiffSpec;
+    expect((await fromTiff(both)).dateTimeOriginal).toBe("2026:09:13 13:20:59");
+    const entries = await readExifEntries(blobOf(buildTiff(both)));
+    expect(entries?.exif.map((e) => new TextDecoder().decode(e.value))).toEqual(["2026:09:13 13:20:59\0"]);
+  });
+
+  it("reaches an export as an Exif entry", async () => {
+    const entries = await readExifEntries(blobOf(buildTiff(spec)));
+    expect(entries?.ifd0.map((e) => e.tag)).toEqual([T.Model]);
+    expect(entries?.exif.map((e) => e.tag)).toEqual([T.ISO, T.DateTimeOriginal]);
+  });
+});

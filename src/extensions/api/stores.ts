@@ -202,6 +202,7 @@ export type RebuiltChange = Partial<
     | "mimeType"
     | "dateCreated"
     | "metadataPending"
+    | "undatedBy"
   >
 >;
 

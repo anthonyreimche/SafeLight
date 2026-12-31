@@ -35,7 +35,8 @@ import {
 
 /** What a background rebuild of a photo changed (see mergeRebuiltPhoto): an
  *  edited or repaired preview with its size, rotation and the edit it shows, a
- *  re-import's file details, or the RAW metadata an import left pending. */
+ *  re-import's file details, or the RAW metadata an import left pending or
+ *  missed. */
 export type RebuiltChange = Partial<
   Pick<
     CatalogPhoto,
@@ -51,6 +52,7 @@ export type RebuiltChange = Partial<
     | "mimeType"
     | "dateCreated"
     | "metadataPending"
+    | "undatedBy"
   >
 >;
 

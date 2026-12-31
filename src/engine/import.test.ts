@@ -161,6 +161,10 @@ function deps(walk: Walk, over: Partial<ImportDeps> = {}) {
       persistPreviews: () => true,
       emitPhotoImport: async () => null,
     },
+    readMissingCaptureTimes: vi.fn(async (photos: CatalogPhoto[], onRead) => {
+      for (const p of photos)
+        if (!p.exif.dateTimeOriginal) onRead?.(p, { exif: { dateTimeOriginal: "2026:06:11 20:33:49" } });
+    }),
     readPendingMetadata: vi.fn(async (photos: CatalogPhoto[], onRead) => {
       for (const p of photos) onRead?.(p, { metadataPending: undefined, exif: { colorTemperature: 5000 } });
     }),
@@ -279,9 +283,16 @@ describe("an import", () => {
     expect(events.at(-1)).toMatchObject({ type: "import-done", pending: 0, stopped: null });
   });
 
+  it("reads the capture times an earlier version missed, of the photos in scope alone", async () => {
+    const d = deps({ known: [photo("old.RW2"), photo("Day 3/far.RW2")] });
+    await run(d, request({ kind: "some", files: ["old.RW2"], folders: [] }));
+    expect(vi.mocked(d.deps.readMissingCaptureTimes).mock.calls.map(([photos]) => photos.map((p) => p.relPath))).toEqual([["old.RW2"]]);
+  });
+
   it("leaves the camera data to read when asked not to read it, and counts it", async () => {
     const d = deps({ files: [{ relPath: "b.NEF", built: { metadataPending: true } }] });
     const events = await run(d, request({ kind: "all" }, false));
+    expect(d.deps.readMissingCaptureTimes).not.toHaveBeenCalled();
     expect(d.deps.readPendingMetadata).not.toHaveBeenCalled();
     expect(d.deps.repairMissingPreviews).not.toHaveBeenCalled();
     expect(events.at(-1)).toMatchObject({ type: "import-done", pending: 1 });

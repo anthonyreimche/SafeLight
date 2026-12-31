@@ -11,7 +11,7 @@
 
 import type { CatalogPhoto } from "@/catalog/types";
 import { setCatalogStorage } from "@/catalog/storage";
-import { readPendingMetadata, repairMissingPreviews } from "@/modules/library/import-passes";
+import { readMissingCaptureTimes, readPendingMetadata, repairMissingPreviews } from "@/modules/library/import-passes";
 import { nativeDirectoryHandle, nativeFs, nativePathOf } from "@/project/native-fs";
 import { ProjectStorage, type OpenedProject, type ProjectStorageDeps } from "@/project/project-storage";
 import { storageDeps } from "@/project/storage-deps";
@@ -24,6 +24,7 @@ export interface ImportDeps {
   directory(root: string): FileSystemDirectoryHandle;
   open: typeof ProjectStorage.open;
   storageDeps: ProjectStorageDeps;
+  readMissingCaptureTimes: typeof readMissingCaptureTimes;
   readPendingMetadata: typeof readPendingMetadata;
   repairMissingPreviews: typeof repairMissingPreviews;
   /** A handle's absolute path, or null for one with none. */
@@ -35,6 +36,7 @@ const DEFAULT_DEPS: ImportDeps = {
   directory: nativeDirectoryHandle,
   open: ProjectStorage.open.bind(ProjectStorage),
   storageDeps,
+  readMissingCaptureTimes,
   readPendingMetadata,
   repairMissingPreviews,
   pathOf: nativePathOf,
@@ -171,7 +173,8 @@ export async function runImport(
   try {
     await storage.flush();
     if (!stopped && req.metadata) {
-      await readCameraData(scoped);
+      await deps.readMissingCaptureTimes(scoped, merge, signal);
+      if (!signal.aborted) await readCameraData(scoped);
       if (!signal.aborted) await deps.repairMissingPreviews(scoped, merge, signal);
       if (signal.aborted) stopped = "interrupted";
       await storage.flush();
