@@ -8,8 +8,8 @@
 // in the moov box. These tests assemble that layout around real TIFF blocks.
 
 import { describe, expect, it } from "vitest";
-import { parseExif } from "./exif";
-import { ascii, blobOf, buildTiff, concat, latin1, rational, type Bytes, type Entry } from "./tiff-fixture";
+import { parseExif, readExifEntries } from "./exif";
+import { ascii, blobOf, buildTiff, concat, latin1, rational, short, type Bytes, type Entry } from "./tiff-fixture";
 
 const CANON_UUID = [0x85, 0xc0, 0xb6, 0x87, 0x82, 0x0f, 0x11, 0xe0, 0x81, 0x11, 0xf4, 0xce, 0x46, 0x2b, 0x6a, 0x48];
 
@@ -104,5 +104,49 @@ describe("parseExif — Canon CR3", () => {
     expect(await parseExif(blobOf(concat([ftyp, box("moov", box("mvhd", new Uint8Array(10)))])))).toEqual({});
     const whole = cr3({ cmt1: ifdBlock([[0x0110, ascii("Canon EOS R5")]]) });
     expect(await parseExif(blobOf(whole.slice(0, 60)))).toEqual({});
+  });
+});
+
+describe("readExifEntries — Canon CR3", () => {
+  const tags = (entries: readonly { tag: number }[] | undefined) => entries?.map((e) => e.tag);
+
+  it.each([
+    { order: "little-endian", le: true },
+    { order: "big-endian", le: false },
+  ])("hands an export the entries of its blocks — $order", async ({ le }) => {
+    const entries = await readExifEntries(
+      blobOf(
+        cr3({
+          cmt1: ifdBlock([[0x010f, ascii("Canon")], [0x0110, ascii("Canon EOS R5")], [0x0112, short(6)]], le),
+          cmt2: ifdBlock(
+            [
+              [0x829a, rational([1, 500])],
+              [0x8827, short(400)],
+              [0x9003, ascii("2026:05:04 10:11:12")],
+              [0x927c, ascii("maker note")],
+              [0xa002, short(8192)],
+              [0xa434, ascii("RF24-70mm F2.8 L IS USM")],
+            ],
+            le,
+          ),
+          cmt4: ifdBlock([[0x0001, ascii("N")], [0x0002, rational([49, 1], [15, 1], [0, 1])]], le),
+        }),
+      ),
+    );
+    expect(tags(entries?.ifd0)).toEqual([0x010f, 0x0110]);
+    expect(tags(entries?.exif)).toEqual([0x829a, 0x8827, 0x9003, 0xa434]);
+    expect(tags(entries?.gps)).toEqual([0x0001, 0x0002]);
+    expect(entries?.exif[1].value).toEqual(Uint8Array.from([0x90, 0x01]));
+  });
+
+  it("hands over what CMT1 holds when there is nothing else", async () => {
+    const entries = await readExifEntries(blobOf(cr3({ cmt1: ifdBlock([[0x0110, ascii("Canon EOS R5")]]) })));
+    expect(tags(entries?.ifd0)).toEqual([0x0110]);
+    expect(entries).toMatchObject({ exif: [], gps: [] });
+  });
+
+  it("hands over nothing from a cut-off file", async () => {
+    const whole = cr3({ cmt1: ifdBlock([[0x0110, ascii("Canon EOS R5")]]) });
+    expect(await readExifEntries(blobOf(whole.slice(0, 60)))).toBeNull();
   });
 });
