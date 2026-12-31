@@ -220,12 +220,10 @@ export async function decodeRawToFloat(
   const id = fileId(file, path);
   if (id === undefined) return decodeFloat(file, name, decoders, request, undefined, bytes);
   if (request?.background) {
-    const reason = tried.length > 0 && tried.every((entry) => unanswered.has(answerKey(id, entry)))
-      ? "no answer earlier this session"
-      : decoding.has(id)
-        ? "being decoded already"
-        : undefined;
-    if (reason) return { failure: "transient", reason, passedOver: true };
+    if (tried.length > 0 && tried.every((entry) => unanswered.has(answerKey(id, entry))))
+      return { failure: "transient", reason: "no answer earlier this session", passedOver: true };
+    if (decoding.has(id))
+      return { failure: "transient", reason: "being decoded already", passedOver: true, busy: true };
   } else {
     const taken = takeOver(id, request, chain);
     if (taken) {

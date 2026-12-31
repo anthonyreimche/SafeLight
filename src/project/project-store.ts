@@ -46,7 +46,8 @@ import { shouldWarmDecodePool } from "./warm-decode";
 import { ReadOnlyProjectError, type WorkingDirLocation } from "./working-dir";
 import { APP_LOCK, ProjectHeldElsewhereError, type StorageLock } from "./storage-options";
 import { alertDialog, choiceDialog } from "@/ui/components/ConfirmDialog";
-import { keepHere } from "./kept-here";
+import { keepHere, keptWorkingDir } from "./kept-here";
+import { watchFolderReturn } from "./folder-return";
 import { SourceUnavailableError, onSourceBack, sourceOffline, sourceRefOf, stopSourceRoot } from "./library-sources";
 import { getSettings } from "@/state/settings-store";
 import {
@@ -230,6 +231,14 @@ export function recountMissingPhotos(): void {
  *  it to tell the banner which recent to offer removing. */
 let folderUnavailable = false;
 
+/** Stops waiting for the open project's folder to be back (folderAway). */
+let stopFolderWatch: (() => void) | null = null;
+
+function forgetFolderWatch(): void {
+  stopFolderWatch?.();
+  stopFolderWatch = null;
+}
+
 // The save of the catalogue the window last left. The next open waits for it to
 // settle before reading catalog.json, as reopening that folder must find the save
 // there; a failed save holds up no open.
@@ -356,6 +365,16 @@ async function folderThere(handle: FileSystemDirectoryHandle): Promise<boolean> 
   return fs.exists(path).catch(() => true);
 }
 
+/** Whether this computer keeps a catalogue for a folder that isn't there, which
+ *  opens without it. */
+async function opensWithoutFolder(handle: FileSystemDirectoryHandle): Promise<boolean> {
+  const fs = nativeFs();
+  const path = nativePathOf(handle);
+  if (!fs || path === null) return false;
+  const base = getSettings().externalCatalogDir.trim() || null;
+  return (await keptWorkingDir(fs, path, base).catch(() => null)) !== null;
+}
+
 /** Turn an open failure into a verbose, actionable message for the error banner.
  *  The motivating case is a read-only source folder (a memory card) where the
  *  old code only console.error'd and left an unexplained empty library. */
@@ -462,6 +481,11 @@ interface ProjectState {
    *  computer's own data rather than the folder's .safelight (kept-here.ts), or
    *  are a library source's, which always are. */
   keptOnThisComputer: boolean;
+  /** Whether the open project's folder isn't there (its drive is unplugged) and the
+   *  project is open on the catalogue this computer keeps for it: every photo is
+   *  marked missing (CatalogPhoto.missing), and nothing on disk can be changed. The
+   *  project opens again by itself once the folder is back. */
+  folderAway: boolean;
   /** Keep the open project's catalogue on this computer: save and leave it, copy
    *  it into this computer's data, and open the project again on the copy. True
    *  once it is kept (already, or now); false with no project open or in a build
@@ -602,6 +626,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     keeping ??= keepOpenProject().finally(() => (keeping = null));
     return keeping;
   },
+  folderAway: false,
   tree: null,
   opening: false,
   openingName: "",
@@ -651,13 +676,14 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     // Asked again for the project already opening (a double click): nothing new.
     // Anything else leaves that open at once, as closing it would.
     if (get().opening && openingProject?.key === key) return;
-    // A folder that isn't there leaves the open project as it was, saying so. It
+    // A folder that isn't there, and that this computer keeps no catalogue for,
+    // leaves the open project as it was, saying so. It
     // counts as opening meanwhile, for a double click and for what waits on an open.
     if (!get().opening && nativeFs() && nativePathOf(handle) !== null) {
       const checkGen = openGen;
       openingProject = { handle, key };
       set({ opening: true, openingName: handle.name });
-      const there = await folderThere(handle);
+      const there = (await folderThere(handle)) || (await opensWithoutFolder(handle));
       if (checkGen !== openGen || openingProject?.key !== key) return;
       if (!there) {
         openingProject = null;
@@ -674,6 +700,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       }
     }
     leaveOpening();
+    forgetFolderWatch();
     openingProject = { handle, key };
     // The project being left is saved and takes no more changes. Until the new
     // one's catalogue is read, a change has no catalogue to go into.
@@ -699,6 +726,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       saveError: null,
       tree: null,
       keptOnThisComputer: false,
+      folderAway: false,
     });
     folderUnavailable = false;
     let source: ReturnType<typeof sourceRefOf>;
@@ -838,8 +866,22 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       set({
         tree: shownTree(opened.tree, photos),
         keptOnThisComputer: opened.storageLocation === "this-computer" || opened.storageLocation === "source",
+        folderAway: opened.folderAway,
       });
+      const path = nativePathOf(handle);
+      if (opened.folderAway && path !== null)
+        stopFolderWatch = watchFolderReturn(path, () => {
+          if (gen !== openGen) return;
+          reopening = { shown: shownPhotos() };
+          void get().openProject(handle);
+        });
       const notices: string[] = [];
+      if (opened.folderAway)
+        notices.push(
+          `“${handle.name}” isn't connected, so Safelight opened the catalogue it keeps on this ` +
+            `computer. Ratings and edits are saved there, and the photos' files come back as soon as ` +
+            `the folder does.`,
+        );
       if (opened.recovered) notices.push(describeRecovery(opened.recovered, handle.name));
       // The catalog/previews/cache landed in a separate location (a read-only
       // source can't host its own .safelight). Tell the user where their data
@@ -1102,6 +1144,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     leaveOpening();
     passesAbort?.abort();
     passesAbort = null;
+    forgetFolderWatch();
     leaveCatalog();
     openOn = null;
     set({
@@ -1109,6 +1152,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       name: "",
       tree: null,
       keptOnThisComputer: false,
+      folderAway: false,
       opening: false,
       importDone: 0,
       importTotal: 0,
@@ -1121,8 +1165,8 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   },
 
   async refreshTree() {
-    const root = get().root;
-    if (!root) return;
+    const { root, folderAway } = get();
+    if (!root || folderAway) return;
     const gen = openGen;
     const seq = ++treeRefreshSeq;
     try {

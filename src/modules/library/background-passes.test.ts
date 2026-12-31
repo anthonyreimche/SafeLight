@@ -412,7 +412,7 @@ describe("rebuilding every preview", () => {
 // passed over by the decoder (decode.ts) and must not store the camera's small
 // preview in place of the decode it never ran.
 describe("a pass that stores previews and a photo the decoder passed over", () => {
-  const passedOver = { failure: "transient", reason: "being decoded already", passedOver: true };
+  const passedOver = { failure: "transient", reason: "being decoded already", passedOver: true, busy: true };
 
   it("leaves the photo's preview to the next rebuild", async () => {
     h.smallPreview = true;

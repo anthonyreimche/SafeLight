@@ -33,10 +33,11 @@ import { emitCacheEntryFilled } from "./cache-events";
 import { isSourceFile, sourceOriginalHeld } from "@/project/library-sources";
 
 /** "refused": a write the cache could not take (the disk or the quota is full),
- *  which a pass counts to know when to stop. "nothing": a failed or rejected
+ *  which a pass counts to know when to stop. "busy": the photo is being decoded
+ *  for another request, which may write its entry. "nothing": a failed or rejected
  *  decode (marked as the pass marks them), an abandoned one, a photo without
  *  a file, or one every decoder has failed on for good. */
-export type CacheFillResult = "taken" | "refused" | "nothing";
+export type CacheFillResult = "taken" | "refused" | "busy" | "nothing";
 
 /** Which of `decoders` have failed on the photo for good, by marker id. */
 async function ruledOutOf(markerKey: string, decoders: readonly ChainEntry[]): Promise<ReadonlySet<string>> {
@@ -49,11 +50,12 @@ async function ruledOutOf(markerKey: string, decoders: readonly ChainEntry[]): P
  *  `generation` is the cache's when the work began (rawCacheGeneration), so the
  *  write and any marker land only in the project the work began in. `signal`
  *  abandons a decode still waiting for the pool, and once aborted nothing is
- *  written or marked. */
+ *  written or marked. `keep`: the entry stays until the person removes it. */
 export async function fillCacheEntry(
   photo: CatalogPhoto,
   generation: number,
   signal?: AbortSignal,
+  keep = false,
 ): Promise<CacheFillResult> {
   if (!photo.fileHandle) return "nothing";
   // Background work never fetches a library source's original.
@@ -108,6 +110,7 @@ export async function fillCacheEntry(
   // later pass. A decoder that names none is libraw alone.
   for (const decoder of f.unsupportedBy ?? []) await markDecode(markerKey, "unsupported", generation, decoder);
   if ("failure" in f) {
+    if (f.busy) return "busy";
     if (f.failure === "unsupported" && !f.unsupportedBy) await markDecode(markerKey, "unsupported", generation);
     return "nothing";
   }
@@ -138,7 +141,7 @@ export async function fillCacheEntry(
   }
   if (!keyed || fileReadAgainSince(photo)) return "nothing";
   const verdicts = f.decoder === undefined ? undefined : { markerKey, decoder: f.decoder };
-  if (!(await writeCachedPreview(key, r.data, r.width, r.height, generation, f.entry, verdicts))) return "refused";
+  if (!(await writeCachedPreview(key, r.data, r.width, r.height, generation, f.entry, verdicts, keep))) return "refused";
   // A write dropped because the project changed meanwhile also answers true;
   // its photo is no longer any view's to update.
   if (rawCacheGeneration() === generation) {

@@ -54,6 +54,8 @@ export interface DecodeFailure {
    *  is running elsewhere or ran out of time. Nothing is wrong with the file,
    *  so nothing should stand in for its decode. */
   passedOver?: boolean;
+  /** Passed over because the file is being decoded for another request right now. */
+  busy?: boolean;
   /** The decoders that found nothing usable in the file, by marker id
    *  (raw-cache.ts decoderMarkerId). Set only when an extension's decoder is
    *  among the file's decoders; with libraw's alone, `unsupported` says it. */

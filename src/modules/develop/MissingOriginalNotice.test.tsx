@@ -15,6 +15,7 @@ vi.mock("@/project/locate-missing", () => ({
 }));
 
 import { photo } from "@/catalog/stored-edit.fixtures";
+import { useProjectStore } from "@/project/project-store";
 import { useCatalogStore } from "@/state/catalog-store";
 import { MissingOriginalNotice, resetDismissedMissingOriginals } from "./MissingOriginalNotice";
 
@@ -32,6 +33,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   useCatalogStore.setState({ photos: [], activePhotoId: null });
+  useProjectStore.setState({ folderAway: false });
 });
 
 describe("MissingOriginalNotice", () => {
@@ -46,6 +48,12 @@ describe("MissingOriginalNotice", () => {
 
   it("says nothing of a photo whose original is there", () => {
     const { container } = open();
+    expect(container.textContent).toBe("");
+  });
+
+  it("says nothing of one photo while the project's whole folder is away", () => {
+    useProjectStore.setState({ folderAway: true });
+    const { container } = open({ missing: true });
     expect(container.textContent).toBe("");
   });
 

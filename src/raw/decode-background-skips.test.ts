@@ -157,6 +157,7 @@ describe("decodeRawToFloat, background work and a file being decoded already", (
       failure: "transient",
       reason: "being decoded already",
       passedOver: true,
+      busy: true,
     });
     expect(h.asked).toEqual(["E.ARW"]);
   });
@@ -194,6 +195,7 @@ describe("decodeRawToFloat, background work and a file being decoded already", (
       failure: "transient",
       reason: "being decoded already",
       passedOver: true,
+      busy: true,
     });
     expect(afterBoth).toMatchObject({ width: 1, height: 1 });
     expect(h.asked).toEqual(["G.ARW", "G.ARW", "G.ARW"]);

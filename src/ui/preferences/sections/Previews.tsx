@@ -16,6 +16,7 @@ import {
 } from "@/modules/library/import-photos";
 import { btnCls, Field, inputCls, labelCls, OptionRow, ToggleField } from "@/ui/preferences/fields";
 import type { PrefSection } from "@/ui/preferences/section-model";
+import { OfflineCopiesField } from "./OfflineCopiesField";
 import { StoredCatalogsField } from "./StoredCatalogsField";
 import { t, useT, type Translate } from "@/i18n";
 
@@ -250,6 +251,8 @@ export function PreviewsSection() {
             <span className="ml-2 text-[10px] text-danger">{clearFailureNote(t, cleared.failed)}</span>
           ))}
       </Field>
+
+      {isNativeFS() && <OfflineCopiesField />}
 
       {isNativeFS() && (
         <>

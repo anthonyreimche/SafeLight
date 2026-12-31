@@ -479,6 +479,9 @@ export interface OpenedProject {
   /** Set when read-only-session edits were just folded back into this in-folder
    *  catalogue — the separate catalogue they came from. Else null. */
   promotedFromExternal: string | null;
+  /** The folder isn't there, and this is the catalogue this computer keeps for it:
+   *  every photo is marked missing and nothing was walked. */
+  folderAway: boolean;
   /** How a catalogue that couldn't be used as saved was recovered, else null. */
   recovered: CatalogRecovery | null;
   /** The saved photos the walk found on another path, and those whose file it
@@ -656,8 +659,6 @@ export class ProjectStorage implements CatalogStorage {
     options: StorageOpenOptions = {},
   ): Promise<OpenedProject> {
     const readOnly = options.readOnly === true;
-    // The walk imports the files it finds new, which writes.
-    const recordsOnly = readOnly || options.recordsOnly === true;
     // Resolve a writeable .safelight working dir. Normally <project>/.safelight,
     // but redirected to the app data dir when the folder is read-only (e.g. a
     // memory card). Throws ReadOnlyProjectError if no writeable dir is possible —
@@ -668,7 +669,11 @@ export class ProjectStorage implements CatalogStorage {
       externalPath,
       promotedFromExternal = null,
       editsFallback,
+      folderAway = false,
     } = readOnly ? await existingWorkingDir(root) : await resolveWorkingDir(root);
+    // The walk imports the files it finds new, which writes. A folder that is away
+    // has nothing to walk, and its photos aren't gone.
+    const recordsOnly = readOnly || folderAway || options.recordsOnly === true;
     const lock = readOnly
       ? null
       : await takeWriterLock(sl, options.lock, storageLocation === "in-folder" ? null : (externalPath ?? null));
@@ -771,6 +776,7 @@ export class ProjectStorage implements CatalogStorage {
           fileHandle: null,
           thumbnailBlob: null,
           thumbnailUrl: null,
+          ...(folderAway ? { missing: true } : {}),
         }),
       );
       for (const sk of skeletons) storage.show(sk);
@@ -801,6 +807,7 @@ export class ProjectStorage implements CatalogStorage {
           storageLocation,
           externalPath,
           promotedFromExternal,
+          folderAway,
           recovered,
           moved: [],
           missing: [],
@@ -1161,6 +1168,7 @@ export class ProjectStorage implements CatalogStorage {
         storageLocation,
         externalPath,
         promotedFromExternal,
+        folderAway,
         recovered,
         moved: [...moved].flatMap(([file, record]): MovedPhoto[] =>
           storage.photos.has(record.id) ? [{ id: record.id, from: record.relPath, to: file.path }] : [],

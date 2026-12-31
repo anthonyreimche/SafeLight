@@ -1013,10 +1013,11 @@ async function drawOne(
   };
   const { saved, image, sourceExif } = prepared;
   if (!image) return { blob: null, width: 0, height: 0, degradedTo8Bit: false, reducedPrecision: false };
-  // The stored preview, rendered with the edit, stands in for an original out of
-  // reach: the edit rendered over it would apply twice.
-  if (image.kind === "bitmap" && showsEdit(image)) {
-    const failure = image.fallback?.offline
+  // The stored preview stands in for an original out of reach: it is a small
+  // picture, and with an edit rendered into it the edit would apply twice.
+  const offline = image.kind === "bitmap" && image.fallback?.offline === true;
+  if (offline || showsEdit(image)) {
+    const failure = offline
       ? "The original isn't available."
       : "The original can't be read.";
     return { blob: null, width: 0, height: 0, degradedTo8Bit: false, reducedPrecision: false, failure };

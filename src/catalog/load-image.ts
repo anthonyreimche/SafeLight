@@ -310,6 +310,34 @@ function trustedEntry(cached: CachedPreview | null, photo: CatalogPhoto): Cached
   return photoEdge > 0 && 4 * frameEdge < 3 * photoEdge ? { ...cached, full: null, sample: null } : cached;
 }
 
+/** For a photo whose original is missing: the entry made before it was turned,
+ *  turned the rest of the way, or null. The centre sample isn't: it is only read
+ *  beside its original. */
+async function turnedEntry(photo: CatalogPhoto): Promise<CachedPreview | null> {
+  for (const turn of [90, 180, 270]) {
+    const before = { ...photo, rotation: normalizeRotation((photo.rotation ?? 0) - turn) };
+    const entry = trustedEntry(await readCachedPreview(photoCacheKey(before)), photo);
+    if (!entry) continue;
+    const { full } = entry;
+    const sideways = turn !== 180;
+    return {
+      ...rotateFloatRGBA(entry.data, entry.width, entry.height, turn),
+      full: full && sideways ? { width: full.height, height: full.width } : full,
+      sample: null,
+    };
+  }
+  return null;
+}
+
+/** Learn what the photo's cache entry is rendered with (its camera match) while its
+ *  original can still be read, so it renders the same without it. */
+export async function settleCameraMatch(photo: CatalogPhoto): Promise<void> {
+  const signature = rawSignature(photo);
+  if (hasCameraMatch(photo, signature)) return;
+  const cached = trustedEntry(await readCachedPreview(photoCacheKey(photo)), photo);
+  if (cached) await learnFromEntry(photo, cached, signature);
+}
+
 /** The cached entry as the renderer takes it: the decoded size and the sample
  *  only when the entry kept them (3.1.0 and later) and the load asked.
  *  `signature`: what made the entry (rawSignature). */
@@ -399,6 +427,10 @@ export async function loadPhotoImage(
   let cached = isRaw ? trustedEntry(await readCachedPreview(cacheKey, { sample: opts?.sample }), photo) : null;
   const hit = servable(cached);
   if (hit) return serve(hit);
+  if (isRaw && photo.missing) {
+    const turned = servable(await turnedEntry(photo));
+    if (turned) return float16Of(turned, photo, signature);
+  }
 
   const signal = opts?.signal;
   if (signal?.aborted) return null;

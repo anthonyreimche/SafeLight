@@ -45,10 +45,11 @@ const joinRel = (folder: string, name: string) => (folder ? `${folder}/${name}` 
 const shownFolder = (folder: string) => folder || useProjectStore.getState().name;
 
 /** Whether Locate… can relink photos of the open project: a library source's
- *  photos come from its server, so they are never pointed at a file. */
+ *  photos come from its server, so they are never pointed at a file, and a folder
+ *  that is away has no file to point at. */
 export function canLocate(): boolean {
-  const root = useProjectStore.getState().root;
-  return root !== null && !isSourceRoot(root);
+  const { root, folderAway } = useProjectStore.getState();
+  return root !== null && !folderAway && !isSourceRoot(root);
 }
 
 /** Ask for the file a missing photo's original is now, and relink the photo to

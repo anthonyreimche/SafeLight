@@ -33,6 +33,7 @@ import * as folderOps from "@/project/folder-ops";
 import * as nativeFs from "@/project/native-fs";
 import * as projectFs from "@/project/fs";
 import * as deleteFromDisk from "@/modules/library/delete-from-disk";
+import * as copies from "@/modules/library/offline-copies";
 import { ContextMenu } from "@/ui/components/ContextMenu";
 import { ScaleStepper } from "@/ui/components/ScaleStepper";
 import { ResolutionControl } from "@/modules/export/ResolutionControl";
@@ -507,6 +508,24 @@ describe("api.project", () => {
     expect(api().project.isKeptOnThisComputer()).toBe(false);
     act(() => useProjectStore.setState({ keptOnThisComputer: true }));
     expect(api().project.isKeptOnThisComputer()).toBe(true);
+  });
+
+  it("tells whether the open project's folder is away, to a component too", () => {
+    useProjectStore.setState({ folderAway: false });
+    const { result } = renderHook(() => api().project.useFolderAway());
+    expect([api().project.isFolderAway(), result.current]).toEqual([false, false]);
+    act(() => useProjectStore.setState({ folderAway: true }));
+    expect([api().project.isFolderAway(), result.current]).toEqual([true, true]);
+    act(() => useProjectStore.setState({ folderAway: false }));
+  });
+
+  it("hands over the offline copies", () => {
+    expect(api().library.offlineCopies).toEqual({
+      make: copies.makeOfflineCopies,
+      list: copies.offlineCopies,
+      remove: copies.removeOfflineCopies,
+      removeEverywhere: copies.removeEveryOfflineCopy,
+    });
   });
 
   it("tells a component whether the open project's catalogue is kept here", () => {

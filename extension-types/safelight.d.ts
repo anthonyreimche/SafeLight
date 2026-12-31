@@ -4116,6 +4116,15 @@ export interface SafelightAPI {
         isKeptOnThisComputer(): boolean;
         /** isKeptOnThisComputer as a React hook. Needs Safelight 3.2.10. */
         useKeptOnThisComputer(): boolean;
+        /** Whether the open project's folder isn't there (its drive is unplugged)
+         *  and the project is open on the catalogue kept on this computer. Every
+         *  photo is marked `missing`, ratings and edits are saved as ever, and
+         *  nothing on disk can be changed; the project opens again by itself once
+         *  the folder is back. A project whose catalogue isn't kept here doesn't
+         *  open without its folder. Needs Safelight 3.3.1. */
+        isFolderAway(): boolean;
+        /** isFolderAway as a React hook. Needs Safelight 3.3.1. */
+        useFolderAway(): boolean;
     };
     /** Bring files into the open project from outside it (a tether, a watch
      *  folder, a download), and open photos kept elsewhere as a project of their
@@ -4180,6 +4189,35 @@ export interface SafelightAPI {
             removed: number;
             kept: number;
         }>;
+        /** Small linear copies of RAWs kept on this computer, which Develop draws
+         *  from while the project's folder is away (api.project.isFolderAway). A
+         *  copy is the photo's entry in the develop-preview cache, at the size set
+         *  in Preferences ▸ Previews (3072 px on the long edge by default), so an
+         *  edit looks the same on it as with the RAW there; unlike a cached entry
+         *  it stays until it is removed, whatever the cache's limit, and Clear
+         *  cache leaves it. Copies are never photos of the project and never
+         *  exported: an export skips a photo whose original is missing and says so.
+         *  Needs Safelight 3.3.1. */
+        offlineCopies: {
+            /** Make copies of the photos `ids` (RAWs only; virtual copies share their
+             *  original's). One already cached is kept as it is; the rest are decoded,
+             *  a few at a time, about 2 s and 40 MB each. `onProgress` counts those
+             *  decoded; `signal` stops after the ones under way, and the copies made
+             *  stay. Resolves with the ids by outcome: `made`, `failed` (the file
+             *  couldn't be read or decoded), `notRaw`, and `full` when it stopped
+             *  because the disk took no more. Rejects in the browser build, with no
+             *  project open, while its folder is away, and for a project whose
+             *  catalogue isn't kept on this computer (api.project.keepOnThisComputer),
+             *  as that wouldn't open without its folder. */
+            make: typeof makeOfflineCopies;
+            /** The open project's copies: the photos that have one, how many files and
+             *  bytes they are, and what other projects' copies take (`elsewhere`). */
+            list: typeof offlineCopies;
+            /** Remove the copies of the photos `ids`, or all of the open project's. */
+            remove: typeof removeOfflineCopies;
+            /** Remove every project's copies. */
+            removeEverywhere: typeof removeEveryOfflineCopy;
+        };
         /** Offer a decoder for formats Safelight already imports: HEIC, a RAW
          *  format, JPEG and so on (a file extension Safelight doesn't import is
          *  left out, with a warning). It joins the end of each format's list in
@@ -5419,6 +5457,12 @@ export interface ProjectState {
     keptOnThisComputer: boolean;
     /** `api.project.keepOnThisComputer`. Needs Safelight 3.2.10. */
     keepOnThisComputer: () => Promise<boolean>;
+    /** Whether the open project's folder isn't there (its drive is unplugged) and the
+     *  project is open on the catalogue this computer keeps for it: every photo is
+     *  marked `missing`, edits are saved as ever, and nothing on disk can be changed.
+     *  The project opens again by itself once the folder is back. Needs Safelight
+     *  3.3.1. */
+    folderAway: boolean;
     dismissOpenError: () => void;
     dismissStorageNotice: () => void;
     /** Folder picker → open as project. Must run within a user gesture. */
@@ -11076,6 +11120,54 @@ declare function importFiles(files: readonly IngestFile[], options?: IngestOptio
  *  removed. One result per path, in order; one that fails leaves the rest
  *  unaffected. Calls run one after another, with importFiles'. */
 declare function importInPlace(paths: readonly string[]): Promise<InPlaceResult[]>;
+
+// src/modules/library/offline-copies.ts
+
+export interface OfflineCopiesOptions {
+    /** Copies made so far, of those that had to be decoded. */
+    onProgress?: (done: number, total: number) => void;
+    /** Stops after the photos being decoded; the copies made stay. */
+    signal?: AbortSignal;
+}
+
+/** What came of each photo asked for, by id. One not reached before a stop is in
+ *  no list. */
+export interface OfflineCopiesMade {
+    made: string[];
+    /** Its file couldn't be read or decoded. */
+    failed: string[];
+    notRaw: string[];
+    /** It stopped because the disk took no more. */
+    full: boolean;
+}
+
+export interface OfflineCopies {
+    /** The open project's photos that have a copy, virtual copies included. */
+    ids: string[];
+    count: number;
+    bytes: number;
+    /** The copies of every other project. */
+    elsewhere: {
+        count: number;
+        bytes: number;
+    };
+}
+
+/** Make offline copies of the photos `ids`. One the cache holds already is kept as
+ *  it is; the rest are decoded, a few at a time, behind any photo being opened.
+ *  Rejects where copies can't be made: in the browser, with no project open, on a
+ *  catalogue not kept on this computer, or with the folder away. */
+declare function makeOfflineCopies(ids: readonly string[], { onProgress, signal }?: OfflineCopiesOptions): Promise<OfflineCopiesMade>;
+
+/** The offline copies there are, and the disk space they take. */
+declare function offlineCopies(): Promise<OfflineCopies>;
+
+/** Remove the copies of the photos `ids`, or every one of the open project's. What
+ *  Safelight cached by itself stays. */
+declare function removeOfflineCopies(ids?: readonly string[]): Promise<void>;
+
+/** Remove the copies of every project, those of folders that are gone too. */
+declare function removeEveryOfflineCopy(): Promise<void>;
 
 // src/modules/library/read-metadata.ts
 

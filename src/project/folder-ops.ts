@@ -35,11 +35,12 @@ function basename(p: string): string {
   return i === -1 ? p : p.slice(i + 1);
 }
 
-/** The open project's folder, or null with none open or a library source open:
- *  a source is never changed from here. */
+/** The open project's folder, or null with none open, a library source open (it
+ *  is never changed from here), or the folder away: making a folder on a drive
+ *  that is unplugged would make it where the drive is mounted. */
 function root(): FileSystemDirectoryHandle | null {
-  const open = useProjectStore.getState().root;
-  return open && !isSourceRoot(open) ? open : null;
+  const { root: open, folderAway } = useProjectStore.getState();
+  return open && !folderAway && !isSourceRoot(open) ? open : null;
 }
 
 /** Split a filename into [base, ext] where ext keeps its leading dot (or ""). A
@@ -437,6 +438,7 @@ export async function renamePhoto(
 ): Promise<RenamePhotoResult> {
   const rootHandle = root();
   if (!rootHandle) {
+    if (useProjectStore.getState().folderAway) return { ok: false, reason: ORIGINAL_UNAVAILABLE };
     const source = isSourceRoot(useProjectStore.getState().root);
     return {
       ok: false,

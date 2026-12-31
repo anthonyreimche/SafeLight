@@ -190,6 +190,7 @@ import { isEditState } from "@/project/edit-files";
 import { folderHolds, isPlainObject } from "@/project/fs";
 import { settleSelectedPhoto } from "@/modules/library/import-photos";
 import { importFiles, importInPlace } from "@/modules/library/import-files";
+import { makeOfflineCopies, offlineCopies, removeEveryOfflineCopy, removeOfflineCopies } from "@/modules/library/offline-copies";
 import { PHOTO_DRAG } from "@/modules/library/photo-drag";
 import { selectByClick } from "@/modules/library/select-by-click";
 import { isFilterActive, RATING_OP_SYMBOLS } from "@/modules/library/visible-photos";
@@ -888,11 +889,19 @@ export function makeScopedAPI(
       keepOnThisComputer: () => useProjectStore.getState().keepOnThisComputer(),
       isKeptOnThisComputer: () => useProjectStore.getState().keptOnThisComputer,
       useKeptOnThisComputer: () => useProjectStore((s) => s.keptOnThisComputer),
+      isFolderAway: () => useProjectStore.getState().folderAway,
+      useFolderAway: () => useProjectStore((s) => s.folderAway),
     },
     library: {
       importFiles,
       importInPlace,
       ...librarySourcesAPI(extensionId),
+      offlineCopies: {
+        make: makeOfflineCopies,
+        list: offlineCopies,
+        remove: removeOfflineCopies,
+        removeEverywhere: removeEveryOfflineCopy,
+      },
       registerDecoder: (decoder) => registerImageDecoder(extensionId, decoder),
       unregisterDecoder: (id) => unregisterImageDecoder(extensionId, id),
       useDecoders,

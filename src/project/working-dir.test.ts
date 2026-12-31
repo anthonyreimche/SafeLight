@@ -674,6 +674,10 @@ describe("resolveWorkingDir", () => {
   });
 });
 
+/** The calls that asked for a separate catalogue to be made, not just looked for. */
+const madeCatalogs = (b: ReturnType<typeof nativeBridge>) =>
+  b.externalCatalogDir.mock.calls.filter(([, , create]) => create);
+
 describe("resolveWorkingDir with a project folder that isn't there", () => {
   const SAVED = '{"v":"spillover"}';
 
@@ -689,7 +693,7 @@ describe("resolveWorkingDir with a project folder that isn't there", () => {
       FolderUnavailableError,
     );
 
-    expect(b.externalCatalogDir).not.toHaveBeenCalled();
+    expect(madeCatalogs(b)).toEqual([]);
     expect(b._files).toEqual(before);
     expect(b._text(`${SPILL}/catalog.json`)).toBe(SAVED);
     expect(b._text(`${SPILL}/.seeded`)).toBe("/card");
@@ -707,7 +711,7 @@ describe("resolveWorkingDir with a project folder that isn't there", () => {
       FolderUnavailableError,
     );
 
-    expect(b.externalCatalogDir).not.toHaveBeenCalled();
+    expect(madeCatalogs(b)).toEqual([]);
     expect(b._text(`${SPILL}/catalog.json`)).toBe(SAVED);
   });
 
@@ -720,7 +724,7 @@ describe("resolveWorkingDir with a project folder that isn't there", () => {
     expect(error).toBeInstanceOf(FolderUnavailableError);
     expect((error as FolderUnavailableError).reason).toBe("ENOENT");
     expect(root.getDirectoryHandle).not.toHaveBeenCalled();
-    expect(b.externalCatalogDir).not.toHaveBeenCalled();
+    expect(madeCatalogs(b)).toEqual([]);
     expect(b.write).not.toHaveBeenCalled();
   });
 
@@ -735,7 +739,7 @@ describe("resolveWorkingDir with a project folder that isn't there", () => {
       await expect(resolveWorkingDir(rootReturning(writeableSl()))).rejects.toBeInstanceOf(
         FolderUnavailableError,
       );
-      expect(b.externalCatalogDir).not.toHaveBeenCalled();
+      expect(madeCatalogs(b)).toEqual([]);
     },
   );
 });

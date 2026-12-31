@@ -165,9 +165,9 @@ export async function readCachedPreview(
   key: string,
   opts?: { sample?: boolean },
 ): Promise<CachedPreview | null> {
-  if (!getSettings().rawCacheEnabled) return null;
   try {
-    return await workerReadCachedPreview(key, opts?.sample ?? false);
+    // With the cache off, only what the person asked to keep is served.
+    return await workerReadCachedPreview(key, opts?.sample ?? false, !getSettings().rawCacheEnabled);
   } catch {
     return null;
   }
@@ -210,7 +210,9 @@ export async function cachedKeys(): Promise<Set<string>> {
  * off or the project changed is not a failure. `entry`: the entry the decode
  * already built from `data`, off the main thread (see workerWriteCachedPreview).
  * `verdicts`: whose markers the accepted decode clears, and the key they are
- * kept under; libraw's under `key` when not given.
+ * kept under; libraw's under `key` when not given. `keep`: the person asked for
+ * this entry (offline-copies.ts), so it is written with the cache off too and
+ * stays until they remove it.
  */
 export async function writeCachedPreview(
   key: string,
@@ -220,8 +222,9 @@ export async function writeCachedPreview(
   begunIn: number,
   entry?: EncodedEntry,
   verdicts?: { markerKey: string; decoder?: string },
+  keep = false,
 ): Promise<boolean> {
-  if (!getSettings().rawCacheEnabled) return true;
+  if (!getSettings().rawCacheEnabled && !keep) return true;
   // Checked in the same synchronous step that queues the write, so a folder
   // change made after the check is queued, and reaches the worker, after it.
   if (begunIn !== generation) return true;
@@ -231,7 +234,7 @@ export async function writeCachedPreview(
   try {
     // An accepted decode outranks any verdict struck against the photo before.
     const [stored] = await Promise.all([
-      workerWriteCachedPreview(key, data, width, height, getSettings().rawCacheMaxEdge, entry),
+      workerWriteCachedPreview(key, data, width, height, getSettings().rawCacheMaxEdge, entry, keep),
       ...cleared.map((k) => workerDeleteCachedPreview(k)),
     ]);
     return stored;

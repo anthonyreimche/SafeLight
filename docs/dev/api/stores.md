@@ -561,6 +561,27 @@ These are rules the Library keeps, so a surface or panel of yours follows them r
 - `isFilterActive` is whether the Library filter (`useUIStore`'s `filter`) narrows the grid at all: a rating other than "≥ 0", a flag, a colour label, a keyword, the Edited filter or `missing` (only photos whose original is missing, Needs Safelight 3.2.10). It is also true while a [grid filter](contributions.md) with `onClear` hides any photo in the catalogue, since `clearFilters` resets that filter too; a grid filter without `onClear` doesn't count. Use it to light a filter button or offer a Clear. It reads the catalogue and the grid filters as they are when you call it, so subscribe to both (`useCatalogStore`'s `photos` and `api.registry.use((s) => s.gridFilters)`) where you call it while rendering.
 - `ratingOpSymbols` gives the sign for each rating comparison, to write a filter as "≥ 3★".
 
+### Offline copies (3.3.1)
+
+```ts
+offlineCopies: {
+  make(ids, { onProgress?, signal? }?): Promise<{ made: string[]; failed: string[]; notRaw: string[]; full: boolean }>;
+  list(): Promise<{ ids: string[]; count: number; bytes: number; elsewhere: { count: number; bytes: number } }>;
+  remove(ids?: readonly string[]): Promise<void>;
+  removeEverywhere(): Promise<void>;
+};
+```
+
+A small linear copy of a RAW, kept on this computer, that Develop draws from while the project's folder is away (`api.project.isFolderAway`). **Offline Copies** is built on these.
+
+- **What a copy is.** The photo's entry in the develop-preview cache: scene-linear half floats at the size set in Preferences ▸ Previews (3072 px on the long edge by default), with the highlights above white kept. Develop draws from that entry with the RAW there too, so an edit looks the same either way. What needs the RAW itself, the sharper picture when zoomed in and the export, waits for the folder.
+- **Kept until removed.** A cached entry goes once the cache is full or cleared; a copy stays, and is made and read with the cache switched off too.
+- **Where it can be made.** On the desktop, for an open project whose catalogue is kept on this computer (`api.project.keepOnThisComputer`): one kept beside the photos goes away with them, and the project wouldn't open. `make` rejects anywhere else, and while the folder is away.
+- **`make`** keeps what is cached as it is and decodes the rest a few at a time, about 2 to 4 s and 40 MB each, behind any photo being opened. A virtual copy shares its original's. `onProgress` counts the photos that had to be decoded. A `signal` stops it after the ones under way; what was made stays, and a photo not reached is in none of the lists. `full` says the disk took no more.
+- **`list`** gives the open project's photos that have a copy, virtual copies included, and the files and bytes they take. `elsewhere` is what every other project's take.
+- A photo turned while its folder is away is drawn from the copy it has, turned with it.
+- Copies are never photos of the project: they are in no folder it scans, and an export skips a photo whose original is missing.
+
 ### Library sources (3.2.4)
 
 ```ts
