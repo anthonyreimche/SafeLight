@@ -8,14 +8,15 @@
 // be retried. No bridge is stubbed, so the GitHub fetches no-op.
 
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ExtensionDetail, type DetailTarget, type RelatedLists } from "./ExtensionDetail";
 import { useExtStoreUI, type ExtUpdateInfo } from "./store-ui";
-import type { ExtensionRelease, ExtensionSearchResult, RemoteManifest } from "./types";
+import type { AiUse, ExtensionRelease, ExtensionSearchResult, RemoteManifest } from "./types";
 import { usePins } from "./pins";
 import { FALLBACK_VOCABULARY } from "./store-categories";
-import { useSettings } from "@/state/settings-store";
+import { updateSettings, useSettings } from "@/state/settings-store";
+import { textIn } from "@/i18n/i18n.test-support";
 import { useTrust } from "./trust";
 
 const ID = "acme.widget";
@@ -100,6 +101,51 @@ describe("ExtensionDetail and a workspace's kept version", () => {
       );
     } finally {
       useRunningPlugins.setState({ ids: [], instances: [] });
+    }
+  });
+});
+
+describe("ExtensionDetail and an extension's AI model", () => {
+  const withManifest = (ai: unknown): DetailTarget => ({
+    ...target,
+    manifest: { ...target.manifest!, ai: ai as AiUse },
+  });
+  const listed = (ai?: AiUse): ExtensionSearchResult => ({
+    fullName: "acme/widget",
+    description: null,
+    stars: 0,
+    updatedAt: "",
+    ai,
+  });
+
+  it("shows what an installed extension's manifest says", () => {
+    mount(null, withManifest("server"));
+    screen.getByText("Online AI");
+  });
+
+  it("shows what the registry says before install, and for an installed version from before the field", () => {
+    mount(null, { ...target, installed: false, manifest: undefined, search: listed("local") });
+    screen.getByText("Local AI");
+    cleanup();
+    mount(null, { ...target, search: listed("local") });
+    screen.getByText("Local AI");
+  });
+
+  it("shows nothing when the author doesn't say, or says something else", () => {
+    mount(null, { ...target, search: listed() });
+    expect(screen.queryByText(/\bAI\b/)).toBeNull();
+    cleanup();
+    mount(null, withManifest({ runs: "local" }));
+    expect(screen.queryByText(/\bAI\b/)).toBeNull();
+  });
+
+  it("follows Safelight's language", () => {
+    act(() => updateSettings({ language: "de" }));
+    try {
+      mount(null, withManifest("local"));
+      expect(screen.getByText(textIn("de", "extensions.ai.local")).title).toBe(textIn("de", "extensions.ai.local.tooltip"));
+    } finally {
+      act(() => updateSettings({ language: "system" }));
     }
   });
 });

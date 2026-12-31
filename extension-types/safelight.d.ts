@@ -4490,6 +4490,8 @@ export interface ExtensionSearchResult {
     /** "owner/repo" extensions it pairs well with, linked both ways by the
      *  registry build. */
     worksWith?: string[];
+    /** Where the extension's manifest says its AI model runs. */
+    ai?: AiUse;
     /** Present when the registry lists the extension as discontinued. The store
      *  keeps it off Browse, lists it last in searches, and offers its replacement
      *  where it is installed. */
@@ -4662,11 +4664,20 @@ export interface ExtensionManifest {
      *  "zh-Hant"), read through api.i18n. When the app's language isn't among
      *  them, `fallback` is used, then English. Needs Safelight 3.2.11. */
     languages?: ExtensionLanguages;
+    /** Set when the extension runs an AI model on photos: "local" when the model
+     *  runs on the person's computer, "server" when photos are sent to one. The
+     *  store shows it as the author's own statement; Safelight doesn't check it.
+     *  Any other value is ignored. Needs Safelight 3.3.1; older versions ignore
+     *  the field. */
+    ai?: AiUse;
     /** Where Safelight installed it from, as Safelight wrote it beside the files
      *  (never read from the manifest itself). Missing for a dev-folder copy and
      *  for installs made before Safelight 3.2.10. */
     installedFrom?: InstallOrigin;
 }
+
+/** safelight.json's `ai`: where the extension's AI model runs. */
+export type AiUse = "local" | "server";
 
 /** safelight.json's `languages`: the codes of the files in locales/, and the
  *  one to use when the app's language isn't among them. */

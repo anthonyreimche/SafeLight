@@ -12,6 +12,7 @@ import type { ExtensionSearchResult, ExtensionThumbnail, StoreVocabulary } from 
 import { reducedMotion } from "@/ui/reduced-motion";
 import { LoadingDots } from "@/ui/components/LoadingDots";
 import { useBannedReason, useIsVerified } from "./trust";
+import { AiBadge } from "./AiBadge";
 import { FlaggedBadge, VerifiedBadge } from "./TrustBadges";
 import { useExtStoreUI } from "./store-ui";
 import { useRunningPlugins } from "./running-plugins";
@@ -360,6 +361,8 @@ export function ExtensionCard({
         </span>
       )}
       {verified && <VerifiedBadge iconOnly />}
+      {/* Last, so the review tick never reads as a check of the author's word. */}
+      {result.ai && <AiBadge use={result.ai} />}
     </>
   );
   const contextMenu = menuAt && manage && (

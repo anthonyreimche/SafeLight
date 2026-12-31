@@ -68,6 +68,15 @@ Extensions can declare the capabilities they need in `safelight.json`:
   determined malicious extension from misusing the in-app access every extension has.
   Install only extensions you trust.
 
+## AI models
+
+An extension that runs an AI model on photos can say so with `ai` in `safelight.json`: `"local"`
+when the model runs on your computer, `"server"` when photos are sent to a server. The
+Extensions window then shows **Local AI** or **Online AI** on its card and page.
+
+This is the author's own statement, which Safelight doesn't check. An extension without a tag
+hasn't said either way.
+
 ## No warranty
 
 Safelight, the open source extension library, and the trust registry are provided **without warranty

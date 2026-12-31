@@ -78,6 +78,7 @@ import { checkReview, gateReviewed } from "./install-gate";
 import { setKept, usePins } from "./pins";
 import { keepAfterInstall } from "./release-picks";
 import { UpdateNotes } from "./ReleaseNotes";
+import { aiUseOf } from "./ai-use";
 import { VerifiedBadge, FlaggedBadge } from "./TrustBadges";
 import { ExtensionDetail, type DetailTarget } from "./ExtensionDetail";
 import { discontinuedFor, discontinuedLast, isDiscontinued } from "./discontinued";
@@ -619,7 +620,8 @@ export function ExtensionManagerPanel() {
       const result = listed
         ? { ...listed, name: m.name, description: listed.description ?? m.description ?? null }
         : localResult(repo ?? m.id, m.name, m.description);
-      return { result, id: m.id, version: m.version, repo, locked: false, manifest: m };
+      const ai = aiUseOf(m.ai) ?? result.ai;
+      return { result: { ...result, ai }, id: m.id, version: m.version, repo, locked: false, manifest: m };
     }),
     ...BUILTIN_EXTENSIONS.map((b) => ({
       result: localResult(b.id, b.name, b.description),
