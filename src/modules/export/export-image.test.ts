@@ -373,16 +373,22 @@ vi.mock("@/rendering/photo-geometry", async (importOriginal) => {
     },
   };
 });
-vi.mock("@/project/native-fs", () => ({
-  readFileSlice: async (handle: { name: string }, start: number, end: number) => {
+vi.mock("@/project/native-fs", async () => {
+  const { filePartsOf } = await import("@/raw/file-parts");
+  const readFileSlice = async (handle: { name: string }, start: number, end: number) => {
     h.sliceReads.push({ name: handle.name, start, end });
     const bytes = h.fileBytes.get(handle.name);
     if (bytes) return { data: bytes.slice(start, end), size: bytes.length, lastModified: 0, type: "" };
-    return { data: new Uint8Array(64), size: 50 << 20, lastModified: 0, type: "" };
-  },
-  nativeFs: () => h.nativeFs,
-  nativePathOf: (handle: { path?: string } | null) => handle?.path ?? null,
-}));
+    return { data: new Uint8Array(end - start), size: 50 << 20, lastModified: 0, type: "" };
+  };
+  return {
+    readFileSlice,
+    partsOf: (handle: { name: string }, head: { data: Uint8Array<ArrayBuffer>; size: number }) =>
+      filePartsOf(head, async (start, end) => (await readFileSlice(handle, start, end)).data),
+    nativeFs: () => h.nativeFs,
+    nativePathOf: (handle: { path?: string } | null) => handle?.path ?? null,
+  };
+});
 // Holds on a library source's kept originals, each with how far h.events had got.
 const holds = vi.hoisted(() => ({ log: [] as { event: string; at: number }[] }));
 vi.mock("@/project/library-sources", async (importOriginal) => ({
@@ -2437,7 +2443,7 @@ describe("an export by process version", () => {
       const heif: CatalogPhoto = {
         ...photos(["a", V3])[0],
         filename: "a.HEIC",
-        fileHandle: { name: "a.HEIC", getFile: async () => new File([bytes], "a.HEIC") } as unknown as FileSystemFileHandle,
+        fileHandle: { name: "a.HEIC" } as unknown as FileSystemFileHandle,
       };
       const [{ blob }] = await renderPhotosToBlobs([heif], { ...PNG16, includeMetadata: true });
       expect(await pngExif(blob)).toMatchObject({ cameraMake: "Apple", cameraModel: "iPhone 15 Pro", iso: 125 });

@@ -79,6 +79,8 @@ const h = vi.hoisted(() => ({
   merged: [] as [string, RebuiltChange][],
   /** arrayBuffer() reads of a whole source file (see counted). */
   wholeReads: 0,
+  /** The size of each file parseExif was handed, in order. */
+  exifReads: [] as number[],
 }));
 
 vi.mock("@/native/privileged", () => ({ privilegedFs: () => h.fs }));
@@ -86,7 +88,10 @@ vi.mock("@/native/privileged", () => ({ privilegedFs: () => h.fs }));
 vi.mock("@/catalog/exif", () => ({
   EXIF_READER: 1,
   EXIF_HEAD_BYTES: 2 ** 20,
-  parseExif: async (): Promise<ExifData> => ({ ...h.exif }),
+  parseExif: async (file: { size: number }): Promise<ExifData> => {
+    h.exifReads.push(file.size);
+    return { ...h.exif };
+  },
   parseXmp: async (): Promise<XmpFields> => ({ ...h.xmp }),
   parseExifDate: (raw: string | undefined) => (raw ? h.exifDate : undefined),
 }));
@@ -373,6 +378,7 @@ beforeEach(() => {
   h.fs = null;
   h.catalog = [];
   h.exif = {};
+  h.exifReads = [];
   h.xmp = {};
   h.exifDate = undefined;
   h.previewSource = "auto";
@@ -733,6 +739,8 @@ describe("importPhoto", () => {
 
     expect(await thumbText(photo)).toBe("jpeg:768x512");
     expect(raw.read()).toBe(1 * MiB);
+    // An X3F keeps its details past the picture data, so all of the file is in reach.
+    expect(h.exifReads).toEqual([5 * MiB]);
   });
 
   it("reads on until the preview the grid needs is complete", async () => {
@@ -1223,6 +1231,19 @@ describe("readMissingCaptureTimes", () => {
 
     expect(h.saved[0].exif.dateTimeOriginal).toBe("2026:06:11 20:33:49");
     expect(h.saved[0].undatedBy).toBeUndefined();
+  });
+
+  it("hands on a file whose details lie past the start of it, such as a CRW's", async () => {
+    const fs = new MemoryFs("/photos");
+    fs.putBytes("/photos/a.CRW", new Uint8Array(3 * MiB));
+    h.fs = fs;
+    const photo = undated("a.CRW");
+    photo.fileHandle = await nativeDirectoryHandle("/photos").getFileHandle("a.CRW");
+
+    await readMissingCaptureTimes([photo]);
+
+    expect(h.exifReads).toEqual([3 * MiB]);
+    expect(fs.bytesRead("/photos/a.CRW")).toBe(1 * MiB);
   });
 
   it("leaves a file it can't read now for a later open, and goes on to the next", async () => {

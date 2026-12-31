@@ -72,6 +72,11 @@ interface AppWindow {
 const windows: AppWindow[] = [];
 
 /** A window with its own modules, opened on the project at `root`. */
+// Loaded ahead of the tests, so the first doesn't time what reading it in takes.
+await import("@/project/project-storage");
+await import("@/project/storage-deps");
+await import("@/state/develop-store");
+
 async function openWindow(root: FileSystemDirectoryHandle): Promise<AppWindow> {
   vi.resetModules();
   const { ProjectStorage } = await import("@/project/project-storage");

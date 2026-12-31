@@ -101,6 +101,10 @@ vi.mock("@/state/catalog-store", () => ({
   useCatalogStore: { getState: () => ({ photos: h.catalog }) },
 }));
 
+// Loaded ahead of the tests, so the first doesn't time what reading it in takes.
+await import("./import-photos");
+await import("@/catalog/load-image");
+
 /** The app as a new page load (a new session) runs it, a second after the last
  *  thing that happened: only a strike from before a session's load counts
  *  towards a final marker. */

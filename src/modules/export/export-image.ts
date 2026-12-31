@@ -15,7 +15,8 @@ import { photoExportBase } from "@/catalog/copy-name";
 import { loadPhotoImage, type DecodedImage } from "@/catalog/load-image";
 import { loadSavedEdit, type SavedEdit } from "@/catalog/edit-params";
 import { catchUpOnLearned } from "@/catalog/decode-learned";
-import { EXIF_HEAD_BYTES, readExifEntries, type RawExifIfds } from "@/catalog/exif";
+import { EXIF_HEAD_BYTES, readExifEntries } from "@/catalog/exif";
+import { serializeExifTiff, type RawExifIfds } from "@/catalog/exif-block";
 import { frameCodes, narrowCodes } from "@/rendering/webgl/frame-codes";
 import { WebGLRenderer } from "@/rendering/webgl/renderer";
 import { stageOfCopy } from "@/rendering/webgl/mask-stage-instances";
@@ -40,7 +41,7 @@ import type { StandInKind } from "@/extensions/api/export";
 import type { ExportFrame, ExportProcessorContext, ExportProcessorContribution } from "@/extensions/types";
 import { getSettings } from "@/state/settings-store";
 import { probeGraphics } from "@/state/graphics-store";
-import { buildExportIfds, embedExif, serializeExifTiff, type ExportIfds } from "./exif-write";
+import { buildExportIfds, embedExif, type ExportIfds } from "./exif-write";
 import { encodePng16 } from "./png16";
 import { applyOutputSharpening } from "./sharpen";
 import { encodeTiff } from "./tiff";
@@ -50,8 +51,7 @@ import { ZipWriter } from "./zip";
 import { listed, sentences, t } from "@/i18n";
 import { MessageError } from "@/i18n/message-error";
 import { failsEveryWrite, fsErrorText, mayFailEveryWrite } from "@/project/fs-errors";
-import { nativeFs, nativePathOf, readFileSlice } from "@/project/native-fs";
-import { isHeifHead } from "@/raw/heif-container";
+import { nativeFs, nativePathOf, partsOf, readFileSlice, type FileSlice } from "@/project/native-fs";
 import { downloadBlob } from "@/extensions/api/files";
 import { listNames } from "@/project/fs";
 import { holdSourceOriginals } from "@/project/library-sources";
@@ -758,37 +758,33 @@ function warnUnprofiled(photo: CatalogPhoto, colorSpace: ColorSpaceId): void {
 // Source EXIF for re-embedding. A virtual copy shares its master's live file
 // handle; a photo without one (or an unreadable file) harvests nothing, and
 // the export carries catalogue-held edits alone. Only the head of the original
-// is read, over the desktop bridge, but for a HEIF, whose EXIF is an item
-// anywhere in the file.
-async function harvestPhotoExif({ handle, data, size }: FileHead): Promise<RawExifIfds | null> {
+// is read, over the desktop bridge, and for the kinds that keep their EXIF
+// elsewhere (catalog/exif readsPastHead) the parts that hold it.
+async function harvestPhotoExif({ handle, head }: SourceHead): Promise<RawExifIfds | null> {
   try {
-    const whole = data.length < size && isHeifHead(data);
-    return await readExifEntries(whole ? await handle.getFile() : new Blob([data]));
+    return await readExifEntries(partsOf(handle, head));
   } catch {
     return null;
   }
 }
 
 /** The first bytes of a photo's original. */
-interface FileHead {
+interface SourceHead {
   handle: FileSystemFileHandle;
-  data: Uint8Array<ArrayBuffer>;
-  /** The whole file's size. */
-  size: number;
+  head: FileSlice;
 }
 
-async function readHead(handle: FileSystemFileHandle, bytes: number): Promise<FileHead | null> {
+async function readHead(handle: FileSystemFileHandle, bytes: number): Promise<SourceHead | null> {
   try {
-    const { data, size } = await readFileSlice(handle, 0, bytes);
-    return { handle, data, size };
+    return { handle, head: await readFileSlice(handle, 0, bytes) };
   } catch {
     return null;
   }
 }
 
 /** Whether a RAW lost its end on disk (cut-short.ts); false when that can't be told. */
-const lostItsEnd = ({ handle, data, size }: FileHead): Promise<boolean> =>
-  isCutShort(data, size, async (start, end) => (await readFileSlice(handle, start, end)).data).catch(() => false);
+const lostItsEnd = ({ handle, head }: SourceHead): Promise<boolean> =>
+  isCutShort(head.data, head.size, async (start, end) => (await readFileSlice(handle, start, end)).data).catch(() => false);
 
 /** What a photo needs from storage and the decoder before it can be drawn. It
  *  touches no renderer, so the next photo's can be made while this one renders. */
@@ -962,9 +958,9 @@ async function preparePhoto(
     // reach the source bytes, so the harvest alone would drop them).
     const raw = isRawName(photo.filename);
     const headBytes = settings.includeMetadata ? EXIF_HEAD_BYTES : raw ? CUT_SHORT_HEAD_BYTES : 0;
-    const head = photo.fileHandle && headBytes > 0 ? await readHead(photo.fileHandle, headBytes) : null;
-    const sourceExif = head && settings.includeMetadata ? await harvestPhotoExif(head) : null;
-    const cutShort = head !== null && raw && (await lostItsEnd(head));
+    const source = photo.fileHandle && headBytes > 0 ? await readHead(photo.fileHandle, headBytes) : null;
+    const sourceExif = source && settings.includeMetadata ? await harvestPhotoExif(source) : null;
+    const cutShort = source !== null && raw && (await lostItsEnd(source));
     // Last: it takes the pixels the computed values may be read from.
     const averaged = await averagedFor(image, crop, settings.longEdges);
     return { saved: withValues(saved, computed), image, averaged, sourceExif, cutShort };

@@ -27,6 +27,9 @@ const stage = (id: string, glsl = "c = c;"): ProcessingStageContribution => ({
 const CURVE = stage("acme.curve");
 const GRAIN = stage("acme.grain");
 
+// Loaded ahead of the tests, so the first doesn't time what reading it in takes.
+await import("./gpu-crash-guard");
+
 /** The guard as a freshly loaded window finds it. */
 async function load(): Promise<Guard> {
   vi.resetModules();

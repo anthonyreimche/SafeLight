@@ -10,7 +10,7 @@
 // dropped rather than shown half-broken, and only schema 1 is read, because a
 // breaking change ships as a new file name that older builds never fetch.
 
-import { isNewer, isSemver } from "@/update/semver";
+import { isSemver, meetsMinimum } from "@/update/semver";
 
 export const KIT_ICONS = [
   "film",
@@ -66,7 +66,7 @@ function parseExtension(raw: unknown, appVersion: string): KitExtension | null {
   const name = text(raw.name, KIT_LIMITS.extensionName);
   if (!REPO.test(repo) || !name) return null;
   const min = raw.minAppVersion;
-  if (typeof min === "string" && isSemver(min) && isNewer(appVersion, min))
+  if (typeof min === "string" && isSemver(min) && !meetsMinimum(appVersion, min))
     return null;
   return { repo, name, summary: text(raw.summary, KIT_LIMITS.extensionSummary) };
 }

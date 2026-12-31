@@ -15,6 +15,14 @@ import { ICO_SIZES, INSTALLER_SCALES, encodeBmp24, installerArtSize, viewBoxSize
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 
+// Drawn ahead of the tests: the first SVG a process draws waits for the system's fonts
+// to be listed, seconds on a busy disk.
+const drawnIcon = await sharp(path.join(ROOT, "public", "favicon.svg"), { density: 72 })
+  .ensureAlpha()
+  .extractChannel(3)
+  .raw()
+  .toBuffer({ resolveWithObject: true });
+
 describe("viewBoxSize", () => {
   it("reads the side of a square viewBox", () => {
     expect(viewBoxSize('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">')).toBe(512);
@@ -47,12 +55,8 @@ describe("icon master", () => {
     expect(read("art", "favicon.svg")).toBe(icon);
   });
 
-  it("is centred on the square with a margin on every side", async () => {
-    const { data, info } = await sharp(Buffer.from(icon), { density: 72 })
-      .ensureAlpha()
-      .extractChannel(3)
-      .raw()
-      .toBuffer({ resolveWithObject: true });
+  it("is centred on the square with a margin on every side", () => {
+    const { data, info } = drawnIcon;
     let [x1, y1, x2, y2] = [info.width, info.height, -1, -1];
     for (let y = 0; y < info.height; y++) {
       for (let x = 0; x < info.width; x++) {
