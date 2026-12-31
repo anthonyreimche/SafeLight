@@ -54,6 +54,22 @@ const button = (name: string) => screen.getByRole("button", { name });
 const heading = () => screen.getByRole("heading", { name: "Step" });
 
 describe("trapTab", () => {
+  it("wraps from a radio group at the end, whose other radios Tab passes over", () => {
+    layOutEverything();
+    render(
+      <div onKeyDown={(e) => trapTab(e, e.currentTarget)}>
+        <button type="button">Close</button>
+        <button type="button">Picked</button>
+        <button type="button" tabIndex={-1}>
+          Other
+        </button>
+      </div>,
+    );
+    button("Picked").focus();
+    fireEvent.keyDown(button("Picked"), { key: "Tab" });
+    expect(document.activeElement).toBe(button("Close"));
+  });
+
   it("wraps Tab from the last tab stop to the first", () => {
     layOutEverything();
     render(<Trapped />);

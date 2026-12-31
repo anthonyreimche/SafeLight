@@ -749,7 +749,7 @@ describe("checkInstallFiles", () => {
         release,
         origin: "widget.zip",
       }),
-    ).toThrow(/requires SafeLight 4\.0\.0 or newer/);
+    ).toThrow(/requires Safelight 4\.0\.0 or newer/);
   });
 
   it("names what was skipped when the fallback also lacks the bundle", () => {

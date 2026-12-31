@@ -23,6 +23,7 @@ const {
   resolveInstallSource,
 } = require("../plugin-releases.cjs");
 const { bannedReason } = require("./trust.cjs");
+const { say } = require("../language.cjs");
 
 const EXTENSION_ID = /^[a-z0-9][a-z0-9._-]*$/i;
 
@@ -36,7 +37,7 @@ function parseRepoSpec(spec) {
   if (url) return { owner: url[1], repo: url[2], ref: url[3] || null };
   const [repoPart, ref] = s.split("#");
   const m = repoPart.match(/^([^/\s]+)\/([^/\s]+)$/);
-  if (!m) throw new Error("Use owner/repo, owner/repo#branch, or a GitHub URL");
+  if (!m) throw new Error(say("install.spec"));
   return { owner: m[1], repo: m[2], ref: ref || null };
 }
 
@@ -90,24 +91,22 @@ function createInstaller({
     const { owner, repo, ref } = parseRepoSpec(spec);
     // parseRepoSpec only splits the spec; a name GitHub could resolve differently
     // than banned.json spells it (owner/rep%6f) must not reach the gate or a fetch.
-    if (!validRepo(`${owner}/${repo}`)) throw new Error("Bad repository");
+    if (!validRepo(`${owner}/${repo}`)) throw new Error(say("install.badRepo"));
     if (version !== undefined && (ref || !isSemver(version)))
-      throw new Error(ref ? "Install a branch or a version, not both" : "Bad version");
+      throw new Error(say(ref ? "install.branchAndVersion" : "install.badVersion"));
     // Remote kill-switch: refuse banned repos/owners before any download or write.
     // The renderer enforces this too (nicer UX), but this is the authoritative
     // gate — it holds even if the renderer bundle is tampered with.
     const full = `${owner}/${repo}`;
     const trust = await fetchTrustList();
     if (trust.unchecked && !isOfficialRepo(full))
-      throw new Error(
-        "Safelight couldn't download its list of blocked extensions, so only official extensions can be installed for now. Check your internet connection and try again."
-      );
+      throw new Error(say("install.unchecked"));
     const banned = bannedReason(trust, owner, repo);
     if (banned)
-      throw new Error(`"${full}" is blocked by Safelight — ${banned}.`);
+      throw new Error(say("install.banned", { repo: full, reason: banned }));
     let files;
     let release = null;
-    let origin = "the repo";
+    let origin = say("install.theRepo");
     let skipped = [];
     let sha256 = null;
     let branch = ref;
@@ -166,9 +165,7 @@ function createInstaller({
         (name) => name !== manifest.id && name.toLowerCase() === manifest.id.toLowerCase()
       );
       if (lookalike)
-        throw new Error(
-          `"${manifest.id}" can't be installed next to "${lookalike}": the two ids differ only in letter case. Uninstall "${lookalike}" first.`
-        );
+        throw new Error(say("install.lookalike", { id: manifest.id, other: lookalike }));
       // Atomic: the files land in a work folder first, and the current install is
       // kept aside as prev until the renderer settles the update (plugin-files.cjs).
       await replacePlugin({

@@ -28,6 +28,7 @@ const {
   safeEntries,
   withRunnable,
 } = require("../plugin-releases.cjs");
+const { say } = require("../language.cjs");
 
 // Total time a release zip or tarball download may take, body included. Generous
 // for a slow link, but a dead connection ends the install instead of hanging it.
@@ -40,7 +41,7 @@ const MAX_MANIFEST_BYTES = 256 * 1024;
 const MAX_UNPACKED = 256 * 1024 * 1024;
 const MAX_TAR_ENTRIES = 10000;
 
-const tooLarge = () => new Error("The extension download is too large.");
+const tooLarge = () => new Error(say("install.tooLarge"));
 const gunzip = promisify(zlib.gunzip);
 const cString = (buf, start, end) => buf.toString("utf8", start, end).replace(/\0[\s\S]*$/, "");
 
@@ -85,7 +86,7 @@ function untar(buf, { maxEntries = MAX_TAR_ENTRIES } = {}) {
       continue;
     }
     if (type === "g") continue;
-    if (++entries > maxEntries) throw new Error("The extension download has too many files.");
+    if (++entries > maxEntries) throw new Error(say("install.tooManyFiles"));
     // GNU headers ("ustar  ") keep other fields at 345, so only POSIX has a prefix.
     const prefix = block.toString("latin1", 257, 263) === "ustar\0" ? cString(block, 345, 500) : "";
     const field = cString(block, 0, 100);
@@ -145,7 +146,7 @@ function createReleases({ net, userData, fileWriter, registryVersionsFor, appVer
   async function fetchTarballFiles(owner, repo, ref) {
     const tarUrl = `https://codeload.github.com/${owner}/${repo}/tar.gz/${encodeURIComponent(ref)}`;
     const res = await net.fetch(tarUrl, { signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) });
-    if (!res.ok) throw new Error(`GitHub download failed (${res.status})`);
+    if (!res.ok) throw new Error(say("github.download", { status: res.status }));
     const tar = await inflate(await readCapped(res));
     return safeEntries(
       untar(tar).map((f) => ({ ...f, name: f.name.split("/").slice(1).join("/") }))
@@ -157,7 +158,7 @@ function createReleases({ net, userData, fileWriter, registryVersionsFor, appVer
       headers: { "User-Agent": "Safelight" },
       signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
     });
-    if (!res.ok) throw new Error(`download failed (${res.status})`);
+    if (!res.ok) throw new Error(say("install.download", { status: res.status }));
     return readCapped(res);
   }
 
@@ -176,7 +177,7 @@ function createReleases({ net, userData, fileWriter, registryVersionsFor, appVer
       }
     );
     if (res.status === 404) return null;
-    if (!res.ok) throw new Error(`GitHub error: ${res.status}`);
+    if (!res.ok) throw new Error(say("github.error", { status: res.status }));
     // Read before parsing so a timeout mid-body rejects rather than reading as
     // "no manifest".
     const text = await readTextWithin(res, MAX_MANIFEST_BYTES);
@@ -219,7 +220,7 @@ function createReleases({ net, userData, fileWriter, registryVersionsFor, appVer
   // It shares the release-list cache, so the startup check within its six-hour
   // freshness costs no request; `fresh` (a check the person asked for) asks GitHub.
   async function fetchReleases(repo, { fresh = false } = {}) {
-    if (!validRepo(repo)) throw new Error("Bad repository");
+    if (!validRepo(repo)) throw new Error(say("install.badRepo"));
     const list = await releaseLists.get(repo, { force: fresh });
     return list.map((r) => ({
       tag_name: r.tag,
@@ -278,7 +279,7 @@ function createReleases({ net, userData, fileWriter, registryVersionsFor, appVer
   // API call, unless `force` (the store's ↻) asks GitHub whether it has just
   // published its first release.
   async function fetchReleasesForStore(repo, force) {
-    if (!validRepo(repo)) throw new Error("Bad repository");
+    if (!validRepo(repo)) throw new Error(say("install.badRepo"));
     const registry = await registryVersionsFor(repo);
     if (registry && registry.releaseError) throw new Error(registry.releaseError);
     if (registry && registry.latest.from === "branch" && !force) return [];

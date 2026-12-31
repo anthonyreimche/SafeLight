@@ -4,7 +4,7 @@ name: Release
 # Trigger: push a version tag, e.g.  git tag v1.0.6 && git push origin v1.0.6
 #
 #   Windows : NSIS .exe (x64)
-#   macOS   : .dmg (x64 + arm64)   — unsigned/ad-hoc
+#   macOS   : .dmg (x64 + arm64), signed and notarized once its secrets exist
 #   Linux   : .AppImage (x64) + .deb (x64) + .pacman (Arch) + .flatpak + .rpm
 #   NixOS   : flake package, attached as a portable .nar.gz closure export
 
@@ -34,8 +34,6 @@ jobs:
               release/*.blockmap
           - os: macos-latest
             name: macos
-            ebflags: --mac
-            targets: ''
             artifacts: |
               release/*.dmg
               release/*.zip
@@ -85,10 +83,23 @@ jobs:
       - name: Generate icons
         run: npm run icon
 
+      # Signed and notarized once the secrets exist (AUTOMATION.md, "Code signing").
+      - name: Build installers (macos)
+        if: matrix.name == 'macos'
+        run: node build-scripts/package-mac.mjs
+        env:
+          MAC_CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+          MAC_CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Build installers (${{ matrix.name }})
+        if: matrix.name != 'macos'
         run: npx --no-install electron-builder ${{ matrix.ebflags }} ${{ matrix.targets }} --publish never
         env:
-          # No Apple/Windows signing certs in CI — build unsigned/ad-hoc so it never blocks.
+          # No Windows certificate: the installer is unsigned.
           CSC_IDENTITY_AUTO_DISCOVERY: false
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 

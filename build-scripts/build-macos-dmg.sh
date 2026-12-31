@@ -4,9 +4,8 @@
 #  macOS packages can ONLY be built on a Mac (electron-builder needs
 #  hdiutil/codesign). Run from anywhere: bash build-scripts/build-macos-dmg.sh
 #  Output: release/Safelight-<version>.dmg and -arm64.dmg
-#  Unsigned by default (no Apple Developer cert): Gatekeeper will warn on
-#  first launch; users right-click > Open. Set CSC_LINK/CSC_KEY_PASSWORD to
-#  sign with a Developer ID certificate.
+#  Without an Apple certificate macOS warns on first launch. To sign and
+#  notarize, set the five variables listed in .github/AUTOMATION.md.
 # ============================================================================
 set -euo pipefail
 
@@ -35,11 +34,7 @@ echo "[3/4] Generating icon..."
 npm run icon
 
 echo "[4/4] Packaging .dmg (electron-builder)..."
-# Skip signing unless a cert is provided; unsigned builds still run locally.
-if [ -z "${CSC_LINK:-}" ]; then
-  export CSC_IDENTITY_AUTO_DISCOVERY=false
-fi
-npx electron-builder --mac dmg --publish never
+node build-scripts/package-mac.mjs
 
 echo
 echo "DONE. Installers are in release/:"

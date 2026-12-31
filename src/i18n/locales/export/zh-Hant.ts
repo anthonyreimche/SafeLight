@@ -35,6 +35,7 @@ export default {
   "export.standIn.preview": "使用相機預覽匯出（Safelight 尚無法開啟該 RAW）：{photos}。",
   "export.standIn.smaller": "匯出尺寸小於所要求的尺寸（相片過大，這台電腦無法完整讀取或算繪）：{photos}。",
   "export.standIn.decoder": "使用備用解碼器匯出（慣用的解碼器失敗，色彩和細節可能有所不同）：{photos}。",
+  "export.standIn.incomplete": "使用可讀取的部分匯出（磁碟上的檔案不完整，相片可能缺少一部分）：{photos}。",
   "export.starting": "Safelight 的擴充功能仍在啟動。請稍後重試。",
   "export.noGraphics": "這台電腦無法執行 Safelight 的影像引擎。",
   "export.reason.graphicsReset": "顯示卡驅動程式已重設",

@@ -15,12 +15,25 @@
 
 import "./utif-inflate";
 import * as UTIF from "utif2";
-import { embeddedInputColour, readsAsSrgb } from "@/rendering/input-colour";
+import { embeddedInkColour, embeddedInputColour, readsAsSrgb } from "@/rendering/input-colour";
 import { MAX_DECODE_PIXELS } from "./decode-limits";
 import type { FileCodes } from "./file-codes";
 import { halfToFloat32 } from "./half-float";
+import { inkSamples, labSamples, type MixedSamples } from "./ink-lab";
 import { isOutOfMemory } from "./out-of-memory";
 import { getExtension } from "./raw-preview";
+import {
+  coloursOf,
+  formatOf,
+  ifdSize,
+  PHOTOMETRIC,
+  photometricOf,
+  readSamples,
+  SAMPLE_FORMAT,
+  sampleLayout,
+  tagValue,
+  type SampleLayout,
+} from "./tiff-samples";
 
 const TIFF_EXTENSIONS = new Set([".tif", ".tiff"]);
 
@@ -29,18 +42,7 @@ export function isTiffName(name: string): boolean {
   return TIFF_EXTENSIONS.has(getExtension(name));
 }
 
-const tagValue = (ifd: UTIF.IFD, tag: string): number =>
-  Number((ifd[tag] as number[] | undefined)?.[0] ?? 0);
-
-// IFD dimensions come from tags (t256=ImageWidth, t257=ImageLength) and are
-// readable before decodeImage. Pick the largest page so a leading thumbnail IFD
-// never wins over the full image.
-function ifdSize(ifd: UTIF.IFD): { width: number; height: number } {
-  const width = tagValue(ifd, "t256") || Number(ifd.width ?? 0);
-  const height = tagValue(ifd, "t257") || Number(ifd.height ?? 0);
-  return width > 0 && height > 0 ? { width, height } : { width: 0, height: 0 };
-}
-
+// Pick the largest page so a leading thumbnail IFD never wins over the full image.
 const ifdArea = (ifd: UTIF.IFD): number => {
   const { width, height } = ifdSize(ifd);
   return width * height;
@@ -86,153 +88,38 @@ async function pageBitmap(buffer: ArrayBuffer, page: UTIF.IFD): Promise<ImageBit
   return rgba && createImageBitmap(new ImageData(rgba, page.width, page.height));
 }
 
-const PHOTOMETRIC = { whiteIsZero: 0, blackIsZero: 1, rgb: 2, palette: 3, ycbcr: 6 } as const;
 /** What toRGBA8 gives in the file's own RGB, so its profile applies to it. */
-const RGB_PHOTOMETRICS: ReadonlySet<number> = new Set(Object.values(PHOTOMETRIC));
-const SAMPLE_FORMAT = { unsignedInteger: 1, float: 3 } as const;
-const SEPARATE_PLANES = 2;
+const RGB_PHOTOMETRICS: ReadonlySet<number> = new Set([
+  PHOTOMETRIC.whiteIsZero,
+  PHOTOMETRIC.blackIsZero,
+  PHOTOMETRIC.rgb,
+  PHOTOMETRIC.palette,
+  PHOTOMETRIC.ycbcr,
+]);
 const UNASSOCIATED_ALPHA = 2;
-const PREDICTOR = { none: 1, horizontal: 2, float: 3 } as const;
-const UNCOMPRESSED = 1;
-/** The compressions whose samples UTIF hands back whole: none, LZW, deflate
- *  (both numbers) and PackBits. */
-const WHOLE_SAMPLES: ReadonlySet<number> = new Set([UNCOMPRESSED, 5, 8, 32946, 32773]);
 
-/** How a page lays its samples out, for one that holds grey or RGB interleaved
- *  as 16-bit integers or as 16- or 32-bit floating point. */
-interface DeepLayout {
-  width: number;
-  height: number;
-  channels: number;
-  bytesEach: 2 | 4;
-  float: boolean;
-  littleEndian: boolean;
-  predictor: number;
-  tiled: boolean;
+/** How inks or Lab are read; undefined for a page of grey or RGB. */
+function mixedSamples(photometric: number, layout: SampleLayout, icc: unknown): MixedSamples | undefined {
+  const { channels, bytesEach, float } = layout;
+  const kind = { channels, bits: float ? 32 : bytesEach === 2 ? 16 : 8 } as const;
+  if (photometric === PHOTOMETRIC.separated) return inkSamples(kind, icc instanceof Uint8Array ? embeddedInkColour(icc) : null);
+  if (photometric === PHOTOMETRIC.cieLab) return labSamples(kind, false);
+  if (photometric === PHOTOMETRIC.iccLab) return labSamples(kind, true);
+  return undefined;
 }
 
-const photometricOf = (page: UTIF.IFD): number => (page["t262"] ? tagValue(page, "t262") : PHOTOMETRIC.rgb);
-const coloursOf = (photometric: number): number => (photometric === PHOTOMETRIC.rgb ? 3 : 1);
-const formatOf = (page: UTIF.IFD): number => tagValue(page, "t339") || SAMPLE_FORMAT.unsignedInteger;
-
-function deepLayout(buffer: ArrayBuffer, page: UTIF.IFD): DeepLayout | null {
-  const { width, height } = ifdSize(page);
-  const photometric = photometricOf(page);
-  const bits = (page["t258"] as number[] | undefined) ?? [];
-  const channels = tagValue(page, "t277") || 1;
-  const format = formatOf(page);
-  const float = format === SAMPLE_FORMAT.float;
-  const depth = bits[0];
-  const predictor = tagValue(page, "t317") || PREDICTOR.none;
-  const tiled = page["t322"] !== undefined;
-  const whole =
-    width > 0 &&
-    photometric <= PHOTOMETRIC.rgb &&
-    (float ? depth === 16 || depth === 32 : format === SAMPLE_FORMAT.unsignedInteger && depth === 16) &&
-    bits.every((b) => b === depth) &&
-    channels >= coloursOf(photometric) &&
-    (channels === 1 || tagValue(page, "t284") !== SEPARATE_PLANES) &&
-    WHOLE_SAMPLES.has(tagValue(page, "t259") || UNCOMPRESSED);
-  // UTIF undoes a predictor on 16-bit integers alone, and once it has put a
-  // tile's rows into the image's, nothing else can.
-  if (!whole || (float && tiled && predictor !== PREDICTOR.none)) return null;
-  const littleEndian = new DataView(buffer).getUint8(0) === 0x49;
-  return { width, height, channels, bytesEach: depth === 32 ? 4 : 2, float, littleEndian, predictor, tiled };
+function samplesOf(buffer: ArrayBuffer, page: UTIF.IFD, layout: SampleLayout): FileCodes["data"] | null {
+  const samples = readSamples(buffer, page, layout);
+  if (!samples) return null;
+  if (samples instanceof Uint32Array) return new Float32Array(samples.buffer, samples.byteOffset, samples.length);
+  return layout.float && samples instanceof Uint16Array ? halfToFloat32(samples) : samples;
 }
 
-function swapBytes(bytes: Uint8Array, bytesEach: 2 | 4): void {
-  const words = bytes.byteLength >> 1;
-  if (bytesEach === 2) {
-    const samples = new Uint16Array(bytes.buffer, bytes.byteOffset, words);
-    for (let i = 0; i < words; i++) samples[i] = (samples[i] << 8) | (samples[i] >> 8);
-    return;
-  }
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  for (let at = 0; at + 4 <= bytes.byteLength; at += 4) view.setUint32(at, view.getUint32(at), true);
-}
-
-/** An uncompressed page's strips as one run of bytes: where they lie in the file
- *  when they follow on from each other there, else gathered; null when they
- *  don't add up to the page, whose first part UTIF may still read. */
-function storedBytes(buffer: ArrayBuffer, page: UTIF.IFD, { height, bytesEach, tiled }: DeepLayout, rowBytes: number): Uint8Array | null {
-  const offsets = page["t273"] as number[] | undefined;
-  if (tiled || !offsets || (tagValue(page, "t259") || UNCOMPRESSED) !== UNCOMPRESSED) return null;
-  const rows = Math.min(tagValue(page, "t278") || height, height);
-  const total = rowBytes * height;
-  const stripBytes = rowBytes * rows;
-  if (rows < 1 || offsets.length !== Math.ceil(height / rows)) return null;
-  if (offsets.some((offset, i) => offset + Math.min(stripBytes, total - i * stripBytes) > buffer.byteLength)) return null;
-  const [start] = offsets;
-  if (offsets.every((offset, i) => offset === start + i * stripBytes)) {
-    return start % bytesEach === 0 ? new Uint8Array(buffer, start, total) : new Uint8Array(buffer.slice(start, start + total));
-  }
-  const bytes = new Uint8Array(total);
-  offsets.forEach((offset, i) => {
-    bytes.set(new Uint8Array(buffer, offset, Math.min(stripBytes, total - i * stripBytes)), i * stripBytes);
-  });
-  return bytes;
-}
-
-/** Undo a floating-point page's predictor in place, leaving its samples
- *  little-endian. The floating-point one keeps a row's bytes apart by their
- *  weight, the heaviest first; the horizontal one adds samples as integers. */
-function undoPredictor(bytes: Uint8Array, { channels, bytesEach, predictor, littleEndian }: DeepLayout, rowBytes: number): void {
-  if (predictor === PREDICTOR.horizontal) {
-    if (!littleEndian) swapBytes(bytes, bytesEach);
-    const samples =
-      bytesEach === 4
-        ? new Uint32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength >> 2)
-        : new Uint16Array(bytes.buffer, bytes.byteOffset, bytes.byteLength >> 1);
-    const perRow = rowBytes / bytesEach;
-    for (let row = 0; row < samples.length; row += perRow) {
-      for (let i = row + channels; i < row + perRow; i++) samples[i] += samples[i - channels];
-    }
-    return;
-  }
-  const perRow = rowBytes / bytesEach;
-  const apart = new Uint8Array(rowBytes);
-  for (let row = 0; row < bytes.length; row += rowBytes) {
-    for (let i = row + channels; i < row + rowBytes; i++) bytes[i] += bytes[i - channels];
-    apart.set(bytes.subarray(row, row + rowBytes));
-    for (let i = 0; i < perRow; i++) {
-      for (let b = 0; b < bytesEach; b++) bytes[row + i * bytesEach + b] = apart[(bytesEach - 1 - b) * perRow + i];
-    }
-  }
-}
-
-/** The page's samples, or null when they don't fill it. */
-function deepSamples(buffer: ArrayBuffer, page: UTIF.IFD, layout: DeepLayout): Uint16Array | Float32Array | null {
-  const { width, height, channels, bytesEach, float, littleEndian, predictor } = layout;
-  const rowBytes = width * channels * bytesEach;
-  const predicted = predictor !== PREDICTOR.none;
-  let bytes = predicted ? null : storedBytes(buffer, page, layout, rowBytes);
-  if (bytes) {
-    if (!littleEndian) {
-      if (bytes.buffer === buffer) bytes = bytes.slice();
-      swapBytes(bytes, bytesEach);
-    }
-  } else {
-    // UTIF would take a floating-point predictor for one on integers.
-    if (float && predicted) page["t317"] = [PREDICTOR.none];
-    UTIF.decodeImage(buffer, page);
-    bytes = page.data;
-    // It turns 16-bit samples little-endian itself.
-    if (bytesEach === 2 && !littleEndian && float && predicted) swapBytes(bytes, bytesEach);
-    if (float && predicted) undoPredictor(bytes, layout, rowBytes);
-    else if (bytesEach === 4 && !littleEndian) swapBytes(bytes, bytesEach);
-  }
-  const count = width * height * channels;
-  if (bytes.byteLength < count * bytesEach) return null;
-  if (bytesEach === 4) return new Float32Array(bytes.buffer, bytes.byteOffset, count);
-  const words = new Uint16Array(bytes.buffer, bytes.byteOffset, count);
-  return float ? halfToFloat32(words) : words;
-}
-
-/** A page's own codes: its samples where it holds them deeper than 8 bits as grey
- *  or RGB, else toRGBA8's, with the colour its profile (or `main`'s, the page it
- *  is a copy of) describes where those are still the file's own RGB. */
+/** A page's own codes: its samples where toRGBA8 would lose some of them (see
+ *  sampleLayout), else toRGBA8's, with the colour its profile (or `main`'s, the
+ *  page it is a copy of) describes where those are still the file's own RGB. */
 function pageCodes(buffer: ArrayBuffer, page: UTIF.IFD, main: UTIF.IFD): FileCodes | null {
-  const layout = deepLayout(buffer, page);
+  const layout = sampleLayout(buffer, page);
   const photometric = photometricOf(page);
   const icc = page["t34675"] ?? main["t34675"];
   const described =
@@ -248,14 +135,16 @@ function pageCodes(buffer: ArrayBuffer, page: UTIF.IFD, main: UTIF.IFD): FileCod
   const transparent =
     (tagValue(page, "t277") || 1) > colours && tagValue(page, "t338") === UNASSOCIATED_ALPHA;
   if (layout) {
-    const { width, height, channels, float } = layout;
-    const data = deepSamples(buffer, page, layout);
+    const { width, height, channels, float, bytesEach } = layout;
+    const mixed = mixedSamples(photometric, layout, icc);
+    const data = samplesOf(buffer, page, layout);
     if (!data) return null;
+    const bits = float ? 32 : bytesEach === 2 ? 16 : 8;
     if (photometric === PHOTOMETRIC.whiteIsZero) {
-      const white = float ? 1 : 65535;
+      const white = float ? 1 : 2 ** bits - 1;
       for (let i = 0; i < data.length; i += channels) data[i] = white - data[i];
     }
-    return { data, width, height, channels, bits: float ? 32 : 16, colour, ...(transparent ? { alpha: colours } : {}) };
+    return { data, width, height, channels, bits, colour, ...(mixed ? { mixed } : {}), ...(transparent ? { alpha: colours } : {}) };
   }
   UTIF.decodeImage(buffer, page);
   const { width, height } = page;
