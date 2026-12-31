@@ -451,7 +451,7 @@ describe("a float frame of a photo", () => {
   it("resolves the frame the resident source renders, small, at the point and in the space asked for", async () => {
     h.resident.add(KEY);
 
-    await expect(floats(FLOAT)).resolves.toBe(FRAME);
+    await expect(floats(FLOAT)).resolves.toEqual({ ...FRAME, finalSource: true });
 
     expect(h.requests).toEqual([
       { call: "float", request: expect.objectContaining({ key: KEY, params, maxEdge: 640, float: FLOAT }) },
@@ -464,7 +464,7 @@ describe("a float frame of a photo", () => {
   it("decodes, uploads and renders again from the source on a miss", async () => {
     h.decoded = { kind: "float", data: new Float32Array(4), width: 2, height: 2 };
 
-    await expect(floats(FLOAT)).resolves.toBe(FRAME);
+    await expect(floats(FLOAT)).resolves.toEqual({ ...FRAME, finalSource: true });
 
     expect(h.decodes).toBe(1);
     expect(h.resident.has(KEY)).toBe(true);
@@ -478,7 +478,7 @@ describe("a float frame of a photo", () => {
     const preview = fellBack({ from: "embedded", ...NONE, timedOut: true });
     h.decoded = preview;
 
-    await expect(floats(FLOAT)).resolves.toBe(FRAME);
+    await expect(floats(FLOAT)).resolves.toEqual({ ...FRAME, finalSource: false });
 
     expect(h.resident.size).toBe(0);
     expect(h.requests.at(-1)).toEqual({
@@ -612,6 +612,19 @@ describe("a frame at the size asked for", () => {
     expect(asked).toEqual([{ background: true }]);
     expect(h.uploads).toEqual([{ key: `${KEY}@full`, maxEdge: Infinity }]);
     for (const { request } of h.requests) expect(request).toMatchObject({ maxEdge: Infinity, lossless: true });
+  });
+
+  it("reads a float frame at the edge asked for, up to 2048, from the measuring source while that is large enough", async () => {
+    h.resident.add(KEY);
+    h.resident.add(`${KEY}@2048`);
+    for (const maxEdge of [1024, Infinity, undefined]) {
+      await renderPhotoFloatFrame(ID, params, { point: "stage-input", stage: "acme.look", maxEdge });
+    }
+    expect(h.requests.map(({ request }) => [request.key, request.maxEdge])).toEqual([
+      [KEY, 1024],
+      [`${KEY}@2048`, 2048],
+      [KEY, 640],
+    ]);
   });
 
   it.each([0, -5, Number.NaN, "big"])("treats a maxEdge of %s as no size at all", async (maxEdge) => {

@@ -323,6 +323,31 @@ describe("the window steps aside", () => {
     expect(differing(shown.data, held.data)).toBe(0);
   });
 
+  it("for a view past the photo's edge that a stage fills from inside it", () => {
+    const shift: ProcessingStageContribution = { id: "test.shift", name: "Shift", phase: "geometry", glsl: "srcUv.x -= 0.5 * shiftBy;", uniforms: amount("shiftBy") };
+    const mirror: ProcessingStageContribution = {
+      id: "test.mirror",
+      name: "Mirror",
+      phase: "geometry",
+      fillsFrame: true,
+      glsl: "if (mirrorOn > 0.5) { slFilled = true; srcUv = abs(srcUv); }",
+      uniforms: amount("mirrorOn"),
+    };
+    const wanted = (roi: { x: number; y: number; w: number; h: number }, on: number) => {
+      const setup = { roi, stages: [shift, mirror], bag: { "test.mirror.mirrorOn": on } };
+      return withDeveloper(setup, (r) => {
+        show(r, setup);
+        expect(r.setNativeFrame(KEY, NATIVE)).toBe(true);
+        r.render();
+        return r.windowWanted;
+      });
+    };
+    const corner = { x: 0, y: 0, w: 0.25, h: 0.25 };
+    expect(wanted(corner, 0)).toBe(true);
+    expect(wanted(corner, 1)).toBe(false);
+    expect(wanted(ROI, 1)).toBe(true);
+  });
+
   it("on process version 1", () => {
     withDeveloper({}, (r) => {
       show(r, { params: identityParams() });

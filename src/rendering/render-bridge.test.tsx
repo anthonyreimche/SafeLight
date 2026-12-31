@@ -2272,7 +2272,7 @@ describe("RenderBridge worker replies", () => {
         const frame = frameOf("output");
         shared.reply({ type: "thumbnailFloat", requestId: request.requestId, frame });
         await vi.waitFor(() => expect(asked.state).toBe("resolved"));
-        expect(asked.value).toBe(frame);
+        expect(asked.value).toEqual({ ...frame, finalSource: true });
       } finally {
         disposeRenderBridge();
         useCatalogStore.setState({ photos });

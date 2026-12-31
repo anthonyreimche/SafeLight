@@ -1821,6 +1821,17 @@ export interface ProcessingStageContribution {
      *  `reach`. A stage at work without it keeps the view on the held size.
      *  Needs Safelight 3.2.9; older builds ignore it. */
     windowSafe?: boolean;
+    /** For a geometry stage: it draws the places past the photo's edge, such as
+     *  the corners a straighten leaves blank, from inside the photo. It runs
+     *  after every other geometry stage. While it is on it sets
+     *  `slFilled = true` in every pixel, and moves `srcUv` back inside the photo
+     *  where that lies past an edge; a pixel it leaves outside stays blank. The
+     *  copy develops with its own place in the photo, passes included, but
+     *  masks measure it from where the pixel is, which any stage reads as
+     *  `slPlaceUv`. Zoomed in, a view that shows past an edge keeps the size
+     *  Develop holds while the stage is at work, so copy and photo are as sharp.
+     *  Needs Safelight 3.3.1; older builds leave those places blank. */
+    fillsFrame?: boolean;
     /** The stage needs the decode as the sensor recorded it, as a film negative
      *  inversion does to read the film's densities. While the stage is at work
      *  on a photo (its `dormantWhen` doesn't hold), the photo renders without
@@ -3206,7 +3217,8 @@ export interface SafelightAPI {
          *  is, for any catalogue photo. Rendered small, at
          *  most 640 px on the long edge (about 4 MB of floats, where a default
          *  captureFloatFrame frame is about 17 MB), so it suits measuring a
-         *  selection. `options.paramBag` is drawn as renderPhotoFrame draws its
+         *  selection; `options.maxEdge` asks for up to 2048 px (at every point from
+         *  3.3.1, at "mask" alone before). `options.paramBag` is drawn as renderPhotoFrame draws its
          *  `paramBag`. When Safelight can't decode the original (an unsupported
          *  RAW, or an offline original) the frame is drawn from the photo's stored
          *  or embedded preview, as renderPhotoFrame's lossless frame is, so its
@@ -7589,9 +7601,9 @@ export interface FloatCaptureOptions {
     stage?: string;
     /** Merged over the photo's extension-stage params for this capture only. */
     paramBag?: Record<string, unknown>;
-    /** For renderPhotoFloatFrame at "mask": the frame's long edge in pixels, up
-     *  to 2048 (default 640). Other photo frames are read small and ignore it.
-     *  Needs Safelight 3.2.8. */
+    /** For renderPhotoFloatFrame: the frame's long edge in pixels, up to 2048
+     *  (default 640). Needs Safelight 3.2.8 at "mask" and 3.3.1 at every other
+     *  point, where older builds read the frame small. */
     maxEdge?: number;
 }
 
@@ -7616,9 +7628,10 @@ export interface FloatFrame {
      *  from, as api.develop.maskInputKey keys it: compare it with the key a
      *  saved result was made from. Needs Safelight 3.2.8. */
     inputKey?: string;
-    /** For a "mask" frame: false while it was drawn from a stand-in for the
-     *  photo (the camera preview before a RAW decodes), true from the photo's
-     *  own decode. Needs Safelight 3.2.8. */
+    /** False while the frame was drawn from a stand-in for the photo (the camera
+     *  preview before a RAW decodes, or while its original is out of reach), true
+     *  from the photo's own decode. On a "mask" frame since Safelight 3.2.8, and
+     *  on every renderPhotoFloatFrame frame since 3.3.1. */
     finalSource?: boolean;
 }
 

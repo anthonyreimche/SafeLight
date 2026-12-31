@@ -492,7 +492,8 @@ export function dormancyIgnored(
   c: ProcessingStageContribution & { extensionId?: unknown },
   extensionId: unknown = c.extensionId,
 ): string | null {
-  if (c.phase === "geometry" || c.geometry !== undefined) {
+  // Turned off, a stage that fills the frame moves no pixel.
+  if ((c.phase === "geometry" && c.fillsFrame !== true) || c.geometry !== undefined) {
     return "geometry stages decide where every pixel is read from";
   }
   if (c.phase === "noise-reduction") {
@@ -645,6 +646,13 @@ export function checkStageContract(
   const keepsDetail: unknown = c.keepsDetail;
   if (keepsDetail !== undefined && typeof keepsDetail !== "boolean")
     return fail(`keepsDetail must be true or false, got ${formatValue(keepsDetail)}`);
+
+  const fillsFrame: unknown = c.fillsFrame;
+  if (fillsFrame !== undefined) {
+    if (typeof fillsFrame !== "boolean") return fail(`fillsFrame must be true or false, got ${formatValue(fillsFrame)}`);
+    if (fillsFrame && c.phase !== "geometry")
+      return fail("only a geometry stage decides where a pixel is read from, so only one can set fillsFrame");
+  }
 
   const windowSafe: unknown = c.windowSafe;
   if (windowSafe !== undefined && typeof windowSafe !== "boolean")

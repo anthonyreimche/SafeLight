@@ -878,6 +878,31 @@ describe("keepsDetail", () => {
   });
 });
 
+describe("fillsFrame", () => {
+  it("takes true or false on a geometry stage", () => {
+    expect(checkStageContract(withFields({ phase: "geometry", fillsFrame: true })).error).toBeNull();
+    expect(checkStageContract(withFields({ phase: "geometry", fillsFrame: false })).error).toBeNull();
+  });
+
+  it("refuses anything else, and a stage of another phase", () => {
+    expect(checkStageContract(withFields({ phase: "geometry", fillsFrame: 1 })).error).toMatch(/fillsFrame must be true or false/);
+    expect(checkStageContract(withFields({ phase: "decode", fillsFrame: true })).error).toMatch(/only a geometry stage/);
+  });
+});
+
+describe("dormantWhen on a geometry stage that fills the frame", () => {
+  const off = { phase: "geometry", uniforms: [{ key: "on", glslType: "float", default: 0 }], dormantWhen: { on: 0 } };
+
+  it("keeps the rule: turned off, the stage moves no pixel", () => {
+    expect(checkStageContract(withFields({ ...off, fillsFrame: true })).warnings).toEqual([]);
+    expect(dormancyIgnored(withFields({ ...off, fillsFrame: true }))).toBeNull();
+  });
+
+  it("ignores it on any other geometry stage", () => {
+    expect(dormancyIgnored(withFields(off))).toMatch(/geometry/);
+  });
+});
+
 describe("plainSource", () => {
   const atRest = { uniforms: [{ key: "on", glslType: "float", default: 0 }], dormantWhen: { on: 0 } };
 

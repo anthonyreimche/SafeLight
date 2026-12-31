@@ -1050,7 +1050,8 @@ export interface SafelightAPI {
      *  is, for any catalogue photo. Rendered small, at
      *  most 640 px on the long edge (about 4 MB of floats, where a default
      *  captureFloatFrame frame is about 17 MB), so it suits measuring a
-     *  selection. `options.paramBag` is drawn as renderPhotoFrame draws its
+     *  selection; `options.maxEdge` asks for up to 2048 px (at every point from
+     *  3.3.1, at "mask" alone before). `options.paramBag` is drawn as renderPhotoFrame draws its
      *  `paramBag`. When Safelight can't decode the original (an unsupported
      *  RAW, or an offline original) the frame is drawn from the photo's stored
      *  or embedded preview, as renderPhotoFrame's lossless frame is, so its

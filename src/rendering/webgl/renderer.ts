@@ -164,9 +164,12 @@ import {
   type DetailRequest,
   type DetailView,
   type HeldGain,
+  type ViewGeometry,
+  type ViewWindow,
 } from "./detail-gain";
 import {
   WINDOW_LEVELS,
+  showsPastEdge,
   windowLodShift,
   windowOutMax,
   windowReach,
@@ -649,6 +652,7 @@ export class WebGLRenderer {
   // with the program in syncPipeline, for the detail gain.
   private rebuilders: readonly Rebuilder[] = [];
   private geometryWarped = false;
+  private fillers: readonly Rebuilder[] = [];
   // Tokens for the split part of a reads-current stage's prepass signature.
   private splitTokens = new SplitTokens();
   // The drawn source's epoch, which signs its prepass results (showSource),
@@ -1570,10 +1574,12 @@ export class WebGLRenderer {
     if (shaderVariantFor(p.processVersion, this.newestVersion).version < 2) return null;
     const bag = this.frameBag();
     if (this.patchOf(bag).active || rebuildsSource(this.rebuilders, this.prepassStages, bag)) return null;
+    const geometry = imageGeometry(bag, geometryKeys(this.currentStages()), this.imageAspect);
+    if (this.showsFill(roi, geometry, bag)) return null;
     return detailView({
       roi,
       out,
-      geometry: imageGeometry(bag, geometryKeys(this.currentStages()), this.imageAspect),
+      geometry,
       warped: this.geometryWarped,
       base: { width: this.imageWidth, height: this.imageHeight },
       native: held,
@@ -1739,6 +1745,13 @@ export class WebGLRenderer {
    *  a linear decode, on a layered program, while a stage at work isn't
    *  window-safe or doesn't know its reach, and when the window is drawn no
    *  denser than the source's own texels. */
+  /** Whether the view shows places past the photo's edge that a stage fills
+   *  from elsewhere in it: a window or a gain cut round the view wouldn't hold
+   *  the copies, which would then show softer than the photo beside them. */
+  private showsFill(roi: ViewWindow, geometry: ViewGeometry, bag: Readonly<Record<string, unknown>>): boolean {
+    return rebuildsSource(this.fillers, this.prepassStages, bag) && showsPastEdge(roi, geometry, this.geometryWarped);
+  }
+
   private windowViewNow(): WindowView | null {
     const stages = this.windowStagesNow();
     if (!stages) return null;
@@ -1747,10 +1760,12 @@ export class WebGLRenderer {
     const out = this.roiOut;
     if (!held || !roi || !out) return null;
     const bag = this.frameBag();
+    const geometry = imageGeometry(bag, geometryKeys(this.currentStages()), this.imageAspect);
+    if (this.showsFill(roi, geometry, bag)) return null;
     return windowView({
       roi,
       out,
-      geometry: imageGeometry(bag, geometryKeys(this.currentStages()), this.imageAspect),
+      geometry,
       warped: this.geometryWarped,
       base: this.baseSize,
       native: held,
@@ -3231,6 +3246,7 @@ export class WebGLRenderer {
     // denoiser's result included; a stage that rebuilds the colour ahead of it
     // hands it a picture it knows nothing of.
     this.rebuilders = built.rebuilders;
+    this.fillers = built.fillers;
     this.geometryWarped = built.injection.srcUv.trim() !== "";
     this.program = e.program;
     this.uniforms = e.uniforms;

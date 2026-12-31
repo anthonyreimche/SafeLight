@@ -252,6 +252,15 @@ describe("stage texture variants made on demand", () => {
     expect(getStageTextures()[`${KEY}#v1`]).toBe(own);
   });
 
+  // Both take one key's place in turn, and the renderer uploads by version alone.
+  it("never gives a provided variant a version an extension's own texture may have", async () => {
+    makeScopedAPI("acme").setStageTextureProvider("acme.calib", "table", async () => tex());
+    await frame(bagFor("v1"));
+    const provided = getStageTextures()[`${KEY}#v1`].version;
+    expect(Number.isInteger(provided)).toBe(true);
+    expect(provided).toBeLessThan(0);
+  });
+
   it("refuses another extension's provider", () => {
     makeScopedAPI("other").setStageTextureProvider("acme.calib", "table", async () => tex());
     expect(needStageVariants(bagFor("v1"))).toBeNull();
