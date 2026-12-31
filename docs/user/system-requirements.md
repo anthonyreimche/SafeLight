@@ -25,7 +25,7 @@ If Safelight still feels slow, close other programs, and turn off the extensions
 
 ## What was measured
 
-On December 31, 2026, a development build of Safelight 3.3.1 with only the official extensions opened, edited and exported three RAW files of 24 megapixels and one of 45. The computer was a desktop with an Intel Core i9-14900KF, 32 GB of memory and an NVIDIA GeForce RTX 4070 Ti, which is **not** low-end hardware. These are the most Safelight held in each step, all its processes together:
+On December 31, 2026, a development build of Safelight 3.4.0 with only the official extensions opened, edited and exported three RAW files of 24 megapixels and one of 45. The computer was a desktop with an Intel Core i9-14900KF, 32 GB of memory and an NVIDIA GeForce RTX 4070 Ti, which is **not** low-end hardware. These are the most Safelight held in each step, all its processes together:
 
 | | Default settings: memory | Graphics memory | **Integrated graphics** settings: memory | Graphics memory |
 |---|---|---|---|---|
