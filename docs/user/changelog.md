@@ -4,6 +4,9 @@ All notable changes to Safelight are documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **Send a floating panel back to its place** — **Ctrl+click** the header of a panel you dragged onto the canvas (**Cmd+click** on macOS), or right-click it and choose **Return to its place**, and it goes back between the panels it sat with (#466). It remembers its place across a restart and in saved layouts. A panel opened from the **View** menu goes to its default column.
+
 ### Planned
 - B&W and HDR image support
 - HDR / focus stacking and photo merge

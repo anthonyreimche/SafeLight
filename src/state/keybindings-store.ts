@@ -735,7 +735,7 @@ function keyFromCode(code: string, typed: string): string | null {
   return CODE_KEYS[code] ?? null;
 }
 
-const onMac = (): boolean => globalThis.window?.safelightNative?.platform === "darwin";
+export const onMac = (): boolean => globalThis.window?.safelightNative?.platform === "darwin";
 
 function joinCombo(ctrl: boolean, shift: boolean, alt: boolean, k: string): string {
   const parts: string[] = [];

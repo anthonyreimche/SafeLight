@@ -9,6 +9,7 @@
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { useRegistry } from "../registry";
 import { frameLocalPoint } from "@/ui/frame-point";
+import { onMac } from "@/state/keybindings-store";
 import { getSettings } from "@/state/settings-store";
 import {
   DRAG_THRESHOLD,
@@ -25,7 +26,7 @@ import {
   dropToFloat,
   dropToNewRail,
   dropToRail,
-  clickCollapsed,
+  clickHeader,
   setFloatSize,
 } from "./actions";
 
@@ -108,14 +109,16 @@ function hitTest(container: HTMLElement, x: number, y: number, dragId: string): 
 }
 
 /** Header pointerdown: a plain click toggles collapse (Alt+click expands the
- *  panel and collapses the rest of its rail); moving past the threshold
- *  starts a drag that re-docks or floats the panel on release. */
+ *  panel and collapses the rest of its rail, Ctrl+click sends a floating panel
+ *  back to its place); moving past the threshold starts a drag that re-docks or
+ *  floats the panel on release. */
 export function startHeaderDrag(
   id: string,
   e: ReactPointerEvent,
   container: HTMLElement | null,
 ) {
   if (e.button !== 0 || !container) return;
+  if (onMac() && e.ctrlKey) return; // the right-click there: the header's menu
   if ((e.target as HTMLElement).closest("button")) return;
   e.preventDefault();
   bringToFront(id);
@@ -144,7 +147,7 @@ export function startHeaderDrag(
     window.removeEventListener("pointermove", move);
     window.removeEventListener("pointerup", up);
     if (!active) {
-      clickCollapsed(id, ev.altKey);
+      clickHeader(id, ev);
       return;
     }
     const t = hitTest(container, ev.clientX, ev.clientY, id);
