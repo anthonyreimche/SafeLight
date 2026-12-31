@@ -194,7 +194,7 @@ See [Installation](docs/user/installation.md) for platform-specific instructions
 - [API Reference](docs/dev/api/README.md)
 - [Contributing](docs/dev/contributing.md)
 
-Additional information: [Extension Safety & Terms](EXTENSIONS.md) · [AI Use](AI.md)
+Additional information: [Extension Safety & Terms](EXTENSIONS.md) · [AI Use](AI.md) · [Governance](GOVERNANCE.md) · [Code of Conduct](CODE_OF_CONDUCT.md)
 
 ## Contributing
 
