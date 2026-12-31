@@ -4351,9 +4351,9 @@ export interface SafelightAPI {
          *  id you hold replaces it. A project open already is read again to find the
          *  files. While your extension is off they show as missing originals, with
          *  their ratings and edits kept. See FileTypeContribution. Needs Safelight
-         *  3.3.1. */
+         *  3.4.0. */
         registerFileType(type: FileTypeContribution): void;
-        /** Take back a file type you registered. Needs Safelight 3.3.1. */
+        /** Take back a file type you registered. Needs Safelight 3.4.0. */
         unregisterFileType(id: string): void;
         /** The EXIF and XMP Safelight reads when it imports a file, read before it
          *  is imported (to name it, sort it or file it by date): `exif`, the
