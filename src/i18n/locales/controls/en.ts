@@ -90,6 +90,18 @@ export default {
   "rating.label": "Rating: {value} of 5 stars",
   "rating.star": { one: "{count} star", other: "{count} stars" },
 
+  "label.title": "{name} label",
+  "label.red": "Red",
+  "label.yellow": "Yellow",
+  "label.green": "Green",
+  "label.blue": "Blue",
+  "label.purple": "Purple",
+  // For a thumbnail too narrow for the whole name: the five have to differ.
+  "label.red.short": "Re",
+  "label.yellow.short": "Ye",
+  "label.green.short": "Gr",
+  "label.blue.short": "Bl",
+  "label.purple.short": "Pu",
   "badge.edited": "Edited",
   "badge.fileType": "{type} file",
   "stack.expand": "Expand stack of {count}",

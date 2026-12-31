@@ -233,6 +233,30 @@ describe("opening a project", () => {
     expect(liveUrls.has(shown.thumbnailUrl)).toBe(true);
   });
 
+  it("finalizeCatalog leaves the photo opened while the import ran open and selected", () => {
+    useCatalogStore.setState({
+      photos: [photo("a"), photo("b")],
+      selectedIds: new Set(["a", "b"]),
+      activePhotoId: "a",
+      needsReconnect: true,
+    });
+
+    state().finalizeCatalog([photo("a"), photo("b"), photo("c")]);
+
+    expect(state().activePhotoId).toBe("a");
+    expect(selected()).toEqual(["a", "b"]);
+    expect(state().needsReconnect).toBe(false);
+  });
+
+  it("finalizeCatalog closes an open photo the list doesn't hold", () => {
+    useCatalogStore.setState({ photos: [photo("a")], selectedIds: new Set(["a", "b"]), activePhotoId: "a" });
+
+    state().finalizeCatalog([photo("b")]);
+
+    expect(state().activePhotoId).toBeNull();
+    expect(selected()).toEqual(["b"]);
+  });
+
   it("reconcileCatalog carries skeleton previews onto the rescanned records", () => {
     const skeleton = previewed("a");
     useCatalogStore.setState({ photos: [skeleton] });
