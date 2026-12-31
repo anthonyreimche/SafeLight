@@ -79,6 +79,9 @@ const handle = { name: "Shoot" } as FileSystemDirectoryHandle;
 
 let startOpen: () => Promise<void>;
 
+// Loaded ahead of the tests, so the first doesn't time what reading it in takes.
+await import("./project-store");
+
 beforeEach(async () => {
   vi.resetModules();
   h.detached = null;

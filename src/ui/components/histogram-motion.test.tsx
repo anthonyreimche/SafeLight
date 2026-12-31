@@ -99,6 +99,9 @@ const recorder = new Proxy(
   },
 );
 
+// The time the histogram reads, which passes only as a test says.
+let clock = 1000;
+
 let frames = new Map<number, FrameRequestCallback>();
 let nextFrame = 1;
 
@@ -147,6 +150,8 @@ beforeEach(() => {
   alphas = [];
   alpha = 1;
   frames = new Map();
+  clock = 1000;
+  vi.spyOn(performance, "now").mockImplementation(() => clock);
   localStorage.clear();
 });
 
@@ -197,12 +202,6 @@ describe("Histogram motion", () => {
 });
 
 describe("Histogram fade-in", () => {
-  let clock = 1000;
-  beforeEach(() => {
-    clock = 1000;
-    vi.spyOn(performance, "now").mockImplementation(() => clock);
-  });
-
   const lastAlpha = () => alphas[alphas.length - 1];
 
   it("ramps the curve in from transparent after a real wait for data", () => {

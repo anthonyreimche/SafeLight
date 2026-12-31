@@ -51,3 +51,4 @@ The pages summarize the TypeScript definitions in [`src/extensions/api/`](../../
 
 - [Architecture](architecture.md): the orchestrator model, render path, RAW pipeline, Electron shell
 - [Contributing](contributing.md): setup, tests, code style, where things live
+- [Updating LibRaw](libraw-updates.md): the routine that lets Safelight open new cameras, and the supported cameras page
