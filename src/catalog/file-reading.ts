@@ -3,8 +3,8 @@
 // attribution-preservation term (GPL v3 §7b) — see LICENSE. This notice must
 // be preserved in derived versions.
 
-// How the codes of a photo's TIFF or PNG are read. Up to 3.3.0 every one was
-// read at 8 bits a channel, and the colour profile inside a TIFF was passed over.
+// How the codes of a photo's TIFF, PNG or netpbm file are read. Up to 3.3.0 every
+// one was read at 8 bits a channel, and the colour profile inside a TIFF was passed over.
 // A photo edited then keeps that reading, so its edits look as they did, until
 // its person updates it (Update processing); every other photo is read at the
 // file's own bit depth and through its profile. The catalogue holds which
@@ -23,7 +23,7 @@ type ReadPhoto = Pick<CatalogPhoto, "filename" | "fileReading">;
 /** Whether the two readings can differ for a file of this name. */
 export function hasFileReading(filename: string): boolean {
   const id = formatOf(filename)?.id;
-  return id === "tiff" || id === "png";
+  return id === "tiff" || id === "png" || id === "netpbm";
 }
 
 /** Whether the photo's file is read at its own bit depth and through its

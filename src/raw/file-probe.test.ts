@@ -8,6 +8,7 @@
 import { describe, expect, it } from "vitest";
 import { encodeTiff } from "@/modules/export/tiff";
 import { buildIccProfile } from "@/rendering/color-space";
+import { lutIccProfile } from "@/rendering/icc.test-support";
 import { losesAt8Bits, type ReadRange } from "./file-probe";
 import { buildTiff, field, TYPE } from "./tiff.test-support";
 
@@ -64,6 +65,23 @@ describe("losesAt8Bits", () => {
     };
     expect(await loses(head(16), "a.png")).toBe(true);
     expect(await loses(head(8), "a.png")).toBe(false);
+  });
+
+  it("goes by a netpbm file's white", async () => {
+    const of = (header: string) => loses(new TextEncoder().encode(header + "\0".repeat(20)), "a.ppm");
+
+    expect(await of("P6\n# scanned\n9 9\n65535\n")).toBe(true);
+    expect(await of("P5 9 9 1023 ")).toBe(true);
+    expect(await of("P5 9 9 255 ")).toBe(false);
+    expect(await of("P4 9 9 ")).toBe(false);
+    // A comment longer than what is read of it hides the white.
+    expect(await of(`P6\n#${"x".repeat(5000)}\n9 9\n255\n`)).toBe(true);
+  });
+
+  it("is true for a scanner's profile of lookup tables at 8 bits", async () => {
+    const icc = lutIccProfile({ tag: "mft2", pcs: "Lab " });
+
+    expect(await loses(encodeTiff(BIG, 400, 300, { bitDepth: 8, icc }))).toBe(true);
   });
 
   it("passes on a read that fails", async () => {

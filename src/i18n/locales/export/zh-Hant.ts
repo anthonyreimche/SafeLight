@@ -32,5 +32,9 @@ export default {
   "export.starting": "Safelight 的擴充功能仍在啟動。請稍後重試。",
   "export.noGraphics": "這台電腦無法執行 Safelight 的影像引擎。",
   "export.reason.graphicsReset": "顯示卡驅動程式已重設",
+  "export.reason.memory": "記憶體不足，無法以此尺寸匯出。請關閉其他應用程式，或以較小的尺寸匯出。",
+  "export.cut.one": "匯出在 {name} 處停止，因為 Safelight 必須重新載入。",
+  "export.cut.many": "匯出在 {name}（第 {at} 張，共 {total} 張）處停止，因為 Safelight 必須重新載入。",
+  "export.cut.why": "電腦可能記憶體不足：請關閉其他應用程式或以較小的尺寸匯出，然後重試。",
   "export.reason.render": "算繪失敗",
 } satisfies Translation<typeof en>;

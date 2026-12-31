@@ -3,7 +3,7 @@
 // attribution-preservation term (GPL v3 §7b) — see LICENSE. This notice must
 // be preserved in derived versions.
 
-// A TIFF's or 16-bit PNG's own codes, at the file's bit depth and with the
+// A TIFF's, 16-bit PNG's or 16-bit netpbm file's own codes, at the file's bit depth and with the
 // colour its profile describes, and the frame and thumbnail made of them.
 
 import sharp from "sharp";
@@ -11,9 +11,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { encodePng16 } from "@/modules/export/png16";
 import { encodeTiff } from "@/modules/export/tiff";
 import { buildIccProfile, pngChunk } from "@/rendering/color-space";
-import { grayIccProfile } from "@/rendering/icc.test-support";
+import { grayIccProfile, lutIccProfile } from "@/rendering/icc.test-support";
 import { codesFrame, codesPicture, codesThumb, readFileCodes, readFilePreview, type FileCodes } from "./file-codes";
-import { halfToFloat32 } from "./half-float";
+import { halfBits, halfToFloat32 } from "./half-float";
 import { field, TYPE, buildTiffWithTrailer, type Field } from "./tiff.test-support";
 
 const srgbDecode = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
@@ -24,26 +24,40 @@ interface TiffSpec {
   /** Interleaved, `channels` to a pixel. */
   samples: number[];
   channels: number;
-  bits: 8 | 16;
+  bits: 8 | 16 | 32;
   photometric?: number;
   littleEndian?: boolean;
   extra?: Field[];
+  /** The stored bytes, for samples stored some other way than as they are. */
+  stored?: Uint8Array;
+  /** The rows of each strip, and the order the file holds the strips in. */
+  strips?: { rows: number; order: number[] };
 }
 
-function tiffOf({ width, height, samples, channels, bits, photometric, littleEndian = true, extra = [] }: TiffSpec): Blob {
-  const trailer = new Uint8Array(samples.length * (bits / 8));
+function tiffOf({ width, height, samples, channels, bits, photometric, littleEndian = true, extra = [], stored, strips }: TiffSpec): Blob {
+  let trailer = new Uint8Array(samples.length * (bits / 8));
   const view = new DataView(trailer.buffer);
-  samples.forEach((v, i) => (bits === 16 ? view.setUint16(i * 2, v, littleEndian) : view.setUint8(i, v)));
+  samples.forEach((v, i) => {
+    if (bits === 32) view.setFloat32(i * 4, v, littleEndian);
+    else if (bits === 16) view.setUint16(i * 2, v, littleEndian);
+    else view.setUint8(i, v);
+  });
+  trailer = stored?.slice() ?? trailer;
+  const { rows, order } = strips ?? { rows: height, order: [0] };
+  const stripBytes = (trailer.length / height) * rows;
+  const pieces = order.map((_, i) => trailer.slice(i * stripBytes, (i + 1) * stripBytes));
+  trailer = Uint8Array.from(order.flatMap((i) => [...pieces[i]]));
+  const offsets = pieces.map((_, i) => order.slice(0, order.indexOf(i)).reduce((sum, j) => sum + pieces[j].length, 0));
   const fields = (offset: number) => [
     field(0x0100, TYPE.LONG, width),
     field(0x0101, TYPE.LONG, height),
     field(0x0102, TYPE.SHORT, ...Array<number>(channels).fill(bits)),
     field(0x0103, TYPE.SHORT, 1),
     field(0x0106, TYPE.SHORT, photometric ?? (channels >= 3 ? 2 : 1)),
-    field(0x0111, TYPE.LONG, offset),
+    field(0x0111, TYPE.LONG, ...offsets.map((o) => o + offset)),
     field(0x0115, TYPE.SHORT, channels),
-    field(0x0116, TYPE.LONG, height),
-    field(0x0117, TYPE.LONG, trailer.length),
+    field(0x0116, TYPE.LONG, rows),
+    field(0x0117, TYPE.LONG, ...pieces.map((p) => p.length)),
     ...extra,
   ];
   const { trailerOffset } = buildTiffWithTrailer([{ fields: fields(0) }], { littleEndian, trailer });
@@ -93,6 +107,21 @@ describe("a TIFF's codes", () => {
     );
 
     expect([...(codes?.data ?? [])]).toEqual(samples);
+  });
+
+  it.each([[[0, 1, 2]], [[2, 0, 1]]])("puts strips stored in the order %j together", async (order) => {
+    const samples = Array.from({ length: 2 * 5 * 3 }, (_, i) => i * 1009);
+    for (const littleEndian of [true, false]) {
+      const file = tiffOf({ width: 2, height: 5, channels: 3, bits: 16, samples, littleEndian, strips: { rows: 2, order } });
+      expect([...((await readFileCodes(file, "tiff"))?.data ?? [])]).toEqual(samples);
+    }
+  });
+
+  it("shows what a file cut short still holds", async () => {
+    const file = tiffOf({ width: 2, height: 2, channels: 3, bits: 16, samples: Array<number>(12).fill(9) });
+    const codes = await readFileCodes(file.slice(0, file.size - 4), "tiff");
+
+    expect([...(codes?.data ?? [])]).toEqual([...Array<number>(10).fill(9), 0, 0]);
   });
 
   it.each(["prophoto-rgb", "adobe-rgb", "display-p3"] as const)("reads %s codes through the profile", async (space) => {
@@ -168,15 +197,112 @@ describe("a TIFF's codes", () => {
     expect(pixels(await of(2)).map((p) => p[0])).toEqual(near([0, mid]));
   });
 
-  it("leaves floating-point and CMYK samples to the 8-bit reading, and their profile unused", async () => {
-    const extra = [icc(buildIccProfile("prophoto-rgb"))];
-    const half = tiffOf({
-      width: 1, height: 1, channels: 3, bits: 16, samples: [0x3c00, 0, 0],
-      extra: [field(SAMPLE_FORMAT, TYPE.SHORT, 3, 3, 3), ...extra],
+  it("reads a scanner's profile of lookup tables, at either bit depth", async () => {
+    const extra = [icc(lutIccProfile({ tag: "mft2", pcs: "Lab " }))];
+    const of = (bits: 8 | 16, grey: number) =>
+      readFileCodes(tiffOf({ width: 1, height: 1, channels: 3, bits, samples: [grey, grey, grey], extra }), "tiff");
+    const [deep] = pixels(await of(16, 128 * 257));
+
+    // The scanner's crosstalk leaves equal codes a little apart, and its gammas
+    // are about 2.
+    expect(deep[0]).not.toBeCloseTo(deep[2], 2);
+    expect(deep[1]).toBeGreaterThan(0.18);
+    expect(deep[1]).toBeLessThan(0.28);
+    expect(pixels(await of(8, 128))[0]).toEqual(near(deep));
+  });
+
+  describe("in floating point", () => {
+    const FLOAT = field(SAMPLE_FORMAT, TYPE.SHORT, 3, 3, 3);
+    const samples = [0.18, 4.5, -0.25];
+
+    it.each([true, false])("are light already, whites past 1 and all (little-endian %s)", async (littleEndian) => {
+      const codes = await readFileCodes(
+        tiffOf({ width: 1, height: 1, channels: 3, bits: 32, samples, littleEndian, extra: [FLOAT] }),
+        "tiff",
+      );
+
+      expect(codes).toMatchObject({ bits: 32, colour: null });
+      expect(pixels(codes)[0]).toEqual(near(samples));
     });
+
+    it("go through the profile when there is one, past its white too", async () => {
+      const through = async (profile: Uint8Array, values: number[]) =>
+        pixels(
+          await readFileCodes(
+            tiffOf({ width: 1, height: 1, channels: 3, bits: 32, samples: values, extra: [FLOAT, icc(profile)] }),
+            "tiff",
+          ),
+        )[0];
+
+      expect(await through(buildIccProfile("prophoto-rgb"), [0.5, 0.5, 0.5])).toEqual(near([1, 1, 1].map(() => 0.5 ** 1.8)));
+      expect((await through(buildIccProfile("prophoto-rgb"), [2, 2, 2]))[1]).toBeGreaterThan(1.5);
+      const [r, , b] = await through(buildIccProfile("srgb"), [0.5, 1, -0.5]);
+      expect(r).toBeCloseTo(srgbDecode(0.5), 3);
+      expect(b).toBeCloseTo(-srgbDecode(0.5), 3);
+    });
+
+    it("read at half precision", async () => {
+      const codes = await readFileCodes(
+        tiffOf({ width: 1, height: 1, channels: 3, bits: 16, samples: samples.map(halfBits), extra: [FLOAT] }),
+        "tiff",
+      );
+
+      expect(pixels(codes)[0]).toEqual(near(samples));
+    });
+
+    it.each([
+      [16, true], [16, false], [32, true], [32, false],
+    ] as const)("undo the floating-point predictor at %i bits (little-endian %s)", async (bits, littleEndian) => {
+      const size = bits / 8;
+      const values = [...samples, 0.5, 1.5, 7];
+      const heaviestFirst = values.map((v) => {
+        const view = new DataView(new ArrayBuffer(size));
+        if (bits === 32) view.setFloat32(0, v);
+        else view.setUint16(0, halfBits(v));
+        return new Uint8Array(view.buffer);
+      });
+      const apart = Array.from({ length: size }, (_, b) => heaviestFirst.map((bytes) => bytes[b])).flat();
+      const stored = Uint8Array.from(apart, (v, i) => v - (i >= 3 ? apart[i - 3] : 0));
+      const extra = [FLOAT, field(317, TYPE.SHORT, 3)];
+      const codes = await readFileCodes(
+        tiffOf({ width: 2, height: 1, channels: 3, bits, samples: values, littleEndian, stored, extra }),
+        "tiff",
+      );
+
+      expect(pixels(codes).flat()).toEqual(near(values));
+    });
+
+    it("read grey, and what isn't a number as black", async () => {
+      const grey = { width: 2, height: 1, channels: 1, bits: 32 as const, extra: [field(SAMPLE_FORMAT, TYPE.SHORT, 3)] };
+      const codes = await readFileCodes(tiffOf({ ...grey, samples: [NaN, 0.5] }), "tiff");
+
+      expect(pixels(codes)).toEqual([near([0, 0, 0]), near([0.5, 0.5, 0.5])]);
+    });
+
+    it.each([
+      ["none", "none"],
+      ["lzw", "horizontal"],
+      ["deflate", "float"],
+      ["lzw", "float"],
+    ] as const)("unpack %s with predictor %s as another encoder writes it", async (compression, predictor) => {
+      const samples = Uint16Array.from({ length: 40 * 30 * 3 }, (_, i) => (i * 7919) % 65536);
+      const file = await sharp(samples, { raw: { width: 40, height: 30, channels: 3 } })
+        .pipelineColourspace("rgb16")
+        .toColourspace("scrgb")
+        .tiff({ compression, predictor })
+        .toBuffer();
+      const codes = await readFileCodes(new Blob([Uint8Array.from(file)]), "tiff");
+
+      expect(codes).toMatchObject({ width: 40, height: 30, bits: 32 });
+      const furthest = Math.max(...Array.from(codes?.data ?? [], (v, i) => Math.abs(v - srgbDecode(samples[i] / 65535))));
+      expect(furthest).toBeLessThan(1e-5);
+    });
+  });
+
+  it("leaves CMYK samples to the 8-bit reading, and their profile unused", async () => {
+    const extra = [icc(buildIccProfile("prophoto-rgb"))];
     const cmyk = tiffOf({ width: 1, height: 1, channels: 4, bits: 8, samples: [0, 0, 0, 0], photometric: 5, extra });
 
-    expect(await readFileCodes(half, "tiff")).toMatchObject({ bits: 8, colour: null });
     // The decoder reads CMYK only where there is a window.
     vi.stubGlobal("window", {});
     expect(await readFileCodes(cmyk, "tiff")).toMatchObject({ bits: 8, colour: null });
@@ -258,6 +384,21 @@ describe("a 16-bit PNG's codes", () => {
     expect([...(codes?.data ?? [])]).toEqual(samples.flat());
   });
 
+  it.each([
+    [1, 1], [2, 3], [5, 1], [1, 9], [4, 4], [40, 30],
+  ])("puts an interlaced one of %i × %i together as another encoder writes it", async (width, height) => {
+    const samples = Uint16Array.from({ length: width * height * 3 }, (_, i) => (i * 7919) % 65536);
+    const file = await sharp(samples, { raw: { width, height, channels: 3 } })
+      .toColourspace("rgb16")
+      .png({ progressive: true })
+      .toBuffer();
+    expect(file[28]).toBe(1);
+    const codes = await readFileCodes(new Blob([Uint8Array.from(file)]), "browser");
+
+    expect(codes).toMatchObject({ width, height, bits: 16 });
+    expect([...(codes?.data ?? [])]).toEqual([...samples]);
+  });
+
   it("shows a fully transparent pixel as black", async () => {
     const pixel = (alpha: number) => [0x80, 0, 0x80, 0, 0x80, 0, alpha, alpha];
     const codes = await readFileCodes(await pngOf(ihdr(2, 1, 16, 6), [[0, ...pixel(0), ...pixel(255)]]), "browser");
@@ -267,7 +408,7 @@ describe("a 16-bit PNG's codes", () => {
 
   it.each([
     ["8 bits a channel", () => pngOf(ihdr(1, 1, 8, 2), [[0, 1, 2, 3]])],
-    ["interlaced", () => pngOf(ihdr(1, 1, 16, 2, 1), [[0, 1, 2, 3, 4, 5, 6]])],
+    ["interlaced some other way", () => pngOf(ihdr(1, 1, 16, 2, 2), [[0, 1, 2, 3, 4, 5, 6]])],
     ["with colour codes of its own", () => pngOf(ihdr(1, 1, 16, 2), [[0, 1, 2, 3, 4, 5, 6]], [pngChunk("cICP", Uint8Array.of(9, 16, 0, 1))])],
     ["with a gamma that isn't sRGB's", () => pngOf(ihdr(1, 1, 16, 2), [[0, 1, 2, 3, 4, 5, 6]], [pngChunk("gAMA", Uint8Array.of(0, 1, 0x86, 0xa0))])],
     ["cut short", async () => (await pngOf(ihdr(3, 3, 16, 2), [[0, 1, 2, 3, 4, 5, 6]]))],
@@ -285,6 +426,39 @@ describe("a 16-bit PNG's codes", () => {
   it("leaves any other file to the browser", async () => {
     expect(await readFileCodes(new Blob([Uint8Array.of(0xff, 0xd8, 0xff, 0xe0)]), "browser")).toBeNull();
     expect(await readFileCodes(new Blob([new Uint8Array(40)]), "netpbm")).toBeNull();
+  });
+});
+
+describe("a netpbm file's codes", () => {
+  const binary = (header: string, samples: number[]) =>
+    new Blob([header, Uint8Array.from(samples.flatMap((v) => [v >> 8, v & 255]))]);
+
+  it("are its 16-bit samples", async () => {
+    const samples = [0x1000, 0x1001, 0x10ff, 0xffff, 0, 0x8000];
+    const colour = await readFileCodes(binary("P6\n# a scan\n2 1\n65535\n", samples), "netpbm");
+    const grey = await readFileCodes(binary("P5 3 2 65535\n", samples), "netpbm");
+
+    expect(colour).toMatchObject({ width: 2, height: 1, channels: 3, bits: 16, colour: null });
+    expect([...(colour?.data ?? [])]).toEqual(samples);
+    expect(grey).toMatchObject({ width: 3, height: 2, channels: 1 });
+    expect([...(grey?.data ?? [])]).toEqual(samples);
+  });
+
+  it("stretch from the white the file names, and read as text too", async () => {
+    const twelve = await readFileCodes(binary("P5 3 1 4095\n", [0, 1365, 4095]), "netpbm");
+    const text = await readFileCodes(new Blob(["P2 3 1 4095\n0 1365\n4095\n"]), "netpbm");
+
+    expect([...(twelve?.data ?? [])]).toEqual([0, 21845, 65535]);
+    expect([...(text?.data ?? [])]).toEqual([0, 21845, 65535]);
+  });
+
+  it.each([
+    ["holds 8 bits", () => new Blob(["P5 2 1 255\n", Uint8Array.of(1, 2)])],
+    ["is a bitmap", () => new Blob(["P1 2 1\n01"])],
+    ["is cut short", () => binary("P5 3 1 65535\n", [1, 2])],
+    ["says something else", () => new Blob(["P2 2 1 65535\n12 x"])],
+  ])("are left to the older reading where it %s", async (_, file) => {
+    expect(await readFileCodes(file(), "netpbm")).toBeNull();
   });
 });
 

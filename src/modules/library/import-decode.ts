@@ -10,7 +10,8 @@ import { decodeRawToFloat, decodeRawToBitmap, type DecodeFailure } from "@/raw/d
 import { extractRawMetadata, type RawMetadata } from "@/raw/libraw-wasm-adapter";
 import type { DecodeRequest } from "@/raw/decode-pool";
 import { encodeSrgb8, readFileThumb } from "@/raw/frame-bridge";
-import { isDeepPng } from "@/raw/png-codes";
+import { mayHoldOwnCodes } from "@/raw/file-probe";
+import type { CodeDecoder } from "@/raw/profile-frame";
 import {
   distrustsEmbeddedPreview,
   extractRawPreviewDecoded,
@@ -210,7 +211,7 @@ export async function decodeImportBitmap(
   source: PreviewSource = getSettings().previewSource,
   relPath?: string,
   bytes?: ArrayBuffer,
-  /** Whether a TIFF or PNG is read at its own bit depth and through its profile,
+  /** Whether a TIFF, PNG or netpbm file is read at its own bit depth and through its profile,
    *  as a new photo's is (file-reading.ts readsOwnCodes for one held already). */
   ownCodes = true,
 ): Promise<DecodedImport | DecodeFailure | null> {
@@ -374,15 +375,15 @@ async function decodeImageBitmap(
   return null;
 }
 
-/** A TIFF or 16-bit PNG at the thumbnail size, read at its own bit depth and
+/** A TIFF, 16-bit PNG or 16-bit netpbm file at the thumbnail size, read at its own bit depth and
  *  through its profile; null for a file to decode at 8 bits. */
 async function ownPreview(
   file: File,
-  decoder: "tiff" | "browser",
+  decoder: CodeDecoder,
   request: DecodeRequest | undefined,
 ): Promise<DecodedImport | null> {
   try {
-    if (decoder === "browser" && !(await isDeepPng(file))) return null;
+    if (!(await mayHoldOwnCodes(file, decoder))) return null;
     const maxEdge = getSettings().thumbMaxEdge;
     const preview = await readFileThumb(
       { source: file, decoder, maxEdge },
@@ -430,7 +431,7 @@ async function decodeWith(
       sourceHeight: full ? (sourceHeight ?? height) : height,
     };
   }
-  if (ownCodes && (entry.id === "tiff" || entry.id === "browser")) {
+  if (ownCodes && (entry.id === "tiff" || entry.id === "browser" || entry.id === "netpbm")) {
     const own = await ownPreview(file, entry.id, request);
     if (own || signal?.aborted) return own;
   }
@@ -447,7 +448,7 @@ async function decodeWith(
     }
     case "tiff": {
       // createImageBitmap can't decode TIFF, so UTIF does.
-      const bitmap = await decodeTiff(file);
+      const bitmap = await decodeTiff(file).catch(() => null);
       return bitmap ? { bitmap, oriented: false } : null;
     }
     case "browser":

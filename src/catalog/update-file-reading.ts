@@ -3,7 +3,7 @@
 // attribution-preservation term (GPL v3 §7b) — see LICENSE. This notice must
 // be preserved in derived versions.
 
-// Move photos edited on the older reading of their TIFF or PNG to the current
+// Move photos edited on the older reading of their TIFF, PNG or netpbm file to the current
 // one (file-reading.ts), for Update processing in Develop and in the Library. The
 // edits stay as they are and render over the fuller source. It is one metadata
 // step, so Undo gives the photos their older reading back.

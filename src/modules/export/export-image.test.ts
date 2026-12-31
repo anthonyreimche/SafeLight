@@ -3123,6 +3123,59 @@ describe("an export with several jobs", () => {
     expect(h.FakeRenderer.instances[1].uploads[1].image).toMatchObject({ data });
   });
 
+  describe("a computer short of memory", () => {
+    const bitmap = () => ({ width: 300, height: 200, close: () => undefined }) as unknown as ImageBitmap;
+    const PREVIEW = { from: "stored", offline: false, unsupported: false, timedOut: false } as const;
+
+    it("fails the photo and says why, rather than exporting its stored preview", async () => {
+      h.decoded.set("a", { kind: "bitmap", bitmap: bitmap(), fallback: { ...PREVIEW, outOfMemory: true } });
+      h.decoded.set("b", { kind: "bitmap", bitmap: bitmap(), fallback: PREVIEW });
+      const result = await exportPhotos([photo("a"), photo("b")], FOLDER, undefined, folder());
+
+      expect(result).toMatchObject({
+        exported: 0,
+        failures: [
+          { filename: "a.RAF", reason: "There isn't enough memory to export it at this size. Close other apps, or export it smaller." },
+          { filename: "b.RAF", reason: "The original can't be read." },
+        ],
+      });
+    });
+
+    it.each([
+      new RangeError("Array buffer allocation failed"),
+      new Error("Source upload failed: out of GPU memory"),
+    ])("says so where drawing it runs out, and writes no file: %s", async (error) => {
+      const written = folder();
+      const upload = vi.spyOn(h.FakeRenderer.prototype, "setExportImage").mockImplementation(() => {
+        throw error;
+      });
+      const result = await exportPhotos([photo("a")], FOLDER, undefined, written).finally(() => upload.mockRestore());
+
+      expect(result.failures).toEqual([{ filename: "a.RAF", reason: "There isn't enough memory to export it at this size. Close other apps, or export it smaller." }]);
+      expect(written.written).toEqual([]);
+    });
+  });
+
+  describe("a file's own frame", () => {
+    it("is let go of once the last job has uploaded it", async () => {
+      const data = new Uint16Array(600 * 400 * 4);
+      h.decoded.set("a", { kind: "float16", data, width: 600, height: 400, displayReferred: true });
+      const sizes: number[] = [];
+      const upload = vi.spyOn(h.FakeRenderer.prototype, "setExportImage").mockImplementation(() => void sizes.push(data.length));
+      try {
+        await exportPhotos([photo("a")], [
+          { settings: { ...FOLDER, format: "image/webp" }, destDir: folder() },
+          { settings: FOLDER, destDir: folder() },
+        ]);
+      } finally {
+        upload.mockRestore();
+      }
+
+      expect(sizes).toEqual([600 * 400 * 4, 600 * 400 * 4]);
+      expect(data.length).toBe(0);
+    });
+  });
+
   it("decodes each photo once, draws it once per job and closes it after its last draw", async () => {
     const archive = folder();
     const web = folder();

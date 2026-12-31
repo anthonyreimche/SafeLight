@@ -3,7 +3,7 @@
 // attribution-preservation term (GPL v3 §7b) — see LICENSE. This notice must
 // be preserved in derived versions.
 
-// The pass over a project from before 3.3.1: each TIFF and PNG gets its reading.
+// The pass over a project from before 3.3.1: each TIFF, PNG and netpbm file gets its reading.
 // An edited photo whose file reads otherwise now keeps the older one, so its
 // edits look as they did; every other photo takes the current one, with a new
 // grid preview where the reading shows. Files, codes and probes are real; bitmaps
@@ -96,6 +96,15 @@ describe("settleFileReadings", () => {
     const changes = await settle([photo("a.tif", tiff(16)), photo("b.png", png)], "a.tif", "b.png");
 
     expect([...changes.values()]).toEqual([{ fileReading: LEGACY_FILE_READING }, { fileReading: LEGACY_FILE_READING }]);
+  });
+
+  it("does the same for a 16-bit netpbm file, which has the two readings too", async () => {
+    const ppm = (white: number) => new Blob([`P5 4 2 ${white}\n`, new Uint8Array(16)]);
+    const changes = await settle([photo("a.pgm", ppm(65535)), photo("b.ppm", ppm(65535)), photo("c.pnm", ppm(255))], "a.pgm", "c.pnm");
+
+    expect(changes.get("a.pgm")).toEqual({ fileReading: LEGACY_FILE_READING });
+    expect(changes.get("b.ppm")).toMatchObject({ fileReading: CURRENT_FILE_READING, thumbnailBlob: expect.any(Blob) });
+    expect(changes.get("c.pnm")).toEqual({ fileReading: CURRENT_FILE_READING });
   });
 
   it("leaves alone, edited or not, the look of a file that reads the same either way", async () => {

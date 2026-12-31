@@ -32,5 +32,9 @@ export default {
   "export.starting": "Les extensions de Safelight sont encore en cours de démarrage. Réessayez dans un instant.",
   "export.noGraphics": "Cet ordinateur ne peut pas exécuter le moteur d'image de Safelight.",
   "export.reason.graphicsReset": "le pilote graphique s'est réinitialisé",
+  "export.reason.memory": "La mémoire ne suffit pas pour l'exporter à cette taille. Fermez d'autres applications ou exportez-la en plus petit.",
+  "export.cut.one": "L'exportation s'est arrêtée à {name}, car Safelight a dû se recharger.",
+  "export.cut.many": "L'exportation s'est arrêtée à {name}, photo {at} sur {total}, car Safelight a dû se recharger.",
+  "export.cut.why": "La mémoire de l'ordinateur était peut-être insuffisante : fermez d'autres applications ou exportez en plus petit, puis réessayez.",
   "export.reason.render": "échec du rendu",
 } satisfies Translation<typeof en>;

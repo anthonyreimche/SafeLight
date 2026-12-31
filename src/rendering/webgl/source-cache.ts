@@ -10,6 +10,7 @@
 // pinned. Also the source upload's own helpers: the caps that bound a texture
 // to the develop edge, the hand-built float mip chain and the search image.
 
+import { freeBuffer } from "@/raw/free-buffer";
 import { halfToFloatTable } from "@/raw/half-float";
 import type { StoredSample } from "@/rendering/source-sample";
 import { created, setSampling } from "./gl-resources";
@@ -267,9 +268,12 @@ export function* mipChain(data: Float32Array | Uint16Array, w: number, h: number
  *  their floats would round to, without a whole-image conversion first. */
 export function uploadFloatMips(gl: WebGL2RenderingContext, data: Float32Array | Uint16Array, w: number, h: number): void {
   let level = 0;
+  let before: MipLevel["data"] = data;
   for (const m of mipChain(data, w, h)) {
     const type = m.data instanceof Uint16Array ? gl.HALF_FLOAT : gl.FLOAT;
     gl.texImage2D(gl.TEXTURE_2D, level++, gl.RGBA16F, m.w, m.h, 0, gl.RGBA, type, m.data);
+    if (before !== data) freeBuffer(before.buffer);
+    before = m.data;
   }
 }
 

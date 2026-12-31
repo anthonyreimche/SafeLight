@@ -24,6 +24,7 @@ import type { NativeFsBridge } from "@/extensions/types";
 import photoTypes from "../../electron/photo-types.json";
 import { messageException } from "@/i18n/message-error";
 import { privilegedFs } from "@/native/privileged";
+import { freeBuffer, LARGE_BUFFER_BYTES } from "@/raw/free-buffer";
 import { isSourceFile, readSourceFileSlice } from "./library-sources";
 import { fileToRead, isNotFound, OPEN_TO_READ } from "./fs";
 
@@ -118,10 +119,13 @@ async function readNativeFile(fs: Bridge, p: string): Promise<File> {
   const { data, mtimeMs } = await fs.read(p);
   // fs.read returns a non-shared Uint8Array; cast past TS's generic
   // ArrayBufferLike (which can't prove it isn't a SharedArrayBuffer).
-  return new File([data as BlobPart], basename(p), {
+  const file = new File([data as BlobPart], basename(p), {
     type: mimeFromName(basename(p)),
     lastModified: mtimeMs,
   });
+  // The File took a copy.
+  if (data.byteLength >= LARGE_BUFFER_BYTES) freeBuffer(data.buffer);
+  return file;
 }
 
 function makeFileHandle(

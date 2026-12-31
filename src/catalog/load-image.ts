@@ -40,7 +40,7 @@ import {
 } from "@/raw/raw-cache";
 import { getSettings } from "@/state/settings-store";
 import { convertInputFrame, readFilePicture } from "@/raw/frame-bridge";
-import { isDeepPng } from "@/raw/png-codes";
+import { mayHoldOwnCodes } from "@/raw/file-probe";
 import type { CodeDecoder } from "@/raw/profile-frame";
 import { catchUpOnLearned, fileReadAgainSince, hasCameraMatch, learnedMatch, rememberLearned, rememberSourceFrame, type DecodeLearned } from "./decode-learned";
 import { readsOwnCodes } from "./file-reading";
@@ -65,6 +65,7 @@ import {
 } from "./image-decoders";
 import { convertLinearFrame, decodeHeifFrame } from "@/raw/heif-bridge";
 import type { HalfFrame } from "@/raw/profile-frame";
+import { isOutOfMemory } from "@/raw/out-of-memory";
 
 /** What a load settled on in place of the photo's own pixels, and why. */
 export interface Fallback {
@@ -82,6 +83,8 @@ export interface Fallback {
   unsupported: boolean;
   /** libraw gave no answer within its time limit. */
   timedOut: boolean;
+  /** The computer ran out of memory over the original, which can be read. */
+  outOfMemory?: boolean;
   /** Why the decode gave no image, in the decoder's words. */
   reason?: string;
 }
@@ -105,6 +108,11 @@ export type DecodedImage =
 /** What the decode of a RAW said, for a fallback served after it. */
 type Shortfall = Omit<Fallback, "from" | "offline">;
 const NOT_DECODED: Shortfall = { unsupported: false, timedOut: false };
+const shortOfMemory = (e: unknown): Shortfall => ({
+  ...NOT_DECODED,
+  outOfMemory: true,
+  reason: e instanceof Error ? e.message : String(e),
+});
 
 // Stable key for a photo's decoded source pixels, used by the GPU source cache.
 // Develop edits are parameters (not pixels), so only identity + baked rotation
@@ -642,13 +650,18 @@ export async function loadPhotoImage(
           return { kind: "bitmap", bitmap: upright, fallback };
         }
       }
-    } catch {
-      // fall through to the bitmap path
+    } catch (e) {
+      // on to the bitmap path
+      if (isOutOfMemory(e)) shortfall = shortOfMemory(e);
     }
   }
   if (signal?.aborted) return null;
   if (original) {
-    const own = await decodeNonRaw(photo, original, opts);
+    const own = await decodeNonRaw(photo, original, opts).catch((e: unknown) => {
+      if (!isOutOfMemory(e)) throw e;
+      shortfall = shortOfMemory(e);
+      return null;
+    });
     if (own?.kind === "float16") rememberSourceFrame(photo, own.fullWidth ?? own.width, own.fullHeight ?? own.height);
     else if (own?.kind === "bitmap") rememberSourceFrame(photo, own.bitmap.width, own.bitmap.height);
     if (own || signal?.aborted) return own;
@@ -746,8 +759,7 @@ async function decodeNonRaw(
 /** Whether `file` is read at its own bit depth: its photo is, and it is a kind
  *  Safelight reads so. */
 async function hasOwnCodes(photo: CatalogPhoto, file: File, decoder: CodeDecoder): Promise<boolean> {
-  if (!readsOwnCodes(photo)) return false;
-  return decoder === "tiff" || (decoder === "browser" && (await isDeepPng(file)));
+  return readsOwnCodes(photo) && (await mayHoldOwnCodes(file, decoder));
 }
 
 function displayReferred(frame: HalfFrame): Float16Source {
@@ -838,13 +850,15 @@ async function decodeNonRawWith(
     const upright = await rotateBitmap(raw, rotation);
     if (upright !== raw) raw.close();
     return { kind: "bitmap", bitmap: upright };
-  } catch {
+  } catch (e) {
+    if (isOutOfMemory(e)) throw e;
     return null;
   }
 }
 
-/** A TIFF or 16-bit PNG at its own bit depth and through its own profile; null
- *  when that can't be read, which leaves the photo to the 8-bit decode. */
+/** A TIFF, 16-bit PNG or 16-bit netpbm file at its own bit depth and through its
+ *  own profile; null when that can't be read, which leaves the photo to the 8-bit
+ *  decode. Running out of memory throws: at 8 bits its colours would be others. */
 async function ownImage(
   photo: CatalogPhoto,
   file: File,
@@ -863,6 +877,7 @@ async function ownImage(
     if (upright !== picture.bitmap) picture.bitmap.close();
     return { kind: "bitmap", bitmap: upright };
   } catch (e) {
+    if (isOutOfMemory(e)) throw e;
     if (!opts?.signal?.aborted) console.warn("[load] reading the file at its own bit depth failed; decoding at 8 bits:", e);
     return null;
   }
@@ -895,6 +910,7 @@ async function convertedImage(
     );
     return displayReferred(frame);
   } catch (e) {
+    if (isOutOfMemory(e)) throw e;
     if (!opts?.signal?.aborted) console.warn("[load] input profile conversion failed; decoding as sRGB:", e);
     return null;
   }

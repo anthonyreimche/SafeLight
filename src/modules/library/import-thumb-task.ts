@@ -10,8 +10,8 @@
 //
 // The task covers RAW embedded previews, TIFF and Netpbm (whose pure-JS
 // decoders would otherwise hold the main thread through a whole 16-bit scan),
-// a 16-bit PNG, and plain browser-decodable images. A TIFF or PNG is read at its
-// own bit depth and through its profile, as every photo imported now is. Anything else — rendered-mode RAW,
+// a 16-bit PNG, and plain browser-decodable images. A TIFF, PNG or Netpbm file is
+// read at its own bit depth and through its profile, as every photo imported now is. Anything else — rendered-mode RAW,
 // libraw fallbacks — answers { ok: false }, as does a file it can't decode, and
 // the caller runs the full inline decode chain (import-photos.ts).
 
@@ -28,7 +28,7 @@ import {
   previewUprightRotation,
   rotateBitmap,
 } from "@/catalog/orient";
-import { decodeNetpbm, isNetpbmName } from "@/raw/netpbm";
+import { decodeNetpbm, isDeepNetpbmHead, isNetpbmName, NETPBM_HEADER_BYTES } from "@/raw/netpbm";
 import { isTiffName } from "@/raw/tiff-image";
 import { readFilePreview } from "@/raw/file-codes";
 import { isDeepPngHead } from "@/raw/png-codes";
@@ -144,8 +144,10 @@ export async function runThumbTask(input: ThumbTaskInput): Promise<ThumbTaskResu
 
   const u8 = new Uint8Array(buffer);
   const tiff = isTiffName(name);
-  if (tiff || isDeepPngHead(u8)) {
-    const preview = await readFilePreview(buffer, tiff ? "tiff" : "browser", thumbMaxEdge);
+  const netpbm = isNetpbmName(name) && isDeepNetpbmHead(u8.subarray(0, NETPBM_HEADER_BYTES));
+  if (tiff || netpbm || isDeepPngHead(u8)) {
+    const decoder = tiff ? "tiff" : netpbm ? "netpbm" : "browser";
+    const preview = await readFilePreview(buffer, decoder, thumbMaxEdge);
     if (preview) return bakedThumb(preview.bitmap, preview.width, preview.height, orientation, thumbMaxEdge);
     if (tiff) return { ok: false };
   }

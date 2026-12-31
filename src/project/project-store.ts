@@ -1014,7 +1014,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
           (p, change) => useCatalogStore.getState().mergeRebuiltPhoto(p.id, change),
           passes,
         );
-        // Background: settle how the TIFFs and PNGs of an earlier version are read.
+        // Background: settle how the TIFFs, PNGs and netpbm files of an earlier version are read.
         void settleFileReadings(
           rest,
           (p, change) => useCatalogStore.getState().mergeRebuiltPhoto(p.id, change),
