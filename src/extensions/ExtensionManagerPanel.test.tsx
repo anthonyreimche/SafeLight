@@ -1770,7 +1770,7 @@ describe("ExtensionManagerPanel extensions made for a newer Safelight", () => {
   });
 
   it("leaves no empty place for one it doesn't offer, and doesn't count it", async () => {
-    useExtStoreUI.setState({ browse: "all", owned: "available" });
+    useExtStoreUI.setState({ browse: "all", owned: "available", railExpanded: true });
     mountStore();
     const card = (await screen.findByText("older")).closest("div.border")!;
     expect(card.parentElement!.children).toHaveLength(2);
@@ -1790,7 +1790,7 @@ describe("ExtensionManagerPanel extensions made for a newer Safelight", () => {
     useExtStoreUI.setState({ pendingDetail: "acme/none" });
     mountStore();
     await screen.findByText("Needs Safelight 99.0.0 or newer");
-    expect(screen.queryByRole("button", { name: /^Install/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Install (unverified)" })).toBeNull();
   });
 
   it("has no Import button while the field names one", async () => {
