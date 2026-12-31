@@ -126,6 +126,25 @@ it("gives any stage the pixel's own place as slPlaceUv", () => {
   expect(at(without, 4)).toBeCloseTo(at(without, 40), 4);
 });
 
+it("stays out of the live program until a photo turns it on, then fills as ever", () => {
+  const dormant: ProcessingStageContribution = { ...MIRROR, dormantWhen: { mirrorOn: 0 } };
+  const live = (values: number[]) =>
+    withRenderer({ stages: [...builtinStages(), SHIFT, dormant], pipeline: OPEN_PROBE, processVersionCap: 3, skipDormantStages: true }, (renderer) => {
+      renderer.setImage(SOURCE);
+      renderer.setParams(identityParams({ processVersion: CURRENT_PROCESS_VERSION }));
+      return values.map((on) => {
+        renderer.setContributedParams({ "acme.mirror.mirrorOn": on });
+        const f = renderer.captureFloatFrame();
+        if (!f) throw new Error("captureFloatFrame returned null");
+        return f;
+      });
+    });
+  const [off, on, offAgain] = live([0, 1, 0]);
+  expect(at(on, 4)).toBeCloseTo(at(frameOf({}), 4), 3);
+  expect(at(off, 4)).toBeCloseTo(at(frameOf({ on: 0 }), 4), 3);
+  expect(at(offAgain, 4)).toBeCloseTo(at(off, 4), 4);
+});
+
 // The copy's place jumps at the photo's edge. A mip level chosen from that
 // jump reads the average of the whole photo along it.
 it("keeps the mip level across the photo's edge", () => {

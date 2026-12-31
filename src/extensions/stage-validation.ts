@@ -492,7 +492,8 @@ export function dormancyIgnored(
   c: ProcessingStageContribution & { extensionId?: unknown },
   extensionId: unknown = c.extensionId,
 ): string | null {
-  if (c.phase === "geometry" || c.geometry !== undefined) {
+  // Turned off, a stage that fills the frame moves no pixel.
+  if ((c.phase === "geometry" && c.fillsFrame !== true) || c.geometry !== undefined) {
     return "geometry stages decide where every pixel is read from";
   }
   if (c.phase === "noise-reduction") {

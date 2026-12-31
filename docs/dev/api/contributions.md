@@ -467,7 +467,7 @@ A stage that declares `dormantWhen` is left out of the live view's develop progr
 - Each distinct set of stages is a program of its own, built the first time it is needed. Chromium keeps every program it builds, so a set seen before builds in milliseconds, in any window and after a restart. A few seconds after the stages change and Develop goes quiet, Safelight builds the program with every stage in, in the background, for exports and thumbnails.
 - Prepasses follow the same rule.
 - Declare it only where the stage is an exact no-op. Leaving a dormant stage out may differ from running it by float rounding, and nothing more.
-- The rule is ignored, with a warning, on `geometry` and `noise-reduction` stages, stages that `produces` values, and patch stages. It is also ignored on display stages without a `space`, whose input is clipped on version 2 photos, unless they are official Safelight extensions' stages, which never are. A malformed rule refuses the stage.
+- The rule is ignored, with a warning, on `geometry` stages (but for one that sets [`fillsFrame`](#past-the-photos-edge-fillsframe), 3.3.1) and `noise-reduction` stages, stages that `produces` values, and patch stages. It is also ignored on display stages without a `space`, whose input is clipped on version 2 photos, unless they are official Safelight extensions' stages, which never are. A malformed rule refuses the stage.
 - Older builds ignore the field and run the stage as before.
 
 ### Dynamic detail: `keepsDetail`
@@ -495,7 +495,7 @@ api.registerProcessingStage({
 ```
 
 - It runs after every other geometry stage, whatever the priorities, so `srcUv` is where the pixel reads once the crop, the transform and any lens correction have moved it. Below 0 or above 1 is past an edge.
-- Set `slFilled = true` in every pixel while the stage is on, moved or not, and leave it alone while it is off. A pixel still outside the photo afterwards stays blank.
+- Set `slFilled = true` in every pixel while the stage is on, moved or not, and leave it alone while it is off. Declare `dormantWhen` for that off state, so an unused stage costs no shader time. A pixel still outside the photo afterwards stays blank.
 - The copy develops with the place it was sent to: denoising, sharpening and every pass result are read there, so it looks as the photo does at any size. Masks measure it from where the pixel is, so a gradient carries on past the edge.
 - Any stage can read that place as `vec2 slPlaceUv`, with or without a filling stage installed. Use it instead of `srcUv` for an effect tied to a position in the photo, such as a graduated filter.
 - To change the copy's colour, hand a value on with [`produces`](#inter-stage-variables-produces--consumes) to a stage of your own at the [tone anchor](#ahead-of-the-tone-mapping-anchor-tone).
