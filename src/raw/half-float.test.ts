@@ -4,7 +4,7 @@
 // be preserved in derived versions.
 
 import { describe, expect, it } from "vitest";
-import { encodeHalf, halfToFloat32 } from "./half-float";
+import { encodeHalf, halfBits, halfToFloat32, writeHalfPixels } from "./half-float";
 
 const bitsOf = (v: number) => encodeHalf(new Float32Array([v]))[0];
 const roundTrip = (values: number[]) =>
@@ -95,5 +95,25 @@ describe("halfToFloat32", () => {
     expect(back[1]).toBe(1.5);
     expect(back[2]).toBeCloseTo(1.85, 3);
     expect(back[3]).toBe(12);
+  });
+});
+
+describe("writeHalfPixels", () => {
+  it("gives what halfBits does, at every rounding, sign and range", () => {
+    const values = normalRange().flatMap((v) => [v, -v, v * (1 + 2 ** -11), v * (1 + 3 * 2 ** -12)]);
+    values.push(0, -0, 2 ** -24, 2 ** -25, -3e-6, 65519, 65536, -1e9);
+    while (values.length % 3) values.push(0);
+    const rgb = Float32Array.from(values);
+    const out = new Uint16Array((rgb.length / 3) * 4);
+    writeHalfPixels(rgb, out, 0, 4);
+
+    expect([...out].filter((_, i) => i % 4 !== 3)).toEqual([...rgb].map(halfBits));
+  });
+
+  it("walks the frame as it is told, and takes what isn't finite as 0", () => {
+    const out = new Uint16Array(8);
+    writeHalfPixels(Float32Array.of(1, 1, 1, NaN, Infinity, 2), out, 4, -4);
+
+    expect([...out]).toEqual([0, 0, 0x4000, 0x3c00, 0x3c00, 0x3c00, 0x3c00, 0x3c00]);
   });
 });

@@ -35,5 +35,9 @@ export default {
   "export.starting": "Die Erweiterungen von Safelight werden noch gestartet. Versuchen Sie es gleich noch einmal.",
   "export.noGraphics": "Dieser Computer kann die Bild-Engine von Safelight nicht ausführen.",
   "export.reason.graphicsReset": "der Grafiktreiber wurde zurückgesetzt",
+  "export.reason.memory": "Für den Export in dieser Größe reicht der Arbeitsspeicher nicht aus. Schließen Sie andere Programme, oder exportieren Sie kleiner.",
+  "export.cut.one": "Der Export wurde bei {name} angehalten, weil Safelight neu laden musste.",
+  "export.cut.many": "Der Export wurde bei {name}, Foto {at} von {total}, angehalten, weil Safelight neu laden musste.",
+  "export.cut.why": "Möglicherweise reichte der Arbeitsspeicher nicht aus: Schließen Sie andere Programme, oder exportieren Sie kleiner, und versuchen Sie es noch einmal.",
   "export.reason.render": "Rendern fehlgeschlagen",
 } satisfies Translation<typeof en>;

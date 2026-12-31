@@ -10,6 +10,22 @@ const lockedEntry = (e) => {
   return { id: str(v.id), version: str(v.version), repo: str(v.repo), sha256: str(v.sha256) };
 };
 
+const LARGE_FILE_BYTES = 16 * 2 ** 20;
+
+/** Lets go of a large read's bytes once the page has its copy, made as the read
+ *  resolves. Nothing else here allocates, so a collection could be long in
+ *  coming, and an export would run with the whole file held for nothing. */
+const letGoOf = (bytes) => {
+  if (!(bytes?.byteLength >= LARGE_FILE_BYTES)) return;
+  setTimeout(() => {
+    // A closed port drops what it is sent, memory and all (src/raw/free-buffer.ts).
+    const { port1, port2 } = new MessageChannel();
+    port2.close();
+    port1.postMessage(null, [bytes.buffer]);
+    port1.close();
+  }, 0);
+};
+
 // Privileged surface — raw filesystem by absolute path, running an update
 // installer (which fetches + executes a release asset), installing and removing
 // extensions (which puts code on disk that later runs), capturing the
@@ -47,6 +63,7 @@ const privileged = {
       );
       if (answer && typeof answer.notFound === "string")
         throw new Error(`Error invoking remote method 'fs:read': Error: ${answer.notFound}`);
+      letGoOf(answer?.data);
       return answer;
     },
     write: (p, data) => ipcRenderer.invoke("fs:write", String(p), data),

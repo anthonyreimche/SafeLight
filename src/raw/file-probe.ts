@@ -3,12 +3,14 @@
 // attribution-preservation term (GPL v3 §7b) — see LICENSE. This notice must
 // be preserved in derived versions.
 
-// Whether the older reading of a TIFF or PNG (file-reading.ts) loses anything of
+// Whether the older reading of a TIFF, PNG or netpbm file (file-reading.ts) loses anything of
 // it, told from the parts of the file that say so. A file on the desktop is read
 // in pieces, so a scan of hundreds of megabytes costs a few small reads.
 
 import { embeddedInputColour, readsAsSrgb } from "@/rendering/input-colour";
-import { isDeepPngHead, PNG_HEADER_BYTES } from "./png-codes";
+import { isDeepPng, isDeepPngHead, PNG_HEADER_BYTES } from "./png-codes";
+import { isDeepNetpbmHead, isNetpbmName, NETPBM_HEADER_BYTES } from "./netpbm";
+import type { CodeDecoder } from "./profile-frame";
 import { isTiffName } from "./tiff-image";
 
 /** Bytes `[start, end)` of the file, fewer where it ends. */
@@ -70,5 +72,15 @@ async function tiffLosesAt8Bits(read: ReadRange): Promise<boolean> {
  *  profile can give more than reading it at 8 bits. Rejects when `read` does. */
 export async function losesAt8Bits(name: string, read: ReadRange): Promise<boolean> {
   if (isTiffName(name)) return tiffLosesAt8Bits(read);
+  if (isNetpbmName(name)) return isDeepNetpbmHead(await read(0, NETPBM_HEADER_BYTES));
   return isDeepPngHead(await read(0, PNG_HEADER_BYTES));
+}
+
+/** Whether `file` may be read at its own bit depth through `decoder`
+ *  (file-codes.ts), told from its first bytes: a TIFF always, at 8 bits for the
+ *  profile it may carry. */
+export async function mayHoldOwnCodes(file: Blob, decoder: CodeDecoder): Promise<boolean> {
+  if (decoder === "tiff") return true;
+  if (decoder === "browser") return isDeepPng(file);
+  return isDeepNetpbmHead(new Uint8Array(await file.slice(0, NETPBM_HEADER_BYTES).arrayBuffer()));
 }
