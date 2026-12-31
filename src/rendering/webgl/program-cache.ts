@@ -95,6 +95,9 @@ export function letGoOutcome(gl: WebGL2RenderingContext): Exclude<StageBuildOutc
   return gl.isContextLost() ? "suspect" : "failed";
 }
 
+/** Thrown to ProgramCache.withoutWaiting for a program the driver isn't done with. */
+export class ProgramBuilding extends Error {}
+
 // More signatures than this for one stage id inside the window is a stage
 // re-registering itself with new GLSL, compiling a program every time.
 const CHURN_SIGNATURES = 8;
@@ -120,6 +123,9 @@ export class ProgramCache {
   // KHR_parallel_shader_compile, which says when a build is done without waiting for it.
   private readonly parallel: KHR_parallel_shader_compile | null;
   private readonly builds: ProgramBuilds | undefined;
+  // Whether entryFor is asked inside withoutWaiting.
+  private asking = false;
+  private ended = 0;
 
   constructor(gl: WebGL2RenderingContext, maxPrograms = MAX_PROGRAMS, builds?: ProgramBuilds) {
     this.gl = gl;
@@ -156,6 +162,27 @@ export class ProgramCache {
   /** Whether builds can be asked about without waiting (KHR_parallel_shader_compile). */
   get asksDriver(): boolean {
     return this.parallel !== null;
+  }
+
+  /** How many submitted builds have ended, finished or let go: until it moves,
+   *  withoutWaiting has nothing new to answer. */
+  get submissionsEnded(): number {
+    return this.ended;
+  }
+
+  /** What `choose` answers, or null where an entryFor in it would wait for the
+   *  driver: the build it lacks is then submitted, once there is room, and
+   *  `choose` can be asked again after a build has ended. */
+  withoutWaiting<T>(choose: () => T): T | null {
+    this.asking = true;
+    try {
+      return choose();
+    } catch (err) {
+      if (err instanceof ProgramBuilding) return null;
+      throw err;
+    } finally {
+      this.asking = false;
+    }
   }
 
   /** Whether entryFor holds these already, built or failed. */
@@ -224,6 +251,7 @@ export class ProgramCache {
 
   private letGo(key: string, s: Submitted): void {
     this.submitted.delete(key);
+    this.ended++;
     this.builds?.ended(s.stageIds, letGoOutcome(this.gl));
     const gl = this.gl;
     gl.deleteShader(s.build.vs);
@@ -245,7 +273,8 @@ export class ProgramCache {
   // version gives another key. The stage set comes in as an argument, not from the
   // renderer's own state, so building an entry never touches what it is drawing with;
   // `stageIds` are the ids of the stages `built` was built from. Past `maxPrograms`,
-  // each new program deletes the least recently used one.
+  // each new program deletes the least recently used one. Inside withoutWaiting,
+  // an entry the driver isn't done with throws ProgramBuilding instead of waiting.
   entryFor(
     p: ResolvedPipeline,
     built: BuiltStageInjection,
@@ -261,6 +290,10 @@ export class ProgramCache {
       return cached;
     }
     if (this.failedBuilds.has(cacheKey)) throw this.failedBuilds.get(cacheKey);
+    if (this.asking && !this.gl.isContextLost()) {
+      if (this.hasRoom) this.submit(p, built, variant, stageIds, exit);
+      if (!this.submitted.has(cacheKey) || this.building(p, built, variant, exit)) throw new ProgramBuilding();
+    }
     this.programStages.set(cacheKey, stageIds);
     this.noteStageSignatures(built.sig);
     try {
@@ -324,7 +357,7 @@ export class ProgramCache {
   // The submission under `key`, handed over to be finished.
   private takeSubmitted(key: string): SubmittedProgram | undefined {
     const s = this.submitted.get(key);
-    this.submitted.delete(key);
+    if (this.submitted.delete(key)) this.ended++;
     return s?.build;
   }
 
@@ -348,7 +381,9 @@ export class ProgramCache {
       this.builds?.ended(stageIds, buildOutcome(err));
       if (!p.glsl) throw err; // built-in must compile
       // Said only once the built-in builds: when it doesn't either, the stages are
-      // at fault, not the transform.
+      // at fault, not the transform. Waited for, asking or not: this entry's
+      // failure is remembered with the fallback in hand.
+      this.asking = false;
       const fallback = this.entryFor(p.prepass ? PREPASS_BUILTIN : BUILTIN_RESOLVED, built, variant, stageIds, exit);
       console.error(`[pipeline] "${p.id}" failed to compile; using built-in:`, err);
       return fallback;

@@ -6,7 +6,9 @@
 // Captures and read-backs from the develop renderer: frames drawn with other
 // params (extensions measure them), float frames, the source sample, probes and
 // Upright's downscale. Each is answered by its reqId whatever happens: the
-// generic "error" carries none, so the awaiting promise would hang.
+// generic "error" carries none, so the awaiting promise would hang. One whose
+// programs aren't built yet waits for them (waiting-frames.ts), then is drawn as
+// the view stood when it was asked for.
 
 import type { DevelopParams } from "@/catalog/types";
 import type { ResolvedPipeline } from "@/extensions/pipelines";
@@ -15,8 +17,16 @@ import type { FloatFrame } from "../float-frame";
 import { blankBitmap } from "../render-bridge/requests";
 import type { RegionPixels } from "../region-capture";
 import type { SourceSample } from "../source-sample";
-import type { WebGLRenderer } from "../webgl/renderer";
-import { bindLiveView, messageOf, showScreen, type HandlersFor, type WorkerContext } from "./context";
+import type { FrameMeasure, WebGLRenderer } from "../webgl/renderer";
+import {
+  bindLiveView,
+  messageOf,
+  showScreen,
+  type HandlersFor,
+  type LiveViewport,
+  type WorkerContext,
+} from "./context";
+import { drawOnceBuilt, waitOn } from "./waiting-frames";
 
 // A capture's values drawn over the region the live view shows, which is what a
 // capture is aligned to: crop mode widens the view past the crop to the whole image,
@@ -32,99 +42,207 @@ function inLiveRegion(
   return { ...derived, [keys.region]: lastDerived[keys.region] };
 }
 
-// Runs `draw` with a capture's params (in the live view's region), its photo's
-// pipeline and its bag patch merged over the live bag, on the screen when `shown`;
-// extensions measure captures, so they stay sRGB and unproofed unless one asks for
-// the frame as it is shown. Whatever happens, the live view gets back what its next
-// render binds, and liveStateStale has a readback before that render draw it first.
-function drawCapture<T>(
-  ctx: WorkerContext,
+/** What a capture draws: its params, pipeline and whole bag, over the view as it
+ *  stood when the capture was asked for. */
+interface CaptureView {
+  params: DevelopParams;
+  derived: Record<string, unknown>;
+  pipeline: ResolvedPipeline;
+  bag: Record<string, unknown>;
+  viewport: LiveViewport;
+}
+
+function viewOf(
+  { state }: WorkerContext,
   live: WebGLRenderer,
-  capture: {
-    params: DevelopParams;
-    derived: Record<string, unknown>;
-    pipeline: ResolvedPipeline;
-    bagPatch?: Record<string, unknown>;
-  },
-  shown: boolean,
-  draw: () => T,
-): T {
-  const { state } = ctx;
-  showScreen(state, live, shown);
-  const patched = capture.bagPatch !== undefined;
+  capture: Pick<CaptureView, "params" | "derived" | "pipeline"> & { bagPatch?: Record<string, unknown> },
+): CaptureView {
+  const { params, pipeline, bagPatch } = capture;
+  const bag = bagPatch === undefined ? state.latestParamBag : { ...state.latestParamBag, ...bagPatch };
+  return { params, derived: inLiveRegion(live, state.lastDerived, capture.derived), pipeline, bag, viewport: state.viewport };
+}
+
+// Runs `use` with a capture's view on the live renderer, then gives the renderer
+// back what its next render binds.
+function withView<T>({ state, setBag }: WorkerContext, live: WebGLRenderer, view: CaptureView, use: () => T): T {
+  const ownBag = view.bag !== state.latestParamBag;
+  const moved = view.viewport !== state.viewport;
+  const show = ({ roi, outW, outH }: LiveViewport) => live.setViewport(roi, outW, outH);
   try {
-    if (patched) ctx.setBag(live, { ...state.latestParamBag, ...capture.bagPatch });
-    return withPipeline(live, capture.pipeline, state.latestPipeline, () => {
-      live.setParams(capture.params, inLiveRegion(live, state.lastDerived, capture.derived));
-      return draw();
+    if (ownBag) setBag(live, view.bag);
+    if (moved) show(view.viewport);
+    return withPipeline(live, view.pipeline, state.latestPipeline, () => {
+      live.setParams(view.params, view.derived);
+      return use();
     });
   } finally {
-    // The patched bag was this capture's alone; the live view renders
-    // with the merged bag again, as thumbnails restore theirs.
-    if (patched) ctx.setBag(live, state.latestParamBag);
-    showScreen(state, live, true);
-    state.liveStateStale = true;
+    if (ownBag) setBag(live, state.latestParamBag);
+    if (moved) show(state.viewport);
     if (state.lastParams) live.setParams(state.lastParams, state.lastDerived);
   }
+}
+
+// Draws a capture in the view withView has set, on the screen when `shown`;
+// extensions measure captures, so they stay sRGB and unproofed unless one asks for
+// the frame as it is shown. liveStateStale has a readback before the next live
+// render draw that first.
+function drawCapture<T>({ state }: WorkerContext, live: WebGLRenderer, shown: boolean, draw: () => T): T {
+  showScreen(state, live, shown);
+  try {
+    return draw();
+  } finally {
+    showScreen(state, live, true);
+    state.liveStateStale = true;
+  }
+}
+
+/** How a capture or a read ends: with what it drew, or none when it threw, the
+ *  renderer went or the live view left the photo. */
+interface Ending<T> {
+  answer(result: T | null): void;
+  /** Answers one that threw. By default the error is logged under `what` and
+   *  the answer is none. */
+  fail?(err: unknown): void;
+  what: string;
+}
+
+const BUILDING = Symbol("building");
+
+// Answers with what `draw` drew, unless it says its programs are still building.
+function settle<T>({ answer, fail, what }: Ending<T>, draw: () => T | typeof BUILDING): "answered" | "building" {
+  let result: T | typeof BUILDING;
+  try {
+    result = draw();
+  } catch (err) {
+    if (fail) {
+      fail(err);
+    } else {
+      console.error(`[render-worker] ${what} failed:`, err);
+      answer(null);
+    }
+    return "answered";
+  }
+  if (result === BUILDING) return "building";
+  answer(result);
+  return "answered";
+}
+
+interface Capture<T> extends Ending<T> {
+  view: CaptureView;
+  measure?: FrameMeasure;
+  draw(): T;
+  /** Whether it is drawn as the live view leaves its photo, waiting for what it
+   *  lacks, rather than answered with none. */
+  drawnOnLeave?: boolean;
+}
+
+function captureOnceBuilt<T>(ctx: WorkerContext, live: WebGLRenderer, capture: Capture<T>): void {
+  const { view, measure, draw } = capture;
+  drawOnceBuilt(ctx, {
+    attempt() {
+      if (ctx.state.renderer !== live) {
+        capture.answer(null);
+        return "answered";
+      }
+      const ended = settle(capture, () =>
+        withView(ctx, live, view, () => (live.frameBuilding(measure) ? BUILDING : draw())),
+      );
+      return ended === "building" ? waitOn(live) : ended;
+    },
+    leavePhoto() {
+      if (capture.drawnOnLeave) settle(capture, () => withView(ctx, live, view, draw));
+      else capture.answer(null);
+    },
+  });
+}
+
+interface Read<T> extends Ending<T> {
+  measure?: FrameMeasure;
+  /** `waited`: the live renderer has drawn no frame of the view it is asked of. */
+  read(live: WebGLRenderer, waited: boolean): T;
+}
+
+// Reads the live view as it stands: at once, or when its programs are still
+// building, from a frame of the view as it was when asked.
+function readOnceBuilt<T>(ctx: WorkerContext, live: WebGLRenderer | null, asked: Read<T>): void {
+  const { state } = ctx;
+  if (!live) {
+    asked.answer(null);
+    return;
+  }
+  const { lastParams: params, lastDerived: derived, latestPipeline: pipeline } = state;
+  if (!params || !live.frameBuilding(asked.measure)) {
+    settle(asked, () => asked.read(live, false));
+    return;
+  }
+  const draw = (): T => drawCapture(ctx, live, true, () => asked.read(live, true));
+  captureOnceBuilt(ctx, live, { ...asked, view: viewOf(ctx, live, { params, derived, pipeline }), draw });
 }
 
 type CaptureCmd = "capture" | "captureFloat" | "readSourceSample" | "probe" | "captureRegion" | "readDevelopedPixels";
 
 export function captureHandlers(ctx: WorkerContext): HandlersFor<CaptureCmd> {
   const { state, respond } = ctx;
-  const blankCapture = (reqId: number): void => {
-    const blank = blankBitmap();
-    respond({ type: "captured", reqId, bitmap: blank }, [blank]);
-  };
+  // Between photos the bound source is the last photo's, so nothing is read from it.
+  const liveOnPhoto = (): WebGLRenderer | null => (state.awaitingSource ? null : state.renderer);
   return {
     capture(msg) {
       // Render `params` with their photo's pipeline to a detached bitmap
       // without touching the display canvas the main thread blits from.
       // transferToImageBitmap() resets the offscreen, so the next live
-      // render() repaints it, with what drawCapture puts back.
+      // render() repaints it, with what withView puts back.
+      const { reqId } = msg;
       const { renderer: live, canvas: target } = state;
+      const shown = msg.asShown === true;
+      const answer = (captured: ImageBitmap | null): void => {
+        const bitmap = captured ?? blankBitmap();
+        respond({ type: "captured", reqId, bitmap }, [bitmap]);
+      };
       if (!live || !target) {
-        blankCapture(msg.reqId);
+        answer(null);
         return;
       }
-      const shown = msg.asShown === true;
-      // A throw here settles with the blank fallback.
-      try {
-        const captured = drawCapture(ctx, live, msg, shown, () => {
-          // Only a frame drawn over the canvas keeps what the view draws for
-          // the eye; a measured one would carry it into its numbers.
-          live.render({ viewOverlays: shown });
-          return target.transferToImageBitmap();
-        });
-        respond({ type: "captured", reqId: msg.reqId, bitmap: captured }, [captured]);
-      } catch (err) {
-        console.error("[render-worker] capture failed:", err);
-        blankCapture(msg.reqId);
-      }
+      captureOnceBuilt(ctx, live, {
+        view: viewOf(ctx, live, msg),
+        draw: () =>
+          drawCapture(ctx, live, shown, () => {
+            // Only a frame drawn over the canvas keeps what the view draws for
+            // the eye; a measured one would carry it into its numbers.
+            live.render({ viewOverlays: shown, whole: true });
+            return target.transferToImageBitmap();
+          }),
+        answer,
+        what: "capture",
+        drawnOnLeave: true,
+      });
     },
 
     captureFloat(msg) {
-      // Between photos the bound source is the last photo's, so nothing is drawn.
-      let frame: FloatFrame | null = null;
-      const live = state.renderer;
-      if (live && !state.awaitingSource) {
-        const { point, space, stage } = msg;
-        try {
-          const read = drawCapture(ctx, live, msg, false, () => live.readFloatFrame(point, msg.maxEdge, space, stage));
-          if (read) frame = { ...read, space, point, ...(stage === undefined ? {} : { stage }) };
-        } catch (err) {
-          console.error("[render-worker] float capture failed:", err);
-        }
+      const { reqId, point, space, stage, maxEdge } = msg;
+      const live = liveOnPhoto();
+      const answer = (read: ReturnType<WebGLRenderer["readFloatFrame"]>): void => {
+        const frame: FloatFrame | null = read && { ...read, space, point, ...(stage === undefined ? {} : { stage }) };
+        respond({ type: "capturedFloat", reqId, frame }, frame ? [frame.data.buffer] : undefined);
+      };
+      if (!live) {
+        answer(null);
+        return;
       }
-      respond({ type: "capturedFloat", reqId: msg.reqId, frame }, frame ? [frame.data.buffer] : undefined);
+      captureOnceBuilt(ctx, live, {
+        view: viewOf(ctx, live, msg),
+        measure: { measure: point, stage },
+        draw: () => drawCapture(ctx, live, false, () => live.readFloatFrame(point, maxEdge, space, stage)),
+        answer,
+        what: "float capture",
+      });
     },
 
     readSourceSample(msg) {
-      // Between photos the bound source is the last photo's, so nothing is handed over.
       let sample: SourceSample | null = null;
-      if (state.renderer && !state.awaitingSource) {
+      const live = liveOnPhoto();
+      if (live) {
         try {
-          sample = state.renderer.readSourceSample();
+          sample = live.readSourceSample();
         } catch (err) {
           console.error("[render-worker] source sample failed:", err);
         }
@@ -133,48 +251,52 @@ export function captureHandlers(ctx: WorkerContext): HandlersFor<CaptureCmd> {
     },
 
     probe(msg) {
-      // Between photos the bound source is the last photo's, so nothing is read.
       // The probe binds the live frame's program again itself, so a readback
       // after it needs no redraw.
-      let rgb: [number, number, number] | null = null;
-      if (state.renderer && !state.awaitingSource) {
-        try {
-          rgb = state.renderer.probe(msg.u, msg.v, msg.point);
-        } catch (err) {
-          console.error("[render-worker] probe failed:", err);
-        }
-      }
-      respond({ type: "probed", reqId: msg.reqId, rgb });
+      const { reqId, u, v, point } = msg;
+      const answer = (rgb: [number, number, number] | null): void => respond({ type: "probed", reqId, rgb });
+      readOnceBuilt(ctx, liveOnPhoto(), {
+        measure: { probe: { point } },
+        read(live, waited) {
+          // It places its patch by the size of the frame last drawn.
+          if (waited) live.render({ whole: true });
+          return live.probe(u, v, point);
+        },
+        answer,
+        what: "probe",
+      });
     },
 
     captureRegion(msg) {
-      // Between photos the bound source is the last photo's, so nothing is drawn.
       // The patch is drawn away from the canvas and binds the live frame's state
       // again itself, so the next frame needs no redraw first.
-      let region: RegionPixels | null = null;
-      if (state.renderer && !state.awaitingSource) {
-        try {
-          region = state.renderer.readRegion(msg);
-        } catch (err) {
-          console.error("[render-worker] region capture failed:", err);
-        }
-      }
-      respond({ type: "capturedRegion", reqId: msg.reqId, region }, region ? [region.data.buffer] : undefined);
+      const { reqId } = msg;
+      const answer = (region: RegionPixels | null): void =>
+        respond({ type: "capturedRegion", reqId, region }, region ? [region.data.buffer] : undefined);
+      readOnceBuilt(ctx, liveOnPhoto(), {
+        read: (live) => live.readRegion(msg),
+        answer,
+        what: "region capture",
+      });
     },
 
     readDevelopedPixels(msg) {
-      // Always respond, even with no renderer or no readable pixels: the bridge's
+      // Always answered, even with no renderer or no readable pixels: the bridge's
       // promise has no timeout. A throw settles via developedPixelsError, which
       // carries the reqId.
-      try {
-        const { renderer } = state;
-        if (renderer) bindLiveView(ctx, renderer);
-        const read = renderer?.readDownscaledPixels(msg.edge);
-        const pixels = read ? { data: read.data, width: read.w, height: read.h } : null;
-        respond({ type: "developedPixels", reqId: msg.reqId, pixels }, pixels ? [pixels.data.buffer] : undefined);
-      } catch (err) {
-        respond({ type: "developedPixelsError", reqId: msg.reqId, message: messageOf(err) });
-      }
+      const { reqId, edge } = msg;
+      readOnceBuilt(ctx, state.renderer, {
+        read(live, waited) {
+          // The view's last frame may have gone without a program built since.
+          if (waited || live.programPending) state.liveStateStale = true;
+          bindLiveView(ctx, live);
+          const read = live.readDownscaledPixels(edge);
+          return read && { data: read.data, width: read.w, height: read.h };
+        },
+        answer: (pixels) => respond({ type: "developedPixels", reqId, pixels }, pixels ? [pixels.data.buffer] : undefined),
+        fail: (err) => respond({ type: "developedPixelsError", reqId, message: messageOf(err) }),
+        what: "developed read",
+      });
     },
   };
 }

@@ -58,17 +58,3 @@ export function showBuiltProgram(ctx: WorkerContext): void {
   postLiveFrame(ctx, renderer, canvas, { seq: UNASKED_FRAME_SEQ });
   armProgramWait(ctx);
 }
-
-/** Ahead of a message whose work builds programs while it holds the thread
- *  (a capture, a thumbnail): the program the live frame went without is
- *  finished first and its frame posted, so the view shows the change before
- *  that work rather than after it. */
-export function showProgramFirst(ctx: WorkerContext): void {
-  const { state } = ctx;
-  const { renderer, canvas } = state;
-  if (state.programWait === null || !renderer || !canvas || state.awaitingSource) return;
-  renderer.finishAwaitedPrograms();
-  cancelProgramWait(ctx);
-  postLiveFrame(ctx, renderer, canvas, { seq: UNASKED_FRAME_SEQ });
-  armProgramWait(ctx);
-}

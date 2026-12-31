@@ -11,7 +11,7 @@
 // the stages, the display transform or the open photo's version have changed and
 // the worker has then heard nothing for FULL_PROGRAM_QUIET_MS, the live renderer
 // builds it in the background. One build at a time: a change while one is in
-// progress waits for it.
+// progress waits for it, as it does for the programs of frames already asked for.
 
 import { CURRENT_PROCESS_VERSION } from "@/catalog/types";
 import type { WorkerContext, WorkerState } from "./context";
@@ -64,6 +64,10 @@ function build(ctx: WorkerContext): void {
   const { state } = ctx;
   const want = wanted(state);
   if (!want || isBuilt(state, want)) return;
+  if (state.waitingFrames.length > 0) {
+    afterMessage(ctx);
+    return;
+  }
   state.fullProgramFor = want;
   state.fullProgramBuilding = true;
   void want.renderer.prepareFullProgramAsync(want.version).then(() => {

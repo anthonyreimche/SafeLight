@@ -49,6 +49,7 @@ export function displayHandlers(ctx: WorkerContext): HandlersFor<DisplayCmd> {
     },
     setViewport(msg) {
       const { renderer } = state;
+      state.viewport = msg;
       renderer?.setViewport(msg.roi, msg.outW, msg.outH);
       if (renderer?.hasNativeFrame) armDetailCut(ctx);
     },

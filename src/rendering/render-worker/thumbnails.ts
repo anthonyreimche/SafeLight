@@ -4,13 +4,14 @@
 // be preserved in derived versions.
 
 // Thumbnails, drawn by their own renderer and canvas so a thumbnail render
-// doesn't clobber the develop canvas mid-frame.
+// doesn't clobber the develop canvas mid-frame. One whose programs aren't built
+// yet waits for them (waiting-frames.ts).
 
 import { CURRENT_PROCESS_VERSION, type DevelopParams } from "@/catalog/types";
 import type { ResolvedPipeline } from "@/extensions/pipelines";
 import { withPipeline } from "@/extensions/pipelines";
 import type { FloatFrame } from "../float-frame";
-import { WebGLRenderer } from "../webgl/renderer";
+import { WebGLRenderer, type FrameMeasure } from "../webgl/renderer";
 import {
   THUMB_CACHE_FRACTION,
   messageOf,
@@ -20,8 +21,10 @@ import {
   type HandlersFor,
   type WorkerContext,
 } from "./context";
+import { drawOnceBuilt, waitOn } from "./waiting-frames";
 
 const DEFAULT_THUMB_JPEG_QUALITY = 0.8;
+const CONTEXT_LOST = "The thumbnail graphics context was lost.";
 
 interface ThumbRenderRequest {
   requestId: string;
@@ -46,15 +49,12 @@ function wakeFor(ctx: WorkerContext, tr: WebGLRenderer, preview: boolean): void 
   else tr.wakeAllStages();
 }
 
-// `first` is the request that creates the renderer. Its program is built here, with
-// that photo's version, display transform and stage values, so a renderer that can't
-// build at all fails the request and is not kept, instead of failing every frame
-// after it. An upload creates one with no photo to go by (`first` is absent): it
-// builds the current version under the pipeline, stages and values the worker holds.
-export function ensureThumbRenderer(
-  ctx: WorkerContext,
-  first?: Pick<ThumbRenderRequest, "params" | "pipeline" | "contributedParams" | "preview">,
-): WebGLRenderer {
+const measureOf = ({ float }: ThumbRenderRequest): FrameMeasure | undefined =>
+  float && { measure: float.point, stage: float.stage };
+
+// The thumbnail renderer, made when there is none. The first request drawn with
+// it builds its program (firstProgram).
+function thumbRendererFor(ctx: WorkerContext): WebGLRenderer {
   const { state } = ctx;
   if (state.thumbRenderer) return state.thumbRenderer;
   const canvas = new OffscreenCanvas(512, 512);
@@ -65,24 +65,11 @@ export function ensureThumbRenderer(
     confirmedDraws: [...state.confirmedDraws],
     skipDormantStages: true,
     wakeTogether: true,
+    framesStandAlone: true,
     onStageQuarantined: reportQuarantine(ctx),
     onStageBuild: reportStageBuilds(ctx),
   });
-  const ownBag = first?.contributedParams;
-  try {
-    ctx.setBag(created, ownBag ?? state.latestParamBag);
-    wakeFor(ctx, created, first ? first.preview === true : true);
-    if (first) {
-      withPipeline(created, first.pipeline, state.latestPipeline, () =>
-        warmUp(created, first.params.processVersion),
-      );
-    } else {
-      warmUp(created, CURRENT_PROCESS_VERSION);
-    }
-  } catch (err) {
-    created.dispose();
-    throw err;
-  }
+  ctx.setBag(created, state.latestParamBag);
   // Chromium evicts the least recently used context when a page holds too many, and
   // that can be this one alone. The renderer and its textures went with it.
   canvas.addEventListener("webglcontextlost", () => {
@@ -93,10 +80,42 @@ export function ensureThumbRenderer(
   });
   state.thumbCanvas = canvas;
   state.thumbRenderer = created;
+  state.thumbWarm = false;
+  state.thumbImageOf = null;
   if (state.cacheBudgetBytes > 0) created.setCacheBudget(state.cacheBudgetBytes * THUMB_CACHE_FRACTION);
-  if (ownBag !== undefined) ctx.setBag(created, state.latestParamBag);
   created.setStageTextures(state.latestStageTextures);
   return created;
+}
+
+// Builds the first program of a new thumbnail renderer: one that can't build at all
+// fails the request it was made for and is not kept, instead of failing every
+// frame after it.
+function firstProgram(ctx: WorkerContext, target: WebGLRenderer, processVersion: number, measure?: FrameMeasure): void {
+  const { state } = ctx;
+  if (state.thumbWarm) return;
+  try {
+    warmUp(target, processVersion, measure);
+    state.thumbWarm = true;
+  } catch (err) {
+    target.dispose();
+    state.thumbRenderer = null;
+    state.thumbCanvas = null;
+    throw err;
+  }
+}
+
+/** The thumbnail renderer for an upload. One the upload makes has no photo to go
+ *  by: it builds the current version under the pipeline, stages and values the
+ *  worker holds. */
+export function thumbRendererForUpload(ctx: WorkerContext): WebGLRenderer {
+  const made = ctx.state.thumbRenderer === null;
+  ctx.state.thumbImageOf = null;
+  const target = thumbRendererFor(ctx);
+  if (made) {
+    wakeFor(ctx, target, true);
+    firstProgram(ctx, target, CURRENT_PROCESS_VERSION);
+  }
+  return target;
 }
 
 // Settle a thumbnail request that failed, so the caller's promise rejects (and
@@ -105,42 +124,53 @@ function respondThumbError(ctx: WorkerContext, requestId: string, err: unknown):
   ctx.respond({ type: "thumbnailError", requestId, message: messageOf(err) });
 }
 
-// Shared tail for both thumbnail handlers (after their divergent setImage/bindSource
-// preamble): applies params + per-render stage bag and pipeline, renders (or reads
-// the frame as floats), restores the global bag and live pipeline, and settles the
-// request — including the convertToBlob rejection path — so the caller's promise
-// never hangs.
-function finishThumbRender(ctx: WorkerContext, tr: WebGLRenderer, msg: ThumbRenderRequest): void {
+/** A request with the stage values it left to the worker, those of when it was
+ *  asked for. */
+type WholeRequest = ThumbRenderRequest & { contributedParams: Record<string, unknown> };
+
+/** Runs `draw` with a request's params, bag and pipeline on the thumbnail
+ *  renderer, then gives it back the bag and pipeline the worker holds. */
+function withRequest<T>(ctx: WorkerContext, tr: WebGLRenderer, msg: WholeRequest, draw: () => T): T {
   const { state } = ctx;
   tr.setAsShotTemperature(msg.asShotTemperature);
   tr.setParams(msg.params, msg.derived);
-  const bag = msg.contributedParams;
-  if (bag !== undefined) ctx.setBag(tr, bag);
-  wakeFor(ctx, tr, msg.preview === true);
-  const { float } = msg;
-  let read: ReturnType<WebGLRenderer["readFloatFrame"]> = null;
   // Restore the global bag even if the draw throws, or a failed render leaves the
   // thumb renderer holding this photo's stage params and every later thumbnail
   // renders with the wrong photo's uniforms.
   try {
-    read = withPipeline(tr, msg.pipeline, state.latestPipeline, () => {
-      if (float) return tr.readFloatFrame(float.point, Infinity, float.space, float.stage);
-      tr.render();
-      return null;
-    });
+    ctx.setBag(tr, msg.contributedParams);
+    wakeFor(ctx, tr, msg.preview === true);
+    return withPipeline(tr, msg.pipeline, state.latestPipeline, draw);
   } finally {
-    if (bag !== undefined) ctx.setBag(tr, state.latestParamBag);
+    ctx.setBag(tr, state.latestParamBag);
   }
+}
+
+// The request's frame, drawn on the thumbnail renderer (or read as floats).
+function draw(ctx: WorkerContext, tr: WebGLRenderer, msg: ThumbRenderRequest): FloatRead {
+  firstProgram(ctx, tr, msg.params.processVersion, measureOf(msg));
+  const { float } = msg;
+  if (float) return tr.readFloatFrame(float.point, Infinity, float.space, float.stage);
+  tr.render();
+  return null;
+}
+
+type FloatRead = ReturnType<WebGLRenderer["readFloatFrame"]>;
+
+// Answers a drawn request with its floats or its encoded frame, the convertToBlob
+// rejection included, so the caller's promise never hangs.
+function answer(ctx: WorkerContext, msg: ThumbRenderRequest, read: FloatRead): void {
+  const { float } = msg;
   if (float) {
     const stage = float.stage === undefined ? {} : { stage: float.stage };
     const frame: FloatFrame | null = read && { ...read, space: float.space, point: float.point, ...stage };
     ctx.respond({ type: "thumbnailFloat", requestId: msg.requestId, frame }, frame ? [frame.data.buffer] : undefined);
     return;
   }
-  const { thumbCanvas } = state;
+  const { thumbCanvas } = ctx.state;
   if (!thumbCanvas) throw new Error("thumb canvas unavailable");
   // The event may not have been delivered yet; a lost context encodes a blank frame.
-  if (thumbCanvas.getContext("webgl2")?.isContextLost()) throw new Error("The thumbnail graphics context was lost.");
+  if (thumbCanvas.getContext("webgl2")?.isContextLost()) throw new Error(CONTEXT_LOST);
   const encoding: ImageEncodeOptions = msg.lossless
     ? { type: "image/png" }
     : { type: "image/jpeg", quality: msg.quality ?? DEFAULT_THUMB_JPEG_QUALITY };
@@ -150,37 +180,71 @@ function finishThumbRender(ctx: WorkerContext, tr: WebGLRenderer, msg: ThumbRend
   );
 }
 
+// Draws a request and answers it, once its programs are built. `bind` gives the
+// renderer the photo, or names the source it doesn't hold.
+function drawThumbnail(
+  ctx: WorkerContext,
+  asked: ThumbRenderRequest,
+  bind: (tr: WebGLRenderer) => string | null,
+): void {
+  const { state } = ctx;
+  const msg: WholeRequest = { ...asked, contributedParams: asked.contributedParams ?? state.latestParamBag };
+  const { requestId } = msg;
+  let waitedOn: WebGLRenderer | null = null;
+  drawOnceBuilt(ctx, {
+    attempt() {
+      try {
+        if (waitedOn && waitedOn !== state.thumbRenderer) throw new Error(CONTEXT_LOST);
+        // A grid preview is drawn by the live view's program: built once, for it.
+        if (msg.preview && state.programWait !== null) return null;
+        const tr = thumbRendererFor(ctx);
+        // Ahead of the params, whose painted coverage is baked at the photo's size.
+        const missing = bind(tr);
+        const drawn = withRequest(ctx, tr, msg, () => {
+          if (tr.frameBuilding(measureOf(msg))) return "building";
+          return missing === null ? { read: draw(ctx, tr, msg) } : null;
+        });
+        if (drawn === "building") {
+          waitedOn = tr;
+          return waitOn(tr);
+        }
+        if (drawn) answer(ctx, msg, drawn.read);
+        else if (missing !== null) ctx.respond({ type: "thumbnailMiss", requestId, key: missing });
+      } catch (err) {
+        respondThumbError(ctx, requestId, err);
+      }
+      return "answered";
+    },
+  });
+}
+
 export function thumbnailHandlers(ctx: WorkerContext): HandlersFor<"renderThumbnail" | "renderThumbnailFromSource"> {
+  const { state } = ctx;
   return {
     renderThumbnail(msg) {
-      try {
-        const tr = ensureThumbRenderer(ctx, msg);
-        const img = msg.image;
-        if (img.kind === "bitmap") {
-          tr.setImage(img.bitmap, msg.maxEdge);
+      const { image, maxEdge, requestId } = msg;
+      drawThumbnail(ctx, msg, (tr) => {
+        // Uploaded again only when another photo took its place while it waited.
+        if (state.thumbImageOf === requestId) return null;
+        state.thumbImageOf = null;
+        if (image.kind === "bitmap") {
+          tr.setImage(image.bitmap, maxEdge);
         } else {
           // Cap a cached float16 source, as uploadSource("thumb") does.
-          tr.setImage(img, msg.maxEdge, false, true);
+          tr.setImage(image, maxEdge, false, true);
         }
-        finishThumbRender(ctx, tr, msg);
-      } catch (err) {
-        respondThumbError(ctx, msg.requestId, err);
-      }
+        state.thumbImageOf = requestId;
+        return null;
+      });
     },
 
     renderThumbnailFromSource(msg) {
-      try {
-        const tr = ensureThumbRenderer(ctx, msg);
+      drawThumbnail(ctx, msg, (tr) => {
+        state.thumbImageOf = null;
         // msg.maxEdge is the OUTPUT cap for this thumbnail — smaller than the
         // resident source's own upload cap — so pass it as the bind override.
-        if (!tr.bindSource(msg.key, msg.maxEdge)) {
-          ctx.respond({ type: "thumbnailMiss", requestId: msg.requestId, key: msg.key });
-          return;
-        }
-        finishThumbRender(ctx, tr, msg);
-      } catch (err) {
-        respondThumbError(ctx, msg.requestId, err);
-      }
+        return tr.bindSource(msg.key, msg.maxEdge) ? null : msg.key;
+      });
     },
   };
 }

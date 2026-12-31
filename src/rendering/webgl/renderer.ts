@@ -57,6 +57,7 @@ import {
   ATTR_POS,
   ATTR_UV,
   MAX_PROGRAMS,
+  ProgramBuilding,
   ProgramCache,
   createProgram,
   isolateFailingStages,
@@ -308,6 +309,14 @@ interface DrawTarget {
  *  scene-linear colour the mask components compare. */
 export type ProbePoint = "output" | "mask";
 
+/** What a frame that isn't the view's own is drawn to measure: the point it is
+ *  read at, ahead of `stage` at "stage-input", or a probe's colour. */
+export interface FrameMeasure {
+  measure?: CapturePoint;
+  stage?: string;
+  probe?: { point: ProbePoint };
+}
+
 // What a probe draws: its patch of the image, in setViewport's terms.
 interface ProbeDraw {
   roi: { x: number; y: number; w: number; h: number };
@@ -508,6 +517,11 @@ export interface WebGLRendererOpts {
    *  stages change. It then builds the program of the stages it was handed
    *  (wakeStages) and the full one, never one for each photo's set. */
   wakeTogether?: boolean;
+  /** Every frame is asked for with its own params, and nothing reads what the
+   *  last one left bound, so a measurement needs only the program it is drawn
+   *  with, not the frame's as well. For the thumbnail renderer. Defaults to
+   *  off. */
+  framesStandAlone?: boolean;
   /** Whether the frames this renderer draws for the eye run view-only stages
    *  (ProcessingStageContribution.viewOnly). For the live view's renderer: an
    *  export or a thumbnail draws the photo without them. Its measuring frames
@@ -815,6 +829,7 @@ export class WebGLRenderer {
   // frame leaves out, and those the program in use was built without.
   private readonly skipDormant: boolean;
   private readonly wakeTogether: boolean;
+  private readonly framesStandAlone: boolean;
   private readonly drawsViewStages: boolean;
   // Whether the frame being drawn draws them (VIEW_STAGES_UNIFORM), which a split leaves off.
   private viewStagesOn = false;
@@ -885,6 +900,7 @@ export class WebGLRenderer {
     this.onStageQuarantined = opts?.onStageQuarantined;
     this.skipDormant = opts?.skipDormantStages ?? false;
     this.wakeTogether = opts?.wakeTogether ?? false;
+    this.framesStandAlone = opts?.framesStandAlone ?? false;
     this.drawsViewStages = opts?.drawsViewStages ?? false;
 
     const caps = readCaps(gl, { norm16: opts?.highBitDepth ?? true });
@@ -2370,10 +2386,57 @@ export class WebGLRenderer {
    *  caches (programs, remembered failures, stage injections, quarantined stages,
    *  stages woken from dormancy), never to the stage set, pipeline or bindings it
    *  draws with. Whoever creates a renderer calls this to fail there, ahead of any
-   *  frame, rather than out of render(). */
-  prepareProgram(processVersion: number): void {
+   *  frame, rather than out of render(). `measure`: the program a measurement is
+   *  drawn with instead of the frame's. */
+  prepareProgram(processVersion: number, measure: FrameMeasure = {}): void {
     const variant = shaderVariantFor(processVersion, this.newestVersion);
-    this.developEntry(this.drawingPipeline(variant), variant, undefined);
+    const { exit, inputOf } = this.exitOf(measure, variant);
+    this.developEntry(this.drawingPipeline(variant), variant, exit, inputOf);
+  }
+
+  /** Whether the frame of the params, bag, pipeline and stages held now, or a
+   *  `measure` of it, would wait for the driver to build a program: the develop
+   *  programs it is drawn with and its stages' passes. What it lacks starts
+   *  building, so asked again each time buildsEnded moves, it comes to
+   *  false, and the frame then finds everything built, or meets what failed.
+   *  False where the driver can't say when a build is done
+   *  (KHR_parallel_shader_compile): the frame builds as it draws. */
+  frameBuilding(measure: FrameMeasure = {}): boolean {
+    const { params } = this;
+    if (!params || !this.programs.asksDriver || this.gl.isContextLost()) return false;
+    this.settlePrograms();
+    const variant = shaderVariantFor(params.processVersion, this.newestVersion);
+    const p = this.drawingPipeline(variant);
+    const { exit, inputOf } = this.exitOf(measure, variant);
+    let building = false;
+    let passStages = this.stageInjection(variant, true, undefined, inputOf).built.prepass;
+    // Otherwise the renderer goes back to the frame's own program after a measurement.
+    const own = exit === undefined || !this.framesStandAlone;
+    const programs = [...(own ? [{}] : []), ...(exit === undefined ? [] : [{ exit, inputOf }])];
+    for (const { exit, inputOf } of programs) {
+      try {
+        const chosen = this.programs.withoutWaiting(() => this.developEntry(p, variant, exit, inputOf));
+        if (chosen) passStages = chosen.stages.built.prepass;
+        else building = true;
+      } catch {
+        // Remembered under its key, and thrown to the draw.
+      }
+    }
+    const size = { w: this.imageWidth, h: this.imageHeight };
+    const frame = this.prepassFrame(this.imageTexture, size, "", false, params, this.drawsViewStages);
+    const passes = this.prepass.buildsFor({ ...frame, stages: passStages, processVersion: variant.version });
+    return building || passes;
+  }
+
+  /** Finishes the builds started ahead of a frame that the driver is done with. */
+  settlePrograms(): void {
+    this.programs.settle();
+    this.prepass.settle();
+  }
+
+  /** How many builds started ahead of a frame have ended, finished or let go. */
+  get buildsEnded(): number {
+    return this.programs.submissionsEnded + this.prepass.submissionsEnded;
   }
 
   /** The program prepareProgram would build, built without holding the thread
@@ -2677,6 +2740,7 @@ export class WebGLRenderer {
           this.programs.entryFor(p, built, variant, new Set(set.map((s) => s.id)), exit);
           return null;
         } catch (err) {
+          if (err instanceof ProgramBuilding) throw err;
           return errorText(err);
         }
       },
@@ -2755,6 +2819,7 @@ export class WebGLRenderer {
           const entry = this.programs.entryFor(p, stages.built, variant, stages.ids, exit);
           return { entry, stages, dropped: [], links: [] };
         } catch (err) {
+          if (err instanceof ProgramBuilding) throw err;
           failure = err;
         }
       }
@@ -2779,6 +2844,7 @@ export class WebGLRenderer {
           const entry = this.programs.entryFor(p, stages.built, variant, stages.ids, exit);
           return { entry, stages, dropped: [...copies.slots.keys()], links: [] };
         } catch (err) {
+          if (err instanceof ProgramBuilding) throw err;
           failure = err;
         }
       }
@@ -2873,22 +2939,6 @@ export class WebGLRenderer {
     return !a.builds.some((b) => this.programs.building(a.p, b.built, a.variant));
   }
 
-  /** Waits for the programs the last live frame went without, so the frame
-   *  that shows them can go ahead of other work that would hold the thread for
-   *  builds of its own (a capture's, a thumbnail's). A build that fails is
-   *  remembered for the frame that needs it. */
-  finishAwaitedPrograms(): void {
-    const a = this.awaited;
-    if (!a) return;
-    for (const b of a.builds) {
-      try {
-        this.programs.entryFor(a.p, b.built, a.variant, b.ids);
-      } catch {
-        // Remembered under its key; the next live frame meets it.
-      }
-    }
-  }
-
   // The samplers the stages may take before their results share one array
   // (stage-injection.ts layersResults). That array is one texture of a layer
   // per result at the prepasses' size, which ANGLE refuses past about 1.25 GB
@@ -2949,6 +2999,7 @@ export class WebGLRenderer {
       const owner = exitAt === undefined ? starts.length - 1 : linkOfUnit(starts, exitAt);
       const links: DrawLink[] = [];
       let failed: { index: number; err: unknown } | null = null;
+      let building: ProgramBuilding | null = null;
       for (let i = 0; i <= owner; i++) {
         const spec = linkSpec(layout, starts, i);
         if (spec.exit && maxCarryLayers(spec.exit.carry) > this.maxDrawBuffers) return null;
@@ -2967,10 +3018,16 @@ export class WebGLRenderer {
             units: linkUnits(entry.uniforms, built, this.caps.combinedTextureUnits),
           });
         } catch (err) {
+          // The links after it can build beside it.
+          if (err instanceof ProgramBuilding) {
+            building = err;
+            continue;
+          }
           failed = { index: i, err };
           break;
         }
       }
+      if (building) throw building;
       if (!failed) {
         plan.starts = starts;
         return links;
@@ -3019,6 +3076,7 @@ export class WebGLRenderer {
           this.programs.entryFor(p, built, variant, new Set([...emits].map(stageOfCopy)));
           return null;
         } catch (err) {
+          if (err instanceof ProgramBuilding) throw err;
           return errorText(err);
         }
       },
@@ -3192,32 +3250,33 @@ export class WebGLRenderer {
     return stage && hasInput(stage) ? stage : undefined;
   }
 
+  // Where a measurement's program stops: a mask probe's frame where the mask
+  // components read `lin`, a scene measurement where the display transform
+  // takes it, a decode measurement where the decode and noise-reduction stages
+  // leave it, a mask measurement where the mask components read it, over the
+  // whole source, and a stage-input measurement right ahead of its stage.
+  private exitOf(
+    { measure, stage, probe }: FrameMeasure,
+    variant: ShaderVariant,
+  ): { exit?: ProgramExit; inputOf?: ProcessingStageContribution } {
+    if (probe?.point === "mask") return { exit: "mask" };
+    if (measure === "scene" || measure === "decode") return { exit: measure };
+    if (measure === "mask") return { exit: "mask-source" };
+    const inputOf = measure === "stage-input" ? this.inputStage(stage, variant) : undefined;
+    return inputOf ? { exit: `stage-input:${stageKey(inputOf)}`, inputOf } : {};
+  }
+
   // `live`: for a frame render() draws to the canvas, which may go without a
   // program the driver is still building (drawsWhileBuilding). Any other sync
   // (a capture's, a probe's) leaves that frame's wait to the next live frame.
-  private syncPipeline(live = false) {
+  // `measure`: what is drawn, when it isn't the frame itself.
+  private syncPipeline(live = false, measure: FrameMeasure = this.redirect ?? {}) {
     if (live) this.awaited = null;
     const variant = this.params
       ? shaderVariantFor(this.params.processVersion, this.newestVersion)
       : this.variant;
     const p = this.drawingPipeline(variant);
-    // A mask probe's frame stops where the mask components read `lin`, a scene
-    // measurement where the display transform takes it, a decode measurement
-    // where the decode and noise-reduction stages leave it, a mask
-    // measurement where the mask components read it, over the whole source,
-    // and a stage-input measurement right ahead of its stage.
-    const measure = this.redirect?.measure;
-    const inputOf = measure === "stage-input" ? this.inputStage(this.redirect?.stage, variant) : undefined;
-    const exit: ProgramExit | undefined =
-      this.redirect?.probe?.point === "mask"
-        ? "mask"
-        : inputOf
-          ? `stage-input:${stageKey(inputOf)}`
-          : measure === "scene" || measure === "decode"
-            ? measure
-            : measure === "mask"
-              ? "mask-source"
-              : undefined;
+    const { exit, inputOf } = this.exitOf(measure, variant);
     const stages = this.stageInjection(variant, true, undefined, inputOf);
     let built = stages.built;
     const unchanged =
@@ -3301,13 +3360,15 @@ export class WebGLRenderer {
   // `viewOverlays: false` draws without the clipping warning, the mask tint
   // and the sharpening preview, which are for the eye: a frame an extension
   // measures (a gain map, which shadow clipping would paint blue) leaves them
-  // out, as computeHistogram does. The view state itself is kept.
-  render(options: { viewOverlays?: boolean } = {}): void {
+  // out, as computeHistogram does. The view state itself is kept. `whole`: the
+  // frame is handed over rather than shown, so it waits for a program still
+  // building instead of going without its stages.
+  render(options: { viewOverlays?: boolean; whole?: boolean } = {}): void {
     if (!this.hasImage || !this.params) return;
     const overlays = options.viewOverlays ?? true;
     this.programs.settle();
     this.prepass.settle();
-    this.syncPipeline(!this.redirect);
+    this.syncPipeline(!this.redirect && options.whole !== true);
     // Only a frame for the eye on the canvas draws the detail gain, an as-shown
     // capture included: a measurement or a probe reads the source's own texels.
     // A native window serving the view takes the gain's place; until its
@@ -3761,7 +3822,7 @@ export class WebGLRenderer {
     stage?: string,
   ): { data: Float32Array; width: number; height: number } | null {
     if (!this.hasImage || !this.params || !this.caps.colorBufferFloat) return null;
-    this.syncPipeline();
+    this.syncPipeline(false, this.framesStandAlone ? { measure: point, stage } : {});
     if (point === "stage-input" && !this.inputStage(stage, this.variant)) return null;
     this.resize();
     const gl = this.gl;
@@ -3791,7 +3852,7 @@ export class WebGLRenderer {
       }
     } finally {
       // A scene capture's program isn't the frame's.
-      this.syncPipeline();
+      if (!this.framesStandAlone) this.syncPipeline();
       this.bindFrameState();
     }
     return raw && { data: wholeSource ? raw : topDown(raw, w, h), width: w, height: h };
