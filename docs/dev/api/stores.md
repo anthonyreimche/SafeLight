@@ -575,7 +575,7 @@ These are rules the Library keeps, so a surface or panel of yours follows them r
 ```ts
 offlineCopies: {
   make(ids, { onProgress?, signal? }?): Promise<{ made: string[]; failed: string[]; notRaw: string[]; full: boolean }>;
-  list(): Promise<{ ids: string[]; count: number; bytes: number; elsewhere: { count: number; bytes: number } }>;
+  list(): Promise<{ ids: string[]; outdated: string[]; count: number; bytes: number; elsewhere: { count: number; bytes: number } }>;
   remove(ids?: readonly string[]): Promise<void>;
   removeEverywhere(): Promise<void>;
 };
@@ -588,6 +588,7 @@ A small linear copy of a RAW, kept on this computer, that Develop draws from whi
 - **Where it can be made.** On the desktop, for an open project whose catalogue is kept on this computer (`api.project.keepOnThisComputer`): one kept beside the photos goes away with them, and the project wouldn't open. `make` rejects anywhere else, and while the folder is away.
 - **`make`** keeps what is cached as it is and decodes the rest a few at a time, about 2 to 4 s and 40 MB each, behind any photo being opened. A virtual copy shares its original's. `onProgress` counts the photos that had to be decoded. A `signal` stops it after the ones under way; what was made stays, and a photo not reached is in none of the lists. `full` says the disk took no more.
 - **`list`** gives the open project's photos that have a copy, virtual copies included, and the files and bytes they take. `elsewhere` is what every other project's take.
+- **`outdated`**, in `list`, names the photos whose only copy was made before another program saved the RAW. Develop no longer draws from that copy. `make` with those ids makes new ones and drops the old, and `remove` takes the old ones too; until then they count in `count` and `bytes`.
 - A photo turned while its folder is away is drawn from the copy it has, turned with it.
 - Copies are never photos of the project: they are in no folder it scans, and an export skips a photo whose original is missing.
 

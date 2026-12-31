@@ -579,7 +579,7 @@ export async function reimportPhotos(
     // A decode of the old contents may have been kept since the delete below, and
     // once the photo has a new revision no key names it.
     const dropOldDecodes = async (change: RebuiltChange | undefined) => {
-      if (change?.fileRevision && !signal?.aborted) await deletePhotoDecodes(photo);
+      if (change?.fileRevision && !signal?.aborted) await deletePhotoDecodes(photo, { spareKept: true });
     };
     try {
       const file = await photo.fileHandle!.getFile();
@@ -602,8 +602,10 @@ export async function reimportPhotos(
 
       // Drop the stale develop-preview cache entry, and any marker that the
       // decoder can't use the file, so the next Develop open re-decodes from
-      // the current file, even one whose contents are the same.
-      await deletePhotoDecodes(photo);
+      // the current file, even one whose contents are the same. An offline copy
+      // stays: once the contents change it is no longer drawn from, and it tells that
+      // the photo needs a new one (offline-copies.ts).
+      await deletePhotoDecodes(photo, { spareKept: true });
 
       // Refresh file-derived metadata. Re-parse EXIF (date / orientation /
       // camera) and, for RAW, the frame size and as-shot WB (metadata-only).

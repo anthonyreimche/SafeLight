@@ -38,6 +38,7 @@ import {
   deleteCachedPreview,
   hasDecodeMarker,
   rawCacheKey,
+  rawCacheKeyStart,
   readDecoderVerdict,
   writeDecoderVerdict,
 } from "@/raw/raw-cache";
@@ -45,8 +46,11 @@ import {
 type KeyedPhoto = Pick<CatalogPhoto, "relPath" | "fileSize" | "rotation" | "sourceKey" | "fileRevision">;
 type FilePhoto = Pick<CatalogPhoto, "relPath" | "fileSize">;
 
+const plainNameOf = (photo: KeyedPhoto): string =>
+  photo.sourceKey === undefined ? photo.relPath : `/source/${photo.sourceKey}`;
+
 function nameOf(photo: KeyedPhoto): string {
-  const name = photo.sourceKey === undefined ? photo.relPath : `/source/${photo.sourceKey}`;
+  const name = plainNameOf(photo);
   return photo.fileRevision ? `${name}@${photo.fileRevision}` : name;
 }
 
@@ -121,6 +125,16 @@ export function photoMarkerKey(photo: KeyedPhoto): string {
   return rawCacheKey(nameOf(photo), photo.fileSize, photo.rotation ?? 0);
 }
 
+const OF_CONTENTS = /^(?:@([0-9a-z.]+))?:(\d+):\d+(?::|$)/;
+
+/** Whether `key` is of a decode of the photo's file as it was before another program
+ *  saved it, however turned and whatever decoded it. */
+export function isEarlierDecode(key: string, photo: KeyedPhoto): boolean {
+  const start = rawCacheKeyStart(plainNameOf(photo));
+  const of = key.startsWith(start) ? OF_CONTENTS.exec(key.slice(start.length)) : null;
+  return of !== null && (of[1] !== photo.fileRevision || Number(of[2]) !== photo.fileSize);
+}
+
 /** What a reimport or a removal drops of the photo's kept decodes: its cache
  *  entry under the chain it has now, under its format's whole chain and under
  *  libraw's, and the markers and answers of libraw and of every decoder that
@@ -145,9 +159,10 @@ export async function unsupportedByEvery(photo: KeyedPhoto): Promise<boolean> {
   return verdicts.every(Boolean);
 }
 
-/** Drop the photo's kept decodes and every decoder's verdict on it. */
-export async function deletePhotoDecodes(photo: KeyedPhoto): Promise<void> {
+/** Drop the photo's cached decodes and every decoder's verdict on it. `spareKept`:
+ *  its offline copy stays (offline-copies.ts). */
+export async function deletePhotoDecodes(photo: KeyedPhoto, options?: { spareKept?: boolean }): Promise<void> {
   const { entries, decoders } = photoDecodeKeys(photo);
   const plain = photoMarkerKey(photo);
-  await Promise.all(entries.map((key) => deleteCachedPreview(key, key === plain ? decoders : [])));
+  await Promise.all(entries.map((key) => deleteCachedPreview(key, key === plain ? decoders : [], options)));
 }

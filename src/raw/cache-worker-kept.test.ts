@@ -120,6 +120,17 @@ describe("cache worker, entries kept", () => {
     expect([...idb.rows.keys()]).toEqual([scopedKey("/a", "cached")]);
   });
 
+  it("leaves a kept entry where a delete spares those, and takes any other", async () => {
+    await send(write(1, "copy", true));
+    await send(write(2, "cached"));
+    await send({ cmd: "delete", id: 3, key: "copy", spareKept: true });
+    await send({ cmd: "delete", id: 4, key: "cached", spareKept: true });
+    expect([...idb.rows.keys()]).toEqual([scopedKey("/a", "copy")]);
+
+    await send({ cmd: "delete", id: 5, key: "copy" });
+    expect([...idb.rows.keys()]).toEqual([]);
+  });
+
   it("reads only kept entries when asked to, as with the cache switched off", async () => {
     await send(write(1, "copy", true));
     await send(write(2, "cached"));

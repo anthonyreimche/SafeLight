@@ -59,7 +59,8 @@ export type CacheRequest =
   // A negative marker: an entry holding a short text instead of pixels.
   | { cmd: "mark"; id: number; key: string; value: string }
   | { cmd: "peek"; id: number; key: string }
-  | { cmd: "delete"; id: number; key: string }
+  // `spareKept`: an entry kept (see "keep") stays.
+  | { cmd: "delete"; id: number; key: string; spareKept?: boolean }
   | { cmd: "clear"; id: number }
   | { cmd: "keys"; id: number };
 
@@ -746,7 +747,7 @@ self.onmessage = async (e: MessageEvent<CacheRequest>) => {
         break;
 
       case "delete":
-        await handleDelete(msg.key);
+        if (!(msg.spareKept && (await isKept(msg.key)))) await handleDelete(msg.key);
         respond({ type: "delete", id: msg.id });
         break;
 
