@@ -145,7 +145,7 @@ export function readXyz(bytes: Uint8Array, view: DataView, tag: Tag): Xyz | null
 const PARA_PARAMS = [1, 3, 4, 5, 7];
 
 /** The tag's TRC as encoded → linear, or the reason it can't be read. */
-export function readCurve(bytes: Uint8Array, view: DataView, tag: Tag): Curve | string {
+export function readCurve(bytes: Uint8Array, view: DataView, tag: Tag): Curve | CoreKey {
   const at = tag.offset;
   if (tag.size < 12) return PROFILE_ERROR.notIcc;
   const type = fourcc(bytes, at);
