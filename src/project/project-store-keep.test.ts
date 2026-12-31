@@ -182,6 +182,9 @@ function nextOpen(
 
 const shoot: FileSystemDirectoryHandle = Object.assign(Object.create(null), { name: "shoot", path: "/nas/shoot" });
 
+// Loaded ahead of the tests, so the first doesn't time what reading it in takes.
+await import("./project-store");
+
 let useProjectStore: typeof import("./project-store").useProjectStore;
 let HeldElsewhere: typeof import("./storage-options").ProjectHeldElsewhereError;
 let developView: typeof import("@/modules/develop/develop-view");

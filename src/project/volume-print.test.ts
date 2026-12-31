@@ -5,20 +5,22 @@
 
 import { describe, it, expect } from "vitest";
 import type { NativeFsBridge } from "@/extensions/types";
+import { crw, eos10D } from "@/raw/camera-files.test-support";
 import { judgeVolume } from "./volume-print";
 
 const SL = "/data/shoot-0123abcd/.safelight";
 
 /** A bridge over `files`, each a path and its contents; reading a path in `failing`
  *  past its first byte fails with EBUSY, as when a virus scanner holds it. */
-function bridge(files: Record<string, string>, failing: string[] = []): NativeFsBridge {
+function bridge(files: Record<string, string | Uint8Array>, failing: string[] = []): NativeFsBridge {
   const read = async (path: string, range?: { start: number; end: number }) => {
     const body = files[path];
     if (body === undefined) throw new Error(`ENOENT: ${path}`);
     if (failing.includes(path) && range && range.end > 0)
       throw new Error(`EBUSY: resource busy or locked, open '${path}'`);
-    const data = new TextEncoder().encode(body);
-    return { data, mtimeMs: 1, size: data.length };
+    const whole = typeof body === "string" ? new TextEncoder().encode(body) : body;
+    const data = range ? whole.slice(range.start, range.end) : whole;
+    return { data, mtimeMs: 1, size: whole.length };
   };
   const list = async (dir: string) => {
     const at = dir.replace(/[/\\]+$/, "");
@@ -103,6 +105,14 @@ describe("judgeVolume", () => {
     expect(await judgeVolume(fs, "E:\\", SL)).toBe("other");
     expect(listed).not.toContain("E:");
     expect(listed).toContain("E:\\");
+  });
+
+  it("knows a CRW by the capture time it keeps past the picture data", async () => {
+    const bytes = crw(eos10D(), 2 ** 21);
+    const photos = [{ relPath: "a.CRW", fileSize: 3, shot: "2004:04:02 09:53:00" }];
+    const fs = bridge({ ...catalogOf(photos), "E:/a.CRW": bytes });
+
+    expect(await judgeVolume(fs, "E:\\", SL)).toBe("same");
   });
 
   it("counts a photo of another size whose capture time can't be read right now as no sign", async () => {

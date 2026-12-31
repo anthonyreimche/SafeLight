@@ -165,6 +165,10 @@ describe("runnableVersion", () => {
     expect(runnableVersion({ version: "1.3.0" }, "3.2.7")).toBe("1.3.0");
   });
 
+  it("is the latest on a pre-release of the Safelight it needs", () => {
+    expect(runnableVersion({ version: "1.3.0", minAppVersion: "3.2.8" }, "3.2.8-beta.2")).toBe("1.3.0");
+  });
+
   it("is the version that runs here when the latest needs a newer Safelight", () => {
     expect(
       runnableVersion({ version: "1.3.0", minAppVersion: "3.2.8", compatible: "1.2.0" }, "3.2.7"),
