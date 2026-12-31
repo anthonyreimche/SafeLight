@@ -100,7 +100,7 @@ import { adoptSidecar, SIDECAR_SUFFIX, type PhotoSidecar } from "./sidecar";
 import { recoverInterruptedMove } from "./before-merge";
 import { isSpokenFor, resolveWorkingDir, type WorkingDir, type WorkingDirLocation } from "./working-dir";
 import { KeptFolderUnsureError, matchKept } from "./kept-match";
-import { isSourceFile, isSourceRoot, pairSourceRecords } from "./library-sources";
+import { isSourceFile, isSourceRoot, pairSourceRecords, takenFrom } from "./library-sources";
 import {
   APP_LOCK,
   LockLostError,
@@ -840,7 +840,7 @@ export class ProjectStorage implements CatalogStorage {
       const walkSignal = signal
         ? AbortSignal.any([signal, storage.stopWalk.signal])
         : storage.stopWalk.signal;
-      const scan = await scanProject(root, deps.isSupportedName);
+      const scan = await scanProject(root, takenFrom(root, deps.isSupportedName));
       const scanPaths = new Set(scan.files.map((f) => f.path));
       const underUnreadable = (rel: string) =>
         scan.unreadable.some((folder) => rel === folder || rel.startsWith(`${folder}/`));

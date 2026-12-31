@@ -631,6 +631,37 @@ A library source is a set of photos kept somewhere other than a folder on disk, 
 - **Timeouts.** Core bounds `list` at 2 minutes and `readPreview` at 1 minute; bound `readOriginal` yourself by the file's size.
 - The last source project opened reopens at the next launch once its extension has registered the source (up to 15 seconds later; the launch doesn't wait for it), as a folder does, unless something else was opened meanwhile.
 
+### Files that aren't photos (3.3.1)
+
+```ts
+registerFileType(type: FileTypeContribution): void;
+unregisterFileType(id: string): void;
+
+interface FileTypeContribution {
+  id: string;                     // globally unique, e.g. "my-ext.clip"
+  label: string;                  // "Video"
+  extensions: readonly string[];  // [".mp4", ".mov"]: ones Safelight doesn't open itself
+  still(handle: FileSystemFileHandle, request: { signal: AbortSignal }): Promise<FileStill | null>;
+}
+
+interface FileStill {
+  image: Blob | null;             // PNG, JPEG, WebP or AVIF, sRGB, upright, at full size
+  mimeType: string;               // "video/mp4", kept as the photo's mimeType
+  taken?: number;                 // ms since the epoch; default the file's modification time
+  exif?: Partial<ExifData>;       // { cameraMake, cameraModel, … }
+}
+```
+
+Shows a kind of file Safelight doesn't open, such as video clips, in the Library. You give one still picture per file, and core does the rest with it: import, grid preview, Develop, edits, exports.
+
+- **The record is a photo's.** Ratings, labels, keywords, stacks, collections, moves and renames work on it, and `fileHandle` is the file itself. Read it with `api.files.readRange`, as `getFile()` takes the whole file into memory. Tell such photos apart by `mimeType` or the file's name.
+- **The still is what is edited.** Give the same frame each time: Develop opens it, and a mask or a crop is made on it. `still` runs when a file is imported, opened, exported or has its preview made again, up to eight files at a time, so queue decodes that need much memory.
+- **Without a still.** Answer `image: null` for a file you can't decode: it is in the Library without a picture. A throw leaves a new file out until the next open.
+- **An export writes the still** and says so (`standIn: "still"`). Export the file itself from a tool of your own.
+- **An open project** is read again when your type covers files it had left out. At launch core remembers the types of the last run, so their files are there before your extension has started.
+- **Folders on disk only.** The files of a library source stay left out.
+- **With your extension off**, and in Safelight before 3.3.1, the files show as missing originals. Their records, ratings and edits stay in the catalogue and are whole again when it is back.
+
 ### Decoders (3.2.6)
 
 ```ts

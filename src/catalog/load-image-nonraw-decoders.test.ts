@@ -12,6 +12,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CatalogPhoto } from "./types";
 import type { DecodedImageResult, ImageDecoderContribution } from "@/extensions/api/library";
+import { dropFileTypes, registerFileType } from "./file-types";
 import { dropImageDecoders, registerImageDecoder } from "./image-decoders";
 import { dropInputProfiles, registerInputProfiles } from "./input-profiles";
 import { useSettings } from "@/state/settings-store";
@@ -106,8 +107,22 @@ beforeEach(() => {
 afterEach(() => {
   dropImageDecoders("ext.a");
   dropInputProfiles("ext.profiles");
+  dropFileTypes("ext.clips");
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+});
+
+describe("a file an extension gives a still of, in Develop", () => {
+  it("opens as its still, without reading the file", async () => {
+    const still = vi.fn(async () => ({ image: new Blob(["png"], { type: "image/png" }), mimeType: "video/mp4" }));
+    registerFileType("ext.clips", { id: "clip", label: "Video", extensions: [".mp4"], still });
+    const p = photo("a.mp4");
+    const read = vi.spyOn(p.fileHandle!, "getFile");
+    expect(await loadPhotoImage(p)).toMatchObject({ kind: "bitmap", bitmap: { width: 30, height: 20 } });
+    expect(still).toHaveBeenCalledTimes(1);
+    // Its size and date alone, which the browser build has from the File.
+    expect(read).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("a HEIC in Develop", () => {

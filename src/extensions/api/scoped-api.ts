@@ -2113,6 +2113,19 @@ export interface SafelightAPI {
     /** React hook: every decoder, Safelight's then extensions', with the
      *  formats each reads. Needs Safelight 3.2.6. */
     useDecoders(): readonly ImageDecoderInfo[];
+    /** Show a kind of file Safelight doesn't open in the Library, such as video
+     *  clips. Each file is a photo record as any other: the project scan imports
+     *  it, it is rated, sorted, stacked, moved and renamed, and its
+     *  `fileHandle` is the file itself. Its picture is the still you give:
+     *  the grid shows it, Develop opens and edits it, and an export writes it,
+     *  saying so. `mimeType` tells such a photo from the others. Registering an
+     *  id you hold replaces it. A project open already is read again to find the
+     *  files. While your extension is off they show as missing originals, with
+     *  their ratings and edits kept. See FileTypeContribution. Needs Safelight
+     *  3.3.1. */
+    registerFileType(type: FileTypeContribution): void;
+    /** Take back a file type you registered. Needs Safelight 3.3.1. */
+    unregisterFileType(id: string): void;
     /** The EXIF and XMP Safelight reads when it imports a file, read before it
      *  is imported (to name it, sort it or file it by date): `exif`, the
      *  capture time as `dateCreated` (else the file's modification time), the

@@ -12,6 +12,7 @@
 
 import type { CatalogPhoto, CropRect } from "@/catalog/types";
 import { photoExportBase } from "@/catalog/copy-name";
+import { hasRunningFileType } from "@/catalog/file-types";
 import { loadPhotoImage, type DecodedImage } from "@/catalog/load-image";
 import { loadSavedEdit, type SavedEdit } from "@/catalog/edit-params";
 import { catchUpOnLearned } from "@/catalog/decode-learned";
@@ -224,7 +225,7 @@ function namedPhotos(photos: readonly { filename: string }[]): string {
 }
 
 function standInLines(photos: NonNullable<ExportResult["standIns"]>): string[] {
-  return (["preview", "smaller", "decoder"] as const).flatMap((kind) => {
+  return (["preview", "smaller", "decoder", "still"] as const).flatMap((kind) => {
     const made = photos.filter((p) => p.used === kind);
     return made.length > 0 ? [t(`export.standIn.${kind}`, { photos: namedPhotos(made) })] : [];
   });
@@ -1171,7 +1172,8 @@ async function drawOne(
   const { region } = photoGeometry(saved.params, 1);
   const sourceEdge = Math.min(sourceEdgeFor(w, h, region, settings.longEdge ?? null), renderer.maxTextureEdge);
   let standIn: StandInKind | undefined;
-  if (image.kind === "bitmap" && image.fallback) standIn = "preview";
+  if (hasRunningFileType(photo.filename)) standIn = "still";
+  else if (image.kind === "bitmap" && image.fallback) standIn = "preview";
   else if (image.standIn) standIn = "decoder";
   else if (drawnSmaller(image, region, settings.longEdge ?? null, sourceEdge)) standIn = "smaller";
   const isFallback =

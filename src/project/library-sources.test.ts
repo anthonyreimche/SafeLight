@@ -23,10 +23,13 @@ import {
   sourceOriginalHeld,
   sourceRefOf,
   sourceRoot,
+  takenFrom,
   SourceUnavailableError,
   type LibrarySourceContribution,
   type LibrarySourceItem,
 } from "./library-sources";
+import { setFileTypeNames } from "@/catalog/file-type-names";
+import { isSupportedName } from "@/catalog/photo-names";
 import { MemoryFs, fsaDirectoryHandle } from "./memory-fs.test-support";
 import { readFileSlice } from "./native-fs";
 import { scanProject } from "./scan";
@@ -67,6 +70,19 @@ const cacheDir = (fs = new MemoryFs("/sl")) => ({ fs, sl: fsaDirectoryHandle(fs,
 afterEach(() => {
   dropLibrarySources("ext.a");
   dropLibrarySources("ext.b");
+});
+
+describe("the files taken in from a project's root", () => {
+  afterEach(() => setFileTypeNames([]));
+
+  it("leave an extension's file types out of a source, not out of a folder", () => {
+    registerLibrarySource("ext.a", source());
+    setFileTypeNames([".mov"]);
+    const folder = fsaDirectoryHandle(new MemoryFs("/p"), "/p");
+    const names = ["a.jpg", "a.mov"];
+    expect(names.filter(takenFrom(folder, isSupportedName))).toEqual(names);
+    expect(names.filter(takenFrom(sourceRoot("test.server"), isSupportedName))).toEqual(["a.jpg"]);
+  });
 });
 
 describe("registering a source", () => {

@@ -116,7 +116,7 @@ export async function findMoved(
     const shot = record.exif?.dateTimeOriginal;
     const same = shot
       ? !signal?.aborted && sameShot(record, await captureOf(file, signal))
-      : Math.abs(record.dateCreated - stats.get(file)!.lastModified) < MTIME_SLACK_MS;
+      : Math.abs((record.fileModified ?? record.dateCreated) - stats.get(file)!.lastModified) < MTIME_SLACK_MS;
     if (same) found.set(file, record);
     if (shot) onProgress?.(++read, shots);
   });

@@ -34,6 +34,7 @@ export default {
   "export.photos.more": { one: "{count} autre", other: "{count} autres" },
   "export.standIn.preview": "Exportées à partir de l'aperçu de l'appareil photo (Safelight ne peut pas encore ouvrir le RAW) : {photos}.",
   "export.standIn.smaller": "Exportées en plus petit que demandé (trop grandes pour être lues ou rendues en entier sur cet ordinateur) : {photos}.",
+  "export.standIn.still": "Exportés en images fixes (ces fichiers ne sont pas des photos) : {photos}.",
   "export.standIn.decoder": "Exportées avec un décodeur de secours (le décodeur habituel a échoué, les couleurs et les détails peuvent différer) : {photos}.",
   "export.starting": "Les extensions de Safelight sont encore en cours de démarrage. Réessayez dans un instant.",
   "export.noGraphics": "Cet ordinateur ne peut pas exécuter le moteur d'image de Safelight.",

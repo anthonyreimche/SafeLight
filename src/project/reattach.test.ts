@@ -58,3 +58,13 @@ describe("findMoved: sub-second capture time", () => {
     expect((await findMoved([r], [f], false)).get(f)).toBe(r);
   });
 });
+
+describe("findMoved: a file without an EXIF capture time", () => {
+  it("goes by when the file was written, not by the date the photo shows", async () => {
+    const f = file("new/MVI_1.MOV", {});
+    const r = { ...record("old/MVI_1.MOV", {}), dateCreated: 5_000_000, fileModified: 0 };
+    expect((await findMoved([r], [f], false)).get(f)).toBe(r);
+    const other = { ...r, fileModified: 60_000 };
+    expect((await findMoved([other], [f], false)).size).toBe(0);
+  });
+});

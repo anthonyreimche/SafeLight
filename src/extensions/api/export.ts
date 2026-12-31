@@ -99,8 +99,10 @@ export interface ExportJob {
  *  - "decoder": another decoder's reading of it, the usual one having failed.
  *    Colours and detail may differ;
  *  - "smaller": a frame smaller than the size asked for, the whole one being too
- *    large for this computer to read or draw. */
-export type StandInKind = "preview" | "decoder" | "smaller";
+ *    large for this computer to read or draw;
+ *  - "still": the picture an extension gives of a file that isn't a photo, such
+ *    as a video clip (api.library.registerFileType). */
+export type StandInKind = "preview" | "decoder" | "smaller" | "still";
 
 export interface ExportResult {
   exported: number;
