@@ -9,7 +9,7 @@
 
 import type { ExtensionRelease, RegistryVersions, RemoteManifest } from "./types";
 import type { SelectOption } from "@/ui/components/Select";
-import { compareSemver, isNewer, isPrerelease } from "@/update/semver";
+import { compareSemver, isNewer, isPrerelease, meetsMinimum } from "@/update/semver";
 
 /** The picker's value for "follow the latest release". */
 export const LATEST = "latest";
@@ -98,7 +98,7 @@ export function installBlock(
 
 /** The block for a version that needs `minAppVersion`, or null. */
 export const appBlock = (minAppVersion: string | undefined, appVersion: string): string | null =>
-  minAppVersion && isNewer(appVersion, minAppVersion) ? `Needs Safelight ${minAppVersion} or newer` : null;
+  minAppVersion && !meetsMinimum(appVersion, minAppVersion) ? `Needs Safelight ${minAppVersion} or newer` : null;
 
 /** The newest version of `remote` that runs on `appVersion`: its latest, or
  *  the version the main process found when the latest needs a newer Safelight.

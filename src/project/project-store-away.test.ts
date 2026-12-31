@@ -126,6 +126,9 @@ type OnSkeletons = (s: typeof storage, rawCacheDir: object, skeletons: CatalogPh
 
 const inDay = (id: string): CatalogPhoto => ({ ...photo(id), folder: "day 1" });
 
+// Loaded ahead of the tests, so the first doesn't time what reading it in takes.
+await import("./project-store");
+
 beforeEach(() => {
   h.there = true;
   h.kept = null;

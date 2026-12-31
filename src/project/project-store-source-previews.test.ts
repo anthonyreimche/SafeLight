@@ -107,6 +107,9 @@ vi.mock("@/state/ui-store", () => ({
 
 const folder = (name: string) => ({ name }) as FileSystemDirectoryHandle;
 
+// Loaded ahead of the tests, so the first doesn't time what reading it in takes.
+await import("./project-store");
+
 let useProjectStore: typeof import("./project-store").useProjectStore;
 
 const openProject = (name: string) => useProjectStore.getState().openProject(folder(name));
