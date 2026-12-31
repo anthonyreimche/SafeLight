@@ -6,7 +6,7 @@
 // @vitest-environment jsdom
 
 // api.files: the OS save dialogue on the desktop (fs:saveFile), a download in
-// the browser, where a cancel can't be seen.
+// the browser, where a cancel can't be seen; and a byte range of a large file.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NativeFsBridge } from "@/extensions/types";
@@ -14,7 +14,8 @@ import type { NativeFsBridge } from "@/extensions/types";
 const h = vi.hoisted(() => ({ fs: null as Partial<NativeFsBridge> | null }));
 vi.mock("@/native/privileged", () => ({ privilegedFs: () => h.fs }));
 
-import { saveBytes, saveText } from "./files";
+import { nativeDirectoryHandle } from "@/project/native-fs";
+import { readRange, saveBytes, saveText } from "./files";
 
 const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
 
@@ -112,5 +113,32 @@ describe("in the browser", () => {
     h.fs = {};
     await expect(saveText("a.txt", "x")).resolves.toBe(true);
     expect(clicked).toHaveLength(1);
+  });
+});
+
+describe("readRange", () => {
+  afterEach(() => {
+    h.fs = null;
+  });
+
+  it("asks the desktop for the range alone", async () => {
+    const read = vi.fn(async (_path: string, range?: { start: number; end: number }) => {
+      if (!range) throw new Error("read whole");
+      return { data: new Uint8Array(range.end - range.start).fill(7), mtimeMs: 42, size: 5_000_000_000 };
+    });
+    h.fs = { read, exists: async () => true };
+    const file = await nativeDirectoryHandle("/catalogues").getFileHandle("big.db");
+    const { data, size, lastModified } = await readRange(file, 4_999_999_990, 5_000_000_000);
+    expect([...data]).toEqual(Array(10).fill(7));
+    expect({ size, lastModified }).toEqual({ size: 5_000_000_000, lastModified: 42 });
+    expect(read).toHaveBeenCalledExactlyOnceWith("/catalogues/big.db", { start: 4_999_999_990, end: 5_000_000_000 });
+  });
+
+  it("slices the file in the browser", async () => {
+    const whole = new File([new Uint8Array([1, 2, 3, 4])], "a.bin", { lastModified: 9 });
+    const file = { kind: "file", name: "a.bin", getFile: async () => whole } as unknown as FileSystemFileHandle;
+    const { data, size, lastModified } = await readRange(file, 1, 3);
+    expect([...data]).toEqual([2, 3]);
+    expect({ size, lastModified }).toEqual({ size: 4, lastModified: 9 });
   });
 });

@@ -23,7 +23,7 @@ import type { useOpenProcessVersion, usePipelineRows, usePipelineScreen } from "
 import type { VariableRegistry } from "../variables";
 import type { initDevFolder, teardownDevFolder } from "../devtools/dev-folder";
 import type { DevFolderControls } from "../devtools/DevFolderControls";
-import type { saveBytes, saveText } from "./files";
+import type { readRange, saveBytes, saveText } from "./files";
 import type { Panel } from "@/ui/components/Panel";
 import type { Slider } from "@/ui/components/Slider";
 import type { TrackGradients } from "@/ui/track-gradients";
@@ -242,6 +242,7 @@ describe("SafelightAPI public shapes", () => {
     same<API["presets"]["pickerAccept"], typeof presetPickerAccept>();
     same<API["files"]["saveText"], typeof saveText>();
     same<API["files"]["saveBytes"], typeof saveBytes>();
+    same<API["files"]["readRange"], typeof readRange>();
 
     same<API["accessibility"]["activate"], typeof activateAccessibility>();
     same<API["accessibility"]["deactivate"], typeof deactivateAccessibility>();
