@@ -386,8 +386,16 @@ function renderWorker(): FakeWorker {
   return worker;
 }
 
+/** Lets what is under way run on until it waits on something the test controls. It
+ *  counts turns of the event loop, not time: a timer takes 15 ms on Windows, and ten
+ *  in a row made this the file the whole run waited for. */
 async function settle() {
-  for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0));
+  const turns = async () => {
+    for (let i = 0; i < 10; i++) await new Promise((r) => setImmediate(r));
+  };
+  await turns();
+  await new Promise((r) => setTimeout(r, 0));
+  await turns();
 }
 
 /** Answers every bindSource the worker hasn't answered yet: with `hit`, or with what

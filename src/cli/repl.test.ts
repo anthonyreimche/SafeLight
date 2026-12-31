@@ -25,6 +25,9 @@ function verb(name: string, run: CommandSpec["run"]): CommandSpec {
   return { verb: name, group: "More", summary: "", usage: name, examples: [], options: [], writes: false, run };
 }
 
+/** How many "hang" commands have started. */
+let hangs = 0;
+
 function makeCommands(seen: { cwd: string; args: string[] }[] = []): CommandSpec[] {
   return [
     verb("echo", async (ctx, args) => {
@@ -33,7 +36,10 @@ function makeCommands(seen: { cwd: string; args: string[] }[] = []): CommandSpec
       return { code: 0, json: { slu: 1, echoed: args.positionals } };
     }),
     verb("ask", async (ctx) => { ctx.out.print(`answer:${await ctx.ask?.("Sure? ")}`); return { code: 0 }; }),
-    verb("hang", () => new Promise(() => {})),
+    verb("hang", () => {
+      hangs++;
+      return new Promise(() => {});
+    }),
     verb("help", async (ctx) => { ctx.out.print("HELP"); return { code: 0 }; }),
   ];
 }
@@ -64,6 +70,8 @@ function harness(opts: { commands?: CommandSpec[]; deps?: Partial<ReplDeps>; tty
     commands: opts.commands ?? makeCommands(),
   };
 
+  const hangsBefore = hangs;
+  let viewsWhenRead: number | null = null;
   const views: PromptView[] = [];
   const status: HomeStatus = {
     version: "9.9.9", cwd: HERE, project: null, guiHasProjectOpen: false, graphics: null,
@@ -78,7 +86,10 @@ function harness(opts: { commands?: CommandSpec[]; deps?: Partial<ReplDeps>; tty
     status: async () => status,
     sources: {
       projectName: async (env) => env.cwd.split(/[\\/]/).pop() ?? null,
-      photos: async () => (opts.photos ? { photos: opts.photos, look: async () => undefined } : null),
+      photos: async () => {
+        viewsWhenRead = views.length;
+        return opts.photos ? { photos: opts.photos, look: async () => undefined } : null;
+      },
       values: () => [],
       extensionNames: () => [],
       readDir: async () => [],
@@ -102,9 +113,13 @@ function harness(opts: { commands?: CommandSpec[]; deps?: Partial<ReplDeps>; tty
     err: () => errChunks.join(""),
     /** The prompt is up, waiting on its first line. */
     ready: () => until(() => views.length > 0),
+    /** The prompt has been drawn again with the project's photos known. */
+    photosKnown: () => until(() => viewsWhenRead !== null && views.length > viewsWhenRead),
     lastView: () => views[views.length - 1],
     send: (text: string) => stdin.push(text),
     interrupt: () => interrupt?.(),
+    /** Whether a "hang" command runs, and so listens for its interrupt. */
+    hanging: () => hangs > hangsBefore,
     count,
     until,
   };
@@ -164,7 +179,7 @@ describe("prompt", () => {
         streams.stdout.write("HOME-SCREEN\n");
       },
     });
-    await new Promise((r) => setTimeout(r, 20));
+    await h.until(() => warm.length === 1);
     h.send("ho");
     await h.ready();
     await h.until(() => h.lastView().line === "ho");
@@ -379,8 +394,7 @@ describe("prompt", () => {
     const h = harness();
     await h.ready();
     h.send("hang\r");
-    await h.until(() => h.out().includes("> hang"));
-    await new Promise((r) => setTimeout(r, 20));
+    await h.until(() => h.hanging());
     h.interrupt();
     await h.until(() => h.out().includes("[cancelled]"));
     expect(h.err()).not.toContain("Stopped.");
@@ -390,12 +404,22 @@ describe("prompt", () => {
     await h.result;
   });
 
+  it("keeps a Ctrl+C that comes right after Enter, before the command has started", async () => {
+    const h = harness();
+    await h.ready();
+    h.send(`hang\r${CTRL_C}`);
+    await h.until(() => h.out().includes("[cancelled]"));
+    h.send("echo ok\r");
+    await h.until(() => h.out().includes("echo:ok"));
+    h.send("exit\r");
+    expect(await h.result).toBe(0);
+  });
+
   it("the Ctrl+C key itself cancels a running command, since raw mode sends no signal", async () => {
     const h = harness();
     await h.ready();
     h.send("hang\r");
-    await h.until(() => h.out().includes("> hang"));
-    await new Promise((r) => setTimeout(r, 20));
+    await h.until(() => h.hanging());
     h.send(CTRL_C);
     await h.until(() => h.out().includes("[cancelled]"));
     h.send("exit\r");
@@ -454,17 +478,14 @@ describe("pasted lines", () => {
     const h = harness({ commands: makeCommands(seen) });
     await h.ready();
     h.send("hang\recho b\recho c\r");
-    await h.until(() => h.out().includes("> hang"));
-    await new Promise((r) => setTimeout(r, 20));
+    await h.until(() => h.hanging());
     h.interrupt();
     await h.until(() => h.out().includes("[cancelled]"));
-    await new Promise((r) => setTimeout(r, 50));
-    expect(seen).toEqual([]);
     h.send("echo d\r");
-    await h.until(() => seen.length === 1);
-    expect(seen[0].args).toEqual(["d"]);
+    await h.until(() => h.out().includes("echo:d"));
     h.send("exit\r");
     await h.result;
+    expect(seen.map((x) => x.args)).toEqual([["d"]]);
   });
 });
 
@@ -481,8 +502,7 @@ describe("pickers", () => {
   it("opens the photo picker on enter when a photo is missing, then runs with the choice", async () => {
     const seen: { cwd: string; args: string[] }[] = [];
     const h = harness({ commands: showing(seen), photos: PHOTOS });
-    await h.ready();
-    await new Promise((r) => setTimeout(r, 20));
+    await h.photosKnown();
     h.send("show\r");
     await h.until(() => h.lastView().picker?.title === "Choose a photo");
     h.send("2");
@@ -496,8 +516,7 @@ describe("pickers", () => {
 
   it("esc puts the line back untouched", async () => {
     const h = harness({ commands: showing(), photos: PHOTOS });
-    await h.ready();
-    await new Promise((r) => setTimeout(r, 20));
+    await h.photosKnown();
     h.send("show\r");
     await h.until(() => h.lastView().picker !== null);
     h.send("\x1b");
@@ -510,8 +529,7 @@ describe("pickers", () => {
   it("opens no picker for pasted lines", async () => {
     const seen: { cwd: string; args: string[] }[] = [];
     const h = harness({ commands: showing(seen), photos: PHOTOS });
-    await h.ready();
-    await new Promise((r) => setTimeout(r, 20));
+    await h.photosKnown();
     h.send("show\recho x\r");
     await h.until(() => seen.length === 2);
     expect(seen[1].args).toEqual(["x"]);

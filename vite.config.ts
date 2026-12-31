@@ -1,6 +1,7 @@
 /// <reference types="vitest/config" />
 import path from "path";
 import { readFileSync } from "fs";
+import { availableParallelism } from "os";
 import { defineConfig } from "vite";
 import { configDefaults } from "vitest/config";
 import react from "@vitejs/plugin-react";
@@ -60,6 +61,10 @@ export default defineConfig({
     // CI runner is a few times slower, which put a different one past the 5 s
     // default on each push. A hang still fails, just later.
     testTimeout: process.env.CI ? 30_000 : 5_000,
+    // One worker a core is slower than eight: on a 32-core PC the whole run took twice as
+    // long with sixteen, ran the memory out beside other work, and left workers that
+    // never started. Fewer also leaves room for what else the computer is doing.
+    maxWorkers: Math.max(1, Math.min(8, availableParallelism() - 1)),
     // The dom project's vmThreads workers keep what each file leaves behind, and
     // are only restarted past their share of the machine's memory: a full run
     // grew one to ~3.7 GB, more than a worker's heap holds on CI's macOS runner,
