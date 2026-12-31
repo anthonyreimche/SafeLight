@@ -43,6 +43,14 @@ macOS builds are produced by the `build-macos-dmg.sh` script (see [below](#macos
 
 > **Heads-up:** Safelight isn't notarized by Apple, so on first launch macOS may say the app is "damaged." It isn't — that's a quarantine warning for unsigned downloads. The [Troubleshooting → macOS](#macos) section has the one-line fix and the honest reason why.
 
+### Pre-releases
+
+A pre-release, such as v3.4.0-beta.1, is a build of the coming release for people who want to test it before it's out. It may have bugs. Safelight offers one only after you choose **All releases** in **Preferences ▸ Updates**, and it offers you the full release as soon as that is out.
+
+To go back, choose **Stable only** there and click **Go back to v…**. Safelight offers this only when the latest full release can open the catalogues your pre-release saves; when it can't, stay on the pre-release until the next full release. Extensions that need the newer version stay off until you update again.
+
+On Linux, some software installers refuse an older package than the one installed. Install it from a terminal instead: `sudo apt install --allow-downgrades ./<file>.deb` on Debian and Ubuntu, `sudo dnf downgrade ./<file>.rpm` on Fedora.
+
 ---
 
 ## Requirements
