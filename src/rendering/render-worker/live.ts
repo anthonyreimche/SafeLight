@@ -159,6 +159,7 @@ export function liveHandlers(ctx: WorkerContext): HandlersFor<LiveCmd> {
           // View aids (viewOnly stages) are for the eye: only the frames this
           // renderer shows draw them.
           drawsViewStages: true,
+          fitCanvas: true,
           // A retry (after an earlier initError) may land after setPipeline /
           // setStages messages already updated the latest* state — seed from
           // them, the same as ensureThumbRenderer, so recovery doesn't silently
