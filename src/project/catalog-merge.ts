@@ -70,6 +70,12 @@ export interface MergeOptions {
  *  choice of the person's: the newer is taken. */
 const DERIVED: ReadonlySet<PhotoGroup> = new Set(["location", "file", "decodeError", "fileReading", "created"]);
 
+/** Whether what differs in `group` between two versions of a photo was worked out by
+ *  the app. The shape is the person's only when they turned the photo: the frame
+ *  size alone is read from the file. */
+const isDerived = (group: PhotoGroup, a: StoredPhoto, b: StoredPhoto) =>
+  DERIVED.has(group) || (group === "shape" && (a.rotation ?? 0) === (b.rotation ?? 0));
+
 /** An edit with nothing done to the photo yet (its first step alone) counts as none. */
 const worked = (edit: EditState | undefined) => (edit && edit.stack.length > 1 ? edit : undefined);
 
@@ -117,7 +123,9 @@ class Side {
 
   /** Whether the person did something to the photo since the two parted. */
   workedOn(id: string): boolean {
-    return this.editChanged(id) || [...this.groups(id)].some((group) => !DERIVED.has(group));
+    const photo = this.photos.get(id)!;
+    const before = this.base?.photos.get(id);
+    return this.editChanged(id) || [...this.groups(id)].some((group) => !isDerived(group, before ?? photo, photo));
   }
 }
 
@@ -177,7 +185,7 @@ export function mergeCatalogs({ base, splitAt, here, folder, prefer }: MergeOpti
     for (const group of PHOTO_GROUPS) {
       let side: MergeSide = "folder";
       if (differ.has(group)) {
-        if (DERIVED.has(group) && mineChanged.has(group) === theirsChanged.has(group))
+        if (isDerived(group, mine, theirs) && mineChanged.has(group) === theirsChanged.has(group))
           side = newer(mineStamps?.[group], theirsStamps?.[group]) ? "here" : "folder";
         else if (group === "keywords" && mineChanged.has(group) === theirsChanged.has(group))
           record.keywords = mergeKeywords(parted?.photos.get(id)?.keywords ?? [], mine.keywords, theirs.keywords);

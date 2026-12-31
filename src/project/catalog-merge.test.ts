@@ -74,6 +74,17 @@ describe("mergeCatalogs", () => {
     expect(merge(same, structuredClone(same)).clashes).toEqual([]);
   });
 
+  it("doesn't take a frame size read later for something the person did", () => {
+    const here = catalog([record("a", { width: 6048 }), record("b", { rotation: 90 }), record("c")], base.edits);
+    const folder = catalog([record("a", { width: 6032 }), record("b"), record("c")], base.edits);
+
+    const merged = merge(here, folder);
+
+    expect(merged.clashes).toEqual([]);
+    expect(merged.here.edited).toBe(1);
+    expect(merged.folder.edited).toBe(0);
+  });
+
   it("joins the keywords both sides added", () => {
     const here = catalog([record("a", { keywords: ["lake"] }), record("b"), record("c")], [edit("a", 0.1)]);
     const folder = catalog([record("a", { keywords: ["dawn"] }), record("b"), record("c")], [edit("a", 0.1)]);
