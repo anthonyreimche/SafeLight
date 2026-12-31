@@ -6,7 +6,7 @@
 // Tests for the shared semver helper. Run with `npm test`.
 
 import { describe, it, expect } from "vitest";
-import { parseSemver, isSemver, compareSemver, isNewer, isPrerelease } from "./semver.ts";
+import { parseSemver, isSemver, compareSemver, isNewer, isPrerelease, meetsMinimum } from "./semver.ts";
 
 describe("parseSemver", () => {
   it("handles v-prefix, missing components, and garbage", () => {
@@ -79,5 +79,24 @@ describe("isPrerelease", () => {
     expect(isPrerelease("v2.0.0-rc.1")).toBe(true);
     expect(isPrerelease("1.3.0")).toBe(false);
     expect(isPrerelease("1.3.0+build.5")).toBe(false);
+  });
+});
+
+describe("meetsMinimum", () => {
+  it("takes the minimum itself and anything newer", () => {
+    expect(meetsMinimum("3.3.1", "3.3.1")).toBe(true);
+    expect(meetsMinimum("3.4.0", "3.3.1")).toBe(true);
+    expect(meetsMinimum("3.3.0", "3.3.1")).toBe(false);
+  });
+
+  it("takes a pre-release of the minimum, which testers run before it is out", () => {
+    expect(meetsMinimum("3.3.1-beta.1", "3.3.1")).toBe(true);
+    expect(meetsMinimum("3.3.1-beta.1", "3.3.2")).toBe(false);
+    expect(meetsMinimum("3.3.1-beta.1", "3.4.0")).toBe(false);
+  });
+
+  it("holds a pre-release to a minimum that names one", () => {
+    expect(meetsMinimum("3.3.1-beta.1", "3.3.1-beta.2")).toBe(false);
+    expect(meetsMinimum("3.3.1-beta.2", "3.3.1-beta.2")).toBe(true);
   });
 });

@@ -8,6 +8,7 @@ These workflows sort new issues onto the project board and turn tags into instal
 |---|---|---|---|
 | Sync Labels | `sync-labels.yml` | manual, or edit to `labels.json` | Creates/updates the label set |
 | Triage Issues | `triage.yml` | issue opened/reopened, or by hand for one issue | Labels it, puts bugs in the next release, and sets the board's Status, Priority and Size |
+| Pre-release | `prerelease.yml` | by hand only, by the repository's owner, on a `week/vX.Y.Z` branch | Tests and builds the week's work as `vX.Y.Z-beta.N` and publishes it as a pre-release, which Safelight offers to people who chose **All releases** |
 | Release | `release.yml` | push a `v*` tag | Builds Win/mac/Linux installers, attaches to a Release |
 
 ## One-time setup

@@ -12,6 +12,7 @@ import {
   dismissVersion,
   installVersion,
   openUrl,
+  resolveCurrentVersion,
   updateSupportFor,
   type CheckResult,
   type ReleaseEntry,
@@ -19,16 +20,19 @@ import {
 } from "@/update/update-checker";
 import { btnCls, Field, OptionRow, ToggleField } from "@/ui/preferences/fields";
 import type { PrefSection } from "@/ui/preferences/section-model";
+import { isPrerelease } from "@/update/semver";
 import { t, useT } from "@/i18n";
 
 /** View release + Download where this copy can install the release (Update &
  *  restart where it replaces itself), or one Open release page button where
- *  it can't. */
+ *  it can't. `goBackTo` names the earlier version an install would go back to. */
 function ReleaseActions({
   release,
+  goBackTo,
   className = "",
 }: {
   release: Pick<ReleaseEntry, "tag" | "releasesUrl" | "assetNames">;
+  goBackTo?: string;
   className?: string;
 }) {
   const t = useT();
@@ -89,9 +93,12 @@ function ReleaseActions({
                   },
                 );
               }}
+              title={goBackTo && t("prefs.updates.goBack.tip")}
               className="rounded bg-slider-fill px-2 py-0.5 text-[10px] font-medium text-on-accent hover:opacity-90"
             >
-              {support === "restart" ? t("prefs.updates.updateAndRestart") : t("prefs.updates.download")}
+              {goBackTo
+                ? t("prefs.updates.goBack", { version: goBackTo })
+                : support === "restart" ? t("prefs.updates.updateAndRestart") : t("prefs.updates.download")}
             </button>
             {state === "error" && (
               <span className="max-w-[180px] truncate text-[9px] text-danger" title={errMsg}>
@@ -143,6 +150,22 @@ function CheckResultBadge({
           {t("prefs.updates.upToDate", { version: result.currentVersion })}
         </p>
       );
+    case "on-prerelease":
+      return (
+        <div className="flex items-center gap-2 rounded border border-border bg-surface-2 px-3 py-2 text-[11px]">
+          <span className="text-text-primary">
+            {t("prefs.updates.onPrerelease", { version: result.currentVersion })}{" "}
+            <span className="text-text-muted">
+              {result.opensSavedWork
+                ? t("prefs.updates.latestFull", { version: result.release.version })
+                : t("prefs.updates.cantOpen", { release: result.release.version })}
+            </span>
+          </span>
+          {result.opensSavedWork && (
+            <ReleaseActions release={result.release} goBackTo={result.release.version} className="ml-auto" />
+          )}
+        </div>
+      );
     case "update-available":
       return (
         <div className="flex items-center gap-2 rounded border border-border bg-surface-2 px-3 py-2 text-[11px]">
@@ -178,12 +201,19 @@ export function UpdatesSection() {
   const [loadingReleases, setLoadingReleases] = useState(false);
   const [releasesError, setReleasesError] = useState<string | null>(null);
 
-  const checkNow = async () => {
+  const checkNow = async (on: UpdateChannel) => {
     setChecking(true);
     setResult(null);
-    const r = await checkForUpdateNow(__APP_VERSION__, channel);
+    const r = await checkForUpdateNow(__APP_VERSION__, on);
     setResult(r);
     setChecking(false);
+  };
+
+  const pickChannel = async (picked: UpdateChannel) => {
+    updateSettings({ updateChannel: picked });
+    setResult(null);
+    // Leaving pre-releases while on one: the check offers the way back.
+    if (picked === "stable" && isPrerelease(await resolveCurrentVersion())) await checkNow(picked);
   };
 
   const loadReleases = async () => {
@@ -216,7 +246,7 @@ export function UpdatesSection() {
             { value: "all", label: t("prefs.updates.channel.all") },
             { value: "stable", label: t("prefs.updates.channel.stable") },
           ]}
-          onChange={(v) => updateSettings({ updateChannel: v })}
+          onChange={(v) => void pickChannel(v)}
         />
       </Field>
 
@@ -224,7 +254,7 @@ export function UpdatesSection() {
 
       <Field label={t("prefs.updates.manualCheck")}>
         <button
-          onClick={() => void checkNow()}
+          onClick={() => void checkNow(channel)}
           disabled={checking}
           className={btnCls}
         >
@@ -276,7 +306,21 @@ export function UpdatesSection() {
                     {r.body.split("\n")[0].replace(/^[#\s*-]+/, "").trim()}
                   </span>
                 )}
-                <ReleaseActions release={r} className="ml-auto" />
+                {r.opensSavedWork ? (
+                  <ReleaseActions release={r} className="ml-auto" />
+                ) : (
+                  <div className="ml-auto flex shrink-0 items-center gap-2">
+                    <span className="text-[10px] text-text-muted" title={t("prefs.updates.cantOpen", { release: r.version })}>
+                      {t("prefs.updates.cantOpen.short")}
+                    </span>
+                    <button
+                      onClick={() => openUrl(r.releasesUrl)}
+                      className="shrink-0 rounded border border-border px-2 py-0.5 text-[10px] text-text-primary hover:bg-surface-3"
+                    >
+                      {t("prefs.updates.viewRelease")}
+                    </button>
+                  </div>
+                )}
               </div>
             ))}
           </div>
