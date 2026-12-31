@@ -1686,6 +1686,24 @@ export interface StageAtlasItem {
     dabs: BrushDab[];
 }
 
+/** What the result of a stage's passes is, which says how it carries on past
+ *  the photo's edge (ProcessingStageContribution.edgeResult):
+ *  - `colour`: a colour in linear light that takes the place of `lin`, a
+ *    blur's. It goes on from the one at the edge and turns into the copy's own
+ *    over `fade`, a share of the photo's long edge or the key of a float uniform
+ *    of the stage that holds one (the blur's reach). The copy's own gets the
+ *    light the filling stage gave the copy.
+ *  - `offset`: a value the inline adds, a lift. The copy's is moved by as much
+ *    as the edge's differs from what lies beside the place copied from.
+ *  - `factor`: a value the inline multiplies by, a gain. The copy's is scaled
+ *    the same way. */
+export type EdgeResult = {
+    as: "colour";
+    fade: number | string;
+} | {
+    as: "offset" | "factor";
+};
+
 export interface ProcessingStageContribution {
     /** Globally unique, e.g. "film-sim.halation". Ids under "core." and
      *  "builtin.denoise" are Safelight's own: registering one from an extension is
@@ -1878,6 +1896,15 @@ export interface ProcessingStageContribution {
      *  Develop holds while the stage is at work, so copy and photo are as sharp.
      *  Needs Safelight 3.3.1; older builds leave those places blank. */
     fillsFrame?: boolean;
+    /** For a stage with passes that read a pixel's neighbourhood (a blur, a local
+     *  contrast): how its result carries on past the photo's edge, where a
+     *  `fillsFrame` stage draws a copy. The passes run on the photo alone, so the
+     *  copy's result is that of the place it was copied from, which need not meet
+     *  the photo's at the edge: a line shows. With this, the inline's
+     *  `stageResult` in the copy meets the photo's. See EdgeResult. Changes
+     *  nothing in a frame no stage fills. Needs Safelight 3.3.1; older builds
+     *  ignore it. */
+    edgeResult?: EdgeResult;
     /** The stage needs the decode as the sensor recorded it, as a film negative
      *  inversion does to read the film's densities. While the stage is at work
      *  on a photo (its `dormantWhen` doesn't hold), the photo renders without
@@ -4332,7 +4359,7 @@ export interface SafelightAPI {
          *  is imported (to name it, sort it or file it by date): `exif`, the
          *  capture time as `dateCreated` (else the file's modification time), the
          *  XMP `rating` and `keywords`, and the file's `size`. A desktop file handle reads only the file's
-         *  first MiB; a HEIF file is read whole. Null for a type Safelight doesn't
+         *  first MiB; in a HEIF, X3F or CRW file, also the parts that hold them. Null for a type Safelight doesn't
          *  import, or a file that can't be read. Needs Safelight 3.2.8. */
         readMetadata: typeof readMetadata;
         /** Whether Safelight imports a file of this name (the project scan's
@@ -11349,7 +11376,7 @@ export interface FileMetadata {
 
 /** The EXIF and XMP Safelight reads when it imports `file`, read now, before
  *  it is imported: a desktop file handle reads only as much of the file's first
- *  MiB as its capture time needs (a HEIF file is read whole). Null for a file of a type Safelight doesn't import
+ *  MiB as its capture time needs, and the parts that hold it in a HEIF, X3F or CRW. Null for a file of a type Safelight doesn't import
  *  (by its name; a Blob without one is read), or one that can't be read. */
 declare function readMetadata(file: FileSystemFileHandle | Blob): Promise<FileMetadata | null>;
 

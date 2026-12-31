@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { releaseNotes, stampRelease } from "./changelog.mjs";
+import { releaseNotes, stampRelease, unreleasedNotes } from "./changelog.mjs";
 
 const BEFORE = [
   "# Changelog",
@@ -77,5 +77,17 @@ describe("releaseNotes", () => {
 
   test("a version with no section has no notes", () => {
     expect(releaseNotes(BEFORE, "9.9.9")).toBeNull();
+  });
+});
+
+describe("unreleasedNotes", () => {
+  test("holds what the coming release has so far, without the plans", () => {
+    expect(unreleasedNotes(BEFORE)).toBe(
+      ["### Added", "- **Lens Blur** — a new extension.", "", "### Fixed", "- A crash."].join("\n"),
+    );
+  });
+
+  test("is empty when nothing has changed yet", () => {
+    expect(unreleasedNotes("# Changelog\n\n## [Unreleased]\n\n## [3.2.6] - 2026-11-19\n")).toBe("");
   });
 });

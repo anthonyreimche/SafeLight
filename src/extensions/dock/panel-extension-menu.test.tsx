@@ -125,7 +125,8 @@ describe("a panel's extension in its header's menu", () => {
   it("offers neither for a panel of Safelight's own", () => {
     show(CORE_EXTENSION_ID, "builtin", { settings: true });
     openMenu();
-    expect(screen.getAllByRole("menuitem")).toHaveLength(1);
+    expect(offered(EXTENSIONS)).toBe(false);
+    expect(offered(PREFERENCES)).toBe(false);
     expect(offered("Pin to top")).toBe(true);
   });
 
@@ -152,7 +153,7 @@ describe("a panel's extension in its header's menu", () => {
   });
 });
 
-it("doesn't hint at a menu a header doesn't have", () => {
+it("hints at the menu on a panel with nothing of its own in it, which can still be moved", () => {
   show("acme.widget", "dev", { direction: "bottom" });
-  expect(header().title).not.toContain("Right-click");
+  expect(header().title).toContain("Right-click");
 });

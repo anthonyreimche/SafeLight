@@ -542,7 +542,7 @@ onMemoryCards(listener: (cards) => void): () => void;
 
 These are what Card Ingest is built on: read a card, plan names and folders, then hand each shot to `importFiles` with `unique`.
 
-- `readMetadata` reads the EXIF and XMP Safelight reads when it imports a file, before it is imported, so a file can be named, sorted or filed by its capture date first. A desktop file handle reads the file's first 256 KB, and on to its first MiB only when no capture time turned up; a HEIF file is read whole. `dateCreated` is the capture time, else the file's modification time. It is null for a type Safelight doesn't import, by its name, or a file that can't be read. Canon CR3 files are read too (their EXIF sits in Canon's own boxes), and import now dates them from the start as well.
+- `readMetadata` reads the EXIF and XMP Safelight reads when it imports a file, before it is imported, so a file can be named, sorted or filed by its capture date first. A desktop file handle reads the file's first 256 KB, and on to its first MiB only when no capture time turned up; a HEIF, X3F or CRW file is read on to the parts that hold its details, wherever they lie. `dateCreated` is the capture time, else the file's modification time. It is null for a type Safelight doesn't import, by its name, or a file that can't be read. Canon CR3 files are read too (their EXIF sits in Canon's own boxes), and import now dates them from the start as well.
 - `isSupportedName` is the project scan's rule for which files are photos.
 - `isRawName(name)` (3.2.9) says whether a name is one of the RAW formats, by its extension. A RAW photo is developed from its sensor data and shows the camera's preview until that decode lands; a stage pass can tell the two apart only with this, since the preview arrives as an ordinary bitmap (`uSrcLinear` false, as for a JPEG).
 - `captureTimeMs(exif)` (3.2.9) is when a photo was taken: its EXIF date-time with the sub-second digits, in milliseconds. EXIF has no time zone, so the camera's reading is taken as UTC. Only differences between photos mean anything, and a daylight-saving change can't reorder a time-lapse. It is null for a photo without a usable time. Use it to put a burst or a sequence in capture order rather than reading the date yourself.
@@ -631,7 +631,7 @@ A library source is a set of photos kept somewhere other than a folder on disk, 
 - **Timeouts.** Core bounds `list` at 2 minutes and `readPreview` at 1 minute; bound `readOriginal` yourself by the file's size.
 - The last source project opened reopens at the next launch once its extension has registered the source (up to 15 seconds later; the launch doesn't wait for it), as a folder does, unless something else was opened meanwhile.
 
-### Files that aren't photos (3.3.1)
+### Files that aren't photos (3.4.0)
 
 ```ts
 registerFileType(type: FileTypeContribution): void;
@@ -660,7 +660,7 @@ Shows a kind of file Safelight doesn't open, such as video clips, in the Library
 - **An export writes the still** and says so (`standIn: "still"`). Export the file itself from a tool of your own.
 - **An open project** is read again when your type covers files it had left out. At launch core remembers the types of the last run, so their files are there before your extension has started.
 - **Folders on disk only.** The files of a library source stay left out.
-- **With your extension off**, and in Safelight before 3.3.1, the files show as missing originals. Their records, ratings and edits stay in the catalogue and are whole again when it is back.
+- **With your extension off**, and in Safelight before 3.4.0, the files show as missing originals. Their records, ratings and edits stay in the catalogue and are whole again when it is back.
 
 ### Decoders (3.2.6)
 

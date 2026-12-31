@@ -1221,6 +1221,19 @@ export interface StageAtlasItem {
   dabs: import("@/catalog/types").BrushDab[];
 }
 
+/** What the result of a stage's passes is, which says how it carries on past
+ *  the photo's edge (ProcessingStageContribution.edgeResult):
+ *  - `colour`: a colour in linear light that takes the place of `lin`, a
+ *    blur's. It goes on from the one at the edge and turns into the copy's own
+ *    over `fade`, a share of the photo's long edge or the key of a float uniform
+ *    of the stage that holds one (the blur's reach). The copy's own gets the
+ *    light the filling stage gave the copy.
+ *  - `offset`: a value the inline adds, a lift. The copy's is moved by as much
+ *    as the edge's differs from what lies beside the place copied from.
+ *  - `factor`: a value the inline multiplies by, a gain. The copy's is scaled
+ *    the same way. */
+export type EdgeResult = { as: "colour"; fade: number | string } | { as: "offset" | "factor" };
+
 export interface ProcessingStageContribution {
   /** Globally unique, e.g. "film-sim.halation". Ids under "core." and
    *  "builtin.denoise" are Safelight's own: registering one from an extension is
@@ -1421,6 +1434,16 @@ export interface ProcessingStageContribution {
    *  Develop holds while the stage is at work, so copy and photo are as sharp.
    *  Needs Safelight 3.3.1; older builds leave those places blank. */
   fillsFrame?: boolean;
+
+  /** For a stage with passes that read a pixel's neighbourhood (a blur, a local
+   *  contrast): how its result carries on past the photo's edge, where a
+   *  `fillsFrame` stage draws a copy. The passes run on the photo alone, so the
+   *  copy's result is that of the place it was copied from, which need not meet
+   *  the photo's at the edge: a line shows. With this, the inline's
+   *  `stageResult` in the copy meets the photo's. See EdgeResult. Changes
+   *  nothing in a frame no stage fills. Needs Safelight 3.3.1; older builds
+   *  ignore it. */
+  edgeResult?: EdgeResult;
 
   /** The stage needs the decode as the sensor recorded it, as a film negative
    *  inversion does to read the film's densities. While the stage is at work

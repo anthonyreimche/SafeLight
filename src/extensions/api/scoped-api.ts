@@ -2127,15 +2127,15 @@ export interface SafelightAPI {
      *  id you hold replaces it. A project open already is read again to find the
      *  files. While your extension is off they show as missing originals, with
      *  their ratings and edits kept. See FileTypeContribution. Needs Safelight
-     *  3.3.1. */
+     *  3.4.0. */
     registerFileType(type: FileTypeContribution): void;
-    /** Take back a file type you registered. Needs Safelight 3.3.1. */
+    /** Take back a file type you registered. Needs Safelight 3.4.0. */
     unregisterFileType(id: string): void;
     /** The EXIF and XMP Safelight reads when it imports a file, read before it
      *  is imported (to name it, sort it or file it by date): `exif`, the
      *  capture time as `dateCreated` (else the file's modification time), the
      *  XMP `rating` and `keywords`, and the file's `size`. A desktop file handle reads only the file's
-     *  first MiB; a HEIF file is read whole. Null for a type Safelight doesn't
+     *  first MiB; in a HEIF, X3F or CRW file, also the parts that hold them. Null for a type Safelight doesn't
      *  import, or a file that can't be read. Needs Safelight 3.2.8. */
     readMetadata: typeof import("@/modules/library/read-metadata").readMetadata;
     /** Whether Safelight imports a file of this name (the project scan's
