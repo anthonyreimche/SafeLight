@@ -11,7 +11,8 @@
 
 import { describe, it, expect } from "vitest";
 import * as UTIF from "utif2";
-import { parseExif, readExifEntries, type RawExifIfds } from "@/catalog/exif";
+import { parseExif, readExifEntries } from "@/catalog/exif";
+import { serializeExifTiff, type RawExifIfds } from "@/catalog/exif-block";
 import {
   APP0,
   APP1,
@@ -31,7 +32,7 @@ import {
   utf8,
 } from "@/catalog/tiff-fixture";
 import { buildIccProfile, crc32, embedColorProfile } from "@/rendering/color-space";
-import { buildExportIfds, embedExif, serializeExifTiff, type ExportIfds } from "./exif-write";
+import { buildExportIfds, embedExif, type ExportIfds } from "./exif-write";
 import { encodeTiff } from "./tiff";
 
 // A camera-style source: descriptive tags worth carrying over, plus exactly the

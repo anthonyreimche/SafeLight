@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { openPreferences, PreferencesDialog } from "./PreferencesDialog";
-import { resetSettings } from "@/state/settings-store";
+import { resetSettings, updateSettings } from "@/state/settings-store";
 import type { NativeUpdatesBridge, UpdateSupport } from "@/extensions/types";
 
 const mocks = vi.hoisted(() => ({ updates: null as NativeUpdatesBridge | null }));
@@ -124,6 +124,82 @@ describe("Preferences ▸ Updates ▸ Release history", () => {
     expect(screen.queryByRole("button", { name: "View release" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Open release page" }));
     expect(window.open).toHaveBeenCalledWith(RELEASE_URL, "_blank", "noopener,noreferrer");
+  });
+});
+
+// #422: a tester goes back by choosing full releases only.
+describe("Preferences ▸ Updates ▸ on a pre-release", () => {
+  const entry = (version: string, prerelease = false) => ({
+    tag_name: `v${version}`,
+    html_url: `https://github.com/anthonyreimche/SafeLight/releases/tag/v${version}`,
+    body: "Notes",
+    draft: false,
+    prerelease,
+    assets: [{ name: `Safelight.Setup.${version}.exe` }],
+  });
+
+  const running = (version: string, releases: unknown[]) => {
+    vi.stubGlobal("safelightNative", {
+      appVersion: async () => version,
+      releases: { fetch: async () => releases },
+    });
+  };
+
+  async function openUpdates() {
+    const user = userEvent.setup();
+    updateSettings({ updateChannel: "all" });
+    render(<PreferencesDialog />);
+    act(() => openPreferences("Updates"));
+    return user;
+  }
+
+  it("offers the latest full release when pre-releases are turned off", async () => {
+    const bridge = desktop("install");
+    running("3.4.0-beta.2", [entry("3.4.0-beta.2", true), entry("3.3.0")]);
+    const user = await openUpdates();
+
+    await user.click(screen.getByRole("radio", { name: "Stable only" }));
+    await user.click(await screen.findByRole("button", { name: "Go back to v3.3.0" }));
+
+    expect(bridge.install).toHaveBeenCalledWith("anthonyreimche/SafeLight", "v3.3.0");
+  });
+
+  it("stays put when that release can't open the catalogues", async () => {
+    desktop("install");
+    running("3.4.0-beta.2", [entry("3.2.4")]);
+    const user = await openUpdates();
+
+    await user.click(screen.getByRole("radio", { name: "Stable only" }));
+
+    expect(await screen.findByText(/v3\.2\.4 can't open catalogues saved by this version/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Go back/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Download" })).toBeNull();
+  });
+
+  it("checks nothing when a full release is running", async () => {
+    desktop("install");
+    const fetchList = vi.fn(async () => [entry("3.3.0")]);
+    vi.stubGlobal("safelightNative", { appVersion: async () => "3.3.0", releases: { fetch: fetchList } });
+    const user = await openUpdates();
+
+    await user.click(screen.getByRole("radio", { name: "Stable only" }));
+    await act(async () => {});
+
+    expect(fetchList).not.toHaveBeenCalled();
+  });
+
+  it("offers no download of an earlier release that can't open the catalogues", async () => {
+    desktop("install");
+    running("3.4.0-beta.2", [entry("3.2.4")]);
+    const user = await openUpdates();
+
+    await user.click(screen.getByRole("button", { name: "Load releases" }));
+    await screen.findByText("v3.2.4");
+    await act(async () => {});
+
+    expect(screen.getByText("Can't open your catalogues")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "View release" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Download" })).toBeNull();
   });
 });
 

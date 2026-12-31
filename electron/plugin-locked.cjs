@@ -26,7 +26,7 @@ const crypto = require("node:crypto");
 const { validRepo } = require("./window-policy.cjs");
 const { isOfficialRepo, validManifest } = require("./extension-origins.cjs");
 const { retry, contains } = require("./plugin-files.cjs");
-const { checkInstallFiles, compareSemver, findRelease, isSemver, sha256Hex, zipFiles } = require("./plugin-releases.cjs");
+const { checkInstallFiles, compareSemver, findRelease, isSemver, meetsMinimum, sha256Hex, zipFiles } = require("./plugin-releases.cjs");
 const { bannedReason } = require("./extension-store/trust.cjs");
 
 const ORIGIN_FILE = ".safelight-origin.json";
@@ -271,7 +271,7 @@ function createLockedStore({ lockedDir, appVersion, fetchTrustList, releaseLists
         repo: full,
         release: { version, tag: downloaded?.release.tag ?? version },
         origin: downloaded?.asset ?? "the file",
-        appOlderThan: (min) => compareSemver(appVersion(), min) < 0,
+        appOlderThan: (min) => !meetsMinimum(appVersion(), min),
         appVersion: appVersion(),
       });
       if (manifest.id !== id) throw new Error(`The file for ${id} ${version} holds ${manifest.id}.`);

@@ -9,22 +9,27 @@ import {
   kelvinFromWhiteBalanceGains,
   whiteBalanceMultipliers,
 } from "@/rendering/blackbody";
+import { keepsRecordsLast, readCameraRecords } from "@/raw/camera-records";
+import type { FileParts } from "@/raw/file-parts";
 import { isHeifHead, readHeifExif, readHeifXmp } from "@/raw/heif-container";
+import { asciiEntry, type RawExifEntry, type RawExifIfds } from "./exif-block";
 import type { ExifData } from "./types";
 
 // Lightweight, dependency-free EXIF reader. Handles JPEG (Exif APP1), TIFF-based
 // formats including RAW (NEF, DNG, CR2, ARW, and RW2 and ORF, which write their
 // maker's version word), Fujifilm RAF, which keeps its EXIF in the JPEG preview
-// it embeds, and HEIF, which keeps it in an item anywhere in the file. We only
+// it embeds, Minolta MRW, which holds a TIFF structure in a block of its own, HEIF,
+// which keeps it in an item anywhere in the file, and Sigma X3F and Canon CRW,
+// which keep theirs past the picture data (raw/camera-records.ts). We only
 // read the tags the app surfaces; everything else is ignored. All parsing stays client-side.
 
 /** Which version of this reader reads a file: raised when it learns to find a
  *  capture time it missed, so the photos it found none in are read again
  *  (CatalogPhoto.undatedBy). */
-export const EXIF_READER = 1;
+export const EXIF_READER = 2;
 
-/** As far into a file as parseExif reads, but for HEIF: EXIF and MakerNotes sit
- *  near the file start. */
+/** As far into a file as parseExif reads, but for those that keep their EXIF
+ *  elsewhere (readsPastHead): EXIF and MakerNotes sit near the file start. */
 export const EXIF_HEAD_BYTES = 1 << 20;
 // Text tags land in catalog.json, which is written on every save.
 const ASCII_MAX_CHARS = 8 << 10;
@@ -131,29 +136,36 @@ function panasonicJpegExif(r: Reader, ifd0: Map<number, Entry>): number {
   if (!jpg || r.base !== 0 || r.view.getUint16(2, r.le) !== PANASONIC_VERSION) return -1;
   const at = dataOffset(r, jpg);
   if (at + 4 > r.view.byteLength || r.view.getUint16(at, false) !== 0xffd8) return -1;
-  return findApp1(r.view, at, EXIF_JPEG_SIG)?.start ?? -1;
+  return jpegExif(r.view, at);
 }
 
-const readHead = async (blob: Blob): Promise<ArrayBuffer> =>
-  (blob.size > EXIF_HEAD_BYTES ? blob.slice(0, EXIF_HEAD_BYTES) : blob).arrayBuffer();
+const readHead = (file: FileParts): Promise<ArrayBuffer> =>
+  file.slice(0, Math.min(file.size, EXIF_HEAD_BYTES)).arrayBuffer();
+
+/** Whether the file that opens with `head` keeps its EXIF where only the whole
+ *  file, or FileParts of it, can lead: the head alone gives none. */
+export const readsPastHead = (head: Uint8Array): boolean => isHeifHead(head) || keepsRecordsLast(head);
+
+const jpegExif = (view: DataView, soi: number): number => findApp1(view, soi, EXIF_JPEG_SIG)?.start ?? -1;
 
 /** The file's EXIF TIFF structure and where in `view` it starts. */
-async function locateTiff(blob: Blob, head: ArrayBuffer): Promise<{ view: DataView; base: number } | null> {
-  if (isHeifHead(new Uint8Array(head))) {
-    const tiff = await readHeifExif(blob);
-    return tiff ? { view: new DataView(tiff.buffer), base: 0 } : null;
+async function locateTiff(file: FileParts, head: ArrayBuffer): Promise<{ view: DataView; base: number } | null> {
+  const bytes = new Uint8Array(head);
+  if (readsPastHead(bytes)) {
+    const tiff = isHeifHead(bytes) ? await readHeifExif(file) : await readCameraRecords(file, bytes, jpegExif);
+    return tiff ? { view: new DataView(tiff.buffer, tiff.byteOffset, tiff.byteLength), base: 0 } : null;
   }
   const view = new DataView(head);
   const base = findTiffStart(view);
   return base < 0 ? null : { view, base };
 }
 
-export async function parseExif(blob: Blob): Promise<ExifData> {
+export async function parseExif(file: FileParts): Promise<ExifData> {
   try {
-    const head = await readHead(blob);
+    const head = await readHead(file);
     const view = new DataView(head);
     if (isCr3Head(view)) return parseCr3(view) ?? {};
-    const tiff = await locateTiff(blob, head);
+    const tiff = await locateTiff(file, head);
     return tiff ? parseTiff(tiff.view, tiff.base) : {};
   } catch {
     return {};
@@ -212,21 +224,6 @@ export function shutterSeconds(exif: Pick<ExifData, "shutterSpeed">): number | n
 // byte-order handling.
 // ---------------------------------------------------------------------------
 
-export interface RawExifEntry {
-  tag: number;
-  /** TIFF field type (1 BYTE, 2 ASCII, 3 SHORT, 4 LONG, 5 RATIONAL, …). */
-  type: number;
-  count: number;
-  /** Value bytes, little-endian regardless of the source file's byte order. */
-  value: Uint8Array;
-}
-
-export interface RawExifIfds {
-  ifd0: RawExifEntry[];
-  exif: RawExifEntry[];
-  gps: RawExifEntry[];
-}
-
 const IFD0_HARVEST = new Set<number>([
   TAG.ImageDescription,
   TAG.Make,
@@ -247,14 +244,14 @@ const EXIF_HARVEST_SKIP = new Set<number>([
 
 const HARVEST_MAX_VALUE = 8 << 10; // sanity cap; no relocatable tag is bigger
 
-export async function readExifEntries(blob: Blob): Promise<RawExifIfds | null> {
+export async function readExifEntries(file: FileParts): Promise<RawExifIfds | null> {
   try {
-    const head = await readHead(blob);
+    const head = await readHead(file);
     const view = new DataView(head);
     let ifds: RawExifIfds | null;
     if (isCr3Head(view)) ifds = harvestCr3(view);
     else {
-      const tiff = await locateTiff(blob, head);
+      const tiff = await locateTiff(file, head);
       ifds = tiff && harvestIfds(tiff.view, tiff.base);
     }
     return ifds && (ifds.ifd0.length || ifds.exif.length || ifds.gps.length) ? ifds : null;
@@ -308,17 +305,6 @@ function harvestCr3(view: DataView): RawExifIfds | null {
 function uniqueCameraEntries(r: Reader, ifd0: Map<number, Entry>): RawExifEntry[] {
   const camera = uniqueCamera(r, ifd0);
   return camera ? [asciiEntry(TAG.Make, camera.make), asciiEntry(TAG.Model, camera.model)] : [];
-}
-
-/** An ASCII entry, in the Latin-1 asciiTag decodes on re-import. Full Unicode
- *  belongs to XMP, not this tag type. */
-export function asciiEntry(tag: number, text: string): RawExifEntry {
-  const value = new Uint8Array(text.length + 1);
-  for (let i = 0; i < text.length; i++) {
-    const c = text.charCodeAt(i);
-    value[i] = c <= 0xff ? c : 0x3f; // '?'
-  }
-  return { tag, type: 2, count: value.length, value };
 }
 
 /** `entries`, then those of `more` whose tags it lacks. */
@@ -377,11 +363,11 @@ export interface XmpData {
 const XMP_TAG = 0x02bc; // TIFF IFD0 tag carrying the XMP packet
 const XMP_JPEG_SIG = "http://ns.adobe.com/xap/1.0/\0"; // JPEG XMP APP1 header
 
-export async function parseXmp(blob: Blob): Promise<XmpData> {
+export async function parseXmp(file: FileParts): Promise<XmpData> {
   try {
-    const head = await readHead(blob);
+    const head = await readHead(file);
     if (isHeifHead(new Uint8Array(head))) {
-      const xmp = await readHeifXmp(blob);
+      const xmp = await readHeifXmp(file);
       return xmp ? parseXmpText(new TextDecoder("utf-8").decode(xmp)) : {};
     }
     const text = extractXmpText(new DataView(head));
@@ -394,13 +380,13 @@ export async function parseXmp(blob: Blob): Promise<XmpData> {
 function extractXmpText(view: DataView): string | null {
   const container = locateMetadata(view);
   if (!container) return null;
-  if (container.kind === "tiff") return extractXmpFromTiff(view);
+  if (container.kind === "tiff") return extractXmpFromTiff(view, container.start);
   const xmp = findApp1(view, container.start, XMP_JPEG_SIG);
   return xmp ? decodeUtf8(view, xmp.start, xmp.end) : null;
 }
 
-function extractXmpFromTiff(view: DataView): string | null {
-  const tiff = openTiff(view, 0);
+function extractXmpFromTiff(view: DataView, base: number): string | null {
+  const tiff = openTiff(view, base);
   if (!tiff) return null;
   const { r, ifd0 } = tiff;
   const e = ifd0.get(XMP_TAG);
@@ -509,8 +495,8 @@ function decodeEntities(s: string): string {
     .replace(/&amp;/g, "&");
 }
 
-// Where a file keeps its EXIF and XMP: a TIFF header (TIFF-based RAW), or the
-// APP segments of a JPEG — the file itself, or the preview a Fujifilm RAF
+// Where a file keeps its EXIF and XMP: a TIFF header (TIFF-based RAW, or the one
+// in a Minolta MRW's TTW block), or the APP segments of a JPEG — the file itself, or the preview a Fujifilm RAF
 // embeds, which carries the RAF's whole EXIF block. The RAF header stores that
 // preview's offset at byte 84 and its length at 88, big-endian.
 interface MetadataContainer {
@@ -528,11 +514,27 @@ export function isFujifilmRaw(buffer: ArrayBuffer): boolean {
   return matchAscii(new DataView(buffer), 0, RAF_MAGIC);
 }
 
+const MRW_BLOCKS_AT = 8;
+const MRW_EXIF_BLOCK = "\0TTW";
+
+/** Offset of the TIFF header a Minolta MRW holds, or -1: the file opens with
+ *  blocks, each a name, a length and that many bytes. */
+function mrwTiff(view: DataView): number {
+  const le = matchAscii(view, 0, "\0MRI");
+  if (!le && !matchAscii(view, 0, "\0MRM")) return -1;
+  for (let at = MRW_BLOCKS_AT; at + 12 <= view.byteLength; at += 8 + view.getUint32(at + 4, le)) {
+    if (matchAscii(view, at, MRW_EXIF_BLOCK)) return at + 8;
+  }
+  return -1;
+}
+
 function locateMetadata(view: DataView): MetadataContainer | null {
   if (view.byteLength < 4) return null;
   const head = view.getUint16(0, false);
   if (head === 0xffd8) return { kind: "jpeg", start: 0 };
   if (head === 0x4949 || head === 0x4d4d) return { kind: "tiff", start: 0 };
+  const mrw = mrwTiff(view);
+  if (mrw >= 0) return { kind: "tiff", start: mrw };
   if (!matchAscii(view, 0, RAF_MAGIC) || view.byteLength < RAF_JPEG_OFFSET_AT + 4) return null;
   const jpeg = view.getUint32(RAF_JPEG_OFFSET_AT, false);
   if (jpeg + 4 > view.byteLength || view.getUint16(jpeg, false) !== 0xffd8) return null;
@@ -565,7 +567,7 @@ function findTiffStart(view: DataView): number {
   const container = locateMetadata(view);
   if (!container) return -1;
   if (container.kind === "tiff") return container.start;
-  return findApp1(view, container.start, EXIF_JPEG_SIG)?.start ?? -1;
+  return jpegExif(view, container.start);
 }
 
 /** The camera UniqueCameraModel names, when Make and Model don't: some linear

@@ -87,3 +87,11 @@ export function compareSemver(a: string, b: string): -1 | 0 | 1 {
 export function isNewer(current: string, candidate: string): boolean {
   return compareSemver(candidate, current) > 0;
 }
+
+/** Whether a build at `current` can run what needs `minimum`. A pre-release of
+ *  the minimum counts: it is the build that release is tested with, so what was
+ *  made for the release has to run on it. */
+export function meetsMinimum(current: string, minimum: string): boolean {
+  if (compareSemver(current, minimum) >= 0) return true;
+  return isPrerelease(current) && !isPrerelease(minimum) && compareSemver(minimum, parseSemver(current).join(".")) === 0;
+}

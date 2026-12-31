@@ -216,10 +216,81 @@ describe("checkForUpdateFull — release channels", () => {
     await expect(checkForUpdateFull("stable")).resolves.toEqual({ kind: "no-releases" });
   });
 
+  it("keeps a tag that names a pre-release off the stable channel, however it is marked", async () => {
+    stubNative(bridge("1.0.0", [release({ tag_name: "v2.0.0-beta.1" }), release({ tag_name: "v1.1.0" })]));
+
+    await expect(checkForUpdateFull("stable")).resolves.toMatchObject({ info: { version: "1.1.0" } });
+  });
+
   it("defaults to the stable channel", async () => {
     stubNative(bridge("1.0.0", [release({ tag_name: "v2.0.0-rc.1", prerelease: true })]));
 
     await expect(checkForUpdateFull()).resolves.toEqual(await checkForUpdateFull("stable"));
+  });
+});
+
+describe("checkForUpdateFull — on a pre-release (#422)", () => {
+  const list = [
+    release({ tag_name: "v3.4.0-beta.2", prerelease: true }),
+    release({ tag_name: "v3.3.0", assets: [{ name: "Safelight.Setup.3.3.0.exe" }] }),
+    release({ tag_name: "v3.2.4" }),
+  ];
+
+  it("offers the next pre-release while pre-releases are on", async () => {
+    stubNative(bridge("3.4.0-beta.1", list));
+
+    await expect(checkForUpdateFull("all")).resolves.toMatchObject({
+      kind: "update-available",
+      info: { version: "3.4.0-beta.2" },
+    });
+  });
+
+  it("offers the full release once it is out, on both channels", async () => {
+    stubNative(bridge("3.4.0-beta.2", [release({ tag_name: "v3.4.0" }), ...list]));
+
+    for (const channel of ["all", "stable"] as const)
+      await expect(checkForUpdateFull(channel)).resolves.toMatchObject({
+        kind: "update-available",
+        info: { version: "3.4.0" },
+      });
+  });
+
+  it("offers the way back to the latest full release on the stable channel", async () => {
+    stubNative(bridge("3.4.0-beta.2", list));
+
+    await expect(checkForUpdateFull("stable")).resolves.toEqual({
+      kind: "on-prerelease",
+      currentVersion: "3.4.0-beta.2",
+      release: {
+        version: "3.3.0",
+        tag: "v3.3.0",
+        releasesUrl: "https://github.com/anthonyreimche/SafeLight/releases/tag/v3.3.0",
+        assetNames: ["Safelight.Setup.3.3.0.exe"],
+      },
+      opensSavedWork: true,
+    });
+  });
+
+  it("says when that release can't open what this version saves", async () => {
+    stubNative(bridge("3.4.0-beta.2", [release({ tag_name: "v3.2.4" })]));
+
+    await expect(checkForUpdateFull("stable")).resolves.toMatchObject({
+      kind: "on-prerelease",
+      release: { version: "3.2.4" },
+      opensSavedWork: false,
+    });
+  });
+
+  it("is up to date on the newest pre-release while pre-releases are on", async () => {
+    stubNative(bridge("3.4.0-beta.2", list));
+
+    await expect(checkForUpdateFull("all")).resolves.toMatchObject({ kind: "up-to-date" });
+  });
+
+  it("raises no banner for the way back", async () => {
+    stubNative(bridge("3.4.0-beta.2", list));
+
+    await expect(checkForUpdate("stable")).resolves.toBeNull();
   });
 });
 
@@ -497,6 +568,7 @@ describe("fetchAllReleases", () => {
         body: "Release notes",
         prerelease: false,
         assetNames: ["Safelight.Setup.1.1.0.exe"],
+        opensSavedWork: true,
       },
       {
         version: "2.0.0-beta.1",
@@ -506,6 +578,7 @@ describe("fetchAllReleases", () => {
         body: "",
         prerelease: true,
         assetNames: [],
+        opensSavedWork: true,
       },
     ]);
   });
@@ -526,7 +599,17 @@ describe("fetchAllReleases", () => {
         body: "Release notes",
         prerelease: false,
         assetNames: [],
+        opensSavedWork: true,
       },
+    ]);
+  });
+
+  it("marks the releases that can't open what this version saves", async () => {
+    stubNative(bridge("3.4.0", [release({ tag_name: "v3.3.0" }), release({ tag_name: "v3.2.4" })]));
+
+    await expect(fetchAllReleases()).resolves.toMatchObject([
+      { version: "3.3.0", opensSavedWork: true },
+      { version: "3.2.4", opensSavedWork: false },
     ]);
   });
 
@@ -580,11 +663,30 @@ describe("installVersion", () => {
   it("hands the SafeLight repo and the requested tag to the installer", async () => {
     const install = vi.fn(() => Promise.resolve());
     mocks.updates = { install };
-    stubNative();
+    stubNative(bridge("1.0.0", []));
 
     await installVersion("v1.1.0");
 
     expect(install).toHaveBeenCalledWith("anthonyreimche/SafeLight", "v1.1.0");
+  });
+
+  it("goes back to an earlier release that opens what this version saves", async () => {
+    const install = vi.fn(() => Promise.resolve());
+    mocks.updates = { install };
+    stubNative(bridge("3.4.0-beta.1", []));
+
+    await installVersion("v3.3.0");
+
+    expect(install).toHaveBeenCalledWith("anthonyreimche/SafeLight", "v3.3.0");
+  });
+
+  it("refuses an earlier release that couldn't open it", async () => {
+    const install = vi.fn(() => Promise.resolve());
+    mocks.updates = { install };
+    stubNative(bridge("3.4.0-beta.1", []));
+
+    await expect(installVersion("v3.2.4")).rejects.toThrow("v3.2.4 can't open catalogues saved by this version");
+    expect(install).not.toHaveBeenCalled();
   });
 });
 
