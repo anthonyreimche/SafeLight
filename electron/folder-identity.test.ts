@@ -137,6 +137,13 @@ describe("keptCatalogs", () => {
     expect(listed.find((entry) => entry.path === "D:\\Bare")?.folder).toBeNull();
   });
 
+  it("lists those moved back to their folder when asked, with when", async () => {
+    catalog("shoot-0123abcd", { "catalog.json": "{}", ".kept-here": "D:\\Shoot" });
+    const dir = catalog("back-0123abcd", { "catalog.json": "{}", ".moved-back": "D:\\Back", ".kept-folder.json": '{"seenAt":5}' });
+    const listed = await createFsBridge({ userData: root, writer }).keptCatalogs(null, true);
+    expect(listed).toEqual([{ dir, path: "D:\\Back", folder: { seenAt: 5 }, markedAt: expect.any(Number) }]);
+  });
+
   it("is empty before any was made", async () => {
     expect(await createFsBridge({ userData: root, writer }).keptCatalogs(null)).toEqual([]);
   });

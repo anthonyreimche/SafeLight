@@ -1216,7 +1216,7 @@ describe.each(BUILDS)("a catalogue that can't be used as saved ($label)", (cfg) 
     expect(opened.newPhotos).toEqual([]);
   });
 
-  it("keeps the newest three damaged catalogues and three damaged backups, no more", async () => {
+  it("keeps every damaged catalogue and damaged backup, for the person to delete", async () => {
     const p = mount(cfg, FILES);
     const stamp = (n: number) => `2026-01-0${n}T00-00-00-000Z`;
     for (const n of [1, 2, 3, 4]) {
@@ -1229,11 +1229,23 @@ describe.each(BUILDS)("a catalogue that can't be used as saved ($label)", (cfg) 
     await open(p);
 
     const kept = keptCopies(p).map((copy) => copy.text);
-    expect(kept).toHaveLength(6);
-    expect(kept).not.toContain("catalogue 1");
-    expect(kept).not.toContain("backup 1");
+    expect(kept).toHaveLength(10);
+    expect(kept).toContain("catalogue 1");
+    expect(kept).toContain("backup 1");
     expect(kept).toContain('{"version":1,"photos":[');
     expect(kept).toContain('{"version":1,"edits":[');
+  });
+
+  it("keeps one copy of a damaged catalogue it finds again, not one an open", async () => {
+    const p = mount(cfg, FILES);
+    const cut = '{"version":1,"photos":[';
+    p.fs.put(`${p.slPath}/catalog.corrupt-2026-01-01T00-00-00-000Z.json`, cut);
+    p.fs.put(`${p.slPath}/catalog.json`, cut);
+
+    const opened = await open(p);
+
+    expect(keptCopies(p).map((copy) => copy.text)).toEqual([cut]);
+    expect(opened.recovered).toEqual({ from: "rescan", kept: "catalog.corrupt-2026-01-01T00-00-00-000Z.json" });
   });
 
   it("restores a missing catalogue from its backup", async () => {
@@ -3916,7 +3928,7 @@ describe("a save that fails", () => {
     ],
     [
       "Error invoking remote method 'fs:write': Error: ENOTDIR: not a directory, open 'D:\\DCIM\\.safelight\\catalog.json'",
-      "ENOTDIR: not a directory, open 'D:\\DCIM\\.safelight\\catalog.json'",
+      "a file is where a folder should be, or a folder where a file should be",
     ],
   ])("leaves out how the desktop app passes on %s", async (message, reason) => {
     const { p, storage, photos, statuses } = await saved();

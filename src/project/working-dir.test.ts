@@ -402,7 +402,7 @@ describe("resolveWorkingDir", () => {
     expect(b._files.has("/data/card-abc/.safelight/catalog.json")).toBe(false); // spillover retired
   });
 
-  it("keeps only the newest copies of the catalogues earlier folds replaced", async () => {
+  it("keeps the catalogues earlier folds replaced, for the person to delete", async () => {
     const stamp = (n: number) => `2026-01-0${n}T00-00-00-000Z`;
     const old = Object.fromEntries(
       [1, 2, 3].map((n) => [`/card/.safelight/catalog.before-merge-${stamp(n)}.json`, `fold ${n}`]),
@@ -420,8 +420,7 @@ describe("resolveWorkingDir", () => {
 
     await resolveWorkingDir(rootReturning(writeableSl()));
 
-    expect(b._files.has(`/card/.safelight/catalog.before-merge-${stamp(1)}.json`)).toBe(false);
-    expect(keptBeforeMerge(b).sort()).toEqual(['{"v":"in-folder"}', "fold 2", "fold 3"].sort());
+    expect(keptBeforeMerge(b).sort()).toEqual(['{"v":"in-folder"}', "fold 1", "fold 2", "fold 3"].sort());
     expect(b._text("/card/.safelight/catalog.json.note")).toBe("not a copy");
   });
 
@@ -1019,7 +1018,7 @@ describe("resolveWorkingDir with per-photo edit files", () => {
     expect(b._files.has(`${SPILL}/.seeded`)).toBe(true); // still to fold
   });
 
-  it("keeps only the newest three before-merge directories of replaced edits", async () => {
+  it("keeps the edits earlier folds replaced", async () => {
     const stamp = (n: number) => `2026-01-0${n}T00-00-00-000Z`;
     const old = Object.fromEntries(
       [1, 2, 3].map((n) => [
@@ -1041,10 +1040,10 @@ describe("resolveWorkingDir with per-photo edit files", () => {
 
     await resolveWorkingDir(rootReturning(writeableSl()));
 
-    expect([...b._files.keys()].some((p) => p.includes(`before-merge-${stamp(1)}`))).toBe(false);
+    expect(b._files.has(`/card/.safelight/before-merge-${stamp(1)}/edits/ab/p1.json`)).toBe(true);
     expect(b._files.has(`/card/.safelight/before-merge-${stamp(2)}/edits/ab/p2.json`)).toBe(true);
     expect(b._files.has(`/card/.safelight/before-merge-${stamp(3)}/edits/ab/p3.json`)).toBe(true);
-    expect(keptEdits(b)).toHaveLength(3); // the two old directories left, and this fold's
+    expect(keptEdits(b)).toHaveLength(4); // the three old directories, and this fold's
   });
 
   it("changes nothing more than today for a spillover with no edits directory", async () => {

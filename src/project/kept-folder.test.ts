@@ -28,7 +28,7 @@ vi.mock("@/state/settings-store", () => ({
 import { ProjectStorage, type ProjectStorageDeps } from "./project-storage";
 import { nativeDirectoryHandle } from "./native-fs";
 import { keepHere, keptWorkingDir } from "./kept-here";
-import { bindKept, KeptFolderUnsureError, matchKept, refuseKept, whereKeptFolderIs } from "./kept-match";
+import { bindKept, KeptFolderUnsureError, matchKept, refusedCatalogs, refuseKept, whereKeptFolderIs } from "./kept-match";
 import { MOVE_JOURNAL } from "./before-merge";
 import { moveBack, planMoveBack } from "./move-back";
 import { resolveWorkingDir } from "./working-dir";
@@ -270,6 +270,36 @@ describe("a copy of the folder on a second drive", () => {
     await bindKept(bridge, kept, shoot("E"), here);
 
     expect(await session(shoot("E"))).toMatchObject({ storageLocation: "this-computer", externalPath: dir });
+  });
+
+  it("opens on the kept catalogue once the answer that it was another is taken back, its own left as it is", async () => {
+    const dir = await keep();
+    copyTo("D", "E");
+    fs.rmSync(at("D"), { recursive: true });
+    const asked = (await matchKept(bridge, shoot("E"), null))!;
+    expect(await refusedCatalogs(bridge, shoot("E"), null)).toEqual([]);
+    await refuseKept(bridge, asked.kept, shoot("E"), asked.here);
+    await session(shoot("E"), rate("b", 4));
+    const own = text("E", "shoot", ".safelight", "catalog.json");
+
+    const [{ kept, here, original }] = await refusedCatalogs(bridge, shoot("E"), null);
+    expect({ path: kept.path, original }).toEqual({ path: shoot("D"), original: null });
+    await bindKept(bridge, kept, shoot("E"), here);
+
+    expect(await session(shoot("E"))).toMatchObject({ storageLocation: "this-computer", externalPath: dir });
+    expect(text("E", "shoot", ".safelight", "catalog.json")).toBe(own);
+    expect(await refusedCatalogs(bridge, shoot("E"), null)).toEqual([]);
+  });
+
+  it("stays another folder while the original is in the computer", async () => {
+    await keep();
+    copyTo("D", "E");
+    fs.renameSync(at("D"), path.join(os.tmpdir(), path.basename(temp) + "-away"));
+    const { kept, here } = (await matchKept(bridge, shoot("E"), null))!;
+    await refuseKept(bridge, kept, shoot("E"), here);
+    fs.renameSync(path.join(os.tmpdir(), path.basename(temp) + "-away"), at("F"));
+
+    expect(await refusedCatalogs(bridge, shoot("E"), null)).toMatchObject([{ original: shoot("F") }]);
   });
 });
 

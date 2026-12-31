@@ -85,8 +85,9 @@ export interface NativeFsBridge {
    *  Electron builds — feature-detect. */
   externalCatalogVariants?(rootPath: string, baseOverride?: string | null): Promise<number[]>;
   /** The catalogues this computer keeps for a project folder, under `baseOverride`
-   *  (or the app data dir). Needs Safelight 3.3.1. */
-  keptCatalogs?(baseOverride?: string | null): Promise<KeptCatalogEntry[]>;
+   *  (or the app data dir). With `movedBack`, those moved back into their folder
+   *  instead, `markedAt` being when. Needs Safelight 3.3.1. */
+  keptCatalogs?(baseOverride?: string | null, movedBack?: boolean): Promise<KeptCatalogEntry[]>;
   /** Which folder is at `path` now, whatever its drive is called; null when there
    *  is none. Needs Safelight 3.3.1. */
   folderIdentity?(path: string): Promise<FolderIdentity | null>;

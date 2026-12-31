@@ -244,15 +244,15 @@ describe("a catalogue the open recovered", () => {
     expect(useProjectStore.getState().openError).toBeNull();
   });
 
-  it("names the copy a fold of read-only edits kept, apart from the session backup", async () => {
+  it("says where the catalogue a fold of read-only edits replaced is listed", async () => {
     h.open.mockResolvedValue(opened({ promotedFromExternal: "C:\\Safelight\\catalogs\\shoot" }));
 
     await useProjectStore.getState().openProject(shoot);
 
     expect(useProjectStore.getState().storageNotice).toBe(
       "Edits you made to “Shoot” while it was read-only have been merged back into its " +
-        "catalogue. The catalogue from before the merge was kept in .safelight as " +
-        "catalog.before-merge- followed by the date and time, in case you need it.",
+        "catalogue. The catalogue from before the merge is listed under Preferences ▸ Previews ▸ " +
+        "This project's earlier catalogues, in case you need it.",
     );
   });
 

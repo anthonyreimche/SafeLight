@@ -66,6 +66,9 @@ export interface CatalogStorage {
    *  to write. Writes made through it still persist. Closing it again does nothing.
    *  setCatalogStorage closes the storage it replaces. */
   close?(): void;
+  /** Resolves once this storage is closed and has written all it had to, after
+   *  which it writes no catalogue any more: another takes that one's place. */
+  retire?(): Promise<void>;
 }
 
 const empty: CatalogStorage = {

@@ -36,6 +36,26 @@ describe("fsErrorText", () => {
     );
   });
 
+  it.each([
+    ["ETIMEDOUT", "the drive or network share is disconnected"],
+    ["EHOSTUNREACH", "the drive or network share is disconnected"],
+    ["EMFILE", "too many files are open at once"],
+    ["ENAMETOOLONG", "the name or path is too long for the disk"],
+    ["EEXIST", "something of that name is already there"],
+    ["ENOTEMPTY", "something of that name is already there"],
+    ["ENOTDIR", "a file is where a folder should be, or a folder where a file should be"],
+    ["EINVAL", "the system reported the error EINVAL"],
+    ["UNKNOWN", "the system reported the error UNKNOWN"],
+  ])("words %s rather than show the system's English", (errno, text) => {
+    expect(fsErrorText(ipc(errno, "some text of the system's"))).toBe(text);
+  });
+
+  it("words the browser's refusals as the desktop's", () => {
+    expect(fsErrorText(new DOMException("denied", "NotAllowedError"))).toBe("the file is locked or not writable");
+    expect(fsErrorText(new DOMException("held", "NotReadableError"), { op: "read" })).toBe("the file is locked or can't be read");
+    expect(fsErrorText(new DOMException("gone", "NotFoundError"), { target: "file" })).toBe("the file is no longer there");
+  });
+
   it("words a full browser quota the same as a full disk", () => {
     expect(fsErrorText(new DOMException("quota", "QuotaExceededError"))).toBe("the disk is full");
   });

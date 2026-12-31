@@ -107,11 +107,13 @@ function recordOf(value: unknown, markedAt: number): KeptRecord {
   };
 }
 
+const basesOf = (base: string | null) => (base ? [base, null] : [null]);
+
 /** Every catalogue this computer keeps, under `base` and the app's data, so a
  *  change of the separate catalogue location loses none. A bridge that can't list
  *  them is asked for the one at `rootPath`. */
 async function keptCatalogs(fs: MatchBridge, rootPath: string, base: string | null): Promise<KeptCatalog[]> {
-  const bases = base ? [base, null] : [null];
+  const bases = basesOf(base);
   const byDir = new Map<string, KeptCatalog>();
   for (const at of bases) {
     if (fs.keptCatalogs) {
@@ -183,6 +185,58 @@ export async function matchKept(fs: MatchBridge, rootPath: string, base: string 
     if ((await judgeVolume(fs, rootPath, kept.dir)) === "same") return { kind: "ask", kept, here };
   }
   return null;
+}
+
+/** A catalogue the person said isn't the folder's (refuseKept). */
+export interface RefusedCatalog {
+  kept: KeptCatalog;
+  /** The folder it was said about, as it is now. */
+  here: FolderIdentity | null;
+  /** Where the folder the catalogue is for is, when that one is in the computer too:
+   *  the answer then stands. */
+  original: string | null;
+}
+
+/** The catalogues this computer keeps that the person said aren't those of the
+ *  folder at `rootPath`, the one opened last first. */
+export async function refusedCatalogs(
+  fs: MatchBridge,
+  rootPath: string,
+  base: string | null,
+): Promise<RefusedCatalog[]> {
+  const here = (await fs.folderIdentity?.(rootPath)) ?? null;
+  if (here === null) return [];
+  const refused = (await keptCatalogs(fs, rootPath, base))
+    .filter((kept) => kept.record.refused.includes(refusalKey(kept, here, rootPath)))
+    .sort((a, b) => b.record.seenAt - a.record.seenAt);
+  return Promise.all(
+    refused.map(async (kept) => {
+      const { identity } = kept.record;
+      const found = identity?.volume && !sameFolder(identity, here) ? await fs.findFolder?.(identity) : null;
+      if (found) return { kept, here, original: found };
+      const atOldPath = !samePath(kept.path, rootPath) && (await isElsewhere(fs, kept));
+      return { kept, here, original: atOldPath ? kept.path : null };
+    }),
+  );
+}
+
+/** The catalogues this computer kept for the folder at `rootPath` that were moved
+ *  back into it (move-back.ts), and when each was, in ms. */
+export async function movedBackCatalogs(
+  fs: MatchBridge,
+  rootPath: string,
+  base: string | null,
+): Promise<{ dir: string; at: number }[]> {
+  if (!fs.keptCatalogs) return [];
+  const here = (await fs.folderIdentity?.(rootPath)) ?? null;
+  const byDir = new Map<string, number>();
+  for (const under of basesOf(base))
+    for (const { dir, path, folder, markedAt } of await fs.keptCatalogs(under, true)) {
+      const { identity } = recordOf(folder, markedAt);
+      const known = here !== null && here.volume !== null && identity !== null && identity.volume !== null;
+      if (known ? sameFolder(identity, here) : samePath(path, rootPath)) byDir.set(dir, markedAt);
+    }
+  return [...byDir].map(([dir, at]) => ({ dir, at }));
 }
 
 /** Where the folder at `rootPath`, which this computer keeps a catalogue for, is

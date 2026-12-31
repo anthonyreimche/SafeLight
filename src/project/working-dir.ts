@@ -85,7 +85,7 @@ import {
 } from "./catalog-errors";
 import { newer, readChangeStamps, type ChangeStamp } from "./change-stamps";
 import { fileTimestamp, isNotFound, parseJSONObject, safeName } from "./fs";
-import { bytesEqual, MOVE_JOURNAL, pruneBeforeMergeCopies } from "./before-merge";
+import { bytesEqual, MOVE_JOURNAL } from "./before-merge";
 import { bindSourceCache, isSourceRoot, sourceRefOf } from "./library-sources";
 import { isNativeFS, nativeDirectoryHandle, nativeFs, nativePathOf } from "./native-fs";
 import { ACCESS_DENIED } from "./scan";
@@ -441,7 +441,6 @@ async function promoteSeparateCatalog(
       }
       await fs.write(inCat, extInfo!.data); // fold the read-only-session edits back in
     }
-    if (foldCatalog || editsTaken) await pruneBeforeMergeCopies(fs, inSl).catch(() => {});
     // Retire the spillover so a stuck marker has nothing to re-promote and the
     // next read-only spell re-seeds fresh from the (now-current) in-folder catalogue.
     // With nothing (newer) to fold, only the spent marker + pointer are consumed, so

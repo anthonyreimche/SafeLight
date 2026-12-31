@@ -8,13 +8,15 @@
 // project-storage for how a storage opens and saves it.
 
 import type { EditState, StoredPhoto } from "@/catalog/types";
+import { bytesEqual } from "./before-merge";
 import { readChangeStamps, type ChangeStamps } from "./change-stamps";
 import {
   fileTimestamp,
   isPlainObject,
   listNames,
+  parseJSONObject,
+  readBlobIfThere,
   readJSONFile,
-  removeEntry,
   writeBlob,
   type JSONFileRead,
 } from "./fs";
@@ -53,9 +55,6 @@ export const BACKUP = "catalog.bak.json";
 /** The backups before it, newest first. A session writes BACKUP over the newest
  *  and each moves down one place, so a few bad sessions in a row leave a good one. */
 export const OLDER_BACKUPS = ["catalog.bak-1.json", "catalog.bak-2.json"];
-/** How many of each kind of catalog.corrupt-<time>.json is kept; the rest are
- *  removed as a new one is written. Each is a whole catalogue. */
-const KEPT_COPIES = 3;
 
 /** How open() recovered a catalogue it couldn't use as saved: restored from its
  *  backup, or rebuilt by importing the folder again. `kept` names the copy of the
@@ -161,34 +160,54 @@ async function readCatalogFile(
   return read;
 }
 
+/** A catalogue saved beside another, as an open would take it, and the photos whose
+ *  edit it holds can't be read; null when it holds nothing that can be used. Throws
+ *  CatalogTooNewError for a newer version's. */
+export function openSavedCopy(bytes: Uint8Array): (OpenedCatalog & { unreadEdits: Set<string> }) | null {
+  const saved = parseJSONObject(bytes);
+  if (!saved || (saved.photos === undefined && typeof saved.version !== "number")) return null;
+  const opened = openCatalog(saved);
+  if (opened.damaged) return null;
+  const read = new Set(opened.file.edits.map((edit) => edit.photoId));
+  const entries: unknown[] = Array.isArray(saved.edits) ? saved.edits : [];
+  const unread = entries.flatMap((edit) =>
+    isPlainObject(edit) && typeof edit.photoId === "string" && !read.has(edit.photoId) ? [edit.photoId] : [],
+  );
+  return { ...opened, unreadEdits: new Set(unread) };
+}
+
 /** Keep a copy of a catalogue file (`catalog` or `catalog.bak`) the open won't keep
- *  as it was, beside it, and return the copy's name. A copy that can't be written
- *  stops the open: the save that follows would replace the only one. */
+ *  as it was, beside it, and return the copy's name; the person deletes these
+ *  (saved-catalogs.ts). The newest one already there stands for it when it is the
+ *  same, as when an earlier open kept it and couldn't save. A copy that can't be
+ *  written stops the open: the save that follows would replace the only one. */
 async function keepAside(
   sl: FileSystemDirectoryHandle,
   bytes: Uint8Array<ArrayBuffer>,
   of: "catalog" | "catalog.bak" = "catalog",
 ) {
+  const already = await newestKept(sl, `${of}.corrupt-`);
+  if (already && bytesEqual(already.bytes, bytes)) return already.name;
   const name = `${of}.corrupt-${fileTimestamp()}.json`;
   try {
     await writeBlob(sl, name, new Blob([bytes]));
   } catch (error) {
     throw new CatalogDamagedError(error);
   }
-  await pruneKeptCopies(sl, `${of}.corrupt-`);
   return name;
 }
 
-/** Remove all but the newest KEPT_COPIES files named `prefix` + a time + .json. A
- *  copy that can't be removed stays; it is no reason to stop the open. */
-async function pruneKeptCopies(sl: FileSystemDirectoryHandle, prefix: string): Promise<void> {
+/** The newest file named `prefix` + a time + .json, or null when there is none, or
+ *  it can't be read. */
+async function newestKept(sl: FileSystemDirectoryHandle, prefix: string): Promise<{ name: string; bytes: Uint8Array } | null> {
   try {
-    const copies: string[] = [];
-    for await (const name of listNames(sl))
-      if (name.startsWith(prefix) && name.endsWith(".json")) copies.push(name);
-    for (const name of copies.sort().slice(0, -KEPT_COPIES)) await removeEntry(sl, name);
-  } catch (error) {
-    console.warn("[project] old copies of the catalogue couldn't be removed:", error);
+    const names: string[] = [];
+    for await (const name of listNames(sl)) if (name.startsWith(prefix) && name.endsWith(".json")) names.push(name);
+    const name = names.sort().at(-1);
+    const blob = name === undefined ? null : await readBlobIfThere(sl, name);
+    return name !== undefined && blob ? { name, bytes: new Uint8Array(await blob.arrayBuffer()) } : null;
+  } catch {
+    return null;
   }
 }
 
