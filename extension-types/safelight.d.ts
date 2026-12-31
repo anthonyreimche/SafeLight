@@ -8033,6 +8033,13 @@ export interface ExportResult {
      *  a program couldn't hold a copy for every mask. Fewer effects may keep
      *  them, at any size. Needs Safelight 3.2.10. */
     withoutEffectsTooMany?: string[];
+    /** The exported photos drawn without an extension's mask, because the size it
+     *  gave didn't match its data, each with the names of the extensions. Needs
+     *  Safelight 3.3.1. */
+    masksLeftOut?: {
+        filename: string;
+        effects: string[];
+    }[];
     /** The file names of the photos skipped because their originals are missing
      *  (CatalogPhoto.missing). Needs Safelight 3.2.10. */
     missing?: string[];

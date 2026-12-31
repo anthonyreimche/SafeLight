@@ -25,6 +25,7 @@ const shortfalls = result({
   withoutEffectsAtSize: ["Grain"],
   withoutEffectsTooMany: ["Relight"],
   missing: ["a.dng", "b.dng"],
+  masksLeftOut: ["1", "2", "3", "4", "5", "6"].map((n) => ({ filename: `${n}.dng`, effects: ["AI Select"] })),
   zipFellBack: true,
 });
 
@@ -52,8 +53,23 @@ describe("exportStatus", () => {
     );
   });
 
+  it("names the photos exported without a mask, and whose mask it was", () => {
+    updateSettings({ language: "en" });
+    expect(exportStatus(result({ masksLeftOut: [{ filename: "a.dng", effects: ["AI Select"] }] }))).toBe(
+      "Exported 3 photos. Exported without AI Select's mask (its size didn't match the photo): a.dng.",
+    );
+    const two = [
+      { filename: "a.dng", effects: ["AI Select", "Fuzzy Select"] },
+      { filename: "b.dng", effects: ["AI Select"] },
+    ];
+    expect(exportStatus(result({ masksLeftOut: two }))).toContain(
+      "Exported without the masks of AI Select and Fuzzy Select (their sizes didn't match the photo): a.dng and b.dng.",
+    );
+    expect(exportStatus(shortfalls)).toContain("(its size didn't match the photo): 1.dng, 2.dng, 3.dng, 4.dng and 2 more.");
+  });
+
   it.each(LANGUAGES.filter((l) => l.code !== "en").map((l) => l.code))("leaves no English in %s", (language) => {
     updateSettings({ language });
-    expect(exportStatus(shortfalls)).not.toMatch(/exported|effect'|skipped|delivered|\{\w+\}/);
+    expect(exportStatus(shortfalls)).not.toMatch(/exported|Exported|effect'|mask |skipped|delivered|\{\w+\}/);
   });
 });

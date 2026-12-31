@@ -208,6 +208,8 @@ const h = vi.hoisted(() => {
     needVariants: (_bag: Record<string, unknown>): Promise<{ failure: string | null; release(): void }> | null => null,
     /** exportStageVariants: the names an export's frame of a bag draws instead. */
     exportVariants: (_bag: Readonly<Record<string, unknown>>): Record<string, string> => ({}),
+    /** masksLeftOut: the extensions whose masks the mask raster of that name went without. */
+    masksLeftOut: (_name: string): string[] => [],
     /** The 8-bit encode steps, in order: "canvasToBlob:<type>", "embedColorProfile". */
     encodes: [] as string[],
     /** The crop every photo's geometry reports, or null for the edit's own. */
@@ -296,6 +298,7 @@ vi.mock("@/rendering/render-bridge", () => ({
   getStageTextures: () => h.stageTextures,
   needStageVariants: (bag: Record<string, unknown>) => h.needVariants(bag),
   exportStageVariants: (bag: Readonly<Record<string, unknown>>) => h.exportVariants(bag),
+  masksLeftOut: (name: string) => h.masksLeftOut(name),
 }));
 const blameLostContext = vi.hoisted(() => vi.fn((): string[] => []));
 vi.mock("@/rendering/gpu-crash-guard", async (importOriginal) => ({
@@ -525,6 +528,7 @@ beforeEach(() => {
   h.stageTextures = {};
   h.needVariants = () => null;
   h.exportVariants = () => ({});
+  h.masksLeftOut = () => [];
   blameLostContext.mockClear();
   h.cropRegion = null;
   h.embedFails = false;
@@ -1601,6 +1605,18 @@ describe("a rendered batch", () => {
       const result = await exportPhotos(batch(), FOLDER, undefined, folder);
       expect(result.withoutEffectsAtSize).toEqual(["Film Look"]);
       expect(result.withoutEffectsTooMany).toEqual(["Glow"]);
+    });
+
+    it("names the photos exported without an extension's mask, and the extension", async () => {
+      registerFilmLook();
+      h.bags.set("b", { "safelight.masks.coverage.uMaskRasters": "raster-b" });
+      h.bags.set("c", { "safelight.masks.coverage.uMaskRasters": "raster-c" });
+      h.masksLeftOut = (name) => (name === "raster-b" ? ["acme.film"] : []);
+      const result = await exportPhotos(batch(), FOLDER, undefined, folder);
+      expect(result.exported).toBe(4);
+      expect(result.masksLeftOut).toEqual([{ filename: "b.RAF", effects: ["Film Look"] }]);
+      h.masksLeftOut = () => [];
+      expect((await exportPhotos(batch(), FOLDER, undefined, folder)).masksLeftOut).toBeUndefined();
     });
 
     it("counts none when every stage builds", async () => {
