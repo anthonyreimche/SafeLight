@@ -195,6 +195,9 @@ function photo(): CatalogPhoto {
   };
 }
 
+// Loaded ahead of the tests, so the first doesn't time what reading it in takes.
+await import("./thumbnail-renderer");
+
 // The renderer and its dead-latch live in module state, so each test starts
 // from a fresh copy of the module.
 let renderPhotoHistogram: typeof import("./thumbnail-renderer").renderPhotoHistogram;

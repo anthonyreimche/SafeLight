@@ -36,7 +36,7 @@ import {
 } from "./import-decode";
 import { decodeFailureReason, mimeTypeFromName } from "./import-record";
 import { isSourceFile, sourceItemOf } from "@/project/library-sources";
-import { readFileSlice } from "@/project/native-fs";
+import { partsOf, readFileSlice } from "@/project/native-fs";
 import { baselineExposureFor } from "@/rendering/baseline-tone";
 
 /** Store what a repair, rebuild or re-import worked out for `photo`, on the photo
@@ -174,7 +174,7 @@ function withMissedExif(known: ExifData, { orientation: _, ...read }: ExifData):
 
 /**
  * Read the EXIF of each RAW in the catalogue without a capture time again, from
- * the start of its file: an earlier version couldn't read some cameras' files.
+ * the parts of its file that hold it: an earlier version couldn't read some cameras' files.
  * The capture time, the camera and what else the photo lacks are stored on it,
  * and `onRead` is handed the fields that changed; its preview isn't touched. A
  * file that gives no capture time is marked, so later opens leave it alone; one
@@ -197,7 +197,7 @@ export async function readMissingCaptureTimes(
     if (signal?.aborted) return;
     try {
       const head = await readFileSlice(photo.fileHandle!, 0, EXIF_HEAD_BYTES);
-      const read = await parseExif(new Blob([head.data as BlobPart]));
+      const read = await parseExif(partsOf(photo.fileHandle!, head));
       if (signal?.aborted) return;
 
       const current = photoById(useCatalogStore.getState().photos, photo.id);

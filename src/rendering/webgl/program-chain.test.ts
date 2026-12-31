@@ -215,6 +215,12 @@ describe("carryAt", () => {
     expect(carryAt(units, at("sl.b"), { ...tools, drawBuffers: 6 }).fields[1].part).toBe("low");
   });
 
+  it("hands over a filling stage's light while a later stage reads it", () => {
+    const filled = { ...none, fillGain: ["sl.b"] };
+    expect(names(filled, at("sl.b"))).toEqual(["lin", "slFillGain"]);
+    expect(names(filled, at("fx.a"))).toEqual(["c", "slSceneLuma"]);
+  });
+
   it("hands over the tone block's shoulder gain until the display conversion, and the sharpening preview after it", () => {
     const tools = { ...none, shoulderGain: true, sharpenViz: true };
     expect(names(tools, at("nr.b"))).toEqual(LIN);

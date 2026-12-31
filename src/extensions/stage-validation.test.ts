@@ -890,6 +890,28 @@ describe("fillsFrame", () => {
   });
 });
 
+describe("edgeResult", () => {
+  const blur = { passes: [{ glsl: "c = c;" }], uniforms: [{ key: "reach", glslType: "float", default: 0 }, { key: "on", glslType: "bool", default: false }] };
+  const errorOf = (edgeResult: unknown, over = {}) => checkStageContract(withFields({ ...blur, ...over, edgeResult })).error;
+
+  it("takes a colour with its fade, an offset or a factor", () => {
+    expect(errorOf({ as: "colour", fade: 0.02 })).toBeNull();
+    expect(errorOf({ as: "colour", fade: "reach" })).toBeNull();
+    expect(errorOf({ as: "offset" })).toBeNull();
+    expect(errorOf({ as: "factor" })).toBeNull();
+  });
+
+  it("refuses anything else, and a stage without passes", () => {
+    expect(errorOf(0.02)).toMatch(/edgeResult must be an object/);
+    expect(errorOf({ fade: 0.02 })).toMatch(/as must be "colour", "offset" or "factor"/);
+    expect(errorOf({ as: "colour", fade: -1 })).toMatch(/share of the photo's long edge/);
+    expect(errorOf({ as: "colour" })).toMatch(/share of the photo's long edge/);
+    expect(errorOf({ as: "colour", fade: "on" })).toMatch(/must name a float uniform/);
+    expect(errorOf({ as: "colour", fade: "missing" })).toMatch(/must name a float uniform/);
+    expect(errorOf({ as: "offset" }, { passes: undefined })).toMatch(/it has none/);
+  });
+});
+
 describe("dormantWhen on a geometry stage that fills the frame", () => {
   const off = { phase: "geometry", uniforms: [{ key: "on", glslType: "float", default: 0 }], dormantWhen: { on: 0 } };
 
