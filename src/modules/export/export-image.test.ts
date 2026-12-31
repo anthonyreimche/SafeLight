@@ -14,12 +14,14 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AMOUNT, TWICE, derivedStage } from "@/state/render-look.fixtures";
+import { parseExif } from "@/catalog/exif";
 import type { DecodedImage } from "@/catalog/load-image";
-import type { CatalogPhoto, DevelopParams } from "@/catalog/types";
+import type { CatalogPhoto, DevelopParams, ExifData } from "@/catalog/types";
 import { CURRENT_PROCESS_VERSION, LEGACY_PROCESS_VERSION, normalizeParams } from "@/catalog/types";
 import type { ExportFrame, ExportProcessorContext, ProcessingStageContribution } from "@/extensions/types";
 import { buildIccProfile, type ColorSpaceId } from "@/rendering/color-space";
 import { denoiseBag } from "@/rendering/webgl/builtin-denoise";
+import { heifWithFarExif } from "@/raw/heif-fixtures.test-support";
 import { quantise16, type ExportPixels, type ExportPixelsOptions, type ExportTarget, type Sharpen } from "@/rendering/webgl/export-draw";
 
 const h = vi.hoisted(() => {
@@ -233,6 +235,8 @@ const h = vi.hoisted(() => {
     settings: {} as Record<string, unknown>,
     /** Each range read of a source file, as [start, end). */
     sliceReads: [] as { name: string; start: number; end: number }[],
+    /** A file's bytes by its name; 64 zeros otherwise. */
+    fileBytes: new Map<string, Uint8Array<ArrayBuffer>>(),
     /** Each CPU output-sharpening pass. */
     cpuSharpened: [] as Sharpen[],
     /** The desktop fs bridge, or null for the browser build. */
@@ -344,6 +348,8 @@ vi.mock("@/rendering/photo-geometry", async (importOriginal) => {
 vi.mock("@/project/native-fs", () => ({
   readFileSlice: async (handle: { name: string }, start: number, end: number) => {
     h.sliceReads.push({ name: handle.name, start, end });
+    const bytes = h.fileBytes.get(handle.name);
+    if (bytes) return { data: bytes.slice(start, end), size: bytes.length, lastModified: 0, type: "" };
     return { data: new Uint8Array(64), size: 50 << 20, lastModified: 0, type: "" };
   },
   nativeFs: () => h.nativeFs,
@@ -491,6 +497,7 @@ beforeEach(() => {
   h.catalog = [];
   h.cpuSharpened.length = 0;
   h.sliceReads.length = 0;
+  h.fileBytes.clear();
   h.events.length = 0;
   h.encodes.length = 0;
   h.closed.length = 0;
@@ -1999,6 +2006,14 @@ async function pngContents(blob: Blob | null): Promise<{ chunks: string[]; bitDe
   return { chunks, bitDepth, samples };
 }
 
+/** The EXIF a PNG's eXIf chunk holds. */
+async function pngExif(blob: Blob | null): Promise<ExifData> {
+  if (!blob) throw new Error("no PNG was rendered");
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  const at = bytes.findIndex((_, i) => String.fromCharCode(...bytes.subarray(i, i + 4)) === "eXIf");
+  return at < 0 ? {} : parseExif(new Blob([bytes.slice(at + 4)]));
+}
+
 // A version 3 photo exports through the renderer's own draws: its 16 bits from
 // a true 16-bit target, sharpened there when asked, and an 8-bit export
 // sharpened on the signed colour where the device can, on the canvas where it
@@ -2268,6 +2283,19 @@ describe("an export by process version", () => {
       const { blob } = await exportOne(V3, { ...PNG16, colorSpace: "prophoto-rgb", includeMetadata: true });
       expect(h.encodes).toEqual([]);
       expect((await pngContents(blob)).chunks).toEqual(["IHDR", "iCCP", "eXIf", "IDAT", "IEND"]);
+    });
+
+    // Its Exif item can lie past the head that holds every other format's EXIF.
+    it("carries the camera of a HEIF that keeps its Exif item far into the file", async () => {
+      const bytes = heifWithFarExif();
+      h.fileBytes.set("a.HEIC", bytes);
+      const heif: CatalogPhoto = {
+        ...photos(["a", V3])[0],
+        filename: "a.HEIC",
+        fileHandle: { name: "a.HEIC", getFile: async () => new File([bytes], "a.HEIC") } as unknown as FileSystemFileHandle,
+      };
+      const [{ blob }] = await renderPhotosToBlobs([heif], { ...PNG16, includeMetadata: true });
+      expect(await pngExif(blob)).toMatchObject({ cameraMake: "Apple", cameraModel: "iPhone 15 Pro", iso: 125 });
     });
 
     it("counts a 16-bit PNG that fell to 8-bit and one at reduced precision", async () => {

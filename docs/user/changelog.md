@@ -12,6 +12,7 @@ All notable changes to Safelight are documented in this file.
 
 ### Fixed
 - **Capture date and camera from more RAW files** — Safelight now reads the capture date and camera of Panasonic RW2 and Olympus ORF files, with their lens, exposure and star rating, and the capture date of a Leica M8 DNG (#473). Those photos sort, filter and group by the day they were taken instead of the file's date, and their exports carry the details too. Photos already in a project get theirs the next time you open it, without importing them again; their ratings and previews stay as they are. If a portrait photo from one of these cameras lies on its side in the Library, right-click it and choose **Re-import** to turn it.
+- **Camera details on exports from CR3 files** — with **Include metadata** on in **Preferences ▸ Export**, a photo exported from a Canon CR3 now carries its camera, lens, exposure and capture date, as other RAW formats' exports do (#478). So do a HEIC or HEIF photo that keeps those details far into the file, and a DNG that names its camera only in the DNG's own tag. Location is still left out unless you include it.
 
 ### Planned
 - B&W and HDR image support

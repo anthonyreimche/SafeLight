@@ -138,11 +138,7 @@ const readHead = async (blob: Blob): Promise<ArrayBuffer> =>
   (blob.size > EXIF_HEAD_BYTES ? blob.slice(0, EXIF_HEAD_BYTES) : blob).arrayBuffer();
 
 /** The file's EXIF TIFF structure and where in `view` it starts. */
-async function locateTiff(
-  blob: Blob,
-  head?: ArrayBuffer,
-): Promise<{ view: DataView; base: number } | null> {
-  head ??= await readHead(blob);
+async function locateTiff(blob: Blob, head: ArrayBuffer): Promise<{ view: DataView; base: number } | null> {
   if (isHeifHead(new Uint8Array(head))) {
     const tiff = await readHeifExif(blob);
     return tiff ? { view: new DataView(tiff.buffer), base: 0 } : null;
@@ -253,9 +249,14 @@ const HARVEST_MAX_VALUE = 8 << 10; // sanity cap; no relocatable tag is bigger
 
 export async function readExifEntries(blob: Blob): Promise<RawExifIfds | null> {
   try {
-    const tiff = await locateTiff(blob);
-    if (!tiff) return null;
-    const ifds = harvestIfds(tiff.view, tiff.base);
+    const head = await readHead(blob);
+    const view = new DataView(head);
+    let ifds: RawExifIfds | null;
+    if (isCr3Head(view)) ifds = harvestCr3(view);
+    else {
+      const tiff = await locateTiff(blob, head);
+      ifds = tiff && harvestIfds(tiff.view, tiff.base);
+    }
     return ifds && (ifds.ifd0.length || ifds.exif.length || ifds.gps.length) ? ifds : null;
   } catch {
     return null;
@@ -271,7 +272,10 @@ function harvestIfds(view: DataView, base: number): RawExifIfds | null {
     return off === undefined ? new Map() : readIFD(r, off);
   };
   const own: RawExifIfds = {
-    ifd0: harvestEntries(r, ifd0Map, (tag) => IFD0_HARVEST.has(tag)),
+    ifd0: withMissing(
+      uniqueCameraEntries(r, ifd0Map),
+      harvestEntries(r, ifd0Map, (tag) => IFD0_HARVEST.has(tag)),
+    ),
     exif: withMissing(
       harvestEntries(r, sub(ifd0Map.get(TAG.ExifIFD)), (tag) => !EXIF_HARVEST_SKIP.has(tag)),
       harvestEntries(r, ifd0Map, (tag) => tag === TAG.DateTimeOriginal),
@@ -286,6 +290,35 @@ function harvestIfds(view: DataView, base: number): RawExifIfds | null {
     exif: withMissing(own.exif, embedded.exif),
     gps: own.gps.length ? own.gps : embedded.gps,
   };
+}
+
+function harvestCr3(view: DataView): RawExifIfds | null {
+  const blocks = cr3Blocks(view);
+  if (!blocks) return null;
+  const own = harvestIfds(blocks.ifd0, 0) ?? { ifd0: [], exif: [], gps: [] };
+  const { exif, gps } = blocks;
+  return {
+    ifd0: own.ifd0,
+    exif: exif ? harvestEntries(exif.r, exif.ifd, (tag) => !EXIF_HARVEST_SKIP.has(tag)) : own.exif,
+    gps: gps ? harvestEntries(gps.r, gps.ifd, () => true) : own.gps,
+  };
+}
+
+/** Make and Model entries for a camera only UniqueCameraModel names. */
+function uniqueCameraEntries(r: Reader, ifd0: Map<number, Entry>): RawExifEntry[] {
+  const camera = uniqueCamera(r, ifd0);
+  return camera ? [asciiEntry(TAG.Make, camera.make), asciiEntry(TAG.Model, camera.model)] : [];
+}
+
+/** An ASCII entry, in the Latin-1 asciiTag decodes on re-import. Full Unicode
+ *  belongs to XMP, not this tag type. */
+export function asciiEntry(tag: number, text: string): RawExifEntry {
+  const value = new Uint8Array(text.length + 1);
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    value[i] = c <= 0xff ? c : 0x3f; // '?'
+  }
+  return { tag, type: 2, count: value.length, value };
 }
 
 /** `entries`, then those of `more` whose tags it lacks. */
@@ -535,6 +568,14 @@ function findTiffStart(view: DataView): number {
   return findApp1(view, container.start, EXIF_JPEG_SIG)?.start ?? -1;
 }
 
+/** The camera UniqueCameraModel names, when Make and Model don't: some linear
+ *  DNG writers keep it there alone, its maker's name first ("NIKON D3400"). */
+function uniqueCamera(r: Reader, ifd0: Map<number, Entry>): { make: string; model: string } | null {
+  if (asciiTag(r, ifd0.get(TAG.Make)) || asciiTag(r, ifd0.get(TAG.Model))) return null;
+  const model = asciiTag(r, ifd0.get(TAG.UniqueCameraModel));
+  return model ? { make: model.split(/\s+/)[0], model } : null;
+}
+
 function parseTiff(view: DataView, base: number): ExifData {
   const tiff = openTiff(view, base);
   if (!tiff) return {};
@@ -547,12 +588,10 @@ function parseTiff(view: DataView, base: number): ExifData {
   if (make) exif.cameraMake = make;
   const model = asciiTag(r, ifd0.get(TAG.Model));
   if (model) exif.cameraModel = model;
-  // Some linear DNG writers keep the camera in UniqueCameraModel alone, its
-  // maker's name first ("NIKON D3400").
-  const unique = make || model ? undefined : asciiTag(r, ifd0.get(TAG.UniqueCameraModel));
+  const unique = uniqueCamera(r, ifd0);
   if (unique) {
-    exif.cameraMake = unique.split(/\s+/)[0];
-    exif.cameraModel = unique;
+    exif.cameraMake = unique.make;
+    exif.cameraModel = unique.model;
   }
   const software = asciiTag(r, ifd0.get(TAG.Software));
   if (software) exif.software = software;
@@ -728,9 +767,14 @@ function isCanonUuid(view: DataView, box: Box): boolean {
   return box.end - box.start >= 16 && CR3_UUID.every((b, i) => view.getUint8(box.start + i) === b);
 }
 
+interface TiffBlock {
+  r: Reader;
+  ifd: Map<number, Entry>;
+}
+
 /** A TIFF block's reader and its first IFD, or null when it isn't one. */
-function tiffBlock(view: DataView, box: Box): { r: Reader; ifd: Map<number, Entry> } | null {
-  if (box.end - box.start < 8) return null;
+function tiffBlock(view: DataView, box: Box | undefined): TiffBlock | null {
+  if (!box || box.end - box.start < 8) return null;
   const block = new DataView(view.buffer, view.byteOffset + box.start, box.end - box.start);
   const order = block.getUint16(0, false);
   if (order !== 0x4949 && order !== 0x4d4d) return null;
@@ -740,7 +784,8 @@ function tiffBlock(view: DataView, box: Box): { r: Reader; ifd: Map<number, Entr
   return { r, ifd: readIFD(r, block.getUint32(4, le)) };
 }
 
-function parseCr3(view: DataView): ExifData | null {
+/** The blocks of a CR3's metadata: CMT1 whole, and the IFDs of CMT2 and CMT4. */
+function cr3Blocks(view: DataView): { ifd0: DataView; exif: TiffBlock | null; gps: TiffBlock | null } | null {
   const moov = boxes(view, 0, view.byteLength).find((b) => b.type === "moov");
   const canon = moov && boxes(view, moov.start, moov.end).find((b) => b.type === "uuid" && isCanonUuid(view, b));
   if (!canon) return null;
@@ -748,13 +793,19 @@ function parseCr3(view: DataView): ExifData | null {
   const part = (type: string) => parts.find((b) => b.type === type);
   const cmt1 = part("CMT1");
   if (!cmt1) return null;
-  const exif = parseTiff(new DataView(view.buffer, view.byteOffset + cmt1.start, cmt1.end - cmt1.start), 0);
-  const cmt2 = part("CMT2");
-  const exifBlock = cmt2 && tiffBlock(view, cmt2);
-  if (exifBlock) readExifIfd(exifBlock.r, exifBlock.ifd, exif);
-  const cmt4 = part("CMT4");
-  const gpsBlock = cmt4 && tiffBlock(view, cmt4);
-  if (gpsBlock) readGpsIfd(gpsBlock.r, gpsBlock.ifd, exif);
+  return {
+    ifd0: new DataView(view.buffer, view.byteOffset + cmt1.start, cmt1.end - cmt1.start),
+    exif: tiffBlock(view, part("CMT2")),
+    gps: tiffBlock(view, part("CMT4")),
+  };
+}
+
+function parseCr3(view: DataView): ExifData | null {
+  const blocks = cr3Blocks(view);
+  if (!blocks) return null;
+  const exif = parseTiff(blocks.ifd0, 0);
+  if (blocks.exif) readExifIfd(blocks.exif.r, blocks.exif.ifd, exif);
+  if (blocks.gps) readGpsIfd(blocks.gps.r, blocks.gps.ifd, exif);
   return exif;
 }
 

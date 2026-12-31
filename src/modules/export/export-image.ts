@@ -14,7 +14,7 @@ import type { CatalogPhoto } from "@/catalog/types";
 import { photoExportBase } from "@/catalog/copy-name";
 import { loadPhotoImage, type DecodedImage } from "@/catalog/load-image";
 import { loadSavedEdit, type SavedEdit } from "@/catalog/edit-params";
-import { readExifEntries, type RawExifIfds } from "@/catalog/exif";
+import { EXIF_HEAD_BYTES, readExifEntries, type RawExifIfds } from "@/catalog/exif";
 import { WebGLRenderer } from "@/rendering/webgl/renderer";
 import { stageOfCopy } from "@/rendering/webgl/mask-stage-instances";
 import { recordStageFailure } from "@/rendering/render-bridge/stage-failures";
@@ -39,6 +39,7 @@ import { photoGeometry } from "@/rendering/photo-geometry";
 import { ZipWriter } from "./zip";
 import { failsEveryWrite, fsErrorText, mayFailEveryWrite } from "@/project/fs-errors";
 import { nativeFs, nativePathOf, readFileSlice } from "@/project/native-fs";
+import { isHeifHead } from "@/raw/heif-container";
 import { downloadBlob } from "@/extensions/api/files";
 import { listNames } from "@/project/fs";
 import { holdSourceOriginals } from "@/project/library-sources";
@@ -743,18 +744,17 @@ function warnUnprofiled(photo: CatalogPhoto, colorSpace: ColorSpaceId): void {
   );
 }
 
-// Where the EXIF reader stops looking; reading more of the original, over the
-// desktop bridge, would only carry bytes it never parses.
-const EXIF_HEAD_BYTES = 1 << 20;
-
 // Source EXIF for re-embedding. A virtual copy shares its master's live file
 // handle; a photo without one (or an unreadable file) harvests nothing, and
-// the export carries catalogue-held edits alone.
+// the export carries catalogue-held edits alone. Only the head of the original
+// is read, over the desktop bridge, but for a HEIF, whose EXIF is an item
+// anywhere in the file.
 async function harvestPhotoExif(photo: CatalogPhoto): Promise<RawExifIfds | null> {
   if (!photo.fileHandle) return null;
   try {
-    const { data } = await readFileSlice(photo.fileHandle, 0, EXIF_HEAD_BYTES);
-    return await readExifEntries(new Blob([data]));
+    const { data, size } = await readFileSlice(photo.fileHandle, 0, EXIF_HEAD_BYTES);
+    const whole = data.length < size && isHeifHead(data);
+    return await readExifEntries(whole ? await photo.fileHandle.getFile() : new Blob([data]));
   } catch {
     return null;
   }
