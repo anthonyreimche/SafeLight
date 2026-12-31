@@ -8,6 +8,7 @@ These workflows sort new issues onto the project board and turn tags into instal
 |---|---|---|---|
 | Sync Labels | `sync-labels.yml` | manual, or edit to `labels.json` | Creates/updates the label set |
 | Triage Issues | `triage.yml` | issue opened/reopened, or by hand for one issue | Labels it, puts bugs in the next release, and sets the board's Status, Priority and Size |
+| rerun-unassigned | `rerun-unassigned.yml` | build-safelight ends in failure | Runs a job again when GitHub had no computer for it, up to three times; never one that ran and failed |
 | Release | `release.yml` | push a `v*` tag | Builds Win/mac/Linux installers, attaches to a Release |
 
 ## One-time setup

@@ -44,6 +44,9 @@ class FakeWorker {
   }
 }
 
+// Loaded ahead of the tests, so the first doesn't time what reading it in takes.
+await import("./cache-bridge");
+
 async function load() {
   vi.resetModules();
   return import("./cache-bridge");

@@ -11,7 +11,8 @@
 // Electron bridge (window.safelightNative and the privileged install bridge):
 // the real loader runs, and reaching the privileged install is the "install
 // proceeded" signal. The bundle activation
-// that follows needs the app:// protocol and is out of jsdom's reach.
+// that follows needs the app:// protocol and is out of jsdom's reach, so importing
+// it fails at once here; each test ends with the installs it started.
 
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock, type MockInstance } from "vitest";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
@@ -19,7 +20,7 @@ import userEvent from "@testing-library/user-event";
 import { ConfirmDialogHost } from "@/ui/components/ConfirmDialog";
 import { ExtensionManagerPanel } from "@/extensions/ExtensionManagerPanel";
 import { useExtStoreUI } from "@/extensions/store-ui";
-import { useDisabledExtensions, useRunningPlugins } from "@/extensions/loader";
+import { enablementPending, useDisabledExtensions, useRunningPlugins } from "@/extensions/loader";
 import { FALLBACK_VOCABULARY } from "@/extensions/store-categories";
 import { usePins } from "@/extensions/pins";
 import { useTrust } from "@/extensions/trust";
@@ -43,6 +44,12 @@ import { defaultMaskAdjustments, type EditState, type Mask } from "@/catalog/typ
 import { installMemoryStorage, photo, snapshot } from "@/catalog/stored-edit.fixtures";
 
 const RISK_ACK_KEY = "sl_ext_risk_ack_v1";
+
+vi.mock("./plugin-module", () => ({
+  importPluginModule: async () => {
+    throw new Error("There is no app:// here.");
+  },
+}));
 
 let privilegedBridge: NativePluginsBridge | null = null;
 vi.mock("@/native/privileged", async (importOriginal) => ({
@@ -78,7 +85,9 @@ beforeEach(() => {
   confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
 });
 
-afterEach(() => {
+afterEach(async () => {
+  // Installs take turns, so one left running would hold up the next test's.
+  await vi.waitFor(() => expect(enablementPending()).toBe(false));
   vi.unstubAllGlobals();
   confirmSpy.mockRestore();
 });
