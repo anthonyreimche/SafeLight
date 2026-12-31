@@ -3,3 +3,6 @@
 
 # Git hooks run under sh, which a CR at the end of a line breaks.
 .githooks/* text eol=lf
+
+# The press kit ZIP holds these byte for byte, so a checkout must not change them.
+site/press/* -text
