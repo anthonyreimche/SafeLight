@@ -92,6 +92,16 @@ export interface RegisteredCommand {
   extensionId: string;
 }
 
+/** A command that ran to its end (api.commands.onRun). Needs Safelight 3.3.1. */
+export interface FinishedCommand {
+  name: string;
+  /** The words after the verb, as typed. */
+  words: string[];
+  photoIds: string[];
+  /** The extension that ran it through `run`, such as the Terminal. */
+  extensionId: string;
+}
+
 /** Verbs an extension adds to Safelight's consoles. A command registered here
  *  runs in the app through `run` (the Terminal extension's console), and one
  *  the manifest also declares under `commands` runs from the `safelight` CLI
@@ -115,6 +125,12 @@ export interface CommandsAPI {
     name: string,
     options: CommandOutput & { words: string[]; photos: CatalogPhoto[]; signal?: AbortSignal },
   ): Promise<{ result: unknown; saved: string[] }>;
+  /** Called after each command an extension runs through `run` in this window
+   *  ends well, for a tool that keeps what the person does, such as a recorder;
+   *  a command that throws isn't told. Returns the unsubscribe function. Needs
+   *  the same permission as `run`: without it the call throws a
+   *  NotAllowedError. Needs Safelight 3.3.1. */
+  onRun(cb: (run: FinishedCommand) => void): () => void;
   /** Null when a result can be saved beside `photo`, else why not: the run
    *  context's canSaveBeside, for a panel of your own. No permission needed. */
   canSaveBeside(photo: CatalogPhoto): Promise<string | null>;

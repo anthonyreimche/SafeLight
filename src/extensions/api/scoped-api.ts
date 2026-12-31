@@ -1631,6 +1631,12 @@ export interface SafelightAPI {
       onProgress?: (p: ExportProgress) => void,
       options?: ExportPhotosOptions,
     ): Promise<ExportResult[]>;
+    /** Called after each `exportPhotos` run in this window ends, yours or
+     *  another extension's (the Export panel's, Export Recipes'), for a tool
+     *  that keeps what the person does: the photos, each job's settings and
+     *  folder, and how it went. A run that rejects isn't told. Returns the
+     *  unsubscribe function. Needs Safelight 3.3.1. */
+    onExport(cb: (run: import("./export").FinishedExport) => void): () => void;
     /** True when these settings write ProPhoto RGB at 8 bits a channel, where
      *  smooth gradients band: the export asks for 16 bits only for a TIFF or
      *  PNG set to 16. */

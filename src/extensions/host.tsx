@@ -163,7 +163,6 @@ import { useMaskPanels } from "@/modules/develop/mask-panels";
 import { usePanelSwitch } from "@/modules/develop/panel-switch";
 import { PanelSwitchBody, PanelSwitchButton } from "@/modules/develop/PanelSwitchControls";
 import {
-  exportPhotos,
   exportStatus,
   getDefaultExportSettings,
   proPhotoAt8Bit,
@@ -207,6 +206,7 @@ import { networkAPI } from "./network";
 import { secretsAPI } from "./secrets";
 import { socketsAPI } from "./sockets";
 import { commandsAPI } from "./commands";
+import { exportPhotosFor, onExport } from "./finished-runs";
 import { programsAPI } from "./programs";
 import { gitAPI } from "./git";
 import { mayUseGit } from "./git-permission";
@@ -783,7 +783,8 @@ export function makeScopedAPI(
           onProgress,
           options,
         ),
-      exportPhotos,
+      exportPhotos: exportPhotosFor(extensionId),
+      onExport: onExport(extensionId),
       proPhotoAt8Bit,
       describeResult: exportStatus,
     },

@@ -18,6 +18,7 @@ import { useProjectStore } from "@/project/project-store";
 import { useCatalogStore } from "@/state/catalog-store";
 import type { CommandRunContext, CommandsAPI } from "./api/commands";
 import { mayRunCommands } from "./command-permissions";
+import { onCommandRun, tellCommandRun } from "./finished-runs";
 import { MAX_SAVE_TRIES, readOnlyFolder, saveExtension, saveName, saveRefusal } from "./command-rules";
 import { trackSubscription } from "./guard";
 import { listCommands, registerCommand, registeredCommand, unregisterCommand, useRegistry } from "./registry";
@@ -121,6 +122,10 @@ export function commandsAPI(extensionId: string, over: Partial<CommandHostDeps> 
         }
       }),
     ),
+    onRun: (cb) => {
+      if (!mayRunCommands(extensionId)) throw notAllowed(extensionId);
+      return onCommandRun(extensionId)(cb);
+    },
     canSaveBeside: (photo) => canSaveBeside(deps, photo),
     saveBeside: (photo, data, suffix, ext) => saveBeside(deps, photo, data, suffix, ext),
     run: async (name, options) => {
@@ -154,6 +159,7 @@ export function commandsAPI(extensionId: string, over: Partial<CommandHostDeps> 
         },
       };
       await entry.run(ctx);
+      tellCommandRun({ name: entry.name, words: options.words, photoIds: options.photos.map((p) => p.id), extensionId });
       return { result, saved };
     },
   };

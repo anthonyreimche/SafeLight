@@ -3758,6 +3758,12 @@ export interface SafelightAPI {
          *  stops them all, the photo in flight included (from 3.2.10; before, at
          *  their next file). Needs Safelight 3.2.4. */
         exportPhotos(photos: CatalogPhoto[], jobs: ExportJob[], onProgress?: (p: ExportProgress) => void, options?: ExportPhotosOptions): Promise<ExportResult[]>;
+        /** Called after each `exportPhotos` run in this window ends, yours or
+         *  another extension's (the Export panel's, Export Recipes'), for a tool
+         *  that keeps what the person does: the photos, each job's settings and
+         *  folder, and how it went. A run that rejects isn't told. Returns the
+         *  unsubscribe function. Needs Safelight 3.3.1. */
+        onExport(cb: (run: FinishedExport) => void): () => void;
         /** True when these settings write ProPhoto RGB at 8 bits a channel, where
          *  smooth gradients band: the export asks for 16 bits only for a TIFF or
          *  PNG set to 16. */
@@ -6634,6 +6640,16 @@ export interface RegisteredCommand {
     extensionId: string;
 }
 
+/** A command that ran to its end (api.commands.onRun). Needs Safelight 3.3.1. */
+export interface FinishedCommand {
+    name: string;
+    /** The words after the verb, as typed. */
+    words: string[];
+    photoIds: string[];
+    /** The extension that ran it through `run`, such as the Terminal. */
+    extensionId: string;
+}
+
 /** Verbs an extension adds to Safelight's consoles. A command registered here
  *  runs in the app through `run` (the Terminal extension's console), and one
  *  the manifest also declares under `commands` runs from the `safelight` CLI
@@ -6661,6 +6677,12 @@ export interface CommandsAPI {
         result: unknown;
         saved: string[];
     }>;
+    /** Called after each command an extension runs through `run` in this window
+     *  ends well, for a tool that keeps what the person does, such as a recorder;
+     *  a command that throws isn't told. Returns the unsubscribe function. Needs
+     *  the same permission as `run`: without it the call throws a
+     *  NotAllowedError. Needs Safelight 3.3.1. */
+    onRun(cb: (run: FinishedCommand) => void): () => void;
     /** Null when a result can be saved beside `photo`, else why not: the run
      *  context's canSaveBeside, for a panel of your own. No permission needed. */
     canSaveBeside(photo: CatalogPhoto): Promise<string | null>;
@@ -7841,6 +7863,24 @@ export interface ExportResult {
     /** The file names of the photos skipped because their originals are missing
      *  (CatalogPhoto.missing). Needs Safelight 3.2.10. */
     missing?: string[];
+}
+
+/** One job of a finished export, as api.export.onExport tells it: its settings,
+ *  and the path of the folder it wrote into, null for another delivery or
+ *  outside the desktop app. */
+export interface FinishedExportJob {
+    settings: ExportSettings;
+    folder: string | null;
+}
+
+/** An export that ended (api.export.onExport). Needs Safelight 3.3.1. */
+export interface FinishedExport {
+    /** The extension whose exportPhotos call it was. */
+    extensionId: string;
+    photoIds: string[];
+    jobs: FinishedExportJob[];
+    /** How each job went, in the jobs' order; `cancelled` on one that was stopped. */
+    results: ExportResult[];
 }
 
 /** What a headless render (api.export.renderPhotos) takes beyond the export

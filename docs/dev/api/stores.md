@@ -396,6 +396,7 @@ exportPhotos(                          // several exports of one selection (3.2.
   onProgress?: (p: { done; total; filename; job }) => void,
   options?: { signal? },
 ): Promise<ExportResult[]>;            // one per job, in order
+onExport(cb: (run: { extensionId; photoIds; jobs: { settings; folder }[]; results }) => void): () => void; // 3.3.1
 ```
 
 **Notes**
@@ -419,6 +420,7 @@ exportPhotos(                          // several exports of one selection (3.2.
 - `withoutEffectsTooMany` lists those that missed out because too many effects were on at once: no texture unit was left for their result, or a program couldn't hold a copy for every mask. Fewer effects may keep them, at any size, and `exportStatus(result)` says so. Needs Safelight 3.2.10.
 - A photo whose original is missing (`photo.missing`: the folder's last open didn't find its file) is never drawn from a stand-in. `exportPhotos` skips it and lists its file name in `missing`, which `describeResult` counts; `renderPhotos` returns a null blob for it. Needs Safelight 3.2.10.
 - With a list of jobs, `exportPhotos` decodes each photo once, at the largest size any job asks for, and draws it once per job, photo by photo, into each job's own folder with its own settings, names and numbering. Progress counts every file of every job (`total` is photos × jobs) and `job` is the index of the job the file was for. A job that stops on its own (its disk is full) leaves the others running; a graphics driver reset stops them all. A `signal` stops every job, the photo in flight included (3.2.10; before, at the next file), and each result says `cancelled`. A ZIP delivery makes one archive per job.
+- `onExport` calls you after each `exportPhotos` run in this window ends, whichever extension made it, for a tool that keeps what the person does, such as a recorder of actions. It gives the photos, each job's settings and how it went; `folder` is the path the job wrote into (`null` for another delivery, or outside the desktop app), not a handle you could write through. A stopped run says `cancelled` in its results, and one that rejects isn't told. Returns the unsubscribe function, and stops with your extension. Needs Safelight 3.3.1.
 - `delivery: "files"` hands each file to the browser's download, which can't report a cancelled Save dialogue. Those files count as exported once handed over.
 
 ## `api.catalog`
@@ -903,6 +905,7 @@ unregister(name: string): void;
 list(): RegisteredCommand[];
 subscribe(cb: () => void): () => void;
 run(name: string, options: CommandOutput & { words: string[]; photos: CatalogPhoto[]; signal?: AbortSignal }): Promise<{ result: unknown; saved: string[] }>;
+onRun(cb: (run: { name; words; photoIds; extensionId }) => void): () => void; // 3.3.1
 canSaveBeside(photo: CatalogPhoto): Promise<string | null>;
 saveBeside(photo: CatalogPhoto, data: Blob, suffix: string, ext: string): Promise<string>;
 // CommandContribution = { name, summary, usage: string[], examples?, subcommands?: { name, summary }[], run(ctx) }
@@ -919,6 +922,8 @@ A console verb your extension adds, such as `gmic` for a G'MIC extension. The Te
 - `api.commands.canSaveBeside` and `api.commands.saveBeside` do the same for a panel of your own, outside any command: no permission needed.
 
 **Running another extension's command** (what the Terminal does) needs `"permissions": { "commands": true }` in your `safelight.json`; without it `run` rejects with a `NotAllowedError`. Pass the words, the photos and where the output goes. `run` resolves with the command's result and the names it saved, and rejects with the command's own error, or when nobody registered the name. `list` gives every extension's commands, by name; `subscribe` calls you when that list changes.
+
+`onRun` calls you after each command an extension runs through `run` in this window ends well, with its words, its photos and the extension that ran it: what a recorder needs to run it again. A command that throws isn't told. It needs the same permission, and throws a `NotAllowedError` without it. Returns the unsubscribe function. Needs Safelight 3.3.1.
 
 **Offering it to the `safelight` command.** The CLI reads your manifest, not your running code, so declare each command there too:
 
