@@ -40,6 +40,14 @@ describe("stored sources that are not a string map", () => {
   });
 });
 
+describe("repoFor", () => {
+  it("gives an official extension's repository when its manifest names an older one", () => {
+    localStorage.clear();
+    expect(repoFor(manifest("safelight.basic", "anthonyreimche/basic-adjustments"))).toBe("anthonyreimche/basic");
+    expect(repoFor(manifest("safelight.basic", "someone/else"))).toBe("someone/else");
+  });
+});
+
 describe("updateRepoFor", () => {
   it("updates an official extension from the repository core lists for it", () => {
     expect(updateRepoFor(manifest("safelight.crop", "anthonyreimche/crop-and-straighten"))).toBe(
