@@ -29,8 +29,7 @@
 // catalog.bak.json (the catalogue as the main window opened it, kept by that
 // session's first save, when it held nothing this build couldn't open; the two
 // before it stay as catalog.bak-1.json and catalog.bak-2.json); with no usable
-// backup the open starts from the folder alone. Of the damaged copies kept aside,
-// the newest few of each kind stay.
+// backup the open starts from the folder alone.
 //
 // Every window (the main one and each pop-out) opens the project with its own
 // storage and saves the whole file from its own copy. So each write is also sent
@@ -486,6 +485,8 @@ export interface OpenedProject {
   storageLocation: WorkingDirLocation;
   /** Absolute path of the external working dir when redirected, else null. */
   externalPath: string | null;
+  /** Absolute path of the working dir, wherever it is; null in the browser build. */
+  workingDir: string | null;
   /** Set when read-only-session edits were just folded back into this in-folder
    *  catalogue — the separate catalogue they came from. Else null. */
   promotedFromExternal: string | null;
@@ -691,10 +692,11 @@ export class ProjectStorage implements CatalogStorage {
     const lock = readOnly
       ? null
       : await takeWriterLock(sl, options.lock, storageLocation === "in-folder" ? null : (externalPath ?? null));
-    // Only under the lock: without it the move may be another computer's, under way.
+    // A move back or a restore cut short. Only under the lock: without it the change
+    // may be another computer's, under way.
     const native = nativeFs();
     const lockedPath = nativePathOf(sl);
-    if (native && lockedPath !== null && storageLocation === "in-folder" && (lock || !native.lockProject))
+    if (native && lockedPath !== null && !readOnly && (lock || !native.lockProject))
       await recoverInterruptedMove(native, lockedPath);
     // A read-only open makes nothing, and its catalogue may have no previews/ or
     // raw/: each is built from its path, there or not, and reads under a missing
@@ -825,6 +827,7 @@ export class ProjectStorage implements CatalogStorage {
           rawCacheDir,
           storageLocation,
           externalPath,
+          workingDir: slDir,
           promotedFromExternal,
           folderAway,
           movedFrom,
@@ -1189,6 +1192,7 @@ export class ProjectStorage implements CatalogStorage {
         rawCacheDir,
         storageLocation,
         externalPath,
+        workingDir: slDir,
         promotedFromExternal,
         folderAway,
         movedFrom,
@@ -1971,6 +1975,14 @@ export class ProjectStorage implements CatalogStorage {
    *  given its writer lock back: what a process that exits after close waits for. */
   released(): Promise<void> {
     return this.settled;
+  }
+
+  /** released(), and from then on this copy writes no catalogue: another is about to
+   *  take the place of the one it holds, which a preview still being drawn for it
+   *  would otherwise save again. */
+  async retire(): Promise<void> {
+    await this.settled;
+    this.lockLost = true;
   }
 
   private holdLock(lock: HeldLock): void {

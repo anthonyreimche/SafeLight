@@ -133,6 +133,7 @@ function fakeOpen(walk: Walk) {
         rawCacheDir,
         storageLocation: "in-folder",
         externalPath: null,
+        workingDir: null,
         promotedFromExternal: null,
         folderAway: false,
         movedFrom: null,

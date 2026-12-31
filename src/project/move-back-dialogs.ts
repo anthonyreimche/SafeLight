@@ -7,12 +7,14 @@
 // to its folder (move-back.ts).
 
 import { t } from "@/i18n";
+import type { CoreKey } from "@/i18n/catalogue";
 import { workerKept } from "@/raw/cache-bridge";
 import { alertDialog, choiceDialog } from "@/ui/components/ConfirmDialog";
 import type { MergeSide, SideChanges } from "./catalog-merge";
+import { CatalogSwapError } from "./catalog-swap";
 import { failureReason } from "./catalog-errors";
 import { fsErrorText, unended } from "./fs-errors";
-import { MoveBackError, type MoveBackPlan } from "./move-back";
+import type { MoveBackPlan } from "./move-back";
 
 /** How many of the photos both sides changed are named. */
 const NAMED = 5;
@@ -79,16 +81,30 @@ export async function tellMoveBackFailed(error: unknown): Promise<false> {
   return false;
 }
 
-function failureText(error: unknown): string {
-  if (error instanceof MoveBackError && error.reason === "held")
-    return t("dialogs.moveBack.failed.held", { host: error.heldBy?.host || "?" });
-  if (error instanceof MoveBackError && error.reason === "changed") return t("dialogs.moveBack.failed.changed");
-  if (error instanceof MoveBackError && error.reason === "gone") return t("dialogs.moveBack.failed.gone");
-  if (error instanceof MoveBackError && error.reason === "unreadable")
-    return t("dialogs.moveBack.failed.reason", { reason: t("project.error.moveUnreadable") });
+/** What a failed change of the project's catalogue is worded as, by why it failed.
+ *  `other` takes the {reason}, and `held` the {host}. */
+export type FailureTexts = Record<CatalogSwapError["reason"] | "full" | "unwritable" | "other", CoreKey>;
+
+const MOVE_FAILED: FailureTexts = {
+  held: "dialogs.moveBack.failed.held",
+  changed: "dialogs.moveBack.failed.changed",
+  gone: "dialogs.moveBack.failed.gone",
+  unreadable: "dialogs.moveBack.failed.reason",
+  saving: "dialogs.moveBack.failed.reason",
+  full: "dialogs.moveBack.failed.full",
+  unwritable: "dialogs.moveBack.failed.unwritable",
+  other: "dialogs.moveBack.failed.reason",
+};
+
+/** Why `error` stopped a change of the project's catalogue, in the words of `texts`. */
+export function failureText(error: unknown, texts: FailureTexts = MOVE_FAILED): string {
+  if (error instanceof CatalogSwapError) {
+    const { reason, heldBy } = error;
+    return t(texts[reason], { host: heldBy?.host || "?", reason: t("project.error.moveUnreadable") });
+  }
   const reason = failureReason(error);
-  if (reason === "ENOSPC") return t("dialogs.moveBack.failed.full");
-  if (["EROFS", "EACCES", "EPERM", "EBUSY"].includes(reason)) return t("dialogs.moveBack.failed.unwritable");
-  if (["ENOENT", "ENODEV", "EIO", "ENOTCONN", "ESTALE"].includes(reason)) return t("dialogs.moveBack.failed.gone");
-  return t("dialogs.moveBack.failed.reason", { reason: unended(fsErrorText(error)) });
+  if (reason === "ENOSPC") return t(texts.full);
+  if (["EROFS", "EACCES", "EPERM", "EBUSY"].includes(reason)) return t(texts.unwritable);
+  if (["ENOENT", "ENODEV", "EIO", "ENOTCONN", "ESTALE"].includes(reason)) return t(texts.gone);
+  return t(texts.other, { reason: unended(fsErrorText(error)) });
 }

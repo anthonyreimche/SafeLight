@@ -11,6 +11,29 @@ import { shownMessage, t } from "@/i18n";
 import { saidBy } from "@/i18n/message-error";
 import { failureReason } from "./catalog-errors";
 
+const LOCKED = new Set([
+  "EPERM",
+  "EBUSY",
+  "EACCES",
+  "NotAllowedError",
+  "NotReadableError",
+  "NoModificationAllowedError",
+]);
+
+const DISCONNECTED = new Set([
+  "ENODEV",
+  "ENXIO",
+  "EIO",
+  "ENOTCONN",
+  "ESTALE",
+  "ETIMEDOUT",
+  "ECONNRESET",
+  "EHOSTDOWN",
+  "EHOSTUNREACH",
+  "ENETDOWN",
+  "ENETUNREACH",
+]);
+
 /** What the failed operation was, where the errno alone reads two ways: a read
  *  refused isn't a file "not writable", and one missing file isn't a folder gone. */
 export interface FsErrorContext {
@@ -26,15 +49,20 @@ export const unended = (reason: string): string => reason.replace(/[.。]$/, "")
 export function fsErrorText(error: unknown, context: FsErrorContext = {}): string {
   if (saidBy(error)) return shownMessage(error);
   const reason = failureReason(error);
-  if (reason === "EPERM" || reason === "EBUSY" || reason === "EACCES")
-    return t(context.op === "read" ? "reason.locked.read" : "reason.locked.write");
+  if (LOCKED.has(reason)) return t(context.op === "read" ? "reason.locked.read" : "reason.locked.write");
   if (reason === "ENOSPC" || reason === "QuotaExceededError") return t("reason.diskFull");
   if (reason === "EROFS") return t("reason.readOnly");
-  if (reason === "ENOENT") return t(context.target === "file" ? "reason.fileGone" : "reason.folderGone");
-  if (reason === "ENODEV" || reason === "EIO" || reason === "ENOTCONN" || reason === "ESTALE")
-    return t("reason.disconnected");
+  if (reason === "ENOENT" || reason === "NotFoundError")
+    return t(context.target === "file" ? "reason.fileGone" : "reason.folderGone");
+  if (DISCONNECTED.has(reason)) return t("reason.disconnected");
+  if (reason === "EMFILE" || reason === "ENFILE") return t("reason.tooManyOpen");
+  if (reason === "ENAMETOOLONG") return t("reason.nameTooLong");
+  if (reason === "EEXIST" || reason === "ENOTEMPTY") return t("reason.nameTaken");
+  if (reason === "ENOTDIR" || reason === "EISDIR" || reason === "TypeMismatchError") return t("reason.notThatKind");
   const message = error instanceof Error ? error.message : String(error);
-  return message.replace(/^Error invoking remote method '[^']*': (?:\w*Error: )?/, "");
+  const plain = message.replace(/^Error invoking remote method '[^']*': (?:\w*Error: )?/, "");
+  const code = /^(E[A-Z\d]{2,}|UNKNOWN):/.exec(plain)?.[1];
+  return code ? t("reason.system", { code }) : plain;
 }
 
 /** True for a failure that the next write to the same place will meet too: a full

@@ -11,18 +11,28 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CatalogPhoto } from "@/catalog/types";
 import { photo } from "@/catalog/stored-edit.fixtures";
+import type { RefusedCatalog } from "./kept-match";
+import type { SavedCopy } from "./saved-catalogs";
 import type { WorkingDirLocation } from "./working-dir";
+
+const SAVED_BYTES = new Uint8Array([7]);
 
 const h = vi.hoisted(() => ({
   open: vi.fn(),
   keepHere: vi.fn(),
   planMoveBack: vi.fn(),
+  planRestore: vi.fn(),
+  restoreCatalog: vi.fn(),
+  refusedCatalogs: vi.fn(),
+  bindKept: vi.fn(),
+  refreshed: vi.fn(),
   moveBack: vi.fn(),
   dropKept: vi.fn(),
   detached: new Set<string>(),
   leaving: vi.fn(),
   choice: vi.fn(),
   alert: vi.fn(),
+  confirm: vi.fn(),
   /** The storage's lock-lost listener the store registered (onLockLost). */
   lockLost: null as null | ((storage: object) => void),
   /** The catalogue store's selection and photos, as the real store keeps them. */
@@ -44,6 +54,23 @@ vi.mock("./move-back", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./move-back")>()),
   planMoveBack: h.planMoveBack,
   moveBack: h.moveBack,
+}));
+vi.mock("./restore-catalog", () => ({ planRestore: h.planRestore, restoreCatalog: h.restoreCatalog }));
+vi.mock("./saved-catalogs", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./saved-catalogs")>()),
+  readSavedCopy: async () => {
+    h.events.push("read copy");
+    return SAVED_BYTES;
+  },
+}));
+vi.mock("./kept-match", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./kept-match")>()),
+  refusedCatalogs: h.refusedCatalogs,
+  bindKept: h.bindKept,
+}));
+vi.mock("@/state/edited-thumbnail", () => ({
+  refreshStoredThumbnails: h.refreshed,
+  regenerateEditedThumbnail: async () => {},
 }));
 vi.mock("@/raw/cache-bridge", () => ({
   workerKept: async () => ({ here: [{ key: "a", bytes: 1 }], elsewhere: { count: 0, bytes: 0 } }),
@@ -89,7 +116,7 @@ vi.mock("@/state/thumbnail-loader", () => ({
   thumbnailGen: () => 1,
 }));
 vi.mock("@/state/settings-store", () => ({ getSettings: () => ({ externalCatalogDir: "", language: "en" }), useSettings: () => "en" }));
-vi.mock("@/ui/components/ConfirmDialog", () => ({ choiceDialog: h.choice, alertDialog: h.alert }));
+vi.mock("@/ui/components/ConfirmDialog", () => ({ choiceDialog: h.choice, alertDialog: h.alert, confirmDialog: h.confirm }));
 vi.mock("@/state/catalog-store", () => ({
   useCatalogStore: {
     getState: () => ({
@@ -126,6 +153,7 @@ function projectStorage(name: string) {
     flush: vi.fn(async () => void h.events.push(`flush ${name}`)),
     writeCatalogTo: vi.fn(async (dir: { path?: string }) => void h.events.push(`carry ${name} to ${dir.path}`)),
     close: () => {},
+    retire: vi.fn(async () => void h.events.push(`retire ${name}`)),
   };
 }
 type FakeStorage = ReturnType<typeof projectStorage>;
@@ -146,7 +174,7 @@ function nextOpen(
     painted();
     return {
       storage, rawCacheDir: {}, tree: null, unreadable: [], skipped: {}, photos: [photo("a"), photo("b")], newPhotos: [],
-      storageLocation: location, externalPath, promotedFromExternal: null, recovered: null, moved: [], missing: [],
+      storageLocation: location, externalPath, workingDir: externalPath ?? "/nas/shoot/.safelight", promotedFromExternal: null, recovered: null, moved: [], missing: [],
     };
   });
   return storage;
@@ -168,7 +196,8 @@ beforeEach(async () => {
     return "/data/shoot-abc/.safelight";
   });
   h.leaving.mockReset();
-  for (const mock of [h.planMoveBack, h.moveBack, h.dropKept]) mock.mockReset();
+  for (const mock of [h.planMoveBack, h.moveBack, h.dropKept, h.planRestore, h.restoreCatalog]) mock.mockReset();
+  for (const mock of [h.refusedCatalogs, h.bindKept, h.refreshed, h.confirm]) mock.mockReset();
   h.dropKept.mockResolvedValue(undefined);
   h.detached = new Set();
   h.choice.mockReset();
@@ -606,7 +635,7 @@ describe("moveCatalogueToFolder", () => {
     expect(h.events.at(-1)).toMatch(/shared/);
     expect(h.dropKept).toHaveBeenCalledWith(false);
     expect(useProjectStore.getState().keptOnThisComputer).toBe(false);
-    expect(useProjectStore.getState().storageNotice).toContain("catalog.before-merge-X.json");
+    expect(useProjectStore.getState().storageNotice).toMatch(/Both catalogues.*This project's earlier catalogues/);
   });
 
   it("names the photos changed in both and asks whose change stays", async () => {
@@ -665,5 +694,145 @@ describe("moveCatalogueToFolder", () => {
 
     expect(await move()).toBe(false);
     expect(h.planMoveBack).not.toHaveBeenCalled();
+  });
+});
+
+describe("restoring an earlier catalogue", () => {
+  const PLAN = { goBack: 2, comeBack: 1, stay: 3, skipped: 0 };
+  const COPY: SavedCopy = {
+    path: "/nas/shoot/.safelight/catalog.bak-2.json",
+    why: "session",
+    at: Date.UTC(2026, 11, 3, 12, 0),
+    bytes: 1,
+    hash: "",
+    photos: 3,
+    state: "ok",
+    files: null,
+    deletable: false,
+  };
+  let restore: typeof import("./project-store").restoreEarlierCatalogue;
+  beforeEach(async () => {
+    ({ restoreEarlierCatalogue: restore } = await import("./project-store"));
+    h.planRestore.mockResolvedValue(PLAN);
+    h.confirm.mockResolvedValue(true);
+    h.restoreCatalog.mockImplementation(async () => {
+      h.events.push("restore");
+      return ["a"];
+    });
+    nextOpen("before", "in-folder");
+    await useProjectStore.getState().openProject(shoot);
+  });
+
+  it("reads the copy before saving, asks, and restores once nothing more is written to the one it leaves", async () => {
+    h.events.length = 0;
+    nextOpen("after", "in-folder");
+
+    expect(await restore(COPY)).toBe(true);
+
+    const { message } = h.confirm.mock.lastCall![0];
+    expect(message).toMatch(/2 photos get back their ratings[^]*1 photo removed since comes back[^]*3 photos added since stay[^]*saved first/);
+    expect(h.restoreCatalog).toHaveBeenCalledWith(h.bridge, "/nas/shoot/.safelight", SAVED_BYTES, null);
+    const at = (event: string) => h.events.indexOf(event);
+    expect(at("read copy")).toBeLessThan(at("flush before"));
+    expect(at("retire before")).toBeGreaterThan(at("flush before"));
+    expect(at("restore")).toBeGreaterThan(at("retire before"));
+    expect(at("open after")).toBeGreaterThan(at("restore"));
+    expect(h.refreshed).toHaveBeenCalledWith(["a"]);
+    expect(useProjectStore.getState().storageNotice).toMatch(/earlier catalogues/);
+  });
+
+  it("changes nothing when they say no", async () => {
+    h.confirm.mockResolvedValue(false);
+    expect(await restore(COPY)).toBe(false);
+    expect(h.restoreCatalog).not.toHaveBeenCalled();
+    expect(h.open).toHaveBeenCalledOnce();
+  });
+
+  it("says so when the copy holds what the project has now", async () => {
+    h.planRestore.mockResolvedValue({ ...PLAN, goBack: 0, comeBack: 0 });
+    expect(await restore(COPY)).toBe(false);
+    expect(h.confirm).not.toHaveBeenCalled();
+    expect(h.alert.mock.lastCall![0].title).toBe("Nothing to restore");
+  });
+
+  it("refuses while another window shows the project, or its changes can't be saved", async () => {
+    h.detached.add("develop");
+    expect(await restore(COPY)).toBe(false);
+    expect(h.alert.mock.lastCall![0].message).toMatch(/Another Safelight window/);
+    h.detached.clear();
+    useProjectStore.setState({ saveError: "disk full" });
+    expect(await restore(COPY)).toBe(false);
+    expect(h.alert.mock.lastCall![0].message).toMatch(/aren't saved yet/);
+    expect(h.confirm).not.toHaveBeenCalled();
+    expect(h.open).toHaveBeenCalledOnce();
+  });
+
+  it("opens the project again as it was, saying why, when the restore fails", async () => {
+    h.restoreCatalog.mockRejectedValue(new Error("ENOSPC: no space left on device, write"));
+    nextOpen("as it was", "in-folder");
+    expect(await restore(COPY)).toBe(false);
+    expect(h.events).toContain("open as it was");
+    expect(h.alert.mock.lastCall![0]).toMatchObject({ title: "The catalogue wasn't restored" });
+    expect(h.alert.mock.lastCall![0].message).toMatch(/disk is full.*nothing was lost/i);
+    expect(h.refreshed).not.toHaveBeenCalled();
+  });
+
+  it("restores nothing while the catalogue it left may still be written", async () => {
+    vi.useFakeTimers();
+    try {
+      const { catalogStorage } = await import("@/catalog/storage");
+      vi.mocked(catalogStorage().retire!).mockReturnValue(new Promise(() => {}));
+      nextOpen("as it was", "in-folder");
+      const restored = restore(COPY);
+      await vi.advanceTimersByTimeAsync(16_000);
+      expect(await restored).toBe(false);
+      expect(h.restoreCatalog).not.toHaveBeenCalled();
+      expect(h.alert.mock.lastCall![0].message).toMatch(/aren't saved yet/);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("taking back that a folder is a different one", () => {
+  const KEPT = "/data/shoot-abc/.safelight";
+  const refused: RefusedCatalog = {
+    kept: { dir: KEPT, path: "/media/shoot", record: { identity: null, refused: [], splitAt: 0, seenAt: 0 } },
+    here: null,
+    original: null,
+  };
+  let take: typeof import("./project-store").takeKeptCatalogue;
+  let answers: typeof import("./project-store").differentFolderAnswers;
+  const readsCatalogue = (text: string) =>
+    Object.assign(h.bridge!, { read: async () => ({ data: new TextEncoder().encode(text), mtimeMs: 0, size: 0 }) });
+  beforeEach(async () => {
+    ({ takeKeptCatalogue: take, differentFolderAnswers: answers } = await import("./project-store"));
+    h.refusedCatalogs.mockResolvedValue([refused]);
+    readsCatalogue(JSON.stringify({ version: 1, photos: [photo("a"), photo("b")], edits: [] }));
+    nextOpen("own", "in-folder");
+    await useProjectStore.getState().openProject(shoot);
+  });
+
+  it("says what it changes, and opens the project on the kept catalogue", async () => {
+    expect(await answers()).toEqual([refused]);
+    h.confirm.mockResolvedValue(true);
+    nextOpen("kept", "this-computer", KEPT);
+
+    expect(await take(refused)).toBe(true);
+
+    expect(h.confirm.mock.lastCall![0].message).toMatch(/\/nas\/shoot[^]*\/media\/shoot[^]*2 photos[^]*aren't deleted[^]*Move it back/);
+    expect(h.bindKept).toHaveBeenCalledWith(h.bridge, refused.kept, "/nas/shoot", null);
+    expect(h.events.at(-1)).toMatch(/kept/);
+    expect(await answers()).toEqual([]);
+  });
+
+  it("changes nothing when they say no, or the kept catalogue can't be used", async () => {
+    h.confirm.mockResolvedValue(false);
+    expect(await take(refused)).toBe(false);
+    readsCatalogue("{ cut sho");
+    expect(await take(refused)).toBe(false);
+    expect(h.alert.mock.lastCall![0]).toMatchObject({ title: "The answer wasn't changed" });
+    expect(h.bindKept).not.toHaveBeenCalled();
+    expect(h.open).toHaveBeenCalledOnce();
   });
 });
