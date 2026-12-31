@@ -9,6 +9,7 @@ All notable changes to Safelight are documented in this file.
 - **Send a floating panel back to its place** — **Ctrl+click** the header of a panel you dragged onto the canvas (**Cmd+click** on macOS), or right-click it and choose **Return to its place**, and it goes back between the panels it sat with (#466). It remembers its place across a restart and in saved layouts. A panel opened from the **View** menu goes to its default column.
 - **Go from a panel to its extension** — right-click a panel's header and choose **View in Extensions** to open the page of the extension it comes from, or **Open in Preferences** to open that extension's settings, when it has some (#471).
 - **Part of a large file, for extension authors** — `api.files.readRange` reads a range of a file's bytes, so an extension can go through a file of several gigabytes without holding it in memory (#416). Needs Safelight 3.3.1.
+- **Bring your work across from a Lightroom catalogue** — the new **Catalogue Import** extension reads a `.lrcat` file and brings ratings, flags, colour labels, keywords, collections and develop settings to the photos in the open folder (#416). It shows what will come across and what can't before it changes anything, works from a copy, and keeps what you made in Safelight unless you choose otherwise. So far it has only been tested on catalogues made for testing. Collections need Collections 1.2.0. Needs Safelight 3.3.1.
 
 ### Fixed
 - **Capture date and camera from more RAW files** — Safelight now reads the capture date and camera of Panasonic RW2 and Olympus ORF files, with their lens, exposure and star rating, and the capture date of a Leica M8 DNG (#473). Those photos sort, filter and group by the day they were taken instead of the file's date, and their exports carry the details too. Photos already in a project get theirs the next time you open it, without importing them again; their ratings and previews stay as they are. If a portrait photo from one of these cameras lies on its side in the Library, right-click it and choose **Re-import** to turn it.
@@ -16,7 +17,6 @@ All notable changes to Safelight are documented in this file.
 ### Planned
 - B&W and HDR image support
 - HDR / focus stacking and photo merge
-- Lightroom catalogue import (sql.js)
 - Mobile-responsive viewing
 - Camera profile / base tuning controls
 - Stage-by-stage migration of the develop shader to extension-contributed processing stages

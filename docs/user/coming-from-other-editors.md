@@ -37,18 +37,26 @@ If you know Lightroom Classic, Capture One, DxO PhotoLab or darktable, most of S
 - **AI masks** (Select Subject, Sky, People). Planned. Use brush and range masks for now.
 - **Soft proofing.** Coming with the next processing version.
 - **Tethered capture.**
-- **Lightroom catalogue import.** See below for what you can bring across.
 - **Camera-maker colour profiles (DCP).**
 
 ## Moving from Lightroom
 
-What comes across, and how:
+The **Catalogue Import** extension (Safelight 3.3.1 or newer) reads a Lightroom catalogue (`.lrcat`) and brings its ratings, flags, colour labels, keywords, collections and develop settings to the photos in the folder you have open. So far it has only been tested on catalogues made for testing, not on a real one, so look over its preview and try a small folder first.
+
+1. In Safelight, open the folder your photos are in, and close the catalogue in Lightroom.
+2. Press **Import catalogue…** in the Library toolbar and choose the folder the `.lrcat` file is in.
+3. Look over the preview, which shows what will come across and what can't. Nothing has been changed yet.
+4. Press **Import**.
+
+It works from a copy of the catalogue, and keeps the ratings, flags, labels and edits you made in Safelight unless you choose **Replace**. Collections go into the **Collections** extension (1.2.0 or newer).
+
+Without the catalogue, or for what it doesn't bring:
 
 1. **Ratings, labels, flags and keywords.** In Lightroom, select the photos and choose **Metadata ▸ Save Metadata to File**, which writes `.xmp` sidecars beside your RAW files. Install **XMP Tools** in Safelight, then open the folder. The metadata is read as the photos are added.
 2. **Keyword hierarchy.** Export your keyword list from Lightroom (**Metadata ▸ Export Keywords**) and import the `.txt` file into **Hierarchical Keywording**.
 3. **Presets.** Import your `.xmp` presets in the Presets panel with XMP Tools installed. Tone and colour sliders, sharpening, noise reduction, HSL, tone curves and colour grading are mapped. Crop, transforms, lens corrections and masks aren't.
 
-What doesn't come across: Lightroom's edits themselves. Lightroom's processing is its own, so a photo you edited there opens in Safelight unedited, and you rebuild the look (a converted preset is a good start). Collections, virtual copies and history also stay in Lightroom.
+What doesn't come across: Lightroom's look itself. Its processing is its own, so the same settings don't draw the same picture in Safelight; take imported develop settings as a good start. Masks, spot removal, perspective and lens corrections, smart collections, virtual copies and history stay in Lightroom.
 
 ## Event and sports shooting
 
