@@ -28,11 +28,19 @@ export interface RawFloatImage {
   decoder?: string;
   /** Decoders tried before it that found nothing usable, by marker id. */
   unsupportedBy?: string[];
+  /** Why a decoder ahead of the one that made it failed for now (no memory left, no
+   *  answer in time, a crash): that one, asked again, may make another frame. */
+  insteadOf?: DecodeFailure;
   /** The decoders the file was decoded by (image-decoders.ts chainSignature),
    *  set only when an extension's leads them: a caller that keyed the photo
    *  under other decoders keeps the frame but stores nothing it learned from it. */
   signature?: string;
 }
+
+/** Whether a frame is worth keeping for later loads. One made because a decoder
+ *  ahead of its own failed for now isn't: the next decode makes the photo's usual
+ *  one. A decoder that gave no answer in time would only be waited on again. */
+export const worthKeeping = ({ insteadOf }: RawFloatImage): boolean => !insteadOf || insteadOf.timedOut === true;
 
 /**
  * Why a float decode produced no image. `unsupported`: the file was read and
@@ -47,6 +55,10 @@ export interface DecodeFailure {
   reason?: string;
   /** libraw gave no answer within its time limit (see decodeTimeLimit). */
   timedOut?: boolean;
+  /** The computer had no memory left for it. */
+  outOfMemory?: boolean;
+  /** The decoder leaves the file to the next one: nothing failed. */
+  declined?: boolean;
   /** Unsupported because the frame ran libraw out of memory even at half
    *  size: decoding it again would only do the same. */
   tooLarge?: boolean;

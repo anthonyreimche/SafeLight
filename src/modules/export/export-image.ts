@@ -34,9 +34,9 @@ import { isOutOfMemory } from "@/raw/out-of-memory";
 import type { Float16Source } from "@/rendering/source-sample";
 import { settlePendingMetadata } from "@/modules/library/import-passes";
 import { CORE_EXTENSION_ID } from "@/extensions/core-extension";
+import type { StandInKind } from "@/extensions/api/export";
 import type { ExportFrame, ExportProcessorContext, ExportProcessorContribution } from "@/extensions/types";
 import { getSettings } from "@/state/settings-store";
-import { isStoredPreview } from "@/state/fallback-rules";
 import { probeGraphics } from "@/state/graphics-store";
 import { buildExportIfds, embedExif, serializeExifTiff, type ExportIfds } from "./exif-write";
 import { encodePng16 } from "./png16";
@@ -177,6 +177,10 @@ export interface ExportResult {
    *  gave didn't match its data, each with the names of the extensions. Needs
    *  Safelight 3.3.1. */
   masksLeftOut?: { filename: string; effects: string[] }[];
+  /** The exported photos that weren't made from their originals in full, and what
+   *  each was made from instead. A photo with nothing fit to stand in for it
+   *  fails (see failures). Needs Safelight 3.3.1. */
+  standIns?: { filename: string; used: StandInKind }[];
   /** The file names of the photos skipped because their originals are missing
    *  (CatalogPhoto.missing). Needs Safelight 3.2.10. */
   missing?: string[];
@@ -212,12 +216,23 @@ function withoutEffectsText(
 
 const MAX_NAMED_PHOTOS = 5;
 
-function masksLeftOutText(photos: NonNullable<ExportResult["masksLeftOut"]>): string {
-  const effects = [...new Set(photos.flatMap((p) => p.effects))];
+function namedPhotos(photos: readonly { filename: string }[]): string {
   const names = photos.map((p) => p.filename);
   const shown = names.length > MAX_NAMED_PHOTOS ? names.slice(0, MAX_NAMED_PHOTOS - 1) : names;
   const rest = names.length - shown.length;
-  const text = listed(rest > 0 ? [...shown, t("export.withoutMask.more", { count: rest })] : shown);
+  return listed(rest > 0 ? [...shown, t("export.photos.more", { count: rest })] : shown);
+}
+
+function standInLines(photos: NonNullable<ExportResult["standIns"]>): string[] {
+  return (["preview", "smaller", "decoder"] as const).flatMap((kind) => {
+    const made = photos.filter((p) => p.used === kind);
+    return made.length > 0 ? [t(`export.standIn.${kind}`, { photos: namedPhotos(made) })] : [];
+  });
+}
+
+function masksLeftOutText(photos: NonNullable<ExportResult["masksLeftOut"]>): string {
+  const effects = [...new Set(photos.flatMap((p) => p.effects))];
+  const text = namedPhotos(photos);
   return effects.length === 1
     ? t("export.withoutMask.one", { effect: effects[0], photos: text })
     : t("export.withoutMask.many", { effects: listed(effects), photos: text });
@@ -266,6 +281,7 @@ export function exportStatus(result: ExportResult): string {
         result.withoutEffectsTooMany,
       ),
     );
+  if (result.standIns) lines.push(...standInLines(result.standIns));
   if (result.masksLeftOut?.length) lines.push(masksLeftOutText(result.masksLeftOut));
   if (result.missing?.length) lines.push(t("export.missing", { count: result.missing.length }));
   if (result.zipFellBack) lines.push(t("export.zipTooLarge"));
@@ -386,6 +402,13 @@ function tiffBlob(
     meta: meta ?? undefined,
   });
   return new Blob([bytes as BlobPart], { type: "image/tiff" });
+}
+
+/** 16-bit codes as the 8-bit ones nearest them. */
+function narrowed({ data, width, height }: Pixels16): Pixels8 {
+  const bytes = new Uint8ClampedArray(data.length);
+  for (let i = 0; i < data.length; i++) bytes[i] = Math.round(data[i] / 257);
+  return { data: bytes, width, height };
 }
 
 // Bytes on a 2D canvas for canvas.toBlob. The canvas and the ImageData are
@@ -627,10 +650,7 @@ async function hookDrawn(
   const codes = new Uint16Array(drawn.data.length);
   for (let i = 0; i < codes.length; i++) codes[i] = drawn.data[i] * 257;
   const pixels = { data: codes, width: drawn.width, height: drawn.height };
-  const { data, width, height } = await runPixelProcessors(processors, pixels, colorSpace, 8, run);
-  const bytes = new Uint8ClampedArray(data.length);
-  for (let i = 0; i < data.length; i++) bytes[i] = Math.round(data[i] / 257);
-  return { data: bytes, width, height };
+  return narrowed(await runPixelProcessors(processors, pixels, colorSpace, 8, run));
 }
 
 // A file name as the file systems an export writes to compare it. Windows and
@@ -753,6 +773,8 @@ interface RenderOneResult {
   unprofiled?: boolean;
   /** The extensions, by id, whose masks it was drawn without (masksLeftOut). */
   masksLeftOut?: string[];
+  /** What it was made from, when that isn't the original in full. */
+  standIn?: StandInKind;
 }
 
 // Untagged, a wide-gamut file reads as sRGB in most apps, its colours dulled.
@@ -825,6 +847,39 @@ function decodeNeedsOf(jobs: ExportJob[]): DecodeNeeds {
 const sizeOf = (image: DecodedImage): { w: number; h: number } =>
   image.kind === "bitmap" ? { w: image.bitmap.width, h: image.bitmap.height } : { w: image.width, h: image.height };
 
+/** The long edge of `crop` of a `w` × `h` source held at `edge`. */
+function edgeInCrop(w: number, h: number, crop: CropRect, edge: number): number {
+  const native = Math.max(w, h);
+  return Math.round(Math.max(Math.round((w * edge) / native) * crop.width, Math.round((h * edge) / native) * crop.height));
+}
+
+/** Whether `image`, drawn with its source held at `sourceEdge`, comes out smaller
+ *  than its photo would at `longEdge`: the photo's frame was too large to decode
+ *  whole, or is too large for the graphics card. */
+function drawnSmaller(image: DecodedImage, crop: CropRect, longEdge: number | null, sourceEdge: number): boolean {
+  const { w, h } = sizeOf(image);
+  let whole = { width: w, height: h };
+  if (image.kind === "float" && image.wholeFrame) whole = image.wholeFrame;
+  else if (image.kind === "float16") whole = { width: image.fullWidth ?? w, height: image.fullHeight ?? h };
+  const native = Math.max(whole.width, whole.height);
+  if (longEdge === null) return sourceEdge < native;
+  // A pixel of slack: a smaller copy's sides are rounded.
+  return edgeInCrop(w, h, crop, sourceEdge) < Math.min(longEdge, edgeInCrop(whole.width, whole.height, crop, native)) - 1;
+}
+
+/** Why `image`, which stands in for its photo, isn't fit to export, worded for
+ *  the user; null for one that is, or that is the photo itself. Only what trying
+ *  again wouldn't better is exported in a photo's place. */
+function unfitReason(image: DecodedImage): string | null {
+  const fallback = image.kind === "bitmap" ? image.fallback : undefined;
+  const why = fallback ?? image.standIn;
+  if (!why) return null;
+  if (why.outOfMemory) return t("export.reason.memory");
+  if (fallback?.offline) return t("project.originalUnavailable");
+  if (fallback ? fallback.from === "embedded" && fallback.unsupported : image.standIn?.by === "decoder") return null;
+  return t(why.timedOut ? "export.reason.timedOut" : "project.originalUnreadable");
+}
+
 /** The long edge a `w` × `h` source is held at to draw `crop` of it at `longEdge`
  *  (null: its own size). A crop needs the source larger than the export, to keep
  *  enough pixels inside it, bounded by the size it has. */
@@ -832,11 +887,9 @@ function sourceEdgeFor(w: number, h: number, crop: CropRect, longEdge: number | 
   const native = Math.max(w, h);
   if (longEdge === null) return native;
   // Rounding each side to whole pixels can leave the crop short of the edge asked for.
-  const longEdgeInCrop = (edge: number) =>
-    Math.round(Math.max(Math.round((w * edge) / native) * crop.width, Math.round((h * edge) / native) * crop.height));
   const cropFrac = Math.max(Math.max(w * crop.width, h * crop.height) / native, 0.01);
   let edge = Math.min(Math.ceil(longEdge / cropFrac), native);
-  while (edge < native && longEdgeInCrop(edge) < longEdge) edge++;
+  while (edge < native && edgeInCrop(w, h, crop, edge) < longEdge) edge++;
   return edge;
 }
 
@@ -1109,24 +1162,18 @@ async function drawOne(
   };
   const { saved, image, sourceExif } = prepared;
   if (!image) return { blob: null, width: 0, height: 0, degradedTo8Bit: false, reducedPrecision: false };
-  // The stored preview stands in for an original out of reach, or that nothing
-  // here could read: it is a small picture, and with an edit rendered into it the
-  // edit would apply twice.
-  const fallback = image.kind === "bitmap" ? image.fallback : undefined;
-  if (fallback?.offline || fallback?.outOfMemory || isStoredPreview(image)) {
-    const failure = fallback?.outOfMemory
-      ? t("export.reason.memory")
-      : t(fallback?.offline ? "project.originalUnavailable" : "project.originalUnreadable");
-    return { blob: null, width: 0, height: 0, degradedTo8Bit: false, reducedPrecision: false, failure };
-  }
+  const failure = unfitReason(image);
+  if (failure) return { blob: null, width: 0, height: 0, degradedTo8Bit: false, reducedPrecision: false, failure };
   const { w, h } = sizeOf(image);
   const requestEdge = settings.longEdge ?? Math.max(w, h);
   const source = prepared.averaged?.get(settings.longEdge ?? null) ?? image;
   // What isn't averaged yet is at upload, within the graphics card's texture limit.
-  const sourceEdge = Math.min(
-    sourceEdgeFor(w, h, photoGeometry(saved.params, 1).region, settings.longEdge ?? null),
-    renderer.maxTextureEdge,
-  );
+  const { region } = photoGeometry(saved.params, 1);
+  const sourceEdge = Math.min(sourceEdgeFor(w, h, region, settings.longEdge ?? null), renderer.maxTextureEdge);
+  let standIn: StandInKind | undefined;
+  if (image.kind === "bitmap" && image.fallback) standIn = "preview";
+  else if (image.standIn) standIn = "decoder";
+  else if (drawnSmaller(image, region, settings.longEdge ?? null, sourceEdge)) standIn = "smaller";
   const isFallback =
     image.kind === "float" ? (image.isFallbackPreview ?? false) : false;
   renderer.setAsShotTemperature(photo.exif.colorTemperature ?? 6500);
@@ -1173,7 +1220,7 @@ async function drawOne(
           ? tiffBlob(frame, 16, colorSpace, meta)
           : await encode16BitPng(frame, colorSpace, meta);
       const blob = await runProcessors(file, run);
-      return { blob, width: frame.width, height: frame.height, degradedTo8Bit: false, reducedPrecision: rendered.reduced };
+      return { blob, width: frame.width, height: frame.height, degradedTo8Bit: false, reducedPrecision: rendered.reduced, standIn };
     }
     degradedTo8Bit = true;
     console.warn(
@@ -1184,14 +1231,22 @@ async function drawOne(
   // Version 3 sharpens the signed colour ahead of the output stage where the
   // device has a float target for it, so overshoot is mapped, not clipped;
   // otherwise the canvas is sharpened at 8 bits. renderSharpened draws
-  // nothing when it can't, so the frame is drawn then.
-  const sharpenedOnGpu = signedOutput && sharpen !== undefined && renderer.renderSharpened(sharpen);
-  if (!sharpenedOnGpu) renderer.render();
+  // nothing when it can't, so the frame is drawn then. A frame larger than the
+  // canvas's own buffer is drawn beside it, or the file would hold a corner of it.
+  let sharpened = signedOutput;
+  let frame = canvas;
+  if (renderer.canvasHoldsFrame) {
+    sharpened = signedOutput && sharpen !== undefined && renderer.renderSharpened(sharpen);
+    if (!sharpened) renderer.render();
+  } else {
+    const codes = render16Bit(renderer, signedOutput, sharpen);
+    failIfContextLost(renderer);
+    if (!codes) throw new MessageError("export.reason.tooLarge");
+    frame = canvasOf(narrowed(codes));
+  }
   failIfContextLost(renderer);
   signal?.throwIfAborted();
-  const drawn = sharpen && !sharpenedOnGpu
-    ? applyOutputSharpening(canvas, sharpen.amount, sharpen.radius)
-    : canvas;
+  const drawn = sharpen && !sharpened ? applyOutputSharpening(frame, sharpen.amount, sharpen.radius) : frame;
   const hooked = await hookDrawn(drawn, processorsWith("processPixels", run), colorSpace, run);
   failIfContextLost(renderer);
   const { width, height } = hooked ?? drawn;
@@ -1200,7 +1255,7 @@ async function drawOne(
     const pixels = hooked ?? readCanvas(drawn);
     failIfContextLost(renderer);
     const blob = await runProcessors(tiffBlob(pixels, 8, colorSpace, exifIfds), run);
-    return { blob, width, height, degradedTo8Bit, reducedPrecision: false };
+    return { blob, width, height, degradedTo8Bit, reducedPrecision: false, standIn };
   }
   const raw = await canvasToBlob(hooked ? canvasOf(hooked) : drawn, settings.format, settings.quality);
   failIfContextLost(renderer);
@@ -1209,7 +1264,7 @@ async function drawOne(
   const unprofiled = colorSpace !== "srgb" && profiled === raw;
   const tagged = exifIfds ? await embedExif(profiled, serializeExifTiff(exifIfds)) : profiled;
   const blob = await runProcessors(tagged, run);
-  return { blob, width, height, degradedTo8Bit, reducedPrecision: false, unprofiled };
+  return { blob, width, height, degradedTo8Bit, reducedPrecision: false, unprofiled, standIn };
 }
 
 /** Create the WebGL renderer shared across a batch export/render. It bakes in
@@ -1346,10 +1401,24 @@ export interface RenderedPhoto {
    *  that size from the blob. */
   width: number;
   height: number;
+  /** Why there is no image, worded for the user, where that is known. Needs
+   *  Safelight 3.3.1. */
+  failure?: string;
+  /** What the image was made from, when that isn't the original in full. Needs
+   *  Safelight 3.3.1. */
+  standIn?: StandInKind;
   /** The processing stages, by id, its edit calls for that it was drawn
    *  without (WebGLRenderer.stagesDrawnWithout); absent when every one drew. */
   stagesDrawnWithout?: string[];
 }
+
+const noImage = (photo: CatalogPhoto, failure?: string): RenderedPhoto => ({
+  photo,
+  blob: null,
+  width: 0,
+  height: 0,
+  ...(failure ? { failure } : {}),
+});
 
 /** Render photos through the develop pipeline to in-memory blobs, reusing one
  *  WebGL context for the whole batch (same path as exportPhotos, minus the
@@ -1368,11 +1437,11 @@ export async function renderPhotosToBlobs(
     const rendered = present.length > 0 ? await renderPhotosToBlobs(present, settings, onProgress, options) : [];
     const byId = new Map(rendered.map((r) => [r.photo.id, r] as const));
     return photos.flatMap((photo): RenderedPhoto | readonly RenderedPhoto[] =>
-      photo.missing ? [{ photo, blob: null, width: 0, height: 0 }] : (byId.get(photo.id) ?? []),
+      photo.missing ? [noImage(photo, t("project.originalUnavailable"))] : (byId.get(photo.id) ?? []),
     );
   }
   const starting = extensionsStarting(options?.startedBy);
-  if (starting && !(await starting)) return photos.map((photo) => ({ photo, blob: null, width: 0, height: 0 }));
+  if (starting && !(await starting)) return photos.map((photo) => noImage(photo, t("export.starting")));
   const signal = options?.signal;
   const ahead = new DecodeAhead(photos, decodeNeedsOf([{ settings }]), signal, options?.startedBy);
   // A stop lets go of the decodes under way, the one of the photo in flight too.
@@ -1382,7 +1451,7 @@ export async function renderPhotosToBlobs(
   if ("unavailable" in made) {
     signal?.removeEventListener("abort", stopDecodes);
     ahead.release();
-    return photos.map((photo) => ({ photo, blob: null, width: 0, height: 0 }));
+    return photos.map((photo) => noImage(photo, made.unavailable));
   }
   const { renderer, canvas } = made;
   const procSettings = settings.processorSettings ?? {};
@@ -1410,7 +1479,7 @@ export async function renderPhotosToBlobs(
         warnedUnprofiled = true;
         warnUnprofiled(photo, settings.colorSpace ?? "srgb");
       }
-      if (!r.blob) return { photo, blob: null, width: 0, height: 0 };
+      if (!r.blob) return noImage(photo, r.failure);
       const without = renderer.stagesDrawnWithout;
       return {
         photo,
@@ -1418,9 +1487,10 @@ export async function renderPhotosToBlobs(
         width: r.width,
         height: r.height,
         ...(without.length > 0 ? { stagesDrawnWithout: [...without] } : {}),
+        ...(r.standIn ? { standIn: r.standIn } : {}),
       };
-    } catch {
-      return { photo, blob: null, width: 0, height: 0 };
+    } catch (e) {
+      return noImage(photo, errorReason(e));
     }
   };
   // The photo being drawn when the signal fired: the batch's renderer is let go
@@ -1439,7 +1509,7 @@ export async function renderPhotosToBlobs(
       onProgress?.({ done: i + 1, total: photos.length, filename: rendered.photo.filename });
       if (renderer.contextLost) {
         blameLostContext();
-        for (const rest of photos.slice(i + 1)) out.push({ photo: rest, blob: null, width: 0, height: 0 });
+        for (const rest of photos.slice(i + 1)) out.push(noImage(rest, t("export.reason.graphicsReset")));
         break;
       }
     }
@@ -1472,12 +1542,14 @@ function unlessStopped<T>(work: Promise<T>, signal: AbortSignal | undefined): Pr
  *  them that got no room for their result (WebGLRenderer.overflowedStages)
  *  rather than failing to build; and those of these the GPU refused memory of
  *  the export's size (overflowedForSize), the rest being too many at once; and
- *  the extensions, by id, whose masks were left out (masksLeftOut). */
+ *  the extensions, by id, whose masks were left out (masksLeftOut). And what it
+ *  was made from, when that isn't its original in full. */
 interface MissedEffects {
   drawnWithout: readonly string[];
   forRoom: readonly string[];
   forSize: readonly string[];
   masks: readonly string[];
+  standIn?: StandInKind;
 }
 
 /** One job's part of a batch export: its settings, where its files go, and how
@@ -1515,6 +1587,7 @@ class JobRun {
   // Those missed on some photo for too many effects at once, not for the size.
   private readonly crowdedOut = new Set<string>();
   private readonly masksLeftOut: { filename: string; effects: string[] }[] = [];
+  private readonly standIns: { filename: string; used: StandInKind }[] = [];
   warnedUnprofiled = false;
   // Where a folder delivery's folder is in the open project (projectFolderOf),
   // and the names written there, for its catalogue.
@@ -1614,6 +1687,7 @@ class JobRun {
       }
       if (missed.masks.length > 0)
         this.masksLeftOut.push({ filename: photo.filename, effects: missed.masks.map((id) => getExtensionName(id)) });
+      if (missed.standIn) this.standIns.push({ filename: photo.filename, used: missed.standIn });
       this.lastRefusal = undefined;
     } catch (e) {
       if (signal?.aborted) return false;
@@ -1686,6 +1760,7 @@ class JobRun {
       ...(this.failures.length > 0 ? { failures: this.failures } : {}),
       ...(this.withoutStages > 0 ? this.missedEffects() : {}),
       ...(this.masksLeftOut.length > 0 ? { masksLeftOut: this.masksLeftOut } : {}),
+      ...(this.standIns.length > 0 ? { standIns: this.standIns } : {}),
     };
   }
 }
@@ -1818,6 +1893,7 @@ async function exportJobs(
                 forRoom: renderer.overflowedStages,
                 forSize: renderer.overflowedForSize,
                 masks: r.masksLeftOut ?? [],
+                standIn: r.standIn,
               };
               blob = r.blob;
               if (r.degradedTo8Bit) run.degradedTo8Bit++;

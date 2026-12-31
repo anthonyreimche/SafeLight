@@ -169,6 +169,18 @@ describe("a JPEG with an extension decoder", () => {
     expect(h.browserDecodes).toBeGreaterThan(0);
   });
 
+  it("says the browser's stands in for the extension's only when that failed for now", async () => {
+    useSettings.setState({ decoderOrder: { jpeg: ["ext.a/dec", "browser"] } });
+    const failing = (error: Error) => () => {
+      throw error;
+    };
+    registerImageDecoder("ext.a", decoder([".jpg"], failing(new RangeError("Array buffer allocation failed"))));
+    expect(await loadPhotoImage(photo("a.jpg"))).toMatchObject({ kind: "bitmap", standIn: { by: "decoder", outOfMemory: true } });
+
+    registerImageDecoder("ext.a", decoder([".jpg"], failing(new Error("bad header"))));
+    expect(await loadPhotoImage(photo("a.jpg"))).not.toHaveProperty("standIn");
+  });
+
   it("keeps the browser's decode while core's leads, with the extension's after it", async () => {
     const decode = vi.fn(async () => null);
     registerImageDecoder("ext.a", { ...decoder([".jpg"], () => null), decode });

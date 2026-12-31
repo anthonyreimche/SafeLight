@@ -182,6 +182,21 @@ describe("without the memory to read a file in full", () => {
   });
 });
 
+describe("a file whose own reading breaks off", () => {
+  it("is read at 8 bits, saying so", async () => {
+    const taken = photo("a.tif", tiff16(PROPHOTO));
+    const Whole = globalThis.Uint16Array;
+    vi.stubGlobal("Uint16Array", new Proxy(Whole, {
+      construct(target, args: [number], newTarget) {
+        if (args[0] === 4 * 2 * 4) throw new Error("frame worker failed");
+        return Reflect.construct(target, args, newTarget) as Uint16Array;
+      },
+    }));
+
+    expect(await loadPhotoImage(taken)).toMatchObject({ kind: "bitmap", standIn: { by: "decoder", reason: "frame worker failed" } });
+  });
+});
+
 describe("a photo edited on the older reading", () => {
   it.each([LEGACY_FILE_READING, undefined])("keeps its 8-bit bitmap (fileReading %s)", async (fileReading) => {
     const old = (name: string, data: BlobPart) => photo(name, data, { fileReading });

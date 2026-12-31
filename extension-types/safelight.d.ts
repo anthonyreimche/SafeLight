@@ -7992,6 +7992,14 @@ export interface ExportJob {
     destDir?: FileSystemDirectoryHandle;
 }
 
+/** What an exported photo was made from, when that isn't its original in full:
+ *  - "preview": the camera's preview inside a RAW Safelight can't open;
+ *  - "decoder": another decoder's reading of it, the usual one having failed.
+ *    Colours and detail may differ;
+ *  - "smaller": a frame smaller than the size asked for, the whole one being too
+ *    large for this computer to read or draw. */
+export type StandInKind = "preview" | "decoder" | "smaller";
+
 export interface ExportResult {
     exported: number;
     /** Filenames that could not be rendered. */
@@ -8040,6 +8048,13 @@ export interface ExportResult {
     masksLeftOut?: {
         filename: string;
         effects: string[];
+    }[];
+    /** The exported photos that weren't made from their originals in full, and what
+     *  each was made from instead. A photo with nothing fit to stand in for it
+     *  fails (see failures). Needs Safelight 3.3.1. */
+    standIns?: {
+        filename: string;
+        used: StandInKind;
     }[];
     /** The file names of the photos skipped because their originals are missing
      *  (CatalogPhoto.missing). Needs Safelight 3.2.10. */
@@ -8098,6 +8113,12 @@ export interface RenderedPhoto {
     /** The encoded image's pixel size (0 when blob is null). */
     width: number;
     height: number;
+    /** Why there is no image, worded for the user, where that is known. Needs
+     *  Safelight 3.3.1. */
+    failure?: string;
+    /** What the image was made from, when that isn't the original in full. Needs
+     *  Safelight 3.3.1. */
+    standIn?: StandInKind;
     /** The processing stages, by id, that the photo's edit calls for and it was
      *  drawn without, because they couldn't run on this graphics card: a shader
      *  that failed to build, or no room on the GPU for a stage's result. Absent

@@ -431,7 +431,7 @@ describe("loadPhotoImage with a cached develop preview", () => {
     h.cached = cached;
     const image = await loadPhotoImage(rawPhoto(), { minEdge: Infinity });
     expect(h.decodes).toHaveLength(1);
-    expect(image).toEqual(float16(cached));
+    expect(image).toEqual({ ...float16(cached), standIn: expect.objectContaining({ by: "copy" }) });
   });
 
   it("carries the decoded size and the sample when asked for", async () => {
@@ -531,7 +531,7 @@ describe("loadPhotoImage with a cached develop preview", () => {
     h.cached = cached;
     const image = await loadPhotoImage(rawPhoto(), { minEdge: Infinity, sample: true });
     expect(h.decodes).toHaveLength(1);
-    expect(image).toEqual({ ...float16(cached), fullWidth: 6000, fullHeight: 4000, sample: STORED });
+    expect(image).toEqual({ ...float16(cached), fullWidth: 6000, fullHeight: 4000, sample: STORED, standIn: expect.objectContaining({ by: "copy" }) });
   });
 
   // In Electron getFile() reads the whole RAW over IPC; the cache key needs
@@ -849,7 +849,7 @@ describe("loadPhotoImage acting on the decode check's ruling", () => {
 
       const image = await loadPhotoImage(rawPhoto(), { minEdge: Infinity });
 
-      expect(image).toEqual(float16(cached));
+      expect(image).toEqual({ ...float16(cached), standIn: expect.objectContaining({ by: "copy", unsupported: true }) });
       expect(h.cacheWrites).toEqual([]);
     });
 
@@ -1622,7 +1622,7 @@ describe("loadPhotoImage reading a non-RAW photo through its input profile", () 
 
     const image = await loadPhotoImage(photoOf("IMG_0001.JPG", { thumbnailBlob: storedThumbnail }));
 
-    expect(image).toEqual({ kind: "bitmap", bitmap: expect.objectContaining({ width: 6000, height: 4000 }) });
+    expect(image).toMatchObject({ kind: "bitmap", bitmap: { width: 6000, height: 4000 }, standIn: { by: "decoder" } });
     expect(h.fileReads).toBe(1);
   });
 
@@ -1745,6 +1745,63 @@ describe("loadPhotoImage for a render that must repeat", () => {
     expect(h.waits).toEqual(["decode DSCF0001.RAF", "fill p1"]);
     expect(h.decodes).toHaveLength(1);
     expect(image).toMatchObject({ kind: "float16", width: 4, height: 2 });
+  });
+});
+
+// An export takes what stands in for the photo's full decode only knowingly: it
+// is always told, and why.
+describe("loadPhotoImage and what stands in for the full decode", () => {
+  const noMemory: DecodeFailure = { failure: "transient", outOfMemory: true, reason: "decode error: out of memory" };
+  const small: CachedPreview = { data: new Uint16Array(4 * 2 * 4), width: 4, height: 2, full: { width: 8, height: 4 }, sample: null };
+
+  it("says the smaller cached copy it serves is one, and why", async () => {
+    h.cached = small;
+    h.decodeResult = async () => noMemory;
+    expect(await loadPhotoImage(rawPhoto(), { minEdge: 8, repeatable: true })).toMatchObject({
+      kind: "float16",
+      width: 4,
+      standIn: { by: "copy", outOfMemory: true, unsupported: false, timedOut: false },
+    });
+
+    expect(await loadPhotoImage(rawPhoto(), { minEdge: 4, repeatable: true })).not.toHaveProperty("standIn");
+  });
+
+  it("says the camera's preview stands in for want of memory, not for an unsupported RAW", async () => {
+    stubBitmapDecoder(() => bitmapOf(4, 2));
+    h.previewResult = async () => embeddedJpeg;
+    h.decodeResult = async () => noMemory;
+    expect(await loadPhotoImage(rawPhoto())).toMatchObject({
+      kind: "bitmap",
+      fallback: { from: "embedded", unsupported: false, outOfMemory: true },
+    });
+  });
+
+  it("says a decoder behind the usual one made the frame, and doesn't keep it for later", async () => {
+    h.decodeResult = async () => floatDecode({ insteadOf: noMemory });
+    const image = await loadPhotoImage(rawPhoto(), { repeatable: true, minEdge: 2 });
+    expect(image).toMatchObject({ standIn: { by: "decoder", outOfMemory: true } });
+    expect(h.cacheWrites).toEqual([]);
+
+    // One that never answers for this file won't the next time either.
+    h.decodeResult = async () => floatDecode({ insteadOf: { failure: "transient", timedOut: true } });
+    expect(await loadPhotoImage(rawPhoto())).toMatchObject({ kind: "float", standIn: { by: "decoder", timedOut: true } });
+    expect(h.cacheWrites).toHaveLength(1);
+  });
+
+  it("says a RAW's 8-bit decode stands in when the full one broke off", async () => {
+    stubBitmapDecoder(() => bitmapOf(4, 2));
+    h.decodeResult = () => Promise.reject(new RangeError("Array buffer allocation failed"));
+    h.bitmapDecodeResult = async () => ({ bitmap: bitmapOf(4, 2), oriented: true });
+    expect(await loadPhotoImage(rawPhoto())).toMatchObject({ kind: "bitmap", standIn: { by: "decoder", outOfMemory: true } });
+  });
+
+  it("gives the photo's whole frame beside a decode made at half size", async () => {
+    h.decodeResult = async () => floatDecode({ halfSize: true, sourceWidth: 8, sourceHeight: 4 });
+    const image = await loadPhotoImage(rawPhoto(), { minEdge: Infinity, repeatable: true });
+    expect(image).toMatchObject({ kind: "float", width: 4, wholeFrame: { width: 8, height: 4 } });
+
+    h.decodeResult = async () => floatDecode();
+    expect(await loadPhotoImage(rawPhoto(), { minEdge: Infinity })).not.toHaveProperty("wholeFrame");
   });
 });
 

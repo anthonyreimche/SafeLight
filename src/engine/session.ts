@@ -28,6 +28,7 @@ import {
   uniqueName,
   type ExportFormat,
   type ExportSettings,
+  type RenderedPhoto,
 } from "@/modules/export/export-image";
 import { nativeDirectoryHandle, nativeFs, nativeHandlesFor, nativePathOf } from "@/project/native-fs";
 import { ProjectStorage, type OpenedProject, type ProjectStorageDeps } from "@/project/project-storage";
@@ -280,12 +281,13 @@ export class EngineSession {
     let done = total - photos.length;
     for (let at = 0; at < photos.length && !signal?.aborted; at += EXPORT_BATCH) {
       const rendered = await this.deps.renderPhotos(photos.slice(at, at + EXPORT_BATCH), settings);
-      for (const { photo, blob, width, height } of rendered) {
+      for (const image of rendered) {
+        const { photo, blob, failure } = image;
         if (!blob) {
-          out.emit({ id: req.id, type: "error", code: "render", message: `${photo.filename} couldn't be rendered.`, photoId: photo.id });
+          out.emit({ id: req.id, type: "error", code: "render", message: failure ?? `${photo.filename} couldn't be rendered.`, photoId: photo.id });
         } else {
           try {
-            await this.deliver(req, out, settings, used, photo, blob, width, height);
+            await this.deliver(req, out, settings, used, image, blob);
           } catch (e) {
             const reason = e instanceof Error ? e.message : String(e);
             out.emit({ id: req.id, type: "error", code: "internal", message: `${photo.filename} couldn't be written: ${reason}`, photoId: photo.id });
@@ -504,16 +506,15 @@ export class EngineSession {
     out: RequestOut,
     settings: ExportSettings,
     used: Set<string>,
-    photo: CatalogPhoto,
+    { photo, width, height, standIn }: RenderedPhoto,
     blob: Blob,
-    width: number,
-    height: number,
   ): Promise<void> {
+    const made = { photoId: photo.id, width, height, ...(standIn ? { standIn } : {}) };
     const colourSpace = settings.colorSpace ?? "srgb";
     const { target } = req;
     if (target.kind === "stdout") {
       const bytes = new Uint8Array(await blob.arrayBuffer());
-      out.frame(bytes, (frame) => ({ id: req.id, type: "exported", photoId: photo.id, frame, width, height, colourSpace, bytes: bytes.length }));
+      out.frame(bytes, (frame) => ({ id: req.id, type: "exported", ...made, frame, colourSpace, bytes: bytes.length }));
       return;
     }
     const ext = exportExtension(settings.format, blob.type);
@@ -529,7 +530,7 @@ export class EngineSession {
     }
     const path = await this.targetPath(dir, rawName, used, settings.ifExists === "replace");
     await this.deps.writeFile(path, blob);
-    out.emit({ id: req.id, type: "exported", photoId: photo.id, path, width, height, colourSpace, bytes: blob.size });
+    out.emit({ id: req.id, type: "exported", ...made, path, colourSpace, bytes: blob.size });
   }
 
   /** Where a file named `rawName` goes in `dir`: under that name, or the next

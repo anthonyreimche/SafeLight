@@ -70,7 +70,14 @@ const h = vi.hoisted(() => {
     disposed = false;
     /** Each setContributedParams call's bag. */
     contributed: Record<string, unknown>[] = [];
-    maxTextureEdge = 16384;
+    /** The graphics card's texture limit, for each renderer made. */
+    static textureEdge = 16384;
+    maxTextureEdge = FakeRenderer.textureEdge;
+    /** Whether the canvas's own buffer holds the frame (canvasHoldsFrame). */
+    static canvasHolds = true;
+    get canvasHoldsFrame(): boolean {
+      return FakeRenderer.canvasHolds;
+    }
     /** The frames drawn, in order: "render", "renderSharpened", "exportPixels", "captureCodes16". */
     draws: string[] = [];
     /** Each exportPixels call's options. */
@@ -516,6 +523,8 @@ beforeEach(() => {
   h.FakeRenderer.texturesError = null;
   h.FakeRenderer.newestVersion = 3;
   h.FakeRenderer.exportTargets = [];
+  h.FakeRenderer.textureEdge = 16384;
+  h.FakeRenderer.canvasHolds = true;
   h.FakeRenderer.gpuSharpens = true;
   h.FakeRenderer.floatCapture = { data: new Float32Array(8).fill(0.5), width: 2, height: 1 };
   h.FakeRenderer.quarantineAtImage = null;
@@ -3157,6 +3166,19 @@ describe("an export with several jobs", () => {
       });
     });
 
+    it("fails a RAW rather than exporting the camera's preview, or a smaller copy of it", async () => {
+      const short = { unsupported: false, timedOut: false, outOfMemory: true };
+      h.decoded.set("a", { kind: "bitmap", bitmap: bitmap(), fallback: { from: "embedded", offline: false, ...short } });
+      h.decoded.set("b", { kind: "float16", data: new Uint16Array(0), width: 300, height: 200, standIn: { by: "copy", ...short } });
+      const out = await exportPhotos([photo("a"), photo("b")], FOLDER, undefined, folder());
+
+      expect(out).toMatchObject({ exported: 0, failed: ["a.RAF", "b.RAF"] });
+      expect(new Set(out.failures?.map((f) => f.reason))).toEqual(
+        new Set(["There isn't enough memory to export it at this size. Close other apps, or export it smaller."]),
+      );
+      expect(h.events).not.toContain("setImage");
+    });
+
     it.each([
       new RangeError("Array buffer allocation failed"),
       new Error("Source upload failed: out of GPU memory"),
@@ -3169,6 +3191,87 @@ describe("an export with several jobs", () => {
 
       expect(result.failures).toEqual([{ filename: "a.RAF", reason: "There isn't enough memory to export it at this size. Close other apps, or export it smaller." }]);
       expect(written.written).toEqual([]);
+    });
+  });
+
+  describe("a photo that can't be read in full", () => {
+    const bitmap = () => ({ width: 300, height: 200, close: () => undefined }) as unknown as ImageBitmap;
+    const NONE = { unsupported: false, timedOut: false };
+    const float = (over = {}): DecodedImage => ({ kind: "float", data: new Float32Array(8), width: 600, height: 400, ...over });
+
+    it("exports the camera's preview of a RAW Safelight can't open, and says so", async () => {
+      h.decoded.set("a", { kind: "bitmap", bitmap: bitmap(), fallback: { from: "embedded", offline: false, ...NONE, unsupported: true } });
+      const out = await exportPhotos([photo("a"), photo("b")], FOLDER, undefined, folder());
+
+      expect(out).toMatchObject({ exported: 2, failed: [], standIns: [{ filename: "a.RAF", used: "preview" }] });
+      const [rendered, whole] = await renderPhotosToBlobs([photo("a"), photo("b")], SETTINGS);
+      expect(rendered).toMatchObject({ blob: expect.any(Blob), standIn: "preview" });
+      expect(whole).not.toHaveProperty("standIn");
+    });
+
+    it.each([
+      ["took too long", { timedOut: true }, "It took too long to read. Close other apps and try again."],
+      ["failed for now", {}, "The original can't be read."],
+    ])("fails a RAW whose decode %s, whatever could stand in for it", async (_, why, reason) => {
+      h.decoded.set("a", { kind: "bitmap", bitmap: bitmap(), fallback: { from: "embedded", offline: false, ...NONE, ...why } });
+      h.decoded.set("b", { kind: "float16", data: new Uint16Array(0), width: 300, height: 200, standIn: { by: "copy", ...NONE, ...why } });
+      const out = await exportPhotos([photo("a"), photo("b")], FOLDER, undefined, folder());
+
+      expect(out.failures).toEqual([
+        { filename: "a.RAF", reason },
+        { filename: "b.RAF", reason },
+      ]);
+      expect((await renderPhotosToBlobs([photo("a")], SETTINGS))[0]).toMatchObject({ blob: null, failure: reason });
+    });
+
+    it("says when a backup decoder made the photo, but fails it for want of memory", async () => {
+      h.decoded.set("a", float({ standIn: { by: "decoder", ...NONE, timedOut: true } }));
+      h.decoded.set("b", float({ standIn: { by: "decoder", ...NONE, outOfMemory: true } }));
+
+      expect(await exportPhotos([photo("a"), photo("b")], FOLDER, undefined, folder())).toMatchObject({
+        exported: 1,
+        failed: ["b.RAF"],
+        standIns: [{ filename: "a.RAF", used: "decoder" }],
+      });
+    });
+
+    it("says when a frame too large to read or draw makes the file smaller than asked", async () => {
+      const smaller = async (longEdge: number | null) =>
+        (await exportPhotos([photo("a")], { ...FOLDER, longEdge }, undefined, folder())).standIns;
+      const said = [{ filename: "a.RAF", used: "smaller" }];
+
+      h.decoded.set("a", float({ wholeFrame: { width: 1200, height: 800 } }));
+      expect(await smaller(null)).toEqual(said);
+      expect(await smaller(900)).toEqual(said);
+      expect(await smaller(600)).toBeUndefined();
+
+      h.decoded.set("a", float());
+      expect(await smaller(900)).toBeUndefined();
+      h.FakeRenderer.textureEdge = 500;
+      expect(await smaller(null)).toEqual(said);
+      expect(await smaller(500)).toBeUndefined();
+    });
+
+    it("draws a frame the canvas's own buffer can't hold off it, or fails", async () => {
+      const encoded: string[] = [];
+      vi.stubGlobal("ImageData", class {});
+      vi.stubGlobal("document", {
+        createElement: () => ({
+          ...canvas,
+          getContext: (kind: string) => (kind === "2d" ? { putImageData: () => encoded.push("drawn") } : null),
+        }),
+      });
+      h.FakeRenderer.canvasHolds = false;
+      h.edits.set("a", normalizeParams({ processVersion: 3 }));
+      const out = await exportPhotos([photo("a")], FOLDER, undefined, folder());
+      expect(out).toMatchObject({ exported: 1 });
+      expect(h.FakeRenderer.instances[0].draws).toEqual(["exportPixels"]);
+      expect(encoded).toEqual(["drawn"]);
+
+      h.FakeRenderer.exportTargets = [null];
+      expect((await exportPhotos([photo("a")], FOLDER, undefined, folder())).failures).toEqual([
+        { filename: "a.RAF", reason: "This graphics card can't draw it at this size. Export it smaller." },
+      ]);
     });
   });
 

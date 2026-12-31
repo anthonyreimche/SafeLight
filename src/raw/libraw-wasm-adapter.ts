@@ -35,6 +35,7 @@ import { isFujifilmRaw, parseExif } from "@/catalog/exif";
 import { normalizeRotation, orientationToRotation } from "@/catalog/orient";
 import { getSettings } from "@/state/settings-store";
 import { finishFrame, isAbandoned } from "./frame-bridge";
+import { isOutOfMemory } from "./out-of-memory";
 import {
   acquireInstance,
   decodePoolFailure,
@@ -281,11 +282,12 @@ async function bandedFrame(
   }
 }
 
-// How running out of memory surfaces: a RangeError on this page (the copy or
-// the float frame), an abort from libraw's worker once its heap can't grow.
-function outOfMemory(e: unknown, message: string): boolean {
-  return e instanceof RangeError ||
-    /out of memory|\bOOM\b|bad_alloc|allocation failed|enlarge memory|Aborted\(/i.test(message);
+// How a frame too large for any computer surfaces: a RangeError on this page (a
+// buffer past what the engine allows), an abort from libraw's worker once its
+// heap is as large as the build lets it grow. A computer short of memory for it
+// is isOutOfMemory's, and says nothing of the file.
+function outgrewHeap(e: unknown, message: string): boolean {
+  return e instanceof RangeError || /\bOOM\b|bad_alloc|enlarge memory|Aborted\(/i.test(message);
 }
 
 // open() transfers the buffer it is passed to libraw's worker, detaching it. A
@@ -365,6 +367,7 @@ export async function decodeRawFloatViaLibRaw(
     return {
       failure: "transient",
       reason: cause ? `decode pool unavailable (${cause})` : "decode pool unavailable",
+      ...(isOutOfMemory(cause) ? { outOfMemory: true } : {}),
     };
   }
 
@@ -578,19 +581,21 @@ export async function decodeRawFloatViaLibRaw(
     if (isAbandoned(e)) return { failure: "aborted" };
     const message = e instanceof Error ? e.message : String(e);
     console.warn("[libraw] decode failed", e);
-    // A frame past the heap budget that runs out of memory at half size would
-    // only run out again, so it is the file's size to blame. Without a half-size
-    // try there is no such verdict.
-    if (halfSize && frame && pastHeapBudget(frame, fileBytes) && outOfMemory(e, message)) {
+    // A frame past the heap budget that outgrows the heap at half size would only
+    // do so again, so it is the file's size to blame. Without a half-size try
+    // there is no such verdict.
+    const outOfMemory = isOutOfMemory(e);
+    if (!outOfMemory && halfSize && frame && pastHeapBudget(frame, fileBytes) && outgrewHeap(e, message)) {
       const reason = `too large to decode (${frame.width}×${frame.height}): ${message}`;
       return { failure: "unsupported", tooLarge: true, reason };
     }
     // Otherwise nothing here blames the file. LibRaw's own errors come back as
     // an undefined image (above). What throws is a worker error with a message
     // (a trap or an abort, possibly a one-off), a call that outlived the time
-    // limit, or this page running out of memory for the copy or the float frame.
+    // limit, or the computer running out of memory for any of it.
     const failure: DecodeFailure = { failure: "transient", reason: `decode error: ${message}` };
     if (e instanceof NoAnswer) failure.timedOut = true;
+    if (outOfMemory) failure.outOfMemory = true;
     return failure;
   } finally {
     handBack();

@@ -72,7 +72,7 @@ export const rawCacheKeyStart = (relPath: string): string => `v6:${relPath}`;
 // The decoder a marker speaks for: the vendored LibRaw release and the revision
 // of what libraw-wasm-adapter.ts and decode.ts call unsupported. A new ID
 // leaves every older marker unread, so each marked photo is tried once more.
-export const DECODER_ID = "libraw-0.22.1+3";
+export const DECODER_ID = "libraw-0.22.1+4";
 
 /** The id `entry`'s markers are kept under: DECODER_ID for libraw, an
  *  extension's decoder's id and version for one of an extension's, so its next
@@ -92,13 +92,12 @@ export type DecodeMarker = "unsupported" | "suspicious";
 const MARKERS: readonly DecodeMarker[] = ["unsupported", "suspicious"];
 
 // A verdict counts once two sessions have reached it. One session's failure
-// may be its own (libraw answers a lack of memory like an unsupported file),
-// and the marker would travel with the project folder to other machines. So
-// the first strike leaves a tentative marker that nothing honours; a strike
-// from a session loaded after it makes it final. A window already open at the
-// first strike can't confirm it: two windows open at once aren't two launches.
-// Each marker holds who struck it last and when: one random id per page load,
-// and the time.
+// may be its own (a file read while it was still being copied), and the marker
+// would travel with the project folder to other machines. So the first strike
+// leaves a tentative marker that nothing honours; a strike from a session
+// loaded after it makes it final. A window already open at the first strike
+// can't confirm it: two windows open at once aren't two launches. Each marker
+// holds who struck it last and when: one random id per page load, and the time.
 type Strikes = 1 | 2;
 const SESSION = Array.from(crypto.getRandomValues(new Uint32Array(2)), (n) =>
   n.toString(36),
