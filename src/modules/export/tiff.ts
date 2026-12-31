@@ -14,8 +14,8 @@
 // Layout: header(8) → IFD → out-of-line tag values → ICC → metadata → pixel
 // strip. Every out-of-line offset is kept even, as the TIFF spec requires.
 
-import type { RawExifEntry } from "@/catalog/exif";
-import { serializeSubIfd, type ExportIfds } from "./exif-write";
+import { serializeSubIfd, type RawExifEntry } from "@/catalog/exif-block";
+import type { ExportIfds } from "./exif-write";
 
 export interface TiffOptions {
   bitDepth: 8 | 16;

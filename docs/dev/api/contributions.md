@@ -100,6 +100,7 @@ interface ProcessingStageContribution {
   transform?: string;         // 3.2.7: runs only with this display transform, see below
   keepsDetail?: boolean;      // 3.2.4: keeps Dynamic's detail on, see below
   fillsFrame?: boolean;       // 3.3.1: a geometry stage that draws past the photo's edge, see below
+  edgeResult?: EdgeResult;    // 3.3.1: how the passes' result carries on past the photo's edge, see below
   windowSafe?: boolean;       // 3.2.9: runs on a native window when zoomed in, see below
   plainSource?: boolean;      // 3.2.6: the decode without the camera look, see below
   deriveUniforms?(values: Record<string, UniformValue>): Record<string, UniformValue>; // 3.2.9, see below
@@ -497,10 +498,40 @@ api.registerProcessingStage({
 - It runs after every other geometry stage, whatever the priorities, so `srcUv` is where the pixel reads once the crop, the transform and any lens correction have moved it. Below 0 or above 1 is past an edge.
 - Set `slFilled = true` in every pixel while the stage is on, moved or not, and leave it alone while it is off. Declare `dormantWhen` for that off state, so an unused stage costs no shader time. A pixel still outside the photo afterwards stays blank.
 - The copy develops with the place it was sent to: denoising, sharpening and every pass result are read there, so it looks as the photo does at any size. Masks measure it from where the pixel is, so a gradient carries on past the edge.
-- Any stage can read that place as `vec2 slPlaceUv`, with or without a filling stage installed. Use it instead of `srcUv` for an effect tied to a position in the photo, such as a graduated filter.
+- Any stage can read that place as `vec2 slPlaceUv`, with or without a filling stage installed. Use it instead of `srcUv` for an effect tied to a position in the photo, such as a graduated filter, a light or a picture laid over the photo. What the copy shows is still found at `srcUv`: a sky mask is read there, and the new sky at `slPlaceUv`. Where no stage fills the frame the two are equal, to the bit.
+- A [`paint`](#textures) texture needs nothing: read it at `srcUv` as ever, and Safelight reads each stroke where it was painted, past the edge too. Don't read it at `slPlaceUv`, which would move it twice.
+- A filling stage that lights its copy ahead of the tone mapping sets `vec3 slFillGain` to the gain it used, so that a later stage's [`edgeResult`](#pass-results-past-the-edge-edgeresult) can give it to a colour made without it.
 - To change the copy's colour, hand a value on with [`produces`](#inter-stage-variables-produces--consumes) to a stage of your own at the [tone anchor](#ahead-of-the-tone-mapping-anchor-tone).
 - While the stage is at work, a zoomed-in view that reaches past an edge stays on the size Develop holds, so copy and photo are as sharp as each other. Exports draw both at full size.
-- Needs Safelight 3.3.1. Older builds ignore the field and leave those places blank, and a stage that reads `slPlaceUv` or sets `slFilled` doesn't build there: set `minAppVersion`.
+- Needs Safelight 3.3.1. Older builds ignore the field and leave those places blank, and a stage that reads `slPlaceUv` or sets `slFilled` doesn't build there: set `minAppVersion`, or register the stage without them on an older build.
+
+#### Don't count an effect twice
+
+An extension that fills the frame may also match its copies to the light around them. Fill Edges measures what the photo's tools do to the light at each place, from a frame of one grey, and gives a copy the light of the photo's edge nearest it. That is right for a tool that lights the photo by `srcUv`, such as a lens's vignetting correction. An effect drawn by `slPlaceUv` already carries on past the edge, so measuring it too would count it twice.
+
+So while a filling stage measures the light, it sets `slPlaceUv` to `vec2(-1000.0)` in every pixel: nothing lies in the photo, and no place differs from another.
+
+- **An effect drawn by `slPlaceUv` alone** then comes out even and isn't counted. An effect that ends somewhere (an overlay, a stroke) isn't there at all. Fill Edges does this from 1.0.1.
+- **An effect that mixes the two**, by reading a mask at `srcUv` and drawing at `slPlaceUv`, say, must leave the pixel alone there: put `slPlaceUv.x > -100.0` in its condition.
+- **An effect that reads `srcUv` alone** is measured and matched as before, up to the edge. To carry it on from there, multiply it by how much it changes from the edge to the pixel: its value at `slPlaceUv` over its value at `clamp(slPlaceUv, vec2(0.0), vec2(1.0))`. Graduated Density 1.3.1 does this.
+- In a mask's copy of a stage nothing is measured: use `slPlaceUv`.
+- To check yours, straighten a photo by 8°, fill it, and compare the effect just inside the photo's edge and just past it.
+
+#### Pass results past the edge: `edgeResult`
+
+Passes run on the photo alone. In a copy, `stageResult` is the result at the place copied from, whose surroundings and light differ from those at the edge, so a blur or a local contrast can show a line there. `edgeResult` says what the result is, and Safelight makes the copy's meet the photo's:
+
+```typescript
+edgeResult: { as: "colour", fade: "reach" }   // the inline puts the result in lin's place: a blur
+edgeResult: { as: "offset" }                  // the inline adds it: a lift
+edgeResult: { as: "factor" }                  // the inline multiplies by it: a gain
+```
+
+- `colour` goes on from the edge's own result and turns into the copy's over `fade`: a share of the photo's long edge, or the key of a float uniform of the stage that holds one, such as a blur's reach. The copy's own gets `slFillGain`. It must be linear light.
+- `offset` and `factor` move or scale the copy's result by how the result round the nearest edge differs from the one beside the place copied from.
+- A result that follows a position in the photo as well, such as a light's, is only matched up to the edge: carry it on with `slPlaceUv`, as above.
+- It works in masks' copies too, changes nothing in a frame no stage fills, and costs no texture unit.
+- Needs Safelight 3.3.1. Older builds ignore it.
 
 ### Native window: `windowSafe`
 

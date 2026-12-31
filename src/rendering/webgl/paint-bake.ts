@@ -17,20 +17,22 @@ import {
   lazyBakeContext,
   sameDab,
   unionBox,
-  WHOLE_BAKE,
   type PixelBox,
   type StrokeAccumulator,
   type StrokeBake,
 } from "./mask-coverage";
 
-const PIXELS = BAKE_SIZE * BAKE_SIZE;
+/** How far past each of the photo's edges a tile may reach, as shares of the
+ *  photo's own width and height. No fill reaches further than the last. */
+const PAST_STEPS = [0, 1 / 8, 1 / 4, 1 / 2] as const;
 
 export interface PaintBakeResult {
   /** RGBA, `size` × `size`: layer n's tile at column n % 2, row n / 2. A
    *  tile's RGB is its layer's straight colour, A its coverage. */
   data: Uint8Array;
   size: number;
-  /** A tile's edge, the coverage bake's size. */
+  /** A tile's edge: the coverage bake's size for the photo, and as much more
+   *  as the tile reaches past it. */
   tile: number;
   /** The pixels that differ from the result the same baker gave before: the
    *  whole texture for its first, null when none do. */
@@ -54,11 +56,11 @@ const sameColour = (x: PaintDab["color"], y: PaintDab["color"]): boolean =>
 // it covers fully its colour replaces what was under it; an erase stroke takes
 // that share of coverage and colour away together, leaving the colour as it was.
 const PAINT: StrokeAccumulator<PaintDab, PaintPlanes> = {
-  empty: () => ({
-    a: new Float32Array(PIXELS),
-    r: new Float32Array(PIXELS),
-    g: new Float32Array(PIXELS),
-    b: new Float32Array(PIXELS),
+  empty: (size) => ({
+    a: new Float32Array(size * size),
+    r: new Float32Array(size * size),
+    g: new Float32Array(size * size),
+    b: new Float32Array(size * size),
   }),
   copy: (p, into) => {
     if (!into) return { a: p.a.slice(), r: p.r.slice(), g: p.g.slice(), b: p.b.slice() };
@@ -103,11 +105,12 @@ const toByte = (v: number): number => Math.round(Math.max(0, Math.min(1, v)) * 2
 /** Writes `box` of layer `index`'s planes into its tile, and returns that box
  *  in the texture's pixels. Where nothing is painted the texel is clear. */
 function writeTile(out: Uint8Array, size: number, index: number, { a, r, g, b }: PaintPlanes, box: PixelBox): PixelBox {
-  const x0 = (index % 2) * BAKE_SIZE;
-  const y0 = Math.floor(index / 2) * BAKE_SIZE;
+  const tile = size / 2;
+  const x0 = (index % 2) * tile;
+  const y0 = Math.floor(index / 2) * tile;
   for (let y = box.y; y < box.y + box.h; y++) {
     for (let x = box.x; x < box.x + box.w; x++) {
-      const i = y * BAKE_SIZE + x;
+      const i = y * tile + x;
       const alpha = a[i];
       const o = ((y0 + y) * size + x0 + x) * 4;
       if (alpha === 0) {
@@ -123,6 +126,30 @@ function writeTile(out: Uint8Array, size: number, index: number, { a, r, g, b }:
   return { x: x0 + box.x, y: y0 + box.y, w: box.w, h: box.h };
 }
 
+/** How far past the photo's edges its strokes need a tile to reach, for a frame
+ *  that shows what lies there: the least of PAST_STEPS that holds them. */
+export function strokesReachPast(layers: readonly PaintLayer[], imageAspect: number): number {
+  let past = 0;
+  for (const { dabs } of layers) {
+    // A tip's corners reach past the disc it replaces.
+    const reach = dabs.some((d) => d.tip !== undefined) ? Math.SQRT2 : 1;
+    for (const { x, y, radius } of dabs) {
+      const ry = radius * reach;
+      const rx = ry / imageAspect;
+      past = Math.max(past, rx - x, x + rx - 1, ry - y, y + ry - 1);
+    }
+  }
+  return PAST_STEPS.find((step) => past <= step) ?? PAST_STEPS[PAST_STEPS.length - 1];
+}
+
+/** `layer` where its dabs lie in a tile that reaches `past` the photo's edges. */
+const inTile = (layer: PaintLayer, past: number): PaintLayer => {
+  if (past === 0) return layer;
+  const across = 1 + 2 * past;
+  const dabs = layer.dabs.map((d) => ({ ...d, x: (d.x + past) / across, y: (d.y + past) / across, radius: d.radius / across }));
+  return { ...layer, dabs };
+};
+
 /** Bakes paint layers like `bakePaint`, byte for byte, keeping each layer's
  *  last bake so a stroke being painted rasterizes only the dabs added to it.
  *  It keeps one texture's bytes and rewrites the pixels that changed: a result's
@@ -132,12 +159,15 @@ function writeTile(out: Uint8Array, size: number, index: number, { a, r, g, b }:
 export class PaintBaker {
   private aspect = Number.NaN;
   private tips = -1;
+  private tile = BAKE_SIZE;
   private baked = new Map<string, LayerBake>();
   private texture: { data: Uint8Array; ids: string[] } | null = null;
-  private readonly context = lazyBakeContext();
+  private context = lazyBakeContext();
 
-  bake(layers: PaintLayer[], imageAspect: number): PaintBakeResult | null {
-    const list = layers.slice(0, MAX_PAINT_LAYERS);
+  /** `past`: how far the tiles reach past each of the photo's edges, one of
+   *  strokesReachPast's. The photo's own part keeps its size in them. */
+  bake(layers: PaintLayer[], imageAspect: number, past = 0): PaintBakeResult | null {
+    const list = layers.slice(0, MAX_PAINT_LAYERS).map((layer) => inTile(layer, past));
     if (list.length === 0) {
       this.forget();
       return null;
@@ -147,6 +177,12 @@ export class PaintBaker {
     const tips = brushTipsGeneration();
     if (aspect !== this.aspect || tips !== this.tips) this.forget();
     this.tips = tips;
+    const tile = BAKE_SIZE * (1 + 2 * past);
+    if (tile !== this.tile) {
+      this.forget();
+      this.tile = tile;
+      this.context = lazyBakeContext(tile);
+    }
     try {
       return this.bakeList(list, aspect);
     } catch (err) {
@@ -156,7 +192,8 @@ export class PaintBaker {
   }
 
   private bakeList(list: PaintLayer[], aspect: number): PaintBakeResult | null {
-    const size = BAKE_SIZE * 2;
+    const { tile } = this;
+    const size = tile * 2;
     const ids = list.map((layer) => layer.id);
     // Layers under one id can't each be continued from their own last bake.
     if (new Set(ids).size !== ids.length) this.forget();
@@ -173,7 +210,7 @@ export class PaintBaker {
         return null;
       }
       kept.set(layer.id, result.bake);
-      const box = whole ? WHOLE_BAKE : result.changed;
+      const box = whole ? { x: 0, y: 0, w: tile, h: tile } : result.changed;
       if (box) {
         const written = writeTile(data, size, index, result.bake.total, box);
         if (!whole) changed = unionBox(changed, written);
@@ -182,7 +219,7 @@ export class PaintBaker {
     this.baked = kept;
     this.texture = { data, ids };
     this.aspect = aspect;
-    return { data, size, tile: BAKE_SIZE, changed };
+    return { data, size, tile, changed };
   }
 
   /** Bakes the next layers from scratch. */
@@ -194,6 +231,6 @@ export class PaintBaker {
 }
 
 /** Bakes up to four paint layers into one tiled texture. Null for no layers. */
-export function bakePaint(layers: PaintLayer[], imageAspect: number): PaintBakeResult | null {
-  return new PaintBaker().bake(layers, imageAspect);
+export function bakePaint(layers: PaintLayer[], imageAspect: number, past = 0): PaintBakeResult | null {
+  return new PaintBaker().bake(layers, imageAspect, past);
 }

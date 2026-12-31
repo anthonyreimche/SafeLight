@@ -16,7 +16,7 @@
 import type { PassDrawCount, StagePass, UniformDeclaration } from "@/extensions/types";
 
 /** A GLSL float literal that always carries a decimal point. */
-function glslFloat(v: number): string {
+export function glslFloat(v: number): string {
   const s = v.toPrecision(10);
   if (/e/i.test(s)) {
     const [mantissa, exponent] = s.split(/e/i);

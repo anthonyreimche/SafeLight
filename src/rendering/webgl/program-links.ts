@@ -98,6 +98,9 @@ export function chainLayout(
           variable,
         })),
       ),
+    ...(stages.some((s) => s.fillsFrame === true)
+      ? { fillGain: stages.filter((s) => s.edgeResult?.as === "colour").map((s) => s.id) }
+      : {}),
     ...(drawBuffers !== undefined ? { drawBuffers } : {}),
   };
   return { whole, units, costs, base, layered, ctx, ...(masks ? { masks } : {}) };
