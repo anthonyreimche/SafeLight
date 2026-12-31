@@ -8,6 +8,7 @@ For photographers. Installing the app, opening projects, culling, editing, expor
 
 - [Getting Started](user/getting-started.md) — first project to first export
 - [Installation](user/installation.md) — desktop app and source builds
+- [Supported Cameras](user/supported-cameras.md) — which RAW files open, and what has been tried
 - [User Guide](user/user-guide.md) — every feature in detail
 - [Coming from Lightroom or Capture One](user/coming-from-other-editors.md) — the names you know, what's missing, moving across
 - [Using Extensions](user/using-extensions.md) — install and manage community add-ons
@@ -23,3 +24,4 @@ For extension authors and contributors. The architecture, the extension authorin
 - [Building Extensions](dev/extensions/README.md) — anatomy, contributions, debugging, publishing
 - [API Reference](dev/api/README.md) — the `SafelightAPI`, UI components, contribution signatures, stores, and types
 - [Contributing](dev/contributing.md) — working on the core app
+- [Updating LibRaw](dev/libraw-updates.md) — the routine for new cameras

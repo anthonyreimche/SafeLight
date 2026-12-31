@@ -124,7 +124,7 @@ import type {
 import { coverageItemsFromBag, isDormant, paintLayersFromValue } from "./stage-coverage";
 import { boundStageTextureKey } from "./stage-texture-variant";
 import { brushTipsGeneration } from "./brush-tips";
-import { PaintBaker } from "./paint-bake";
+import { PaintBaker, strokesReachPast } from "./paint-bake";
 import {
   OUT_SPACE_CODE,
   outMatrixColumnMajor,
@@ -1208,17 +1208,19 @@ export class WebGLRenderer {
   }
 
   /** The paint texture `qk` baked from `value`'s layers for this image: the
-   *  last bake while neither changed. */
-  private paint(qk: string, value: unknown): StageTextureData {
+   *  last bake while neither changed. Where a stage fills the frame past the
+   *  photo's edges (`filled`), the strokes that go on there are in it too. */
+  private paint(qk: string, value: unknown, filled: boolean): StageTextureData {
     let entry = this.paints.get(qk);
     if (!entry) {
       entry = { inputs: new CoverageInputs(), baker: new PaintBaker(), data: this.emptyPaint() };
       this.paints.set(qk, entry);
     }
     const held = entry;
-    held.inputs.bakeIfChanged([this.imageWidth, this.imageHeight, brushTipsGeneration(), value], () => {
+    held.inputs.bakeIfChanged([this.imageWidth, this.imageHeight, brushTipsGeneration(), value, filled], () => {
       const aspect = this.imageAspect;
-      const baked = held.baker.bake(paintLayersFromValue(value), aspect);
+      const layers = paintLayersFromValue(value);
+      const baked = held.baker.bake(layers, aspect, filled ? strokesReachPast(layers, aspect) : 0);
       if (baked && !baked.changed) return;
       const from = held.data.version;
       held.data = baked
@@ -3602,7 +3604,7 @@ export class WebGLRenderer {
             : tb.kind === "atlas"
               ? this.ensureStageTexture(tb.qualifiedKey, this.atlas(tb.qualifiedKey, bag[tb.qualifiedKey]).data, this.uploadedPhotoTex)
               : tb.kind === "paint"
-                ? this.ensureStageTexture(tb.qualifiedKey, this.paint(tb.qualifiedKey, bag[tb.qualifiedKey]), this.uploadedPhotoTex)
+                ? this.ensureStageTexture(tb.qualifiedKey, this.paint(tb.qualifiedKey, bag[tb.qualifiedKey], rebuildsSource(this.fillers, this.prepassStages, bag)), this.uploadedPhotoTex)
                 : this.ensureStageTexture(boundStageTextureKey(tb.qualifiedKey, bag));
         gl.bindTexture(gl.TEXTURE_2D, tex);
         gl.uniform1i(loc, unit);

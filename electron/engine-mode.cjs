@@ -77,7 +77,8 @@ const WIRE_FRAME = 1;
 /** `slu` maps this exit code to "the engine failed". */
 const ENGINE_FAILED = 3;
 
-// As the app grants them (main.cjs).
+// As the app grants them (main.cjs), but for full screen and keeping the display
+// on: nobody looks at the engine's window.
 const ALLOWED_PERMISSIONS = new Set([
   "fileSystem",
   "file-system-access",

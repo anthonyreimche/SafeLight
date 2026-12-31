@@ -12,6 +12,7 @@ import type { ScannedFile } from "./scan";
 const h = vi.hoisted(() => ({ exifOf: new Map<string, unknown>() }));
 
 vi.mock("./native-fs", () => ({
+  partsOf: (_handle: unknown, head: { data: Uint8Array<ArrayBuffer> }) => new Blob([head.data]),
   readFileSlice: async (handle: { name: string }) => ({
     data: new TextEncoder().encode(handle.name),
     size: 100,
