@@ -174,7 +174,7 @@ npm run dev          # Development build
 npm run electron:dev # Desktop application
 ```
 
-See [Installation](docs/user/installation.md) for platform-specific instructions and build requirements.
+See [Installation](docs/user/installation.md) for platform-specific instructions and build requirements, and [System requirements](docs/user/system-requirements.md) for what your computer needs.
 
 ## Documentation
 
