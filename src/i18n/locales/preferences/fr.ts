@@ -30,6 +30,7 @@ export default {
   "prefs.search.open": "Ouvrir {section}",
   "prefs.search.crumb": "{group} ›",
   "prefs.rail.resize": "Faire glisser pour redimensionner",
+  "prefs.rail.width": "Largeur de la liste des sections",
   "prefs.resetAll": "Rétablir les valeurs par défaut",
   "prefs.resetAll.tooltip": "Remet chaque préférence à sa valeur par défaut (le thème et la disposition sont conservés)",
   "prefs.appliesNow": "Les modifications s'appliquent immédiatement",

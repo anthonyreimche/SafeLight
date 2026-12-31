@@ -78,6 +78,7 @@ export default {
   "markers.tip.span": "Ziehen Sie einen Griff, um ihn zu verschieben · zwischen den Griffen ziehen, um beide zu verschieben",
   "markers.span": "{from} bis {to}",
 
+  "histogram.name": "Histogramm",
   "histogram.channels": "Histogrammkanal",
   "histogram.clipping": "Beschneidungsanzeige ein/aus ({key})",
   "histogram.zone.blacks": "Schwarz",

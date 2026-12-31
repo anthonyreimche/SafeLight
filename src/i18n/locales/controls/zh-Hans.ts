@@ -78,6 +78,7 @@ export default {
   "markers.tip.span": "拖动手柄以移动 · 在手柄之间拖动可同时移动两者",
   "markers.span": "{from} 至 {to}",
 
+  "histogram.name": "直方图",
   "histogram.channels": "直方图通道",
   "histogram.clipping": "切换剪切叠加 ({key})",
   "histogram.zone.blacks": "黑色色阶",

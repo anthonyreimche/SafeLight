@@ -15,6 +15,7 @@ import { SettingsFieldList } from "@/extensions/SettingsFieldList";
 import { useRegistry } from "@/extensions/registry";
 import { getExtensionName } from "@/extensions/param-registry";
 import { ModalWindow } from "@/ui/components/ModalWindow";
+import { ResizeSeparator } from "@/ui/components/ResizeSeparator";
 import { SliderLabelColumn } from "@/ui/components/SliderLabelColumn";
 import { getSettings, resetSettings, updateSettings, useSettings } from "@/state/settings-store";
 import { NO_PREF_SEARCH, PrefSearchContext, type PrefSearch } from "@/ui/preferences/fields";
@@ -59,6 +60,7 @@ const RAIL_STORE_KEY = "safelight.prefs.railWidth";
 // Section content stops at 1.5× its width in the standard 960px window (default
 // rail, 4px handle, p-4 padding) so a maximized window doesn't stretch the rows.
 const CONTENT_MAX_WIDTH = 1.5 * (960 - RAIL_DEFAULT - 4 - 32);
+const clampRail = (width: number) => Math.min(RAIL_MAX, Math.max(RAIL_MIN, width));
 const loadRailWidth = () => {
   try {
     const saved = Number(localStorage.getItem(RAIL_STORE_KEY));
@@ -96,20 +98,20 @@ export function PreferencesDialog() {
   };
   const onHandleMove = (e: React.PointerEvent) => {
     if (!dragRef.current) return;
-    const next = Math.min(
-      RAIL_MAX,
-      Math.max(RAIL_MIN, dragRef.current.startW + (e.clientX - dragRef.current.startX) / uiZoom()),
-    );
-    setRailWidth(next);
+    setRailWidth(clampRail(dragRef.current.startW + (e.clientX - dragRef.current.startX) / uiZoom()));
+  };
+  const saveRailWidth = (width: number) => {
+    setRailWidth(width);
+    try {
+      localStorage.setItem(RAIL_STORE_KEY, String(width));
+    } catch {
+      // Storage unavailable: the width just won't persist.
+    }
   };
   const onHandleUp = (e: React.PointerEvent) => {
     if (!dragRef.current) return;
     dragRef.current = null;
-    try {
-      localStorage.setItem(RAIL_STORE_KEY, String(railWidth));
-    } catch {
-      // Storage unavailable: the width just won't persist.
-    }
+    saveRailWidth(railWidth);
     (e.target as Element).releasePointerCapture(e.pointerId);
   };
 
@@ -235,6 +237,7 @@ export function PreferencesDialog() {
             <button
               onClick={() => setQuery("")}
               title={t("prefs.search.clear")}
+              aria-label={t("prefs.search.clear")}
               className="absolute right-1 rounded px-1 text-[12px] leading-none text-text-muted hover:text-text-primary"
             >
               ×
@@ -258,7 +261,8 @@ export function PreferencesDialog() {
             />
           ) : (
             <>
-              <div
+              <nav
+                aria-label={t("prefs.title")}
                 style={{ width: railWidth }}
                 className="shrink-0 overflow-y-auto bg-surface-0/40 py-2"
               >
@@ -279,6 +283,7 @@ export function PreferencesDialog() {
                           key={s.id}
                           onClick={() => setSectionId(s.id)}
                           title={s.label}
+                          aria-current={active?.id === s.id ? "page" : undefined}
                           className={`block w-full truncate px-3 py-1.5 text-left text-[11px] tracking-wider ${
                             active?.id === s.id
                               ? "bg-surface-3 text-text-primary"
@@ -291,8 +296,15 @@ export function PreferencesDialog() {
                     </div>
                   );
                 })}
-              </div>
-              <div
+              </nav>
+              <ResizeSeparator
+                label={t("prefs.rail.width")}
+                orientation="vertical"
+                value={railWidth}
+                min={RAIL_MIN}
+                max={RAIL_MAX}
+                grows="ArrowRight"
+                onStep={(by) => saveRailWidth(clampRail(railWidth + by))}
                 onPointerDown={onHandleDown}
                 onPointerMove={onHandleMove}
                 onPointerUp={onHandleUp}
