@@ -67,8 +67,11 @@ export interface ProgramsAPI {
    *  extension across launches. Null when the person cancels or refuses.
    *  Ask from a click. `replacing` is a token this pick takes the place of:
    *  the dialogue opens beside it, and it is forgotten once the new one is
-   *  kept. */
-  pick(options?: { title?: string; replacing?: string | null }): Promise<KeptProgram | null>;
+   *  kept. `toOpen` is for a program you only `open` files with, such as an
+   *  image editor: an application on macOS (`.app`) and one installed from the
+   *  Microsoft Store (its `.exe` alias) can then be picked too. Needs
+   *  Safelight 3.3.1. */
+  pick(options?: { title?: string; replacing?: string | null; toOpen?: boolean }): Promise<KeptProgram | null>;
   /** Looks for `name` (such as `"gmic"`) on `PATH`, and on macOS and Linux in
    *  `/opt/homebrew/bin`, `/usr/local/bin` and `/usr/bin`, and asks for
    *  consent exactly as `pick` does. Null when it isn't found or the person
@@ -85,4 +88,12 @@ export interface ProgramsAPI {
    *  at `exitCode`. Rejects with "NotSupportedError" outside the desktop
    *  app. */
   run(token: string, args: string[], options?: ProgramRunOptions): Promise<ProgramRunResult>;
+  /** Opens `files`, by their full paths (`api.project.pathOf`), in a kept
+   *  program with windows of its own, such as an image editor. It runs apart
+   *  from Safelight: no time limit, nothing read back, and it stays open when
+   *  Safelight quits. Resolves once it has started; a program already running
+   *  may take the files over from the one just started. Rejects as `run` does,
+   *  and when `files` is empty or holds something else than a full path. Needs
+   *  Safelight 3.3.1. */
+  open(token: string, files: string[]): Promise<void>;
 }

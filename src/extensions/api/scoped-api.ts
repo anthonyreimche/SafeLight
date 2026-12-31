@@ -315,6 +315,9 @@ export interface SafelightAPI {
    *  passes the targeted photo ids (the right-clicked photo, or the whole
    *  selection if it's part of one). Re-registering the same id replaces it. */
   registerGridMenuItem(c: GridMenuItemContribution): void;
+  /** Remove a menu item this extension registered (by id), such as one for an
+   *  item the person deleted. Needs Safelight 3.3.1. */
+  unregisterGridMenuItem(id: string): void;
   /** Apply a stylesheet in every app window, after the core styles — the way
    *  to restyle core controls (see the styling hooks in docs/dev/api/components.md).
    *  Re-registering the same id replaces its CSS. */
@@ -1919,6 +1922,13 @@ export interface SafelightAPI {
      *  its accents are encoded counts on every system. Rejects a name that
      *  isn't one plain entry name. Needs Safelight 3.2.9. */
     holds: typeof import("@/project/fs").folderHolds;
+    /** The size and modification time of folder `dir`'s file `name` now, or null
+     *  when it isn't there: ask again to learn that another program saved it. On
+     *  the desktop none of the file is read, however large. Rejects a name that
+     *  isn't one plain entry name, and while another program keeps the file to
+     *  itself, as some do on Windows until they have written it. Needs Safelight
+     *  3.3.1. */
+    fileInfo: typeof import("@/project/native-fs").fileInfo;
     /** Show a path in the OS file manager; false outside the desktop app. */
     reveal(path: string): Promise<boolean>;
     /** Move the photos' files to the OS trash (Recycle Bin) and take them out
@@ -1975,6 +1985,14 @@ export interface SafelightAPI {
      *  number, and each file taken says the name written as `savedAs` (3.2.8).
      *  Calls run one at a time. */
     importFiles: typeof import("@/modules/library/import-files").importFiles;
+    /** Bring the Library up to date with files that are already in the open
+     *  project, by their paths relative to its root ("2024/trip/a.tif"): one
+     *  another program put there is imported as a photo, and one the catalogue
+     *  holds is read again as Re-import does (`updated`), its rating, keywords
+     *  and edits kept. The files themselves are never written or removed. One
+     *  result per path, in order. Calls run one at a time, with importFiles'.
+     *  Needs Safelight 3.3.1. */
+    importInPlace: typeof import("@/modules/library/import-files").importInPlace;
     /** Offer photos kept somewhere other than a folder on disk (a photo server)
      *  as a project the person opens like a folder: the source's folders are
      *  the Folders tree, its photos the grid, rated, edited and exported as any

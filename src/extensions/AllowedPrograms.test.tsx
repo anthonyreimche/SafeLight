@@ -32,6 +32,7 @@ function bridge(initial: { token: string; path: string; name: string }[]) {
       kept = kept.filter((p) => p.token !== token);
     }),
     run: vi.fn(async () => ({})),
+    open: vi.fn(async () => {}),
     cancel: vi.fn(async () => {}),
     onOutput: vi.fn(() => () => {}),
   };

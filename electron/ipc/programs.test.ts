@@ -63,13 +63,14 @@ function rig(response = 0) {
 }
 
 describe("programChannels", () => {
-  it("answers six channels, every one privileged", () => {
+  it("answers seven channels, every one privileged", () => {
     const { channels } = rig();
     expect(channels.map((c) => c.channel).sort()).toEqual([
       "programs:cancel",
       "programs:forget",
       "programs:list",
       "programs:locate",
+      "programs:open",
       "programs:pick",
       "programs:run",
     ]);
@@ -117,10 +118,10 @@ describe("programChannels", () => {
     expect(await run).toMatchObject({ exitCode: null, killed: "cancelled" });
   });
 
-  it("is refused forgetting in the engine, which can't ask anyone", () => {
-    expect(ENGINE_REFUSED.has("programs:forget")).toBe(true);
+  it.each(["programs:forget", "programs:open"])("is refused %s in the engine, which can't ask anyone and has no screen", (channel) => {
+    expect(ENGINE_REFUSED.has(channel)).toBe(true);
     const { channels } = rig();
-    const refused = engineChannels(channels).find((c) => c.channel === "programs:forget")!;
+    const refused = engineChannels(channels).find((c) => c.channel === channel)!;
     return expect((refused.handler as () => Promise<void>)()).rejects.toThrow("Not available to the engine.");
   });
 });

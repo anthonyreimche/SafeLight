@@ -23,6 +23,7 @@ import {
   registerFilenameTemplate,
   registerGridFilter,
   registerGridMenuItem,
+  unregisterGridMenuItem,
   registerLayout,
   registerLibraryGrouping,
   registerLibrarySort,
@@ -183,13 +184,13 @@ import {
   renameFolder,
   renamePhoto,
 } from "@/project/folder-ops";
-import { nativePathOf, pickDirectoryHandle, revealNativePath } from "@/project/native-fs";
+import { fileInfo, nativePathOf, pickDirectoryHandle, revealNativePath } from "@/project/native-fs";
 import { confirmAndDeleteFromDisk, diskTrashAvailable } from "@/modules/library/delete-from-disk";
 import { useProjectStore } from "@/project/project-store";
 import { isEditState } from "@/project/edit-files";
 import { folderHolds, isPlainObject } from "@/project/fs";
 import { settleSelectedPhoto } from "@/modules/library/import-photos";
-import { importFiles } from "@/modules/library/import-files";
+import { importFiles, importInPlace } from "@/modules/library/import-files";
 import { PHOTO_DRAG } from "@/modules/library/photo-drag";
 import { selectByClick } from "@/modules/library/select-by-click";
 import { isFilterActive, RATING_OP_SYMBOLS } from "@/modules/library/visible-photos";
@@ -508,6 +509,7 @@ export function makeScopedAPI(
     ),
     unregisterThumbnailBadge: (id) => unregisterThumbnailBadge(extensionId, id),
     registerGridMenuItem: (c) => registerGridMenuItem(extensionId, c),
+    unregisterGridMenuItem: (id) => unregisterGridMenuItem(extensionId, id),
     registerStylesheet: (c) => registerStylesheet(extensionId, c),
     unregisterStylesheet: (id) => unregisterStylesheet(extensionId, id),
     registerTopBarButton: (c) => registerTopBarButton(extensionId, c),
@@ -878,6 +880,7 @@ export function makeScopedAPI(
       ...keptDirectoriesAPI(extensionId),
       pathOf: nativePathOf,
       holds: folderHolds,
+      fileInfo,
       reveal: revealNativePath,
       trashPhotos: confirmAndDeleteFromDisk,
       canTrashPhotos: diskTrashAvailable,
@@ -887,6 +890,7 @@ export function makeScopedAPI(
     },
     library: {
       importFiles,
+      importInPlace,
       ...librarySourcesAPI(extensionId),
       registerDecoder: (decoder) => registerImageDecoder(extensionId, decoder),
       unregisterDecoder: (id) => unregisterImageDecoder(extensionId, id),

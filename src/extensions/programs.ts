@@ -99,7 +99,13 @@ export function programsAPI(extensionId: string): ProgramsAPI {
     pick: async (options) => {
       const programs = privilegedPrograms();
       if (!programs) return null;
-      return keptOf(await programs.pick(extensionId, { title: options?.title, replacing: options?.replacing ?? null }));
+      return keptOf(
+        await programs.pick(extensionId, {
+          title: options?.title,
+          replacing: options?.replacing ?? null,
+          ...(options?.toOpen ? { toOpen: true } : {}),
+        }),
+      );
     },
     locate: async (name) => {
       const programs = privilegedPrograms();
@@ -116,6 +122,12 @@ export function programsAPI(extensionId: string): ProgramsAPI {
       const programs = privilegedPrograms();
       if (!programs) throw new DOMException("Programs can only be run in the Safelight desktop app.", "NotSupportedError");
       return runVia(programs, extensionId, String(token), args, options);
+    },
+    open: async (token, files) => {
+      const programs = privilegedPrograms();
+      if (!programs) throw new DOMException("Programs can only be opened in the Safelight desktop app.", "NotSupportedError");
+      if (!Array.isArray(files) || files.some((f) => typeof f !== "string")) throw new TypeError("A program is opened on a list of file paths.");
+      await programs.open(extensionId, String(token), files);
     },
   };
 }

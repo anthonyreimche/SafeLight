@@ -34,10 +34,15 @@ vi.mock("./import-record", () => ({
   ),
 }));
 
+vi.mock("./import-passes", () => ({
+  reimportPhotos: vi.fn(async (photos: CatalogPhoto[]) => ({ ok: photos.length, failed: 0 })),
+}));
+
 import { useCatalogStore } from "@/state/catalog-store";
 import { useProjectStore } from "@/project/project-store";
 import { nativeDirectoryHandle } from "@/project/native-fs";
-import { importFiles, MAX_IMPORT_BYTES } from "./import-files";
+import { reimportPhotos } from "./import-passes";
+import { importFiles, importInPlace, MAX_IMPORT_BYTES } from "./import-files";
 
 const jpeg = (bytes = [0xff, 0xd8, 0xff, 0xd9]) =>
   new Blob([new Uint8Array(bytes)], { type: "image/jpeg" });
@@ -377,5 +382,55 @@ describe("importFiles with unique names", () => {
     openProject("native");
     fs.putBytes("/proj/n.jpg", new Uint8Array([1]));
     expect(names(await importFiles([{ name: "n.jpg", data: jpeg() }], { unique: true }))).toEqual(["n-2.jpg"]);
+  });
+});
+
+describe("importInPlace", () => {
+  it("takes a file already in the project's folder as a photo, and leaves the file as it is", async () => {
+    fs.putBytes("/proj/2026/a-Edit.jpg", new Uint8Array([1, 2, 3]));
+    expect(await importInPlace(["2026/a-Edit.jpg"])).toEqual([{ path: "2026/a-Edit.jpg", id: expect.any(String) }]);
+    expect(useCatalogStore.getState().photos[0]).toMatchObject({ relPath: "2026/a-Edit.jpg", folder: "2026" });
+    expect(fs.bytes("/proj/2026/a-Edit.jpg")).toEqual(new Uint8Array([1, 2, 3]));
+    expect(refreshTree).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads a file the catalogue holds again, its virtual copies' previews too, and adds nothing", async () => {
+    fs.putBytes("/proj/a.jpg", new Uint8Array([1]));
+    const master = { id: "m", relPath: "a.jpg", folder: "" } as CatalogPhoto;
+    const copy = { ...master, id: "c", copyOf: "m" };
+    useCatalogStore.setState({ photos: [copy, master] });
+    expect(await importInPlace(["a.jpg"])).toEqual([{ path: "a.jpg", id: "m", updated: true }]);
+    expect(vi.mocked(reimportPhotos).mock.lastCall![0].map((p) => p.id)).toEqual(["c", "m"]);
+    expect(useCatalogStore.getState().photos).toHaveLength(2);
+    expect(refreshTree).not.toHaveBeenCalled();
+  });
+
+  it("says a file it couldn't read again, and one that isn't there", async () => {
+    vi.mocked(reimportPhotos).mockResolvedValueOnce({ ok: 0, failed: 1 });
+    useCatalogStore.setState({ photos: [{ id: "m", relPath: "a.jpg", folder: "" } as CatalogPhoto] });
+    expect(await importInPlace(["a.jpg", "gone.jpg"])).toEqual([
+      { path: "a.jpg", error: expect.stringMatching(/couldn't/i) },
+      { path: "gone.jpg", error: expect.any(String) },
+    ]);
+  });
+
+  it("refuses what the project scan wouldn't take, and paths out of the project", async () => {
+    fs.putBytes("/proj/notes.txt", new Uint8Array([1]));
+    for (const path of ["notes.txt", "../a.jpg", "/a.jpg", ".hidden.jpg", ".safelight/a.jpg", "", 7])
+      expect((await importInPlace([path as string]))[0], String(path)).toMatchObject({ error: expect.any(String) });
+    expect(useCatalogStore.getState().photos).toHaveLength(0);
+  });
+
+  it("keeps a file no decoder can read on disk", async () => {
+    const { importPhoto } = await import("./import-record");
+    vi.mocked(importPhoto).mockResolvedValueOnce(null);
+    fs.putBytes("/proj/a.jpg", new Uint8Array([1]));
+    expect((await importInPlace(["a.jpg"]))[0]).toMatchObject({ error: expect.any(String) });
+    expect(fs.tree()).toEqual(["/proj/a.jpg"]);
+  });
+
+  it("answers for every file when no project is open", async () => {
+    useProjectStore.setState({ root: null });
+    expect(await importInPlace(["a.jpg"])).toEqual([{ path: "a.jpg", error: "No project is open." }]);
   });
 });

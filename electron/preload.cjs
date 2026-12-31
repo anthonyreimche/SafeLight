@@ -250,6 +250,7 @@ const privileged = {
       ipcRenderer.invoke("programs:pick", String(id), {
         title: options && typeof options.title === "string" ? options.title : undefined,
         replacing: options && options.replacing != null ? String(options.replacing) : null,
+        toOpen: !!(options && options.toOpen),
       }),
     locate: (id, name) => ipcRenderer.invoke("programs:locate", String(id), String(name)),
     list: (id) => ipcRenderer.invoke("programs:list", String(id)),
@@ -261,6 +262,8 @@ const privileged = {
         timeoutMs: options && Number.isFinite(options.timeoutMs) ? Number(options.timeoutMs) : undefined,
         stream: !!(options && options.stream),
       }),
+    open: (id, token, files) =>
+      ipcRenderer.invoke("programs:open", String(id), String(token), Array.isArray(files) ? files.map(String) : []),
     cancel: (runId) => ipcRenderer.invoke("programs:cancel", String(runId)),
     onOutput: (cb) => {
       const handler = (_e, payload) => cb(payload);

@@ -492,6 +492,7 @@ importFiles(                                       // 3.2.1
   files: { name: string; data: Blob }[],
   opts?: { folder?: string; keywords?: string[]; unique?: boolean },   // unique: 3.2.8
 ): Promise<({ name; id; savedAs? } | { name; error })[]>;
+importInPlace(paths: string[]): Promise<({ path; id; updated? } | { path; error })[]>;   // 3.3.1
 ```
 
 `importFiles` writes files an extension receives (from a tethered camera, a network share, a download) into the open project and imports them as photos, with the given keywords added to their own. Use it for a tether, a camera on Wi-Fi, or an online library you mirror.
@@ -507,6 +508,8 @@ importFiles(                                       // 3.2.1
 - Calls run one after another, because imports share the decoders.
 - A folder that is read-only refuses with the reason.
 - With `unique: true` (3.2.8), a name already in the folder is numbered instead of refused: `a.jpg` becomes `a-2.jpg`, then `a-3.jpg`. The files of one call that share a base name, such as a RAW and its JPEG, get the same number, and a sidecar left in the folder (`a-2.xmp`) holds its number too. Each file taken says the name it was written as in `savedAs`; `name` is always the name you handed over.
+
+`importInPlace` (3.3.1) is for files that are in the project's folder already, because another program saved them there. Name each by its path from the project's root, with `/` between names. A file the catalogue doesn't hold is imported as a photo; one it holds is read again, as **Re-import** reads it, and comes back with `updated: true`: its preview and metadata are new, its rating, keywords and edits stay, and so do its virtual copies. The files are never written or removed. A path that leaves the project, a type Safelight doesn't import and a file that can't be read come back with an `error`. Calls run one at a time, in line with `importFiles`. Import a file once the other program has finished writing it: when two `api.project.fileInfo` calls a moment apart agree.
 
 ### Ingesting from a memory card (3.2.8)
 
@@ -858,11 +861,12 @@ Live connections (WebSockets) to a server whose address the person types in, suc
 
 ```ts
 interface KeptProgram { token: string; path: string; name: string }
-pick(options?: { title?: string; replacing?: string | null }): Promise<KeptProgram | null>;
+pick(options?: { title?: string; replacing?: string | null; toOpen?: boolean }): Promise<KeptProgram | null>;   // toOpen: 3.3.1
 locate(name: string): Promise<KeptProgram | null>;
 list(): Promise<KeptProgram[]>;
 forget(token: string): Promise<void>;
 run(token: string, args: string[], options?: ProgramRunOptions): Promise<ProgramRunResult>;
+open(token: string, files: string[]): Promise<void>;                 // 3.3.1
 ```
 
 Runs one native program the person chose, such as the `gmic` command-line program for a G'MIC extension. Declare `"permissions": { "programs": true }` in `safelight.json`. You never name a program yourself: the person picks it, and you hold a token for it.
@@ -875,6 +879,8 @@ Runs one native program the person chose, such as the `gmic` command-line progra
 - `onOutput(stream, text)` gets what the program prints as it arrives, decoded as UTF-8 without cutting a character in half, a few times a second rather than once per line. `stdout` and `stderr` in the result keep the last 4 MB of each.
 - `signal` stops the program (and everything it started), and so does `timeoutMs` (10 minutes by default, 2 hours at most). A stopped run resolves with `killed: "cancelled"` or `"timeout"`, `exitCode: null` and no files. A program that runs and fails is a result, not a rejection: look at `exitCode`.
 - `run` rejects when the token isn't yours, your manifest stopped declaring `programs`, the file is gone, the program can't start, or a name, argument or output is refused. Outside the desktop app it rejects with `NotSupportedError`, and `pick` and `locate` answer `null`.
+- `open` (3.3.1) is for a program with windows of its own, such as an image editor: it starts the program on `files`, by their full paths, and resolves once it has started. Where `run` hides a program, stops it after its time and ends it when Safelight quits, `open` leaves it alone until the person closes it, so nobody loses work in it. Nothing is read back: watch the files with [`api.project.fileInfo`](README.md) and bring them in with [`api.library.importInPlace`](#apilibrary). It rejects as `run` does, and for a list that is empty or holds anything but full paths.
+- `pick({ toOpen: true })` (3.3.1) also takes what only `open` can start: an application on macOS (`.app`), and on Windows the `.exe` alias of one installed from the Microsoft Store. `run` rejects those.
 - The program is an ordinary program with the person's own rights. It can read, change and delete their files, and the dialogue says so. Other extensions that run your extension's commands, such as Terminal, can use the program through you, and the dialogue says that too.
 - The program's environment is the app's, without `LD_LIBRARY_PATH`, `APPDIR`, `APPIMAGE` or anything starting `ELECTRON_`, so it doesn't load the app's own libraries.
 - Large files cross between the page and the main process in one message each way. Very large images (hundreds of megabytes) haven't been measured here.
