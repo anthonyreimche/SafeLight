@@ -36,7 +36,6 @@ export default {
   "export.standIn.smaller": "匯出尺寸小於所要求的尺寸（相片過大，這台電腦無法完整讀取或算繪）：{photos}。",
   "export.standIn.decoder": "使用備用解碼器匯出（慣用的解碼器失敗，色彩和細節可能有所不同）：{photos}。",
   "export.starting": "Safelight 的擴充功能仍在啟動。請稍後重試。",
-  "export.noGraphics": "這台電腦無法執行 Safelight 的影像引擎。",
   "export.reason.graphicsReset": "顯示卡驅動程式已重設",
   "export.reason.memory": "記憶體不足，無法以此尺寸匯出。請關閉其他應用程式，或以較小的尺寸匯出。",
   "export.reason.timedOut": "讀取時間過長。請關閉其他應用程式後重試。",

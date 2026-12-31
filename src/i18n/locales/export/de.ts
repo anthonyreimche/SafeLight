@@ -36,7 +36,6 @@ export default {
   "export.standIn.smaller": "Kleiner als gewünscht exportiert (zu groß, um auf diesem Computer vollständig gelesen oder gerendert zu werden): {photos}.",
   "export.standIn.decoder": "Mit einem Ersatzdecoder exportiert (der übliche ist fehlgeschlagen, Farben und Details können abweichen): {photos}.",
   "export.starting": "Die Erweiterungen von Safelight werden noch gestartet. Versuchen Sie es gleich noch einmal.",
-  "export.noGraphics": "Dieser Computer kann die Bild-Engine von Safelight nicht ausführen.",
   "export.reason.graphicsReset": "der Grafiktreiber wurde zurückgesetzt",
   "export.reason.memory": "Für den Export in dieser Größe reicht der Arbeitsspeicher nicht aus. Schließen Sie andere Programme, oder exportieren Sie kleiner.",
   "export.reason.timedOut": "Das Lesen hat zu lange gedauert. Schließen Sie andere Programme und versuchen Sie es noch einmal.",
