@@ -14,6 +14,8 @@ export default {
   "prefs.interface.soloPanels.hint": "Développer un panneau réduit les autres de sa colonne, pour qu'un long panneau ne repousse pas les autres hors de vue. Alt+clic sur un panneau le développe ou le réduit seul. Désactivé, le comportement par défaut s'applique : un clic développe ou réduit un panneau, et Alt+clic ne développe que ce panneau.",
   "prefs.interface.floatPanelHeight": "Redimensionner la hauteur des panneaux flottants",
   "prefs.interface.floatPanelHeight.hint": "Un panneau flottant reçoit un bord inférieur et un coin à faire glisser, pour pouvoir être aussi haut que l'espace de travail. Double-cliquez sur l'un ou l'autre pour ajuster de nouveau la hauteur au panneau. Désactivé, le comportement par défaut s'applique : un panneau flottant est aussi haut que son contenu.",
+  "prefs.interface.panelDim": "Assombrir autour d'un panneau développé",
+  "prefs.interface.panelDim.hint": "À quel point les autres panneaux, la barre supérieure et la barre du bas s'assombrissent autour du panneau développé que vous utilisez, dans une colonne ou flottant sur la photo, pour faire ressortir ses commandes. La photo et la zone qui l'entoure ne sont jamais assombries. Pointez une partie assombrie pour la voir normalement ; réduisez le panneau pour arrêter l'assombrissement. À 0 %, la valeur par défaut, rien n'est assombri.",
   "prefs.interface.percent": "Pourcentage",
   "prefs.interface.assessBorder": "Bordure d'évaluation des couleurs",
   "prefs.interface.windowDim": "Assombrissement de l'arrière-plan",
