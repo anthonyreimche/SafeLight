@@ -40,8 +40,8 @@ type StampedField = Exclude<keyof StoredPhoto, "id" | "previewEdit" | "previewRo
 /** The group of each stamped field: fields one change always writes together
  *  share a group, so a merge never takes half of such a change. A move or rename
  *  writes the location; a turn swaps width and height; a reimport, or the read of
- *  metadata an import left pending, rewrites the file's facts; copyOf and
- *  dateImported are set as the record is made; a stack's id and cover mark are
+ *  metadata an import left pending or missed, rewrites the file's facts; copyOf
+ *  and dateImported are set as the record is made; a stack's id and cover mark are
  *  written together. */
 const GROUP_OF: Record<StampedField, PhotoGroup> = {
   filename: "location",
@@ -55,6 +55,7 @@ const GROUP_OF: Record<StampedField, PhotoGroup> = {
   dateCreated: "file",
   exif: "file",
   metadataPending: "file",
+  undatedBy: "file",
   rating: "rating",
   colorLabel: "colorLabel",
   flag: "flag",

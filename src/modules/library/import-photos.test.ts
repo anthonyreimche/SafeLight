@@ -77,6 +77,8 @@ const h = vi.hoisted(() => ({
 vi.mock("@/native/privileged", () => ({ privilegedFs: () => h.fs }));
 
 vi.mock("@/catalog/exif", () => ({
+  EXIF_READER: 1,
+  EXIF_HEAD_BYTES: 2 ** 20,
   parseExif: async (): Promise<ExifData> => ({ ...h.exif }),
   parseXmp: async (): Promise<XmpFields> => ({ ...h.xmp }),
   parseExifDate: (raw: string | undefined) => (raw ? h.exifDate : undefined),
@@ -227,6 +229,7 @@ import {
   importPhoto,
   isSupportedName,
   preDecodeRawsForCache,
+  readMissingCaptureTimes,
   readPendingMetadata,
   settlePendingMetadata,
   settleSelectedPhoto,
@@ -234,6 +237,7 @@ import {
   reimportPhotos,
   repairMissingPreviews,
 } from "./import-photos";
+import { EXIF_READER } from "@/catalog/exif";
 import { nativeDirectoryHandle } from "@/project/native-fs";
 
 // ── canvas/bitmap stand-ins ──────────────────────────────────────────────────
@@ -1112,6 +1116,122 @@ describe("readPendingMetadata", () => {
 
     expect(h.saved).toEqual([]);
     expect(secondReads()).toBe(0);
+  });
+});
+
+describe("readMissingCaptureTimes", () => {
+  const undated = (name: string, extra: Partial<CatalogPhoto> = {}) =>
+    record(name, { width: 5776, height: 4336, ...extra });
+
+  beforeEach(() => {
+    h.exif = { cameraMake: "Panasonic", cameraModel: "DC-G9M2", dateTimeOriginal: "2026:06:11 20:33:49" };
+    h.exifDate = 1_781_000_000_000;
+  });
+
+  it("stores the capture time and the camera, and leaves the preview alone", async () => {
+    const changes: RebuiltChange[] = [];
+
+    await readMissingCaptureTimes([undated("a.RW2")], (_p, change) => changes.push(change));
+
+    expect(changes).toEqual([{ exif: h.exif, dateCreated: h.exifDate }]);
+    expect(h.saved).toHaveLength(1);
+    expect(h.saved[0]).toMatchObject({ exif: h.exif, dateCreated: h.exifDate, width: 5776, thumbnailBlob: null });
+  });
+
+  it("keeps what the photo already knows", async () => {
+    await readMissingCaptureTimes([undated("a.dng", { exif: { cameraMake: "Mine", colorTemperature: 5480 }, rating: 4 })]);
+
+    expect(h.saved[0]).toMatchObject({
+      rating: 4,
+      exif: { cameraMake: "Mine", colorTemperature: 5480, dateTimeOriginal: "2026:06:11 20:33:49" },
+    });
+  });
+
+  it("leaves an orientation the photo was imported without to a re-import, which turns its preview too", async () => {
+    h.exif = { ...h.exif, orientation: 6 };
+
+    await readMissingCaptureTimes([undated("a.RW2")]);
+
+    expect(h.saved[0].exif).not.toHaveProperty("orientation");
+    expect(h.saved[0].rotation).toBe(0);
+  });
+
+  it("keeps the brightness of a photo whose decode found no camera match, now that its maker is known", async () => {
+    await readMissingCaptureTimes([undated("a.RW2", { exif: { baselineExposure: null, baselineShadows: null } })]);
+
+    expect(h.saved[0].exif.baselineExposure).toBe(0);
+  });
+
+  it("leaves that match null when the camera was known already", async () => {
+    await readMissingCaptureTimes([undated("a.dng", { exif: { cameraMake: "Panasonic", baselineExposure: null } })]);
+
+    expect(h.saved[0].exif.baselineExposure).toBeNull();
+  });
+
+  it("reads no dated photo, no photo that isn't a RAW, and none with metadata still pending", async () => {
+    await readMissingCaptureTimes([
+      undated("a.RW2", { exif: { dateTimeOriginal: "2020:01:01 00:00:00" } }),
+      undated("scan.jpg"),
+      undated("b.RW2", { metadataPending: true }),
+    ]);
+
+    expect(h.saved).toEqual([]);
+  });
+
+  it("marks a RAW that gives no capture time, and doesn't read it again", async () => {
+    h.exif = {};
+    await readMissingCaptureTimes([undated("a.CRW")]);
+    expect(h.saved).toHaveLength(1);
+    expect(h.saved[0].undatedBy).toBe(EXIF_READER);
+
+    await readMissingCaptureTimes([h.saved[0]]);
+    expect(h.saved).toHaveLength(1);
+  });
+
+  it("reads a RAW again that an earlier reader found no capture time in", async () => {
+    await readMissingCaptureTimes([undated("a.RW2", { undatedBy: EXIF_READER - 1 })]);
+
+    expect(h.saved[0].exif.dateTimeOriginal).toBe("2026:06:11 20:33:49");
+    expect(h.saved[0].undatedBy).toBeUndefined();
+  });
+
+  it("leaves a file it can't read now for a later open, and goes on to the next", async () => {
+    const locked = undated("a.RW2");
+    locked.fileHandle = {
+      name: "a.RW2",
+      getFile: async () => {
+        throw new Error("EBUSY");
+      },
+    } as unknown as FileSystemFileHandle;
+
+    await readMissingCaptureTimes([locked, undated("b.RW2")]);
+
+    expect(h.saved.map((p) => p.id)).toEqual(["id:b.RW2"]);
+  });
+
+  it("keeps what changed on the photo while its file was read", async () => {
+    const photo = undated("a.RW2");
+    const { fileHandle } = photo;
+    photo.fileHandle = {
+      name: "a.RW2",
+      getFile: async () => {
+        changeInCatalog(photo, { rating: 5 });
+        return fileHandle!.getFile();
+      },
+    } as unknown as FileSystemFileHandle;
+
+    await readMissingCaptureTimes([photo]);
+
+    expect(h.saved[0].rating).toBe(5);
+  });
+
+  it("stops once the project is left", async () => {
+    const left = new AbortController();
+    left.abort();
+
+    await readMissingCaptureTimes([undated("a.RW2")], undefined, left.signal);
+
+    expect(h.saved).toEqual([]);
   });
 });
 

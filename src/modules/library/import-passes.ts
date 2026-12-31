@@ -6,8 +6,8 @@
 // The background passes over photos already in the catalogue: repair of missing
 // previews, pending libraw metadata, preview rebuild and re-import from disk.
 
-import type { CatalogPhoto } from "@/catalog/types";
-import { parseExif, parseExifDate, parseXmp } from "@/catalog/exif";
+import type { CatalogPhoto, ExifData } from "@/catalog/types";
+import { EXIF_HEAD_BYTES, EXIF_READER, parseExif, parseExifDate, parseXmp } from "@/catalog/exif";
 import {
   bakeFor,
   bakeRotation,
@@ -32,6 +32,8 @@ import {
 } from "./import-decode";
 import { decodeFailureReason, mimeTypeFromName } from "./import-record";
 import { isSourceFile, sourceItemOf } from "@/project/library-sources";
+import { readFileSlice } from "@/project/native-fs";
+import { baselineExposureFor } from "@/rendering/baseline-tone";
 
 /** Store what a repair, rebuild or re-import worked out for `photo`, on the photo
  *  as the catalogue holds it once the decode is done. The decode takes a while, and
@@ -147,6 +149,66 @@ export async function repairMissingPreviews(
       await new Promise<void>((res) => setTimeout(res, 0));
     } catch {
       // One failure shouldn't stop the rest.
+    }
+  }
+}
+
+/** What an import that read no EXIF from a photo's file missed, under what the
+ *  photo knows by now. Two things would change how it shows, so they stay out: an
+ *  orientation, which its stored preview wasn't turned by (a re-import takes it),
+ *  and its maker's exposure offset, for a photo decoded without a camera match. */
+function withMissedExif(known: ExifData, { orientation: _, ...read }: ExifData): ExifData {
+  const exif = { ...read, ...known };
+  const offset = (e: ExifData) => baselineExposureFor(e.cameraMake, e.cameraModel);
+  if (known.baselineExposure === null && offset(exif) !== offset(known)) {
+    exif.baselineExposure = offset(known);
+  }
+  return exif;
+}
+
+/**
+ * Read the EXIF of each RAW in the catalogue without a capture time again, from
+ * the start of its file: an earlier version couldn't read some cameras' files.
+ * The capture time, the camera and what else the photo lacks are stored on it,
+ * and `onRead` is handed the fields that changed; its preview isn't touched. A
+ * file that gives no capture time is marked, so later opens leave it alone; one
+ * that can't be read now is tried again at the next open. Sequential background
+ * work, stopped by the project's `signal`, like repairMissingPreviews. A photo
+ * whose metadata is still pending waits for a later open, as readPendingMetadata
+ * writes its exif too.
+ */
+export async function readMissingCaptureTimes(
+  photos: CatalogPhoto[],
+  onRead?: (photo: CatalogPhoto, change: RebuiltChange) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  const undated = (p: CatalogPhoto) =>
+    !p.exif.dateTimeOriginal && !p.metadataPending && (p.undatedBy ?? 0) < EXIF_READER;
+  const todo = photos.filter(
+    (p) => undated(p) && p.fileHandle && !isSourceFile(p.fileHandle) && isRawFile({ name: p.filename } as File),
+  );
+  for (const photo of todo) {
+    if (signal?.aborted) return;
+    try {
+      const head = await readFileSlice(photo.fileHandle!, 0, EXIF_HEAD_BYTES);
+      const read = await parseExif(new Blob([head.data as BlobPart]));
+      if (signal?.aborted) return;
+
+      const current = photoById(useCatalogStore.getState().photos, photo.id);
+      if (!current || !undated(current)) continue;
+      const change: RebuiltChange = read.dateTimeOriginal
+        ? {
+            exif: withMissedExif(current.exif, read),
+            dateCreated: parseExifDate(read.dateTimeOriginal) ?? current.dateCreated,
+            undatedBy: undefined,
+          }
+        : { undatedBy: EXIF_READER };
+      const updated = await storeOnCurrent(current, change, DERIVED_AGAIN);
+      if (updated) onRead?.(updated.photo, updated.change);
+
+      await new Promise<void>((res) => setTimeout(res, 0));
+    } catch {
+      // The file can't be read now; a later open tries again.
     }
   }
 }

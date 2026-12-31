@@ -40,6 +40,7 @@ vi.mock("@/modules/library/import-photos", () => ({
   preDecodeRawsForCache: async (_photos: unknown, opts?: { signal?: AbortSignal }) => {
     h.preDecodes.push(opts?.signal);
   },
+  readMissingCaptureTimes: async () => {},
   readPendingMetadata: async (
     _photos: unknown,
     onRead?: (photo: { id: string }, change: Record<string, unknown>) => void,

@@ -278,6 +278,9 @@ export interface CatalogPhoto {
      *  (readPendingMetadata, in the background once the import is done). Until
      *  then width/height are the preview's. */
     metadataPending?: true;
+    /** Set on a RAW whose file gives no capture time: the version of the EXIF
+     *  reader that found none (EXIF_READER), so only a later one reads it again. */
+    undatedBy?: number;
     /** The editFingerprint of the edit the stored preview was rendered with.
      *  Undefined when the preview was built from the file, without any edit. The
      *  edit can change without a new preview (Paste Settings, Update processing,
@@ -4863,7 +4866,7 @@ export type LoadedPreview = Blob & {
 };
 
 /** What a background rebuild of a photo changed (see mergeRebuiltPhoto). */
-export type RebuiltChange = Partial<Pick<CatalogPhoto, "thumbnailBlob" | "thumbnailUrl" | "previewEdit" | "width" | "height" | "rotation" | "exif" | "decodeError" | "fileSize" | "mimeType" | "dateCreated" | "metadataPending">>;
+export type RebuiltChange = Partial<Pick<CatalogPhoto, "thumbnailBlob" | "thumbnailUrl" | "previewEdit" | "width" | "height" | "rotation" | "exif" | "decodeError" | "fileSize" | "mimeType" | "dateCreated" | "metadataPending" | "undatedBy">>;
 
 export interface CatalogState {
     photos: CatalogPhoto[];

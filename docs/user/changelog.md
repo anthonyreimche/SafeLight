@@ -5,9 +5,12 @@ All notable changes to Safelight are documented in this file.
 ## [Unreleased]
 
 ### Added
-- **Photo groups in the Library** — an extension can now group the Library's photos under headings, such as by year or by camera (#468). Each heading shows how many photos it holds, and a click closes or opens it. The arrow keys, **Select all** and a Shift-range pass over a closed group; the filmstrip still shows its photos. For extension authors: `api.registerLibraryGrouping`, and `groupBy` and `setGroupBy` in `useUIStore`. Needs Safelight 3.3.1.
+- **Photo groups in the Library** — the new **Library Groups** extension puts the Library's photos under headings, by year, month or camera model (Library Groups 1.0.0), and other extensions can add groupings of their own (#468). Each heading shows how many photos it holds, and a click closes or opens it. The arrow keys, **Select all** and a Shift-range pass over a closed group; the filmstrip still shows its photos. For extension authors: `api.registerLibraryGrouping`, and `groupBy` and `setGroupBy` in `useUIStore`. Needs Safelight 3.3.1.
 - **Send a floating panel back to its place** — **Ctrl+click** the header of a panel you dragged onto the canvas (**Cmd+click** on macOS), or right-click it and choose **Return to its place**, and it goes back between the panels it sat with (#466). It remembers its place across a restart and in saved layouts. A panel opened from the **View** menu goes to its default column.
 - **Go from a panel to its extension** — right-click a panel's header and choose **View in Extensions** to open the page of the extension it comes from, or **Open in Preferences** to open that extension's settings, when it has some (#471).
+
+### Fixed
+- **Capture date and camera from more RAW files** — Safelight now reads the capture date and camera of Panasonic RW2 and Olympus ORF files, with their lens, exposure and star rating, and the capture date of a Leica M8 DNG (#473). Those photos sort, filter and group by the day they were taken instead of the file's date, and their exports carry the details too. Photos already in a project get theirs the next time you open it, without importing them again; their ratings and previews stay as they are. If a portrait photo from one of these cameras lies on its side in the Library, right-click it and choose **Re-import** to turn it.
 
 ### Planned
 - B&W and HDR image support

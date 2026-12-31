@@ -13,12 +13,19 @@ import { isHeifHead, readHeifExif, readHeifXmp } from "@/raw/heif-container";
 import type { ExifData } from "./types";
 
 // Lightweight, dependency-free EXIF reader. Handles JPEG (Exif APP1), TIFF-based
-// formats including RAW (NEF, DNG, CR2, ARW), Fujifilm RAF, which keeps its
-// EXIF in the JPEG preview it embeds, and HEIF, which keeps it in an item
-// anywhere in the file. We only read the tags the app surfaces;
-// everything else is ignored. All parsing stays client-side.
+// formats including RAW (NEF, DNG, CR2, ARW, and RW2 and ORF, which write their
+// maker's version word), Fujifilm RAF, which keeps its EXIF in the JPEG preview
+// it embeds, and HEIF, which keeps it in an item anywhere in the file. We only
+// read the tags the app surfaces; everything else is ignored. All parsing stays client-side.
 
-const MAX_BYTES = 1 << 20; // 1 MiB — EXIF/MakerNotes sit near the file start.
+/** Which version of this reader reads a file: raised when it learns to find a
+ *  capture time it missed, so the photos it found none in are read again
+ *  (CatalogPhoto.undatedBy). */
+export const EXIF_READER = 1;
+
+/** As far into a file as parseExif reads, but for HEIF: EXIF and MakerNotes sit
+ *  near the file start. */
+export const EXIF_HEAD_BYTES = 1 << 20;
 // Text tags land in catalog.json, which is written on every save.
 const ASCII_MAX_CHARS = 8 << 10;
 
@@ -34,7 +41,13 @@ const TYPE_SIZE: Record<number, number> = {
   10: 8, // SRATIONAL
 };
 
+const TIFF_VERSION = 42;
+const PANASONIC_VERSION = 0x55; // RW2, RWL and Panasonic's RAW
+const OLYMPUS_VERSIONS = [0x4f52, 0x5352]; // ORF: "RO" and "RS"
+const VERSIONS = new Set([TIFF_VERSION, PANASONIC_VERSION, ...OLYMPUS_VERSIONS]);
+
 const TAG = {
+  JpgFromRaw: 0x002e, // Panasonic's embedded JPEG
   ImageDescription: 0x010e,
   Make: 0x010f,
   Model: 0x0110,
@@ -101,8 +114,28 @@ interface Entry {
   valueOffset: number; // offset of the inline value / value-pointer field
 }
 
+/** A reader of the TIFF structure whose header is at `base`, with its first IFD,
+ *  or null when the version word there isn't one Safelight reads. */
+function openTiff(view: DataView, base: number): { r: Reader; ifd0: Map<number, Entry> } | null {
+  const le = view.getUint16(base, false) === 0x4949;
+  if (!VERSIONS.has(view.getUint16(base + 2, le))) return null;
+  const r: Reader = { view, base, le };
+  return { r, ifd0: readIFD(r, view.getUint32(base + 4, le)) };
+}
+
+/** Offset of the TIFF header in the EXIF of the JPEG a Panasonic RAW embeds, or
+ *  -1. Older bodies write most of their EXIF only there. A structure inside a
+ *  JPEG has none of its own. */
+function panasonicJpegExif(r: Reader, ifd0: Map<number, Entry>): number {
+  const jpg = ifd0.get(TAG.JpgFromRaw);
+  if (!jpg || r.base !== 0 || r.view.getUint16(2, r.le) !== PANASONIC_VERSION) return -1;
+  const at = dataOffset(r, jpg);
+  if (at + 4 > r.view.byteLength || r.view.getUint16(at, false) !== 0xffd8) return -1;
+  return findApp1(r.view, at, EXIF_JPEG_SIG)?.start ?? -1;
+}
+
 const readHead = async (blob: Blob): Promise<ArrayBuffer> =>
-  (blob.size > MAX_BYTES ? blob.slice(0, MAX_BYTES) : blob).arrayBuffer();
+  (blob.size > EXIF_HEAD_BYTES ? blob.slice(0, EXIF_HEAD_BYTES) : blob).arrayBuffer();
 
 /** The file's EXIF TIFF structure and where in `view` it starts. */
 async function locateTiff(
@@ -222,22 +255,43 @@ export async function readExifEntries(blob: Blob): Promise<RawExifIfds | null> {
   try {
     const tiff = await locateTiff(blob);
     if (!tiff) return null;
-    const { view, base } = tiff;
-    const le = view.getUint16(base, false) === 0x4949;
-    if (view.getUint16(base + 2, le) !== 42) return null;
-    const r: Reader = { view, base, le };
-    const ifd0Map = readIFD(r, view.getUint32(base + 4, le));
-    const sub = (ptr: Entry | undefined): Map<number, Entry> => {
-      const off = numTag(r, ptr);
-      return off === undefined ? new Map() : readIFD(r, off);
-    };
-    const ifd0 = harvestEntries(r, ifd0Map, (tag) => IFD0_HARVEST.has(tag));
-    const exif = harvestEntries(r, sub(ifd0Map.get(TAG.ExifIFD)), (tag) => !EXIF_HARVEST_SKIP.has(tag));
-    const gps = harvestEntries(r, sub(ifd0Map.get(TAG.GPSIFD)), () => true);
-    return ifd0.length || exif.length || gps.length ? { ifd0, exif, gps } : null;
+    const ifds = harvestIfds(tiff.view, tiff.base);
+    return ifds && (ifds.ifd0.length || ifds.exif.length || ifds.gps.length) ? ifds : null;
   } catch {
     return null;
   }
+}
+
+function harvestIfds(view: DataView, base: number): RawExifIfds | null {
+  const tiff = openTiff(view, base);
+  if (!tiff) return null;
+  const { r, ifd0: ifd0Map } = tiff;
+  const sub = (ptr: Entry | undefined): Map<number, Entry> => {
+    const off = numTag(r, ptr);
+    return off === undefined ? new Map() : readIFD(r, off);
+  };
+  const own: RawExifIfds = {
+    ifd0: harvestEntries(r, ifd0Map, (tag) => IFD0_HARVEST.has(tag)),
+    exif: withMissing(
+      harvestEntries(r, sub(ifd0Map.get(TAG.ExifIFD)), (tag) => !EXIF_HARVEST_SKIP.has(tag)),
+      harvestEntries(r, ifd0Map, (tag) => tag === TAG.DateTimeOriginal),
+    ),
+    gps: harvestEntries(r, sub(ifd0Map.get(TAG.GPSIFD)), () => true),
+  };
+  const jpg = panasonicJpegExif(r, ifd0Map);
+  const embedded = jpg < 0 ? null : harvestIfds(view, jpg);
+  if (!embedded) return own;
+  return {
+    ifd0: withMissing(own.ifd0, embedded.ifd0),
+    exif: withMissing(own.exif, embedded.exif),
+    gps: own.gps.length ? own.gps : embedded.gps,
+  };
+}
+
+/** `entries`, then those of `more` whose tags it lacks. */
+function withMissing(entries: RawExifEntry[], more: RawExifEntry[]): RawExifEntry[] {
+  const held = new Set(entries.map((e) => e.tag));
+  return [...entries, ...more.filter((e) => !held.has(e.tag))];
 }
 
 function harvestEntries(
@@ -313,10 +367,9 @@ function extractXmpText(view: DataView): string | null {
 }
 
 function extractXmpFromTiff(view: DataView): string | null {
-  const le = view.getUint16(0, false) === 0x4949;
-  if (view.getUint16(2, le) !== 42) return null;
-  const r: Reader = { view, base: 0, le };
-  const ifd0 = readIFD(r, view.getUint32(4, le));
+  const tiff = openTiff(view, 0);
+  if (!tiff) return null;
+  const { r, ifd0 } = tiff;
   const e = ifd0.get(XMP_TAG);
   if (!e) return null;
   const start = dataOffset(r, e);
@@ -483,12 +536,10 @@ function findTiffStart(view: DataView): number {
 }
 
 function parseTiff(view: DataView, base: number): ExifData {
-  const le = view.getUint16(base, false) === 0x4949;
-  if (view.getUint16(base + 2, le) !== 42) return {}; // TIFF magic
-  const r: Reader = { view, base, le };
-
+  const tiff = openTiff(view, base);
+  if (!tiff) return {};
+  const { r, ifd0 } = tiff;
   const exif: ExifData = {};
-  const ifd0 = readIFD(r, view.getUint32(base + 4, le));
 
   const desc = asciiTag(r, ifd0.get(TAG.ImageDescription));
   if (desc) exif.imageDescription = desc;
@@ -513,6 +564,10 @@ function parseTiff(view: DataView, base: number): ExifData {
   const orientation = numTag(r, ifd0.get(TAG.Orientation));
   if (orientation !== undefined) exif.orientation = orientation;
 
+  // Where TIFF/EP puts it: the Leica M8's DNGs have none in their Exif IFD.
+  const date = asciiTag(r, ifd0.get(TAG.DateTimeOriginal));
+  if (date) exif.dateTimeOriginal = date;
+
   const exifPtr = numTag(r, ifd0.get(TAG.ExifIFD));
   if (exifPtr !== undefined) readExifIfd(r, readIFD(r, exifPtr), exif);
 
@@ -536,7 +591,11 @@ function parseTiff(view: DataView, base: number): ExifData {
     }
   }
 
-  return exif;
+  const jpg = panasonicJpegExif(r, ifd0);
+  if (jpg < 0) return exif;
+  // Not the JPEG's orientation: the decode turns the frame by the RAW's own.
+  const { orientation: _, ...embedded } = parseTiff(view, jpg);
+  return { ...embedded, ...exif };
 }
 
 /** The Exif IFD's tags, into `exif`. */
@@ -676,7 +735,7 @@ function tiffBlock(view: DataView, box: Box): { r: Reader; ifd: Map<number, Entr
   const order = block.getUint16(0, false);
   if (order !== 0x4949 && order !== 0x4d4d) return null;
   const le = order === 0x4949;
-  if (block.getUint16(2, le) !== 42) return null;
+  if (block.getUint16(2, le) !== TIFF_VERSION) return null;
   const r: Reader = { view: block, base: 0, le };
   return { r, ifd: readIFD(r, block.getUint32(4, le)) };
 }
