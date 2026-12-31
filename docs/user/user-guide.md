@@ -203,6 +203,7 @@ The built-in **Accessibility** extension (under **Extensions**) adds opt-in acco
 | Go to Library / Develop | **G / D** | General |
 | Open folder | **Ctrl+O** | General |
 | Hide/show all panels | **Tab** | General |
+| Move the focus to the next / previous area | **Ctrl+F6 / Ctrl+Shift+F6** | General |
 | Reopen closed panel | **Ctrl+Shift+T** | General |
 | Fullscreen | **F** | General |
 | Preferences | **Ctrl+,** | General |
@@ -218,6 +219,8 @@ The built-in **Accessibility** extension (under **Extensions**) adds opt-in acco
 | Rate, label, flag, navigate, rotate, remove, keyword | see [Culling](#culling) | Library |
 
 Develop and Library shortcuts only fire in their module, so the same key can serve both (e.g. **[ ]** resizes the brush in Develop while **Alt+[ ]** rotates in Library). Extensions can add their own rebindable shortcuts.
+
+**Ctrl+F6** is the way into the window from the keyboard: it moves the focus between the top bar, the panels on each side, the main view, floating panels and the status bar, and returns to the control you left in each. From there **Tab** goes from control to control. (While nothing has the focus, or after a click, **Tab** hides the panels instead.)
 
 **F1** opens help for whatever the pointer is over. Over a panel, it opens that panel's own help page when its extension gives one, or else the README of the repository the extension came from; anywhere else it opens this guide. Like every shortcut it does nothing while you are typing in a text field.
 
