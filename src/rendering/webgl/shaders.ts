@@ -113,7 +113,14 @@ export function variantGuards(v: ShaderVariant) {
   return { v2, pick, signed, clampInput };
 }
 
-function fragmentShaderSource(v: ShaderVariant, splits = false, exit?: ProgramExit): string {
+/** What a stage set adds to the template: a stage that fills the frame past
+ *  the photo's edge, and one that reads where the pixel is (slPlaceUv). */
+interface FrameFill {
+  fill: boolean;
+  place: boolean;
+}
+
+function fragmentShaderSource(v: ShaderVariant, splits = false, exit?: ProgramExit, frame: FrameFill = { fill: false, place: false }): string {
   const { v2, pick, signed } = variantGuards(v);
   // Likewise "" without splits, so such a program's text is unchanged.
   const split = (glsl: string): string => (splits ? glsl : "");
@@ -131,6 +138,9 @@ function fragmentShaderSource(v: ShaderVariant, splits = false, exit?: ProgramEx
   // A mask measurement stops where the mask components read `lin`, likewise.
   const maskSource = exit === "mask-source";
   const maskSourceExit = maskSource ? measureExit : "";
+  // "" without a stage that asks for it, as the splits' text is.
+  const placed = (glsl: string): string => (frame.place ? glsl : "");
+  const filled = (glsl: string): string => (frame.fill && !maskSource ? glsl : "");
   // Version 3 maps the signed colour into the target; earlier versions clip it.
   const output = v.signedOutput ? "slOutput(c)" : "encodeOutput(clamp(c, 0.0, 1.0))";
   // Nothing produces a fallback preview (load-image.ts declares the flag and
@@ -289,7 +299,13 @@ vec4 slSrcLod(vec2 uv, float lod) {
   vec2 w = (uv - uWinRect.xy) / uWinRect.zw;
   if (lod < 3.0 && slWinHolds(w, exp2(ceil(lod)))) return textureLod(uWinTex, w, lod);
   return textureLod(uImage, uv, max(0.0, lod - uWinLodShift));
-}`)}
+}${filled(`
+// slSrc with the read's footprint given.
+vec4 slSrcGrad(vec2 uv, vec2 dx, vec2 dy) {
+  vec2 w = (uv - uWinRect.xy) / uWinRect.zw;
+  if (uWinOn && slWinHolds(w, 1.0)) return textureGrad(uWinTex, w, dx / uWinRect.zw, dy / uWinRect.zw);
+  return textureGrad(uImage, uv, dx, dy);
+}`)}`)}
 
 const float HSL_CENTERS[8] = float[8](
   0.0, 30.0, 60.0, 120.0, 180.0, 240.0, 280.0, 320.0
@@ -838,7 +854,14 @@ void main() {
   // srcUv so the whole pipeline below resamples the warped position. Runs
   // before the bounds check, so content warped past the frame reads as the
   // outside colour rather than smearing an edge texel.
-  ${maskSource ? "" : `${split("if (uSplitAt < 0) {\n  ")}//__CONTRIBUTED_GEOMETRY__${split("\n  }")}`}
+  ${maskSource ? "" : `${split("if (uSplitAt < 0) {\n  ")}//__CONTRIBUTED_GEOMETRY__${split("\n  }")}`}${placed(`
+  // Where the pixel is, which a stage that fills the frame below leaves.
+  vec2 slPlaceUv = srcUv;`)}${filled(`
+  // Contributed stages that draw past the photo's edge from inside it. A place
+  // they answer for (slFilled) counts as inside wherever it came from.
+  bool slFilled = false;
+  ${split("if (uSplitAt < 0) {\n  ")}//__CONTRIBUTED_FILL__${split("\n  }")}
+  if (slFilled) sensorUv = srcUv;`)}
   // Content rotated out of frame by straighten reads as neutral dark, so corners
   // stay clean instead of smearing the edge texel. A point outside the photo's
   // frame before the warp is outside too: a stage that zooms in (a lens
@@ -848,7 +871,10 @@ void main() {
     fragColor = vec4(uOutsideColor, 1.0);
     return;
   }
-  vec3 src = ${pick("texture(uImage, srcUv)", "slSrc(srcUv)")}.rgb;
+  vec3 src = ${pick("texture(uImage, srcUv)", "slSrc(srcUv)")}.rgb;${filled(`
+  // srcUv jumps where a copy begins, and a mip level taken from the jump would
+  // blur the photo along it: take the level from the pixel's own place.
+  if (slFilled) src = ${pick("textureGrad(uImage, srcUv, dFdx(slPlaceUv), dFdy(slPlaceUv))", "slSrcGrad(srcUv, dFdx(slPlaceUv), dFdy(slPlaceUv))")}.rgb;`)}
   //__ANCHOR_RETOUCH__
   // Spot removal (heal / clone): patch the source before any tone edits.
   if (uApplyRetouch && (uSpotCount > 0 || uRetouchCount > 0)) src = applyRetouch(srcUv, src);
@@ -1000,7 +1026,7 @@ void main() {
   for (int ci = 0; ci < MAX_COMPONENTS; ci++) {
     if (ci >= uCompCount) break;
     int p = uCompMaskIdx[ci];
-    float cc = compCoverage(ci, srcUv, lin, mLuma);
+    float cc = compCoverage(ci, ${frame.place ? "slPlaceUv" : "srcUv"}, lin, mLuma);
     if (uCompMode[ci] == 0) mcovs[p] = max(mcovs[p], cc);       // add (union)
     else if (uCompMode[ci] == 1) mcovs[p] = mcovs[p] * (1.0 - cc); // subtract (carve)
     else mcovs[p] = mcovs[p] * cc;                              // intersect
@@ -1126,6 +1152,12 @@ export interface StageInjection {
   helpers: string;
   /** Geometry stages operating on the mutable `vec2 srcUv` (before sampling). */
   srcUv: string;
+  /** Geometry stages that draw past the photo's edge (fillsFrame), after the
+   *  others; absent without one, which leaves the program text untouched. */
+  fill?: string;
+  /** True when a stage fills the frame or reads slPlaceUv, which main() then
+   *  declares. */
+  place?: boolean;
   noiseReduction: string;
   sceneLinear: string;
   effects: string;
@@ -1172,13 +1204,14 @@ export function buildFragmentShader(
           ["layout(location = 0) out vec4 fragColor;", ...(stages.carryOutputs ?? [])].join("\n"),
         )
     : (src: string): string => src;
-  return carried(fragmentShaderSource(variant, (stages?.splitCount ?? 0) > 0, exit))
+  return carried(fragmentShaderSource(variant, (stages?.splitCount ?? 0) > 0, exit, { fill: stages?.fill !== undefined, place: stages?.place === true }))
     .replace("//__PIPELINE_GLSL__", () => spaceHelpers + pipeline)
     .replace("//__CONTRIBUTED_UNIFORMS__", () =>
       pipelineUniforms ? `${pipelineUniforms}\n${stages?.uniforms ?? ""}` : stages?.uniforms ?? "",
     )
     .replace("//__CONTRIBUTED_HELPERS__", () => stages?.helpers ?? "")
     .replace("//__CONTRIBUTED_GEOMETRY__", () => stages?.srcUv ?? "")
+    .replace("//__CONTRIBUTED_FILL__", () => stages?.fill ?? "")
     .replace("//__CONTRIBUTED_NOISE_REDUCTION__", () => stages?.noiseReduction ?? "")
     .replace("//__CONTRIBUTED_SCENE_LINEAR__", () => stages?.sceneLinear ?? "")
     .replace("//__CONTRIBUTED_EFFECTS__", () => stages?.effects ?? "")

@@ -646,6 +646,13 @@ export function checkStageContract(
   if (keepsDetail !== undefined && typeof keepsDetail !== "boolean")
     return fail(`keepsDetail must be true or false, got ${formatValue(keepsDetail)}`);
 
+  const fillsFrame: unknown = c.fillsFrame;
+  if (fillsFrame !== undefined) {
+    if (typeof fillsFrame !== "boolean") return fail(`fillsFrame must be true or false, got ${formatValue(fillsFrame)}`);
+    if (fillsFrame && c.phase !== "geometry")
+      return fail("only a geometry stage decides where a pixel is read from, so only one can set fillsFrame");
+  }
+
   const windowSafe: unknown = c.windowSafe;
   if (windowSafe !== undefined && typeof windowSafe !== "boolean")
     return fail(`windowSafe must be true or false, got ${formatValue(windowSafe)}`);

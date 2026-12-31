@@ -16,6 +16,7 @@ import {
   windowLodShift,
   windowOutMax,
   windowReach,
+  showsPastEdge,
   windowRunnable,
   windowServes,
   windowView,
@@ -287,5 +288,28 @@ describe("windowLodShift: base levels a window level stands for", () => {
 
   it("is never below 0", () => {
     expect(windowLodShift({ rect: { x: 0, y: 0, w: 0.5, h: 0.5 }, width: 400, height: 300 }, base)).toBe(0);
+  });
+});
+
+describe("showsPastEdge: whether a view reaches past the photo's frame", () => {
+  const whole = { x: 0, y: 0, width: 1, height: 1 };
+  const identity = [1, 0, 0, 0, 1, 0, 0, 0, 1] as const;
+  // The frame zoomed out about its centre by 1.2: a blank margin all round.
+  const wide = [1.2, 0, -0.1, 0, 1.2, -0.1, 0, 0, 1] as const;
+  const geometry = (inverse: readonly number[]) => ({ region: whole, inverse: [...inverse] as never });
+
+  it("says no for a view inside the photo", () => {
+    expect(showsPastEdge({ x: 0, y: 0, w: 1, h: 1 }, geometry(identity), false)).toBe(false);
+    expect(showsPastEdge({ x: 0.4, y: 0.4, w: 0.2, h: 0.2 }, geometry(wide), false)).toBe(false);
+  });
+
+  it("says yes once a corner of the view reads past an edge", () => {
+    expect(showsPastEdge({ x: 0, y: 0, w: 0.3, h: 0.3 }, geometry(wide), false)).toBe(true);
+  });
+
+  it("allows for what a warp may move a point by", () => {
+    const near = { x: 0.01, y: 0.4, w: 0.2, h: 0.2 };
+    expect(showsPastEdge(near, geometry(identity), false)).toBe(false);
+    expect(showsPastEdge(near, geometry(identity), true)).toBe(true);
   });
 });

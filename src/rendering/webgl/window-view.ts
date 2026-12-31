@@ -11,7 +11,7 @@
 // export of that window does (renderer.ts windowViewNow).
 
 import { WINDOW_ALIGN, WINDOW_LEVELS, type FrameRect, type WindowCutRequest } from "@/raw/native-frame";
-import { DETAIL_THRESHOLD, GEOMETRY_MARGIN, KEEP_DENSITY, gainScale, sourceBox, type Size, type ViewGeometry, type ViewWindow } from "./detail-gain";
+import { DETAIL_THRESHOLD, GEOMETRY_MARGIN, KEEP_DENSITY, gainScale, sourceBox, sourceCorners, type Size, type ViewGeometry, type ViewWindow } from "./detail-gain";
 import { passDraws } from "./pass-draws";
 import type { PrepassPass, PrepassStage } from "./stage-injection";
 
@@ -137,6 +137,15 @@ export interface WindowView {
   pixels: PixelBox;
   /** The view's density over the held source, no more than a cut of its crop holds. */
   density: number;
+}
+
+/** Whether any corner `roi` shows reads past the photo's frame, or may once a
+ *  contributed geometry stage has moved it (`warped`). The view is a quad in
+ *  the source, so it lies inside the frame when its corners do. */
+export function showsPastEdge(roi: ViewWindow, geometry: ViewGeometry, warped: boolean): boolean {
+  const margin = warped ? GEOMETRY_MARGIN : 0;
+  const inside = (v: number): boolean => v >= margin && v <= 1 - margin;
+  return !sourceCorners(roi, geometry).every((p) => inside(p.x) && inside(p.y));
 }
 
 /** The window `roi`, drawn at `out` pixels, wants of a `native` frame of a

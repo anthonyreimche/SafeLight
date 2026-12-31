@@ -107,12 +107,10 @@ function clampRect(x0: number, y0: number, x1: number, y1: number): FrameRect | 
   return { x: left, y: top, w: right - left, h: bottom - top };
 }
 
-/** The source box `roi` shows: its corners mapped as the develop program maps
- *  a point (through the crop region, then the geometry's inverse with the
- *  homogeneous divide), bounded and clamped to the source; with the area of
- *  the footprint in source UV, unclamped. Null when it shows none of the
- *  source. */
-export function sourceBox(roi: ViewWindow, geometry: ViewGeometry): { rect: FrameRect; area: number } | null {
+/** Where `roi`'s corners read the source, clockwise from its top left, mapped
+ *  as the develop program maps a point: through the crop region, then the
+ *  geometry's inverse with the homogeneous divide. */
+export function sourceCorners(roi: ViewWindow, geometry: ViewGeometry): { x: number; y: number }[] {
   const { region, inverse } = geometry;
   const corners: [number, number][] = [
     [roi.x, roi.y],
@@ -120,9 +118,14 @@ export function sourceBox(roi: ViewWindow, geometry: ViewGeometry): { rect: Fram
     [roi.x + roi.w, roi.y + roi.h],
     [roi.x, roi.y + roi.h],
   ];
-  const points = corners.map(([vx, vy]) =>
-    mat3Apply(inverse, region.x + vx * region.width, region.y + vy * region.height),
-  );
+  return corners.map(([vx, vy]) => mat3Apply(inverse, region.x + vx * region.width, region.y + vy * region.height));
+}
+
+/** The source box `roi` shows: its corners (sourceCorners), bounded and clamped to the source; with the area of
+ *  the footprint in source UV, unclamped. Null when it shows none of the
+ *  source. */
+export function sourceBox(roi: ViewWindow, geometry: ViewGeometry): { rect: FrameRect; area: number } | null {
+  const points = sourceCorners(roi, geometry);
   let area = 0;
   for (let i = 0; i < points.length; i++) {
     const a = points[i];

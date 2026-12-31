@@ -1410,6 +1410,18 @@ export interface ProcessingStageContribution {
    *  Needs Safelight 3.2.9; older builds ignore it. */
   windowSafe?: boolean;
 
+  /** For a geometry stage: it draws the places past the photo's edge, such as
+   *  the corners a straighten leaves blank, from inside the photo. It runs
+   *  after every other geometry stage. While it is on it sets
+   *  `slFilled = true` in every pixel, and moves `srcUv` back inside the photo
+   *  where that lies past an edge; a pixel it leaves outside stays blank. The
+   *  copy develops with its own place in the photo, passes included, but
+   *  masks measure it from where the pixel is, which any stage reads as
+   *  `slPlaceUv`. Zoomed in, a view that shows past an edge keeps the size
+   *  Develop holds while the stage is at work, so copy and photo are as sharp.
+   *  Needs Safelight 3.3.1; older builds leave those places blank. */
+  fillsFrame?: boolean;
+
   /** The stage needs the decode as the sensor recorded it, as a film negative
    *  inversion does to read the film's densities. While the stage is at work
    *  on a photo (its `dormantWhen` doesn't hold), the photo renders without

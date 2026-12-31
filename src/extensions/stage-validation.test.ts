@@ -878,6 +878,18 @@ describe("keepsDetail", () => {
   });
 });
 
+describe("fillsFrame", () => {
+  it("takes true or false on a geometry stage", () => {
+    expect(checkStageContract(withFields({ phase: "geometry", fillsFrame: true })).error).toBeNull();
+    expect(checkStageContract(withFields({ phase: "geometry", fillsFrame: false })).error).toBeNull();
+  });
+
+  it("refuses anything else, and a stage of another phase", () => {
+    expect(checkStageContract(withFields({ phase: "geometry", fillsFrame: 1 })).error).toMatch(/fillsFrame must be true or false/);
+    expect(checkStageContract(withFields({ phase: "decode", fillsFrame: true })).error).toMatch(/only a geometry stage/);
+  });
+});
+
 describe("plainSource", () => {
   const atRest = { uniforms: [{ key: "on", glslType: "float", default: 0 }], dormantWhen: { on: 0 } };
 

@@ -694,6 +694,8 @@ export interface BuiltStageInjection {
    *  at work `lin` may be a picture rebuilt from base-resolution passes, which
    *  a detail gain must not scale (detail-gain.ts rebuildsSource). */
   rebuilders: readonly Rebuilder[];
+  /** The geometry stages that draw past the photo's edge (fillsFrame). */
+  fillers: readonly Rebuilder[];
   /** In the order written. Kept out of `injection`, whose every field the
    *  version 2 freeze hashes. */
   steps: readonly InjectionStep[];
@@ -707,8 +709,8 @@ export interface BuiltStageInjection {
   inputAfter?: string | null;
 }
 
-/** A stage that writes the colour ahead of the detail gain, with the value
- *  each of its uniforms starts at, under the key the bag holds it by. */
+/** A stage that writes the colour ahead of the detail gain, or draws past the
+ *  photo's edge, with the value each of its uniforms starts at, under the key the bag holds it by. */
 export interface Rebuilder {
   id: string;
   defaults: Readonly<Record<string, UniformValue>>;
@@ -745,6 +747,7 @@ export function stageSignature(s: ProcessingStageContribution): string {
       ...(s.dormantWhen === undefined ? [] : [{ dormantWhen: s.dormantWhen }]),
       ...(s.viewOnly === true ? [{ viewOnly: true }] : []),
       ...(s.windowSafe === true ? [{ windowSafe: true }] : []),
+      ...(s.fillsFrame === true ? [{ fillsFrame: true }] : []),
     ]),
   );
 }
@@ -1136,6 +1139,7 @@ const names =
     name.test(withoutComments([s.glsl, s.helpers ?? "", ...(s.produces ?? []).map((v) => v.producer ?? "")].join("\n")));
 const namesUntone = names(/\bslUntone\b/);
 const namesBlend = names(/\bslBlend\b/);
+const namesPlace = names(/\bslPlaceUv\b/);
 
 /** A stage's copy for one mask (mask-stage-instances.ts): the stage's block
  *  under the copy's own uniforms, run where the mask covers and blended in by
@@ -1520,6 +1524,7 @@ export function buildStageInjection(
   };
 
   const anchored: Partial<Record<StageAnchor, string[]>> = {};
+  const fills: string[] = [];
 
   const writeInputExit = (stage: ProcessingStageContribution): void => {
     const guarded = exits.count > 0;
@@ -1581,7 +1586,8 @@ export function buildStageInjection(
       }
       block = viewOnlyBlock(block, declared);
     }
-    writer.push(group, block);
+    if (group === "srcUv" && stage.fillsFrame === true) fills.push(block);
+    else writer.push(group, block);
     writer.steps.push({ kind: "stage", group, stageId: stage.id });
     exits.afterStage(stage);
   }
@@ -1613,6 +1619,8 @@ export function buildStageInjection(
       ].join("\n\n"),
       ...written,
       splitCount: exits.count,
+      ...(fills.length > 0 ? { fill: fills.join("\n  ") } : {}),
+      ...(fills.length > 0 || emitted.some(namesPlace) ? { place: true } : {}),
       ...(anchors.length > 0 ? { anchors: Object.fromEntries(anchors) } : {}),
       ...(link?.exit ? { carryOutputs: carryOutputDeclarations(link.exit.carry) } : {}),
     },
@@ -1639,6 +1647,7 @@ export function buildStageInjection(
           phaseInfo(s.phase).group === "noiseReduction",
       )
       .map(rebuilderOf),
+    fillers: ordered.filter((s) => s.phase === "geometry" && s.fillsFrame === true).map(rebuilderOf),
     steps: writer.steps,
     splitsWritten: exits.written,
     ...(absent ? { inputAfter: placedAhead(placed, absent) } : {}),

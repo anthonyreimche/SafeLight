@@ -99,6 +99,7 @@ interface ProcessingStageContribution {
   viewOnly?: boolean;         // 3.2.4: a view aid, see below
   transform?: string;         // 3.2.7: runs only with this display transform, see below
   keepsDetail?: boolean;      // 3.2.4: keeps Dynamic's detail on, see below
+  fillsFrame?: boolean;       // 3.3.1: a geometry stage that draws past the photo's edge, see below
   windowSafe?: boolean;       // 3.2.9: runs on a native window when zoomed in, see below
   plainSource?: boolean;      // 3.2.6: the decode without the camera look, see below
   deriveUniforms?(values: Record<string, UniformValue>): Record<string, UniformValue>; // 3.2.9, see below
@@ -476,6 +477,30 @@ With **Dynamic** chosen as the render resolution, Develop adds the full-size pho
 A stage whose result keeps the photo's own detail in place, such as a chromatic-aberration or flat-field correction, sets `keepsDetail: true`, and the detail stays on. Leave it out for any stage that smooths or removes detail.
 
 A stage is at work on a photo once the photo holds a value of its own that isn't zero or false and its passes draw. A stage with `dormantWhen` is at work while that rule doesn't hold. A stage that is only installed costs no photo its detail.
+
+### Past the photo's edge: `fillsFrame`
+
+A straighten, a perspective correction or a warp can leave parts of the frame that lie past the photo's edge, drawn blank. A `geometry` stage that sets `fillsFrame: true` draws those from inside the photo, by sending `srcUv` to the place to copy:
+
+```typescript
+api.registerProcessingStage({
+  id: "acme.mirror", name: "Mirror edges", phase: "geometry", fillsFrame: true,
+  uniforms: [{ key: "mirrorOn", glslType: "float", default: 0 }],
+  glsl: `if (mirrorOn > 0.5) {
+    slFilled = true;
+    srcUv = abs(srcUv);
+    srcUv = 1.0 - abs(1.0 - srcUv);
+  }`,
+});
+```
+
+- It runs after every other geometry stage, whatever the priorities, so `srcUv` is where the pixel reads once the crop, the transform and any lens correction have moved it. Below 0 or above 1 is past an edge.
+- Set `slFilled = true` in every pixel while the stage is on, moved or not, and leave it alone while it is off. A pixel still outside the photo afterwards stays blank.
+- The copy develops with the place it was sent to: denoising, sharpening and every pass result are read there, so it looks as the photo does at any size. Masks measure it from where the pixel is, so a gradient carries on past the edge.
+- Any stage can read that place as `vec2 slPlaceUv`, with or without a filling stage installed. Use it instead of `srcUv` for an effect tied to a position in the photo, such as a graduated filter.
+- To change the copy's colour, hand a value on with [`produces`](#inter-stage-variables-produces--consumes) to a stage of your own at the [tone anchor](#ahead-of-the-tone-mapping-anchor-tone).
+- While the stage is at work, a zoomed-in view that reaches past an edge stays on the size Develop holds, so copy and photo are as sharp as each other. Exports draw both at full size.
+- Needs Safelight 3.3.1. Older builds ignore the field and leave those places blank, and a stage that reads `slPlaceUv` or sets `slFilled` doesn't build there: set `minAppVersion`.
 
 ### Native window: `windowSafe`
 

@@ -28,6 +28,9 @@ function byPhaseThenPriority(
     (phaseIndex.get(a.phase) ?? UNLISTED_PHASE_INDEX) -
     (phaseIndex.get(b.phase) ?? UNLISTED_PHASE_INDEX);
   if (phases !== 0) return phases;
+  // A stage that fills the frame answers for where the others leave a pixel.
+  const fills = Number(a.fillsFrame === true) - Number(b.fillsFrame === true);
+  if (fills !== 0) return fills;
   return (a.priority ?? 100) - (b.priority ?? 100);
 }
 
