@@ -11,6 +11,8 @@ export default {
   "prefs.interface.soloPanels.hint": "Expanding a panel collapses the others in its column, so a long panel doesn't push the rest out of view. Alt+click a panel to expand or collapse it on its own. Off keeps the default: a click expands or collapses one panel, and Alt+click expands only that panel.",
   "prefs.interface.floatPanelHeight": "Resize floating panels' height",
   "prefs.interface.floatPanelHeight.hint": "A floating panel gets a bottom edge and a corner to drag, so it can be as tall as the workspace. Double-click either to fit the height to the panel again. Off keeps the default: a floating panel is as tall as what it shows.",
+  "prefs.interface.panelDim": "Dim around an expanded panel",
+  "prefs.interface.panelDim.hint": "How much the other panels, the top bar and the bar at the bottom dim around the expanded panel you're using, in a column or floating over the photo, so its controls stand out. The photo and the area around it are never dimmed. Point at a dimmed part to see it in full; collapse the panel to end the dimming. 0%, the default, dims nothing.",
   "prefs.interface.percent": "Percent",
   "prefs.interface.assessBorder": "Colour assessment border",
   "prefs.interface.windowDim": "Background dimming",

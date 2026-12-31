@@ -49,6 +49,7 @@ import {
   MAX_RAIL,
   MIN_BOTTOM,
   MIN_RAIL,
+  spotlitPanel,
   useDockStore,
   type DockSide,
   type RailState,
@@ -395,12 +396,19 @@ function ExpandEnter({
 }
 
 /** Marks the panel last pressed or focused for stylesheets (`.sl-dock-panel`,
- *  `data-active`). React events bubble out of portals, so a panel's popups
+ *  `data-active`), and the one index.css leaves alone as it dims around an
+ *  expanded panel (`data-spotlit`). React events bubble out of portals, so a panel's popups
  *  count as the panel. */
 function usePanelInUse(id: string) {
   const active = useDockStore((s) => s.active === id);
+  const spotlit = useDockStore((s) => spotlitPanel(s) === id);
   const use = () => setActivePanel(id);
-  return { "data-active": active ? "" : undefined, onPointerDownCapture: use, onFocusCapture: use };
+  return {
+    "data-active": active ? "" : undefined,
+    "data-spotlit": spotlit ? "" : undefined,
+    onPointerDownCapture: use,
+    onFocusCapture: use,
+  };
 }
 
 /** `stretch` panels fill the remaining rail space and let the body scroll
