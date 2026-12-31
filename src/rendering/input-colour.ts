@@ -6,21 +6,39 @@
 // How a decoded file's RGB codes become linear Rec.709 (D65): a decode curve
 // a channel, then a matrix from the file's primaries. The file describes its
 // colour by code points (an NCLX colr box, ITU-T H.273) or by an ICC
-// matrix/TRC profile, whose D50 colorants are adapted to D65 by Bradford.
+// matrix/TRC profile, whose D50 colorants are adapted to D65 by Bradford, or by
+// the lookup tables of one that has no matrix (icc-lut.ts), as scanners write.
 // Codes it doesn't describe, or describes as PQ or HLG, read as sRGB.
 
 import type { Xyz } from "./color-space";
 import { plausiblePrimaries, readCurve, readTagTable, readXyz } from "./display-profile";
+import { readLutTransform } from "./icc-lut";
 
 export type DecodeCurve = (encoded: number) => number;
 
 export interface InputColour {
   /** Encoded [0, 1] to linear: red, green, blue. */
   curves: readonly [DecodeCurve, DecodeCurve, DecodeCurve];
+  /** For a profile made of lookup tables: what the curves give, as RGB triples,
+   *  to the linear colour `toRec709` takes, in place. */
+  grid?: (rgb: Float64Array) => void;
   /** Linear source RGB to linear Rec.709 (D65), row-major. */
   toRec709: readonly number[];
   /** PQ or HLG codes, read as sRGB: the photo shows without its HDR. */
   hdr: boolean;
+}
+
+const SLOPE_STEP = 1 / 256;
+
+/** `curve` for values floating-point samples can hold outside [0, 1]: mirrored
+ *  below black, and past white as the curve itself goes on, or along the line
+ *  it arrives on where it stops there, as one held in a table does. */
+export function unboundedCurve(curve: DecodeCurve): DecodeCurve {
+  const white = curve(1);
+  const slope = (white - curve(1 - SLOPE_STEP)) / SLOPE_STEP;
+  const goesOn = curve(2) > white;
+  const above: DecodeCurve = (v) => (v <= 1 || goesOn ? curve(v) : white + (v - 1) * slope);
+  return (v) => (v < 0 ? -above(-v) : above(v));
 }
 
 export interface NclxCodes {
@@ -114,6 +132,8 @@ function bradford(from: Xyz, to: Xyz): Mat3 {
 }
 
 const D50_TO_D65 = bradford(D50_XYZ, xyz(D65));
+/** XYZ under D50, a profile's connection space, to linear Rec.709. */
+const PCS_TO_REC709 = multiply(XYZ_TO_REC709, D50_TO_D65);
 
 export const SRGB_INPUT: InputColour = { curves: [srgb, srgb, srgb], toRec709: IDENTITY, hdr: false };
 
@@ -192,18 +212,37 @@ function greyColour(bytes: Uint8Array): InputColour | null {
   }
 }
 
+/** The colour an RGB profile's lookup tables describe: the colorimetric ones
+ *  where it has them, as its matrix would be, else the perceptual ones, which a
+ *  scanner's profile carries alone. */
+function lutColour(bytes: Uint8Array): InputColour | null {
+  try {
+    const profile = profileTags(bytes, "RGB ");
+    const tag = profile?.tags.get("A2B1") ?? profile?.tags.get("A2B0");
+    const lut = profile && tag ? readLutTransform(bytes, profile.view, tag, fourcc(bytes, 20)) : null;
+    if (!lut) return null;
+    const ends = Float64Array.from([0, 0, 0, 1, 1, 1], (v, i) => lut.curves[i % 3](v));
+    lut.toXyz(ends);
+    // A scanner's white can fall well short of the paper's.
+    const sound = ends.every(Number.isFinite) && ends[1] < 0.25 && ends[4] > 0.5 && ends[4] < 1.25;
+    return sound ? { curves: lut.curves, grid: lut.toXyz, toRec709: PCS_TO_REC709, hdr: false } : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Whether a curve takes black to near black and white to near white: a damaged
  *  profile's can send a whole photo to one value. */
 const spansBlackToWhite = (curve: DecodeCurve): boolean => curve(0) < 0.25 && curve(1) > 0.75 && curve(1) < 1.25;
 
 /** The colour the ICC profile inside a TIFF or PNG describes, or null when it
- *  can't be converted from here: a damaged one, one for CMYK or Lab, one made
- *  of lookup tables alone, or one whose primaries aren't a red, green and blue. */
+ *  can't be converted from here: a damaged one, one for CMYK or Lab, or one whose
+ *  primaries aren't a red, green and blue. */
 export function embeddedInputColour(bytes: Uint8Array): InputColour | null {
   const matrix = matrixColour(bytes);
   if (matrix && !plausiblePrimaries(...matrix.colorants)) return null;
   const colour = matrix ? { curves: matrix.curves, toRec709: matrix.toRec709, hdr: false } : greyColour(bytes);
-  return colour?.curves.every(spansBlackToWhite) ? colour : null;
+  return colour?.curves.every(spansBlackToWhite) ? colour : lutColour(bytes);
 }
 
 // Within these a profile gives every 8-bit code to a fraction of a step of what
@@ -213,6 +252,7 @@ const CURVE_TOLERANCE = 1e-3;
 
 /** Whether `colour` is sRGB in all but its rounding. */
 export function readsAsSrgb(colour: InputColour): boolean {
+  if (colour.grid) return false;
   if (colour.toRec709.some((v, i) => Math.abs(v - IDENTITY[i]) > MATRIX_TOLERANCE)) return false;
   for (let code = 0; code <= 255; code++) {
     const v = code / 255;

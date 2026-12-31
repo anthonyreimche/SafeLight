@@ -131,3 +131,11 @@ describe("decodeTiff", () => {
     expect(await decodeTiff(new Blob([new Uint8Array(16)]))).toBeNull();
   });
 });
+
+// A worker's bundle has no `require`, where the decoder looks for its inflater,
+// so a deflated TIFF read in one failed.
+it("leaves the decoder its inflater where a worker finds it", () => {
+  const { pako } = globalThis as { pako?: { inflateRaw?: unknown } };
+
+  expect(pako?.inflateRaw).toBeTypeOf("function");
+});

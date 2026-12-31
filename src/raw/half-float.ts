@@ -46,6 +46,30 @@ export function halfBits(v: number): number {
   return sign | ((abs - ((127 - 15) << 23) + 0xfff + odd) >>> 13);
 }
 
+const HALF_ONE = 0x3c00;
+
+/** RGB floats, three to a pixel, as the RGBA halves halfBits gives for them, the
+ *  alpha 1: the first pixel at `at` of `out`, the next `step` on. Anything not
+ *  finite is 0. A whole row at a time costs a third of halfBits a
+ *  value, whose every call waits on the float it just stored. */
+export function writeHalfPixels(rgb: Float32Array, out: Uint16Array, at: number, step: number): void {
+  const bits = new Int32Array(rgb.buffer, rgb.byteOffset, rgb.length);
+  const half = (i: number): number => {
+    const v = bits[i];
+    const abs = v & 0x7fffffff;
+    if (abs >= F32_HALF_MIN_NORMAL_BITS && abs < F32_HALF_MAX_BITS) {
+      return ((v >>> 16) & 0x8000) | ((abs - 0x38000000 + 0xfff + ((abs >>> 13) & 1)) >>> 13);
+    }
+    return abs >= F32_INFINITY_BITS ? 0 : halfBits(rgb[i]);
+  };
+  for (let i = 0, o = at; i < rgb.length; i += 3, o += step) {
+    out[o] = half(i);
+    out[o + 1] = half(i + 1);
+    out[o + 2] = half(i + 2);
+    out[o + 3] = HALF_ONE;
+  }
+}
+
 /** Float32 values to binary16 bit patterns, round-to-nearest-even. Values
  *  beyond ±65504 (and ±Infinity) clamp to ±65504; NaN becomes 0. */
 export function encodeHalf(data: Float32Array): Uint16Array<ArrayBuffer> {

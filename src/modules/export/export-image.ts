@@ -29,18 +29,21 @@ import { useRegistry, type RegisteredExportProcessor } from "@/extensions/regist
 import { getExtensionName } from "@/extensions/param-registry";
 import { extensionsStarting } from "@/extensions/startup";
 import { averageFrameDown } from "@/raw/frame-bridge";
+import { freeBuffer } from "@/raw/free-buffer";
+import { isOutOfMemory } from "@/raw/out-of-memory";
 import type { Float16Source } from "@/rendering/source-sample";
 import { settlePendingMetadata } from "@/modules/library/import-passes";
 import { CORE_EXTENSION_ID } from "@/extensions/core-extension";
 import type { ExportFrame, ExportProcessorContext, ExportProcessorContribution } from "@/extensions/types";
 import { getSettings } from "@/state/settings-store";
-import { showsEdit } from "@/state/fallback-rules";
+import { isStoredPreview } from "@/state/fallback-rules";
 import { probeGraphics } from "@/state/graphics-store";
 import { buildExportIfds, embedExif, serializeExifTiff, type ExportIfds } from "./exif-write";
 import { encodePng16 } from "./png16";
 import { applyOutputSharpening } from "./sharpen";
 import { encodeTiff } from "./tiff";
 import { photoGeometry } from "@/rendering/photo-geometry";
+import { noteExport } from "./unfinished-export";
 import { ZipWriter } from "./zip";
 import { listed, sentences, t } from "@/i18n";
 import { MessageError } from "@/i18n/message-error";
@@ -213,7 +216,7 @@ function stageOwnerName(stageId: string): string {
 }
 
 function errorReason(e: unknown): string {
-  return fsErrorText(e);
+  return isOutOfMemory(e) ? t("export.reason.memory") : fsErrorText(e);
 }
 
 // A lost context draws and reads back blank frames, which must never be written.
@@ -769,8 +772,15 @@ interface PreparedPhoto {
   sourceExif: RawExifIfds | null;
 }
 
+const discarded = new WeakSet<DecodedImage>();
+
+/** Lets go of an image nothing draws again, once. A RAW's decode is left to the
+ *  garbage collector, as the cache may still be writing it. */
 function discardImage(image: DecodedImage | null): void {
-  if (image?.kind === "bitmap") image.bitmap.close();
+  if (!image || discarded.has(image)) return;
+  discarded.add(image);
+  if (image.kind === "bitmap") image.bitmap.close();
+  else if (image.kind === "float16" && image.displayReferred) freeBuffer(image.data.buffer);
 }
 
 /** What decoding a batch's photos depends on: the size asked for, and whether
@@ -1005,6 +1015,9 @@ interface DrawOptions extends StartedBy {
   bagPatch?: Record<string, unknown>;
   /** False for a render that runs no export processors. */
   withProcessors?: boolean;
+  /** No later draw needs the decoded image, so it is let go of once the graphics
+   *  card has it: the frame, the canvas and the file are each about as large. */
+  last?: boolean;
   /** Ends the draw at its next step once it fires, with its AbortError. */
   signal?: AbortSignal;
 }
@@ -1048,7 +1061,8 @@ async function renderOne(
 }
 
 /** Draws and encodes a prepared photo with `settings`. The decoded image stays
- *  the caller's, to draw again for another job or to discard. */
+ *  the caller's, to draw again for another job or to discard, unless this is the
+ *  `last` draw of it. */
 async function drawOne(
   renderer: WebGLRenderer,
   canvas: HTMLCanvasElement,
@@ -1056,7 +1070,7 @@ async function drawOne(
   prepared: PreparedPhoto,
   settings: ExportSettings,
   processorSettings: ProcessorSettings,
-  { bagPatch, withProcessors = true, signal, startedBy }: DrawOptions,
+  { bagPatch, withProcessors = true, last = false, signal, startedBy }: DrawOptions,
 ): Promise<RenderOneResult> {
   // The request, not the delivered size: a crop makes the file smaller than
   // the long edge asked for, and a processor that renders the photo again
@@ -1071,11 +1085,14 @@ async function drawOne(
   };
   const { saved, image, sourceExif } = prepared;
   if (!image) return { blob: null, width: 0, height: 0, degradedTo8Bit: false, reducedPrecision: false };
-  // The stored preview stands in for an original out of reach: it is a small
-  // picture, and with an edit rendered into it the edit would apply twice.
-  const offline = image.kind === "bitmap" && image.fallback?.offline === true;
-  if (offline || showsEdit(image)) {
-    const failure = t(offline ? "project.originalUnavailable" : "project.originalUnreadable");
+  // The stored preview stands in for an original out of reach, or that nothing
+  // here could read: it is a small picture, and with an edit rendered into it the
+  // edit would apply twice.
+  const fallback = image.kind === "bitmap" ? image.fallback : undefined;
+  if (fallback?.offline || fallback?.outOfMemory || isStoredPreview(image)) {
+    const failure = fallback?.outOfMemory
+      ? t("export.reason.memory")
+      : t(fallback?.offline ? "project.originalUnavailable" : "project.originalUnreadable");
     return { blob: null, width: 0, height: 0, degradedTo8Bit: false, reducedPrecision: false, failure };
   }
   const { w, h } = sizeOf(image);
@@ -1090,6 +1107,7 @@ async function drawOne(
     image.kind === "float" ? (image.isFallbackPreview ?? false) : false;
   renderer.setAsShotTemperature(photo.exif.colorTemperature ?? 6500);
   renderer.setExportImage(source.kind === "bitmap" ? source.bitmap : source, sourceEdge, requestEdge, isFallback);
+  if (last) discardImage(image);
   const bag = bagPatch ? { ...saved.paramBag, ...bagPatch } : saved.paramBag;
   renderer.setContributedParams(windowFrameBag(saved.params, bag, photo.id));
   setPhotoParams(renderer, saved.params);
@@ -1357,6 +1375,7 @@ export async function renderPhotosToBlobs(
         r = await renderOne(renderer, canvas, photo, prepared, settings, procSettings, {
           bagPatch: options?.paramBag,
           withProcessors: options?.processors !== false,
+          last: true,
           signal,
           startedBy: options?.startedBy,
         });
@@ -1703,6 +1722,7 @@ async function exportJobs(
   // The draw in flight when the signal fired: the batch's renderer is let go of
   // once it stops, at its next step.
   let unfinished: Promise<void> | null = null;
+  const underWay = noteExport();
 
   try {
     for (const run of runs) await run.readFolder();
@@ -1713,6 +1733,7 @@ async function exportJobs(
         break;
       }
       const photo = photos[i];
+      underWay.at({ filename: photo.filename, at: i + 1, total: photos.length });
       let prepared: PreparedPhoto | null = null;
       let unprepared: string | undefined;
       const taking = ahead.take(i);
@@ -1744,7 +1765,11 @@ async function exportJobs(
           let renderReason = unprepared;
           let missed: MissedStages = { drawnWithout: [], forRoom: [], forSize: [] };
           if (prepared) {
-            const drawing = renderOne(renderer, canvas, photo, prepared, run.settings, run.procSettings, { signal, startedBy });
+            const drawing = renderOne(renderer, canvas, photo, prepared, run.settings, run.procSettings, {
+              last: k === lastDraw,
+              signal,
+              startedBy,
+            });
             try {
               const r = await unlessStopped(drawing, signal);
               if (r === STOPPED) {
@@ -1803,6 +1828,7 @@ async function exportJobs(
       }
     }
   } finally {
+    underWay.end();
     signal?.removeEventListener("abort", stopDecodes);
     const finish = () => {
       ahead.release();

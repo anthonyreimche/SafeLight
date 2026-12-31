@@ -16,7 +16,10 @@ const PRELOAD = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "prel
 
 type Read = (p: string, range?: { start: number; end: number }) => Promise<unknown>;
 
-function privilegedRead(answer: () => Promise<unknown>): { read: Read; invoke: ReturnType<typeof vi.fn> } {
+function privilegedRead(
+  answer: () => Promise<unknown>,
+  timers: (() => void)[] = [],
+): { read: Read; invoke: ReturnType<typeof vi.fn> } {
   const exposed: Record<string, { claimPrivileged(): { fs: { read: Read } } }> = {};
   const invoke = vi.fn(answer);
   vm.runInNewContext(PRELOAD, {
@@ -26,6 +29,8 @@ function privilegedRead(answer: () => Promise<unknown>): { read: Read; invoke: R
     }),
     process: { platform: "win32", versions: {}, arch: "x64", getSystemVersion: () => "10" },
     location: new URL("app://bundle/index.html"),
+    setTimeout: (run: () => void) => timers.push(run),
+    MessageChannel,
   });
   return { read: exposed.safelightNative.claimPrivileged().fs.read, invoke };
 }
@@ -36,6 +41,21 @@ describe("fs.read in the preload", () => {
     const { read, invoke } = privilegedRead(async () => file);
     await expect(read("/a.jpg", { start: 0, end: 1 })).resolves.toBe(file);
     expect(invoke).toHaveBeenCalledWith("fs:read", "/a.jpg", { start: 0, end: 1 });
+  });
+
+  // The page is handed a copy as the promise resolves; the one left here would
+  // wait for a collection this world, idle between reads, may not make for minutes.
+  it("lets go of a large file's bytes once the page has them, and leaves a small one's", async () => {
+    const timers: (() => void)[] = [];
+    const large = { data: new Uint8Array(20 * 2 ** 20), mtimeMs: 2 };
+    await expect(privilegedRead(async () => large, timers).read("/scan.tif")).resolves.toBe(large);
+    expect(large.data.length).toBe(20 * 2 ** 20);
+    for (const run of timers.splice(0)) run();
+    expect(large.data.length).toBe(0);
+
+    const small = { data: new Uint8Array(8), mtimeMs: 2 };
+    await privilegedRead(async () => small, timers).read("/a.jpg");
+    expect(timers).toHaveLength(0);
   });
 
   it("rejects a missing file with the message a thrown ENOENT carried", async () => {

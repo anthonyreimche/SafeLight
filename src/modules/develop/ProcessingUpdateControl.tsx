@@ -6,7 +6,7 @@
 // Develop status-bar button that moves the open photo from the older processing
 // to the current one, as one undoable step (develop-store's updateProcessing).
 // It shows exactly when that action would act (usesOlderProcessing, and
-// usesOlderFileReading for a TIFF or PNG), so a photo already on the current
+// usesOlderFileReading for a TIFF, PNG or netpbm file), so a photo already on the current
 // processing never sees it. No confirmation: Undo puts the photo back.
 
 import { usesOlderFileReading } from "@/catalog/file-reading";

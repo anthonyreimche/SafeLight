@@ -111,7 +111,7 @@ const toColumnMajor = (m: Mat3) =>
 
 // ─── Tags ───────────────────────────────────────────────────────────────────
 
-interface Tag {
+export interface Tag {
   offset: number;
   size: number;
 }

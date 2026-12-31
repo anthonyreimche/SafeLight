@@ -4,14 +4,14 @@
 // be preserved in derived versions.
 
 // A decoded file's codes to a picture, whatever container they came from: each
-// channel through its decode table and the three through a matrix into linear
-// Rec.709, nothing clamped, averaged down in linear light. A frame keeps that as
+// channel through its decode table and the three through a matrix (or a profile's
+// lookup tables) into linear Rec.709, nothing clamped, averaged down in linear light. A frame keeps that as
 // half floats, turned upright; a thumbnail is clipped and sRGB-encoded.
 
 import { normalizeRotation } from "@/catalog/orient";
-import type { InputColour } from "@/rendering/input-colour";
+import type { DecodeCurve, InputColour } from "@/rendering/input-colour";
 import { placement } from "./frame-job";
-import { halfBits } from "./half-float";
+import { writeHalfPixels } from "./half-float";
 import type { HalfFrame } from "./profile-frame";
 
 export interface FrameShape {
@@ -27,7 +27,7 @@ export type CodeTables = readonly [CodeTable, CodeTable, CodeTable];
 
 /** Samples to average: `channels` to a pixel, `rowStride` to a row, each
  *  channel's codes looked up in `tables`, or, with none, read as linear
- *  values with anything not finite as 0. */
+ *  values (through `curves`, if any) with anything not finite as 0. */
 export interface CodePlane {
   data: ArrayLike<number>;
   width: number;
@@ -36,12 +36,16 @@ export interface CodePlane {
   channels: number;
   rowStride: number;
   tables: CodeTables | null;
+  curves?: InputColour["curves"];
+  /** What `InputColour.grid` is: applied to the channels before they are averaged. */
+  grid?: InputColour["grid"];
   /** Which of a pixel's samples is its alpha, when a pixel at 0 is to count as
    *  black. */
   alpha?: number;
 }
 
-type BoxVisitor = (x: number, y: number, r: number, g: number, b: number) => void;
+/** Takes row `y` of the output, three linear channels to a pixel. */
+type RowVisitor = (y: number, rgb: Float64Array) => void;
 
 const finite = (v: number): number => (v - v === 0 ? v : 0);
 
@@ -52,44 +56,77 @@ function outputSize(width: number, height: number, edge: number | undefined): [n
     : [width, height];
 }
 
-/** Each of the `w` × `h` boxes `plane` divides into, its linear channels averaged. */
-function averageBoxes(plane: CodePlane, w: number, h: number, visit: BoxVisitor): void {
-  const { data, width, height, channels, rowStride, tables, alpha = -1 } = plane;
+/** Row `y` of the plane's channels, linear, into `rgb`. */
+function readRow(plane: CodePlane, y: number, rgb: Float64Array): void {
+  const { data, channels, rowStride, tables, curves, grid, alpha = -1 } = plane;
   const green = channels < 3 ? 0 : 1;
   const blue = channels < 3 ? 0 : 2;
-  for (let y = 0; y < h; y++) {
-    const sy0 = Math.floor((y * height) / h);
-    const sy1 = Math.max(sy0 + 1, Math.floor(((y + 1) * height) / h));
-    for (let x = 0; x < w; x++) {
-      const sx0 = Math.floor((x * width) / w);
-      const sx1 = Math.max(sx0 + 1, Math.floor(((x + 1) * width) / w));
-      let sr = 0, sg = 0, sb = 0;
-      for (let sy = sy0; sy < sy1; sy++) {
-        const end = sy * rowStride + sx1 * channels;
-        let s = sy * rowStride + sx0 * channels;
-        if (tables) {
-          const [ofRed, ofGreen, ofBlue] = tables;
-          for (; s < end; s += channels) {
-            if (alpha >= 0 && data[s + alpha] === 0) continue;
-            sr += ofRed[data[s]];
-            sg += ofGreen[data[s + green]];
-            sb += ofBlue[data[s + blue]];
-          }
-        } else {
-          for (; s < end; s += channels) {
-            sr += finite(data[s]);
-            sg += finite(data[s + green]);
-            sb += finite(data[s + blue]);
-          }
-        }
-      }
-      const n = (sy1 - sy0) * (sx1 - sx0);
-      visit(x, y, sr / n, sg / n, sb / n);
+  let s = y * rowStride;
+  if (tables) {
+    const [ofRed, ofGreen, ofBlue] = tables;
+    for (let i = 0; i < rgb.length; i += 3, s += channels) {
+      rgb[i] = ofRed[data[s]];
+      rgb[i + 1] = ofGreen[data[s + green]];
+      rgb[i + 2] = ofBlue[data[s + blue]];
     }
+  } else {
+    for (let i = 0; i < rgb.length; i += 3, s += channels) {
+      rgb[i] = finite(data[s]);
+      rgb[i + 1] = finite(data[s + green]);
+      rgb[i + 2] = finite(data[s + blue]);
+    }
+    if (curves) for (let i = 0; i < rgb.length; i++) rgb[i] = finite(curves[i % 3](rgb[i]));
+  }
+  grid?.(rgb);
+  if (alpha < 0) return;
+  s = y * rowStride + alpha;
+  for (let i = 0; i < rgb.length; i += 3, s += channels) {
+    if (data[s] === 0) rgb[i] = rgb[i + 1] = rgb[i + 2] = 0;
   }
 }
 
-const HALF_ONE = halfBits(1);
+/** Each row of the `w` × `h` boxes `plane` divides into, its linear channels averaged. */
+function averageRows(plane: CodePlane, w: number, h: number, visit: RowVisitor): void {
+  const { width, height } = plane;
+  const row = new Float64Array(width * 3);
+  if (w === width && h === height) {
+    for (let y = 0; y < h; y++) {
+      readRow(plane, y, row);
+      visit(y, row);
+    }
+    return;
+  }
+  const starts = Int32Array.from({ length: w + 1 }, (_, x) => Math.floor((x * width) / w));
+  const mean = new Float64Array(w * 3);
+  for (let y = 0; y < h; y++) {
+    const top = Math.floor((y * height) / h);
+    const bottom = Math.max(top + 1, Math.floor(((y + 1) * height) / h));
+    mean.fill(0);
+    for (let sy = top; sy < bottom; sy++) {
+      readRow(plane, sy, row);
+      for (let x = 0; x < w; x++) {
+        let r = mean[x * 3];
+        let g = mean[x * 3 + 1];
+        let b = mean[x * 3 + 2];
+        for (let i = starts[x] * 3; i < starts[x + 1] * 3; i += 3) {
+          r += row[i];
+          g += row[i + 1];
+          b += row[i + 2];
+        }
+        mean[x * 3] = r;
+        mean[x * 3 + 1] = g;
+        mean[x * 3 + 2] = b;
+      }
+    }
+    for (let x = 0; x < w; x++) {
+      const n = (bottom - top) * (starts[x + 1] - starts[x]);
+      mean[x * 3] /= n;
+      mean[x * 3 + 1] /= n;
+      mean[x * 3 + 2] /= n;
+    }
+    visit(y, mean);
+  }
+}
 
 export function toHalfFrame(plane: CodePlane, toRec709: readonly number[], shape: FrameShape): HalfFrame {
   const { width, height } = plane;
@@ -98,12 +135,17 @@ export function toHalfFrame(plane: CodePlane, toRec709: readonly number[], shape
   const { base, dx, dy } = placement(w, h, rotation);
   const [m0, m1, m2, m3, m4, m5, m6, m7, m8] = toRec709;
   const out = new Uint16Array(w * h * 4);
-  averageBoxes(plane, w, h, (x, y, r, g, b) => {
-    const o = base + x * dx + y * dy;
-    out[o] = halfBits(finite(m0 * r + m1 * g + m2 * b));
-    out[o + 1] = halfBits(finite(m3 * r + m4 * g + m5 * b));
-    out[o + 2] = halfBits(finite(m6 * r + m7 * g + m8 * b));
-    out[o + 3] = HALF_ONE;
+  const linear = new Float32Array(w * 3);
+  averageRows(plane, w, h, (y, rgb) => {
+    for (let i = 0; i < rgb.length; i += 3) {
+      const r = rgb[i];
+      const g = rgb[i + 1];
+      const b = rgb[i + 2];
+      linear[i] = m0 * r + m1 * g + m2 * b;
+      linear[i + 1] = m3 * r + m4 * g + m5 * b;
+      linear[i + 2] = m6 * r + m7 * g + m8 * b;
+    }
+    writeHalfPixels(linear, out, base + y * dy, dx);
   });
   const swap = rotation === 90 || rotation === 270;
   return {
@@ -127,12 +169,15 @@ export function toThumb(
   const [m0, m1, m2, m3, m4, m5, m6, m7, m8] = toRec709;
   const out = new Uint8ClampedArray(w * h * 4);
   const clip = (v: number) => (v > 0 ? (v < 1 ? v : 1) : 0);
-  averageBoxes(plane, w, h, (x, y, r, g, b) => {
-    const o = (y * w + x) * 4;
-    out[o] = srgbEncode(clip(m0 * r + m1 * g + m2 * b));
-    out[o + 1] = srgbEncode(clip(m3 * r + m4 * g + m5 * b));
-    out[o + 2] = srgbEncode(clip(m6 * r + m7 * g + m8 * b));
-    out[o + 3] = 255;
+  averageRows(plane, w, h, (y, rgb) => {
+    for (let x = 0; x < w; x++) {
+      const [r, g, b] = [rgb[x * 3], rgb[x * 3 + 1], rgb[x * 3 + 2]];
+      const o = (y * w + x) * 4;
+      out[o] = srgbEncode(clip(m0 * r + m1 * g + m2 * b));
+      out[o + 1] = srgbEncode(clip(m3 * r + m4 * g + m5 * b));
+      out[o + 2] = srgbEncode(clip(m6 * r + m7 * g + m8 * b));
+      out[o + 3] = 255;
+    }
   });
   return { data: out, width: w, height: h };
 }
@@ -149,17 +194,21 @@ export function codeTables(colour: InputColour, bits: number): CodeTables {
   return [red, g === r ? red : table(g), b === r ? red : table(b)];
 }
 
-/** One channel of an input profile's transform, read at each code of `bits`:
- *  the code's place among the table's even steps, interpolated between the two
- *  samples around it. */
+/** One channel of an input profile's transform as a curve: a code's place among
+ *  the table's even steps, interpolated between the two samples around it, or
+ *  on along the line of the last two past the end. */
+export function transformCurve(samples: Float32Array): DecodeCurve {
+  const last = samples.length - 1;
+  return (v) => {
+    const p = v * last;
+    const i = Math.max(0, Math.min(last - 1, Math.floor(p)));
+    return samples[i] + (samples[i + 1] - samples[i]) * (p - i);
+  };
+}
+
+/** transformCurve at each code of `bits`. */
 export function transformTable(samples: Float32Array, bits: number): Float64Array {
   const max = (1 << bits) - 1;
-  const last = samples.length - 1;
-  const out = new Float64Array(max + 1);
-  for (let code = 0; code <= max; code++) {
-    const p = (code / max) * last;
-    const i = Math.min(last - 1, Math.floor(p));
-    out[code] = samples[i] + (samples[i + 1] - samples[i]) * (p - i);
-  }
-  return out;
+  const curve = transformCurve(samples);
+  return Float64Array.from({ length: max + 1 }, (_, code) => curve(code / max));
 }
