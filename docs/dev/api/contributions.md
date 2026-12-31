@@ -594,7 +594,7 @@ interface KeyActionContribution {
   kind?: "press" | "hold" | "wheel"; // 3.2.9; "press" when left out
   handler(): void;
   onRelease?(): void;         // 3.2.9
-  enabled?(): boolean;        // 3.3.1
+  enabled?(): boolean;        // 3.4.0
 }
 ```
 
@@ -610,7 +610,7 @@ When keys are already taken (Safelight 3.2.10; earlier, the first extension to r
 
 ### In the command palette
 
-Safelight 3.3.1. The command palette (**Ctrl+Shift+P**) finds what you register without any work from you:
+Safelight 3.4.0. The command palette (**Ctrl+Shift+P**) finds what you register without any work from you:
 
 - every `"press"` action, with its live shortcut. Register one with `defaultCombo: ""` to put a command in the palette without taking keys. `"hold"` and `"wheel"` actions are left out, since they need their key or wheel.
 - your [photo menu items](#gridmenuitemcontribution), run on the selected photos. One with the same label as one of your actions is listed once, as the action.

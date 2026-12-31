@@ -107,7 +107,7 @@ export interface FinishedCommand {
 
 /** Verbs an extension adds to Safelight's consoles. A command registered here
  *  runs in the app through `run` (the Terminal extension's console) and, from
- *  Safelight 3.3.1, from the command palette (Ctrl+Shift+P), and one
+ *  Safelight 3.4.0, from the command palette (Ctrl+Shift+P), and one
  *  the manifest also declares under `commands` runs from the `safelight` CLI
  *  too, as `safelight <name> <words…> [-- photos…]`. Dropped when the
  *  extension stops. Needs Safelight 3.2.6. */

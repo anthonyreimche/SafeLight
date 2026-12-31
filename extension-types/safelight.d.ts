@@ -2088,7 +2088,7 @@ export interface KeyActionContribution {
     /** Whether the action can run now, asked each time the command palette
      *  opens: false greys it out there. A press of the keys calls `handler`
      *  either way. Every `"press"` action is in the palette, one with no keys
-     *  (`defaultCombo: ""`) too. Needs Safelight 3.3.1. */
+     *  (`defaultCombo: ""`) too. Needs Safelight 3.4.0. */
     enabled?(): boolean;
 }
 
@@ -6869,7 +6869,7 @@ export interface FinishedCommand {
 
 /** Verbs an extension adds to Safelight's consoles. A command registered here
  *  runs in the app through `run` (the Terminal extension's console) and, from
- *  Safelight 3.3.1, from the command palette (Ctrl+Shift+P), and one
+ *  Safelight 3.4.0, from the command palette (Ctrl+Shift+P), and one
  *  the manifest also declares under `commands` runs from the `safelight` CLI
  *  too, as `safelight <name> <words…> [-- photos…]`. Dropped when the
  *  extension stops. Needs Safelight 3.2.6. */
