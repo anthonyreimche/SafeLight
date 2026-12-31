@@ -12,7 +12,7 @@
 
 import type { Xyz } from "./color-space";
 import { plausiblePrimaries, readCurve, readTagTable, readXyz } from "./display-profile";
-import { readLutTransform } from "./icc-lut";
+import { readInkTransform, readLutTransform, type InkTransform } from "./icc-lut";
 
 export type DecodeCurve = (encoded: number) => number;
 
@@ -133,7 +133,7 @@ function bradford(from: Xyz, to: Xyz): Mat3 {
 
 const D50_TO_D65 = bradford(D50_XYZ, xyz(D65));
 /** XYZ under D50, a profile's connection space, to linear Rec.709. */
-const PCS_TO_REC709 = multiply(XYZ_TO_REC709, D50_TO_D65);
+export const PCS_TO_REC709: readonly number[] = multiply(XYZ_TO_REC709, D50_TO_D65);
 
 export const SRGB_INPUT: InputColour = { curves: [srgb, srgb, srgb], toRec709: IDENTITY, hdr: false };
 
@@ -226,6 +226,24 @@ function lutColour(bytes: Uint8Array): InputColour | null {
     // A scanner's white can fall well short of the paper's.
     const sound = ends.every(Number.isFinite) && ends[1] < 0.25 && ends[4] > 0.5 && ends[4] < 1.25;
     return sound ? { curves: lut.curves, grid: lut.toXyz, toRec709: PCS_TO_REC709, hdr: false } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** What the lookup tables of the CMYK profile inside a TIFF make of its inks, or
+ *  null for bytes that aren't such a profile, or a damaged one: the colorimetric
+ *  ones, as lutColour takes them. */
+export function embeddedInkColour(bytes: Uint8Array): InkTransform | null {
+  try {
+    const profile = profileTags(bytes, "CMYK");
+    const tag = profile?.tags.get("A2B1") ?? profile?.tags.get("A2B0");
+    const ink = profile && tag ? readInkTransform(bytes, profile.view, tag, fourcc(bytes, 20)) : null;
+    if (!ink) return null;
+    const ends = new Float64Array(6);
+    ink.toXyz(Float64Array.from([0, 0, 0, 0, 1, 1, 1, 1], (v, i) => ink.curves[i % 4](v)), ends);
+    const [, paper, , , black] = ends;
+    return ends.every(Number.isFinite) && paper > 0.5 && paper < 1.25 && black < 0.25 ? ink : null;
   } catch {
     return null;
   }

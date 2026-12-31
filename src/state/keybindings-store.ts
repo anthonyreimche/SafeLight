@@ -38,6 +38,8 @@ export interface KeyAction {
 // their module, so the same combo may appear in both without conflict.
 export const KEY_ACTIONS: KeyAction[] = [
   // ── General ──
+  { id: "app.commands", label: "Command palette", category: "General", def: "Ctrl+Shift+P" },
+  { id: "app.goTo", label: "Go to a folder or photo", category: "General", def: "Ctrl+P" },
   { id: "module.library", label: "Go to Library", category: "General", def: "G" },
   { id: "module.develop", label: "Go to Develop", category: "General", def: "D" },
   { id: "panels.toggle", label: "Hide / show all panels", category: "General", def: "Tab" },
@@ -45,6 +47,8 @@ export const KEY_ACTIONS: KeyAction[] = [
   { id: "panels.toggleRight", label: "Hide / show right panels", category: "General", def: "" },
   { id: "panels.toggleBottom", label: "Hide / show bottom panels", category: "General", def: "" },
   { id: "panels.reopenClosed", label: "Reopen closed panel", category: "General", def: "Ctrl+Shift+T" },
+  { id: "focus.nextArea", label: "Move the focus to the next area", category: "General", def: "Ctrl+F6" },
+  { id: "focus.previousArea", label: "Move the focus to the previous area", category: "General", def: "Ctrl+Shift+F6" },
   { id: "view.fullscreen", label: "Fullscreen", category: "General", def: "F" },
   { id: "app.preferences", label: "Preferences", category: "General", def: "Ctrl+," },
   { id: "app.extensions", label: "Extensions", category: "General", def: "Ctrl+Shift+X" },
@@ -232,6 +236,7 @@ interface ExtensionActionEntry {
   kind: KeyActionKind;
   handler: () => void;
   onRelease?: () => void;
+  enabled?: () => boolean;
 }
 
 /** Reactive store so Preferences ▸ Shortcuts re-renders when extensions load. */
@@ -249,6 +254,7 @@ export function registerExtensionAction(
     kind?: KeyActionKind;
     handler: () => void;
     onRelease?: () => void;
+    enabled?: () => boolean;
   },
 ): void {
   const holder = Object.hasOwn(DEFAULTS, c.id) ? "Safelight" : useExtensionActions.getState().actions.get(c.id)?.extensionId;
@@ -268,6 +274,7 @@ export function registerExtensionAction(
       kind: c.kind === "hold" || c.kind === "wheel" ? c.kind : "press",
       handler: c.handler,
       ...(typeof c.onRelease === "function" ? { onRelease: c.onRelease } : {}),
+      ...(typeof c.enabled === "function" ? { enabled: c.enabled } : {}),
     });
     return { actions: next };
   });

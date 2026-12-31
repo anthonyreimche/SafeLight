@@ -10,6 +10,7 @@ These workflows sort new issues onto the project board and turn tags into instal
 | Triage Issues | `triage.yml` | issue opened/reopened, or by hand for one issue | Labels it, puts bugs in the next release, and sets the board's Status, Priority and Size |
 | Pre-release | `prerelease.yml` | by hand only, by the repository's owner, on a `week/vX.Y.Z` branch | Tests and builds the week's work as `vX.Y.Z-beta.N` and publishes it as a pre-release, which Safelight offers to people who chose **All releases** |
 | rerun-unassigned | `rerun-unassigned.yml` | build-safelight ends in failure | Runs a job again when GitHub had no computer for it, up to three times; never one that ran and failed |
+| Cost bars | `cost-bars.yml` | daily, or an edit to `costs.json` on main | Draws the cost bars in the README and `SPONSORS.md` |
 | Release | `release.yml` | push a `v*` tag | Builds Win/mac/Linux installers, attaches to a Release |
 
 ## One-time setup
@@ -56,12 +57,74 @@ Without them the board step is skipped: labels and milestones still work.
 
 What you've set by hand stays: a `priority:` label, a `vX.Y.Z` milestone, or a board Status other than New. To re-sort one issue, run **Actions ▸ Triage Issues ▸ Run workflow** with its number. An issue parked on the 📋 Backlog milestone stays there.
 
-## Code signing (optional)
+## Code signing
 
-Releases build **unsigned** by default (`CSC_IDENTITY_AUTO_DISCOVERY=false`) so CI never blocks.
-To sign Windows builds, add secrets `CSC_LINK` (base64 of your `.pfx`) and `CSC_KEY_PASSWORD`,
-then remove the `CSC_IDENTITY_AUTO_DISCOVERY` line for the Windows leg. macOS notarization needs
-an Apple Developer ID plus `APPLE_ID` / `APPLE_APP_SPECIFIC_PASSWORD` / `APPLE_TEAM_ID` secrets.
+### macOS
+
+Both release workflows package the Mac app with `build-scripts/package-mac.mjs`. It signs the app with
+Apple's certificate and has Apple notarize it when these five repository secrets exist, and only seals
+it when none do. With some of them missing, the Mac build stops and says which.
+
+| Secret | What it holds |
+|---|---|
+| `MAC_CSC_LINK` | the certificate and its key, as base64 text of a `.p12` file |
+| `MAC_CSC_KEY_PASSWORD` | the password of that `.p12` |
+| `APPLE_API_KEY` | the whole text of the `.p8` key file, with its BEGIN and END lines |
+| `APPLE_API_KEY_ID` | the key's ID |
+| `APPLE_API_ISSUER` | the Issuer ID shown above the keys |
+
+To get them, with a Windows PC and no Mac:
+
+1. Join the [Apple Developer Program](https://developer.apple.com/programs/enroll/) as an individual
+   (US$99 a year). It needs an Apple Account with two-factor authentication.
+2. In PowerShell, in a new folder outside the repository, make a key and a certificate request:
+
+   ```powershell
+   Set-Alias openssl "C:\Program Files\Git\mingw64\bin\openssl.exe"
+   openssl req -new -newkey rsa:2048 -nodes -keyout mac.key -out mac.csr -subj "/CN=Safelight"
+   ```
+
+3. At [Certificates](https://developer.apple.com/account/resources/certificates/list), press **+**, choose
+   **Developer ID Application**, then **G2 Sub-CA** if it asks, and upload `mac.csr`. Download the
+   certificate into the same folder.
+4. Put the certificate and the key together. It asks for a new password, which is `MAC_CSC_KEY_PASSWORD`.
+   The last line copies `MAC_CSC_LINK` to the clipboard:
+
+   ```powershell
+   openssl x509 -in developerID_application.cer -out mac.pem
+   openssl pkcs12 -export -legacy -inkey mac.key -in mac.pem -out mac.p12
+   [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\mac.p12")) | Set-Clipboard
+   ```
+
+5. In App Store Connect, open [Users and Access ▸ Integrations](https://appstoreconnect.apple.com/access/integrations/api),
+   make a **Team Key** with the **Developer** role, and download it. Apple lets you download it once.
+6. Add the five under **Repo → Settings → Secrets and variables → Actions → Secrets**. Keep `mac.p12`,
+   its password and the `.p8` file in a password manager, and delete the folder.
+
+The certificate lasts a year. Apps signed while it was valid keep working; make a new one with steps 2
+to 4 before the next release after it runs out.
+
+### Windows
+
+The released installer is unsigned: the workflows have no Windows certificate. The Microsoft Store
+signs what people install from there, for free. [Safelight in the Microsoft Store](MICROSOFT-STORE.md) has
+the setup, the steps for each release and the listing's text.
+
+## Cost bars
+
+The README and `SPONSORS.md` show what Safelight costs and what donations have covered.
+`build-scripts/cost-bars.mjs` draws them once a day onto the `costs` branch, with totals only.
+
+- **The costs** are in `docs/funding/costs.json`, in the order coffees fill them. `words` are what a donor
+  can write in the note to pick that cost. Set `paid` to true once the bill is paid. For a yearly bill, add
+  the next year as a new cost. All amounts are in the file's one currency, which has to be the currency
+  of the Buy Me a Coffee page.
+- **The coffees** are read from Buy Me a Coffee with the repository secret `BMC_TOKEN`: make a token in its
+  [developer dashboard](https://developers.buymeacoffee.com/dashboard) and add it under **Repo → Settings →
+  Secrets and variables → Actions → Secrets**. It can read your donors' names and emails, so keep it
+  nowhere else.
+- **By hand:** list a donation that came another way under `received`, as `{ "amount": 20, "note": "apple" }`.
+  Without the secret, only these count. The file is public, so leave names out.
 
 ## Tuning the heuristics
 

@@ -2122,6 +2122,11 @@ export interface KeyActionContribution {
      *  matched by one call, so a held state can't stick. Needs Safelight
      *  3.2.9. */
     onRelease?(): void;
+    /** Whether the action can run now, asked each time the command palette
+     *  opens: false greys it out there. A press of the keys calls `handler`
+     *  either way. Every `"press"` action is in the palette, one with no keys
+     *  (`defaultCombo: ""`) too. Needs Safelight 3.4.0. */
+    enabled?(): boolean;
 }
 
 /** An action in `api.keybindings.list()`. Earlier versions list only the
@@ -5906,6 +5911,8 @@ export interface NativeWindowBridge {
     /** Resolves true when the window now draws the material; null clears it.
      *  False on a system or backend that can't draw it. */
     setMaterial(material: "acrylic" | "mica" | null): Promise<boolean>;
+    /** Tells the main process the language setting, for its own prompts and errors. */
+    setLanguage(setting: string): Promise<void>;
     /** Opens the pop-out, or brings it forward when it is open already. The main
      *  process opens it: a page that opened it itself would hold its object. */
     openApp(kind: "module", module: string): Promise<void>;
@@ -6837,10 +6844,12 @@ export interface CommandRunContext extends CommandOutput {
     /** The photos it acts on: the Terminal's targets (the Develop photo or the
      *  Library selection), or the photos the CLI chose. May be empty. */
     photos: CatalogPhoto[];
-    /** "app" when it runs in Safelight (the Terminal, or another extension
-     *  through `run`), "cli" when the `safelight` command runs it. */
+    /** "app" when it runs in Safelight (the command palette, the Terminal, or
+     *  another extension through `run`), "cli" when the `safelight` command runs
+     *  it. */
     caller: "app" | "cli";
-    /** The extension id that ran it, or "cli". */
+    /** The extension id that ran it, "safelight" for the command palette, or
+     *  "cli". */
     from: string;
     /** Aborts when the person stops the command (Ctrl+C, the Terminal's stop).
      *  Stop at the next point you can. */
@@ -6905,12 +6914,14 @@ export interface FinishedCommand {
     /** The words after the verb, as typed. */
     words: string[];
     photoIds: string[];
-    /** The extension that ran it through `run`, such as the Terminal. */
+    /** The extension that ran it through `run`, such as the Terminal, or
+     *  "safelight" for the command palette. */
     extensionId: string;
 }
 
 /** Verbs an extension adds to Safelight's consoles. A command registered here
- *  runs in the app through `run` (the Terminal extension's console), and one
+ *  runs in the app through `run` (the Terminal extension's console) and, from
+ *  Safelight 3.4.0, from the command palette (Ctrl+Shift+P), and one
  *  the manifest also declares under `commands` runs from the `safelight` CLI
  *  too, as `safelight <name> <words…> [-- photos…]`. Dropped when the
  *  extension stops. Needs Safelight 3.2.6. */
@@ -6936,8 +6947,8 @@ export interface CommandsAPI {
         result: unknown;
         saved: string[];
     }>;
-    /** Called after each command an extension runs through `run` in this window
-     *  ends well, for a tool that keeps what the person does, such as a recorder;
+    /** Called after each command run in this window, by an extension through
+     *  `run` or from the command palette, ends well, for a tool that keeps what the person does, such as a recorder;
      *  a command that throws isn't told. Returns the unsubscribe function. Needs
      *  the same permission as `run`: without it the call throws a
      *  NotAllowedError. Needs Safelight 3.3.1. */
@@ -8086,8 +8097,10 @@ export interface ExportJob {
  *  - "smaller": a frame smaller than the size asked for, the whole one being too
  *    large for this computer to read or draw;
  *  - "still": the picture an extension gives of a file that isn't a photo, such
- *    as a video clip (api.library.registerFileType). */
-export type StandInKind = "preview" | "decoder" | "smaller" | "still";
+ *    as a video clip (api.library.registerFileType);
+ *  - "incomplete": what could be read of a RAW whose file is cut short on disk:
+ *    part of the photo may be missing, or it is the camera's preview. */
+export type StandInKind = "preview" | "decoder" | "smaller" | "still" | "incomplete";
 
 export interface ExportResult {
     exported: number;

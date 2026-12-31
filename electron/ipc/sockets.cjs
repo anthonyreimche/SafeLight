@@ -10,6 +10,7 @@
 const { createSocketAccess } = require("../socket-access.cjs");
 const { listDevManifests, readDevFolder } = require("../extension-origins.cjs");
 const { parseLockedKey } = require("../plugin-locked.cjs");
+const { say } = require("../language.cjs");
 
 /**
  * @param {{
@@ -36,18 +37,13 @@ function socketChannels({ BrowserWindow, dialog, userData, fileWriter, listPlugi
     const win = event && event.sender ? BrowserWindow.fromWebContents(event.sender) : null;
     const options = {
       type: "question",
-      buttons: ["Allow", "Don't allow"],
+      buttons: [say("consent.allow"), say("consent.refuse")],
       defaultId: 1,
       cancelId: 1,
       noLink: true,
-      title: "Allow a live connection",
-      message: `Allow “${name}” to keep a live connection to ${origin}?`,
-      detail:
-        `“${name}” asked to send and receive data there over a connection that stays open ` +
-        `(and over ordinary requests to the same address). ` +
-        `It takes effect the next time Safelight starts, and lasts until you disconnect it ` +
-        `in the extension's page in the Extensions window.\n\n` +
-        `Like every allowed address, other extensions running in Safelight could reach it too.`,
+      title: say("consent.live.title"),
+      message: say("consent.live", { extension: name, address: origin }),
+      detail: say("consent.live.detail", { extension: name }),
     };
     const { response } = win ? await dialog.showMessageBox(win, options) : await dialog.showMessageBox(options);
     return response === 0;

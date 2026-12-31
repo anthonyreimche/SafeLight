@@ -30,6 +30,8 @@ import { resolveDefaultPipeline, resolvePipelineFor, setPhotoParams } from "@/ex
 import { useRegistry, type RegisteredExportProcessor } from "@/extensions/registry";
 import { getExtensionName } from "@/extensions/param-registry";
 import { extensionsStarting } from "@/extensions/startup";
+import { isRawName } from "@/catalog/photo-names";
+import { CUT_SHORT_HEAD_BYTES, isCutShort } from "@/raw/cut-short";
 import { averageFrameDown } from "@/raw/frame-bridge";
 import { freeBuffer } from "@/raw/free-buffer";
 import { isOutOfMemory } from "@/raw/out-of-memory";
@@ -50,7 +52,7 @@ import { ZipWriter } from "./zip";
 import { listed, sentences, t } from "@/i18n";
 import { MessageError } from "@/i18n/message-error";
 import { failsEveryWrite, fsErrorText, mayFailEveryWrite } from "@/project/fs-errors";
-import { nativeFs, nativePathOf, partsOf, readFileSlice } from "@/project/native-fs";
+import { nativeFs, nativePathOf, partsOf, readFileSlice, type FileSlice } from "@/project/native-fs";
 import { downloadBlob } from "@/extensions/api/files";
 import { listNames } from "@/project/fs";
 import { holdSourceOriginals } from "@/project/library-sources";
@@ -225,7 +227,7 @@ function namedPhotos(photos: readonly { filename: string }[]): string {
 }
 
 function standInLines(photos: NonNullable<ExportResult["standIns"]>): string[] {
-  return (["preview", "smaller", "decoder", "still"] as const).flatMap((kind) => {
+  return (["preview", "smaller", "decoder", "incomplete", "still"] as const).flatMap((kind) => {
     const made = photos.filter((p) => p.used === kind);
     return made.length > 0 ? [t(`export.standIn.${kind}`, { photos: namedPhotos(made) })] : [];
   });
@@ -759,15 +761,31 @@ function warnUnprofiled(photo: CatalogPhoto, colorSpace: ColorSpaceId): void {
 // the export carries catalogue-held edits alone. Only the head of the original
 // is read, over the desktop bridge, and for the kinds that keep their EXIF
 // elsewhere (catalog/exif readsPastHead) the parts that hold it.
-async function harvestPhotoExif(photo: CatalogPhoto): Promise<RawExifIfds | null> {
-  if (!photo.fileHandle) return null;
+async function harvestPhotoExif({ handle, head }: SourceHead): Promise<RawExifIfds | null> {
   try {
-    const head = await readFileSlice(photo.fileHandle, 0, EXIF_HEAD_BYTES);
-    return await readExifEntries(partsOf(photo.fileHandle, head));
+    return await readExifEntries(partsOf(handle, head));
   } catch {
     return null;
   }
 }
+
+/** The first bytes of a photo's original. */
+interface SourceHead {
+  handle: FileSystemFileHandle;
+  head: FileSlice;
+}
+
+async function readHead(handle: FileSystemFileHandle, bytes: number): Promise<SourceHead | null> {
+  try {
+    return { handle, head: await readFileSlice(handle, 0, bytes) };
+  } catch {
+    return null;
+  }
+}
+
+/** Whether a RAW lost its end on disk (cut-short.ts); false when that can't be told. */
+const lostItsEnd = ({ handle, head }: SourceHead): Promise<boolean> =>
+  isCutShort(head.data, head.size, async (start, end) => (await readFileSlice(handle, start, end)).data).catch(() => false);
 
 /** What a photo needs from storage and the decoder before it can be drawn. It
  *  touches no renderer, so the next photo's can be made while this one renders. */
@@ -781,6 +799,8 @@ interface PreparedPhoto {
   averaged?: ReadonlyMap<number | null, Float16Source>;
   /** The source file's EXIF, when the export carries metadata. */
   sourceExif: RawExifIfds | null;
+  /** The RAW is cut short on disk: the image is what could be read of it. */
+  cutShort?: boolean;
 }
 
 const discarded = new WeakSet<DecodedImage>();
@@ -937,10 +957,14 @@ async function preparePhoto(
     // render strips every metadata segment, so the export re-embeds it,
     // layered with catalogue-held edits (RAW caption/copyright/GPS edits never
     // reach the source bytes, so the harvest alone would drop them).
-    const sourceExif = settings.includeMetadata ? await harvestPhotoExif(photo) : null;
+    const raw = isRawName(photo.filename);
+    const headBytes = settings.includeMetadata ? EXIF_HEAD_BYTES : raw ? CUT_SHORT_HEAD_BYTES : 0;
+    const source = photo.fileHandle && headBytes > 0 ? await readHead(photo.fileHandle, headBytes) : null;
+    const sourceExif = source && settings.includeMetadata ? await harvestPhotoExif(source) : null;
+    const cutShort = source !== null && raw && (await lostItsEnd(source));
     // Last: it takes the pixels the computed values may be read from.
     const averaged = await averagedFor(image, crop, settings.longEdges);
-    return { saved: withValues(saved, computed), image, averaged, sourceExif };
+    return { saved: withValues(saved, computed), image, averaged, sourceExif, cutShort };
   } catch (err) {
     discardImage(image);
     throw err;
@@ -1141,6 +1165,7 @@ async function drawOne(
   const sourceEdge = Math.min(sourceEdgeFor(w, h, region, settings.longEdge ?? null), renderer.maxTextureEdge);
   let standIn: StandInKind | undefined;
   if (hasRunningFileType(photo.filename)) standIn = "still";
+  else if (prepared.cutShort) standIn = "incomplete";
   else if (image.kind === "bitmap" && image.fallback) standIn = "preview";
   else if (image.standIn) standIn = "decoder";
   else if (drawnSmaller(image, region, settings.longEdge ?? null, sourceEdge)) standIn = "smaller";

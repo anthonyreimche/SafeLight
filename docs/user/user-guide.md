@@ -146,7 +146,7 @@ When in doubt, use sRGB: it's what nearly every screen, phone and website expect
 
 When a photo can't be exported, the panel counts it, and lists it with the reason where that is known. An edited photo is skipped with "The original isn't available." when its original can't be reached (a drive unplugged, or access not granted) and all Safelight has of it is its stored preview, which already shows the edit. Reconnect the original and export it again. A RAW is skipped, too, when there isn't enough memory to read it at the export's size, or when reading it took too long: close other apps and try again, or export it smaller.
 
-When a photo wasn't made from its original in full, the panel names it and says why: from the camera's preview, for a RAW Safelight can't open yet; smaller than asked, for a photo too large for the computer to read or draw in full; or with a backup decoder, when the usual one failed.
+When a photo wasn't made from its original in full, the panel names it and says why: from the camera's preview, for a RAW Safelight can't open yet; smaller than asked, for a photo too large for the computer to read or draw in full; with a backup decoder, when the usual one failed; or from what could be read, for a RAW whose file is cut short on disk, such as a copy that stopped partway. Copy that one again from the card.
 
 To edit and export from a terminal or a script instead, see [Safelight Unplugged](unplugged.md).
 
@@ -155,6 +155,18 @@ To edit and export from a terminal or a script instead, see [Safelight Unplugged
 <img width="3837" height="2065" alt="Dockable workspace" src="https://github.com/user-attachments/assets/811242de-0973-4378-bfb5-7add1433595e" />
 <img width="3840" height="2067" alt="Floating and tabbed panels" src="https://github.com/user-attachments/assets/b5808eae-aa0b-4f2a-b1f4-08fd5c45e62b" />
 <img width="3840" height="2067" alt="Multi-window layout" src="https://github.com/user-attachments/assets/4b4fb272-2835-4c1c-9933-20e5e4408dc8" />
+
+### Command palette
+
+**Ctrl+Shift+P** (**Cmd+Shift+P** on macOS), or **View ▸ Command palette**, opens one box that finds everything by name: every action with a shortcut, the photo menu, panels, layouts, themes, settings, extensions, and what your extensions add. **Ctrl+P**, or **View ▸ Go to a folder or photo**, opens the same box with your folders and photos first.
+
+- Type part of a name, or the first letters of its words: `gtl` finds **Go to Library** and `dsc412` finds `DSC_0412`. The English name works in every language.
+- **↑ / ↓** pick a result, **Enter** runs it and **Esc** closes the box. Each result shows where it belongs and its shortcut, so you can use the keys next time.
+- What you used last is listed first. What can't be used right now is greyed out.
+- Actions on photos apply to the selection, as in the photo menu.
+- Picking a panel opens it, or brings it into view if it is already open. Picking a setting opens Preferences on it.
+- Picking a photo selects it in the Library, showing its folder and clearing the filters if they hide it. In Develop it opens the photo.
+- A command that takes words, such as G'MIC's, asks for them next. Quotes keep several words together.
 
 ### Docking
 
@@ -200,9 +212,12 @@ The built-in **Accessibility** extension (under **Extensions**) adds opt-in acco
 
 | Action | Key | Scope |
 |---|---|---|
+| Command palette | **Ctrl+Shift+P** | General |
+| Go to a folder or photo | **Ctrl+P** | General |
 | Go to Library / Develop | **G / D** | General |
 | Open folder | **Ctrl+O** | General |
 | Hide/show all panels | **Tab** | General |
+| Move the focus to the next / previous area | **Ctrl+F6 / Ctrl+Shift+F6** | General |
 | Reopen closed panel | **Ctrl+Shift+T** | General |
 | Fullscreen | **F** | General |
 | Preferences | **Ctrl+,** | General |
@@ -218,6 +233,8 @@ The built-in **Accessibility** extension (under **Extensions**) adds opt-in acco
 | Rate, label, flag, navigate, rotate, remove, keyword | see [Culling](#culling) | Library |
 
 Develop and Library shortcuts only fire in their module, so the same key can serve both (e.g. **[ ]** resizes the brush in Develop while **Alt+[ ]** rotates in Library). Extensions can add their own rebindable shortcuts.
+
+**Ctrl+F6** is the way into the window from the keyboard: it moves the focus between the top bar, the panels on each side, the main view, floating panels and the status bar, and returns to the control you left in each. From there **Tab** goes from control to control. (While nothing has the focus, or after a click, **Tab** hides the panels instead.)
 
 **F1** opens help for whatever the pointer is over. Over a panel, it opens that panel's own help page when its extension gives one, or else the README of the repository the extension came from; anywhere else it opens this guide. Like every shortcut it does nothing while you are typing in a text field.
 

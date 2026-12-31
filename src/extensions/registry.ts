@@ -825,6 +825,16 @@ export function registeredPanelTitle(id: string): string {
   return source || panelTitle(useRegistry.getState().panels, id);
 }
 
+/** Contribution `id` of `kind` as its extension registered it, in English, for
+ *  a search that also takes the English name. */
+export function registeredSource<K extends keyof typeof TEXT_FIELDS>(kind: K, id: string): ContributionOf[K] | undefined {
+  return textSources[kind]?.get(id);
+}
+
+/** An extension's settings section as it registered it, in English. */
+export const registeredSettings = (extensionId: string): SettingsContribution | undefined =>
+  settingsSources.get(extensionId);
+
 export const usePanelTitle = (id: string): string =>
   useRegistry((s) => panelTitle(s.panels, id));
 

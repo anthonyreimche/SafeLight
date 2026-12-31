@@ -9,6 +9,7 @@
 
 import type { Message } from "./format";
 import type { LanguageCode } from "./languages";
+import actions from "./locales/actions";
 import common from "./locales/common";
 import controls from "./locales/controls";
 import dialogs from "./locales/dialogs";
@@ -17,6 +18,7 @@ import exporting from "./locales/export";
 import extensions from "./locales/extensions";
 import kit from "./locales/kit";
 import naming from "./locales/naming";
+import palette from "./locales/palette";
 import photos from "./locales/photos";
 import preferences from "./locales/preferences";
 import prefsInterface from "./locales/prefs-interface";
@@ -28,7 +30,7 @@ import shell from "./locales/shell";
 import welcome from "./locales/welcome";
 
 // A new area goes in both: the spread keeps English's key types.
-const AREAS = [common, settings, shell, dialogs, dock, extensions, kit, controls, naming, preferences, prefsInterface, prefsLibrary, prefsMore, project, photos, exporting, welcome];
+const AREAS = [common, settings, shell, dialogs, dock, extensions, kit, controls, naming, preferences, prefsInterface, prefsLibrary, prefsMore, project, photos, exporting, welcome, actions, palette];
 const ENGLISH = {
   ...common.en,
   ...settings.en,
@@ -47,6 +49,8 @@ const ENGLISH = {
   ...photos.en,
   ...exporting.en,
   ...welcome.en,
+  ...actions.en,
+  ...palette.en,
 };
 
 /** A key of the core catalogue. */

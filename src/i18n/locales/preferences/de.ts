@@ -30,6 +30,7 @@ export default {
   "prefs.search.open": "{section} öffnen",
   "prefs.search.crumb": "{group} ›",
   "prefs.rail.resize": "Ziehen, um die Größe zu ändern",
+  "prefs.rail.width": "Breite der Abschnittsliste",
   "prefs.resetAll": "Auf Standard zurücksetzen",
   "prefs.resetAll.tooltip": "Setzt jede Einstellung auf ihren Standardwert zurück (Design und Layout bleiben erhalten)",
   "prefs.appliesNow": "Änderungen gelten sofort",

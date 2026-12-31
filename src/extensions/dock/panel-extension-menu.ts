@@ -16,13 +16,19 @@ import { useRunningPlugins } from "../running-plugins";
 /** What openExtensionsOn takes to show `extensionId`'s page, or null when the
  *  Extensions window has none: a dev-folder copy isn't listed there unless it
  *  is installed too, or is an official extension's. */
-function useExtensionPage(extensionId: string): string | null {
-  const listed = useRunningPlugins((s) =>
-    s.instances.some((i) => i.id === extensionId && (i.source === "builtin" || i.source === "installed")),
-  );
-  const installed = useInstalledPlugins((s) => !!s.ids?.includes(extensionId));
+export function extensionPage(extensionId: string): string | null {
   if (extensionId === CORE_EXTENSION_ID) return null;
+  const listed = useRunningPlugins
+    .getState()
+    .instances.some((i) => i.id === extensionId && (i.source === "builtin" || i.source === "installed"));
+  const installed = !!useInstalledPlugins.getState().ids?.includes(extensionId);
   return listed || installed ? extensionId : (officialExtension(extensionId)?.repo ?? null);
+}
+
+function useExtensionPage(extensionId: string): string | null {
+  useRunningPlugins((s) => s.instances);
+  useInstalledPlugins((s) => s.ids);
+  return extensionPage(extensionId);
 }
 
 /** The header menu's items for the extension a panel comes from: its page in

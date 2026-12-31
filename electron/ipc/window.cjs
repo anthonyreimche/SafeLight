@@ -21,10 +21,11 @@ const TRAFFIC_LIGHT_HEIGHT = 14;
  *   takeOsOpen: () => unknown,
  *   saveMaterial?: (material: "acrylic" | "mica" | null) => void,
  *   isSoftware?: () => boolean,
+ *   chooseLanguage?: (setting: unknown) => void,
  *   appWindows: ReturnType<typeof import("../app-windows.cjs").createAppWindows>,
  * }} deps
  */
-function windowChannels({ appVersion, BrowserWindow, takeOsOpen, saveMaterial, isSoftware, appWindows }) {
+function windowChannels({ appVersion, BrowserWindow, takeOsOpen, saveMaterial, isSoftware, chooseLanguage, appWindows }) {
   return [
     {
       channel: "app:version",
@@ -79,6 +80,13 @@ function windowChannels({ appVersion, BrowserWindow, takeOsOpen, saveMaterial, i
         if (system.platform === "win32" || system.platform === "darwin") saveMaterial?.(wanted);
         return applied;
       },
+    },
+    // The language setting, for the prompts and errors the main process words
+    // itself. Privileged: a permission prompt's language is the person's choice.
+    {
+      channel: "window:setLanguage",
+      privileged: true,
+      handler: (_e, setting) => chooseLanguage?.(setting),
     },
     // Privileged so only core opens the app's pop-outs (app-windows.cjs).
     {

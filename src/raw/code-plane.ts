@@ -12,6 +12,7 @@ import { normalizeRotation } from "@/catalog/orient";
 import type { DecodeCurve, InputColour } from "@/rendering/input-colour";
 import { placement } from "./frame-job";
 import { writeHalfPixels } from "./half-float";
+import type { RowReader } from "./ink-lab";
 import type { HalfFrame } from "./profile-frame";
 
 export interface FrameShape {
@@ -39,6 +40,8 @@ export interface CodePlane {
   curves?: InputColour["curves"];
   /** What `InputColour.grid` is: applied to the channels before they are averaged. */
   grid?: InputColour["grid"];
+  /** For samples that aren't grey or RGB: reads a row of them, in place of all that. */
+  read?: RowReader;
   /** Which of a pixel's samples is its alpha, when a pixel at 0 is to count as
    *  black. */
   alpha?: number;
@@ -58,11 +61,14 @@ function outputSize(width: number, height: number, edge: number | undefined): [n
 
 /** Row `y` of the plane's channels, linear, into `rgb`. */
 function readRow(plane: CodePlane, y: number, rgb: Float64Array): void {
-  const { data, channels, rowStride, tables, curves, grid, alpha = -1 } = plane;
+  const { data, channels, rowStride, tables, curves, grid, read, alpha = -1 } = plane;
   const green = channels < 3 ? 0 : 1;
   const blue = channels < 3 ? 0 : 2;
   let s = y * rowStride;
-  if (tables) {
+  if (read) {
+    read(data, s, rgb);
+    for (let i = 0; i < rgb.length; i++) rgb[i] = finite(rgb[i]);
+  } else if (tables) {
     const [ofRed, ofGreen, ofBlue] = tables;
     for (let i = 0; i < rgb.length; i += 3, s += channels) {
       rgb[i] = ofRed[data[s]];

@@ -79,6 +79,7 @@ export default {
   "markers.tip.span": "Drag a handle to move it · drag between the handles to move both",
   "markers.span": "{from} to {to}",
 
+  "histogram.name": "Histogram",
   "histogram.channels": "Histogram channel",
   "histogram.clipping": "Toggle clipping overlay ({key})",
   "histogram.zone.blacks": "Blacks",
