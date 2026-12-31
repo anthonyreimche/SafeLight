@@ -80,7 +80,9 @@ interface Provider {
 }
 
 /** A variant held, as core holds it: the extension's data under a version of
- *  core's own, so a variant made again uploads again everywhere. */
+ *  core's own, so a variant made again uploads again everywhere. Those run
+ *  below 0, clear of the ones an extension counts for a texture it sets under
+ *  the same key: the renderer keeps an upload whose version it has. */
 interface Held {
   plainKey: string;
   tex: StageTextureData;
@@ -215,7 +217,7 @@ function ask(key: string, plainKey: string, variant: string, bag: Readonly<Recor
         absent.add(key);
         return request.settle({ ok: true });
       }
-      const tex = { ...made, version: ++version };
+      const tex = { ...made, version: --version };
       const problem = holdStageTexture(key, tex, false);
       if (problem) return request.settle({ ok: false, reason: `${stageName(plainKey)} can't hold what this photo needs: it ${problem}.` });
       held.set(key, { plainKey, tex, used: ++clock });
