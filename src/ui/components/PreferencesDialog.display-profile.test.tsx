@@ -7,10 +7,10 @@
 // ICC profile with the native dialogue, names the profile in use and the tone
 // curve it is treated as, and says why when it can't use one.
 
-import { inEnglish } from "@/i18n";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { inEnglish } from "@/i18n";
 import { openPreferences, PreferencesDialog } from "./PreferencesDialog";
 import { buildIccProfile } from "@/rendering/color-space";
 import {
