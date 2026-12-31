@@ -1039,7 +1039,11 @@ export interface SafelightAPI {
      *  that size, apart from the measuring one, so a large frame costs a decode
      *  at that size the first time and the memory of holding it. Anything but
      *  a positive number draws the small frame. Needs Safelight 3.2.10; older
-     *  builds ignore it and draw the small frame. */
+     *  builds ignore it and draw the small frame. The frame is always the whole
+     *  photo: one the graphics card can't draw whole is null, with the reason
+     *  in the console. Before 3.3.1 a frame of more than 5760 × 5760 pixels in
+     *  all (about 33 megapixels) came back at most that large, holding only the
+     *  lower left part of the photo. */
     renderPhotoFrame(
       photoId: string,
       params: import("@/catalog/types").DevelopParams,

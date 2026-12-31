@@ -56,7 +56,9 @@ export interface VirtualGridProps<T> {
   /** Click on the scroll container (e.g. empty space between/around cells). */
   onClick?: (e: React.MouseEvent) => void;
   className?: string;
-  /** ARIA role of the scroll container, e.g. "listbox" when cells render as options. */
+  /** ARIA role of the scroll container: "listbox" when the cells are photos, each
+   *  an option. Its arrow and paging keys stay the app's, which move the active
+   *  photo, from the grid and its group headings too (3.3.1). */
   role?: "listbox";
   "aria-label"?: string;
 }
@@ -263,6 +265,7 @@ export function VirtualGrid<T>({
       role={role}
       aria-label={ariaLabel}
       aria-multiselectable={role === "listbox" ? true : undefined}
+      data-app-keys={role === "listbox" ? "" : undefined}
       style={{ ...overflow, position: "relative" }}
       onScroll={syncVisible}
       onClick={onClick}

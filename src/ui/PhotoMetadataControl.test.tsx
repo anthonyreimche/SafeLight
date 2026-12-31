@@ -9,10 +9,11 @@
 // "develop-photo-metadata" slot beside them.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { CatalogPhoto } from "@/catalog/types";
 import { registerSlot, unregisterSlot } from "@/extensions/registry";
 import { useCatalogStore } from "@/state/catalog-store";
+import { DEFAULT_SETTINGS, updateSettings } from "@/state/settings-store";
 import { PhotoMetadataControl } from "./PhotoMetadataControl";
 
 function photo(over: Partial<CatalogPhoto> = {}): CatalogPhoto {
@@ -60,10 +61,12 @@ beforeEach(() => {
   setRating.mockClear();
   setFlag.mockClear();
   setColorLabel.mockClear();
+  updateSettings({ language: "en" });
 });
 
 afterEach(() => {
   cleanup();
+  updateSettings({ language: DEFAULT_SETTINGS.language });
   useCatalogStore.setState(initial, true);
 });
 
@@ -167,5 +170,79 @@ describe("keywords", () => {
     render(<PhotoMetadataControl />);
     expect(screen.getByRole("button", { name: "Add keyword" })).toBeTruthy();
     unregisterSlot("acme.keywords", "acme.keywords.edit");
+  });
+});
+
+describe("in the app's language", () => {
+  /** The flag and label buttons: the stars are a group of their own. */
+  const buttons = () => screen.getAllByRole("button").filter((b) => !b.closest("[role=group]"));
+  const names = () => buttons().map((b) => b.getAttribute("aria-label"));
+  const tooltips = () => buttons().map((b) => b.title);
+
+  it("reads as it did in English", () => {
+    open(photo());
+    render(<PhotoMetadataControl />);
+    expect(names()).toEqual(["Pick", "Reject", "Red label", "Yellow label", "Green label", "Blue label", "Purple label"]);
+    expect(tooltips()).toEqual([
+      "Flag as a pick",
+      "Reject",
+      "Red label",
+      "Yellow label",
+      "Green label",
+      "Blue label",
+      "Purple label",
+    ]);
+  });
+
+  it("says in English what a click on a mark already set does", () => {
+    open(photo({ flag: "pick", colorLabel: "red" }));
+    const { rerender } = render(<PhotoMetadataControl />);
+    expect(tooltips()).toContain("Picked: click to unflag");
+    expect(tooltips()).toContain("Red label: click to take it off");
+    act(() => open(photo({ flag: "reject" })));
+    rerender(<PhotoMetadataControl />);
+    expect(tooltips()).toContain("Rejected: click to unflag");
+  });
+
+  it("names the flags and the labels, and follows a change of language", () => {
+    open(photo());
+    render(<PhotoMetadataControl />);
+    act(() => updateSettings({ language: "fr" }));
+    expect(names()).toEqual([
+      "Retenue",
+      "Rejetée",
+      "Étiquette : Rouge",
+      "Étiquette : Jaune",
+      "Étiquette : Vert",
+      "Étiquette : Bleu",
+      "Étiquette : Violet",
+    ]);
+    expect(tooltips().slice(0, 3)).toEqual(["Marquer comme retenue", "Marquer comme rejetée", "Étiquette : Rouge"]);
+  });
+
+  it("says what a click on a mark already set does", () => {
+    updateSettings({ language: "de" });
+    open(photo({ flag: "pick", colorLabel: "red" }));
+    const { rerender } = render(<PhotoMetadataControl />);
+    expect(tooltips()).toContain("Ausgewählt: Klicken entfernt die Markierung");
+    expect(tooltips()).toContain("Farbetikett: Rot. Klicken zum Entfernen");
+    act(() => open(photo({ flag: "reject" })));
+    rerender(<PhotoMetadataControl />);
+    expect(tooltips()).toContain("Abgelehnt: Klicken entfernt die Markierung");
+  });
+
+  it.each([
+    ["fr", "1 mot-clé", "3 mots-clés"],
+    ["de", "1 Stichwort", "3 Stichwörter"],
+    ["zh-Hans", "1 个关键字", "3 个关键字"],
+    ["zh-Hant", "1 個關鍵字", "3 個關鍵字"],
+  ] as const)("counts the keywords in %s with that language's plural", (language, one, three) => {
+    updateSettings({ language });
+    open(photo({ keywords: ["beach"] }));
+    const { rerender } = render(<PhotoMetadataControl />);
+    expect(screen.getByRole("img", { name: one })).toBeTruthy();
+    act(() => open(photo({ keywords: ["beach", "sunset", "family"] })));
+    rerender(<PhotoMetadataControl />);
+    expect(screen.getByRole("img", { name: three })).toBeTruthy();
   });
 });

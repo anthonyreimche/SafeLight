@@ -36,7 +36,9 @@ import { registerGridFilter, registerLibrarySort, useRegistry } from "@/extensio
 import { moveActivePhoto, useVisiblePhotos, visibleList } from "./photo-navigation";
 import { NO_FILTER } from "./visible-photos";
 
-const N = 50_000;
+// The derives are counted, not timed, so the count is the same however many photos
+// there are; enough of them that every sort and filter has work to do.
+const N = 2_000;
 
 function photo(i: number): CatalogPhoto {
   const id = `p${i}`;
@@ -133,7 +135,7 @@ describe("visible photos derive", () => {
   // next arrow key needs only the place the dropped photo held, not another
   // sort of the whole catalogue to find it.
   describe("stepping on from a photo the filter has just dropped", () => {
-    const AT = 1000;
+    const AT = 100;
 
     async function dropActive() {
       installMemoryStorage();

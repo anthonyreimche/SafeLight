@@ -14,6 +14,8 @@ export default {
   "prefs.interface.soloPanels.hint": "展开一个面板会折叠同一栏中的其他面板，以免长面板把其余面板挤出视野。按住 Alt 单击面板可单独展开或折叠它。关闭则保持默认：单击展开或折叠一个面板，按住 Alt 单击只展开该面板。",
   "prefs.interface.floatPanelHeight": "调整浮动面板的高度",
   "prefs.interface.floatPanelHeight.hint": "浮动面板会多出可拖动的底边和角，使其可以与工作区一样高。双击任一处可让高度重新适应面板内容。关闭则保持默认：浮动面板的高度与其内容一致。",
+  "prefs.interface.panelDim": "展开的面板周围变暗",
+  "prefs.interface.panelDim.hint": "在你正在使用的展开面板周围，其他面板、顶部栏和底部栏变暗的程度，让该面板的控件更突出；面板位于侧栏或浮动在照片上时都适用。照片及其周围区域永远不会变暗。指向变暗的部分可恢复正常显示；折叠该面板即可结束变暗。默认值 0% 不会使任何部分变暗。",
   "prefs.interface.percent": "百分比",
   "prefs.interface.assessBorder": "颜色评估边框",
   "prefs.interface.windowDim": "背景变暗",
