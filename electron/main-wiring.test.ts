@@ -570,6 +570,16 @@ describe("packaged electron files", () => {
   });
 });
 
+describe("snap wiring", () => {
+  it("moves the data folder before anything reads or fills it", () => {
+    const at = MAIN.indexOf('app.setPath("userData", snapData)');
+    expect(at).toBeGreaterThan(0);
+    for (const later of ["getPath(", "installMainErrorHandlers(", "requestSingleInstanceLock(", "readCache()"]) {
+      expect(MAIN.indexOf(later)).toBeGreaterThan(at);
+    }
+  });
+});
+
 describe("plugins lock wiring", () => {
   it("builds the extension store through the shared factory", () => {
     expect(MAIN).toMatch(/const extensionStore = createExtensionStore\(\{[^}]*\bpluginsDir,\s*pluginWorkDir,/);

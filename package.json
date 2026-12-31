@@ -123,6 +123,7 @@
       "electron/remote-json-cache.cjs",
       "electron/save-file.cjs",
       "electron/self-update.cjs",
+      "electron/snap.cjs",
       "electron/socket-access.cjs",
       "electron/store-search.cjs",
       "electron/text-search.mjs",
@@ -376,6 +377,26 @@
         "--filesystem=/run/media",
         "--filesystem=/mnt"
       ]
+    },
+    "snapcraft": {
+      "base": "core24",
+      "core24": {
+        "summary": "Fast RAW photo editor",
+        "confinement": "strict",
+        "grade": "stable",
+        "useLXD": true,
+        "environment": {
+          "ELECTRON_TRASH": "gio"
+        },
+        "plugs": [
+          "browser-support",
+          "home",
+          "removable-media",
+          "network",
+          "network-bind",
+          "audio-playback"
+        ]
+      }
     },
     "nsis": {
       "differentialPackage": false,
