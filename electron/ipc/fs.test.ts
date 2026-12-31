@@ -407,7 +407,7 @@ describe("fs:setSpilloverPointer", () => {
 // native dialog, named to the extension by a token alone.
 describe("fs:pickKeptFolder", () => {
   type Pick = (event: unknown, id: string, replacing: string | null) => Promise<{ token: string; path: string } | null>;
-  type Open = (event: unknown, id: string, token: string) => Promise<{ path?: string; error?: string }>;
+  type Open = (event: unknown, id: string, token: string, toRead?: unknown) => Promise<{ path?: string; error?: string }>;
 
   function table(answer: string | null) {
     const showOpenDialog = vi.fn(async () => ({ canceled: answer === null, filePaths: answer ? [answer] : [] }));
@@ -428,6 +428,9 @@ describe("fs:pickKeptFolder", () => {
     const first = await pick({ sender: {} }, "ext.recipes", null);
     expect(first?.path).toBe(out);
     await expect(open({}, "ext.recipes", first!.token)).resolves.toEqual({ path: out });
+    vi.spyOn(fs.promises, "access").mockRejectedValue(Object.assign(new Error("EROFS"), { code: "EROFS" }));
+    await expect(open({}, "ext.recipes", first!.token)).resolves.toEqual({ error: "unwritable" });
+    await expect(open({}, "ext.recipes", first!.token, true)).resolves.toEqual({ path: out });
 
     await pick({ sender: {} }, "ext.recipes", first!.token);
     const asked = showOpenDialog.mock.calls.map((call) => (call as unknown[])[1]);

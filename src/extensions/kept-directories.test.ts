@@ -51,7 +51,13 @@ describe("a kept folder on the desktop", () => {
   it("opens by its token for the asking extension", async () => {
     const { api, bridge } = desktop();
     expect(await api.openKeptDirectory("t1")).toEqual({ folder: handleFor("D:\\Out") });
-    expect(bridge.keptFolder).toHaveBeenCalledWith("ext.recipes", "t1");
+    expect(bridge.keptFolder).toHaveBeenCalledWith("ext.recipes", "t1", false);
+  });
+
+  it("is asked for reading alone with toRead", async () => {
+    const { api, bridge } = desktop();
+    expect(await api.openKeptDirectory("t1", { toRead: true })).toEqual({ folder: handleFor("D:\\Out") });
+    expect(bridge.keptFolder).toHaveBeenCalledWith("ext.recipes", "t1", true);
   });
 
   it.each(["gone", "unwritable", "unknown"] as const)("says when it is %s", async (error) => {

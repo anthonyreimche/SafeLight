@@ -80,7 +80,8 @@ const privileged = {
     pickDirectory: () => ipcRenderer.invoke("fs:pickDirectory"),
     pickKeptFolder: (id, replacing) =>
       ipcRenderer.invoke("fs:pickKeptFolder", String(id), replacing == null ? null : String(replacing)),
-    keptFolder: (id, token) => ipcRenderer.invoke("fs:keptFolder", String(id), String(token)),
+    keptFolder: (id, token, toRead) =>
+      ipcRenderer.invoke("fs:keptFolder", String(id), String(token), toRead === true),
     forgetKeptFolder: (id, token) => ipcRenderer.invoke("fs:forgetKeptFolder", String(id), String(token)),
     pickFile: (filters) =>
       ipcRenderer.invoke("fs:pickFile", Array.isArray(filters) ? filters : []),

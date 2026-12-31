@@ -111,6 +111,17 @@ describe("a kept folder", () => {
     expect(await kept.open("ext.recipes", token)).toEqual({ error: "unwritable" });
   });
 
+  it("opens a folder it may only read when asked for reading alone", async () => {
+    const out = tempDir();
+    const { kept } = rig([out]);
+    const { token } = (await kept.pick(null, "ext.recipes", null))!;
+    vi.spyOn(fs.promises, "access").mockRejectedValue(Object.assign(new Error("EROFS: read-only file system"), { code: "EROFS" }));
+    expect(await kept.open("ext.recipes", token, true)).toEqual({ path: out });
+    fs.rmSync(out, { recursive: true });
+    expect(await kept.open("ext.recipes", token, true)).toEqual({ error: "gone" });
+    expect(await kept.open("ext.other", token, true)).toEqual({ error: "unknown" });
+  });
+
   it("opens the dialog at the folder it replaces, if that one is the extension's", async () => {
     const [a, b] = [tempDir(), tempDir()];
     const { kept, pickPath } = rig([a, b, null]);

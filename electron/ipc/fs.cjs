@@ -118,7 +118,7 @@ function fsChannels({ userData, fileWriter, shell, dialog, BrowserWindow, app, o
     {
       channel: "fs:keptFolder",
       privileged: true,
-      handler: (_e, id, token) => kept.open(String(id), String(token)),
+      handler: (_e, id, token, toRead) => kept.open(String(id), String(token), toRead === true),
     },
     {
       channel: "fs:forgetKeptFolder",
