@@ -13,7 +13,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import type { DevelopParams } from "@/catalog/types";
 import { useCatalogStore } from "@/state/catalog-store";
 import { useUIStore } from "@/state/ui-store";
-import { ContextMenu, type ContextMenuEntry } from "@/ui/components/ContextMenu";
+import { ContextMenu, type ContextMenuItem } from "@/ui/components/ContextMenu";
 import { splitFilename } from "@/catalog/copy-name";
 import { CopySettingsDialog } from "./CopySettingsDialog";
 import { RenamePhotoDialog } from "./RenamePhotoDialog";
@@ -21,7 +21,7 @@ import { useGridMenuItems } from "@/extensions/registry";
 import { guardCallback } from "@/extensions/guard";
 import { exportPhotoDataReport, renamePhoto, revealPhoto } from "@/project/folder-ops";
 import { confirmAndDeleteFromDisk, diskTrashAvailable } from "./delete-from-disk";
-import { sentences, t, useT } from "@/i18n";
+import { sentences, t, useT, type Translate } from "@/i18n";
 import { originalMissing, unavailableReason, withOriginals } from "@/catalog/missing-originals";
 import { removeFromCatalog } from "./use-culling-shortcuts";
 import { visibleStack, visibleStackMembers } from "./photo-navigation";
@@ -44,10 +44,28 @@ export interface PhotoActions {
   overlays: ReactNode;
 }
 
+/** An item of the photo menu. `id` is the keyboard action's (KEY_ACTIONS) when
+ *  there is one that does the same. */
+export interface PhotoMenuItem extends ContextMenuItem {
+  id: string;
+  /** The extension that contributed it. */
+  extensionId?: string;
+}
+
+/** The photo menu on `ids`, opened from photo `target`, worded by `tr`. */
+type PhotoMenuFor = (ids: string[], target: string, tr: Translate) => (PhotoMenuItem | "separator")[];
+
 // F2 and Copy settings ask by event, since the surface owns the dialogue. Only the
 // most recently mounted surface answers, so a Filmstrip open beside the grid
 // raises one dialogue, not two.
-const renameOwners: symbol[] = [];
+const surfaces: { current: PhotoMenuFor }[] = [];
+
+/** The items the photo menu would show on `ids`, for the command palette; none
+ *  while no photo surface is mounted. */
+export function photoMenuItems(ids: string[], target: string, tr: Translate): PhotoMenuItem[] {
+  const items = surfaces.at(-1)?.current(ids, target, tr) ?? [];
+  return items.filter((item) => item !== "separator");
+}
 
 /** `ids` with the members a collapsed stack hides: its cover stands for the whole
  *  stack on the grid. A member of an expanded stack stands for itself. */
@@ -92,11 +110,8 @@ export function usePhotoActions(): PhotoActions {
     ids: string[];
     target: string;
   } | null>(null);
-  const inStack = useCatalogStore((s) => {
-    if (!menu) return false;
-    const targeted = new Set(menu.ids);
-    return s.photos.some((p) => targeted.has(p.id) && p.stackId !== undefined);
-  });
+  // Drawn again when one of them joins or leaves a stack while the menu is open.
+  useCatalogStore((s) => menu !== null && s.photos.some((p) => p.stackId !== undefined && menu.ids.includes(p.id)));
   const onContextMenu = useCallback(
     (id: string, e: React.MouseEvent) => {
       e.preventDefault();
@@ -189,21 +204,19 @@ export function usePhotoActions(): PhotoActions {
       });
   }, []);
 
-  const ownerToken = useRef<symbol | null>(null);
-  ownerToken.current ??= Symbol("photo-surface");
+  const surface = useRef<PhotoMenuFor>(() => []);
   useEffect(() => {
-    const token = ownerToken.current!;
-    renameOwners.push(token);
+    surfaces.push(surface);
     const handler = (e: Event) => {
-      if (renameOwners[renameOwners.length - 1] !== token) return;
+      if (surfaces.at(-1) !== surface) return;
       const id = (e as CustomEvent<{ id: string }>).detail?.id;
       if (id) openRename(id);
     };
     window.addEventListener("sl-rename-photo", handler);
     return () => {
       window.removeEventListener("sl-rename-photo", handler);
-      const i = renameOwners.lastIndexOf(token);
-      if (i >= 0) renameOwners.splice(i, 1);
+      const i = surfaces.lastIndexOf(surface);
+      if (i >= 0) surfaces.splice(i, 1);
     };
   }, [openRename]);
 
@@ -256,9 +269,8 @@ export function usePhotoActions(): PhotoActions {
   }, []);
 
   useEffect(() => {
-    const token = ownerToken.current!;
     const handler = (e: Event) => {
-      if (renameOwners[renameOwners.length - 1] !== token) return;
+      if (surfaces.at(-1) !== surface) return;
       const id = (e as CustomEvent<{ id: string }>).detail?.id;
       if (id) void handleCopySettings(id);
     };
@@ -272,10 +284,10 @@ export function usePhotoActions(): PhotoActions {
     await pasteSettings(ids, clip);
   }, []);
 
-  const menuItems = useMemo<ContextMenuEntry[]>(() => {
-    if (!menu) return [];
-    const { ids, target } = menu;
-    const { setStack, clearStack, selectAll } = useCatalogStore.getState();
+  const menuFor = useCallback<PhotoMenuFor>((ids, target, tr) => {
+    const { photos, setStack, clearStack, selectAll } = useCatalogStore.getState();
+    const targeted = new Set(ids);
+    const inStack = photos.some((p) => targeted.has(p.id) && p.stackId !== undefined);
     const n = ids.length;
     const counted = (action: string, count = n) => (count > 1 ? tr("photos.menu.counted", { action, count }) : action);
     const missing = originalMissing(target);
@@ -289,11 +301,16 @@ export function usePhotoActions(): PhotoActions {
     return [
       ...(missing && canLocate()
         ? [
-            { label: tr("project.locate"), onClick: () => void locateMissingPhoto(target) } satisfies ContextMenuEntry,
+            {
+              id: "photo.locate",
+              label: tr("project.locate"),
+              onClick: () => void locateMissingPhoto(target),
+            } satisfies PhotoMenuItem,
             "separator" as const,
           ]
         : []),
       {
+        id: "photo.openInDevelop",
         label: tr("photos.menu.openInDevelop"),
         onClick: () => {
           setActivePhoto(target);
@@ -301,11 +318,13 @@ export function usePhotoActions(): PhotoActions {
         },
       },
       {
+        id: "photo.rename",
         label: tr("photos.menu.rename"),
         ...targetGone,
         onClick: () => openRename(target),
       },
       {
+        id: "photo.reveal",
         label: tr("photos.show.title"),
         disabled: !isNativeFS(),
         ...targetGone,
@@ -313,10 +332,12 @@ export function usePhotoActions(): PhotoActions {
       },
       "separator",
       {
+        id: "photo.copySettings",
         label: tr("photos.menu.copySettings"),
         onClick: () => void handleCopySettings(target),
       },
       {
+        id: "photo.pasteSettings",
         label: clipboard
           ? counted(tr("photos.menu.pasteSettings"))
           : tr("photos.menu.pasteNothing"),
@@ -324,47 +345,58 @@ export function usePhotoActions(): PhotoActions {
         onClick: () => void handlePasteSettings(ids),
       },
       {
+        id: "photo.updateProcessing",
         label: counted(tr("photos.menu.updateProcessing")),
         disabled: n === 0,
         onClick: () => void updateProcessing(ids),
       },
       "separator",
-      { label: counted(tr("photos.menu.rotateClockwise")), onClick: () => rotatePhotos(ids, 90) },
+      { id: "photo.rotateCW", label: counted(tr("photos.menu.rotateClockwise")), onClick: () => rotatePhotos(ids, 90) },
       {
+        id: "photo.rotateCCW",
         label: counted(tr("photos.menu.rotateCounterClockwise")),
         onClick: () => rotatePhotos(ids, -90),
       },
       "separator",
       {
+        id: "photo.stack",
         label: counted(tr("photos.menu.stack")),
         disabled: n < 2,
         onClick: () => void setStack(ids, { cover: target }),
       },
       {
+        id: "photo.unstack",
         label: counted(tr("photos.menu.unstack")),
         disabled: !inStack,
         onClick: () => void clearStack(withHiddenMembers(ids)),
       },
       {
+        id: "photo.selectStack",
         label: tr("photos.menu.selectStack"),
         disabled: !visibleStack(target),
         onClick: () => selectAll(visibleStackMembers(target)),
       },
       "separator",
-      { label: counted(tr("photos.reimport"), diskCount), ...allGone, onClick: () => void handleReimport(onDisk) },
-      { label: counted(tr("photos.menu.exportData")), onClick: () => void handleExportData(ids) },
+      {
+        id: "photo.reimport",
+        label: counted(tr("photos.reimport"), diskCount),
+        ...allGone,
+        onClick: () => void handleReimport(onDisk),
+      },
+      { id: "photo.exportData", label: counted(tr("photos.menu.exportData")), onClick: () => void handleExportData(ids) },
       "separator",
-      { label: counted(tr("common.remove")), danger: true, onClick: () => void handleRemove(ids) },
+      { id: "photo.remove", label: counted(tr("common.remove")), danger: true, onClick: () => void handleRemove(ids) },
       // Files go to the OS trash, so this stays recoverable; unavailable in
       // the plain-browser build, which has no path-level fs access.
       ...(diskTrashAvailable()
         ? [
             {
+              id: "photo.deleteDisk",
               label: counted(tr("photos.menu.deleteFromDisk"), diskCount),
               danger: true,
               ...allGone,
               onClick: () => void confirmAndDeleteFromDisk(onDisk),
-            } satisfies ContextMenuEntry,
+            } satisfies PhotoMenuItem,
           ]
         : []),
       // Extension-contributed actions (e.g. "Create virtual copy"), grouped
@@ -372,13 +404,15 @@ export function usePhotoActions(): PhotoActions {
       ...(gridMenuItems.length > 0
         ? [
             "separator" as const,
-            ...gridMenuItems.map((item): ContextMenuEntry => {
+            ...gridMenuItems.map((item): PhotoMenuItem => {
               const { label, enabled, onClick } = item;
               // The extension's own functions are guarded, not a closure per
               // render, so their throws add up to switching them off.
               const guard = <R,>(kind: string, fn: (photoIds: string[]) => R, fallback: R) =>
                 guardCallback(item.extensionId, `grid menu item ${kind}`, fn, fallback)(ids);
               return {
+                id: item.id,
+                extensionId: item.extensionId,
                 label: typeof label === "function" ? guard("label", label, item.id) : label,
                 danger: item.danger,
                 disabled: enabled ? !guard("enabled", enabled, false) : false,
@@ -389,8 +423,6 @@ export function usePhotoActions(): PhotoActions {
         : []),
     ];
   }, [
-    menu,
-    tr,
     clipboard,
     gridMenuItems,
     openRename,
@@ -403,8 +435,9 @@ export function usePhotoActions(): PhotoActions {
     handleRemove,
     setActivePhoto,
     setActiveModule,
-    inStack,
   ]);
+  surface.current = menuFor;
+  const menuItems = menu ? menuFor(menu.ids, menu.target, tr) : [];
 
   const overlays = (
     <>
