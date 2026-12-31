@@ -105,7 +105,9 @@ to 4 before the next release after it runs out.
 
 ### Windows
 
-The released installer is unsigned: the workflows have no Windows certificate.
+The released installer is unsigned: the workflows have no Windows certificate. The Microsoft Store
+signs what people install from there, for free. [Safelight in the Microsoft Store](MICROSOFT-STORE.md) has
+the setup, the steps for each release and the listing's text.
 
 ## Tuning the heuristics
 
