@@ -108,6 +108,7 @@ export default {
   "prefs.extensions.open": "Open Extensions…",
 
   "prefs.updates.openReleasePage": "Open release page",
+  "prefs.updates.openSnapStore": "Open Snap Store",
   "prefs.updates.viewRelease": "View release",
   "prefs.updates.downloading": "Downloading…",
   "prefs.updates.restarting": "Restarting…",

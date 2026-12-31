@@ -111,6 +111,7 @@ export default {
   "prefs.extensions.open": "打开扩展…",
 
   "prefs.updates.openReleasePage": "打开发布页面",
+  "prefs.updates.openSnapStore": "打开 Snap Store",
   "prefs.updates.viewRelease": "查看发布",
   "prefs.updates.downloading": "正在下载…",
   "prefs.updates.restarting": "正在重启…",

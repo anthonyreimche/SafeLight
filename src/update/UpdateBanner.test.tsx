@@ -315,6 +315,19 @@ describe("acting on it", () => {
     expect(banner()?.textContent).not.toContain("software installer");
   });
 
+  it("sends a snap to its store instead of downloading anything", async () => {
+    const user = userEvent.setup();
+    const bridge = desktop("store");
+    serve(release(NEWER));
+    await mount();
+
+    expect(screen.getByRole("button", { name: "View release" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Download" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Open Snap Store" }));
+    expect(window.open).toHaveBeenCalledWith("https://snapcraft.io/safelight", "_blank", "noopener,noreferrer");
+    expect(bridge.install).not.toHaveBeenCalled();
+  });
+
   it.each([
     ["a copy that can't install itself", () => void desktop("release-page")],
     ["the browser build", () => {}],

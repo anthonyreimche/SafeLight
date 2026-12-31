@@ -113,6 +113,16 @@ describe("Preferences ▸ Updates ▸ Release history", () => {
     expect(await screen.findByText("Restarting…")).toBeTruthy();
   });
 
+  // The store only has the newest version, so there is nothing to get for a row.
+  it("only shows a snap what each release brought", async () => {
+    desktop("store");
+    await showReleases();
+
+    expect(screen.getByRole("button", { name: "View release" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Download" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Open Snap Store" })).toBeNull();
+  });
+
   it.each([
     ["a copy that can't install itself", () => void desktop("release-page")],
     ["the browser build", () => {}],
@@ -215,5 +225,17 @@ describe("Preferences ▸ Updates ▸ Manual check", () => {
 
     expect(screen.queryByRole("button", { name: "Download" })).toBeNull();
     expect(screen.getByRole("button", { name: "Open release page" })).toBeTruthy();
+  });
+
+  it("sends a snap to its store", async () => {
+    desktop("store");
+    const user = userEvent.setup();
+    render(<PreferencesDialog />);
+    act(() => openPreferences("Updates"));
+    await user.click(screen.getByRole("button", { name: "Check now" }));
+    await user.click(await screen.findByRole("button", { name: "Open Snap Store" }));
+
+    expect(window.open).toHaveBeenCalledWith("https://snapcraft.io/safelight", "_blank", "noopener,noreferrer");
+    expect(screen.queryByRole("button", { name: "Download" })).toBeNull();
   });
 });
