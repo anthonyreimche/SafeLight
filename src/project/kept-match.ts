@@ -167,8 +167,11 @@ export async function matchKept(fs: MatchBridge, rootPath: string, base: string 
   for (const kept of atPath) {
     if (refused(kept)) continue;
     const before = kept.record.identity?.volume ?? null;
-    const otherDrive = before !== null && here.volume !== null && before !== here.volume;
-    if (otherDrive && (await isElsewhere(fs, kept))) continue;
+    const known = before !== null && here.volume !== null;
+    const otherDrive = known && before !== here.volume;
+    // Not the folder recorded, or the loop above had matched it. It may have been
+    // put back from a backup, unless the one recorded is in the computer.
+    if (known && (await isElsewhere(fs, kept))) continue;
     const unsure = otherDrive || (await judgeVolume(fs, rootPath, kept.dir)) === "other";
     return { kind: unsure ? "ask" : "kept", kept, here };
   }

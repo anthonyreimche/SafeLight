@@ -219,6 +219,13 @@ describe("a copy of the folder on a second drive", () => {
     expect(await session(shoot("D"))).toMatchObject({ storageLocation: "in-folder" });
   });
 
+  it("opens on its own catalogue at the original's old path on the same drive", async () => {
+    await keep();
+    returnAs("D", "F");
+    fs.cpSync(shoot("F"), shoot("D"), { recursive: true });
+    expect(await session(shoot("D"))).toMatchObject({ storageLocation: "in-folder" });
+  });
+
   it("asks when the original is away, and writes nothing", async () => {
     const dir = await keep();
     copyTo("D", "E");
