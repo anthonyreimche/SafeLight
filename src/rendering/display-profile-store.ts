@@ -9,6 +9,7 @@
 // recalibrated in place is picked up by choosing it again.
 
 import { create } from "zustand";
+import { inEnglish, type CoreKey } from "@/i18n";
 import { privilegedFs } from "@/native/privileged";
 import { getSettings, useSettings } from "@/state/settings-store";
 import {
@@ -22,9 +23,9 @@ export type DisplayProfileState =
   | { status: "off" }
   | { status: "loading"; path: string }
   | { status: "active"; path: string; description: string; transform: MonitorTransform }
-  | { status: "error"; path: string; error: string };
+  | { status: "error"; path: string; error: CoreKey };
 
-export const READ_ERROR = "Couldn't read the profile file.";
+export const READ_ERROR: CoreKey = "graphics.profile.unread";
 
 export const useDisplayProfile = create<DisplayProfileState>(() => ({ status: "off" }));
 
@@ -77,7 +78,7 @@ async function load(path: string): Promise<void> {
     parsed = { ok: false, error: PROFILE_ERROR.notIcc };
   }
   if (!parsed.ok) {
-    console.warn(`[display-profile] can't use ${path}: ${parsed.error}`);
+    console.warn(`[display-profile] can't use ${path}: ${inEnglish(parsed.error)}`);
     useDisplayProfile.setState({ status: "error", path, error: parsed.error }, true);
     return;
   }

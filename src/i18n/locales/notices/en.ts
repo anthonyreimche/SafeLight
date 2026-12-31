@@ -61,4 +61,13 @@ export default {
   "whatsNew.title": "What's new in Safelight",
   "whatsNew.titleVersion": "What's new in Safelight {version}",
   "whatsNew.all": "All changes",
+  "graphics.profile.unread": "Couldn't read the profile file.",
+  "graphics.profile.notIcc": "This file isn't an ICC profile, or it's damaged.",
+  "graphics.profile.notRgb": "This isn't an RGB display profile.",
+  "graphics.profile.noMatrix": "This profile has no matrix and tone curves. Profiles made as \"curves + matrix\" or \"single curve + matrix\" work.",
+  "graphics.profile.curveType": "This profile uses a tone curve type Safelight can't read.",
+  "graphics.profile.primaries": "This profile's primaries don't describe a red, green and blue display. Profiles built with a swapped matrix aren't supported.",
+  "update.notAList": "GitHub didn't send a list of releases",
+  "update.unreadableList": "GitHub's release list couldn't be read",
+  "update.http": "GitHub answered HTTP {status}",
 } as const;

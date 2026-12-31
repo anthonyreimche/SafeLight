@@ -64,4 +64,13 @@ export default {
   "whatsNew.title": "Safelight 更新内容",
   "whatsNew.titleVersion": "Safelight {version} 更新内容",
   "whatsNew.all": "所有更改",
+  "graphics.profile.unread": "无法读取配置文件。",
+  "graphics.profile.notIcc": "此文件不是 ICC 配置文件，或已损坏。",
+  "graphics.profile.notRgb": "这不是 RGB 显示器配置文件。",
+  "graphics.profile.noMatrix": "此配置文件没有矩阵和色调曲线。以“曲线 + 矩阵”或“单条曲线 + 矩阵”方式创建的配置文件可以使用。",
+  "graphics.profile.curveType": "此配置文件使用了 Safelight 无法读取的色调曲线类型。",
+  "graphics.profile.primaries": "此配置文件的原色描述的不是红、绿、蓝显示器。不支持使用对调矩阵创建的配置文件。",
+  "update.notAList": "GitHub 没有发送发布版本列表",
+  "update.unreadableList": "无法读取 GitHub 的发布版本列表",
+  "update.http": "GitHub 返回 HTTP {status}",
 } satisfies Translation<typeof en>;

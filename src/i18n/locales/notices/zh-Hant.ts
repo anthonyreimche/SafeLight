@@ -64,4 +64,13 @@ export default {
   "whatsNew.title": "Safelight 更新內容",
   "whatsNew.titleVersion": "Safelight {version} 更新內容",
   "whatsNew.all": "所有變更",
+  "graphics.profile.unread": "無法讀取描述檔。",
+  "graphics.profile.notIcc": "此檔案不是 ICC 描述檔，或已損壞。",
+  "graphics.profile.notRgb": "這不是 RGB 顯示器描述檔。",
+  "graphics.profile.noMatrix": "此描述檔沒有矩陣和色調曲線。以「曲線 + 矩陣」或「單一曲線 + 矩陣」方式建立的描述檔可以使用。",
+  "graphics.profile.curveType": "此描述檔使用了 Safelight 無法讀取的色調曲線類型。",
+  "graphics.profile.primaries": "此描述檔的原色描述的不是紅、綠、藍顯示器。不支援使用對調矩陣建立的描述檔。",
+  "update.notAList": "GitHub 沒有傳送發行版本清單",
+  "update.unreadableList": "無法讀取 GitHub 的發行版本清單",
+  "update.http": "GitHub 回應 HTTP {status}",
 } satisfies Translation<typeof en>;

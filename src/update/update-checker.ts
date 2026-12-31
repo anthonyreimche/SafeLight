@@ -8,6 +8,7 @@
 // user has dismissed a particular version so the banner doesn't reappear.
 
 import { isSemver, isNewer, compareSemver } from "./semver";
+import { t } from "@/i18n";
 import { privilegedUpdates } from "@/native/privileged";
 import type { UpdateSupport } from "@/extensions/types";
 
@@ -97,7 +98,7 @@ function notAListDetail(data: unknown): string {
   const message = (data as { message?: unknown } | null)?.message;
   return typeof message === "string" && message
     ? message
-    : "GitHub didn't send a list of releases";
+    : t("update.notAList");
 }
 
 function isRelease(v: unknown): v is GHRelease {
@@ -126,13 +127,13 @@ async function fetchReleases(fresh: boolean): Promise<FetchOutcome> {
         headers: { Accept: "application/vnd.github+json" },
         signal: AbortSignal.timeout(8000),
       });
-      if (!resp.ok) return { ok: false, reason: "network", detail: `GitHub answered HTTP ${resp.status}` };
+      if (!resp.ok) return { ok: false, reason: "network", detail: t("update.http", { status: resp.status }) };
       data = await resp.json();
     }
     if (!Array.isArray(data)) return { ok: false, reason: "parse", detail: notAListDetail(data) };
     const releases = data.filter(isRelease);
     if (data.length > 0 && releases.length === 0) {
-      return { ok: false, reason: "parse", detail: "GitHub's release list couldn't be read" };
+      return { ok: false, reason: "parse", detail: t("update.unreadableList") };
     }
     return { ok: true, releases };
   } catch (e) {

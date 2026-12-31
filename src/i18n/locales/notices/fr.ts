@@ -64,4 +64,13 @@ export default {
   "whatsNew.title": "Nouveautés de Safelight",
   "whatsNew.titleVersion": "Nouveautés de Safelight {version}",
   "whatsNew.all": "Toutes les modifications",
+  "graphics.profile.unread": "Impossible de lire le fichier du profil.",
+  "graphics.profile.notIcc": "Ce fichier n'est pas un profil ICC, ou il est endommagé.",
+  "graphics.profile.notRgb": "Ce n'est pas un profil d'écran RVB.",
+  "graphics.profile.noMatrix": "Ce profil n'a ni matrice ni courbes de tonalité. Les profils créés en « courbes + matrice » ou « courbe unique + matrice » fonctionnent.",
+  "graphics.profile.curveType": "Ce profil utilise un type de courbe de tonalité que Safelight ne peut pas lire.",
+  "graphics.profile.primaries": "Les primaires de ce profil ne décrivent pas un écran rouge, vert et bleu. Les profils construits avec une matrice permutée ne sont pas pris en charge.",
+  "update.notAList": "GitHub n'a pas envoyé de liste de versions",
+  "update.unreadableList": "La liste des versions de GitHub n'a pas pu être lue",
+  "update.http": "GitHub a répondu HTTP {status}",
 } satisfies Translation<typeof en>;

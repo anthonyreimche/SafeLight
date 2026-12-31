@@ -7,6 +7,7 @@
 // ICC profile with the native dialogue, names the profile in use and the tone
 // curve it is treated as, and says why when it can't use one.
 
+import { inEnglish } from "@/i18n";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -126,6 +127,6 @@ describe("Preferences ▸ Rendering ▸ Display profile", () => {
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
     act(() => updateSettings({ displayProfilePath: "/gone.icc" }));
     showRendering();
-    expect(await screen.findByText(READ_ERROR)).toBeTruthy();
+    expect(await screen.findByText(inEnglish(READ_ERROR))).toBeTruthy();
   });
 });

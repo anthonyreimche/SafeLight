@@ -64,4 +64,13 @@ export default {
   "whatsNew.title": "Neu in Safelight",
   "whatsNew.titleVersion": "Neu in Safelight {version}",
   "whatsNew.all": "Alle Änderungen",
+  "graphics.profile.unread": "Die Profildatei konnte nicht gelesen werden.",
+  "graphics.profile.notIcc": "Diese Datei ist kein ICC-Profil oder sie ist beschädigt.",
+  "graphics.profile.notRgb": "Dies ist kein RGB-Anzeigeprofil.",
+  "graphics.profile.noMatrix": "Dieses Profil hat keine Matrix und keine Tonwertkurven. Als „Kurven + Matrix“ oder „Einzelkurve + Matrix“ erstellte Profile funktionieren.",
+  "graphics.profile.curveType": "Dieses Profil verwendet eine Art von Tonwertkurve, die Safelight nicht lesen kann.",
+  "graphics.profile.primaries": "Die Primärfarben dieses Profils beschreiben keine Anzeige mit Rot, Grün und Blau. Profile mit vertauschter Matrix werden nicht unterstützt.",
+  "update.notAList": "GitHub hat keine Liste der Releases gesendet",
+  "update.unreadableList": "Die Release-Liste von GitHub konnte nicht gelesen werden",
+  "update.http": "GitHub antwortete mit HTTP {status}",
 } satisfies Translation<typeof en>;
