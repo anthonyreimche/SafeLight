@@ -150,6 +150,31 @@ export function toggleDockPanelFloating(id: string): void {
   });
 }
 
+/** Bring panel `id` in front of the person, expanded: scrolled into view where
+ *  it is open, else opened in its default dock, or floating when it has none
+ *  in this module. */
+export function showDockPanel(id: string): void {
+  if (!openableHere(id)) return;
+  const { floating, rails, open } = useDockStore.getState();
+  // Rendered at once, so there is a panel to scroll to.
+  flushSync(() => {
+    if (open.includes(id)) {
+      const side = id in floating ? "floating" : rails.find((r) => r.panels.includes(id))?.side;
+      if (side) showSide(side);
+      bringToFront(id);
+    } else {
+      const place = defaultDockHere(id);
+      if (place) dockAtEnd(id, place);
+      else {
+        toggleDockPanelFloating(id);
+        showSide("floating");
+      }
+    }
+    setPanelCollapsed(id, false);
+  });
+  revealPanel(id);
+}
+
 const CLOSED_LIMIT = 25;
 
 /** Close a panel, remembering where it sat for reopenClosedDockPanel. */

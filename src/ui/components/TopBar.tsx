@@ -5,7 +5,6 @@
 
 import { useEffect } from "react";
 import { useCatalogStore } from "@/state/catalog-store";
-import { useProjectStore } from "@/project/project-store";
 import { detachedModule, reattachSelf } from "@/state/detach";
 import { moduleLabel, useTopBarButtons } from "@/extensions/registry";
 import { LoadingDots } from "./LoadingDots";
@@ -14,7 +13,7 @@ import { ViewMenu } from "./ViewMenu";
 import { LayoutMenu } from "./LayoutMenu";
 import { openPreferences } from "@/ui/preferences/preferences-store";
 import { openExtensions } from "./extensions-dialog-store";
-import { confirmDialog } from "./ConfirmDialog";
+import { leaveProject } from "./leave-project";
 import { ReportIssueButton } from "./ReportIssueButton";
 import { EssentialsNotice } from "./EssentialsNotice";
 import { SupersededNotice } from "./SupersededNotice";
@@ -140,21 +139,6 @@ export function TopBar() {
   useTitleBarOverlay("--color-surface-1"); // bar bg in both the app and detached branches
   const t = useT();
   const dm = detachedModule();
-  const closeProject = useProjectStore((s) => s.closeProject);
-  // Closing keeps every edit; only an import still running is cut short.
-  const leaveProject = async () => {
-    const { opening, importDone, importTotal } = useProjectStore.getState();
-    if (opening || importDone < importTotal) {
-      const confirmed = await confirmDialog({
-        title: t("shell.closeProject.title"),
-        message: t("shell.closeProject.message"),
-        confirmLabel: t("shell.closeProject.title"),
-        cancelLabel: t("shell.closeProject.keepWorking"),
-      });
-      if (!confirmed) return;
-    }
-    closeProject();
-  };
   const needsReconnect = useCatalogStore((s) => s.needsReconnect);
   const reconnecting = useCatalogStore((s) => s.reconnecting);
   const reconnectFiles = useCatalogStore((s) => s.reconnectFiles);

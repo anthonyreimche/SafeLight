@@ -1662,6 +1662,11 @@ export interface KeyActionContribution {
    *  matched by one call, so a held state can't stick. Needs Safelight
    *  3.2.9. */
   onRelease?(): void;
+  /** Whether the action can run now, asked each time the command palette
+   *  opens: false greys it out there. A press of the keys calls `handler`
+   *  either way. Every `"press"` action is in the palette, one with no keys
+   *  (`defaultCombo: ""`) too. Needs Safelight 3.3.1. */
+  enabled?(): boolean;
 }
 
 /** An action in `api.keybindings.list()`. Earlier versions list only the

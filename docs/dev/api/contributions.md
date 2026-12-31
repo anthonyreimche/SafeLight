@@ -563,6 +563,7 @@ interface KeyActionContribution {
   kind?: "press" | "hold" | "wheel"; // 3.2.9; "press" when left out
   handler(): void;
   onRelease?(): void;         // 3.2.9
+  enabled?(): boolean;        // 3.3.1
 }
 ```
 
@@ -575,6 +576,29 @@ When keys are already taken (Safelight 3.2.10; earlier, the first extension to r
 - Two extensions' defaults on the same keys go to an official or verified extension (installed from a repository on the verified list) before any other.
 - Between two of the same standing, the one whose extension id sorts first has them, whichever loaded first.
 - Once the extensions have loaded, one notice in the top bar names the extensions that clash and which one has the keys, and **Preferences ▸ Shortcuts** marks both rows so the person can choose other keys.
+
+### In the command palette
+
+Safelight 3.3.1. The command palette (**Ctrl+Shift+P**) finds what you register without any work from you:
+
+- every `"press"` action, with its live shortcut. Register one with `defaultCombo: ""` to put a command in the palette without taking keys. `"hold"` and `"wheel"` actions are left out, since they need their key or wheel.
+- your [photo menu items](#gridmenuitemcontribution), run on the selected photos. One with the same label as one of your actions is listed once, as the action.
+- your panels, layouts, themes, settings and top-bar buttons, your extension itself, and your [console commands](stores.md#apicommands-326).
+
+`enabled` says whether an action can run now. The palette asks each time it opens, and greys the action out on `false`. A press of the keys calls `handler` either way, so keep your own check there.
+
+```typescript
+api.registerKeybinding({
+  id: "acme.dust.find",
+  label: "Find dust spots",
+  category: "Library",
+  defaultCombo: "",
+  enabled: () => api.catalog.targetIds().length > 0,
+  handler: () => findSpots(api.catalog.targetIds()),
+});
+```
+
+Labels are searched in the person's language and in the English you registered, so name an action by what it does.
 
 ### Held keys and the wheel
 
