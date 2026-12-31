@@ -41,6 +41,15 @@ describe("ModuleTabs", () => {
     expect(useUIStore.getState().activeModule).toBe("map");
   });
 
+  it("says which module is showing, and none for one in its own window", () => {
+    const { unmount } = render(<ModuleTabs />);
+    expect(screen.getByRole("button", { current: "page" }).textContent).toBe("Library");
+    unmount();
+    useUIStore.setState({ detached: new Set(["library"]) });
+    render(<ModuleTabs />);
+    expect(screen.queryByRole("button", { current: "page" })).toBeNull();
+  });
+
   it("shows a popped-out module as detached and offers to re-attach it", () => {
     registerModule("ext", { id: "map", label: "Map", component: View });
     useUIStore.setState({ detached: new Set(["map"]) });

@@ -25,6 +25,7 @@ export function ExtensionsSection() {
         hint={t("prefs.extensions.topic.hint")}
       >
         <input
+          aria-label={t("prefs.extensions.topic")}
           value={topic}
           onChange={(e) => updateSettings({ extensionTopic: e.target.value })}
           onBlur={(e) => {
