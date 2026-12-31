@@ -29,7 +29,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { peakOf, watchMemory } from "./memory.mjs";
-import { BUSY_LIMIT_PERCENT, INTEGRATED_GRAPHICS, busyPercent, problemsOf, tableRow } from "./record.mjs";
+import { BUSY_LIMIT_PERCENT, INTEGRATED_GRAPHICS, busyPercent, problemsOf, publishable, tableRow } from "./record.mjs";
 import { STANDARD_SET, syntheticRaw } from "./synthetic-raw.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -38,6 +38,7 @@ const LAUNCH_LIMIT_MS = 180_000;
 // Longer than Safelight's own limits on a decode or an export, so what ends a
 // slow one is Safelight and not the check.
 const PHOTO_LIMIT_MS = 600_000;
+const RELOAD_LIMIT_MS = 60_000;
 const SETTLE_MS = 6_000;
 const DRAG_MS = 6_000;
 const READS = 20;
@@ -238,6 +239,17 @@ async function busyNow() {
 
 const settled = (promise) => promise.catch((e) => ({ error: e.message }));
 
+/** Safelight's own account of the run. After a crash it loads its window again,
+ *  and the record of the crash is only there once it has. */
+async function healthOf(page) {
+  const deadline = Date.now() + RELOAD_LIMIT_MS;
+  for (;;) {
+    const health = await settled(page.call("health"));
+    if (!health.error || Date.now() > deadline) return health;
+    await sleep(1_000);
+  }
+}
+
 /** The session: every step's figures, and the memory held during each. */
 async function session(page, photos, memory) {
   const steps = {};
@@ -267,7 +279,7 @@ async function session(page, photos, memory) {
       else results[i].exported = exported;
     }
   });
-  return { photos: results, edit, zoom, memoryBySteps: steps, health: await settled(page.call("health")) };
+  return { photos: results, edit, zoom, memoryBySteps: steps, health: await healthOf(page) };
 }
 
 async function main() {
@@ -341,7 +353,7 @@ async function main() {
       problems: problemsOf(run),
     };
     const out = path.resolve(options.out ?? `hardware-check-${record.date}-${settings}.json`);
-    fs.writeFileSync(out, `${JSON.stringify(record, null, 2)}\n`);
+    fs.writeFileSync(out, `${JSON.stringify(publishable(record), null, 2)}\n`);
     console.log(record.problems.length ? `Failed:\n- ${record.problems.join("\n- ")}` : "Passed: every step finished.");
     console.log(`${tableRow(record)}\nRecord: ${out}`);
     process.exitCode = record.problems.length ? 1 : 0;

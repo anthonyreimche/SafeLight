@@ -7,7 +7,7 @@ import { describe, expect, test } from "vitest";
 import { INTEGRATED_GRAPHICS as appPreset } from "../../src/diagnostics/integrated-gpu";
 import { findJpegEnd, jpegDimensions } from "../../src/raw/raw-preview";
 import { parseSmapsRollup, parseWindowsSample, peakOf, processTree } from "./memory.mjs";
-import { INTEGRATED_GRAPHICS, busyPercent, problemsOf, tableRow } from "./record.mjs";
+import { INTEGRATED_GRAPHICS, busyPercent, problemsOf, publishable, tableRow } from "./record.mjs";
 import { STANDARD_SET, syntheticRaw } from "./synthetic-raw.mjs";
 
 const sample = (privateMB: number, gpuDedicatedMB: number | null, gpuSharedMB: number | null) => ({
@@ -137,6 +137,13 @@ describe("the record", () => {
     expect(problemsOf({ ...passed, edit: { ...passed.edit, drawn: 18 } })).toEqual(["2 of 20 edits didn't draw"]);
     expect(problemsOf({ ...passed, zoom: { drawn: true, shown: "Fit" } })).toEqual(["the 100% view didn't draw (the zoom was Fit)"]);
     expect(problemsOf({ ...passed, health: { error: "the window closed" } })).toEqual(["Safelight stopped answering: the window closed"]);
+  });
+
+  test("a record whose times aren't comparable is written without them", () => {
+    const record = { ...passed, startMs: 9000, timesComparable: false };
+    expect(JSON.stringify(publishable(record))).not.toMatch(/ms"/i);
+    expect(publishable(record).photos[0].exported.width).toBe(6000);
+    expect(publishable({ ...record, timesComparable: true })).toEqual({ ...record, timesComparable: true });
   });
 
   test("the table leaves times out when other programs were busy", () => {

@@ -58,6 +58,23 @@ export function problemsOf({ photos, edit, zoom, health }) {
   return problems;
 }
 
+/** The record as it is written: without its times when they aren't comparable,
+ *  so nobody quotes one later. */
+export function publishable(record) {
+  if (record.timesComparable) return record;
+  const { startMs: _start, edit, photos, ...rest } = record;
+  const untimed = (step) => {
+    if (!step) return step;
+    const { ms: _ms, drawAndReadMs: _drawn, ...kept } = step;
+    return kept;
+  };
+  return {
+    ...rest,
+    photos: photos.map((p) => ({ ...p, opened: untimed(p.opened), exported: untimed(p.exported) })),
+    edit: untimed(edit),
+  };
+}
+
 const gb = (mb) => (mb === null || mb === undefined ? "not read" : `${(mb / 1024).toFixed(1)} GB`);
 
 /** The graphics device's name inside WebGL's renderer text, which ANGLE wraps
