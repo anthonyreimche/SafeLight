@@ -30,6 +30,7 @@ All notable changes to Safelight are documented in this file.
 
 ### Changed
 - **Find an extension by what it does** — the Extensions window's home page now lists small groups under each category, such as **Grain and noise**, **Make a set match** or **Frames and watermarks**, each with a handful of extensions, and a category page can be narrowed to one of them. Cards show the name and what the extension does in full, so about twice as many fit; themes and **Featured** keep their pictures. An extension's page lists the others that do the same job. **All extensions** shows everything, **Popular** goes by downloads, and the category list starts open with a count beside each one. Search also finds "add my logo".
+- **Vote for the features you want** — add a 👍 to the first post of a request on GitHub, and it counts towards what gets built next (#427). The roadmap page on GitHub links to the open requests, most votes first.
 
 ### Fixed
 - **macOS no longer calls a downloaded Safelight damaged** — the Mac app is now sealed when it's packaged, so macOS says it couldn't verify the app and lets you open it from **System Settings ▸ Privacy & Security ▸ Open Anyway**, without Terminal (#419). Safelight still isn't notarized by Apple, so this step is needed once for each copy you download.
