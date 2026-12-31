@@ -18,7 +18,15 @@ const REQUEST_SILENCE_MS = 30_000;
 const LONG_REQUEST_MS = 5 * 60_000;
 
 /** What a thumbnail request is answered with: its blob, or its frame as floats. */
-export type ThumbAnswer = Extract<WorkerResponse, { type: "thumbnail" | "thumbnailFloat" }>;
+export type ThumbAnswer = Extract<WorkerResponse, { type: "thumbnail" | "thumbnailFloat" | "thumbnailTooLarge" }>;
+
+/** Why a frame asked of the thumbnail renderer was refused rather than cut. */
+export class FrameTooLarge extends Error {
+  constructor({ width, height }: { width: number; height: number }) {
+    super(`a ${width}×${height} frame is more than the graphics card can draw whole`);
+    this.name = "FrameTooLarge";
+  }
+}
 
 type Pending<K, T> = Map<K, (value: T) => void>;
 

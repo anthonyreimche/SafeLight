@@ -507,6 +507,7 @@ Notes:
 - `direction: "horizontal"` (3.2.9) fills each column downward and scrolls across, for a strip of thumbnails in a bottom rail. A plain vertical wheel scrolls it across, since it has nothing to scroll down.
 - A cell size can be a function of the grid's viewport, its size inside the scrollbar, so thumbnails follow the rail they sit in. A grid whose cells follow its cross axis this way keeps its scrollbar showing, or the scrollbar coming and going would resize the cells.
 - A vertical grid whose `items` is the very list `useVisiblePhotos` returned draws a heading over each of the Library's [groups](contributions.md#librarygroupingcontribution) (3.3.1), as the Library does. Pass a copy of the list, `[...photos]`, for a grid without them.
+- Pass `role="listbox"` and an `aria-label` when the cells are photos: a `Thumbnail` or `PhotoListRow` is an option, and a screen reader reads its name and whether it is selected only inside a listbox. The grid is then a multi-select listbox, and focus follows the active photo from one of its cells to the next. The arrow and paging keys stay the app's from the grid itself and its group headings as well as from a cell (3.3.1; before, a listbox kept them there and the photo didn't change).
 - `renderCell`'s `cell` (3.2.9) is the size the cell was given, for a cell drawn at a size, such as a `Thumbnail`.
 
 ```typescript

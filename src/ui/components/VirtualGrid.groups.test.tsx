@@ -15,6 +15,7 @@ import { registerLibraryGrouping, useRegistry } from "@/extensions/registry";
 import { useVisiblePhotos } from "@/modules/library/photo-navigation";
 import { NO_FILTER } from "@/modules/library/visible-photos";
 import { useCatalogStore } from "@/state/catalog-store";
+import { ownsKey } from "@/state/keybindings-store";
 import { useUIStore } from "@/state/ui-store";
 import { GROUP_HEADING_HEIGHT } from "./grid-layout";
 import { VirtualGrid, type VirtualGridProps } from "./VirtualGrid";
@@ -208,4 +209,23 @@ describe("scrolling a grouped grid", () => {
     view.rerender(<Grid scrollToIndex={12} />);
     expect(scroller.scrollTop).toBe(0);
   });
+});
+
+// A listbox keeps the arrows and paging keys for itself, but a photo grid's are
+// the app's shortcuts, which move the active photo.
+describe("a grid that is a listbox of photos", () => {
+  const keeps = (target: HTMLElement, key: string) => {
+    const e = new KeyboardEvent("keydown", { key, bubbles: true });
+    target.dispatchEvent(e);
+    return ownsKey(e);
+  };
+
+  it.each(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"])(
+    "leaves %s to the app, from the grid itself and from a group's heading",
+    (key) => {
+      render(<Grid role="listbox" aria-label="Photos" />);
+      expect(keeps(screen.getByRole("listbox", { name: "Photos" }), key)).toBe(false);
+      expect(keeps(heading(/Alpha/), key)).toBe(false);
+    },
+  );
 });
