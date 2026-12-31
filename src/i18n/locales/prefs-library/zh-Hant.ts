@@ -83,6 +83,8 @@ export default {
   "prefs.previews.catalogueLocation.separate": "獨立資料夾",
   "prefs.previews.keptHere": "此專案的目錄保存在這台電腦上",
   "prefs.previews.keptHere.tooltip": "其他電腦也可能開啟此專案的資料夾，因此這台電腦會將自己的目錄、專案歷程和預覽保存在本機資料中。只共用相片，不會從這裡寫入任何內容到該資料夾的 .safelight。",
+  "prefs.previews.moveBack": "移回資料夾…",
+  "prefs.previews.moveBack.tooltip": "將此專案的星等和編輯（包括在這裡所做的變更）重新儲存到相片所在的資料夾。此後，只有資料夾在時專案才能開啟。",
   "prefs.previews.separateLocation": "獨立目錄位置",
   "prefs.previews.separateLocation.hint": "獨立資料夾目錄——以及唯讀來源的自動備援——的存放位置。每個來源資料夾都有自己的子資料夾，依路徑命名，因此每次開啟都保持不變。預設：應用程式的資料目錄。",
   "prefs.previews.separateLocation.default": "應用程式資料資料夾（預設）",

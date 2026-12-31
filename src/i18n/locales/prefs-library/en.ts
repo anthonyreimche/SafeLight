@@ -80,6 +80,8 @@ export default {
   "prefs.previews.catalogueLocation.separate": "Separate folder",
   "prefs.previews.keptHere": "This project's catalogue is kept on this computer",
   "prefs.previews.keptHere.tooltip": "Other computers may open this project's folder too, so this computer keeps its own catalogue, project history and previews in its data. Only the photos are shared, and nothing is written to the folder's .safelight from here.",
+  "prefs.previews.moveBack": "Move it back to the folder…",
+  "prefs.previews.moveBack.tooltip": "Saves this project's ratings and edits in the folder with its photos again, with what was changed here. The project then opens only while the folder is there.",
   "prefs.previews.separateLocation": "Separate catalogue location",
   "prefs.previews.separateLocation.hint": "Where Separate folder catalogues — and the automatic fallback for read-only sources — are stored. Each source folder gets its own subfolder, keyed by path so it's stable across opens. Default: the app's data directory.",
   "prefs.previews.separateLocation.default": "App data folder (default)",

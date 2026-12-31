@@ -63,6 +63,11 @@ const privileged = {
       ),
     externalCatalogVariants: (p, base) =>
       ipcRenderer.invoke("fs:externalCatalogVariants", String(p), base ? String(base) : null),
+    // The catalogues this computer keeps for project folders, which folder a path
+    // is, and where that folder is mounted now.
+    keptCatalogs: (base) => ipcRenderer.invoke("fs:keptCatalogs", base ? String(base) : null),
+    folderIdentity: (p) => ipcRenderer.invoke("fs:folderIdentity", String(p)),
+    findFolder: (identity) => ipcRenderer.invoke("fs:findFolder", identity),
     sourceCatalogDir: (key, name) =>
       ipcRenderer.invoke("fs:sourceCatalogDir", String(key), String(name)),
     listExternalCatalogs: (base) =>

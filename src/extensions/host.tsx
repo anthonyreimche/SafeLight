@@ -891,6 +891,7 @@ export function makeScopedAPI(
       trashPhotos: confirmAndDeleteFromDisk,
       canTrashPhotos: diskTrashAvailable,
       keepOnThisComputer: () => useProjectStore.getState().keepOnThisComputer(),
+      moveCatalogueToFolder: () => useProjectStore.getState().moveCatalogueToFolder(),
       isKeptOnThisComputer: () => useProjectStore.getState().keptOnThisComputer,
       useKeptOnThisComputer: () => useProjectStore((s) => s.keptOnThisComputer),
       isFolderAway: () => useProjectStore.getState().folderAway,

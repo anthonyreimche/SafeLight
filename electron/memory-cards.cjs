@@ -130,6 +130,8 @@ function createCardScanner(deps = {}) {
   }
 
   return {
+    /** Where a drive could be mounted, in the order they are listed. */
+    mounts: mountPoints,
     /** The cards mounted now: `{ id, name, path }` each, `id` new for each card. */
     list() {
       if (last && now() - last.at < FRESH_MS) return Promise.resolve(last.cards);

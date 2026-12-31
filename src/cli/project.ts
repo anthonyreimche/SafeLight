@@ -14,7 +14,8 @@ import type { NativeFsBridge } from "@/extensions/api/native-bridge";
 import type { OpenedProject, ProjectStorage, ProjectStorageDeps } from "@/project/project-storage";
 import { ProjectLockedError, type StorageOpenOptions } from "@/project/storage-options";
 import { catalogueBase } from "./node-fs";
-import { keptWorkingDir } from "@/project/kept-here";
+import { matchKept } from "@/project/kept-match";
+import { MOVED_BACK_MARK } from "@/project/separate-catalogs";
 import {
   CliError,
   type CliEnv,
@@ -135,8 +136,14 @@ export function createProjectService(env: CliEnv, bridge: NativeFsBridge): Proje
 
   /** The project whose folder is `dir`, when it holds a catalogue. */
   const projectAt = async (dir: string): Promise<ProjectRef | null> => {
-    const kept = await keptWorkingDir(bridge, dir, catalogBase());
-    if (kept !== null) return { root: dir, workingDir: kept, location: "external" };
+    const match = await matchKept(bridge, dir, catalogBase());
+    if (match?.kind === "ask")
+      throw new CliError(
+        1,
+        `${dir} may be the project Safelight keeps a catalogue for on this computer, last opened at ${match.kept.path}, or a copy of it.`,
+        "Open the folder in Safelight once and answer its question.",
+      );
+    if (match) return { root: dir, workingDir: match.kept.dir, location: "external" };
     const inFolder = path.join(dir, ".safelight");
     if (await bridge.exists(path.join(inFolder, CATALOG_FILE))) {
       return { root: dir, workingDir: inFolder, location: "in-folder" };
@@ -150,7 +157,8 @@ export function createProjectService(env: CliEnv, bridge: NativeFsBridge): Proje
     const base = catalogBase();
     for (const variant of (await bridge.externalCatalogVariants?.(dir, base)) ?? [1]) {
       const external = (await bridge.externalCatalogDir?.(dir, base, false, variant)) ?? null;
-      if (external !== null && (await bridge.exists(path.join(external, CATALOG_FILE)))) {
+      if (external === null || (await bridge.exists(path.join(external, MOVED_BACK_MARK)))) continue;
+      if (await bridge.exists(path.join(external, CATALOG_FILE))) {
         return { root: dir, workingDir: external, location: "external" };
       }
     }

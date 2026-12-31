@@ -1980,10 +1980,18 @@ export interface SafelightAPI {
      *  writes nothing there again. Resolves true once it is kept (already, or
      *  now); false with no project open, or in the browser build. Rejects when
      *  the copy fails, with the project open again as it was. A call made while
-     *  a project opens waits for it; calls made while one runs share it. It
-     *  can't be undone from here. A library source's catalogue is always kept
-     *  here. Needs Safelight 3.2.10. */
+     *  a project opens waits for it; calls made while one runs share it.
+     *  moveCatalogueToFolder takes it back. A library source's catalogue is
+     *  always kept here. Needs Safelight 3.2.10. */
     keepOnThisComputer(): Promise<boolean>;
+    /** Move the open project's catalogue, kept on this computer, back into its
+     *  folder with the ratings and edits made here. Safelight shows the person what
+     *  changed here and in the folder, asks whose change stays where both changed
+     *  the same thing, keeps both catalogues as they were, and opens the project on
+     *  the folder's. The project's offline copies go. Resolves true once it is
+     *  moved; false when the catalogue isn't kept here, they said no, or it couldn't
+     *  be moved, which Safelight tells them. Needs Safelight 3.3.1. */
+    moveCatalogueToFolder(): Promise<boolean>;
     /** Whether the open project's catalogue is kept on this computer. Needs
      *  Safelight 3.2.10. */
     isKeptOnThisComputer(): boolean;

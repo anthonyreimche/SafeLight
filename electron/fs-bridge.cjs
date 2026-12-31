@@ -14,6 +14,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const { readFileRange } = require("./file-range.cjs");
 const { acquireLock, refreshLock, releaseLock } = require("./file-lock.cjs");
+const { createFolderFinder } = require("./folder-identity.cjs");
 
 // Base directory for "separate" catalogues: the user's override if set, else a
 // stable folder under the app's userData. Shared by the resolve + list handlers
@@ -143,6 +144,9 @@ function notRoot(p) {
   return p;
 }
 
+// The leaf of a separate catalogue's folder: "<slug>-<8 hex>[-<n>]" (catalogStem).
+const CATALOG_LEAF = /-[0-9a-f]{8}(-\d+)?$/;
+
 const LOCK_OWNERS = new Set(["safelight", "slu"]);
 
 const lockFile = (workingDir) => path.join(absolutePath(workingDir), "writer.lock");
@@ -157,6 +161,7 @@ const lockFile = (workingDir) => path.join(absolutePath(workingDir), "writer.loc
 function createFsBridge({ userData, baseOverride, writer }) {
   const dataDir = () => (typeof userData === "function" ? userData() : userData);
   const baseFor = (given) => externalCatalogBase(dataDir(), given || (baseOverride ? baseOverride() : ""));
+  const folders = createFolderFinder();
 
   return {
     // With a range, only those bytes cross (file-range.cjs): the import reads a
@@ -271,6 +276,37 @@ function createFsBridge({ userData, baseOverride, writer }) {
       return variants.sort((a, b) => a - b);
     },
 
+    // The catalogues this computer keeps for a folder (src/project/kept-here.ts)
+    // under `baseOverride` or the app data dir, each with the folder's path its
+    // mark holds, what it recorded of the folder, and when it was marked. One moved
+    // back to its folder is no longer kept.
+    async keptCatalogs(override) {
+      const base = baseFor(override);
+      const names = await fs.promises.readdir(base).catch(() => []);
+      const found = await mapLimit(
+        names.filter((name) => CATALOG_LEAF.test(name)),
+        LIST_CONCURRENCY,
+        async (name) => {
+          const dir = path.join(base, name, ".safelight");
+          const there = (file) => fs.promises.access(path.join(dir, file)).then(() => true, () => false);
+          const mark = path.join(dir, ".kept-here");
+          const st = await fs.promises.stat(mark).catch(() => null);
+          if (!st || (await there(".moved-back")) || !(await there("catalog.json"))) return null;
+          const folder = await fs.promises
+            .readFile(path.join(dir, ".kept-folder.json"), "utf8")
+            .then((text) => JSON.parse(text))
+            .catch(() => null);
+          return { dir, path: (await fs.promises.readFile(mark, "utf8")).trim(), folder, markedAt: st.mtimeMs };
+        },
+      );
+      return found.filter((entry) => entry !== null);
+    },
+
+    // Which folder a path is, and where that folder is mounted now
+    // (folder-identity.cjs).
+    folderIdentity: (p) => folders.identify(absolutePath(p)),
+    findFolder: (identity) => folders.find(identity),
+
     // A library source's .safelight (src/project/library-sources.ts): it has no
     // folder of its own, so its catalogue, previews, listing and originals always
     // live under the app data, one folder per `key` (the extension, its source and
@@ -302,7 +338,7 @@ function createFsBridge({ userData, baseOverride, writer }) {
         // this, a user who points the base at one of their own directories would see
         // its unrelated subfolders listed as deletable "catalogues", and the delete
         // button (fs:remove → rm -rf) would wipe them. The filter makes that impossible.
-        if (!/-[0-9a-f]{8}(-\d+)?$/.test(e.name)) continue;
+        if (!CATALOG_LEAF.test(e.name)) continue;
         const dir = path.join(base, e.name);
         try {
           if (!(await fs.promises.stat(path.join(dir, ".safelight"))).isDirectory()) continue;

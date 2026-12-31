@@ -50,6 +50,8 @@ interface Photo {
  *  card's, or it gives no sign either way. */
 export type VolumeVerdict = "same" | "other" | "unknown";
 
+type PrintReader = Pick<NativeFsBridge, "read" | "list">;
+
 const stripSlash = (p: string) => p.replace(/[/\\]+$/, "");
 /** `dir` as a path to list: a bare drive ("E:") lists the drive's current folder,
  *  so it keeps its separator. */
@@ -98,7 +100,7 @@ const isPhoto = (record: unknown): record is Photo =>
   (record.exif === undefined || isPlainObject(record.exif));
 
 /** A file's contents as a JSON object, or null when it isn't there or isn't one. */
-async function readObject(fs: NativeFsBridge, path: string): Promise<Record<string, unknown> | null> {
+async function readObject(fs: PrintReader, path: string): Promise<Record<string, unknown> | null> {
   try {
     return parseJSONObject((await fs.read(path)).data);
   } catch (error) {
@@ -108,14 +110,14 @@ async function readObject(fs: NativeFsBridge, path: string): Promise<Record<stri
 }
 
 /** The photos catalog.json holds. */
-async function photosOf(fs: NativeFsBridge, slDir: string): Promise<Photo[]> {
+async function photosOf(fs: PrintReader, slDir: string): Promise<Photo[]> {
   const photos = (await readObject(fs, `${stripSlash(slDir)}/catalog.json`))?.photos;
   return Array.isArray(photos) ? photos.filter(isPhoto) : [];
 }
 
 /** The print of the separate catalogue at `slDir`: the one its source.json keeps, or,
  *  for a catalogue from before prints were kept, a sample of its photos. */
-async function printOf(fs: NativeFsBridge, slDir: string): Promise<Sampled[]> {
+async function printOf(fs: PrintReader, slDir: string): Promise<Sampled[]> {
   const kept = (await readObject(fs, sourceJsonOf(slDir)))?.volume;
   if (Array.isArray(kept)) return kept.filter(isSampled);
   return sampleOf(await photosOf(fs, slDir));
@@ -123,7 +125,7 @@ async function printOf(fs: NativeFsBridge, slDir: string): Promise<Sampled[]> {
 
 /** A file's EXIF capture time, or undefined when it has none. Throws when the file
  *  can't be read. */
-async function shotOf(fs: NativeFsBridge, path: string): Promise<string | undefined> {
+async function shotOf(fs: PrintReader, path: string): Promise<string | undefined> {
   const { data } = await fs.read(path, { start: 0, end: EXIF_BYTES });
   return (await parseExif(new Blob([data as BlobPart]))).dateTimeOriginal;
 }
@@ -131,7 +133,7 @@ async function shotOf(fs: NativeFsBridge, path: string): Promise<string | undefi
 /** What one sampled photo says: its file is it, is another photo, is gone, or
  *  can't be read right now. */
 async function judgeSample(
-  fs: NativeFsBridge,
+  fs: PrintReader,
   root: string,
   sampled: Sampled,
 ): Promise<"match" | "conflict" | "sizeConflict" | "missing" | "unknown"> {
@@ -157,7 +159,7 @@ async function judgeSample(
  *  their folders (the first LISTED_FOLDERS), and whether the folder holds anything
  *  at all. */
 async function overlap(
-  fs: NativeFsBridge,
+  fs: PrintReader,
   root: string,
   relPaths: string[],
 ): Promise<{ any: boolean; holdsSomething: boolean }> {
@@ -181,7 +183,7 @@ async function overlap(
  *  header): "other" only on evidence it is another card's; "unknown" for a catalogue
  *  with no photos, or a print that can't be read right now. */
 export async function judgeVolume(
-  fs: NativeFsBridge,
+  fs: PrintReader,
   rootPath: string,
   slDir: string,
 ): Promise<VolumeVerdict> {

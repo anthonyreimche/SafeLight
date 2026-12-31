@@ -38,6 +38,14 @@ It isn't damaged. Safelight isn't notarized by Apple (that costs $99/year, which
 
 Inside the project folder you open, in a hidden `.safelight/` directory: `catalog.json` (records and edit histories), `previews/` (thumbnails), and `raw/` (decoded-RAW cache). Move the folder and the project moves with it.
 
+A project can also keep its catalogue on this computer, for a folder several computers share or one on a drive you unplug (**Offline Copies**). Safelight knows such a folder even when its drive comes back under another letter, and asks when it can't tell it from a copy.
+
+### How do I move a catalogue back beside its photos?
+
+Open the project with its drive connected, then choose **Preferences ▸ Previews ▸ Move it back to the folder**. Your ratings and edits go into the folder's catalogue. If another computer changed that one meanwhile, Safelight shows what changed in both places, keeps all of it, and asks whose change stays for a photo changed in both.
+
+Nothing is deleted. The folder's catalogue as it was is in its `.safelight/` as `catalog.before-merge-` followed by the date and time, with the masks and previews that were replaced in a folder of the same date. This computer's is listed under **Preferences ▸ Previews ▸ Stored catalogues**. To go back to either, close the project and copy that catalogue over `catalog.json` in the folder's `.safelight/`, with its `blobs/` if it has any.
+
 ### Does Safelight modify my original files?
 
 Never. All edits are non-destructive parameter sets stored in `.safelight/`. Deleting that directory removes Safelight's data and nothing else.

@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({ exists: vi.fn<(path: string) => Promise<boolean>>() }));
-vi.mock("./native-fs", () => ({ nativeFs: () => ({ exists: h.exists }) }));
+const look = async () => ((await h.exists("/drive/shoot")) ? "/drive/shoot" : null);
 
 import { watchFolderReturn } from "./folder-return";
 
@@ -27,7 +27,7 @@ afterEach(() => {
 describe("watchFolderReturn", () => {
   it("calls back once, when the folder is there again", async () => {
     const back = vi.fn();
-    watchFolderReturn("/drive/shoot", back);
+    watchFolderReturn(look, back);
     await vi.advanceTimersByTimeAsync(20_000);
     expect(back).not.toHaveBeenCalled();
 
@@ -35,14 +35,14 @@ describe("watchFolderReturn", () => {
     await vi.advanceTimersByTimeAsync(20_000);
 
     expect(back).toHaveBeenCalledTimes(1);
-    expect(h.exists).toHaveBeenCalledWith("/drive/shoot");
+    expect(back).toHaveBeenCalledWith("/drive/shoot");
   });
 
   it("waits for a drag under way to end", async () => {
     const back = vi.fn();
     h.exists.mockResolvedValue(true);
     pressed = true;
-    watchFolderReturn("/drive/shoot", back);
+    watchFolderReturn(look, back);
     await vi.advanceTimersByTimeAsync(20_000);
     expect(back).not.toHaveBeenCalled();
 
@@ -53,7 +53,7 @@ describe("watchFolderReturn", () => {
 
   it("asks one question at a time of a drive slow to answer", async () => {
     h.exists.mockReturnValue(new Promise(() => {}));
-    watchFolderReturn("/drive/shoot", () => {});
+    watchFolderReturn(look, () => {});
     await vi.advanceTimersByTimeAsync(60_000);
     expect(h.exists).toHaveBeenCalledTimes(1);
   });
@@ -61,7 +61,7 @@ describe("watchFolderReturn", () => {
   it("goes on after a question that failed", async () => {
     const back = vi.fn();
     h.exists.mockRejectedValueOnce(new Error("EIO"));
-    watchFolderReturn("/drive/shoot", back);
+    watchFolderReturn(look, back);
     h.exists.mockResolvedValue(true);
     await vi.advanceTimersByTimeAsync(20_000);
     expect(back).toHaveBeenCalledTimes(1);
@@ -71,7 +71,7 @@ describe("watchFolderReturn", () => {
     let answer = (_there: boolean) => {};
     h.exists.mockReturnValue(new Promise((resolve) => (answer = resolve)));
     const back = vi.fn();
-    const stop = watchFolderReturn("/drive/shoot", back);
+    const stop = watchFolderReturn(look, back);
     await vi.advanceTimersByTimeAsync(5_000);
     stop();
     answer(true);

@@ -84,6 +84,15 @@ export interface NativeFsBridge {
    *  (or the app data dir) that hold a catalogue, ascending. Absent on older
    *  Electron builds — feature-detect. */
   externalCatalogVariants?(rootPath: string, baseOverride?: string | null): Promise<number[]>;
+  /** The catalogues this computer keeps for a project folder, under `baseOverride`
+   *  (or the app data dir). Needs Safelight 3.3.1. */
+  keptCatalogs?(baseOverride?: string | null): Promise<KeptCatalogEntry[]>;
+  /** Which folder is at `path` now, whatever its drive is called; null when there
+   *  is none. Needs Safelight 3.3.1. */
+  folderIdentity?(path: string): Promise<FolderIdentity | null>;
+  /** Where the folder `identity` names is mounted now, or null when no drive in
+   *  the computer holds it. Needs Safelight 3.3.1. */
+  findFolder?(identity: FolderIdentity): Promise<string | null>;
   /** The .safelight working directory of a library source's catalogue under the
    *  app's data dir, made if missing: one per `key` (the source and the library
    *  it shows), its folder named after `name`. Absent on older Electron builds —
@@ -142,6 +151,28 @@ export interface NativeFsBridge {
   refreshProjectLock?(workingDir: string, token: string): Promise<boolean>;
   /** Give the lock back. Only the holder's token releases it. */
   releaseProjectLock?(workingDir: string, token: string): Promise<void>;
+}
+
+/** A folder told by the drive it is on and its file id there, so it is known under
+ *  another drive letter or mount name, and from a copy of it on another drive. */
+export interface FolderIdentity {
+  /** The volume's own id; null when it gives none, which leaves the folder unsure. */
+  volume: string | null;
+  file: string;
+  /** Its place on the volume, "/"-separated; "" for the root. */
+  path: string;
+}
+
+/** A catalogue this computer keeps for a project folder. */
+export interface KeptCatalogEntry {
+  /** Its .safelight working directory. */
+  dir: string;
+  /** Where the folder was last opened. */
+  path: string;
+  /** What the catalogue recorded of the folder, as read from disk. */
+  folder: unknown;
+  /** When it was marked as kept, in ms. */
+  markedAt: number;
 }
 
 /** The answer to NativeFsBridge.lockProject. `holder` says where the one holding

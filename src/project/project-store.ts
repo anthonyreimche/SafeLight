@@ -47,7 +47,12 @@ import { shouldWarmDecodePool } from "./warm-decode";
 import { ReadOnlyProjectError, type WorkingDirLocation } from "./working-dir";
 import { APP_LOCK, ProjectHeldElsewhereError, type StorageLock } from "./storage-options";
 import { alertDialog, choiceDialog } from "@/ui/components/ConfirmDialog";
+import { t } from "@/i18n";
+import { workerDropKept } from "@/raw/cache-bridge";
 import { keepHere, keptWorkingDir } from "./kept-here";
+import { bindKept, KeptFolderUnsureError, refuseKept, whereKeptFolderIs } from "./kept-match";
+import { moveBack, planMoveBack, type MovedBack } from "./move-back";
+import { askMoveBack, tellMoveBackFailed, tellMoveBackRefused } from "./move-back-dialogs";
 import { watchFolderReturn } from "./folder-return";
 import { SourceUnavailableError, onSourceBack, sourceOffline, sourceRefOf, stopSourceRoot } from "./library-sources";
 import { getSettings } from "@/state/settings-store";
@@ -62,7 +67,7 @@ import {
   type RecentProject,
 } from "./recent";
 import { namesFoldCase, pathKey } from "./reattach";
-import { forgetRecentEdit, showRecentEditsOf, type RecentEdit } from "./recent-edits";
+import { forgetRecentEdit, moveRecentEdits, showRecentEditsOf, type RecentEdit } from "./recent-edits";
 import { isNativeFS, nativeDirectoryHandle, nativeFs, nativePathOf, pickNativeDirectory } from "./native-fs";
 import { privilegedOsOpen } from "@/native/privileged";
 import type { NativeOpenTarget } from "@/extensions/types";
@@ -376,6 +381,13 @@ async function opensWithoutFolder(handle: FileSystemDirectoryHandle): Promise<bo
   return (await keptWorkingDir(fs, path, base).catch(() => null)) !== null;
 }
 
+/** Where the folder at `path`, which this computer keeps a catalogue for, is now:
+ *  there, or under the letter its drive came back with; null when it is away. */
+async function findKeptFolder(path: string): Promise<string | null> {
+  const fs = nativeFs();
+  return fs ? whereKeptFolderIs(fs, path, getSettings().externalCatalogDir.trim() || null) : null;
+}
+
 /** Turn an open failure into a verbose, actionable message for the error banner.
  *  The motivating case is a read-only source folder (a memory card) where the
  *  old code only console.error'd and left an unexplained empty library. */
@@ -494,6 +506,14 @@ interface ProjectState {
    *  again as it was. Calls made while one runs share it. */
   keepOnThisComputer: () => Promise<boolean>;
 
+  /** Move the open project's catalogue, kept on this computer, back into its folder,
+   *  with what was changed here: the person is shown what changed in both places and
+   *  asked, both are kept as they were (move-back.ts), and the project opens again on
+   *  the folder's. True once it is moved; false when the project isn't kept here,
+   *  they said no, or it couldn't be, which they are told. Calls made while one runs
+   *  share it. */
+  moveCatalogueToFolder: () => Promise<boolean>;
+
   /** Folder picker → open as project. Must run within a user gesture. */
   openProjectPicker: () => Promise<void>;
   openProject: (handle: FileSystemDirectoryHandle) => Promise<void>;
@@ -565,6 +585,9 @@ let openOn: { location: WorkingDirLocation; externalPath: string | null } | null
 /** The keepOnThisComputer run in progress. */
 let keeping: Promise<boolean> | null = null;
 
+/** The moveCatalogueToFolder run in progress. */
+let movingBack: Promise<boolean> | null = null;
+
 /** The open project's storage once Safelight elsewhere took its catalogue over (Open
  *  anyway there): it saves nothing more to it, and a catalogue kept on this computer
  *  takes what it holds. */
@@ -619,6 +642,52 @@ async function keepOpenProject(): Promise<boolean> {
   return useProjectStore.getState().keptOnThisComputer;
 }
 
+async function moveOpenProjectBack(): Promise<boolean> {
+  await untilOpened();
+  const { root, name, folderAway } = useProjectStore.getState();
+  const fs = nativeFs();
+  const rootPath = nativePathOf(root);
+  if (!root || !fs || rootPath === null || openOn?.location !== "this-computer" || openOn.externalPath === null)
+    return false;
+  if (folderAway) return tellMoveBackRefused("away");
+  // Another window saves what is changed in it to the catalogue kept here.
+  if (useUIStore.getState().detached.size > 0) return tellMoveBackRefused("windows");
+  const kept = openOn.externalPath;
+  const gen = openGen;
+  let moved: MovedBack | null = null;
+  let failure: unknown = null;
+  try {
+    await catalogStorage().flush?.();
+    const plan = await planMoveBack(fs, rootPath, kept);
+    const prefer = await askMoveBack(name, plan);
+    if (prefer === null || gen !== openGen) return false;
+    reopening = {
+      beforeRead: async () => {
+        try {
+          moved = await moveBack(fs, rootPath, kept, { expected: plan.folderBytes, prefer });
+          // They let the project open without its folder, which it no longer does.
+          await workerDropKept(false).catch(() => {});
+        } catch (error) {
+          failure = error;
+        }
+      },
+      shown: shownPhotos(),
+    };
+  } catch (error) {
+    return tellMoveBackFailed(error);
+  }
+  await useProjectStore.getState().openProject(root);
+  if (failure !== null) return tellMoveBackFailed(failure);
+  const done = moved as MovedBack | null;
+  if (done === null) return false;
+  const { storageNotice } = useProjectStore.getState();
+  const notice = done.keptAs
+    ? t("dialogs.moveBack.done", { name, file: done.keptAs })
+    : t("dialogs.moveBack.doneNoFile", { name });
+  useProjectStore.setState({ storageNotice: storageNotice ? `${notice} ${storageNotice}` : notice });
+  return true;
+}
+
 export const useProjectStore = create<ProjectState>((set, get) => ({
   root: null,
   name: "",
@@ -626,6 +695,10 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   keepOnThisComputer() {
     keeping ??= keepOpenProject().finally(() => (keeping = null));
     return keeping;
+  },
+  moveCatalogueToFolder() {
+    movingBack ??= moveOpenProjectBack().finally(() => (movingBack = null));
+    return movingBack;
   },
   folderAway: false,
   tree: null,
@@ -684,8 +757,17 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       const checkGen = openGen;
       openingProject = { handle, key };
       set({ opening: true, openingName: handle.name });
-      const there = (await folderThere(handle)) || (await opensWithoutFolder(handle));
+      const path = nativePathOf(handle)!;
+      const inPlace = await folderThere(handle);
+      const elsewhere = inPlace ? null : await findKeptFolder(path).catch(() => null);
+      const there = inPlace || elsewhere !== null || (await opensWithoutFolder(handle));
       if (checkGen !== openGen || openingProject?.key !== key) return;
+      if (elsewhere !== null) {
+        openingProject = null;
+        set({ opening: false });
+        reopening = reopen;
+        return get().openProject(nativeDirectoryHandle(elsewhere));
+      }
       if (!there) {
         openingProject = null;
         folderUnavailable = true;
@@ -757,6 +839,8 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     // Safelight on another system or computer has the catalogue open: the person
     // is asked once this open has ended.
     let heldElsewhere: ProjectHeldElsewhereError | null = null;
+    // The folder may be one a catalogue is kept for here, or a copy of it: asked too.
+    let unsure: KeptFolderUnsureError | null = null;
     try {
       // The storage the open hands over once the catalogue is read (onSkeletons).
       let importing: ProjectStorage | null = null;
@@ -871,11 +955,14 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       });
       const path = nativePathOf(handle);
       if (opened.folderAway && path !== null)
-        stopFolderWatch = watchFolderReturn(path, () => {
-          if (gen !== openGen) return;
-          reopening = { shown: shownPhotos() };
-          void get().openProject(handle);
-        });
+        stopFolderWatch = watchFolderReturn(
+          () => findKeptFolder(path),
+          (at) => {
+            if (gen !== openGen) return;
+            reopening = { shown: shownPhotos() };
+            void get().openProject(at === path ? handle : nativeDirectoryHandle(at));
+          },
+        );
       const notices: string[] = [];
       if (opened.folderAway)
         notices.push(
@@ -954,6 +1041,12 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         : null;
       if (gen !== openGen) return;
       await addRecentProject(handle, cover);
+      // Its drive has another letter now: the card and edits of the old one go along.
+      if (opened.movedFrom && opened.movedFrom !== key) {
+        await removeRecentProject(opened.movedFrom);
+        await moveRecentEdits(opened.movedFrom, { key, name: handle.name, path });
+        set((s) => ({ recentsRevision: s.recentsRevision + 1 }));
+      }
       // Persist the final import state now (don't rely on the debounced save or
       // the best-effort beforeunload flush, which can be cut short on app quit),
       // so newly-imported records survive even an immediate close.
@@ -1018,13 +1111,14 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       // over it, nor takes the changes made from here, nor runs passes for it.
       if (gen === openGen) {
         if (e instanceof ProjectHeldElsewhereError) heldElsewhere = e;
+        else if (e instanceof KeptFolderUnsureError) unsure = e;
         else console.error("[project] open failed:", e);
         folderUnavailable = e instanceof FolderUnavailableError;
         setCatalogStorage(null);
         passesAbort?.abort();
         passesAbort = null;
         set({
-          openError: heldElsewhere ? null : describeOpenError(e, handle.name),
+          openError: heldElsewhere || unsure ? null : describeOpenError(e, handle.name),
           openErrorReadOnly: e instanceof ReadOnlyProjectError,
           saveError: null,
           root: null,
@@ -1039,6 +1133,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       }
     }
     if (heldElsewhere) await answerHeldElsewhere(handle, heldElsewhere, gen);
+    if (unsure) await answerKeptFolder(handle, unsure, gen);
   },
 
   async openRecent(entry) {
@@ -1193,6 +1288,41 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     }
   },
 }));
+
+/** Ask the person whether the folder `handle` is the one a catalogue is kept for on
+ *  this computer, or a copy of it (`unsure`), and open it as they say: on that
+ *  catalogue, or on its own, not asking again. Dismissed, it stays closed. `gen` is
+ *  the open that couldn't tell: once another open has started, nothing more is done. */
+async function answerKeptFolder(
+  handle: FileSystemDirectoryHandle,
+  { kept, here }: KeptFolderUnsureError,
+  gen: number,
+): Promise<void> {
+  const fs = nativeFs();
+  const path = nativePathOf(handle);
+  if (!fs || path === null) return;
+  const choice = await choiceDialog({
+    title: t("dialogs.keptFolder.title"),
+    message: t("dialogs.keptFolder.message", { last: kept.path, path }),
+    choices: [
+      { value: "other", label: t("dialogs.keptFolder.different") },
+      { value: "same", label: t("dialogs.keptFolder.same") },
+    ],
+  });
+  if (choice === null || gen !== openGen) return;
+  try {
+    await (choice === "same" ? bindKept : refuseKept)(fs, kept, path, here);
+  } catch (error) {
+    useProjectStore.setState({ openError: describeOpenError(error, handle.name), openErrorReadOnly: false });
+    return;
+  }
+  if (gen !== openGen) return;
+  await useProjectStore.getState().openProject(handle);
+  // The answer moved the catalogue to this path itself, so the open sees no move.
+  if (choice !== "same" || kept.path === path || nativePathOf(useProjectStore.getState().root) !== path) return;
+  await removeRecentProject(kept.path);
+  await moveRecentEdits(kept.path, { key: path, name: handle.name, path });
+}
 
 /** Ask the person what to do about the project `handle`, which Safelight on another
  *  system or computer has open (`held`), and do it: keep a catalogue of it on this

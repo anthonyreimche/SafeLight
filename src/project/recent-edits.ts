@@ -179,6 +179,17 @@ export function forgetRecentEdit(key: string): Promise<void> {
   return store();
 }
 
+/** Project `from` is now at `to` (its drive has another letter): its entries go
+ *  along. */
+export function moveRecentEdits(from: string, to: RecentEditProject): Promise<void> {
+  if (!entries.some((e) => e.project.key === from)) return Promise.resolve();
+  entries = entries.map((e) =>
+    e.project.key === from ? { ...e, key: recentEditKey(to.key, e.photo.id), project: to } : e,
+  );
+  changed();
+  return store();
+}
+
 /** Empty the list as this window holds it, without storing that. For tests. */
 export function resetRecentEdits(): void {
   entries = [];

@@ -76,7 +76,7 @@ const GROUP_OF: Record<StampedField, PhotoGroup> = {
 };
 
 const STAMPED_FIELDS = Object.keys(GROUP_OF) as StampedField[];
-const PHOTO_GROUPS = [...new Set(Object.values(GROUP_OF))];
+export const PHOTO_GROUPS = [...new Set(Object.values(GROUP_OF))];
 
 /** A photo record's stamps, by group. */
 export type PhotoStamps = Partial<Record<PhotoGroup, ChangeStamp>>;
@@ -118,7 +118,7 @@ export class ChangeClock {
 
 /** Equal as JSON holds them: arrays and plain objects by content, and a missing
  *  field the same as an undefined one. */
-function sameValue(a: unknown, b: unknown): boolean {
+export function sameValue(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (Array.isArray(a) && Array.isArray(b))
     return a.length === b.length && a.every((item, i) => sameValue(item, b[i]));
@@ -138,6 +138,11 @@ export function changedGroups(before: StoredPhoto, after: StoredPhoto): PhotoGro
 
 function take<K extends StampedField>(to: StoredPhoto, from: StoredPhoto, field: K): void {
   to[field] = from[field];
+}
+
+/** Give `to` the fields of `group` as `from` has them. */
+export function takeGroup(to: StoredPhoto, from: StoredPhoto, group: PhotoGroup): void {
+  for (const field of STAMPED_FIELDS) if (GROUP_OF[field] === group) take(to, from, field);
 }
 
 /** `held` with each group of fields `incoming` holds a newer stamp for, and the

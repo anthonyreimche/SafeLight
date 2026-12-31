@@ -87,6 +87,7 @@
       "electron/extension-store/trust.cjs",
       "electron/file-lock.cjs",
       "electron/file-range.cjs",
+      "electron/folder-identity.cjs",
       "electron/fs-bridge.cjs",
       "electron/git-credentials-window.cjs",
       "electron/git-fs.cjs",
