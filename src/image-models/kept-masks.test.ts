@@ -35,6 +35,12 @@ describe("sourceKeyOf", () => {
     expect(sourceKeyOf({ ...PHOTO, rotation: 90 })).not.toBe(key);
     expect(sourceKeyOf({ ...PHOTO, relPath: "b/IMG_1.NEF" })).not.toBe(key);
   });
+
+  it("changes with contents saved over the file, and not when it was only read again", () => {
+    const key = sourceKeyOf(PHOTO);
+    expect(sourceKeyOf({ ...PHOTO, fileRevision: "aa.1" })).not.toBe(key);
+    expect(sourceKeyOf({ ...PHOTO, fileRevision: "aa" })).toBe(key);
+  });
 });
 
 describe("maskRev", () => {

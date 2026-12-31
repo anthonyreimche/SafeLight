@@ -3,19 +3,21 @@
 // attribution-preservation term (GPL v3 §7b) — see LICENSE. This notice must
 // be preserved in derived versions.
 
-// The RAW cache key of a catalogue photo, from its record alone (a cached decode
-// is served while the original is offline). A photo in a folder is its path,
-// size and turn. A library source's photo is its source key instead of its path:
-// the cache folder is its catalogue's own, one per extension, source and
-// library, so that key names the photo there, and follows it through an album
-// move or a rename while a photo that takes a removed one's path never takes its
-// decode. A relative path never starts with "/", so the two never meet. An
-// extension's decoder ahead of libraw adds its chain's signature, so its decodes
-// are kept apart from libraw's; the decoders' markers stay under the key
-// without it (photoMarkerKey), each decoder's under its own id. A decoder that
-// checks files first and declined the photo's is left out of its chain, so the
-// photo keeps the keys libraw alone gives it; what such a decoder answered is
-// kept beside the photo's markers (recallDecoderVerdicts, settleDecoderVerdicts).
+// The RAW cache key of a catalogue photo, from its record alone (a cached
+// decode is served while the original is offline). A photo in a folder is its
+// path, size and turn, and which contents of its file they are once it was read
+// again with others (CatalogPhoto.fileRevision). A library source's photo is
+// its source key instead of its path: the cache folder is its catalogue's own,
+// one per extension, source and library, so that key names the photo there, and
+// follows it through an album move or a rename while a photo that takes a
+// removed one's path never takes its decode. A relative path never starts with
+// "/", so the two never meet. An extension's decoder ahead of libraw adds its
+// chain's signature, so its decodes are kept apart from libraw's; the decoders'
+// markers stay under the key without it (photoMarkerKey), each decoder's under
+// its own id. A decoder that checks files first and declined the photo's is
+// left out of its chain, so the photo keeps the keys libraw alone gives it;
+// what such a decoder answered is kept beside the photo's markers
+// (recallDecoderVerdicts, settleDecoderVerdicts).
 
 import type { CatalogPhoto } from "@/catalog/types";
 import {
@@ -40,11 +42,12 @@ import {
   writeDecoderVerdict,
 } from "@/raw/raw-cache";
 
-type KeyedPhoto = Pick<CatalogPhoto, "relPath" | "fileSize" | "rotation" | "sourceKey">;
+type KeyedPhoto = Pick<CatalogPhoto, "relPath" | "fileSize" | "rotation" | "sourceKey" | "fileRevision">;
 type FilePhoto = Pick<CatalogPhoto, "relPath" | "fileSize">;
 
 function nameOf(photo: KeyedPhoto): string {
-  return photo.sourceKey === undefined ? photo.relPath : `/source/${photo.sourceKey}`;
+  const name = photo.sourceKey === undefined ? photo.relPath : `/source/${photo.sourceKey}`;
+  return photo.fileRevision ? `${name}@${photo.fileRevision}` : name;
 }
 
 /** The decoders that read the photo's RAW, in the person's order, without

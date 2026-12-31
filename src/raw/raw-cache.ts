@@ -14,7 +14,8 @@
 // catalogue record so the prefetch skip-check needs no getFile (which reads the
 // whole RAW off disk in Electron). A size-changing edit misses automatically; an
 // in-place edit that preserves byte size (e.g. EXIF/metadata rewrite) keeps the
-// stale entry until Reimport drops it (see reimportPhotos in import-photos.ts).
+// stale entry until the file is read again, which drops it and names the new
+// contents in the key (see reimportPhotos in import-passes.ts, photo-cache-key.ts).
 //
 // Format: scene-linear RGBA as IEEE 754 half floats, gzip-compressed. The first
 // cache stored an 8-bit JPEG, which only has ~256 levels/channel — a +5 exposure

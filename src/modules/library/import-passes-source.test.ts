@@ -169,7 +169,14 @@ describe("re-importing a library source's photos", () => {
         fileSize: 1234,
         exif: { cameraModel: "X100V", dateTimeOriginal: "2024:06:01 08:00:00" },
         dateCreated: new Date(2024, 5, 1, 8, 0, 0).getTime(),
+        // Listed at another size: what was decoded of it before is out of date.
+        fileRevision: expect.any(String),
       }),
     ]);
+
+    h.catalog = [h.saved[0]];
+    h.saved = [];
+    await reimportPhotos([h.catalog[0]]);
+    expect(h.saved[0].fileRevision).toBe(h.catalog[0].fileRevision);
   });
 });

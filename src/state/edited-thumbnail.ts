@@ -23,13 +23,17 @@ import type { CatalogPhoto, DevelopParams } from "@/catalog/types";
 import { NEUTRAL_TEMPERATURE_K } from "@/catalog/types";
 import { editFingerprint } from "@/catalog/edit-fingerprint";
 import { loadSavedEdit } from "@/catalog/edit-params";
+import { historyCursor } from "@/catalog/history-cursor";
 import { getRenderBridge, needStageVariants } from "@/rendering/render-bridge";
 import { frameStageBag } from "@/rendering/stage-bag";
 import { loadPhotoImage, photoSourceKey } from "@/catalog/load-image";
 import { convertedTargetEdge } from "@/catalog/input-profiles";
 import { getSettings } from "@/state/settings-store";
 import { catalogStorage, type CatalogStorage } from "@/catalog/storage";
+import { hasLiveView, liveSourceIsFinal } from "@/rendering/render-bridge/live-status";
+import { isRawFile } from "@/raw/raw-preview";
 import { useCatalogStore } from "./catalog-store";
+import { useDevelopStore } from "./develop-store";
 import { noteRecentPreview } from "@/project/recent-edits";
 import { isStoredPreview, standsForPhoto } from "./fallback-rules";
 import { frameCropFor, framedPreviewEdit, wantedPreviewEdit, wholeFrame } from "./framed-preview";
@@ -144,6 +148,36 @@ export function refreshStoredThumbnails(
       refreshing--;
       refreshStoredThumbnails([]);
     });
+  }
+}
+
+const DECODE_CHECK_MS = 500;
+const DECODE_MAX_WAIT_MS = 30_000;
+
+/** Resolves once Develop, if it has the RAW `photoId` open, draws it from its own
+ *  decode: background work passes over a file being decoded, and the preview would be
+ *  drawn over the camera's instead. Each check comes after a wait, since the view takes
+ *  a moment to begin loading a photo whose file changed. */
+async function openDecodeSettled(photoId: string): Promise<void> {
+  const loading = () =>
+    useDevelopStore.getState().photoId === photoId && hasLiveView() && !liveSourceIsFinal();
+  const until = performance.now() + DECODE_MAX_WAIT_MS;
+  do await new Promise((resolve) => setTimeout(resolve, DECODE_CHECK_MS));
+  while (loading() && performance.now() < until);
+}
+
+/** Draw the grid preview of a photo with its edit again, in the background, once
+ *  one built from its file, without the edit, took its place. One without an
+ *  edit, or back at its Original, keeps the preview from the file. */
+export async function redrawEditedPreview(photoId: string): Promise<void> {
+  try {
+    const edit = await catalogStorage().getEditState(photoId);
+    if (!edit || historyCursor(edit.currentIndex, edit.stack.length) === 0) return;
+    const photo = useCatalogStore.getState().photos.find((p) => p.id === photoId);
+    if (photo && isRawFile({ name: photo.filename } as File)) await openDecodeSettled(photoId);
+    refreshStoredThumbnails([photoId]);
+  } catch (error) {
+    console.warn(`[edited-thumbnail] couldn't read the edit of ${photoId}:`, error);
   }
 }
 
@@ -298,13 +332,15 @@ async function renderAndStore(
   // The photo may have been removed (or the project closed) while rendering.
   const current = useCatalogStore.getState().photos.find((p) => p.id === photoId);
   if (!current || catalogStorage() !== storage) return;
-  // A preview rendered before the photo was turned shows it the old way round, so it
-  // is rendered again at the photo's rotation now. The same goes for a turn made
-  // while it was being stored: the turn's own write lands after it. A photo saved
-  // with no rotation is unturned.
-  const turned = (now: CatalogPhoto | undefined) =>
-    now !== undefined && (now.rotation ?? 0) !== (photo.rotation ?? 0);
-  if (turned(current)) return run(photoId, params, asShotTemperature, paramBag);
+  // A preview rendered before the photo was turned shows it the old way round, and one
+  // rendered before its file was read again shows the file as it was, so it is rendered
+  // again from the photo as it is now. The same goes for either happening while it was
+  // being stored: their own write lands after it. A photo saved with no rotation is
+  // unturned.
+  const outdated = (now: CatalogPhoto | undefined) =>
+    now !== undefined &&
+    ((now.rotation ?? 0) !== (photo.rotation ?? 0) || now.fileRevision !== photo.fileRevision);
+  if (outdated(current)) return run(photoId, params, asShotTemperature, paramBag);
 
   const updated = {
     ...current,
@@ -317,7 +353,7 @@ async function renderAndStore(
     URL.revokeObjectURL(updated.thumbnailUrl);
     return;
   }
-  if (turned(useCatalogStore.getState().photos.find((p) => p.id === photoId))) {
+  if (outdated(useCatalogStore.getState().photos.find((p) => p.id === photoId))) {
     URL.revokeObjectURL(updated.thumbnailUrl);
     return run(photoId, params, asShotTemperature, paramBag);
   }

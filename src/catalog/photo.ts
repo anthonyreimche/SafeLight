@@ -80,6 +80,12 @@ export interface CatalogPhoto {
    *  3.3.1 not looked at yet, which reads as 1, and on every other format. Needs
    *  Safelight 3.3.1. */
   fileReading?: number;
+  /** Names the contents of the photo's file, and moves when the file is read
+   *  again (Re-import, api.library.importInPlace) with others in it, or opens at
+   *  another size (file-revision.ts): decoded pixels, and anything an extension
+   *  works out from them, are out of date then. Undefined until the first of
+   *  these. Needs Safelight 3.3.1. */
+  fileRevision?: string;
   /** Set on a library source's photo: the key the source names it by, which
    *  follows it through renamed albums and names (see library-sources.ts). */
   sourceKey?: string;

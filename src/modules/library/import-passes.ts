@@ -15,6 +15,7 @@ import {
   normalizeRotation,
   orientationToRotation,
 } from "@/catalog/orient";
+import { hashContents, nextFileRevision, resizedRevision } from "@/catalog/file-revision";
 import { CURRENT_FILE_READING, hasFileReading, LEGACY_FILE_READING, readsOwnCodes } from "@/catalog/file-reading";
 import { writeInTurn } from "@/catalog/edit-writes";
 import { losesAt8Bits } from "@/raw/file-probe";
@@ -488,13 +489,20 @@ async function reimportSourcePhoto(
   const item = sourceItemOf(photo.fileHandle);
   if (!item) return null;
   const exif = { ...item.exif };
+  const fileSize = item.size ?? photo.fileSize;
   return storeOnCurrent(photo, {
-    fileSize: item.size ?? photo.fileSize,
+    fileSize,
+    ...(fileSize !== photo.fileSize ? { fileRevision: resizedRevision(fileSize) } : {}),
     mimeType: item.mimeType || mimeTypeFromName(photo.filename) || photo.mimeType,
     exif,
     dateCreated: parseExifDate(exif.dateTimeOriginal) ?? item.taken ?? item.modified ?? photo.dateCreated,
   });
 }
+
+// The last read of each photo's file that reimportPhotos began: two calls can
+// have the same photo at once, and the one that read the file first may end last.
+let reads = 0;
+const latestRead = new Map<string, number>();
 
 /**
  * Re-import photos from disk: re-read each source file, refresh its EXIF and
@@ -502,11 +510,15 @@ async function reimportSourcePhoto(
  * and invalidate the develop-preview cache so the next Develop open re-decodes
  * the (possibly changed) pixels. User curation — rating, label, flag, keywords,
  * manual rotation — and develop edits are preserved (they key off the stable
- * photo id, not the file). Updates each record in place, persists, hands
+ * photo id, not the file). A file with other contents than before gives its photo
+ * a new fileRevision, so nothing decoded of the old ones is used again, whatever
+ * its size. Updates each record in place, persists, hands
  * `onReimported` the fields it changed, and reports progress. Sequential; one
  * failure doesn't stop the rest.
  * Returns how many succeeded / failed. A photo removed while it was read, or
  * turned while its new preview was built, counts as neither: nothing was stored.
+ * Nor is a read that a later call's overtook stored; that call stores the file as
+ * it is now.
  * `signal` belongs to the project: once the user leaves it, the re-import
  * reads, drops and stores no more, and the photos it didn't finish count as
  * neither. A library source's photos take what the source lists of them now,
@@ -544,8 +556,17 @@ export async function reimportPhotos(
     onProgress?.(done, all.length);
   }
   const request: DecodeRequest = { signal };
+  const readAt = Date.now();
   for (const photo of todo) {
     if (signal?.aborted) break;
+    const read = ++reads;
+    latestRead.set(photo.id, read);
+    const overtaken = () => latestRead.get(photo.id) !== read;
+    // A decode of the old contents may have been kept since the delete below, and
+    // once the photo has a new revision no key names it.
+    const dropOldDecodes = async (change: RebuiltChange | undefined) => {
+      if (change?.fileRevision && !signal?.aborted) await deletePhotoDecodes(photo);
+    };
     try {
       const file = await photo.fileHandle!.getFile();
       // Checked in the step that sends the delete: the next project's cache,
@@ -554,8 +575,7 @@ export async function reimportPhotos(
 
       // Drop the stale develop-preview cache entry, and any marker that the
       // decoder can't use the file, so the next Develop open re-decodes from
-      // the current file. The key folds in fileSize, so a changed file already
-      // misses — this also covers a same-size edit.
+      // the current file, even one whose contents are the same.
       await deletePhotoDecodes(photo);
 
       // Refresh file-derived metadata. Re-parse EXIF (date / orientation /
@@ -568,6 +588,7 @@ export async function reimportPhotos(
         if (xmp.title) exif.imageDescription = xmp.title;
       }
       const bytes = await rawBytesOf(file);
+      const hash = await hashContents(bytes ?? file);
       const rawMeta = await readRawMetadata(file, request, bytes);
       if (rawMeta?.colorTemperature && !exif.colorTemperature) {
         exif.colorTemperature = rawMeta.colorTemperature;
@@ -580,6 +601,12 @@ export async function reimportPhotos(
         mimeType: file.type || mimeTypeFromName(file.name) || photo.mimeType,
         exif,
         dateCreated: parseExifDate(exif.dateTimeOriginal) ?? file.lastModified,
+        fileRevision: nextFileRevision(
+          photoById(useCatalogStore.getState().photos, photo.id) ?? photo,
+          file,
+          hash,
+          readAt,
+        ),
       };
 
       const decoded = await decodeImportBitmap(
@@ -594,6 +621,12 @@ export async function reimportPhotos(
       if (signal?.aborted) {
         if (decoded && !("failure" in decoded)) decoded.bitmap.close();
         break;
+      }
+      if (overtaken()) {
+        if (decoded && !("failure" in decoded)) decoded.bitmap.close();
+        ok++;
+        onProgress?.(++done, all.length);
+        continue;
       }
       if (!decoded || "failure" in decoded) {
         // The file is readable but undecodable right now — keep the existing
@@ -611,6 +644,7 @@ export async function reimportPhotos(
           onReimported?.(updated.photo, updated.change);
           failed++;
         }
+        await dropOldDecodes(updated?.change);
         onProgress?.(++done, all.length);
         continue;
       }
@@ -641,6 +675,11 @@ export async function reimportPhotos(
         bitmap.close();
       }
       if (signal?.aborted) break;
+      if (overtaken()) {
+        ok++;
+        onProgress?.(++done, all.length);
+        continue;
+      }
 
       const updated = await storeOnCurrent(photo, {
         ...meta,
@@ -655,9 +694,12 @@ export async function reimportPhotos(
         onReimported?.(updated.photo, updated.change);
         ok++;
       }
+      await dropOldDecodes(updated?.change);
     } catch (e) {
       console.warn(`[import] re-import failed: ${photo.filename}`, e);
       failed++;
+    } finally {
+      if (!overtaken()) latestRead.delete(photo.id);
     }
     onProgress?.(++done, all.length);
     await new Promise<void>((res) => setTimeout(res, 0));

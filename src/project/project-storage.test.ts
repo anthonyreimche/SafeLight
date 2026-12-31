@@ -573,6 +573,10 @@ describe.each(BUILDS)("ProjectStorage ($label)", (cfg) => {
       expect(second.newPhotos).toEqual([]);
       expect(ids(second.photos)).toEqual(ids(first.photos));
       expect(second.photos[0]).toMatchObject({ fileSize: "scanned, re-saved".length });
+      // What this window decoded of the file before is no longer it (#493).
+      expect(first.photos[0].fileRevision).toBeUndefined();
+      expect(second.photos[0].fileRevision).toBeTruthy();
+      expect(catalog(p)!.photos[0].fileRevision).toBe(second.photos[0].fileRevision);
       expect(second.photos[0].fileHandle).not.toBeNull();
       expect(labelsOnDisk(p)).toEqual({ [first.photos[0].id]: "Levels" });
     });

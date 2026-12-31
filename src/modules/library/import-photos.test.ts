@@ -64,6 +64,9 @@ const h = vi.hoisted(() => ({
   floatDecodes: [] as (boolean | undefined)[],
   /** The project signal each full float decode was handed. */
   floatSignals: [] as (AbortSignal | undefined)[],
+  /** RAW cache keys dropped, in order, and how many were by the last putPhoto. */
+  dropped: [] as string[],
+  droppedAtStore: 0,
   /** Photos handed to catalogStorage().putPhoto. */
   saved: [] as CatalogPhoto[],
   /** The catalogue's photos as the store holds them when a decode finishes. */
@@ -187,7 +190,9 @@ vi.mock("@/raw/raw-cache", () => ({
   decoderMarkerId: () => "libraw",
   cachedKeys: async () => new Set<string>(),
   cacheListing: async () => ({ done: new Set<string>(), stale: new Set<string>() }),
-  deleteCachedPreview: async () => {},
+  deleteCachedPreview: async (key: string) => {
+    h.dropped.push(key);
+  },
   hasDecodeMarker: async () => false,
   rawCacheKey: (rel: string, size: number, rot: number) => `${rel}:${size}:${rot}`,
   rawCacheGeneration: () => 0,
@@ -209,6 +214,7 @@ vi.mock("@/catalog/storage", () => ({
   catalogStorage: () => ({
     putPhoto: async (photo: CatalogPhoto) => {
       h.saved.push(photo);
+      h.droppedAtStore = h.dropped.length;
     },
   }),
 }));
@@ -380,6 +386,8 @@ beforeEach(() => {
   h.floatSignals = [];
   h.floatFailure = "unsupported";
   h.saved = [];
+  h.dropped = [];
+  h.droppedAtStore = 0;
   h.merged = [];
   h.wholeReads = 0;
   installCanvasStubs();
@@ -1390,6 +1398,83 @@ describe("reimportPhotos", () => {
   });
 });
 
+// Another program saved the file again, often at the same size (#493).
+describe("reimportPhotos on a file saved again", () => {
+  /** A record whose file holds what `contents` says when it is read. */
+  function saved(name: string, contents: () => number, extra: Partial<CatalogPhoto> = {}): CatalogPhoto {
+    const getFile = async () => new File([new Uint8Array(64).fill(contents())], name, { lastModified: 5_000 });
+    return record(name, { fileHandle: { name, getFile } as unknown as FileSystemFileHandle, ...extra });
+  }
+  const again = async (photo: CatalogPhoto) => {
+    await reimportPhotos([h.catalog.find((p) => p.id === photo.id)!], undefined, (p, change) => changeInCatalog(p, change));
+    return h.catalog.find((p) => p.id === photo.id)!.fileRevision;
+  };
+
+  it.each(["a.jpg", "a.NEF"])("names the new contents of %s, and keeps the name while they stay", async (name) => {
+    h.embedded = new Blob(["embedded-jpeg"]);
+    let contents = 1;
+    const photo = saved(name, () => contents);
+
+    const first = await again(photo);
+    expect(first).toBeTruthy();
+    expect(await again(photo)).toBe(first);
+    contents = 2;
+    expect(await again(photo)).not.toBe(first);
+  });
+
+  it("gives a photo and its virtual copy the same name", async () => {
+    const master = saved("a.jpg", () => 1);
+    const copy = saved("a.jpg", () => 1, { id: "copy", copyOf: master.id });
+
+    await reimportPhotos([master, copy]);
+
+    expect(h.saved[0].fileRevision).toBeTruthy();
+    expect(h.saved[1].fileRevision).toBe(h.saved[0].fileRevision);
+  });
+
+  it.each([
+    ["it decodes", new Blob(["embedded-jpeg"])],
+    ["it doesn't", null],
+  ])("drops what was decoded of the old contents while it read the new ones, when %s", async (_what, embedded) => {
+    h.embedded = embedded;
+    const photo = saved("a.NEF", () => 1);
+    await reimportPhotos([photo]);
+    expect(h.dropped.slice(h.droppedAtStore)).toContain("a.NEF:64:0");
+  });
+
+  it("stores nothing of a read that a later one of the same file overtook", async () => {
+    let contents = 1;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const photo = record("a.jpg", {
+      fileHandle: {
+        name: "a.jpg",
+        async getFile() {
+          const mine = contents;
+          const f = new File([new Uint8Array(64).fill(mine)], "a.jpg", { lastModified: 5_000 });
+          const read = f.arrayBuffer.bind(f);
+          f.arrayBuffer = async () => {
+            if (mine === 1) await held;
+            return read();
+          };
+          return f;
+        },
+      } as unknown as FileSystemFileHandle,
+    });
+
+    const early = reimportPhotos([photo]);
+    await new Promise((r) => setTimeout(r, 0));
+    contents = 2;
+    await reimportPhotos([photo]);
+    const late = h.saved.length;
+    release();
+
+    expect(await early).toEqual({ ok: 1, failed: 0 });
+    expect(late).toBe(1);
+    expect(h.saved).toHaveLength(1);
+  });
+});
+
 describe("a photo that changes while its preview is rebuilt", () => {
   // These passes walk a list read before their decodes, which take a while. What
   // they store goes onto the photo as the catalogue holds it by then.
@@ -1523,7 +1608,7 @@ describe("what a pass hands on to the catalogue", () => {
 
     await reimportPhotos([photo], undefined, (_photo, change) => changes.push(change));
 
-    expect(keys(changes)).toEqual([["exif", "thumbnailBlob", "thumbnailUrl"]]);
+    expect(keys(changes)).toEqual([["exif", "fileRevision", "thumbnailBlob", "thumbnailUrl"]]);
   });
 
   // A preview built from the file shows no edit, whatever the one it replaces

@@ -38,6 +38,13 @@ describe("photoCacheKey", () => {
     expect(photoCacheKey({ ...photo, fileSize: 5 })).not.toBe(photoCacheKey(photo));
   });
 
+  it("misses once the file was read again with other contents, at the same size too", () => {
+    const saved = { ...local, fileRevision: "aa.1" };
+    expect(photoCacheKey(saved)).not.toBe(photoCacheKey(local));
+    expect(photoMarkerKey(saved)).not.toBe(photoMarkerKey(local));
+    expect(photoCacheKey({ ...local, fileRevision: "bb.2" })).not.toBe(photoCacheKey(saved));
+  });
+
   it("never matches a folder photo's key, whatever its path", () => {
     const source = { relPath: "x", fileSize: 4, rotation: 0, sourceKey: "k" };
     expect(photoCacheKey(source)).not.toBe(photoCacheKey({ relPath: "source/k", fileSize: 4, rotation: 0 }));

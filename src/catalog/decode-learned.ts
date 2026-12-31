@@ -49,10 +49,17 @@ export function learnedMatch(match: CameraMatch | undefined, photo: CatalogPhoto
   };
 }
 
+/** Whether the photo's file was read again since `photo` was taken from the
+ *  catalogue: a decode of it may be of contents the file no longer has. */
+export function fileReadAgainSince(photo: CatalogPhoto): boolean {
+  const current = useCatalogStore.getState().photos.find((p) => p.id === photo.id);
+  return current !== undefined && current.fileRevision !== photo.fileRevision;
+}
+
 /** Puts what the decode learned on `photo` for the load in hand, and on the
  *  catalogue's record of it as the record is now: a decode takes seconds, and
  *  another window may have changed the photo meanwhile. A photo that left the
- *  catalogue in that time gets nothing stored. */
+ *  catalogue in that time, or whose file was read again, gets nothing stored. */
 export function rememberLearned(photo: CatalogPhoto, learned: DecodeLearned): void {
   if (Object.keys(learned).length === 0) return;
   // A new exif, not the one in hand changed in place: the catalogue's records,
@@ -60,7 +67,7 @@ export function rememberLearned(photo: CatalogPhoto, learned: DecodeLearned): vo
   photo.exif = { ...photo.exif, ...learned };
   const current = useCatalogStore.getState().photos.find((p) => p.id === photo.id);
   // Lazy: a decode learns it again if the save is lost.
-  if (current) {
+  if (current && !fileReadAgainSince(photo)) {
     void catalogStorage().putPhoto(
       { ...current, exif: { ...current.exif, ...learned } },
       { lazy: true },

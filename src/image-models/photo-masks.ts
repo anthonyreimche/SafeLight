@@ -16,7 +16,7 @@
 // model reads the photo; each write merges with what the photo keeps.
 
 import type { ImageModelMask, ImageModelSpec } from "@/extensions/api/image-models";
-import { maskRev, packMasks, sourceKeyOf, unpackMasks, type KeptMask } from "./kept-masks";
+import { maskRev, packMasks, sourceKeyOf, unpackMasks, type KeptMask, type MaskSource } from "./kept-masks";
 import type { Raster } from "./shape";
 import { checkedModel, type CheckedModel } from "./spec";
 
@@ -38,7 +38,7 @@ export interface ModelFrame {
 }
 
 export interface PhotoMaskDeps {
-  photo(id: string): { id: string; copyOf?: string; relPath: string; fileSize: number; rotation?: number } | undefined;
+  photo(id: string): MaskSource | undefined;
   frame(photoId: string): Promise<ModelFrame | null>;
   fileStatus(owner: Owner, model: CheckedModel): Promise<"missing" | "ready">;
   loadFile(owner: Owner, model: CheckedModel): Promise<ArrayBuffer>;

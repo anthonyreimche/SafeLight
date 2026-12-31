@@ -28,7 +28,7 @@ import {
 import type { ChainEntry } from "./image-decoders";
 import { cutSourceSample } from "@/rendering/source-sample";
 import { getSettings } from "@/state/settings-store";
-import { rememberLearned, hasCameraMatch, learnedMatch } from "./decode-learned";
+import { fileReadAgainSince, rememberLearned, hasCameraMatch, learnedMatch } from "./decode-learned";
 import { emitCacheEntryFilled } from "./cache-events";
 import { isSourceFile, sourceOriginalHeld } from "@/project/library-sources";
 
@@ -136,7 +136,7 @@ export async function fillCacheEntry(
     await markDecode(markerKey, use ? "suspicious" : "unsupported", generation, f.decoder);
     return "nothing";
   }
-  if (!keyed) return "nothing";
+  if (!keyed || fileReadAgainSince(photo)) return "nothing";
   const verdicts = f.decoder === undefined ? undefined : { markerKey, decoder: f.decoder };
   if (!(await writeCachedPreview(key, r.data, r.width, r.height, generation, f.entry, verdicts))) return "refused";
   // A write dropped because the project changed meanwhile also answers true;
