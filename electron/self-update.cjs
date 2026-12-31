@@ -17,6 +17,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { Readable, Transform } = require("node:stream");
 const { pipeline } = require("node:stream/promises");
+const { say } = require("./language.cjs");
 const { inOwnSnap } = require("./snap.cjs");
 
 const SAFELIGHT_REPO = "anthonyreimche/SafeLight";
@@ -134,7 +135,7 @@ async function downloadVerified(body, file, expectedSha256, { stallMs = 60_000 }
   const arm = () => {
     clearTimeout(timer);
     timer = setTimeout(
-      () => source.destroy(new Error("The download stopped sending data. Try again.")),
+      () => source.destroy(new Error(say("update.stalled"))),
       stallMs,
     );
   };
@@ -149,7 +150,7 @@ async function downloadVerified(body, file, expectedSha256, { stallMs = 60_000 }
     arm();
     await pipeline(source, meter, fs.createWriteStream(file));
     if (hash.digest("hex") !== expectedSha256) {
-      throw new Error("The download doesn't match the checksum GitHub published for it.");
+      throw new Error(say("update.checksum"));
     }
   } catch (e) {
     await fs.promises.rm(file, { force: true });
@@ -170,7 +171,7 @@ async function fetchWithin(fetchFn, url, init, ms) {
   const timeout = new Promise((_, reject) => {
     timer = setTimeout(() => {
       controller.abort();
-      reject(new Error("The server didn't respond. Try again."));
+      reject(new Error(say("update.noAnswer")));
     }, ms);
   });
   try {
@@ -191,7 +192,7 @@ function oneAtATime(fn) {
     if (current) {
       return current.key === key
         ? current.promise
-        : Promise.reject(new Error("Another update is already downloading."));
+        : Promise.reject(new Error(say("update.busy")));
     }
     const promise = (async () => fn(...args))().finally(() => {
       current = null;
@@ -237,7 +238,7 @@ async function launchDownloaded(file, method, { openPath, quit, restart }) {
     return;
   }
   const failure = await openPath(file);
-  if (failure) throw new Error(`Couldn't start the installer: ${failure}`);
+  if (failure) throw new Error(say("update.installer", { reason: failure }));
   if (method.kind === "installer") quit();
 }
 

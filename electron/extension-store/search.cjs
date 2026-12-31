@@ -19,6 +19,7 @@ const path = require("node:path");
 const { pruneExpired, usableIndex } = require("../registry-cache.cjs");
 const { filterRegistry } = require("../registry-entry.cjs");
 const { DEFAULT_EXT_TOPIC } = require("./registry.cjs");
+const { say } = require("../language.cjs");
 
 const SEARCH_TTL_MS = 15 * 60 * 1000; // results turn over slowly; 15 min is plenty
 
@@ -107,7 +108,7 @@ function createSearch({ net, userData, fileWriter, registry, cachedThumbnail }) 
     }
     if (!res.ok) {
       if (hit) return withFreshThumbs(hit.items);
-      throw new Error(`GitHub search failed (${res.status})`);
+      throw new Error(say("github.search", { status: res.status }));
     }
     const body = await res.json();
     const items = (body.items || []).map((r) => {

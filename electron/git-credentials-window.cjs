@@ -11,13 +11,17 @@
 
 "use strict";
 
+const { say } = require("./language.cjs");
+
 const escapeHtml = (text) =>
   String(text).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+const words = (key, values) => escapeHtml(say(key, values));
 
 function pageFor({ extension, host, failed, canRemember }) {
   return `<!doctype html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
-<title>Sign in to ${escapeHtml(host)}</title>
+<title>${words("signIn.title", { host })}</title>
 <style>
 body{font:13px system-ui,sans-serif;margin:16px;background:#1e1e1e;color:#ddd}
 h1{font-size:14px;margin:0 0 6px}p{margin:0 0 12px;color:#aaa}
@@ -26,12 +30,12 @@ label{display:block;margin:8px 0 4px}input[type=text],input[type=password]{width
 button[type=submit]{background:#3a6ea5;border-color:#3a6ea5}.check{display:flex;gap:6px;align-items:center;margin-top:10px}
 </style></head><body>
 <form id="f">
-<h1>Sign in to ${escapeHtml(host)}</h1>
-<p>${failed ? "That user name and password weren't accepted. " : ""}“${escapeHtml(extension)}” asked to reach this project's history there. Use a token as the password where the host asks for one.</p>
-<label for="u">User name</label><input id="u" type="text" autocomplete="username" autofocus>
-<label for="p">Password or token</label><input id="p" type="password" autocomplete="current-password">
-${canRemember ? '<label class="check"><input id="r" type="checkbox"> Remember for this project</label>' : ""}
-<div class="row"><button type="button" id="c">Cancel</button><button type="submit">Sign in</button></div>
+<h1>${words("signIn.title", { host })}</h1>
+${failed ? `<p>${words("signIn.refused")}</p>` : ""}<p>${words("signIn.ask", { extension })}</p>
+<label for="u">${words("signIn.userName")}</label><input id="u" type="text" autocomplete="username" autofocus>
+<label for="p">${words("signIn.password")}</label><input id="p" type="password" autocomplete="current-password">
+${canRemember ? `<label class="check"><input id="r" type="checkbox"> ${words("signIn.remember")}</label>` : ""}
+<div class="row"><button type="button" id="c">${words("signIn.cancel")}</button><button type="submit">${words("signIn.confirm")}</button></div>
 </form></body></html>`;
 }
 

@@ -19,6 +19,7 @@ import {
   type FrameShape,
 } from "./code-plane";
 import { freeBuffer } from "./free-buffer";
+import type { MixedSamples } from "./ink-lab";
 import { readNetpbmCodes } from "./netpbm";
 import { readPngCodes } from "./png-codes";
 import type { CodeDecoder, HalfFrame } from "./profile-frame";
@@ -29,7 +30,7 @@ export interface FileCodes {
   data: Uint8Array | Uint8ClampedArray<ArrayBuffer> | Uint16Array | Float32Array;
   width: number;
   height: number;
-  /** Red, green and blue first; fewer than three are grey first. */
+  /** Red, green and blue first; fewer than three are grey first; or as `mixed` reads them. */
   channels: number;
   /** 32 for floating-point samples, whose white is 1. */
   bits: 8 | 16 | 32;
@@ -39,6 +40,9 @@ export interface FileCodes {
    *  without a profile, or with one that can't be read here, is read as.
    *  Floating-point samples are then its light, with no curve to undo. */
   colour: InputColour | null;
+  /** How the samples are read when they aren't grey or RGB but inks or Lab: `colour`
+   *  says nothing of them then, nor does an input profile, which is for RGB. */
+  mixed?: MixedSamples;
 }
 
 /** `file`'s own codes through Safelight's `decoder`, or null for one it has no
@@ -55,7 +59,7 @@ export async function readFileCodes(file: Blob, decoder: CodeDecoder): Promise<F
 
 /** The codes as they are read and averaged, and the matrix their averages take. */
 function planeOf(codes: FileCodes, transform?: InputTransform): { plane: CodePlane; toRec709: readonly number[] } {
-  const { data, width, height, channels, alpha, bits } = codes;
+  const { data, width, height, channels, alpha, bits, mixed } = codes;
   const colour = codes.colour ?? SRGB_INPUT;
   const plane: CodePlane = {
     data,
@@ -66,6 +70,7 @@ function planeOf(codes: FileCodes, transform?: InputTransform): { plane: CodePla
     tables: null,
     ...(alpha === undefined ? {} : { alpha }),
   };
+  if (mixed) return { plane: { ...plane, read: mixed.read }, toRec709: mixed.toRec709 };
   const toRec709 = transform?.toRec709 ?? colour.toRec709;
   if (bits === 32) {
     const [red, green, blue] = transform ? transform.trc.map(transformCurve) : (codes.colour?.curves ?? []);

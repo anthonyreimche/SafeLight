@@ -8,9 +8,11 @@
 // Chromium respawns it, but the app's WebGL worker contexts and the composited
 // surface stay dead, leaving a black window whose only cure is a reload. The
 // wiring in main.cjs reloads affected windows when these predicates and the
-// gate agree. Pure and dependency-free so the unit suite can pin it.
+// gate agree. Pure, so the unit suite can pin it.
 
 "use strict";
+
+const { say } = require("./language.cjs");
 
 const GPU_FAIL_REASONS = new Set(["crashed", "launch-failed", "abnormal-exit"]);
 
@@ -65,39 +67,17 @@ function isMainFrameLoadFailure(errorCode, isMainFrame) {
 
 const RESTART = 0;
 
-const RESTART_MESSAGES = {
-  renderer: {
-    message: "Safelight's window keeps crashing.",
-    detail: "Reloading it didn't help. Restart Safelight to carry on.",
-  },
-  gpu: {
-    message: "Safelight's graphics stopped working.",
-    detail: "Reloading didn't help. Restart Safelight to carry on.",
-  },
-  load: {
-    message: "Safelight's window couldn't load.",
-    detail: "Trying again didn't help. Restart Safelight, or reinstall it if this keeps happening.",
-  },
-  // A graphics backend changed in Preferences failed before it was kept.
-  revert: {
-    message: "The graphics setting you changed didn't work.",
-    detail: "After a restart Safelight goes back to the setting that last worked.",
-  },
-};
-
-const SOFTWARE_NEXT_DETAIL =
-  "After a restart Safelight draws in software: slower, but it doesn't depend on the graphics driver.";
-
-/** dialog.showMessageBox options for a window reloading can't save.
+/** dialog.showMessageBox options for a window reloading can't save. `kind` is
+ *  "renderer", "gpu", "load", or "revert": a graphics backend changed in
+ *  Preferences that failed before it was kept.
  *  `softwareNext`: the restart moves a graphics-card launch to software. */
 function restartPrompt(kind, softwareNext = false) {
-  const { message, detail } = RESTART_MESSAGES[kind];
   return {
     type: "error",
     title: "Safelight",
-    message,
-    detail: kind === "gpu" && softwareNext ? SOFTWARE_NEXT_DETAIL : detail,
-    buttons: ["Restart", "Quit"],
+    message: say(`crash.${kind}`),
+    detail: say(kind === "gpu" && softwareNext ? "crash.softwareNext" : `crash.${kind}.detail`),
+    buttons: [say("crash.restart"), say("crash.quit")],
     defaultId: RESTART,
     cancelId: 1,
     noLink: true,
