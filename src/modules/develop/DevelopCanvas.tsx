@@ -5,6 +5,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CatalogPhoto } from "@/catalog/types";
+import { useT } from "@/i18n";
 import { useDevelopRenderer } from "@/hooks/use-develop-renderer";
 import { nativeDetailCapable } from "@/hooks/use-native-frame";
 import { useDevelopStore } from "@/state/develop-store";

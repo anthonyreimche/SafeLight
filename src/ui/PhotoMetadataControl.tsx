@@ -10,33 +10,33 @@
 // "develop-photo-metadata" slot after the count. Handed to the Develop module
 // as api.components.PhotoMetadataControl; nothing at all with no photo open.
 
-import { useT, type CoreKey } from "@/i18n";
 import type { ColorLabel, FlagStatus } from "@/catalog/types";
 import { Slot } from "@/extensions/Slot";
 import { useCatalogStore } from "@/state/catalog-store";
 import { useActivePhoto } from "@/state/use-active-photo";
+import { useT } from "@/i18n";
 import { Rating } from "@/ui/components/Rating";
 import { ColourMark } from "@/ui/components/ColourMark";
 import { TagIcon } from "@/ui/components/TagIcon";
 import { STATUS_HIT } from "@/ui/status-button";
 
-const LABELS: { value: Exclude<ColorLabel, "none">; name: CoreKey; colour: string }[] = [
-  { value: "red", name: "develop.label.red", colour: "var(--color-label-red)" },
-  { value: "yellow", name: "develop.label.yellow", colour: "var(--color-label-yellow)" },
-  { value: "green", name: "develop.label.green", colour: "var(--color-label-green)" },
-  { value: "blue", name: "develop.label.blue", colour: "var(--color-label-blue)" },
-  { value: "purple", name: "develop.label.purple", colour: "var(--color-label-purple)" },
+const LABELS: { value: Exclude<ColorLabel, "none">; colour: string }[] = [
+  { value: "red", colour: "var(--color-label-red)" },
+  { value: "yellow", colour: "var(--color-label-yellow)" },
+  { value: "green", colour: "var(--color-label-green)" },
+  { value: "blue", colour: "var(--color-label-blue)" },
+  { value: "purple", colour: "var(--color-label-purple)" },
 ];
 
 const toggleCls = (on: boolean, onColour: string) =>
   `${STATUS_HIT} text-[10px] ${on ? onColour : "text-text-muted hover:text-text-primary"}`;
 
 export function PhotoMetadataControl() {
-  const t = useT();
   const photo = useActivePhoto();
   const setRating = useCatalogStore((s) => s.setRating);
   const setFlag = useCatalogStore((s) => s.setFlag);
   const setColorLabel = useCatalogStore((s) => s.setColorLabel);
+  const t = useT();
   if (!photo) return null;
 
   const flag = (f: Exclude<FlagStatus, "none">) => void setFlag(photo.id, photo.flag === f ? "none" : f);
@@ -47,7 +47,7 @@ export function PhotoMetadataControl() {
       <div className="flex items-center gap-1">
         <button
           onClick={() => flag("pick")}
-          title={t(photo.flag === "pick" ? "develop.flag.picked.tooltip" : "develop.flag.pick.tooltip")}
+          title={t(photo.flag === "pick" ? "flag.pick.clear" : "flag.pick.set")}
           aria-label={t("photos.flag.pick")}
           aria-pressed={photo.flag === "pick"}
           className={toggleCls(photo.flag === "pick", "text-flag-pick")}
@@ -56,8 +56,8 @@ export function PhotoMetadataControl() {
         </button>
         <button
           onClick={() => flag("reject")}
-          title={t(photo.flag === "reject" ? "develop.flag.rejected.tooltip" : "develop.flag.reject")}
-          aria-label={t("develop.flag.reject")}
+          title={t(photo.flag === "reject" ? "flag.reject.clear" : "flag.reject.set")}
+          aria-label={t("flag.reject")}
           aria-pressed={photo.flag === "reject"}
           className={toggleCls(photo.flag === "reject", "text-label-red")}
         >
@@ -66,14 +66,15 @@ export function PhotoMetadataControl() {
       </div>
       <Rating value={photo.rating} onChange={(r) => void setRating(photo.id, r)} size="sm" />
       <div className="flex items-center gap-1">
-        {LABELS.map(({ value, name, colour }) => {
+        {LABELS.map(({ value, colour }) => {
           const on = photo.colorLabel === value;
+          const name = t(`label.${value}`);
           return (
             <button
               key={value}
               onClick={() => void setColorLabel(photo.id, on ? "none" : value)}
-              title={on ? t("develop.label.remove", { label: t(name) }) : t(name)}
-              aria-label={t(name)}
+              title={t(on ? "label.clear" : "label.title", { name })}
+              aria-label={t("label.title", { name })}
               aria-pressed={on}
               className={`${STATUS_HIT} flex items-center`}
             >
@@ -85,7 +86,7 @@ export function PhotoMetadataControl() {
       {count > 0 && (
         <span
           role="img"
-          aria-label={t("develop.keywords", { count })}
+          aria-label={t("keywords.count", { count })}
           title={photo.keywords.join(", ")}
           className="flex items-center gap-0.5 text-[10px] text-text-muted"
         >

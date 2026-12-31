@@ -48,6 +48,7 @@ vi.mock("@/ui/use-device-pixel-ratio", async (importOriginal) => {
 // What the stand-in renderer says of the load, set by a test before it draws the canvas.
 const said = vi.hoisted(() => ({
   status: null as string | null,
+  statusLoading: false,
   fullPending: false,
   renderStalled: false,
 }));
@@ -119,7 +120,7 @@ const drag = () => {
 };
 
 beforeEach(() => {
-  Object.assign(said, { status: null, fullPending: false, renderStalled: false });
+  Object.assign(said, { status: null, statusLoading: false, fullPending: false, renderStalled: false });
   vi.stubGlobal("ResizeObserver", FixedFrameObserver);
   useDevelopStore.setState({ photoId: PHOTO.id, params: DEFAULT_DEVELOP_PARAMS, paramBag: {} });
   overlayRenders = 0;

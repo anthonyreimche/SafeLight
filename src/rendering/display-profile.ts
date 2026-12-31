@@ -254,7 +254,7 @@ function nearestCurve(trcs: Curve[]): DisplayCurve {
 // ─── Entry points ───────────────────────────────────────────────────────────
 
 export function parseDisplayProfile(bytes: Uint8Array): ParsedDisplayProfile {
-  const fail = (error: string): ParsedDisplayProfile => ({ ok: false, error });
+  const fail = (error: CoreKey): ParsedDisplayProfile => ({ ok: false, error });
   if (bytes.length < 132) return fail(PROFILE_ERROR.notIcc);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const size = view.getUint32(0);

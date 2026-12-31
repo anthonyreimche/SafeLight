@@ -170,6 +170,17 @@ function keepStructure(
   return to;
 }
 
+/** The selection and the open photo, but for photos `held` lacks. */
+function stillHeld(
+  { selectedIds, activePhotoId }: Pick<CatalogState, "selectedIds" | "activePhotoId">,
+  held: ReadonlySet<string>,
+): Pick<CatalogState, "selectedIds" | "activePhotoId"> {
+  return {
+    selectedIds: new Set([...selectedIds].filter((id) => held.has(id))),
+    activePhotoId: activePhotoId !== null && held.has(activePhotoId) ? activePhotoId : null,
+  };
+}
+
 /** The fields that differ between two photos arrays that hold the same ids in the
  *  same order, or null when they don't. */
 function changedFields(before: CatalogPhoto[], after: CatalogPhoto[]): Set<string> | null {
@@ -274,7 +285,8 @@ interface CatalogState {
     opts?: { afterId?: string },
   ) => Promise<void>;
   /** Finalize a progressive open: set authoritative list without revoking URLs
-   *  (photos are the same object references already shown during the open). */
+   *  (photos are the same object references already shown during the open). What was
+   *  selected and opened meanwhile stays so. */
   finalizeCatalog: (photos: CatalogPhoto[]) => void;
   /** Attach freshly-read grid previews to existing photos (the open-time block
    *  loader). One batched update per block; photos that already have a preview
@@ -743,12 +755,8 @@ export const useCatalogStore = create<CatalogState>((set, get) => {
 
     finalizeCatalog(photos) {
       // Same photo objects as those already appended — don't revoke their URLs.
-      set({
-        photos,
-        selectedIds: new Set(),
-        activePhotoId: null,
-        needsReconnect: false,
-      });
+      const held = new Set(photos.map((p) => p.id));
+      set((s) => ({ photos, ...stillHeld(s, held), needsReconnect: false }));
       announce("add");
     },
 
@@ -773,15 +781,12 @@ export const useCatalogStore = create<CatalogState>((set, get) => {
         if (!keep.has(p.id) && p.thumbnailUrl) revokePreviewUrl(p.thumbnailUrl);
       }
       set((s) => {
-        const selectedIds = new Set([...s.selectedIds].filter((id) => keep.has(id)));
         // A rescan that finds the same photos in the same order mostly attaches
         // handles: what reads only fields it left alone needn't derive again.
         const changed = changedFields(s.photos, merged);
         return {
           photos: changed ? keepStructure(s.photos, merged, changed) : merged,
-          selectedIds,
-          activePhotoId:
-            s.activePhotoId && keep.has(s.activePhotoId) ? s.activePhotoId : null,
+          ...stillHeld(s, keep),
         };
       });
       announce("add");

@@ -62,7 +62,7 @@ describe("notices", () => {
     expect(revertSentence(t, "vulkan", "auto", "failed")).toBe(
       "Vulkan n'a pas fonctionné sur cet ordinateur : Safelight est revenu à Automatique.",
     );
-    const entry = { version: "1.0.0", repo: "acme/film", from: "dev", name: "Film", kind: "pixels" } as const;
+    const entry = { version: "1.0.0", repo: "acme/film", sha256: null, from: "dev", name: "Film", kind: "pixels" } as const;
     expect(blockFor({ ...entry, minAppVersion: "9.0.0" }, "3.3.1")?.reason).toBe(
       "Nécessite Safelight 9.0.0 ou une version plus récente.",
     );

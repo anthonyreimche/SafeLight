@@ -462,7 +462,8 @@ import {
   type ExportSettings,
   type RenderPhotosOptions,
 } from "./export-image";
-import { GRAPHICS_UNAVAILABLE, useGraphics } from "@/state/graphics-store";
+import { inEnglish } from "@/i18n";
+import { useGraphics } from "@/state/graphics-store";
 import { noteDrawEnded, stageKey } from "@/rendering/gpu-crash-guard";
 import { forgetStageFailures, useStageFailures } from "@/rendering/render-bridge/stage-failures";
 import { setExtensionName } from "@/extensions/param-registry";
@@ -700,7 +701,7 @@ describe("a batch's develop program", () => {
     h.FakeRenderer.createError = new Error("WebGL2 not supported");
     const result = await exportPhotos([photo("a"), photo("b")], SETTINGS);
 
-    const reason = GRAPHICS_UNAVAILABLE;
+    const reason = inEnglish("graphics.unavailable");
     expect(result.failures).toEqual([
       { filename: "a.RAF", reason },
       { filename: "b.RAF", reason },
