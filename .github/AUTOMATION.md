@@ -57,12 +57,56 @@ Without them the board step is skipped: labels and milestones still work.
 
 What you've set by hand stays: a `priority:` label, a `vX.Y.Z` milestone, or a board Status other than New. To re-sort one issue, run **Actions ▸ Triage Issues ▸ Run workflow** with its number. An issue parked on the 📋 Backlog milestone stays there.
 
-## Code signing (optional)
+## Code signing
 
-Releases build **unsigned** by default (`CSC_IDENTITY_AUTO_DISCOVERY=false`) so CI never blocks.
-To sign Windows builds, add secrets `CSC_LINK` (base64 of your `.pfx`) and `CSC_KEY_PASSWORD`,
-then remove the `CSC_IDENTITY_AUTO_DISCOVERY` line for the Windows leg. macOS notarization needs
-an Apple Developer ID plus `APPLE_ID` / `APPLE_APP_SPECIFIC_PASSWORD` / `APPLE_TEAM_ID` secrets.
+### macOS
+
+Both release workflows package the Mac app with `build-scripts/package-mac.mjs`. It signs the app with
+Apple's certificate and has Apple notarize it when these five repository secrets exist, and only seals
+it when none do. With some of them missing, the Mac build stops and says which.
+
+| Secret | What it holds |
+|---|---|
+| `MAC_CSC_LINK` | the certificate and its key, as base64 text of a `.p12` file |
+| `MAC_CSC_KEY_PASSWORD` | the password of that `.p12` |
+| `APPLE_API_KEY` | the whole text of the `.p8` key file, with its BEGIN and END lines |
+| `APPLE_API_KEY_ID` | the key's ID |
+| `APPLE_API_ISSUER` | the Issuer ID shown above the keys |
+
+To get them, with a Windows PC and no Mac:
+
+1. Join the [Apple Developer Program](https://developer.apple.com/programs/enroll/) as an individual
+   (US$99 a year). It needs an Apple Account with two-factor authentication.
+2. In PowerShell, in a new folder outside the repository, make a key and a certificate request:
+
+   ```powershell
+   Set-Alias openssl "C:\Program Files\Git\mingw64\bin\openssl.exe"
+   openssl req -new -newkey rsa:2048 -nodes -keyout mac.key -out mac.csr -subj "/CN=Safelight"
+   ```
+
+3. At [Certificates](https://developer.apple.com/account/resources/certificates/list), press **+**, choose
+   **Developer ID Application**, then **G2 Sub-CA** if it asks, and upload `mac.csr`. Download the
+   certificate into the same folder.
+4. Put the certificate and the key together. It asks for a new password, which is `MAC_CSC_KEY_PASSWORD`.
+   The last line copies `MAC_CSC_LINK` to the clipboard:
+
+   ```powershell
+   openssl x509 -in developerID_application.cer -out mac.pem
+   openssl pkcs12 -export -legacy -inkey mac.key -in mac.pem -out mac.p12
+   [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\mac.p12")) | Set-Clipboard
+   ```
+
+5. In App Store Connect, open [Users and Access ▸ Integrations](https://appstoreconnect.apple.com/access/integrations/api),
+   make a **Team Key** with the **Developer** role, and download it. Apple lets you download it once.
+6. Add the five under **Repo → Settings → Secrets and variables → Actions → Secrets**. Keep `mac.p12`,
+   its password and the `.p8` file in a password manager, and delete the folder.
+
+The certificate lasts a year. Apps signed while it was valid keep working; make a new one with steps 2
+to 4 before the next release after it runs out.
+
+### Windows
+
+The released installer is unsigned: the workflows have no Windows certificate.
 
 ## Cost bars
 

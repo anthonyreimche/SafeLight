@@ -23,7 +23,7 @@ If a prebuilt installer doesn't run on your machine, you can always build your o
 
 ### Windows desktop app
 
-Download and run the latest `Safelight Setup <version>.exe` from the [releases page](../../releases). The installer (NSIS) lets you pick the install directory and creates desktop / Start-menu shortcuts. It is signed with a local self-signed certificate, so SmartScreen may warn on first run — see [Troubleshooting → Windows](#windows).
+Download and run the latest `Safelight Setup <version>.exe` from the [releases page](../../releases). The installer (NSIS) lets you pick the install directory and creates desktop / Start-menu shortcuts. It isn't signed yet, so Windows may warn the first time you run it — see [Troubleshooting → Windows](#windows).
 
 ### Linux desktop app
 
@@ -39,9 +39,9 @@ Download the package for your distro from the releases page:
 
 ### macOS desktop app
 
-macOS builds are produced by the `build-macos-dmg.sh` script (see [below](#macos-dmg)) and may not be attached to every release. If no `.dmg` is published for your release, build one yourself on a Mac. Output is `Safelight-<version>.dmg` (Intel) and `Safelight-<version>-arm64.dmg` (Apple Silicon).
+Download `Safelight-<version>-arm64.dmg` (Apple Silicon) or `Safelight-<version>.dmg` (Intel) from the [releases page](../../releases), open it and drag **Safelight** into **Applications**.
 
-> **Heads-up:** Safelight isn't notarized by Apple, so on first launch macOS may say the app is "damaged." It isn't — that's a quarantine warning for unsigned downloads. The [Troubleshooting → macOS](#macos) section has the one-line fix and the honest reason why.
+> **Heads-up:** Safelight isn't notarized by Apple yet, so macOS stops it the first time you open it. [Troubleshooting → macOS](#macos) shows how to let it through, once, and why that's needed.
 
 ### Pre-releases
 
@@ -149,11 +149,10 @@ bash build-scripts/build-macos-dmg.sh
 ```bash
 npm run build
 npm run icon
-export CSC_IDENTITY_AUTO_DISCOVERY=false   # skip signing for a local/unsigned build
-npx electron-builder --mac dmg --publish never
+node build-scripts/package-mac.mjs
 ```
 
-**Signing (optional).** Without an Apple Developer certificate the `.dmg` is unsigned and Gatekeeper blocks it on first launch (see [Troubleshooting → macOS](#macos)). To sign, export your Developer ID certificate and set `CSC_LINK` (path to the `.p12`) and `CSC_KEY_PASSWORD` before running electron-builder, and omit `CSC_IDENTITY_AUTO_DISCOVERY=false`.
+**Signing (optional).** Without an Apple certificate, macOS stops a downloaded copy the first time it's opened (see [Troubleshooting → macOS](#macos)). To sign and notarize the app, set the five variables listed under [Code signing](../../.github/AUTOMATION.md#code-signing) first.
 
 ### Linux packages
 
@@ -256,7 +255,7 @@ Without them, Safelight still runs but falls back to embedded RAW previews. The 
 
 ### Windows
 
-**Windows SmartScreen blocks the installer** — the installer is signed with a local self-signed certificate, so Windows may show "Windows protected your PC." Click **More info → Run anyway**. To suppress this permanently, run `make-cert.ps1` as Administrator once to install the `CN=Safelight` root certificate machine-wide.
+**Windows SmartScreen blocks the installer** — the installer isn't signed yet, so Windows may show "Windows protected your PC." Click **More info → Run anyway**. Updates you install from inside Safelight are checked against the checksum GitHub publishes for them before they run.
 
 **"WebGL2 not supported"** — update your graphics drivers and make sure hardware acceleration is enabled. The desktop app forces the high-performance GPU (D3D11 ANGLE, discrete adapter) automatically; the browser requires it to be enabled in `chrome://settings/system`.
 
@@ -264,24 +263,25 @@ Without them, Safelight still runs but falls back to embedded RAW previews. The 
 
 ### macOS
 
-**"Safelight is damaged and can't be opened" (Gatekeeper)** — nothing is actually wrong with the download. Safelight isn't notarized by Apple, so when macOS sees the "downloaded from the internet" quarantine flag on the `.dmg`, it blocks the app and shows this misleading message. The fix takes about a minute and only needs doing once:
+**"Apple could not verify Safelight is free of malware"** — nothing is wrong with the download. Safelight isn't notarized by Apple, so macOS stops it the first time. You only need to let it through once for each copy you download:
 
-1. Open the `.dmg` and drag **Safelight** into your **Applications** folder, then eject the disk image.
-2. Open **Terminal** (Spotlight: ⌘-Space, type `Terminal`) and run:
+1. Open the `.dmg`, drag **Safelight** into **Applications**, then eject the disk image.
+2. Open Safelight, and close the message with **Done**.
+3. Open **System Settings ▸ Privacy & Security**, scroll down to the line about Safelight, and choose **Open Anyway**.
 
-   ```bash
-   xattr -cr /Applications/Safelight.app
-   ```
+**"Safelight is damaged and can't be opened"** — 3.3.0 and earlier show this instead, and it isn't true either. **Open Anyway** doesn't appear for them, so run this in **Terminal** (Spotlight: ⌘-Space, type `Terminal`) once Safelight is in **Applications**. It works for later versions too:
 
-3. Launch Safelight from Applications. It opens normally from then on.
+```bash
+xattr -cr /Applications/Safelight.app
+```
 
-Run the command on the installed app in `/Applications`, not on the mounted DMG. On macOS Sequoia (15) and later the old right-click → **Open** shortcut no longer bypasses Gatekeeper for un-notarized apps, and the **System Settings ▸ Privacy & Security ▸ Open Anyway** button often doesn't appear for the "damaged" case, so the Terminal command is the dependable route. If the app still won't open afterward, refresh its local signature (harmless — this just re-seals the copy already on your disk):
+If the app still won't open afterward, refresh its local signature. This only re-seals the copy already on your disk:
 
 ```bash
 xattr -cr /Applications/Safelight.app && codesign --force --deep --sign - /Applications/Safelight.app
 ```
 
-**Why isn't the Mac app signed?** Honest answer: Safelight is free, open-source software I build for myself on Windows and share with anyone who wants it. Getting macOS to open it without this warning means joining the Apple Developer Program at $99/year and notarizing every release from a Mac, and I haven't taken on that recurring cost (or bought a Mac to run it on) to give an app away for free. Sorry for the friction. The one-time command above is safe and sticks for that copy of the app, and if Safelight ever draws enough sponsorship to cover it, a properly notarized Mac build is near the top of the list.
+**Why isn't the Mac app signed?** Safelight is free, and I build it on Windows. Opening without this step takes a membership in Apple's Developer Program, at US$99 a year. The releases are ready to be signed and notarized as soon as that cost is covered. Sorry for the friction until then.
 
 **App is slow on Apple Silicon** — confirm Safelight is running natively (not under Rosetta 2): Activity Monitor → find Safelight → the Architecture column should say `Apple`. If it says `Intel`, reinstall from the `-arm64.dmg` build.
 
