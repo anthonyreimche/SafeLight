@@ -124,7 +124,7 @@ import type {
 import { coverageItemsFromBag, isDormant, paintLayersFromValue } from "./stage-coverage";
 import { boundStageTextureKey } from "./stage-texture-variant";
 import { brushTipsGeneration } from "./brush-tips";
-import { PaintBaker, strokesReachPast } from "./paint-bake";
+import { PaintBaker } from "./paint-bake";
 import {
   OUT_SPACE_CODE,
   outMatrixColumnMajor,
@@ -142,6 +142,7 @@ import {
   CoverageInputs,
   bakeCoverage,
   coverageSignature,
+  strokesReachPast,
   type CoverageItem,
   type PixelBox,
 } from "./mask-coverage";
@@ -678,6 +679,8 @@ export class WebGLRenderer {
   private rebuilders: readonly Rebuilder[] = [];
   private geometryWarped = false;
   private fillers: readonly Rebuilder[] = [];
+  // Whether the program reads the brush atlas past the photo's edges.
+  private readsBrushesPast = false;
   // Tokens for the split part of a reads-current stage's prepass signature.
   private splitTokens = new SplitTokens();
   // The drawn source's epoch, which signs its prepass results (showSource),
@@ -1084,8 +1087,9 @@ export class WebGLRenderer {
   // Rebake the coverage atlas, and upload the pixels the bake changed: the
   // texture holds the baker's last result, each of which is uploaded. Returns
   // the channel map.
-  private updateCoverageTexture(tex: WebGLTexture, items: CoverageItem[]): Record<string, number> {
-    const baked = this.maskBaker.bake(items, this.imageAspect);
+  private updateCoverageTexture(tex: WebGLTexture, items: CoverageItem[], filled: boolean): Record<string, number> {
+    const aspect = this.imageAspect;
+    const baked = this.maskBaker.bake(items, aspect, filled ? strokesReachPast(items, aspect) : 0);
     const gl = this.gl;
     // With no channel mapped, the texture still holds the empty pixel it was
     // created or last cleared with.
@@ -1111,7 +1115,10 @@ export class WebGLRenderer {
   // or qualified texture key. The bake is skipped unless a dab array or bag
   // value was replaced, so callers replace them rather than editing them.
   // A bake that throws is tried again by the next call, whatever changed.
+  // Where a stage fills the frame past the photo's edges and the program reads
+  // brushes there, the strokes that go on past them are in it too.
   private updateMaskTexture(masks: Mask[]) {
+    const filled = this.readsBrushesPast && rebuildsSource(this.fillers, this.prepassStages, this.frameBag());
     const keys = this.coverageKeys();
     const brushes: CoverageItem[] = [];
     for (const m of masks) {
@@ -1124,6 +1131,7 @@ export class WebGLRenderer {
       this.imageHeight,
       this.stageTextureBindings,
       brushTipsGeneration(),
+      filled,
       ...brushes.flatMap((b) => [b.id, b.dabs]),
       ...keys.map((k) => this.contributedParams[k]),
     ];
@@ -1131,7 +1139,7 @@ export class WebGLRenderer {
       const items = [...brushes];
       const painted = coverageItemsFromBag(keys, this.contributedParams);
       items.push(...painted);
-      const channelOf = this.updateCoverageTexture(this.maskTexture, items);
+      const channelOf = this.updateCoverageTexture(this.maskTexture, items, filled);
       this.maskChannelOf = channelOf;
       for (const it of painted) {
         if (it.id in channelOf || this.warnedCoverageOverflow.has(it.id)) continue;
@@ -3376,6 +3384,7 @@ export class WebGLRenderer {
     // hands it a picture it knows nothing of.
     this.rebuilders = built.rebuilders;
     this.fillers = built.fillers;
+    this.readsBrushesPast = built.readsBrushesPast;
     this.geometryWarped = built.injection.srcUv.trim() !== "";
     this.program = e.program;
     this.uniforms = e.uniforms;

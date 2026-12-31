@@ -17,8 +17,8 @@ import {
 } from "@/extensions/api/contributions";
 import { differingBytes } from "./bake-bytes.test-support";
 import { setActiveBrushTips } from "./brush-tips";
-import { bakeCoverage } from "./mask-coverage";
-import { PaintBaker, bakePaint, strokesReachPast, type PaintBakeResult } from "./paint-bake";
+import { bakeCoverage, strokesReachPast } from "./mask-coverage";
+import { PaintBaker, bakePaint, type PaintBakeResult } from "./paint-bake";
 
 type Rgb = [number, number, number];
 const RED: Rgb = [1, 0, 0];
