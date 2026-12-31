@@ -60,7 +60,7 @@ export default {
   "develop.label.yellow": "Gelbes Etikett",
   "develop.label.green": "Grünes Etikett",
   "develop.label.blue": "Blaues Etikett",
-  "develop.label.purple": "Violettes Etikett",
+  "develop.label.purple": "Lila Etikett",
   "develop.label.remove": "{label}: zum Entfernen klicken",
   "develop.keywords": { one: "{count} Stichwort", other: "{count} Stichwörter" },
   "undo.undid": "Rückgängig gemacht: {step}",
