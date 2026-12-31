@@ -217,6 +217,10 @@ export interface AppSettings {
    *  up to the workspace's. Off (the default), a floating panel takes its
    *  natural height and any height it was given waits for the setting. */
   floatPanelHeight: boolean;
+  /** How far the other dock panels and the bars fade around the expanded panel
+   *  in use: 0 (the default, no dimming) – 0.8. The photo and its surround
+   *  never do (#542). */
+  panelDim: number;
   /** A dot in a dock panel's header while the panel's effect changes the
    *  photo open in Develop, or at least one photo selected in the Library
    *  (#371). Off by default. */
@@ -260,6 +264,9 @@ export interface AppSettings {
   /** Make the decorative translucent backgrounds opaque so edges and content
    *  read clearly. */
   reduceTransparency: boolean;
+  /** Write the name of a photo's colour label on its thumbnail and in its list
+   *  row, so labels can be told apart without their colour. */
+  showLabelNames: boolean;
   /** Also follow the OS's own accessibility preferences — reduced motion,
    *  increased contrast, reduced transparency — on top of the toggles above. On
    *  by default; the explicit toggles can only ADD to what the OS asks for (they
@@ -475,6 +482,8 @@ export const UI_FONT_PRESETS: { value: string; labelKey: CoreKey }[] = [
 export const UI_SCALE_MIN = 0.8;
 export const UI_SCALE_MAX = 2;
 
+export const PANEL_DIM_MAX = 0.8;
+
 /** One 10% step of the interface scale, on the 10% grid: a value between
  *  stops (105% from the old 5% slider) moves to the next stop in that
  *  direction, and an out-of-range value steps back into range. */
@@ -509,6 +518,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   soloPanels: false,
   pinnedPanels: [],
   floatPanelHeight: false,
+  panelDim: 0,
   panelEffectDots: false,
   offEffectControls: "hide",
   panelSwitchLook: "crossed",
@@ -519,6 +529,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   largerControls: false,
   lowercaseHeadings: false,
   reduceTransparency: false,
+  showLabelNames: false,
   syncOSAccessibility: true,
   keyboardCanvasEditing: false,
   colorOverrides: {},
@@ -613,7 +624,8 @@ function validWindowSizes(value: Record<string, unknown>): Record<string, Window
 
 /** The value if it fits setting `key`, else undefined (no setting is undefined).
  *  The scale is clamped rather than refused, except when it isn't a positive
- *  number: a zero or negative CSS zoom blanks the window. The zoom stops keep
+ *  number: a zero or negative CSS zoom blanks the window. The dimming around a
+ *  panel is clamped too, so nothing fades out of sight. The zoom stops keep
  *  the offered ones they name, in the offered order. */
 function validSetting(key: keyof AppSettings, value: unknown): unknown {
   const fallback: unknown = DEFAULT_SETTINGS[key];
@@ -625,6 +637,11 @@ function validSetting(key: keyof AppSettings, value: unknown): unknown {
   if (key === "uiScale") {
     return typeof value === "number" && Number.isFinite(value) && value > 0
       ? Math.min(UI_SCALE_MAX, Math.max(UI_SCALE_MIN, value))
+      : undefined;
+  }
+  if (key === "panelDim") {
+    return typeof value === "number" && Number.isFinite(value)
+      ? Math.min(PANEL_DIM_MAX, Math.max(0, value))
       : undefined;
   }
   if (key === "pinnedPanels") {

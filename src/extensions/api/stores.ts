@@ -488,6 +488,9 @@ export interface AppSettings {
   /** Floating dock panels can be given a height by their bottom edge and
    *  corner. Needs Safelight 3.2.8. */
   floatPanelHeight: boolean;
+  /** How far the other dock panels and the bars fade around the expanded panel
+   *  in use, 0 (none) – 0.8. Needs Safelight 3.3.1. */
+  panelDim: number;
   /** A dot marks a dock panel whose effect changes the open photo, or a
    *  selected one in the Library. Needs Safelight 3.2.11. */
   panelEffectDots: boolean;
@@ -508,6 +511,9 @@ export interface AppSettings {
   largerControls: boolean;
   lowercaseHeadings: boolean;
   reduceTransparency: boolean;
+  /** Write the name of a photo's colour label on its thumbnail and in its list
+   *  row. Needs Safelight 3.3.1. */
+  showLabelNames: boolean;
   /** Also follow the OS's own accessibility preferences. */
   syncOSAccessibility: boolean;
   /** On-canvas keyboard editing for direct-manipulation tools. */

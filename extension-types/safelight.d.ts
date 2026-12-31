@@ -3216,7 +3216,11 @@ export interface SafelightAPI {
          *  that size, apart from the measuring one, so a large frame costs a decode
          *  at that size the first time and the memory of holding it. Anything but
          *  a positive number draws the small frame. Needs Safelight 3.2.10; older
-         *  builds ignore it and draw the small frame. */
+         *  builds ignore it and draw the small frame. The frame is always the whole
+         *  photo: one the graphics card can't draw whole is null, with the reason
+         *  in the console. Before 3.3.1 a frame of more than 5760 × 5760 pixels in
+         *  all (about 33 megapixels) came back at most that large, holding only the
+         *  lower left part of the photo. */
         renderPhotoFrame(photoId: string, params: DevelopParams, paramBag?: Record<string, unknown>, options?: {
             lossless?: boolean;
             maxEdge?: number;
@@ -5294,6 +5298,9 @@ export interface AppSettings {
     /** Floating dock panels can be given a height by their bottom edge and
      *  corner. Needs Safelight 3.2.8. */
     floatPanelHeight: boolean;
+    /** How far the other dock panels and the bars fade around the expanded panel
+     *  in use, 0 (none) – 0.8. Needs Safelight 3.3.1. */
+    panelDim: number;
     /** A dot marks a dock panel whose effect changes the open photo, or a
      *  selected one in the Library. Needs Safelight 3.2.11. */
     panelEffectDots: boolean;
@@ -5312,6 +5319,9 @@ export interface AppSettings {
     largerControls: boolean;
     lowercaseHeadings: boolean;
     reduceTransparency: boolean;
+    /** Write the name of a photo's colour label on its thumbnail and in its list
+     *  row. Needs Safelight 3.3.1. */
+    showLabelNames: boolean;
     /** Also follow the OS's own accessibility preferences. */
     syncOSAccessibility: boolean;
     /** On-canvas keyboard editing for direct-manipulation tools. */
@@ -9678,7 +9688,9 @@ export interface VirtualGridProps<T> {
     /** Click on the scroll container (e.g. empty space between/around cells). */
     onClick?: (e: React.MouseEvent) => void;
     className?: string;
-    /** ARIA role of the scroll container, e.g. "listbox" when cells render as options. */
+    /** ARIA role of the scroll container: "listbox" when the cells are photos, each
+     *  an option. Its arrow and paging keys stay the app's, which move the active
+     *  photo, from the grid and its group headings too (3.3.1). */
     role?: "listbox";
     "aria-label"?: string;
 }

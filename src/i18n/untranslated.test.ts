@@ -45,7 +45,6 @@ const STILL_ENGLISH: readonly string[] = [
   "modules/library/CopySettingsDialog.tsx",
   "state/catalog-store.ts",
   "ui/DisplayTransformControl.tsx",
-  "ui/PhotoMetadataControl.tsx",
   "ui/SurroundControl.tsx",
   "ui/ZoomControls.tsx",
   "ui/components/ErrorBoundary.tsx",

@@ -115,6 +115,12 @@ describe("hydration", () => {
     expect((await boot('{"uiScale":1.3}')).getSettings().uiScale).toBe(1.3);
   });
 
+  it("keeps the dimming around an expanded panel within its range", async () => {
+    expect((await boot('{"panelDim":1}')).getSettings().panelDim).toBe(0.8);
+    expect((await boot('{"panelDim":-1}')).getSettings().panelDim).toBe(0);
+    expect((await boot('{"panelDim":"dark"}')).getSettings().panelDim).toBe(0);
+  });
+
   it("folds the retired update channels into stable", async () => {
     for (const legacy of ["minor", "patch", ""]) {
       const { getSettings } = await boot(JSON.stringify({ updateChannel: legacy }));

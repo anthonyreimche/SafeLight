@@ -7,7 +7,7 @@
 // the welcome setup, and the scale stays findable by search.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { textIn } from "@/i18n/i18n.test-support";
 import { updateSettings, useSettings } from "@/state/settings-store";
@@ -125,6 +125,13 @@ describe("Preferences ▸ Interface", () => {
     expect(useSettings.getState().floatPanelHeight).toBe(true);
     await user.click(toggle);
     expect(useSettings.getState().floatPanelHeight).toBe(false);
+  });
+
+  it("sets how much is dimmed around an expanded panel", () => {
+    showInterface();
+    const slider = screen.getByRole("slider", { name: /Dim around an expanded panel/ });
+    fireEvent.change(slider, { target: { value: "50" } });
+    expect(useSettings.getState().panelDim).toBe(0.5);
   });
 
   it("opens a saved layout's Extensions list under its row", async () => {
