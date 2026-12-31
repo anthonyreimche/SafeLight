@@ -69,7 +69,10 @@ export function replacePanelIds(placement: DockPlacement, replacements: Readonly
   const floating: Record<string, FloatState> = {};
   for (const [id, f] of Object.entries(placement.floating)) {
     const to = rename(id);
-    if (to !== null) floating[to] = f;
+    if (to === null) continue;
+    floating[to] = f.home
+      ? { ...f, home: { ...f.home, order: f.home.order.map((p) => replacements.get(p) ?? p) } }
+      : f;
   }
   // A dropped old id must not pull the panel it lost to forward in the stacking.
   const zOrder = [

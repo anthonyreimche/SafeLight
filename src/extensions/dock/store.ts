@@ -50,6 +50,9 @@ export interface FloatState {
   /** Pinned to the workspace centre — x/y become offsets from it — until the
    *  user drags the window somewhere concrete. */
   centered?: boolean;
+  /** Where the panel sat in a rail before it was dragged out, for sending it
+   *  back. A window opened floating has none. */
+  home?: FloatHome;
 }
 
 export interface DockState {
@@ -74,22 +77,35 @@ export interface DockState {
   active: string | null;
 }
 
+/** A rail as a panel that left it remembers it, for finding or rebuilding it. */
+export interface RailSpot {
+  railId: string;
+  side: RailState["side"];
+  /** The rail's position among the side's rails. */
+  railIndex: number;
+  width: number;
+  height?: number;
+}
+
+/** Without a `railId` in a saved layout, whose rails are numbered afresh when
+ *  it is picked. */
+export interface FloatHome extends Omit<RailSpot, "railId"> {
+  railId?: string;
+  /** The rail's panels in order, this one and any others floated out of it
+   *  included, so several can go back in any order. */
+  order: string[];
+}
+
 /** Where a panel sat when it was closed, so reopening puts it back there. */
 export interface ClosedPanel {
   id: string;
   module: AppModule;
   place:
-    | {
+    | (RailSpot & {
         kind: "rail";
-        railId: string;
-        side: RailState["side"];
         /** Its position in the rail. */
         index: number;
-        /** The rail's position among the side's rails, for rebuilding it. */
-        railIndex: number;
-        width: number;
-        height?: number;
-      }
+      })
     | { kind: "float"; float: FloatState };
 }
 

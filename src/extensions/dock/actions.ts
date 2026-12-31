@@ -7,7 +7,9 @@
 // extensions) and the mutations drags and resizes apply. Edits go through
 // commit(), which turns an active preset into Custom and queues the save.
 
+import { flushSync } from "react-dom";
 import type { DockPanelPlacement } from "../api/contributions";
+import { onMac } from "@/state/keybindings-store";
 import { getSettings, updateSettings } from "@/state/settings-store";
 import { useRegistry } from "../registry";
 import {
@@ -24,8 +26,10 @@ import {
   type ClosedPanel,
   type DockSide,
   type DockState,
+  type RailSpot,
   type RailState,
 } from "./store";
+import { homeFor, homeIndex, homeRail } from "./home";
 import { markLayoutCustom, saveCollapsedToLayout } from "./layouts";
 import { revealPanel } from "./reveal";
 
@@ -72,15 +76,10 @@ export function toggleDockPanel(id: string, at?: DockPanelPlacement): void {
   // appended to the first rail on its side, or in a fresh rail — instead of
   // floating, so extension togglePanel calls land panels where they belong.
   // (The View menu opens panels centred instead: toggleDockPanelFloating.)
-  const registered = useRegistry.getState().panels[id];
-  const def = registered?.defaultDock;
   const place =
-    def && def.module === s.module ? def : placementFor(at, allowsBottom(registered));
+    defaultDockHere(id) ?? placementFor(at, allowsBottom(useRegistry.getState().panels[id]));
   if (place) {
-    const rail = s.rails.find((r) => r.side === place.direction);
-    if (rail) dropToRail(id, rail.id, rail.panels.length);
-    else dropToNewRail(id, place.direction, 0, place);
-    showSide(place.direction);
+    dockAtEnd(id, place);
     return;
   }
   const n = Object.keys(s.floating).length;
@@ -91,6 +90,20 @@ export function toggleDockPanel(id: string, at?: DockPanelPlacement): void {
     },
     zOrder: [...s.zOrder, id],
   });
+}
+
+/** The default dock of panel `id`, when it is in the module showing. */
+function defaultDockHere(id: string) {
+  const def = useRegistry.getState().panels[id]?.defaultDock;
+  return def && def.module === useDockStore.getState().module ? def : null;
+}
+
+/** Dock `id` last in the first rail on `place`'s side, or in a fresh one. */
+function dockAtEnd(id: string, place: DockPanelPlacement) {
+  const rail = useDockStore.getState().rails.find((r) => r.side === place.direction);
+  if (rail) dropToRail(id, rail.id, rail.panels.length);
+  else dropToNewRail(id, place.direction, 0, place);
+  showSide(place.direction);
 }
 
 /** Whether the module showing allows panel `id` (its `modules` list). */
@@ -158,11 +171,13 @@ function placeOf(s: DockState, id: string): ClosedPanel["place"] | null {
   if (float) return { kind: "float", float };
   const rail = s.rails.find((r) => r.panels.includes(id));
   if (!rail) return null;
+  return { kind: "rail", ...spotOf(s, rail), index: rail.panels.indexOf(id) };
+}
+
+function spotOf(s: DockState, rail: RailState): RailSpot {
   return {
-    kind: "rail",
     railId: rail.id,
     side: rail.side,
-    index: rail.panels.indexOf(id),
     railIndex: s.rails.filter((r) => r.side === rail.side).indexOf(rail),
     width: rail.width,
     ...(rail.height !== undefined ? { height: rail.height } : {}),
@@ -200,6 +215,27 @@ function restore({ id, place }: ClosedPanel): void {
   if (rail) dropToRail(id, rail.id, Math.min(place.index, rail.panels.length));
   else dropToNewRail(id, place.side, place.railIndex, place);
   showSide(place.side);
+}
+
+/** Send a floating panel back to the place it was dragged out of, or to its
+ *  default dock when it was opened floating. False when it has neither. */
+export function returnToPlace(id: string): boolean {
+  const { floating, rails } = useDockStore.getState();
+  if (!(id in floating)) return false;
+  const { home } = floating[id];
+  const def = defaultDockHere(id);
+  if (!home && !def) return false;
+  // Rendered at once, so there is a docked panel to bring into view.
+  flushSync(() => {
+    if (home) {
+      const rail = homeRail(rails, home);
+      if (rail) dropToRail(id, rail.id, homeIndex(rail.panels, id, home.order));
+      else dropToNewRail(id, home.side, home.railIndex, home);
+      showSide(home.side);
+    } else if (def) dockAtEnd(id, def);
+  });
+  revealPanel(id);
+  return true;
 }
 
 function showSide(side: DockSide): void {
@@ -243,7 +279,7 @@ function soloCollapsed(id: string) {
 /** A click on a panel's header. Alt+click solos the panel; with "Expand one
  *  panel at a time" on, a plain click that expands a panel solos it and
  *  Alt+click toggles it alone. */
-export function clickCollapsed(id: string, alt: boolean) {
+function clickCollapsed(id: string, alt: boolean) {
   if (!getSettings().soloPanels) {
     if (alt) soloCollapsed(id);
     else toggleCollapsed(id);
@@ -251,6 +287,13 @@ export function clickCollapsed(id: string, alt: boolean) {
   }
   if (!alt && useDockStore.getState().collapsed[id]) soloCollapsed(id);
   else toggleCollapsed(id);
+}
+
+/** A click, or Enter, on a panel's header: with Ctrl (Cmd on macOS, where
+ *  Ctrl+click is the right-click) a floating panel goes back to its place. */
+export function clickHeader(id: string, e: Pick<MouseEvent, "altKey" | "ctrlKey" | "metaKey">) {
+  if ((onMac() ? e.metaKey : e.ctrlKey) && returnToPlace(id)) return;
+  clickCollapsed(id, e.altKey);
 }
 
 /** Collapse an open panel to its header or expand it, as a click on its header
@@ -367,12 +410,14 @@ export function dropToNewRail(
 
 export function dropToFloat(id: string, x: number, y: number, width: number) {
   const s = useDockStore.getState();
+  const from = s.rails.find((r) => r.panels.includes(id));
+  const home = from ? homeFor(s, from, spotOf(s, from)) : s.floating[id]?.home;
   const rails = s.rails
     .map((r) => ({ ...r, panels: r.panels.filter((p) => p !== id) }))
     .filter((r) => r.panels.length > 0);
   commit({
     rails,
-    floating: { ...s.floating, [id]: { x, y, width } },
+    floating: { ...s.floating, [id]: { x, y, width, ...(home && { home }) } },
     zOrder: [...s.zOrder.filter((p) => p !== id), id],
   });
 }

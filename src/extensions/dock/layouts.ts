@@ -454,6 +454,14 @@ export function initDockLayouts(): void {
 /** Every module a layout can describe: the built-ins plus registered ones. */
 const layoutModules = (): AppModule[] => moduleTabs().map((m) => m.id);
 
+/** A layout's rails get new ids when it is picked, so an old one kept in a
+ *  window's home could name another rail. */
+function withoutHomeRailId(float: FloatState): FloatState {
+  if (!float.home) return float;
+  const { railId: _railId, ...home } = float.home;
+  return { ...float, home };
+}
+
 /** Convert live dock state into the serializable ModuleLayoutDef. */
 function moduleDefFromState(
   rails: RailState[],
@@ -468,7 +476,10 @@ function moduleDefFromState(
       panels: [...r.panels],
     })),
   };
-  if (Object.keys(floating).length) def.floating = { ...floating };
+  if (Object.keys(floating).length)
+    def.floating = Object.fromEntries(
+      Object.entries(floating).map(([id, f]) => [id, withoutHomeRailId(f)]),
+    );
   const folded = openList(rails, floating).filter((id) => collapsed[id]);
   if (folded.length) def.collapsed = folded;
   return def;
