@@ -11,6 +11,7 @@ These workflows sort new issues onto the project board and turn tags into instal
 | Pre-release | `prerelease.yml` | by hand only, by the repository's owner, on a `week/vX.Y.Z` branch | Tests and builds the week's work as `vX.Y.Z-beta.N` and publishes it as a pre-release, which Safelight offers to people who chose **All releases** |
 | rerun-unassigned | `rerun-unassigned.yml` | build-safelight ends in failure | Runs a job again when GitHub had no computer for it, up to three times; never one that ran and failed |
 | Release | `release.yml` | push a `v*` tag | Builds Win/mac/Linux installers, attaches to a Release |
+| Arch package | `arch-package.yml` | a release stops being a pre-release, or by hand | Moves `safelight-bin` in the Arch User Repository to that release, once its secret exists |
 
 ## One-time setup
 
@@ -62,6 +63,25 @@ Releases build **unsigned** by default (`CSC_IDENTITY_AUTO_DISCOVERY=false`) so 
 To sign Windows builds, add secrets `CSC_LINK` (base64 of your `.pfx`) and `CSC_KEY_PASSWORD`,
 then remove the `CSC_IDENTITY_AUTO_DISCOVERY` line for the Windows leg. macOS notarization needs
 an Apple Developer ID plus `APPLE_ID` / `APPLE_APP_SPECIFIC_PASSWORD` / `APPLE_TEAM_ID` secrets.
+
+## Arch package
+
+`build-scripts/aur` holds `safelight-bin`, which installs the release's `.pacman` file on Arch and
+the distros based on it. Until the secret exists the workflow does nothing. To turn it on:
+
+1. Make an account at <https://aur.archlinux.org/register>.
+2. Make a key for it alone: `ssh-keygen -t ed25519 -N "" -f aur-key`. Paste `aur-key.pub` into
+   **My Account ▸ SSH Public Key** there.
+3. Add the whole of `aur-key` as the secret `AUR_SSH_KEY`, then delete both files.
+4. **Actions ▸ Arch package ▸ Run workflow** with the latest release's tag. The first run creates
+   the package.
+
+After that, each release is sent when it's marked Latest. The commits on the AUR carry the name and
+address of `author` in `package.json`, which anyone can read.
+
+To change the package, edit `PKGBUILD` and `.SRCINFO` together (a test compares them), and run the
+workflow by hand: it counts the package's own release number up. Changes made on the AUR itself are
+overwritten by the next run.
 
 ## Tuning the heuristics
 
