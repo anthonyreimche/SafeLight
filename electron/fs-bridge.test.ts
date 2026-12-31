@@ -48,13 +48,14 @@ describe("read, write and list", () => {
     await expect(bridge().write("rel/a.bin", new Uint8Array([1]))).rejects.toThrow(/absolute/);
   });
 
-  it("lists a folder, files with sizes when asked, a missing folder as empty", async () => {
+  it("lists a folder, files with sizes and times when asked, a missing folder as empty", async () => {
     const b = bridge();
     fs.writeFileSync(path.join(root, "a.jpg"), "12345");
+    fs.utimesSync(path.join(root, "a.jpg"), 1_600_000_000, 1_600_000_000);
     fs.mkdirSync(path.join(root, "sub"));
     const listed = await b.list(root, undefined, true);
     expect(listed.filter((e) => e.name !== "userData").sort((x, y) => x.name.localeCompare(y.name))).toEqual([
-      { name: "a.jpg", kind: "file", size: 5 },
+      { name: "a.jpg", kind: "file", size: 5, mtimeMs: 1_600_000_000_000 },
       { name: "sub", kind: "directory" },
     ]);
     await expect(b.list(path.join(root, "gone"))).resolves.toEqual([]);

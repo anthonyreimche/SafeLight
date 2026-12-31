@@ -70,11 +70,12 @@ async function guiOpen(root: FileSystemDirectoryHandle): Promise<void> {
 
 type Stored = Record<string, unknown> & { relPath: string };
 
+/** The stored records without what is each folder's own: ids, and the times of its files and import. */
 async function records(fs: MemoryFs, root: string): Promise<Stored[]> {
   const { data } = await fs.read(`${root}/.safelight/catalog.json`);
   const catalog = JSON.parse(new TextDecoder().decode(data)) as { photos: Stored[] };
   return catalog.photos
-    .map(({ id: _id, dateImported: _imported, dateCreated: _created, ...rest }) => rest as Stored)
+    .map(({ id: _id, dateImported: _imported, dateCreated: _created, fileModified: _modified, ...rest }) => rest as Stored)
     .sort((a, b) => a.relPath.localeCompare(b.relPath));
 }
 

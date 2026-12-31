@@ -4,7 +4,7 @@
 // be preserved in derived versions.
 
 import type { DevelopParams, Mask } from "@/catalog/types";
-import { contentsChange } from "@/catalog/file-revision";
+import { contentsRevision } from "@/catalog/file-revision";
 import { photoById, useCatalogStore } from "@/state/catalog-store";
 import { effectivePipelineId, resolvePipelineFor } from "@/extensions/pipelines";
 import { useRegistry } from "@/extensions/registry";
@@ -92,7 +92,7 @@ function maskRasterNames(params: DevelopParams, photoId: string | undefined): Re
   if (!stage?.textures?.some((t) => `${stage.id}.${t.key}` === MASK_RASTERS_KEY)) return {};
   const kinds = maskComponentKinds();
   const photo = photoById(useCatalogStore.getState().photos, photoId);
-  const contents = photo && contentsChange(photo);
+  const contents = photo && contentsRevision(photo);
   const known = namedFor.get(params.masks);
   if (known?.photoId === photoId && known.kinds === kinds && known.contents === contents) {
     if (known.name === null) return {};

@@ -78,10 +78,13 @@ async function present(fs: Bridge, dir: string, name: string): Promise<string> {
 const PATH = Symbol("safelight.nativePath");
 /** The size the folder listing gave a native file handle. */
 const SIZE = Symbol("safelight.nativeSize");
+/** When the file was last written, as that listing gave it. */
+const MODIFIED = Symbol("safelight.nativeModified");
 
 interface Pathed {
   [PATH]: string;
   [SIZE]?: number;
+  [MODIFIED]?: number;
 }
 
 /** Absolute path behind a native handle, or null if it isn't one. */
@@ -93,6 +96,12 @@ export function nativePathOf(handle: unknown): string | null {
  *  (a browser handle, or a handle not reached through a listing). */
 export function nativeSizeOf(handle: unknown): number | undefined {
   return (handle as Partial<Pathed> | null)?.[SIZE];
+}
+
+/** When the listing said a native file handle's file was last written (ms since the
+ *  epoch), or undefined, as nativeSizeOf. */
+export function nativeModifiedOf(handle: unknown): number | undefined {
+  return (handle as Partial<Pathed> | null)?.[MODIFIED];
 }
 
 const MIME_BY_EXTENSION: Record<string, string> = {
@@ -116,10 +125,15 @@ async function readNativeFile(fs: Bridge, p: string): Promise<File> {
   });
 }
 
-function makeFileHandle(fs: Bridge, p: string, size?: number): FileSystemFileHandle {
+function makeFileHandle(
+  fs: Bridge,
+  p: string,
+  listed: { size?: number; mtimeMs?: number } = {},
+): FileSystemFileHandle {
   const handle = {
     [PATH]: p,
-    [SIZE]: size,
+    [SIZE]: listed.size,
+    [MODIFIED]: listed.mtimeMs,
     kind: "file" as const,
     name: basename(p),
     getFile: () => readNativeFile(fs, p),
@@ -180,7 +194,7 @@ function makeDirHandle(fs: Bridge, p: string, root = p): FileSystemDirectoryHand
       for (const e of await fs.list(p, root, true)) {
         yield e.kind === "directory"
           ? makeDirHandle(fs, join(p, e.name), root)
-          : makeFileHandle(fs, join(p, e.name), e.size);
+          : makeFileHandle(fs, join(p, e.name), e);
       }
     },
     // Used by raw-cache clearRawCache() via a structural cast.

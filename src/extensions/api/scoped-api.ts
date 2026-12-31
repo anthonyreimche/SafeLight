@@ -1759,6 +1759,18 @@ export interface SafelightAPI {
      *  colorSpaceConversion: "none", imageOrientation: "none" })` to read it as
      *  the camera wrote it (since 3.2.8). */
     embeddedPreview(photoId: string): Promise<Blob | null>;
+    /** Whether a photo's file still holds what a result was made from. Keep what
+     *  this returns, undefined included, with anything costly you make from a
+     *  photo's pixels (a model's mask, an analysis); once it returns something
+     *  else for the photo, another program has saved other contents over the file
+     *  and the result is out of date. It stays the same for a file only read
+     *  again, moved or, as far as Safelight can tell, given a new date, so little
+     *  is made twice from the same pixels. A virtual copy gives its original's. A turn or an edit doesn't
+     *  move it. Undefined for a file that never changed since its import. Needs
+     *  Safelight 3.3.1. */
+    contentsRevision(
+      photo: Pick<import("@/catalog/types").CatalogPhoto, "fileRevision">,
+    ): string | undefined;
     /** The Library's photo right-click menu, for a surface that lists photos.
      *  Wire `onContextMenu` to each cell and render `overlays` inside the
      *  surface; the menu carries the built-in actions (open, rename, copy/paste

@@ -11,7 +11,7 @@
 // (each a u16 length and UTF-8), width and height (u32) and its bytes, the
 // whole deflated after a one-byte tag.
 
-import { contentsChange } from "@/catalog/file-revision";
+import { contentsRevision } from "@/catalog/file-revision";
 import type { CatalogPhoto } from "@/catalog/types";
 import type { ImageModelSpec } from "@/extensions/api/image-models";
 
@@ -55,7 +55,7 @@ export type MaskSource = Pick<CatalogPhoto, "id" | "copyOf" | "relPath" | "fileS
 /** What a photo's source is: a virtual copy shares its original's, and a
  *  replaced file or a rotation reads as another source. */
 export function sourceKeyOf(photo: MaskSource): string {
-  const change = contentsChange(photo);
+  const change = contentsRevision(photo);
   return `${photo.copyOf ?? photo.id}|${photo.relPath}|${photo.fileSize}|${photo.rotation ?? 0}${change ? `|${change}` : ""}`;
 }
 

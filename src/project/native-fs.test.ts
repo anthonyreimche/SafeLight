@@ -16,7 +16,9 @@ import {
   nativeDirectoryHandle,
   nativeFs,
   nativeHandlesFor,
+  nativeModifiedOf,
   nativePathOf,
+  nativeSizeOf,
   pickDirectoryHandle,
   pickNativeDirectory,
   readFileSlice,
@@ -364,6 +366,14 @@ describe("readFileSlice", () => {
     const { size, lastModified } = await readFileSlice(await dir.getFileHandle("a.NEF"), 10, 20);
     expect(size).toBe(100);
     expect(lastModified).toBe((await fs.read("/photos/a.NEF")).mtimeMs);
+  });
+
+  it("carries the size and time a listing gave each file, and none on a handle not listed", async () => {
+    const { fs, dir } = photos(true);
+    const { mtimeMs } = await fs.read("/photos/a.NEF");
+    for await (const entry of dir.values())
+      if (entry.name === "a.NEF") expect([nativeSizeOf(entry), nativeModifiedOf(entry)]).toEqual([100, mtimeMs]);
+    expect(nativeModifiedOf(await dir.getFileHandle("a.NEF"))).toBeUndefined();
   });
 
   it.each([

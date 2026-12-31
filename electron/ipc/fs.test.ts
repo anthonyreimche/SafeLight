@@ -81,13 +81,14 @@ describe("fs:list", () => {
     (event: unknown, p: string, root?: string, withSizes?: boolean) => Promise<{ name: string; kind: string }[]>
   >("fs:list");
 
-  it("gives each file its size when asked", async () => {
+  it("gives each file its size and time when asked", async () => {
     const root = tempDir();
     fs.writeFileSync(path.join(root, "a.jpg"), "12345");
+    fs.utimesSync(path.join(root, "a.jpg"), 1_600_000_000, 1_600_000_000);
     fs.mkdirSync(path.join(root, "sub"));
     const listed = await sizedList({}, root, undefined, true);
     expect(listed.sort((a, b) => a.name.localeCompare(b.name))).toEqual([
-      { name: "a.jpg", kind: "file", size: 5 },
+      { name: "a.jpg", kind: "file", size: 5, mtimeMs: 1_600_000_000_000 },
       { name: "sub", kind: "directory" },
     ]);
   });
@@ -133,12 +134,18 @@ describe("fs:list", () => {
     ]);
   });
 
-  it.skipIf(process.platform === "win32")("lists a linked file as a file of its target's size", async () => {
+  it.skipIf(process.platform === "win32")("lists a linked file as a file of its target's size and time", async () => {
     const root = tempDir();
     fs.writeFileSync(path.join(root, "a.jpg"), "1234");
+    fs.utimesSync(path.join(root, "a.jpg"), 1_600_000_000, 1_600_000_000);
     fs.symlinkSync(path.join(root, "a.jpg"), path.join(root, "b.jpg"));
     const listed = await sizedList({}, root, undefined, true);
-    expect(listed.find((e) => e.name === "b.jpg")).toEqual({ name: "b.jpg", kind: "file", size: 4 });
+    expect(listed.find((e) => e.name === "b.jpg")).toEqual({
+      name: "b.jpg",
+      kind: "file",
+      size: 4,
+      mtimeMs: 1_600_000_000_000,
+    });
   });
 
   it("lists a broken link as a folder that can't be listed, not as an empty one", async () => {

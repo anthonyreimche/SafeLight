@@ -221,12 +221,12 @@ export class MemoryFs implements NativeFsBridge {
     }
   }
 
-  async list(path: string): Promise<{ name: string; kind: "file" | "directory"; size?: number }[]> {
+  async list(path: string): Promise<{ name: string; kind: "file" | "directory"; size?: number; mtimeMs?: number }[]> {
     const n = norm(path);
     if (!this.dirs.has(n)) throw new FsError("ENOENT", "scandir", path);
-    const kids = new Map<string, { name: string; kind: "file" | "directory"; size?: number }>();
-    for (const [f, { data }] of this.files)
-      if (parentOf(f) === n) kids.set(baseOf(f), { name: baseOf(f), kind: "file", size: data.length });
+    const kids = new Map<string, { name: string; kind: "file" | "directory"; size?: number; mtimeMs?: number }>();
+    for (const [f, { data, mtimeMs }] of this.files)
+      if (parentOf(f) === n) kids.set(baseOf(f), { name: baseOf(f), kind: "file", size: data.length, mtimeMs });
     for (const d of this.dirs)
       if (d !== n && parentOf(d) === n) kids.set(baseOf(d), { name: baseOf(d), kind: "directory" });
     return [...kids.values()].sort((a, b) => a.name.localeCompare(b.name));
