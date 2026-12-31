@@ -348,6 +348,8 @@ export function Histogram({
       <div ref={wrapRef} className="w-full">
         <canvas
           ref={canvasRef}
+          role="img"
+          aria-label={tr("histogram.name")}
           style={{ width, height: H, cursor: interactive ? "ew-resize" : "default" }}
           className="w-full rounded bg-surface-0"
           onPointerDown={onPointerDown}

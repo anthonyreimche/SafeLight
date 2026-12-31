@@ -980,6 +980,7 @@ export function ExtensionManagerPanel() {
                     }}
                     disabled={busy !== null}
                     title={t("store.updates.check")}
+                    aria-label={t("store.updates.check.label")}
                     className="rounded px-1.5 text-[12px] leading-none text-text-muted hover:text-text-primary disabled:opacity-40"
                   >
                     ↻
@@ -1049,6 +1050,7 @@ export function ExtensionManagerPanel() {
                     onClick={reload}
                     disabled={searching}
                     title={t("store.reload")}
+                    aria-label={t("window.reload")}
                     className="rounded px-1.5 text-[12px] leading-none text-text-muted hover:text-text-primary disabled:opacity-40"
                   >
                     ↻
@@ -1331,6 +1333,7 @@ function ExtensionRow({
           <button
             onClick={onSettings}
             title={t("store.settingsNamed", { name })}
+            aria-label={t("store.settingsNamed", { name })}
             className="rounded px-1 py-0.5 text-text-muted hover:bg-surface-4 hover:text-text-primary"
           >
             ⚙

@@ -226,4 +226,5 @@ export default {
   "store.group.dark-themes": "Thèmes sombres",
   "store.group.light-themes": "Thèmes clairs et gris",
   "store.group.controls": "Curseurs, pointeurs, texte plus grand",
+  "store.updates.check.label": "Rechercher des mises à jour",
 } satisfies Translation<typeof en>;

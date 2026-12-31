@@ -54,4 +54,5 @@ export default {
   "extensions.failure.otherIdNoRollback": "{spec} holds {id}, not {expected}; rollback failed ({rollbackError})",
   "extensions.failure.uninstalledMeanwhile": "{name} {version} was not started: it was uninstalled while it downloaded",
   "extensions.failure.newerInstall": "{name} {version} was not started: a newer install of it was asked for",
+  "extensions.resetSettingNamed": "Reset {name} to default",
 } as const;

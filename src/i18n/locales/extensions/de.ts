@@ -57,4 +57,5 @@ export default {
   "extensions.failure.otherIdNoRollback": "{spec} enthält {id}, nicht {expected}; die Rückkehr zur vorherigen Version ist fehlgeschlagen ({rollbackError})",
   "extensions.failure.uninstalledMeanwhile": "{name} {version} wurde nicht gestartet: Sie wurde während des Herunterladens deinstalliert",
   "extensions.failure.newerInstall": "{name} {version} wurde nicht gestartet: Es wurde eine neuere Installation angefordert",
+  "extensions.resetSettingNamed": "{name} auf Standard zurücksetzen",
 } satisfies Translation<typeof en>;

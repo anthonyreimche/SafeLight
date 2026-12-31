@@ -183,6 +183,7 @@ function CheckResultBadge({
             }}
             className="ml-auto text-text-muted hover:text-text-primary"
             title={t("prefs.updates.dismiss")}
+            aria-label={t("prefs.updates.dismiss")}
           >
             ×
           </button>

@@ -306,6 +306,13 @@ html.sl-focus-ring :focus-visible {
   outline-offset: 2px;
   border-radius: 2px;
 }
+/* A segmented control clips to its rounded corners, so its options' ring goes
+   inside them, in a colour that shows on the picked one's fill too. */
+.sl-segmented > button:focus-visible,
+html.sl-focus-ring .sl-segmented > button:focus-visible {
+  outline-color: currentColor;
+  outline-offset: -2px;
+}
 
 /* Preferences ▸ Accessibility ▸ Colour-vision simulation. Filters the whole app
    (chrome + photo) so the user can see how their work reads to colour-blind

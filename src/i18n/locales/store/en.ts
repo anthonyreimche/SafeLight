@@ -223,4 +223,5 @@ export default {
   "store.group.dark-themes": "Dark themes",
   "store.group.light-themes": "Light and grey themes",
   "store.group.controls": "Sliders, cursors, larger text",
+  "store.updates.check.label": "Check for updates",
 } as const;

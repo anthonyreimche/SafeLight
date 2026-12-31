@@ -36,6 +36,7 @@ export function ModuleTabs() {
                     ? "italic text-text-muted hover:text-text-secondary"
                     : "text-text-secondary hover:text-text-primary"
               }`}
+              aria-current={isActive ? "page" : undefined}
               title={isDetached ? t("shell.module.focus") : undefined}
             >
               {label}

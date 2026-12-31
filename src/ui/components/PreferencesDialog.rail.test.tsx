@@ -61,6 +61,26 @@ describe("Preferences section rail resize", () => {
     expect(rail.style.width).toBe("184px");
   });
 
+  it("takes the arrow keys, Home and End, and keeps the width", () => {
+    render(<PreferencesDialog />);
+    act(() => openPreferences("Interface"));
+    const { rail } = railOf();
+    const edge = screen.getByRole("separator", { name: "Width of the section list" });
+    fireEvent.keyDown(edge, { key: "ArrowRight" });
+    expect(rail.style.width).toBe("154px");
+    fireEvent.keyDown(edge, { key: "Home" });
+    expect(rail.style.width).toBe(`${edge.getAttribute("aria-valuemin")}px`);
+    expect(localStorage.getItem("safelight.prefs.railWidth")).toBe(edge.getAttribute("aria-valuemin"));
+    fireEvent.keyDown(edge, { key: "End" });
+    expect(rail.style.width).toBe(`${edge.getAttribute("aria-valuemax")}px`);
+  });
+
+  it("says which section is open", () => {
+    render(<PreferencesDialog />);
+    act(() => openPreferences("Library"));
+    expect(screen.getByRole("button", { current: "page" }).textContent).toBe("Library");
+  });
+
   it.each(["pointerCancel", "lostPointerCapture"] as const)(
     "ends the drag on %s so later moves do not resize",
     (ending) => {

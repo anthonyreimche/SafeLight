@@ -60,6 +60,11 @@ afterEach(() => {
   document.documentElement.removeAttribute("style");
 });
 
+it("names the graph", () => {
+  render(<Histogram data={data} onToggleClipping={() => {}} showClipping={0} />);
+  expect(screen.getByRole("img", { name: "Histogram" })).toBeTruthy();
+});
+
 describe("histogram mode buttons", () => {
   it("are a channel radio group, with Clip a toggle beside it", () => {
     render(<Histogram data={data} onToggleClipping={() => {}} showClipping={0} />);

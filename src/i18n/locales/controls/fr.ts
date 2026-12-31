@@ -78,6 +78,7 @@ export default {
   "markers.tip.span": "Faites glisser une poignée pour la déplacer · faites glisser entre les poignées pour déplacer les deux",
   "markers.span": "{from} à {to}",
 
+  "histogram.name": "Histogramme",
   "histogram.channels": "Couche de l'histogramme",
   "histogram.clipping": "Afficher ou masquer l'écrêtage ({key})",
   "histogram.zone.blacks": "Noirs",

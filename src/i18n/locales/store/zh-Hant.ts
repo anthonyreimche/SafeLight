@@ -226,4 +226,5 @@ export default {
   "store.group.dark-themes": "深色主題",
   "store.group.light-themes": "淺色和灰色主題",
   "store.group.controls": "滑桿、游標、更大的文字",
+  "store.updates.check.label": "檢查更新",
 } satisfies Translation<typeof en>;

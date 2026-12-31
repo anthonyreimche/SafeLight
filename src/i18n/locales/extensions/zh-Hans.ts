@@ -57,4 +57,5 @@ export default {
   "extensions.failure.otherIdNoRollback": "{spec} 包含的是 {id}，而不是 {expected}；回退到上一版本失败（{rollbackError}）",
   "extensions.failure.uninstalledMeanwhile": "{name} {version} 未启动：下载期间它已被卸载",
   "extensions.failure.newerInstall": "{name} {version} 未启动：已请求安装更新的版本",
+  "extensions.resetSettingNamed": "将 {name} 重置为默认值",
 } satisfies Translation<typeof en>;

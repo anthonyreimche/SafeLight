@@ -27,6 +27,7 @@ export default {
   "prefs.search.open": "Open {section}",
   "prefs.search.crumb": "{group} ›",
   "prefs.rail.resize": "Drag to resize",
+  "prefs.rail.width": "Width of the section list",
   "prefs.resetAll": "Reset to defaults",
   "prefs.resetAll.tooltip": "Restore every preference to its default (theme and layout are kept)",
   "prefs.appliesNow": "Changes apply immediately",

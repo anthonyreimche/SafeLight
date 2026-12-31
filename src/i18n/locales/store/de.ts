@@ -226,4 +226,5 @@ export default {
   "store.group.dark-themes": "Dunkle Designs",
   "store.group.light-themes": "Helle und graue Designs",
   "store.group.controls": "Regler, Mauszeiger, größerer Text",
+  "store.updates.check.label": "Nach Aktualisierungen suchen",
 } satisfies Translation<typeof en>;
