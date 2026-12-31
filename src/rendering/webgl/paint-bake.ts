@@ -13,7 +13,9 @@ import { MAX_PAINT_LAYERS, type PaintDab, type PaintLayer } from "@/extensions/a
 import { brushTipsGeneration } from "./brush-tips";
 import {
   BAKE_SIZE,
+  bakeSize,
   bakeStrokes,
+  inBake,
   lazyBakeContext,
   sameDab,
   unionBox,
@@ -21,10 +23,6 @@ import {
   type StrokeAccumulator,
   type StrokeBake,
 } from "./mask-coverage";
-
-/** How far past each of the photo's edges a tile may reach, as shares of the
- *  photo's own width and height. No fill reaches further than the last. */
-const PAST_STEPS = [0, 1 / 8, 1 / 4, 1 / 2] as const;
 
 export interface PaintBakeResult {
   /** RGBA, `size` × `size`: layer n's tile at column n % 2, row n / 2. A
@@ -126,30 +124,6 @@ function writeTile(out: Uint8Array, size: number, index: number, { a, r, g, b }:
   return { x: x0 + box.x, y: y0 + box.y, w: box.w, h: box.h };
 }
 
-/** How far past the photo's edges its strokes need a tile to reach, for a frame
- *  that shows what lies there: the least of PAST_STEPS that holds them. */
-export function strokesReachPast(layers: readonly PaintLayer[], imageAspect: number): number {
-  let past = 0;
-  for (const { dabs } of layers) {
-    // A tip's corners reach past the disc it replaces.
-    const reach = dabs.some((d) => d.tip !== undefined) ? Math.SQRT2 : 1;
-    for (const { x, y, radius } of dabs) {
-      const ry = radius * reach;
-      const rx = ry / imageAspect;
-      past = Math.max(past, rx - x, x + rx - 1, ry - y, y + ry - 1);
-    }
-  }
-  return PAST_STEPS.find((step) => past <= step) ?? PAST_STEPS[PAST_STEPS.length - 1];
-}
-
-/** `layer` where its dabs lie in a tile that reaches `past` the photo's edges. */
-const inTile = (layer: PaintLayer, past: number): PaintLayer => {
-  if (past === 0) return layer;
-  const across = 1 + 2 * past;
-  const dabs = layer.dabs.map((d) => ({ ...d, x: (d.x + past) / across, y: (d.y + past) / across, radius: d.radius / across }));
-  return { ...layer, dabs };
-};
-
 /** Bakes paint layers like `bakePaint`, byte for byte, keeping each layer's
  *  last bake so a stroke being painted rasterizes only the dabs added to it.
  *  It keeps one texture's bytes and rewrites the pixels that changed: a result's
@@ -167,7 +141,7 @@ export class PaintBaker {
   /** `past`: how far the tiles reach past each of the photo's edges, one of
    *  strokesReachPast's. The photo's own part keeps its size in them. */
   bake(layers: PaintLayer[], imageAspect: number, past = 0): PaintBakeResult | null {
-    const list = layers.slice(0, MAX_PAINT_LAYERS).map((layer) => inTile(layer, past));
+    const list = layers.slice(0, MAX_PAINT_LAYERS).map((layer) => inBake(layer, past));
     if (list.length === 0) {
       this.forget();
       return null;
@@ -177,7 +151,7 @@ export class PaintBaker {
     const tips = brushTipsGeneration();
     if (aspect !== this.aspect || tips !== this.tips) this.forget();
     this.tips = tips;
-    const tile = BAKE_SIZE * (1 + 2 * past);
+    const tile = bakeSize(past);
     if (tile !== this.tile) {
       this.forget();
       this.tile = tile;
