@@ -109,6 +109,27 @@ describe("ExtensionCard", () => {
     expect(screen.queryByText("Colour-Harmonizer")).toBeNull();
   });
 
+  it.each(["picture", "text"] as const)("says on a %s card where the author says the AI model runs, or nothing", (layout) => {
+    const card = (over: Partial<ExtensionSearchResult>) => (
+      <ExtensionCard
+        index={0}
+        layout={layout}
+        result={result(over)}
+        thumb={null}
+        installing={false}
+        disabled={false}
+        onOpen={() => {}}
+        onInstall={() => {}}
+      />
+    );
+    const { rerender } = render(card({ ai: "local" }));
+    expect(screen.getByText("Local AI").getAttribute("title")).toMatch(/^Its author says /);
+    rerender(card({ ai: "server" }));
+    expect(screen.getByText("Online AI").getAttribute("title")).toMatch(/^Its author says it sends photos to a server/);
+    rerender(card({}));
+    expect(screen.queryByText(/\bAI\b/)).toBeNull();
+  });
+
   it("gives a truncated tag its full text on hover", () => {
     render(
       <ExtensionCard

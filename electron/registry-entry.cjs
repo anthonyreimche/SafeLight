@@ -60,6 +60,7 @@ function storeFields(e) {
   if (Array.isArray(e.screenshots))
     out.screenshots = uniqueWhere(e.screenshots, (s) => /^https:\/\//i.test(s), MAX_SCREENSHOTS);
   if (Array.isArray(e.worksWith)) out.worksWith = uniqueWhere(e.worksWith, validRepo, MAX_WORKS_WITH);
+  if (e.ai === "local" || e.ai === "server") out.ai = e.ai;
   const deprecated = deprecation(e.deprecated);
   if (deprecated) out.deprecated = deprecated;
   return out;

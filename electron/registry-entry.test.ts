@@ -63,6 +63,13 @@ describe("normalizeRegistryEntry", () => {
       expect(e).not.toHaveProperty(key);
   });
 
+  it("keeps where an extension says its AI model runs, and drops anything else", () => {
+    expect(normalizeRegistryEntry(row({ ai: "local" }))?.ai).toBe("local");
+    expect(normalizeRegistryEntry(row({ ai: "server" }))?.ai).toBe("server");
+    for (const ai of [undefined, null, true, "Local", "none", ["local"], { runs: "local" }])
+      expect(normalizeRegistryEntry(row({ ai }))).not.toHaveProperty("ai");
+  });
+
   it("keeps an empty category list: the registry found none", () => {
     expect(normalizeRegistryEntry(row({ categories: [] }))?.categories).toEqual([]);
   });

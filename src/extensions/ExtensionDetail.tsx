@@ -33,6 +33,8 @@ import { ReleaseNotes } from "./ReleaseNotes";
 import { resolveUrl } from "./markdown-url";
 import { useSettings } from "@/state/settings-store";
 import { useVerificationStatus, useReviewedFor, useBannedReason, useTrust, isVerifiedIn } from "./trust";
+import { AiBadge } from "./AiBadge";
+import { aiUseOf } from "./ai-use";
 import { VerifiedBadge, FlaggedBadge } from "./TrustBadges";
 import { categoriesOf, moreFromAuthor, moreInCategory, moreInGroup, typeOf, worksWithOf } from "./store-categories";
 import { NOTHING_PENDING, SHELF_LIMIT, Shelf, StoreExpanded, TEXT_SHELF_LIMIT } from "./StoreCards";
@@ -200,6 +202,7 @@ export function ExtensionDetail({
   const listing = target.search ?? null;
   const categories = listing ? categoriesOf(listing, vocabulary) : [];
   const badge = listing ? typeOf(listing, vocabulary) : null;
+  const ai = aiUseOf(target.manifest?.ai) ?? listing?.ai;
   const shots = listing?.screenshots?.length
     ? listing.screenshots
     : (target.manifest?.screenshots ?? [])
@@ -424,6 +427,7 @@ export function ExtensionDetail({
                 {badge.label}
               </span>
             )}
+            {ai && <AiBadge use={ai} />}
             {target.locked && (
               <span className="rounded bg-surface-3 px-1 py-px text-[9px] uppercase tracking-wider text-text-muted">
                 Core

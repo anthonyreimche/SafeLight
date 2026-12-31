@@ -21,7 +21,7 @@ If you know Lightroom Classic, Capture One, DxO PhotoLab or darktable, most of S
 | Virtual copy | **Virtual Copies** extension: right-click a photo | Extensions window |
 | History | Undo (**Ctrl+Z**), redo (**Ctrl+Shift+Z**) and reset all edits, also as buttons in the Edit History panel. Every edit is kept with the photo, so undo works after you reopen it. The **History** extension lists every step to click back to, with what each changed. | Develop, Extensions window |
 | Snapshots | Not yet. Save a preset, or use a virtual copy, to keep an alternative. | |
-| Presets, styles | Presets panel. Lightroom `.xmp` presets import with **XMP Tools** or **Lightroom Preset Importer** (which also reads `.lrtemplate`). **Lightroom Preset Importer** also imports Capture One styles (`.costyle`): their exposure and curves come across, and it names what doesn't. | Develop, Extensions window |
+| Presets, styles | Presets panel. Lightroom `.xmp` presets import with **XMP Tools** or **3rd-Party Preset Tools** (which also reads `.lrtemplate`). **3rd-Party Preset Tools** also imports Capture One styles (`.costyle`): their exposure and curves come across, and it names what doesn't. | Develop, Extensions window |
 | Copy / paste settings, sync | Right-click in Library: **Copy settings…** picks what to copy, **Paste settings** applies it to the selection. **Batch Tools** adds selective sync and batch Auto. | Library, Extensions window |
 | Before/after | **Image Comparison Tools**: hold to preview, or a draggable split | Extensions window |
 | Masks: brush, linear, radial, range | Masking: brush, linear, radial, luminance range and colour range, combined with add, subtract and intersect. Up to 16 masks and 24 components per photo. | Develop |

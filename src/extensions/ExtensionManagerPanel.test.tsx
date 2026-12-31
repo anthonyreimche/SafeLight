@@ -568,7 +568,7 @@ describe("ExtensionManagerPanel categories", () => {
     r("acme/grade", { categories: ["color"] }),
     r("acme/mystery", { categories: [] }),
   ];
-  let list: () => Promise<{ id: string; name: string; version: string; main: string }[]>;
+  let list: () => Promise<{ id: string; name: string; version: string; main: string; ai?: string }[]>;
 
   beforeEach(() => {
     useExtStoreUI.setState({
@@ -690,6 +690,16 @@ describe("ExtensionManagerPanel categories", () => {
     await screen.findByRole("button", { name: "Grade" });
     await user.click(screen.getByRole("radio", { name: "Not installed" }));
     await screen.findByText("You have every Colour extension installed.");
+  });
+
+  it("shows where an installed extension's model runs, from its own manifest", async () => {
+    localStorage.setItem("sl_ext_sources", JSON.stringify({ "acme.grade": "acme/grade" }));
+    list = async () => [{ id: "acme.grade", name: "Grade", version: "1.0.0", main: "index.js", ai: "local" }];
+    const user = userEvent.setup();
+    mountStore();
+    await openCategory(user, "Colour");
+    await screen.findByText("Grade");
+    screen.getByText("Local AI");
   });
 
   it("searches within the open category", async () => {
