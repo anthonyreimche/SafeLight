@@ -14,16 +14,12 @@
 import type { CatalogPhoto } from "@/catalog/types";
 import { loadPhotoImage, type DecodedImage } from "@/catalog/load-image";
 import { useRegistry } from "@/extensions/registry";
-import { computedUniformEntries, decodedSource, type ComputeSource } from "@/rendering/stage-computed-uniforms";
+import { computedUniformEntries, computing, decodedSource, type ComputeSource } from "@/rendering/stage-computed-uniforms";
 import { openPhotoComputedValues } from "./develop-store";
 
 /** What a render works computed values out from: the decode it has in hand,
  *  or a source fetched only once a stage asks (heldSource). */
 export type RenderSource = ComputeSource | (() => Promise<ComputeSource>);
-
-// Photos whose values are being worked out: a render one of those calls begins
-// for its own photo (a stage measuring it) draws its bag as handed.
-const working = new Set<string>();
 
 function askingStages() {
   return Object.values(useRegistry.getState().processingStages).filter((s) => typeof s.computeUniforms === "function");
@@ -59,20 +55,17 @@ export function asksStages(photoId: string): boolean {
 
 /** The computed values every stage's computeUniforms works out for `photo`
  *  from `bag` and `source`, by the keys the bag holds them under; null when
- *  no stage asks, or while one of those calls renders the photo itself. */
+ *  no stage asks, or for a render `startedBy` begins of the photo it is
+ *  working values out for (a stage measuring it). */
 export async function workedOutValues(
   photo: CatalogPhoto,
   bag: Readonly<Record<string, unknown>>,
   source: RenderSource,
+  startedBy?: string,
 ): Promise<Record<string, unknown> | null> {
   const stages = askingStages();
-  if (stages.length === 0 || working.has(photo.id)) return null;
-  working.add(photo.id);
-  try {
-    return await computedUniformEntries(stages, photo, bag, typeof source === "function" ? await source() : source);
-  } finally {
-    working.delete(photo.id);
-  }
+  if (stages.length === 0 || computing.includes(startedBy, photo.id)) return null;
+  return computedUniformEntries(stages, photo, bag, typeof source === "function" ? await source() : source);
 }
 
 /** The computed values a render of `photo` draws over `bag`: those Develop
@@ -82,8 +75,9 @@ export async function renderValues(
   photo: CatalogPhoto,
   bag: Readonly<Record<string, unknown>>,
   source: RenderSource = heldSource(photo),
+  startedBy?: string,
 ): Promise<Record<string, unknown> | null> {
-  return openPhotoComputedValues(photo.id) ?? (await workedOutValues(photo, bag, source));
+  return openPhotoComputedValues(photo.id) ?? (await workedOutValues(photo, bag, source, startedBy));
 }
 
 /** `bag` as a render of `photo` outside the live view draws it: with
@@ -91,9 +85,9 @@ export async function renderValues(
 export async function renderBag(
   photo: CatalogPhoto,
   bag: Record<string, unknown>,
-  source: RenderSource = heldSource(photo),
+  startedBy?: string,
 ): Promise<Record<string, unknown>> {
-  return withValues(bag, await renderValues(photo, bag, source));
+  return withValues(bag, await renderValues(photo, bag, heldSource(photo), startedBy));
 }
 
 /** `bag` with `values` drawn over it, or `bag` itself without any. */

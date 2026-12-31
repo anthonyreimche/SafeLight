@@ -12,6 +12,7 @@
 
 import { createContext, useContext } from "react";
 import type { DevelopParams } from "@/catalog/types";
+import type { StartedBy } from "./photo-work";
 import { getRenderBridge } from "@/rendering/render-bridge";
 import { liveSourceIsFinal } from "@/rendering/render-bridge/live-status";
 import {
@@ -165,7 +166,7 @@ export function renderDevelopPhotoFrame(
   photoId: string,
   params: DevelopParams,
   paramBag?: Record<string, unknown>,
-  options?: { lossless?: boolean; maxEdge?: number },
+  options?: { lossless?: boolean; maxEdge?: number } & StartedBy,
 ): Promise<ImageBitmap | null> {
   return renderPhotoFrame(photoId, params, paramBag, options);
 }
@@ -177,7 +178,7 @@ export function renderDevelopPhotoFrame(
 export function renderDevelopPhotoFloatFrame(
   photoId: string,
   params: DevelopParams,
-  options?: FloatCaptureOptions,
+  options?: FloatCaptureOptions & StartedBy,
 ): Promise<FloatFrame | null> {
   return renderPhotoFloatFrame(photoId, params, options);
 }

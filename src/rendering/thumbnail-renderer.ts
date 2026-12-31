@@ -144,6 +144,7 @@ export async function renderPhotoHistogram(
   params: DevelopParams,
   paramBag: Record<string, unknown> = {},
   maxEdge: number = MAX_HIST_EDGE,
+  startedBy?: string,
 ): Promise<HistogramData | null> {
   // The stage texture variants made on demand that the frame's bag names (the
   // photo's own per-photo variants among them), held until the frame is drawn:
@@ -155,7 +156,7 @@ export async function renderPhotoHistogram(
       console.warn(`[histogram] ${lease.failure}`);
       return null;
     }
-    return await histogramOf(photo, params, paramBag, maxEdge);
+    return await histogramOf(photo, params, paramBag, maxEdge, startedBy);
   } finally {
     lease?.release();
   }
@@ -166,11 +167,12 @@ async function histogramOf(
   params: DevelopParams,
   paramBag: Record<string, unknown>,
   maxEdge: number,
+  startedBy: string | undefined,
 ): Promise<HistogramData | null> {
   const ctx = await getHistCtx(params);
   if (!ctx) return null;
   // The bag as a render outside Develop draws it (render-look.ts).
-  const bag = await renderBag(photo, paramBag);
+  const bag = await renderBag(photo, paramBag, startedBy);
 
   let image: DecodedImage | null = null;
   if (photo.thumbnailBlob) {

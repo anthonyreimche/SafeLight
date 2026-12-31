@@ -6,10 +6,11 @@
 // api.commands.onRun). A listener gets the settings and names of a run, never
 // the folder handle it wrote through, which would let it write there too.
 
+import type { CatalogPhoto } from "@/catalog/types";
 import { exportPhotos } from "@/modules/export/export-image";
 import { nativePathOf } from "@/project/native-fs";
 import type { FinishedCommand } from "./api/commands";
-import type { ExportJob, FinishedExport } from "./api/export";
+import type { ExportJob, ExportPhotosOptions, ExportProgress, ExportResult, ExportSettings, FinishedExport } from "./api/export";
 import type { SafelightAPI } from "./api/scoped-api";
 import { trackSubscription } from "./guard";
 
@@ -42,15 +43,29 @@ export const onCommandRun = commands.subscribeFor;
 export const tellCommandRun = (run: FinishedCommand): void =>
   commands.tell(() => ({ ...run, words: [...run.words], photoIds: [...run.photoIds] }));
 
-/** exportPhotos as `extensionId` calls it: a run that ends is told to the
- *  onExport listeners. */
+/** exportPhotos as `extensionId` calls it: the run knows who started it, and
+ *  one that ends is told to the onExport listeners. */
 export function exportPhotosFor(extensionId: string): SafelightAPI["export"]["exportPhotos"] {
-  return (async (...args: Parameters<typeof exportPhotos>) => {
-    const [photos, settingsOrJobs, , destDir] = args;
-    const outcome = await exportPhotos(...args);
-    const jobs: ExportJob[] = Array.isArray(settingsOrJobs)
-      ? settingsOrJobs
-      : [{ settings: settingsOrJobs, destDir: destDir as FileSystemDirectoryHandle | undefined }];
+  const startedBy = extensionId;
+  return (async (
+    photos: CatalogPhoto[],
+    settingsOrJobs: ExportSettings | ExportJob[],
+    onProgress?: (p: ExportProgress) => void,
+    destDirOrOptions?: FileSystemDirectoryHandle | ExportPhotosOptions,
+    options?: ExportPhotosOptions,
+  ) => {
+    let jobs: ExportJob[];
+    let outcome: ExportResult | ExportResult[];
+    if (Array.isArray(settingsOrJobs)) {
+      jobs = settingsOrJobs;
+      // The jobs form takes its options fourth.
+      const jobOptions = destDirOrOptions as ExportPhotosOptions | undefined;
+      outcome = await exportPhotos(photos, jobs, onProgress, { ...jobOptions, startedBy });
+    } else {
+      const destDir = destDirOrOptions as FileSystemDirectoryHandle | undefined;
+      jobs = [{ settings: settingsOrJobs, destDir }];
+      outcome = await exportPhotos(photos, settingsOrJobs, onProgress, destDir, { ...options, startedBy });
+    }
     exports.tell(() => ({
       extensionId,
       photoIds: photos.map((p) => p.id),

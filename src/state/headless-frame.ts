@@ -19,6 +19,7 @@ import { getRenderBridge, needStageVariants, withoutMaskRasters, type RenderBrid
 import type { SourceImage, ThumbRequest } from "@/rendering/render-protocol";
 import { MASK_CAPTURE_MAX_EDGE, captureMaxEdge, type FloatCaptureOptions, type FloatFrame } from "@/rendering/float-frame";
 import { frameStageBag } from "@/rendering/stage-bag";
+import type { StartedBy } from "@/extensions/photo-work";
 import { isRawFile } from "@/raw/raw-preview";
 import { loadPhotoImage, photoSourceKey, type LoadImageOptions } from "@/catalog/load-image";
 import { convertedTargetEdge } from "@/catalog/input-profiles";
@@ -94,7 +95,7 @@ export async function renderPhotoFrame(
   photoId: string,
   params: DevelopParams,
   paramBag?: Record<string, unknown>,
-  options?: { lossless?: boolean; maxEdge?: number },
+  options?: { lossless?: boolean; maxEdge?: number } & StartedBy,
 ): Promise<ImageBitmap | null> {
   const lossless = options?.lossless === true;
   const encoding = encodingFor(lossless);
@@ -108,6 +109,8 @@ export async function renderPhotoFrame(
         ? bridge.renderThumbnailFromSource({ ...request, ...encoding })
         : bridge.renderThumbnailAsync({ ...request, ...encoding }).catch(() => null),
     frameSize(options?.maxEdge),
+    undefined,
+    options?.startedBy,
   );
   if (!blob) return null;
   try {
@@ -126,7 +129,7 @@ export async function renderPhotoFrame(
 export async function renderPhotoFloatFrame(
   photoId: string,
   params: DevelopParams,
-  opts: FloatCaptureOptions = {},
+  opts: FloatCaptureOptions & StartedBy = {},
 ): Promise<FloatFrame | null> {
   const bridge = getRenderBridge();
   await bridge.ready;
@@ -151,6 +154,7 @@ export async function renderPhotoFloatFrame(
     (b, request) => b.renderThumbnailFloat({ ...request, float }),
     size,
     seen,
+    opts.startedBy,
   );
   if (!frame) return null;
   const drawn = { ...frame, finalSource: seen.final };
@@ -169,12 +173,13 @@ async function measure<T>(
   render: (bridge: RenderBridge, request: ThumbRequest) => Promise<T | null>,
   size: MeasureSize = MEASURE,
   seen?: Seen,
+  startedBy?: string,
 ): Promise<T | null> {
   const photo = useCatalogStore.getState().photos.find((p) => p.id === photoId);
   if (!photo) return null;
   // Without a bag of its own the photo draws its params alone: a renderer's
   // own bag is another photo's.
-  const whole = frameStageBag(params, await renderBag(photo, paramBag ?? {}), photoId);
+  const whole = frameStageBag(params, await renderBag(photo, paramBag ?? {}, startedBy), photoId);
   const bag = size.mask ? withoutMaskRasters(whole) : whole;
   const needed = needStageVariants(bag, { worker: true });
   const lease = needed && (await needed);

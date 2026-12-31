@@ -31,7 +31,7 @@ import { maxCropForTransform } from "@/rendering/crop-fit";
 import { imageSpaceMatrix } from "@/rendering/geometry";
 import { photoGeometry } from "@/rendering/photo-geometry";
 import { mat3Invert, type Mat3 } from "@/rendering/transform";
-import { autoAdjustPhoto } from "@/state/photo-auto-adjust";
+import * as photoAutoAdjust from "@/state/photo-auto-adjust";
 import { useDevelopStore } from "@/state/develop-store";
 
 class SilentChannel {
@@ -194,7 +194,9 @@ describe("api.develop.maxCropForTransform", () => {
 });
 
 describe("api.develop.autoAdjust.forPhoto", () => {
-  it("is core's headless Auto Tone and Auto White Balance", () => {
-    expect(api().develop.autoAdjust.forPhoto).toBe(autoAdjustPhoto);
+  it("is core's headless Auto Tone and Auto White Balance", async () => {
+    const run = vi.spyOn(photoAutoAdjust, "autoAdjustPhoto").mockResolvedValue({ exposure: 0.5 });
+    await expect(api().develop.autoAdjust.forPhoto("p", { tone: true })).resolves.toEqual({ exposure: 0.5 });
+    expect(run).toHaveBeenCalledWith("p", expect.objectContaining({ tone: true }));
   });
 });

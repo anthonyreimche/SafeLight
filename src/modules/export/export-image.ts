@@ -47,6 +47,7 @@ import { useCatalogStore } from "@/state/catalog-store";
 import { openPhotoComputedValues } from "@/state/develop-store";
 import { projectPassSignal, useProjectStore } from "@/project/project-store";
 import { importPhoto } from "@/modules/library/import-record";
+import { PhotoWork, type StartedBy } from "@/extensions/photo-work";
 import { decodedSource } from "@/rendering/stage-computed-uniforms";
 import { asksStages, renderValues } from "@/state/render-look";
 import { blameLostContext, confirmedDrawsOf, noteStageBuild, withoutCrashed } from "@/rendering/gpu-crash-guard";
@@ -470,16 +471,13 @@ export function resolveFilenameTemplate(
 
 // Processors run inside renderOne. One that renders its photo again through
 // api.export.renderPhotos (an auxiliary image at export size) would otherwise
-// run every processor again, itself included, without end, so a render of a
-// photo whose processors are running skips them. It is keyed by photo, not one
-// flag: the nested render is of the photo the processor was handed, while
-// other batches (a gallery publish beside a user export) render other photos
-// at the same time, awaiting processors of their own that must still run. A
-// photo is in here at most once, as a second render of it skips the processors.
-const photosInProcessors = new Set<string>();
+// run every processor again, itself included, without end, so that render skips
+// them. Any other render of the photo at that moment (a gallery publish beside
+// a user export) runs its own.
+const processing = new PhotoWork();
 
 /** What each of one photo's export processors is handed beside its input. */
-interface ProcessorRun {
+interface ProcessorRun extends StartedBy {
   photo: CatalogPhoto;
   /** False for a render that runs no processors at all. */
   enabled: boolean;
@@ -496,9 +494,9 @@ type Declaring<M extends ProcessorMethod> = RegisteredExportProcessor &
   Required<Pick<ExportProcessorContribution, M>>;
 
 // The registered processors that declare `method`, in registration order, or
-// none for a render that runs none or of a photo whose processors are running.
-function processorsWith<M extends ProcessorMethod>(method: M, { photo, enabled }: ProcessorRun): Declaring<M>[] {
-  if (!enabled || photosInProcessors.has(photo.id)) return [];
+// none for a render that runs none or that one of the photo's processors began.
+function processorsWith<M extends ProcessorMethod>(method: M, { photo, enabled, startedBy }: ProcessorRun): Declaring<M>[] {
+  if (!enabled || processing.includes(startedBy, photo.id)) return [];
   return Object.values(useRegistry.getState().exportProcessors)
     .filter((proc): proc is Declaring<M> => typeof proc[method] === "function")
     .sort((a, b) => a.order - b.order);
@@ -514,27 +512,22 @@ async function chainProcessors<P extends RegisteredExportProcessor, T>(
   input: T,
   step: (proc: P, current: T, settings: Record<string, unknown>) => Promise<T>,
 ): Promise<T> {
-  // A render with nothing to run leaves the photo's mark alone: the render a
-  // processor started would otherwise lift the mark of the one around it.
-  if (processors.length === 0) return input;
   const { photo, processorSettings } = run;
   let current = input;
-  photosInProcessors.add(photo.id);
-  try {
-    for (const proc of processors) {
-      run.signal?.throwIfAborted();
-      const defaults = Object.fromEntries(
-        (proc.settings ?? []).map((f) => [f.key, f.default]),
-      );
-      const settings = { ...defaults, ...(processorSettings[proc.id] ?? {}) };
-      try {
-        current = await step(proc, current, settings);
-      } catch (err) {
-        console.error(`[safelight] export processor "${proc.id}" threw:`, err);
-      }
+  for (const proc of processors) {
+    run.signal?.throwIfAborted();
+    const defaults = Object.fromEntries(
+      (proc.settings ?? []).map((f) => [f.key, f.default]),
+    );
+    const settings = { ...defaults, ...(processorSettings[proc.id] ?? {}) };
+    const done = processing.begin(proc.extensionId, photo.id);
+    try {
+      current = await step(proc, current, settings);
+    } catch (err) {
+      console.error(`[safelight] export processor "${proc.id}" threw:`, err);
+    } finally {
+      done();
     }
-  } finally {
-    photosInProcessors.delete(photo.id);
   }
   return current;
 }
@@ -798,6 +791,7 @@ async function preparePhoto(
   photo: CatalogPhoto,
   settings: DecodeNeeds,
   signal: AbortSignal,
+  startedBy: string | undefined,
 ): Promise<PreparedPhoto> {
   // The saved crop determines how many source pixels the requested long edge
   // needs: exporting a half-width crop at 2048 px must render from a 4096 px
@@ -827,7 +821,7 @@ async function preparePhoto(
   if (!image) return { saved: withValues(saved, openPhotoComputedValues(photo.id)), image, sourceExif: null };
   try {
     if (knownTemp == null) saved = await loadSavedEdit(photo.id, photo.exif.colorTemperature);
-    const computed = await renderValues(photo, saved.paramBag, decodedSource(image));
+    const computed = await renderValues(photo, saved.paramBag, decodedSource(image), startedBy);
     // Opt-in only: harvest the source file's EXIF once per photo — the canvas
     // render strips every metadata segment, so the export re-embeds it,
     // layered with catalogue-held edits (RAW caption/copyright/GPS edits never
@@ -864,16 +858,18 @@ class DecodeAhead {
   private readonly photos: CatalogPhoto[];
   private readonly settings: DecodeNeeds;
   private readonly cancel: AbortSignal | undefined;
+  private readonly startedBy: string | undefined;
   /** Each started photo's hold on its kept original (a library source's): from
    *  its preparation until its turn ends, when the next photo is taken, so the
    *  kept originals' limit holds during a large batch. */
   private readonly holds = new Map<number, () => void>();
 
   /** `cancel` is the batch's own signal: a batch cancelled already begins nothing. */
-  constructor(photos: CatalogPhoto[], settings: DecodeNeeds, cancel?: AbortSignal) {
+  constructor(photos: CatalogPhoto[], settings: DecodeNeeds, cancel?: AbortSignal, startedBy?: string) {
     this.photos = photos;
     this.settings = settings;
     this.cancel = cancel;
+    this.startedBy = startedBy;
   }
 
   /** Photo `index`'s preparation, which the caller then owns: it throws what
@@ -914,7 +910,7 @@ class DecodeAhead {
     let prepared = this.pending.get(index);
     if (!prepared) {
       if (!this.holds.has(index)) this.holds.set(index, holdSourceOriginals([this.photos[index].fileHandle]));
-      prepared = preparePhoto(this.photos[index], this.settings, this.abort.signal);
+      prepared = preparePhoto(this.photos[index], this.settings, this.abort.signal, this.startedBy);
       // A failure belongs to the photo's own turn; until then it must not read as unhandled.
       prepared.catch(() => undefined);
       this.pending.set(index, prepared);
@@ -943,7 +939,7 @@ function processorView(settings: ExportSettings): ExportProcessorContext["settin
 }
 
 /** How one photo is drawn beyond its settings. */
-interface DrawOptions {
+interface DrawOptions extends StartedBy {
   /** Merged over the photo's own extension-stage params (RenderPhotosOptions.paramBag). */
   bagPatch?: Record<string, unknown>;
   /** False for a render that runs no export processors. */
@@ -999,7 +995,7 @@ async function drawOne(
   prepared: PreparedPhoto,
   settings: ExportSettings,
   processorSettings: ProcessorSettings,
-  { bagPatch, withProcessors = true, signal }: DrawOptions,
+  { bagPatch, withProcessors = true, signal, startedBy }: DrawOptions,
 ): Promise<RenderOneResult> {
   // The request, not the delivered size: a crop makes the file smaller than
   // the long edge asked for, and a processor that renders the photo again
@@ -1010,6 +1006,7 @@ async function drawOne(
     processorSettings,
     context: { longEdge: settings.longEdge ?? null, settings: processorView(settings) },
     signal,
+    startedBy,
   };
   const { saved, image, sourceExif } = prepared;
   if (!image) return { blob: null, width: 0, height: 0, degradedTo8Bit: false, reducedPrecision: false };
@@ -1283,7 +1280,7 @@ export async function renderPhotosToBlobs(
   photos: CatalogPhoto[],
   settings: ExportSettings,
   onProgress?: (p: ExportProgress) => void,
-  options?: RenderPhotosOptions,
+  options?: RenderPhotosOptions & StartedBy,
 ): Promise<RenderedPhoto[]> {
   // A photo whose original is missing is never drawn from what stands in for it.
   if (photos.some((photo) => photo.missing)) {
@@ -1295,7 +1292,7 @@ export async function renderPhotosToBlobs(
     );
   }
   const signal = options?.signal;
-  const ahead = new DecodeAhead(photos, settings, signal);
+  const ahead = new DecodeAhead(photos, settings, signal, options?.startedBy);
   // A stop lets go of the decodes under way, the one of the photo in flight too.
   const stopDecodes = () => ahead.release();
   signal?.addEventListener("abort", stopDecodes, { once: true });
@@ -1321,6 +1318,7 @@ export async function renderPhotosToBlobs(
           bagPatch: options?.paramBag,
           withProcessors: options?.processors !== false,
           signal,
+          startedBy: options?.startedBy,
         });
       } finally {
         discardImage(prepared.image);
@@ -1610,13 +1608,13 @@ async function exportPresent(
   photos: CatalogPhoto[],
   jobs: ExportJob[],
   onProgress: ((p: ExportProgress) => void) | undefined,
-  signal: AbortSignal | undefined,
+  options: (ExportPhotosOptions & StartedBy) | undefined,
 ): Promise<ExportResult[]> {
   const present = photos.filter((photo) => !photo.missing);
   const missing = photos.flatMap((photo) => (photo.missing ? [photo.filename] : []));
   const results =
     present.length > 0
-      ? await exportJobs(present, jobs, onProgress, signal)
+      ? await exportJobs(present, jobs, onProgress, options)
       : jobs.map((): ExportResult => ({ exported: 0, failed: [], degradedTo8Bit: 0, reducedPrecision: 0 }));
   return missing.length > 0 ? results.map((result) => ({ ...result, missing })) : results;
 }
@@ -1629,11 +1627,13 @@ async function exportJobs(
   photos: CatalogPhoto[],
   jobs: ExportJob[],
   onProgress: ((p: ExportProgress) => void) | undefined,
-  signal: AbortSignal | undefined,
+  options: (ExportPhotosOptions & StartedBy) | undefined,
 ): Promise<ExportResult[]> {
   if (jobs.length === 0) return [];
+  const signal = options?.signal;
+  const startedBy = options?.startedBy;
   const pass = projectPassSignal();
-  const ahead = new DecodeAhead(photos, decodeNeedsOf(jobs), signal);
+  const ahead = new DecodeAhead(photos, decodeNeedsOf(jobs), signal, startedBy);
   const made = await makeBatchRenderer(jobs[0].settings, photos[0], ahead);
   if ("unavailable" in made) {
     ahead.release();
@@ -1700,7 +1700,7 @@ async function exportJobs(
           let renderReason = unprepared;
           let missed: MissedStages = { drawnWithout: [], forRoom: [], forSize: [] };
           if (prepared) {
-            const drawing = renderOne(renderer, canvas, photo, prepared, run.settings, run.procSettings, { signal });
+            const drawing = renderOne(renderer, canvas, photo, prepared, run.settings, run.procSettings, { signal, startedBy });
             try {
               const r = await unlessStopped(drawing, signal);
               if (r === STOPPED) {
@@ -1793,28 +1793,28 @@ export function exportPhotos(
   settings: ExportSettings,
   onProgress?: (p: ExportProgress) => void,
   destDir?: FileSystemDirectoryHandle,
-  options?: ExportPhotosOptions,
+  options?: ExportPhotosOptions & StartedBy,
 ): Promise<ExportResult>;
 export function exportPhotos(
   photos: CatalogPhoto[],
   jobs: ExportJob[],
   onProgress?: (p: ExportProgress) => void,
-  options?: ExportPhotosOptions,
+  options?: ExportPhotosOptions & StartedBy,
 ): Promise<ExportResult[]>;
 export async function exportPhotos(
   photos: CatalogPhoto[],
   settingsOrJobs: ExportSettings | ExportJob[],
   onProgress?: (p: ExportProgress) => void,
-  destDirOrOptions?: FileSystemDirectoryHandle | ExportPhotosOptions,
-  options?: ExportPhotosOptions,
+  destDirOrOptions?: FileSystemDirectoryHandle | (ExportPhotosOptions & StartedBy),
+  options?: ExportPhotosOptions & StartedBy,
 ): Promise<ExportResult | ExportResult[]> {
   if (Array.isArray(settingsOrJobs)) {
     // The overload above: the jobs form takes its options fourth.
-    const jobOptions = destDirOrOptions as ExportPhotosOptions | undefined;
-    return exportPresent(photos, settingsOrJobs, onProgress, jobOptions?.signal);
+    const jobOptions = destDirOrOptions as (ExportPhotosOptions & StartedBy) | undefined;
+    return exportPresent(photos, settingsOrJobs, onProgress, jobOptions);
   }
   const destDir = destDirOrOptions as FileSystemDirectoryHandle | undefined;
   const single = onProgress && (({ done, total, filename }: ExportProgress) => onProgress({ done, total, filename }));
-  const [result] = await exportPresent(photos, [{ settings: settingsOrJobs, destDir }], single, options?.signal);
+  const [result] = await exportPresent(photos, [{ settings: settingsOrJobs, destDir }], single, options);
   return result;
 }

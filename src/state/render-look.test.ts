@@ -67,18 +67,40 @@ describe("the bag a render draws outside Develop", () => {
     await expect(renderBag(photo(), bag)).resolves.toBe(bag);
   });
 
+  // An export begun while the grid draws the photo again after a paste (#503).
+  it("works the values out for each of two renders of one photo at once", async () => {
+    unregisterExtension(DERIVED_EXT);
+    let answer!: () => void;
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    const stage = derivedStage();
+    registerProcessingStage(DERIVED_EXT, {
+      ...stage,
+      computeUniforms: async (input) => {
+        await held;
+        return stage.computeUniforms?.(input);
+      },
+    });
+    const both = Promise.all([renderBag(photo(), PASTED), renderBag(photo(), { [AMOUNT]: 0.5 })]);
+    answer();
+    await expect(both).resolves.toEqual([
+      { [AMOUNT]: 0.3, [TWICE]: 0.6 },
+      { [AMOUNT]: 0.5, [TWICE]: 1 },
+    ]);
+  });
+
   it("draws the bag as handed for a render a stage's own call begins for the photo", async () => {
     unregisterExtension(DERIVED_EXT);
     const nested: Record<string, unknown>[] = [];
     registerProcessingStage(DERIVED_EXT, {
       ...derivedStage(),
       computeUniforms: async ({ photo: p, paramBag }) => {
-        nested.push(await renderBag(p, { ...paramBag }));
+        nested.push(await renderBag(p, { ...paramBag }, DERIVED_EXT));
         return { twice: 1 };
       },
     });
     await expect(renderBag(photo(), PASTED)).resolves.toMatchObject({ [TWICE]: 1 });
     expect(nested).toEqual([PASTED]);
+    await expect(renderBag(photo(), PASTED, DERIVED_EXT)).resolves.toMatchObject({ [TWICE]: 1 });
   });
 });
 

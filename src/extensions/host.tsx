@@ -678,8 +678,10 @@ export function makeScopedAPI(
       capturePoints: CAPTURE_POINTS,
       blendModes: BLEND_MODES,
       captureRegion: captureDevelopRegion,
-      renderPhotoFrame: renderDevelopPhotoFrame,
-      renderPhotoFloatFrame: renderDevelopPhotoFloatFrame,
+      renderPhotoFrame: (photoId, params, paramBag, options) =>
+        renderDevelopPhotoFrame(photoId, params, paramBag, { ...options, startedBy: extensionId }),
+      renderPhotoFloatFrame: (photoId, params, options) =>
+        renderDevelopPhotoFloatFrame(photoId, params, { ...options, startedBy: extensionId }),
       readSourceSample: readDevelopSourceSample,
       setCanvasCursor: (cursor, opts) =>
         setCanvasCursor(
@@ -753,7 +755,7 @@ export function makeScopedAPI(
         whiteBalance: () => commitsAs(extensionId, autoAdjust.whiteBalance),
         whiteBalanceAt: (point) => commitsAs(extensionId, () => autoAdjust.whiteBalanceAt(point)),
         tone: () => commitsAs(extensionId, autoAdjust.tone),
-        forPhoto: autoAdjustPhoto,
+        forPhoto: (photoId, options) => autoAdjustPhoto(photoId, { ...options, startedBy: extensionId }),
       },
       getPhotoData: (key, photoId) => getPhotoData(`${extensionId}.${key}`, photoId),
       adjustments: {
@@ -782,7 +784,7 @@ export function makeScopedAPI(
           photos,
           { ...getDefaultExportSettings(), pngBitDepth: 8, ...(settings ?? {}) },
           onProgress,
-          options,
+          { ...options, startedBy: extensionId },
         ),
       exportPhotos: exportPhotosFor(extensionId),
       onExport: onExport(extensionId),
@@ -833,7 +835,7 @@ export function makeScopedAPI(
       settleSelectedPhoto,
       renderHistogram: async (photo) => {
         const { params, paramBag } = await loadSavedEdit(photo.id, photo.exif.colorTemperature);
-        return renderPhotoHistogram(photo, params, paramBag);
+        return renderPhotoHistogram(photo, params, paramBag, undefined, extensionId);
       },
       useActivePhoto,
       targetIds: () => targetPhotoIds(useCatalogStore.getState()),

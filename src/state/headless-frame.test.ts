@@ -670,4 +670,22 @@ describe("computed values in a measured frame", () => {
     expect(drawnBag()).toMatchObject({ [TWICE]: 0.6 });
     expect(asked).toBe(0);
   });
+
+  it("draws the bag as handed for frames the stage's own extension begins while it is asked", async () => {
+    unregisterExtension(DERIVED_EXT);
+    const startedBy = DERIVED_EXT;
+    registerProcessingStage(DERIVED_EXT, {
+      ...derivedStage(),
+      computeUniforms: async () => {
+        if (++asked > 3) throw new Error("the stage recursed");
+        await renderPhotoFrame(ID, normalizeParams({}), PASTED, { startedBy });
+        await renderPhotoFloatFrame(ID, normalizeParams({}), { paramBag: PASTED, startedBy });
+        return { twice: 1 };
+      },
+    });
+    await renderPhotoFrame(ID, normalizeParams({}), PASTED);
+    expect(asked).toBe(1);
+    const bags = h.requests.map(({ request }) => request.contributedParams as Record<string, unknown>);
+    expect(bags.map((bag) => bag[TWICE])).toEqual([undefined, undefined, 1]);
+  });
 });
