@@ -218,3 +218,25 @@ describe("api.programs in the browser build", () => {
     await expect(api.run("t", [])).rejects.toMatchObject({ name: "NotSupportedError" });
   });
 });
+
+describe("api.programs.open", () => {
+  it("names the extension, the program and the files", async () => {
+    const open = vi.fn(async () => {});
+    bridge({ open });
+    await programsAPI("editors").open("t1", ["/photos/a.tif"]);
+    expect(open).toHaveBeenCalledWith("editors", "t1", ["/photos/a.tif"]);
+  });
+
+  it("asks for a program only to open files with when told to", async () => {
+    const { b } = bridge();
+    await programsAPI("editors").pick({ toOpen: true });
+    expect(b.pick).toHaveBeenCalledWith("editors", { title: undefined, replacing: null, toOpen: true });
+  });
+
+  it("refuses what isn't a list of paths, and the browser build", async () => {
+    bridge({ open: vi.fn(async () => {}) });
+    await expect(programsAPI("editors").open("t1", "a.tif" as never)).rejects.toBeInstanceOf(TypeError);
+    h.programs = null;
+    await expect(programsAPI("editors").open("t1", ["/a.tif"])).rejects.toMatchObject({ name: "NotSupportedError" });
+  });
+});

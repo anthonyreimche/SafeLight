@@ -15,7 +15,7 @@ type OpensToRead = { [OPEN_TO_READ]?: (name: string) => FileSystemFileHandle };
 /** `dir`'s file `name`, for a read that follows at once. A desktop handle
  *  doesn't ask the disk first, as the read rejects a missing file anyway; the
  *  browser's handles reject it as they open it. */
-async function fileToRead(dir: FileSystemDirectoryHandle, name: string): Promise<FileSystemFileHandle> {
+export async function fileToRead(dir: FileSystemDirectoryHandle, name: string): Promise<FileSystemFileHandle> {
   const open = (dir as unknown as OpensToRead)[OPEN_TO_READ];
   return open ? open(name) : dir.getFileHandle(name);
 }

@@ -2464,6 +2464,9 @@ export interface SafelightAPI {
      *  passes the targeted photo ids (the right-clicked photo, or the whole
      *  selection if it's part of one). Re-registering the same id replaces it. */
     registerGridMenuItem(c: GridMenuItemContribution): void;
+    /** Remove a menu item this extension registered (by id), such as one for an
+     *  item the person deleted. Needs Safelight 3.3.1. */
+    unregisterGridMenuItem(id: string): void;
     /** Apply a stylesheet in every app window, after the core styles — the way
      *  to restyle core controls (see the styling hooks in docs/dev/api/components.md).
      *  Re-registering the same id replaces its CSS. */
@@ -4036,6 +4039,13 @@ export interface SafelightAPI {
          *  its accents are encoded counts on every system. Rejects a name that
          *  isn't one plain entry name. Needs Safelight 3.2.9. */
         holds: typeof folderHolds;
+        /** The size and modification time of folder `dir`'s file `name` now, or null
+         *  when it isn't there: ask again to learn that another program saved it. On
+         *  the desktop none of the file is read, however large. Rejects a name that
+         *  isn't one plain entry name, and while another program keeps the file to
+         *  itself, as some do on Windows until they have written it. Needs Safelight
+         *  3.3.1. */
+        fileInfo: typeof fileInfo;
         /** Show a path in the OS file manager; false outside the desktop app. */
         reveal(path: string): Promise<boolean>;
         /** Move the photos' files to the OS trash (Recycle Bin) and take them out
@@ -4095,6 +4105,14 @@ export interface SafelightAPI {
          *  number, and each file taken says the name written as `savedAs` (3.2.8).
          *  Calls run one at a time. */
         importFiles: typeof importFiles;
+        /** Bring the Library up to date with files that are already in the open
+         *  project, by their paths relative to its root ("2024/trip/a.tif"): one
+         *  another program put there is imported as a photo, and one the catalogue
+         *  holds is read again as Re-import does (`updated`), its rating, keywords
+         *  and edits kept. The files themselves are never written or removed. One
+         *  result per path, in order. Calls run one at a time, with importFiles'.
+         *  Needs Safelight 3.3.1. */
+        importInPlace: typeof importInPlace;
         /** Offer photos kept somewhere other than a folder on disk (a photo server)
          *  as a project the person opens like a folder: the source's folders are
          *  the Folders tree, its photos the grid, rated, edited and exported as any
@@ -5851,6 +5869,7 @@ export interface NativeProgramsBridge {
     pick(id: string, options: {
         title?: string;
         replacing: string | null;
+        toOpen?: boolean;
     }): Promise<unknown>;
     locate(id: string, name: string): Promise<unknown>;
     list(id: string): Promise<unknown[]>;
@@ -5863,6 +5882,8 @@ export interface NativeProgramsBridge {
         timeoutMs?: number;
         stream: boolean;
     }): Promise<unknown>;
+    /** Resolves once the program has started. */
+    open(id: string, token: string, files: string[]): Promise<void>;
     cancel(runId: string): Promise<void>;
     onOutput(cb: (event: {
         runId: unknown;
@@ -6359,10 +6380,14 @@ export interface ProgramsAPI {
      *  extension across launches. Null when the person cancels or refuses.
      *  Ask from a click. `replacing` is a token this pick takes the place of:
      *  the dialogue opens beside it, and it is forgotten once the new one is
-     *  kept. */
+     *  kept. `toOpen` is for a program you only `open` files with, such as an
+     *  image editor: an application on macOS (`.app`) and one installed from the
+     *  Microsoft Store (its `.exe` alias) can then be picked too. Needs
+     *  Safelight 3.3.1. */
     pick(options?: {
         title?: string;
         replacing?: string | null;
+        toOpen?: boolean;
     }): Promise<KeptProgram | null>;
     /** Looks for `name` (such as `"gmic"`) on `PATH`, and on macOS and Linux in
      *  `/opt/homebrew/bin`, `/usr/local/bin` and `/usr/bin`, and asks for
@@ -6380,6 +6405,14 @@ export interface ProgramsAPI {
      *  at `exitCode`. Rejects with "NotSupportedError" outside the desktop
      *  app. */
     run(token: string, args: string[], options?: ProgramRunOptions): Promise<ProgramRunResult>;
+    /** Opens `files`, by their full paths (`api.project.pathOf`), in a kept
+     *  program with windows of its own, such as an image editor. It runs apart
+     *  from Safelight: no time limit, nothing read back, and it stays open when
+     *  Safelight quits. Resolves once it has started; a program already running
+     *  may take the files over from the one just started. Rejects as `run` does,
+     *  and when `files` is empty or holds something else than a full path. Needs
+     *  Safelight 3.3.1. */
+    open(token: string, files: string[]): Promise<void>;
 }
 
 // src/extensions/api/secrets.ts
@@ -10866,6 +10899,26 @@ declare function folderHolds(dir: FileSystemDirectoryHandle, name: string, optio
     caseInsensitive?: boolean;
 }): Promise<boolean>;
 
+// src/project/native-fs.ts
+
+/** Part of a file, with what getFile() would say of the whole file. */
+export interface FileSlice {
+    data: Uint8Array<ArrayBuffer>;
+    size: number;
+    lastModified: number;
+    type: string;
+}
+
+/** The size in bytes and the modification time (ms since the epoch) of folder
+ *  `dir`'s file `name` now, or null when it isn't there: ask again to learn that
+ *  another program saved it. On the desktop none of the file is read, however
+ *  large. Rejects while another program keeps the file to itself, as some do on
+ *  Windows until they have written it. Needs Safelight 3.3.1. */
+declare function fileInfo(dir: FileSystemDirectoryHandle, name: string): Promise<{
+    size: number;
+    modified: number;
+} | null>;
+
 // src/modules/library/import-files.ts
 
 export interface IngestFile {
@@ -10898,12 +10951,30 @@ export type IngestResult = {
     error: string;
 };
 
+/** `updated` marks a file the catalogue held already, read again. */
+export type InPlaceResult = {
+    path: string;
+    id: string;
+    updated?: true;
+} | {
+    path: string;
+    error: string;
+};
+
 /** Write each file into the open project and import it as a photo. Results come
  *  back in the order given; a file that can't be taken, whatever the reason, is
  *  reported and leaves the rest unaffected. Nothing is overwritten and nothing
  *  lands outside the project folder. Calls run one after another, since imports
  *  share the decode pool. */
 declare function importFiles(files: readonly IngestFile[], options?: IngestOptions): Promise<IngestResult[]>;
+
+/** Bring the catalogue up to date with files already in the open project, by
+ *  their paths relative to its root: a file another program put there is
+ *  imported as a photo, and one the catalogue holds is read again as Re-import
+ *  reads it, its curation and edits kept. The files are never written or
+ *  removed. One result per path, in order; one that fails leaves the rest
+ *  unaffected. Calls run one after another, with importFiles'. */
+declare function importInPlace(paths: readonly string[]): Promise<InPlaceResult[]>;
 
 // src/modules/library/read-metadata.ts
 
@@ -11003,16 +11074,6 @@ declare function expandName(text: string, subject: NameSubject, options?: NameOp
 
 /** The {tokens} of `template` that aren't tokens, as written, each once. */
 declare function unknownTokens(template: string): string[];
-
-// src/project/native-fs.ts
-
-/** Part of a file, with what getFile() would say of the whole file. */
-export interface FileSlice {
-    data: Uint8Array<ArrayBuffer>;
-    size: number;
-    lastModified: number;
-    type: string;
-}
 
 // src/extensions/api/devtools.ts
 

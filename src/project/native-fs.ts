@@ -24,7 +24,7 @@ import type { NativeFsBridge } from "@/extensions/types";
 import photoTypes from "../../electron/photo-types.json";
 import { privilegedFs } from "@/native/privileged";
 import { isSourceFile, readSourceFileSlice } from "./library-sources";
-import { OPEN_TO_READ } from "./fs";
+import { fileToRead, isNotFound, OPEN_TO_READ } from "./fs";
 
 type Bridge = NativeFsBridge;
 
@@ -292,6 +292,24 @@ export async function readFileSlice(
     lastModified: file.lastModified,
     type: file.type,
   };
+}
+
+/** The size in bytes and the modification time (ms since the epoch) of folder
+ *  `dir`'s file `name` now, or null when it isn't there: ask again to learn that
+ *  another program saved it. On the desktop none of the file is read, however
+ *  large. Rejects while another program keeps the file to itself, as some do on
+ *  Windows until they have written it. Needs Safelight 3.3.1. */
+export async function fileInfo(
+  dir: FileSystemDirectoryHandle,
+  name: string,
+): Promise<{ size: number; modified: number } | null> {
+  try {
+    const { size, lastModified } = await readFileSlice(await fileToRead(dir, name), 0, 0);
+    return { size, modified: lastModified };
+  } catch (error) {
+    if (isNotFound(error)) return null;
+    throw error;
+  }
 }
 
 /** Build a native directory handle for an absolute path. */

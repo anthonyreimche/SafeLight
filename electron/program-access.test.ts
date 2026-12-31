@@ -60,6 +60,7 @@ type Options = {
   tmp?: string;
   env?: Record<string, string | undefined>;
   platform?: NodeJS.Platform;
+  spawn?: typeof import("node:child_process").spawn;
 };
 
 function rig(opts: Options = {}) {
@@ -77,6 +78,7 @@ function rig(opts: Options = {}) {
     tmpDir: () => tmp,
     env: opts.env ?? process.env,
     platform: opts.platform ?? process.platform,
+    ...(opts.spawn ? { spawn: opts.spawn } : {}),
   });
   return { access, showConsent, pickPath, userData, tmp, file: path.join(userData, "program-grants.json") };
 }
@@ -565,5 +567,118 @@ describe("outputs", () => {
     const script = `require("fs").symlinkSync(${JSON.stringify(secret)}, "out.txt")`;
     const result = await r.access.run(eventOf(), "gmic", "r", r.token, node(script), { outputs: ["out.txt", "out*"] });
     expect(result.files).toEqual({});
+  });
+});
+
+describe("open", () => {
+  /** A script in place of a program with windows of its own: it writes down the
+   *  files it was handed, and where it ran, once `delay` ms have passed. */
+  const recorder = (dir: string, delay = 0) => {
+    const out = path.join(dir, "opened.json");
+    const script = path.join(dir, "editor.cjs");
+    fs.writeFileSync(
+      script,
+      `setTimeout(() => require("node:fs").writeFileSync(${JSON.stringify(out)}, JSON.stringify(process.argv.slice(2))), ${delay});`,
+    );
+    return { out, script };
+  };
+  const until = (file: string) => vi.waitFor(() => JSON.parse(fs.readFileSync(file, "utf8")) as string[], { timeout: 5000, interval: 50 });
+
+  it("starts the program with the files, and resolves while it still runs", async () => {
+    const r = await kept();
+    const dir = tempDir();
+    const { out, script } = recorder(dir, 400);
+    const photo = path.join(dir, "a photo.tif");
+    await r.access.open("gmic", r.token, [script, photo]);
+    expect(fs.existsSync(out)).toBe(false);
+    expect(await until(out)).toEqual([photo]);
+  });
+
+  it("leaves the program running when the app quits", async () => {
+    const r = await kept();
+    const dir = tempDir();
+    const { out, script } = recorder(dir, 400);
+    await r.access.open("gmic", r.token, [script, path.join(dir, "a.tif")]);
+    r.access.killAll();
+    expect(await until(out)).toHaveLength(1);
+  });
+
+  it("hands over whole paths only, and at least one", async () => {
+    const r = await kept();
+    for (const files of [[], ["-e"], ["a.tif"], [7], "a.tif", [path.resolve("a\0b")]])
+      await expect(r.access.open("gmic", r.token, files as never), JSON.stringify(files)).rejects.toThrow();
+  });
+
+  it("refuses a token another extension holds, and an extension that stopped declaring programs", async () => {
+    const r = await kept();
+    const file = path.join(tempDir(), "a.tif");
+    await expect(r.access.open("other", r.token, [file])).rejects.toThrow(/isn't one this extension kept/);
+    const undeclared = rig({ manifests: [{ id: "gmic", name: "G'MIC", permissions: {} }], userData: r.userData });
+    await expect(undeclared.access.open("gmic", r.token, [file])).rejects.toThrow(/doesn't declare/);
+  });
+
+  it("says a program that has gone is gone", async () => {
+    const dir = tempDir();
+    const exe = path.join(dir, "editor.exe");
+    fs.writeFileSync(exe, "");
+    const r = await kept(rig({ picked: exe }));
+    fs.rmSync(exe);
+    await expect(r.access.open("gmic", r.token, [path.join(dir, "a.tif")])).rejects.toThrow(/gone/);
+  });
+
+  describe("an application on macOS", () => {
+    const bundle = () => {
+      const app = path.join(tempDir(), "Editor.app");
+      fs.mkdirSync(app);
+      return app;
+    };
+
+    it("can be picked to open files with, and only for that", async () => {
+      const app = bundle();
+      const r = rig({ picked: app, platform: "darwin" });
+      expect(await r.access.pick(eventOf(), "gmic", {})).toBeNull();
+      const program = await r.access.pick(eventOf(), "gmic", { toOpen: true });
+      expect(program).toMatchObject({ path: app, name: "Editor.app" });
+      expect(r.pickPath).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ defaultPath: "/Applications" }));
+      await expect(r.access.run(eventOf(), "gmic", "r1", program!.token, [], {})).rejects.toThrow(/gone/);
+    });
+
+    it("is opened by the system, which says when it can't be", async () => {
+      const app = bundle();
+      const calls: unknown[][] = [];
+      let code = 0;
+      const spawn = (...args: unknown[]) => {
+        calls.push(args);
+        const child = Object.assign(new EventEmitter(), { unref: () => {} });
+        setTimeout(() => {
+          child.emit("spawn");
+          child.emit("exit", code);
+        }, 0);
+        return child;
+      };
+      const r = rig({ picked: app, platform: "darwin", spawn: spawn as never });
+      const { token } = (await r.access.pick(eventOf(), "gmic", { toOpen: true }))!;
+      const file = path.join(tempDir(), "a.tif");
+      await r.access.open("gmic", token, [file]);
+      expect(calls[0].slice(0, 2)).toEqual(["/usr/bin/open", ["-a", app, file]]);
+      code = 1;
+      await expect(r.access.open("gmic", token, [file])).rejects.toThrow(/couldn't start/);
+    });
+  });
+
+  it.runIf(process.platform === "win32")("takes a Store app's alias, which can't be read as a file, to open files with", async () => {
+    const dir = path.join(process.env.LOCALAPPDATA ?? "", "Microsoft", "WindowsApps");
+    const aliases = fs.existsSync(dir) ? fs.readdirSync(dir).filter((name) => /\.exe$/i.test(name)) : [];
+    const alias = aliases.map((name) => path.join(dir, name)).find((p) => {
+      try {
+        fs.statSync(p);
+        return false;
+      } catch {
+        return true;
+      }
+    });
+    if (!alias) return;
+    expect(await rig({ picked: alias }).access.pick(eventOf(), "gmic", {})).toBeNull();
+    expect(await rig({ picked: alias }).access.pick(eventOf(), "gmic", { toOpen: true })).toMatchObject({ path: alias });
   });
 });

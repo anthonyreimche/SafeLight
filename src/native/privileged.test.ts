@@ -204,6 +204,7 @@ describe("privilegedPrograms", () => {
       list: () => Promise.resolve([]),
       forget: () => Promise.resolve(),
       run: () => Promise.resolve({}),
+      open: () => Promise.resolve(),
       cancel: () => Promise.resolve(),
       onOutput: () => () => {},
     };

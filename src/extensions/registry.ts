@@ -1079,6 +1079,10 @@ export function registerGridMenuItem(
   registerKind("gridMenuItems", extensionId, c);
 }
 
+export function unregisterGridMenuItem(extensionId: string, id: string): void {
+  unregisterKind("gridMenuItems", extensionId, id);
+}
+
 /** Reactive, order-sorted list of extension items for the grid context menu. */
 export function useGridMenuItems(): RegisteredGridMenuItem[] {
   return useRegistry(useShallow((s) => Object.values(s.gridMenuItems).sort(byOrder)));

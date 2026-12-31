@@ -1038,6 +1038,7 @@ describe("program channels", () => {
       "programs:list",
       "programs:forget",
       "programs:run",
+      "programs:open",
       "programs:cancel",
     ];
     const handedOut = registrations(privilegedSurface, "ipcRenderer\s*\.\s*invoke").map(channelOf);

@@ -11,8 +11,10 @@
 // token for it, and the path stays in this file's record, so page script can
 // never name a program of its own. A run happens in a fresh empty folder, with
 // no shell and the arguments as given, streams what the program prints, and
-// reads back the named output files. The grants file is in the app's own
-// userData, the one the command-line tool's engine reads too.
+// reads back the named output files. A program with windows of its own (an
+// image editor) is opened on files instead: started apart from the app, whose
+// quitting leaves it running. The grants file is in the app's own userData,
+// the one the command-line tool's engine reads too.
 
 const path = require("node:path");
 const fs = require("node:fs");
@@ -241,14 +243,31 @@ function createProgramAccess({
     }
   }
 
+  const isMacApp = (p) => platform === "darwin" && /\.app$/i.test(p);
+
+  /** `p` when it is something `open` can start: a program `run` takes, an
+   *  application on macOS (a folder), or a Store app's alias on Windows, a link
+   *  only Windows follows, whose target can't be looked at. */
+  async function openable(p) {
+    const program = await usable(p);
+    if (program || typeof p !== "string" || !path.isAbsolute(p)) return program;
+    try {
+      if (isMacApp(p)) return (await fs.promises.stat(p)).isDirectory() ? p : null;
+      if (platform === "win32" && WINDOWS_PROGRAM.test(p)) return (await fs.promises.lstat(p)).isSymbolicLink() ? p : null;
+    } catch {
+      /* not there */
+    }
+    return null;
+  }
+
   /** Extensions with a dialogue open now. */
   const asking = new Set();
 
   /** Ask the person whether extension `id` may run `chosen`, unless it may
    *  already, and keep the answer. `replacing` is a token this one takes the
-   *  place of. */
-  async function keep(event, id, manifest, chosen, replacing) {
-    const program = await usable(chosen);
+   *  place of; `toOpen` takes what only `open` can start, too. */
+  async function keep(event, id, manifest, chosen, { replacing = null, toOpen = false } = {}) {
+    const program = await (toOpen ? openable(chosen) : usable(chosen));
     if (!program) return null;
     for (const [token, entry] of load())
       if (entry.extension === id && sameFile(entry.path, program)) return keptOf(token, entry);
@@ -279,14 +298,16 @@ function createProgramAccess({
     load();
     const title = options && typeof options.title === "string" ? options.title.slice(0, 200) : null;
     const replacing = options && options.replacing != null ? String(options.replacing) : null;
+    const toOpen = !!options && options.toOpen === true;
+    const startIn = toOpen && platform === "darwin" ? "/Applications" : null;
     return oneDialogue(key, async (manifest) => {
       const previous = replacing ? owned(key, replacing) : null;
       const chosen = await pickPath(event, {
         title,
-        defaultPath: previous ? previous.path : null,
+        defaultPath: previous ? previous.path : startIn,
         programsOnly: platform === "win32",
       });
-      return chosen ? keep(event, key, manifest, chosen, previous ? replacing : null) : null;
+      return chosen ? keep(event, key, manifest, chosen, { replacing: previous ? replacing : null, toOpen }) : null;
     });
   }
 
@@ -322,7 +343,7 @@ function createProgramAccess({
     if (!SEARCH_NAME.test(wanted) || wanted === "." || wanted === "..") return null;
     return oneDialogue(key, async (manifest) => {
       const found = await find(wanted);
-      return found ? keep(event, key, manifest, found, null) : null;
+      return found ? keep(event, key, manifest, found) : null;
     });
   }
 
@@ -551,6 +572,36 @@ function createProgramAccess({
     }
   }
 
+  /** Open `files` in program `token` of extension `id`, as the system does for
+   *  a double-click: it runs apart from the app, in its own windows, until the
+   *  person closes it. Resolves once it has started. */
+  async function open(id, token, files) {
+    const paths = checkedArgs(files);
+    if (paths.length === 0 || !paths.every((p) => path.isAbsolute(p))) throw new Error("A program is opened on the full paths of one or more files.");
+    const entry = owned(String(id), token);
+    if (!entry) throw new Error("That isn't one this extension kept.");
+    if (!(await declares(id))) throw new Error("This extension doesn't declare the programs permission.");
+    const program = await openable(entry.path);
+    if (!program) throw new Error("The program is gone: its file isn't there or can't be run.");
+    const app = isMacApp(program);
+    const [command, args] = app ? ["/usr/bin/open", ["-a", program, ...paths]] : [program, paths];
+    const failed = (reason) => new Error(`The program couldn't start: ${reason}`);
+    await new Promise((resolve, reject) => {
+      let child;
+      try {
+        child = spawn(command, args, { cwd: os.homedir(), shell: false, stdio: "ignore", env: childEnv(env), detached: true });
+      } catch (e) {
+        reject(failed(e instanceof Error ? e.message : String(e)));
+        return;
+      }
+      child.once("error", (e) => reject(failed(e.message)));
+      // macOS's `open` ends at once, and its exit code says whether the application started.
+      if (app) child.once("exit", (code) => (code === 0 ? resolve() : reject(failed("macOS couldn't open the application."))));
+      else child.once("spawn", resolve);
+      child.unref();
+    });
+  }
+
   /** Stop run `runId` if the window asking started it. */
   async function cancel(event, runId) {
     const state = runs.get(String(runId));
@@ -562,7 +613,7 @@ function createProgramAccess({
     for (const state of runs.values()) stop(state, "cancelled", true);
   }
 
-  return { pick, locate, list, forget, forgetExtension, run, cancel, killAll };
+  return { pick, locate, list, forget, forgetExtension, run, open, cancel, killAll };
 }
 
 module.exports = { createProgramAccess, validFileName, GRANTS_FILE };

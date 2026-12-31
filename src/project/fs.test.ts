@@ -12,7 +12,7 @@ const h = vi.hoisted(() => ({ fs: null as NativeFsBridge | null }));
 vi.mock("@/native/privileged", () => ({ privilegedFs: () => h.fs }));
 
 import { folderHolds, readBlob, readBlobIfThere, readJSON, readJSONFile } from "./fs";
-import { nativeDirectoryHandle } from "./native-fs";
+import { fileInfo, nativeDirectoryHandle } from "./native-fs";
 
 const ROOT = "/home/u/photos";
 
@@ -88,5 +88,19 @@ describe("reads through a desktop folder", () => {
     await expect(readJSONFile(dir, "gone.json")).resolves.toEqual({ kind: "missing" });
     await expect(readBlob(dir, "gone.json")).resolves.toBeNull();
     await expect(readBlobIfThere(dir, "gone.json")).resolves.toBeNull();
+  });
+});
+
+describe.each(BUILDS)("fileInfo ($label)", ({ native }) => {
+  it("gives a file's size and when it was last written, and null for one that isn't there", async () => {
+    const dir = folder(new MemoryFs(ROOT).put(`${ROOT}/a.jpg`, "abc"), native);
+    const info = await fileInfo(dir, "a.jpg");
+    expect(info).toEqual({ size: 3, modified: expect.any(Number) });
+    await expect(fileInfo(dir, "gone.jpg")).resolves.toBeNull();
+  });
+
+  it("refuses a name that leaves the folder", async () => {
+    const dir = folder(new MemoryFs(ROOT), native);
+    await expect(fileInfo(dir, "../secret")).rejects.toBeInstanceOf(TypeError);
   });
 });

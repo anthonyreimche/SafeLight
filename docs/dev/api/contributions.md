@@ -784,7 +784,7 @@ interface GridMenuItemContribution {
 }
 ```
 
-Adds an action to the Library grid's right-click menu, below the built-in items. `ids` is the right-clicked photo, or the whole selection when that photo is part of it. The same menu appears on extension photo surfaces that use [`api.catalog.usePhotoActions`](components.md#photo-surfaces-menu-and-shortcuts).
+Adds an action to the Library grid's right-click menu, below the built-in items. `ids` is the right-clicked photo, or the whole selection when that photo is part of it. `api.unregisterGridMenuItem(id)` takes an item of yours back (3.3.1). The same menu appears on extension photo surfaces that use [`api.catalog.usePhotoActions`](components.md#photo-surfaces-menu-and-shortcuts).
 
 ## `CursorContribution`
 

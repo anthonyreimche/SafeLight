@@ -43,6 +43,7 @@ import {
   registerWindow,
   runGridFilterClears,
   unregisterExtension,
+  unregisterGridMenuItem,
   unregisterProcessingStage,
   useRegistry,
 } from "./registry";
@@ -1343,5 +1344,15 @@ describe("runGridFilterClears", () => {
       unregisterExtension("acme.clear");
       error.mockRestore();
     }
+  });
+});
+
+describe("unregisterGridMenuItem", () => {
+  it("takes an extension's own item back, and leaves another's", () => {
+    registerGridMenuItem("editors", { id: "editors.a", label: "Edit in A", onClick: () => {} });
+    unregisterGridMenuItem("other", "editors.a");
+    expect(useRegistry.getState().gridMenuItems["editors.a"]).toBeDefined();
+    unregisterGridMenuItem("editors", "editors.a");
+    expect(useRegistry.getState().gridMenuItems["editors.a"]).toBeUndefined();
   });
 });
