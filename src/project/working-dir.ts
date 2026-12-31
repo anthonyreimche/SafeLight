@@ -66,12 +66,11 @@
 // card never opens onto, and saves over, this one's. A seeded spillover is folded
 // back only into a card that isn't shown to be another.
 //
-// Known limitation: the catalogue is keyed by the source's absolute path, so
-// removable media remounted at a different drive letter / mount point gets a fresh
-// catalogue. There is no portable, writeable-source-free volume identity to key on
-// (Node's stat().dev is 0 on Windows), so this is left to the Preferences "Stored
-// catalogues" manager, which lists each catalogue by its recorded source path so an
-// orphan can be found and reclaimed.
+// Known limitation: a separate catalogue is keyed by the source's absolute path, so
+// a read-only card remounted at a different drive letter / mount point gets a fresh
+// one. The Preferences "Stored catalogues" manager lists each catalogue by its
+// recorded source path, so an orphan can be found and reclaimed. A catalogue kept on
+// this computer is known by its folder instead (kept-match.ts), under any letter.
 
 import { getSettings } from "@/state/settings-store";
 import {
@@ -85,12 +84,13 @@ import {
 } from "./catalog-errors";
 import { newer, readChangeStamps, type ChangeStamp } from "./change-stamps";
 import { fileTimestamp, isNotFound, parseJSONObject, safeName } from "./fs";
+import { bytesEqual, MOVE_JOURNAL, pruneBeforeMergeCopies } from "./before-merge";
 import { bindSourceCache, isSourceRoot, sourceRefOf } from "./library-sources";
 import { isNativeFS, nativeDirectoryHandle, nativeFs, nativePathOf } from "./native-fs";
 import { ACCESS_DENIED } from "./scan";
 import { judgeVolume } from "./volume-print";
-import { keptWorkingDir } from "./kept-here";
-import { catalogVariantDir, separateCatalogs } from "./separate-catalogs";
+import { bindKept, KEPT_MARK, KeptFolderUnsureError, matchKept } from "./kept-match";
+import { catalogVariantDir, MOVED_BACK_MARK, separateCatalogs } from "./separate-catalogs";
 
 /** "source": a library source's catalogue, which always lives in the app's data.
  *  "this-computer": a folder this computer keeps its own catalogue for (kept-here.ts). */
@@ -114,6 +114,9 @@ export interface WorkingDir {
   /** The folder isn't there (its drive is unplugged) and `sl` is the catalogue
    *  this computer keeps for it, which opens without it. */
   folderAway?: boolean;
+  /** Where the folder a catalogue is kept for on this computer was last opened, when
+   *  this open found it under another path (its drive has another letter now). */
+  movedFrom?: string;
 }
 
 /** Thrown when a writeable .safelight can't be established. Carries enough to
@@ -266,12 +269,6 @@ async function seedExternalCatalog(
   }
 }
 
-const bytesEqual = (a: Uint8Array, b: Uint8Array): boolean => {
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
-  return true;
-};
-
 const clearSpilloverPointer = async (fs: Bridge, rootPath: string): Promise<void> => {
   if (typeof fs.clearSpilloverPointer === "function")
     await fs.clearSpilloverPointer(rootPath).catch(() => {});
@@ -308,30 +305,6 @@ async function findSeededSpillover(
     }
   }
   return null;
-}
-
-/** How many copies of the catalogues earlier folds replaced are kept. Each is a
- *  whole catalogue. */
-const KEPT_BEFORE_MERGE = 3;
-
-/** Remove all but the newest KEPT_BEFORE_MERGE catalog.before-merge-<time>.json in
- *  `dir`, and all but the newest KEPT_BEFORE_MERGE before-merge-<time>/ directories
- *  of replaced edit files; the time in the name sorts as written. */
-async function pruneBeforeMergeCopies(fs: Bridge, dir: string): Promise<void> {
-  const entries = await fs.list(dir);
-  const oldest = (match: (entry: (typeof entries)[number]) => boolean) =>
-    entries
-      .filter(match)
-      .map((entry) => entry.name)
-      .sort()
-      .slice(0, -KEPT_BEFORE_MERGE);
-  const catalogs = oldest(
-    (entry) => entry.kind === "file" && /^catalog\.before-merge-.+\.json$/.test(entry.name),
-  );
-  const editDirs = oldest(
-    (entry) => entry.kind === "directory" && /^before-merge-.+$/.test(entry.name),
-  );
-  for (const name of [...catalogs, ...editDirs]) await fs.remove(`${dir}/${name}`);
 }
 
 /** Every file under `dir`, as paths relative to it. A directory that isn't there
@@ -436,6 +409,9 @@ async function promoteSeparateCatalog(
   base: string | null,
 ): Promise<string | null> {
   try {
+    // A move back cut short is undone once the open holds the writer lock, which
+    // would undo a fold made before it: the fold waits for the next open.
+    if (await fs.exists(`${inFolderSlDir(rootPath)}/${MOVE_JOURNAL}`)) return null;
     const externalSl = await findSeededSpillover(fs, rootPath, base);
     if (!externalSl) return null;
     const extInfo = await readIfThere(fs, catalogJsonIn(externalSl));
@@ -480,6 +456,14 @@ async function promoteSeparateCatalog(
   }
 }
 
+/** Whether the separate catalogue at `dir` is kept on this computer for a folder
+ *  (kept-match.ts decides whose) or was moved back to it: no other folder that has
+ *  its path now opens on it. */
+export async function isSpokenFor(fs: Pick<Bridge, "exists">, dir: string): Promise<boolean> {
+  const at = stripSlash(dir);
+  return (await fs.exists(`${at}/${KEPT_MARK}`)) || fs.exists(`${at}/${MOVED_BACK_MARK}`);
+}
+
 /** Resolve the writeable .safelight working dir for `root`, redirecting to a
  *  separate location when the folder is read-only (or when "external" mode is on).
  *  Throws FolderUnavailableError when the folder isn't there (its drive is gone)
@@ -487,8 +471,9 @@ async function promoteSeparateCatalog(
  *  FolderAccessDeniedError when macOS keeps Safelight out of its volume,
  *  ReadOnlyProjectError when no writeable location can be established,
  *  CatalogUnreadableError when a catalogue a promotion or a seed needs can't be read,
- *  and CatalogTooNewError when the spillover a promotion would fold was saved by a
- *  newer version. A library source's is always its own in the app's data
+ *  CatalogTooNewError when the spillover a promotion would fold was saved by a
+ *  newer version, and KeptFolderUnsureError when this computer keeps a catalogue
+ *  for the folder or one it is a copy of, and can't tell which. A library source's is always its own in the app's data
  *  (sourceWorkingDir). */
 export async function resolveWorkingDir(
   root: FileSystemDirectoryHandle,
@@ -500,8 +485,20 @@ export async function resolveWorkingDir(
     isNativeFS() && !!fs && typeof fs.externalCatalogDir === "function" && !!rootPath;
   const base = getSettings().externalCatalogDir.trim() || null;
   const keptHere = async (): Promise<WorkingDir | null> => {
-    const kept = canRedirect ? await keptWorkingDir(fs!, rootPath!, base) : null;
-    return kept ? { sl: nativeDirectoryHandle(kept), location: "this-computer", externalPath: kept } : null;
+    const match = canRedirect ? await matchKept(fs!, rootPath!, base) : null;
+    if (!match) return null;
+    if (match.kind === "ask") throw new KeptFolderUnsureError(match);
+    const { dir, path } = match.kept;
+    if (match.here)
+      await bindKept(fs!, match.kept, rootPath!, match.here).catch((error: unknown) =>
+        console.warn("[project] the kept catalogue's folder couldn't be recorded:", error),
+      );
+    return {
+      sl: nativeDirectoryHandle(dir),
+      location: "this-computer",
+      externalPath: dir,
+      ...(path === rootPath ? {} : { movedFrom: path }),
+    };
   };
   if (fs && rootPath) {
     try {
@@ -536,6 +533,7 @@ export async function resolveWorkingDir(
     const kept = await separateCatalogs(fs!, rootPath!, base);
     let undecided: string | null = null;
     for (const { dir } of kept) {
+      if (await isSpokenFor(fs!, dir)) continue;
       const verdict = await judgeVolume(fs!, rootPath!, dir);
       if (verdict === "same") return at(dir);
       if (verdict === "unknown" && undecided === null) undecided = dir;

@@ -96,8 +96,9 @@ import { findMoved, namesFoldCase, pathKey, shotDiffers } from "./reattach";
 import { scanProject, type FolderNode, type ScannedFile } from "./scan";
 import { judgeVolume, recordVolume } from "./volume-print";
 import { adoptSidecar, SIDECAR_SUFFIX, type PhotoSidecar } from "./sidecar";
-import { resolveWorkingDir, type WorkingDir, type WorkingDirLocation } from "./working-dir";
-import { keptWorkingDir } from "./kept-here";
+import { recoverInterruptedMove } from "./before-merge";
+import { isSpokenFor, resolveWorkingDir, type WorkingDir, type WorkingDirLocation } from "./working-dir";
+import { KeptFolderUnsureError, matchKept } from "./kept-match";
 import { isSourceFile, isSourceRoot, pairSourceRecords } from "./library-sources";
 import {
   APP_LOCK,
@@ -328,14 +329,19 @@ function readOnlyDir(dir: FileSystemDirectoryHandle): FileSystemDirectoryHandle 
  *  folder's own .safelight when it holds catalog.json, else the separate catalogue
  *  resolveWorkingDir would take of those already made (the first the folder shows
  *  to be its own, else the first it shows nothing of either way). Edits from a
- *  read-only spell are not folded back. Throws NoCatalogError when there is none. */
+ *  read-only spell are not folded back. Throws NoCatalogError when there is none, and
+ *  KeptFolderUnsureError as resolveWorkingDir does. */
 async function existingWorkingDir(root: FileSystemDirectoryHandle): Promise<WorkingDir> {
   const fs = nativeFs();
   const rootPath = nativePathOf(root);
   if (!fs || rootPath === null || isSourceRoot(root)) throw new NoCatalogError(root.name);
   const base = getSettings().externalCatalogDir.trim() || null;
-  const kept = await keptWorkingDir(fs, rootPath, base);
-  if (kept) return { sl: nativeDirectoryHandle(kept), location: "this-computer", externalPath: kept };
+  const match = await matchKept(fs, rootPath, base);
+  if (match?.kind === "ask") throw new KeptFolderUnsureError(match);
+  if (match) {
+    const { dir } = match.kept;
+    return { sl: nativeDirectoryHandle(dir), location: "this-computer", externalPath: dir };
+  }
   const inFolder = `${rootPath.replace(/[/\\]+$/, "")}/.safelight`;
   if (await fs.exists(`${inFolder}/catalog.json`))
     return { sl: nativeDirectoryHandle(inFolder), location: "in-folder", externalPath: null };
@@ -346,7 +352,7 @@ async function existingWorkingDir(root: FileSystemDirectoryHandle): Promise<Work
     let chosen: string | null = null;
     for (const variant of variants) {
       const dir = await fs.externalCatalogDir(rootPath, base, false, variant);
-      if (!dir) continue;
+      if (!dir || (await isSpokenFor(fs, dir))) continue;
       const verdict = await judgeVolume(fs, rootPath, dir);
       if (verdict === "same") {
         chosen = dir;
@@ -482,6 +488,9 @@ export interface OpenedProject {
   /** The folder isn't there, and this is the catalogue this computer keeps for it:
    *  every photo is marked missing and nothing was walked. */
   folderAway: boolean;
+  /** Where the folder of a catalogue kept on this computer was last opened, when its
+   *  drive came back under another letter or name; else null. */
+  movedFrom: string | null;
   /** How a catalogue that couldn't be used as saved was recovered, else null. */
   recovered: CatalogRecovery | null;
   /** The saved photos the walk found on another path, and those whose file it
@@ -670,6 +679,7 @@ export class ProjectStorage implements CatalogStorage {
       promotedFromExternal = null,
       editsFallback,
       folderAway = false,
+      movedFrom = null,
     } = readOnly ? await existingWorkingDir(root) : await resolveWorkingDir(root);
     // The walk imports the files it finds new, which writes. A folder that is away
     // has nothing to walk, and its photos aren't gone.
@@ -677,6 +687,11 @@ export class ProjectStorage implements CatalogStorage {
     const lock = readOnly
       ? null
       : await takeWriterLock(sl, options.lock, storageLocation === "in-folder" ? null : (externalPath ?? null));
+    // Only under the lock: without it the move may be another computer's, under way.
+    const native = nativeFs();
+    const lockedPath = nativePathOf(sl);
+    if (native && lockedPath !== null && storageLocation === "in-folder" && (lock || !native.lockProject))
+      await recoverInterruptedMove(native, lockedPath);
     // A read-only open makes nothing, and its catalogue may have no previews/ or
     // raw/: each is built from its path, there or not, and reads under a missing
     // one find nothing. A read-only catalogue is always a desktop folder.
@@ -808,6 +823,7 @@ export class ProjectStorage implements CatalogStorage {
           externalPath,
           promotedFromExternal,
           folderAway,
+          movedFrom,
           recovered,
           moved: [],
           missing: [],
@@ -1171,6 +1187,7 @@ export class ProjectStorage implements CatalogStorage {
         externalPath,
         promotedFromExternal,
         folderAway,
+        movedFrom,
         recovered,
         moved: [...moved].flatMap(([file, record]): MovedPhoto[] =>
           storage.photos.has(record.id) ? [{ id: record.id, from: record.relPath, to: file.path }] : [],

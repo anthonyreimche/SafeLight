@@ -7,6 +7,7 @@ import { useState, type Dispatch, type SetStateAction } from "react";
 import { updateSettings, useSettings, type PreviewSource } from "@/state/settings-store";
 import { useCatalogStore } from "@/state/catalog-store";
 import { clearRawCache } from "@/raw/raw-cache";
+import { isSourceRoot } from "@/project/library-sources";
 import { isNativeFS, nativeFs } from "@/project/native-fs";
 import { projectPassSignal, useProjectStore } from "@/project/project-store";
 import {
@@ -72,6 +73,8 @@ export function PreviewsSection() {
   const t = useT();
   const s = useSettings();
   const kept = useProjectStore((p) => p.keptOnThisComputer);
+  const moveBack = useProjectStore((p) => p.moveCatalogueToFolder);
+  const fromSource = useProjectStore((p) => isSourceRoot(p.root));
   const cacheMode: CacheMode = !s.rawCacheEnabled
     ? "off"
     : s.rawCachePrefetch
@@ -267,6 +270,15 @@ export function PreviewsSection() {
               >
                 {t("prefs.previews.keptHere")}
               </div>
+              {!fromSource && (
+                <button
+                  className={`${btnCls} mt-1.5`}
+                  title={t("prefs.previews.moveBack.tooltip")}
+                  onClick={() => void moveBack()}
+                >
+                  {t("prefs.previews.moveBack")}
+                </button>
+              )}
             </Field>
           )}
           <Field

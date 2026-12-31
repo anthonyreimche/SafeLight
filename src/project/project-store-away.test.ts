@@ -15,22 +15,34 @@ const h = vi.hoisted(() => ({
   open: vi.fn(),
   kept: null as string | null,
   there: true,
-  /** The watches on a folder's return: the folder's path, and what to call. */
-  watches: [] as { path: string; back: () => void; stopped: boolean }[],
+  /** Where the folder is now, when its drive came back under another letter. */
+  at: null as string | null,
+  choice: vi.fn(),
+  bindKept: vi.fn(),
+  refuseKept: vi.fn(),
+  removeRecent: vi.fn(),
+  /** The watches on a folder's return: where it looks, and what to call. */
+  watches: [] as { look: () => Promise<string | null>; back: (path: string) => void; stopped: boolean }[],
   catalog: { photos: [] as CatalogPhoto[], selectedIds: new Set<string>(), activePhotoId: null as string | null },
 }));
 
 vi.mock("./native-fs", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./native-fs")>()),
   isNativeFS: () => true,
-  nativeFs: () => ({ exists: async () => h.there, externalCatalogDir: async () => null }),
+  nativeFs: () => ({ exists: async (path: string) => h.there || path === h.at, externalCatalogDir: async () => null }),
   nativeDirectoryHandle: (path: string) => ({ name: path.split("/").pop(), path }),
   nativePathOf: (handle: { path?: string } | null) => handle?.path ?? null,
 }));
 vi.mock("./kept-here", () => ({ keepHere: vi.fn(), keptWorkingDir: async () => h.kept }));
+vi.mock("./kept-match", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./kept-match")>()),
+  whereKeptFolderIs: async (_fs: unknown, path: string) => h.at ?? (h.there ? path : null),
+  bindKept: h.bindKept,
+  refuseKept: h.refuseKept,
+}));
 vi.mock("./folder-return", () => ({
-  watchFolderReturn: (path: string, back: () => void) => {
-    const watch = { path, back, stopped: false };
+  watchFolderReturn: (look: () => Promise<string | null>, back: (path: string) => void) => {
+    const watch = { look, back, stopped: false };
     h.watches.push(watch);
     return () => void (watch.stopped = true);
   },
@@ -61,7 +73,7 @@ vi.mock("./recent", () => ({
   lastRecentProject: async () => null,
   whenRecentSource: () => Promise.resolve(null),
   recentHandle: () => null,
-  removeRecentProject: async () => {},
+  removeRecentProject: h.removeRecent,
   listRecentProjects: async () => [],
 }));
 vi.mock("@/raw/raw-cache", () => ({ setRawCacheDir: () => {} }));
@@ -71,8 +83,8 @@ vi.mock("@/state/thumbnail-loader", () => ({
   setThumbnailLoader: () => 1,
   thumbnailGen: () => 1,
 }));
-vi.mock("@/state/settings-store", () => ({ getSettings: () => ({ externalCatalogDir: "" }) }));
-vi.mock("@/ui/components/ConfirmDialog", () => ({ choiceDialog: vi.fn(), alertDialog: vi.fn() }));
+vi.mock("@/state/settings-store", () => ({ getSettings: () => ({ externalCatalogDir: "", language: "en" }), useSettings: () => "en" }));
+vi.mock("@/ui/components/ConfirmDialog", () => ({ choiceDialog: h.choice, alertDialog: vi.fn() }));
 vi.mock("@/state/catalog-store", () => {
   const show = (photos: CatalogPhoto[]) =>
     Object.assign(h.catalog, { photos, selectedIds: new Set(), activePhotoId: null });
@@ -117,6 +129,8 @@ const inDay = (id: string): CatalogPhoto => ({ ...photo(id), folder: "day 1" });
 beforeEach(() => {
   h.there = true;
   h.kept = null;
+  h.at = null;
+  for (const mock of [h.choice, h.bindKept, h.refuseKept, h.removeRecent]) mock.mockReset();
   h.watches = [];
   h.catalog = { photos: [], selectedIds: new Set(), activePhotoId: null };
   h.open.mockReset();
@@ -172,11 +186,12 @@ describe("a project whose folder isn't there", () => {
     h.there = false;
     h.kept = "/data/shoot/.safelight";
     await useProjectStore.getState().openProject(shoot);
-    expect(h.watches).toMatchObject([{ path: "/drive/shoot", stopped: false }]);
+    expect(h.watches).toMatchObject([{ stopped: false }]);
+    expect(await h.watches[0].look()).toBeNull();
     Object.assign(h.catalog, { selectedIds: new Set(["b"]), activePhotoId: "b" });
 
     h.there = true;
-    h.watches[0].back();
+    h.watches[0].back("/drive/shoot");
     await vi.waitFor(() => expect(useProjectStore.getState().folderAway).toBe(false));
     await vi.waitFor(() => expect(useProjectStore.getState().opening).toBe(false));
 
@@ -185,6 +200,32 @@ describe("a project whose folder isn't there", () => {
     expect([...h.catalog.selectedIds]).toEqual(["b"]);
     expect(useProjectStore.getState().storageNotice).toBeNull();
     expect(h.watches).toHaveLength(1);
+  });
+
+  it("opens the project where its drive is now, once it is back under another letter", async () => {
+    const useProjectStore = await store();
+    h.there = false;
+    h.kept = "/data/shoot/.safelight";
+    await useProjectStore.getState().openProject(shoot);
+
+    h.at = "/drive-2/shoot";
+    expect(await h.watches[0].look()).toBe("/drive-2/shoot");
+    h.watches[0].back("/drive-2/shoot");
+    await vi.waitFor(() => expect(h.open).toHaveBeenCalledTimes(2));
+
+    expect(h.open.mock.lastCall?.[0]).toMatchObject({ path: "/drive-2/shoot" });
+  });
+
+  it("opens the folder where its drive is now, asked for at its old letter", async () => {
+    const useProjectStore = await store();
+    h.there = false;
+    h.at = "/drive-2/shoot";
+
+    await useProjectStore.getState().openProject(shoot);
+
+    expect(h.open).toHaveBeenCalledTimes(1);
+    expect(h.open.mock.lastCall?.[0]).toMatchObject({ path: "/drive-2/shoot" });
+    expect(useProjectStore.getState().openError).toBeNull();
   });
 
   it("stops watching for a folder whose project is left", async () => {
@@ -204,5 +245,57 @@ describe("a project whose folder isn't there", () => {
     h.kept = "/data/shoot/.safelight";
     await useProjectStore.getState().openProject(shoot);
     expect(h.watches).toEqual([]);
+  });
+});
+
+describe("a folder that may be a copy of the one a catalogue is kept for", () => {
+  const kept = {
+    dir: "/data/shoot/.safelight",
+    path: "/old/shoot",
+    record: { identity: null, refused: [], splitAt: 0, seenAt: 0 },
+  };
+  const unsureOnce = async () => {
+    const { KeptFolderUnsureError } = await import("./kept-match");
+    h.open.mockRejectedValueOnce(new KeptFolderUnsureError({ kept, here: null }));
+  };
+
+  it("asks, and opens it on the kept catalogue when it is that folder", async () => {
+    const useProjectStore = await store();
+    await unsureOnce();
+    h.choice.mockResolvedValue("same");
+
+    await useProjectStore.getState().openProject(shoot);
+
+    expect(h.choice.mock.lastCall?.[0].message).toContain("/old/shoot");
+    expect(h.bindKept).toHaveBeenCalledWith(expect.anything(), kept, "/drive/shoot", null);
+    expect(h.open).toHaveBeenCalledTimes(2);
+    expect(h.removeRecent).toHaveBeenCalledWith("/old/shoot");
+    expect(useProjectStore.getState().root).toBe(shoot);
+  });
+
+  it("leaves the kept catalogue alone when it is another", async () => {
+    const useProjectStore = await store();
+    await unsureOnce();
+    h.choice.mockResolvedValue("other");
+
+    await useProjectStore.getState().openProject(shoot);
+
+    expect(h.refuseKept).toHaveBeenCalledWith(expect.anything(), kept, "/drive/shoot", null);
+    expect(h.bindKept).not.toHaveBeenCalled();
+    expect(h.removeRecent).not.toHaveBeenCalled();
+    expect(h.open).toHaveBeenCalledTimes(2);
+  });
+
+  it("opens nothing, and says no error, when the question is dismissed", async () => {
+    const useProjectStore = await store();
+    await unsureOnce();
+    h.choice.mockResolvedValue(null);
+
+    await useProjectStore.getState().openProject(shoot);
+
+    expect(h.open).toHaveBeenCalledTimes(1);
+    expect(h.bindKept).not.toHaveBeenCalled();
+    expect(h.refuseKept).not.toHaveBeenCalled();
+    expect(useProjectStore.getState()).toMatchObject({ root: null, openError: null });
   });
 });

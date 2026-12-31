@@ -83,6 +83,17 @@ describe("find", () => {
     expect(await service.find(join(shoot, "a.ARW"))).toEqual({ root: shoot, workingDir: kept, location: "external" });
   });
 
+  it("refuses to guess when a folder may be the kept project or a copy of it", async () => {
+    const [shoot, gone] = [join(base, "copy", "shoot"), join(base, "gone", "shoot")];
+    catalogue(join(shoot, ".safelight"));
+    writeFileSync(join(shoot, "a.ARW"), "raw");
+    const kept = join(userData, "external-catalogs", "shoot-0123abcd", ".safelight");
+    catalogue(kept);
+    writeFileSync(join(kept, "..", "source.json"), JSON.stringify({ volume: [{ relPath: "a.ARW", size: 3 }] }));
+    writeFileSync(join(kept, ".kept-here"), gone);
+    await expect(service.find(shoot)).rejects.toThrow(/may be the project Safelight keeps a catalogue for/);
+  });
+
   it("is null when no catalogue holds the path", async () => {
     mkdirSync(join(base, "bare"));
     expect(await service.find(join(base, "bare", "a.ARW"))).toBeNull();

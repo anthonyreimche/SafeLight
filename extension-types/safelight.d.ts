@@ -4132,10 +4132,18 @@ export interface SafelightAPI {
          *  writes nothing there again. Resolves true once it is kept (already, or
          *  now); false with no project open, or in the browser build. Rejects when
          *  the copy fails, with the project open again as it was. A call made while
-         *  a project opens waits for it; calls made while one runs share it. It
-         *  can't be undone from here. A library source's catalogue is always kept
-         *  here. Needs Safelight 3.2.10. */
+         *  a project opens waits for it; calls made while one runs share it.
+         *  moveCatalogueToFolder takes it back. A library source's catalogue is
+         *  always kept here. Needs Safelight 3.2.10. */
         keepOnThisComputer(): Promise<boolean>;
+        /** Move the open project's catalogue, kept on this computer, back into its
+         *  folder with the ratings and edits made here. Safelight shows the person what
+         *  changed here and in the folder, asks whose change stays where both changed
+         *  the same thing, keeps both catalogues as they were, and opens the project on
+         *  the folder's. The project's offline copies go. Resolves true once it is
+         *  moved; false when the catalogue isn't kept here, they said no, or it couldn't
+         *  be moved, which Safelight tells them. Needs Safelight 3.3.1. */
+        moveCatalogueToFolder(): Promise<boolean>;
         /** Whether the open project's catalogue is kept on this computer. Needs
          *  Safelight 3.2.10. */
         isKeptOnThisComputer(): boolean;
@@ -5482,6 +5490,8 @@ export interface ProjectState {
     keptOnThisComputer: boolean;
     /** `api.project.keepOnThisComputer`. Needs Safelight 3.2.10. */
     keepOnThisComputer: () => Promise<boolean>;
+    /** `api.project.moveCatalogueToFolder`. Needs Safelight 3.3.1. */
+    moveCatalogueToFolder: () => Promise<boolean>;
     /** Whether the open project's folder isn't there (its drive is unplugged) and the
      *  project is open on the catalogue this computer keeps for it: every photo is
      *  marked `missing`, edits are saved as ever, and nothing on disk can be changed.
@@ -5587,6 +5597,15 @@ export interface NativeFsBridge {
      *  (or the app data dir) that hold a catalogue, ascending. Absent on older
      *  Electron builds — feature-detect. */
     externalCatalogVariants?(rootPath: string, baseOverride?: string | null): Promise<number[]>;
+    /** The catalogues this computer keeps for a project folder, under `baseOverride`
+     *  (or the app data dir). Needs Safelight 3.3.1. */
+    keptCatalogs?(baseOverride?: string | null): Promise<KeptCatalogEntry[]>;
+    /** Which folder is at `path` now, whatever its drive is called; null when there
+     *  is none. Needs Safelight 3.3.1. */
+    folderIdentity?(path: string): Promise<FolderIdentity | null>;
+    /** Where the folder `identity` names is mounted now, or null when no drive in
+     *  the computer holds it. Needs Safelight 3.3.1. */
+    findFolder?(identity: FolderIdentity): Promise<string | null>;
     /** The .safelight working directory of a library source's catalogue under the
      *  app's data dir, made if missing: one per `key` (the source and the library
      *  it shows), its folder named after `name`. Absent on older Electron builds —
@@ -5659,6 +5678,28 @@ export interface NativeFsBridge {
     refreshProjectLock?(workingDir: string, token: string): Promise<boolean>;
     /** Give the lock back. Only the holder's token releases it. */
     releaseProjectLock?(workingDir: string, token: string): Promise<void>;
+}
+
+/** A folder told by the drive it is on and its file id there, so it is known under
+ *  another drive letter or mount name, and from a copy of it on another drive. */
+export interface FolderIdentity {
+    /** The volume's own id; null when it gives none, which leaves the folder unsure. */
+    volume: string | null;
+    file: string;
+    /** Its place on the volume, "/"-separated; "" for the root. */
+    path: string;
+}
+
+/** A catalogue this computer keeps for a project folder. */
+export interface KeptCatalogEntry {
+    /** Its .safelight working directory. */
+    dir: string;
+    /** Where the folder was last opened. */
+    path: string;
+    /** What the catalogue recorded of the folder, as read from disk. */
+    folder: unknown;
+    /** When it was marked as kept, in ms. */
+    markedAt: number;
 }
 
 /** The answer to NativeFsBridge.lockProject. `holder` says where the one holding

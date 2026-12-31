@@ -16,6 +16,10 @@ import type { WorkingDirLocation } from "./working-dir";
 const h = vi.hoisted(() => ({
   open: vi.fn(),
   keepHere: vi.fn(),
+  planMoveBack: vi.fn(),
+  moveBack: vi.fn(),
+  dropKept: vi.fn(),
+  detached: new Set<string>(),
   leaving: vi.fn(),
   choice: vi.fn(),
   alert: vi.fn(),
@@ -36,6 +40,15 @@ vi.mock("./native-fs", async (importOriginal) => ({
   nativePathOf: (handle: { path?: string } | null) => handle?.path ?? null,
 }));
 vi.mock("./kept-here", () => ({ keepHere: h.keepHere }));
+vi.mock("./move-back", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./move-back")>()),
+  planMoveBack: h.planMoveBack,
+  moveBack: h.moveBack,
+}));
+vi.mock("@/raw/cache-bridge", () => ({
+  workerKept: async () => ({ here: [{ key: "a", bytes: 1 }], elsewhere: { count: 0, bytes: 0 } }),
+  workerDropKept: h.dropKept,
+}));
 vi.mock("@/git/hooks", () => ({
   historyHooks: { opened: () => {}, leaving: h.leaving, beforeBatch: async () => {} },
   setHistoryHooks: () => {},
@@ -75,7 +88,7 @@ vi.mock("@/state/thumbnail-loader", () => ({
   setThumbnailLoader: () => 1,
   thumbnailGen: () => 1,
 }));
-vi.mock("@/state/settings-store", () => ({ getSettings: () => ({ externalCatalogDir: "" }) }));
+vi.mock("@/state/settings-store", () => ({ getSettings: () => ({ externalCatalogDir: "", language: "en" }), useSettings: () => "en" }));
 vi.mock("@/ui/components/ConfirmDialog", () => ({ choiceDialog: h.choice, alertDialog: h.alert }));
 vi.mock("@/state/catalog-store", () => ({
   useCatalogStore: {
@@ -100,7 +113,7 @@ vi.mock("@/modules/library/photo-navigation", () => ({ visibleList: () => [] }))
 vi.mock("@/state/ui-store", () => ({
   useUIStore: {
     subscribe: () => () => {},
-    getState: () => ({ setActiveFolder: () => {}, filter: {}, sortField: "name", sortDirection: "asc", activeFolder: null }),
+    getState: () => ({ detached: h.detached, setActiveFolder: () => {}, filter: {}, sortField: "name", sortDirection: "asc", activeFolder: null }),
   },
 }));
 
@@ -155,6 +168,9 @@ beforeEach(async () => {
     return "/data/shoot-abc/.safelight";
   });
   h.leaving.mockReset();
+  for (const mock of [h.planMoveBack, h.moveBack, h.dropKept]) mock.mockReset();
+  h.dropKept.mockResolvedValue(undefined);
+  h.detached = new Set();
   h.choice.mockReset();
   h.alert.mockReset();
   h.alert.mockResolvedValue(undefined);
@@ -552,5 +568,102 @@ describe("Safelight elsewhere taking over the open project's catalogue (Open any
 
     expect(useProjectStore.getState().root).toBe(other);
     expect(h.keepHere).not.toHaveBeenCalled();
+  });
+});
+
+describe("moveCatalogueToFolder", () => {
+  const KEPT = "/data/shoot-abc/.safelight";
+  const NONE = { edited: 0, added: 0, removed: 0 };
+  const planOf = (change: { folder?: Partial<typeof NONE>; clashes?: string[] } = {}) => ({
+    merge: { here: { ...NONE, edited: 2 }, folder: { ...NONE, ...change.folder }, clashes: change.clashes ?? [] },
+    folderBytes: new Uint8Array([1]),
+    folderDamaged: false,
+  });
+  const move = () => useProjectStore.getState().moveCatalogueToFolder();
+  const openKept = async () => {
+    nextOpen("kept", "this-computer", KEPT);
+    await useProjectStore.getState().openProject(shoot);
+  };
+  const asked = (): { message: string; choices: { value: string; label: string }[] } => h.choice.mock.lastCall?.[0];
+
+  it("saves, asks, moves it and opens the project on the folder's, saying where both were kept", async () => {
+    await openKept();
+    const plan = planOf();
+    h.planMoveBack.mockResolvedValue(plan);
+    h.choice.mockResolvedValue("here");
+    h.moveBack.mockImplementation(async () => {
+      h.events.push("move");
+      return { keptAs: "catalog.before-merge-X.json" };
+    });
+    nextOpen("shared", "in-folder");
+
+    expect(await move()).toBe(true);
+
+    expect(asked().message).toContain("2 photos edited, rated or labelled");
+    expect(asked().choices.map((c) => c.value)).toEqual(["here"]);
+    expect(h.moveBack).toHaveBeenCalledWith(h.bridge, "/nas/shoot", KEPT, { expected: plan.folderBytes, prefer: "here" });
+    expect(h.events.lastIndexOf("move")).toBeGreaterThan(h.events.lastIndexOf("flush kept"));
+    expect(h.events.at(-1)).toMatch(/shared/);
+    expect(h.dropKept).toHaveBeenCalledWith(false);
+    expect(useProjectStore.getState().keptOnThisComputer).toBe(false);
+    expect(useProjectStore.getState().storageNotice).toContain("catalog.before-merge-X.json");
+  });
+
+  it("names the photos changed in both and asks whose change stays", async () => {
+    await openKept();
+    h.planMoveBack.mockResolvedValue(planOf({ folder: { edited: 3 }, clashes: ["a.CR3", "b.CR3"] }));
+    h.choice.mockResolvedValue("folder");
+    h.moveBack.mockResolvedValue({ keptAs: null });
+    nextOpen("shared", "in-folder");
+
+    await move();
+
+    expect(asked().message).toMatch(/3 photos edited[\s\S]*2 photos were changed in both places: a\.CR3, b\.CR3/);
+    expect(asked().choices.map((c) => c.value)).toEqual(["folder", "here"]);
+    expect(h.moveBack.mock.lastCall?.[3]).toMatchObject({ prefer: "folder" });
+  });
+
+  it("changes nothing when they say no", async () => {
+    await openKept();
+    h.planMoveBack.mockResolvedValue(planOf());
+    h.choice.mockResolvedValue(null);
+
+    expect(await move()).toBe(false);
+
+    expect(h.moveBack).not.toHaveBeenCalled();
+    expect(h.open).toHaveBeenCalledOnce();
+    expect(useProjectStore.getState().keptOnThisComputer).toBe(true);
+  });
+
+  it("opens the project again on this computer's catalogue, with its offline copies, when the move fails", async () => {
+    await openKept();
+    h.planMoveBack.mockResolvedValue(planOf());
+    h.choice.mockResolvedValue("here");
+    h.moveBack.mockRejectedValue(new Error("ENOSPC: no space left on device, write"));
+    nextOpen("kept again", "this-computer", KEPT);
+
+    expect(await move()).toBe(false);
+
+    expect(h.alert.mock.lastCall?.[0].message).toMatch(/disk is full/);
+    expect(h.dropKept).not.toHaveBeenCalled();
+    expect(useProjectStore.getState().keptOnThisComputer).toBe(true);
+  });
+
+  it("asks for other windows on the project to be closed first", async () => {
+    await openKept();
+    h.detached.add("develop");
+
+    expect(await move()).toBe(false);
+
+    expect(h.planMoveBack).not.toHaveBeenCalled();
+    expect(h.alert).toHaveBeenCalledOnce();
+  });
+
+  it("is false for a project whose catalogue is in its folder", async () => {
+    nextOpen("shared", "in-folder");
+    await useProjectStore.getState().openProject(shoot);
+
+    expect(await move()).toBe(false);
+    expect(h.planMoveBack).not.toHaveBeenCalled();
   });
 });

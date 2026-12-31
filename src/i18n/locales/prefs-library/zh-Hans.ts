@@ -83,6 +83,8 @@ export default {
   "prefs.previews.catalogueLocation.separate": "单独文件夹",
   "prefs.previews.keptHere": "此项目的目录保存在这台电脑上",
   "prefs.previews.keptHere.tooltip": "其他电脑也可能打开此项目的文件夹，因此这台电脑将自己的目录、项目历史和预览保存在本机数据中。只共享照片，不会从这里向该文件夹的 .safelight 写入任何内容。",
+  "prefs.previews.moveBack": "移回文件夹…",
+  "prefs.previews.moveBack.tooltip": "将此项目的星级和编辑（包括在这里所做的更改）重新保存到照片所在的文件夹。此后，只有文件夹在时项目才能打开。",
   "prefs.previews.separateLocation": "单独目录位置",
   "prefs.previews.separateLocation.hint": "单独文件夹目录——以及只读来源的自动后备——的存放位置。每个来源文件夹都有自己的子文件夹，按路径命名，因此每次打开都保持不变。默认：应用的数据目录。",
   "prefs.previews.separateLocation.default": "应用数据文件夹（默认）",

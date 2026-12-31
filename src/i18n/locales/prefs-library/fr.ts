@@ -83,6 +83,8 @@ export default {
   "prefs.previews.catalogueLocation.separate": "Dossier distinct",
   "prefs.previews.keptHere": "Le catalogue de ce projet est conservé sur cet ordinateur",
   "prefs.previews.keptHere.tooltip": "D'autres ordinateurs peuvent aussi ouvrir le dossier de ce projet : cet ordinateur garde donc son propre catalogue, son historique de projet et ses aperçus dans ses données. Seules les photos sont partagées, et rien n'est écrit dans le .safelight du dossier depuis cet ordinateur.",
+  "prefs.previews.moveBack": "Le remettre dans le dossier…",
+  "prefs.previews.moveBack.tooltip": "Enregistre de nouveau les notes et les retouches de ce projet dans le dossier de ses photos, avec les modifications faites ici. Le projet ne s'ouvre alors que si le dossier est là.",
   "prefs.previews.separateLocation": "Emplacement distinct des catalogues",
   "prefs.previews.separateLocation.hint": "Où sont rangés les catalogues en Dossier distinct — ainsi que le repli automatique des sources en lecture seule. Chaque dossier source y a son sous-dossier, nommé d'après son chemin pour rester le même d'une ouverture à l'autre. Par défaut : le dossier de données de l'application.",
   "prefs.previews.separateLocation.default": "Dossier de données de l'application (par défaut)",

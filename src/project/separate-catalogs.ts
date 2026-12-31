@@ -11,6 +11,11 @@ import type { NativeFsBridge } from "@/extensions/api/native-bridge";
 
 type SeparateBridge = Pick<NativeFsBridge, "externalCatalogDir" | "externalCatalogVariants">;
 
+/** The file that marks a catalogue this computer kept for its folder as moved back
+ *  into the folder (move-back.ts). It stays as it was then, for the person to
+ *  return to or delete, and no folder opens on it. */
+export const MOVED_BACK_MARK = ".moved-back";
+
 /** How many separate catalogues an older bridge, which can't list them, is asked
  *  for at one source path. */
 const MOST_CATALOGS_PER_PATH = 99;

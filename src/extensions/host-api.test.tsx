@@ -510,6 +510,14 @@ describe("api.project", () => {
     expect(api().project.isKeptOnThisComputer()).toBe(true);
   });
 
+  it("moves the open project's catalogue back to its folder through the project store", async () => {
+    const moveCatalogueToFolder = vi.fn(async () => true);
+    useProjectStore.setState({ moveCatalogueToFolder });
+
+    expect(await api().project.moveCatalogueToFolder()).toBe(true);
+    expect(moveCatalogueToFolder).toHaveBeenCalledOnce();
+  });
+
   it("tells whether the open project's folder is away, to a component too", () => {
     useProjectStore.setState({ folderAway: false });
     const { result } = renderHook(() => api().project.useFolderAway());

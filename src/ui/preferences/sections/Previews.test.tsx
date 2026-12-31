@@ -18,6 +18,7 @@ const h = vi.hoisted(() => ({
   refetched: 0,
   /** Whether the open project's catalogue is kept on this computer. */
   kept: false,
+  moveBack: vi.fn(async () => true),
 }));
 
 vi.mock("@/raw/raw-cache", () => ({ clearRawCache: () => h.clear() }));
@@ -36,8 +37,8 @@ vi.mock("@/modules/library/import-photos", () => ({
 }));
 vi.mock("@/project/project-store", () => ({
   projectPassSignal: () => undefined,
-  useProjectStore: (select: (state: { keptOnThisComputer: boolean }) => unknown) =>
-    select({ keptOnThisComputer: h.kept }),
+  useProjectStore: (select: (state: object) => unknown) =>
+    select({ keptOnThisComputer: h.kept, moveCatalogueToFolder: h.moveBack, root: null }),
 }));
 vi.mock("./StoredCatalogsField", () => ({ StoredCatalogsField: () => null }));
 
@@ -72,6 +73,14 @@ describe("Catalogue location", () => {
 });
 
 describe("A project kept on this computer", () => {
+  it("offers to move its catalogue back to the folder", () => {
+    h.native = true;
+    h.kept = true;
+    render(<PreviewsSection />);
+    fireEvent.click(screen.getByText("Move it back to the folder…"));
+    expect(h.moveBack).toHaveBeenCalledOnce();
+  });
+
   it("says so, and why in a tooltip that names no extension", () => {
     h.native = true;
     h.kept = true;

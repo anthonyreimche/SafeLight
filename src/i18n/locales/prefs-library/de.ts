@@ -83,6 +83,8 @@ export default {
   "prefs.previews.catalogueLocation.separate": "Separater Ordner",
   "prefs.previews.keptHere": "Der Katalog dieses Projekts liegt auf diesem Computer",
   "prefs.previews.keptHere.tooltip": "Andere Computer können den Ordner dieses Projekts ebenfalls öffnen, daher hält dieser Computer Katalog, Projektverlauf und Vorschauen in seinen eigenen Daten. Nur die Fotos werden geteilt, und von hier aus wird nichts in den .safelight-Ordner geschrieben.",
+  "prefs.previews.moveBack": "Zurück in den Ordner verschieben…",
+  "prefs.previews.moveBack.tooltip": "Speichert die Bewertungen und Bearbeitungen dieses Projekts wieder im Ordner mit seinen Fotos, samt den Änderungen von hier. Das Projekt lässt sich dann nur öffnen, solange der Ordner da ist.",
   "prefs.previews.separateLocation": "Separater Katalogspeicherort",
   "prefs.previews.separateLocation.hint": "Wo Kataloge im separaten Ordner — und die automatische Ausweichlösung für schreibgeschützte Quellen — gespeichert werden. Jeder Quellordner erhält einen eigenen Unterordner, benannt nach seinem Pfad, damit er bei jedem Öffnen gleich bleibt. Standard: das Datenverzeichnis der App.",
   "prefs.previews.separateLocation.default": "App-Datenordner (Standard)",

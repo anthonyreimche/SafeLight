@@ -7,7 +7,8 @@
 // computer's data, copied from the folder's own .safelight, which is only read.
 
 import { describe, expect, it } from "vitest";
-import { KEPT_MARK, keepHere, keptWorkingDir, type KeptBridge } from "./kept-here";
+import { keepHere, keptWorkingDir, type KeptBridge } from "./kept-here";
+import { KEPT_MARK } from "./kept-match";
 
 const ROOT = "/nas/shoot";
 const SHARED = `${ROOT}/.safelight`;
@@ -119,7 +120,7 @@ describe("keepHere from the folder's own catalogue", () => {
 
     const dir = await keepHere(b.fs, ROOT, null, null);
 
-    const order = b.written.filter((path) => path.startsWith(dir));
+    const order = b.written.filter((path) => path.startsWith(dir) && !/at-split|kept-folder/.test(path));
     expect(order[0]).toBe(`${dir}/git/objects/ab/cdef`);
     expect(order.at(-2)).toBe(`${dir}/catalog.json`);
     expect(order.at(-1)).toBe(`${dir}/${KEPT_MARK}`);
