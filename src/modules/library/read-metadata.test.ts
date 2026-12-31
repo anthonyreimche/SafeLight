@@ -5,7 +5,9 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryFs } from "@/project/memory-fs.test-support";
-import { APP1, APP2, ascii, buildTiff, concat, exifPayload, jpeg, latin1, segment } from "@/catalog/tiff-fixture";
+import { heifWithFarExif } from "@/raw/heif-fixtures.test-support";
+import { crw, eos10D, x3f } from "@/raw/camera-files.test-support";
+import { APP1, APP2, ascii, buildTiff, concat, exifPayload, jpeg, segment } from "@/catalog/tiff-fixture";
 
 const h = vi.hoisted(() => ({ bridge: null as unknown }));
 
@@ -69,12 +71,20 @@ describe("readMetadata", () => {
     expect(await readMetadata(file)).toMatchObject({ exif: {}, dateCreated: 1234, size: 4 });
   });
 
-  it("reads a HEIF file whole, since its EXIF can lie anywhere", async () => {
-    const ftyp = concat([new Uint8Array([0, 0, 0, 16]), latin1("ftypheic"), new Uint8Array(4)]);
-    fs.putBytes("/card/IMG_1.HEIC", concat([ftyp, new Uint8Array(2 * MIB)]));
+  it("reads a HEIF file's EXIF where it lies, past the first MiB", async () => {
+    fs.putBytes("/card/IMG_1.HEIC", heifWithFarExif());
     const file = await nativeDirectoryHandle("/card").getFileHandle("IMG_1.HEIC");
-    await readMetadata(file);
-    expect(fs.bytesRead("/card/IMG_1.HEIC")).toBeGreaterThan(2 * MIB);
+    expect((await readMetadata(file))?.exif).toMatchObject({ cameraModel: "iPhone 15 Pro" });
+  });
+
+  it.each([
+    ["CRW_1.CRW", crw(eos10D(), 8 * MIB), "Canon EOS 10D", "2004:04:02 09:53:00"],
+    ["SDIM1.X3F", x3f({ properties: { CAMMODEL: "SIGMA SD10", TIME: "1160592724" }, pixels: 8 * MIB }), "SIGMA SD10", "2006:10:11 18:52:04"],
+  ])("reads %s, which keeps its details last, without the picture between", async (name, bytes, cameraModel, dateTimeOriginal) => {
+    fs.putBytes(`/card/${name}`, bytes);
+    const file = await nativeDirectoryHandle("/card").getFileHandle(name);
+    expect(await readMetadata(file)).toMatchObject({ exif: { cameraModel, dateTimeOriginal }, size: bytes.length });
+    expect(fs.bytesRead(`/card/${name}`)).toBeLessThan(1.1 * MIB);
   });
 
   it("is null for a file Safelight doesn't import, without reading it", async () => {

@@ -10,6 +10,8 @@
 // are read, never the coded image, so an Exif item at the far end of a large
 // file costs one more small read. Damaged or foreign input answers null.
 
+import type { FileParts } from "./file-parts";
+
 /** Bytes of the file, absolute. */
 export interface ByteRange {
   offset: number;
@@ -111,7 +113,7 @@ function children(view: DataView, start: number, end: number): Box[] {
 
 const child = (boxes: Box[], type: string): Box | undefined => boxes.find((b) => b.type === type);
 
-async function readRange(file: Blob, offset: number, length: number): Promise<DataView> {
+async function readRange(file: FileParts, offset: number, length: number): Promise<DataView> {
   const buffer = await file.slice(offset, offset + length).arrayBuffer();
   if (buffer.byteLength !== length) fail();
   return new DataView(buffer);
@@ -138,7 +140,7 @@ export function isHeifHead(head: Uint8Array): boolean {
 }
 
 /** The meta box: its bytes and where they sit in the file. */
-async function findMeta(file: Blob): Promise<{ view: DataView; at: number; box: Box } | null> {
+async function findMeta(file: FileParts): Promise<{ view: DataView; at: number; box: Box } | null> {
   const ftypHead = await readRange(file, 0, Math.min(file.size, MAX_FTYP));
   const ftyp = boxAt(ftypHead, 0, ftypHead.byteLength);
   if (!brandsAreHeif(ftypHead, ftyp)) return null;
@@ -313,7 +315,7 @@ function readProperties(view: DataView, boxes: Box[]): Properties {
 
 /** The boxes of the primary image of a HEIF file, or null when `file` isn't
  *  one this reader can follow. Never rejects. */
-export async function readHeifContainer(file: Blob): Promise<HeifContainer | null> {
+export async function readHeifContainer(file: FileParts): Promise<HeifContainer | null> {
   try {
     const meta = await findMeta(file);
     if (!meta) return null;
@@ -380,7 +382,7 @@ export async function readHeifContainer(file: Blob): Promise<HeifContainer | nul
   }
 }
 
-async function readItem(file: Blob, extents: ByteRange[]): Promise<Uint8Array<ArrayBuffer> | null> {
+async function readItem(file: FileParts, extents: ByteRange[]): Promise<Uint8Array<ArrayBuffer> | null> {
   const total = extents.reduce((sum, e) => sum + e.length, 0);
   if (total > MAX_ITEM || extents.some((e) => e.offset + e.length > file.size)) return null;
   const out = new Uint8Array(total);
@@ -400,7 +402,7 @@ const isTiffAt = (b: Uint8Array, at: number): boolean =>
 /** The TIFF structure of the primary image's Exif item: past the item's
  *  4-byte header offset and the bytes it skips. Null when there is none or
  *  it can't be read. Never rejects. */
-export async function readHeifExif(file: Blob, container?: HeifContainer | null): Promise<Uint8Array<ArrayBuffer> | null> {
+export async function readHeifExif(file: FileParts, container?: HeifContainer | null): Promise<Uint8Array<ArrayBuffer> | null> {
   try {
     const info = container === undefined ? await readHeifContainer(file) : container;
     if (!info?.exif) return null;
@@ -417,7 +419,7 @@ export async function readHeifExif(file: Blob, container?: HeifContainer | null)
 }
 
 /** The primary image's XMP packet, as stored. Never rejects. */
-export async function readHeifXmp(file: Blob, container?: HeifContainer | null): Promise<Uint8Array<ArrayBuffer> | null> {
+export async function readHeifXmp(file: FileParts, container?: HeifContainer | null): Promise<Uint8Array<ArrayBuffer> | null> {
   try {
     const info = container === undefined ? await readHeifContainer(file) : container;
     return info?.xmp ? await readItem(file, info.xmp) : null;
