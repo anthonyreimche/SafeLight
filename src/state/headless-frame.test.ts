@@ -38,6 +38,8 @@ const h = vi.hoisted(() => ({
   /** Loads the photo: by default `decoded`, counting a decode each time. */
   load: null as ((opts?: { background?: boolean; targetEdge?: number; minEdge?: number }) => DecodedImage | null) | null,
   asyncRenders: 0,
+  /** The size of a frame the renderer refuses as too large to draw whole. */
+  tooLarge: null as { width: number; height: number } | null,
   /** The as-shot temperature each render from the resident source was given. */
   sourceTemperatures: [] as number[],
   /** Every request the bridge was asked to render, and which of its calls took it. */
@@ -64,12 +66,14 @@ vi.mock("@/rendering/render-bridge", () => ({
     renderThumbnailFromSource: async (opts: { key: string; asShotTemperature: number }) => {
       h.requests.push({ call: "source", request: opts });
       if (!h.resident.has(opts.key)) return null;
+      if (h.tooLarge) throw new FrameTooLarge(h.tooLarge);
       h.sourceTemperatures.push(opts.asShotTemperature);
       return new Blob(["from source"]);
     },
     renderThumbnailAsync: async (opts: Record<string, unknown>) => {
       h.requests.push({ call: "bitmap", request: opts });
       h.asyncRenders++;
+      if (h.tooLarge) throw new FrameTooLarge(h.tooLarge);
       if (h.asyncFails) throw new Error("thumbnail render failed");
       return new Blob(["from bitmap"]);
     },
@@ -95,6 +99,7 @@ vi.mock("./catalog-store", () => ({
 }));
 
 import { renderPhotoFloatFrame, renderPhotoFrame } from "./headless-frame";
+import { FrameTooLarge } from "@/rendering/render-bridge/requests";
 import { useDevelopStore } from "./develop-store";
 import { AMOUNT, DERIVED_EXT, TWICE, derivedStage } from "./render-look.fixtures";
 
@@ -118,6 +123,7 @@ beforeEach(() => {
   h.decodes = 0;
   h.load = null;
   h.asyncRenders = 0;
+  h.tooLarge = null;
   h.sourceTemperatures = [];
   h.requests = [];
   h.floatFrame = null;
@@ -607,6 +613,23 @@ describe("a frame at the size asked for", () => {
       { background: true, repeatable: true, minEdge: 5011 },
       { background: true, repeatable: true, minEdge: Infinity },
     ]);
+  });
+
+  it.each([
+    ["its own source", () => full()],
+    ["a preview drawn once", () => fellBack({ from: "embedded", ...NONE })],
+  ])("is null, with the reason said, when it is too large to draw whole from %s, and nothing smaller stands in", async (_name, decoded) => {
+    h.photos = [{ ...fixture(ID), thumbnailBlob: new Blob(["camera preview"]) }];
+    h.decoded = decoded();
+    h.tooLarge = { width: 12000, height: 9000 };
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    await expect(renderPhotoFrame(ID, params, undefined, { maxEdge: Infinity })).resolves.toBeNull();
+
+    expect(warned.mock.calls).toEqual([["[render] a 12000×9000 frame is more than the graphics card can draw whole"]]);
+    expect(h.decodes).toBe(1);
+    expect(h.requests).toHaveLength(2);
+    warned.mockRestore();
   });
 
   it("reuses the measuring source for an edge it already covers", async () => {
