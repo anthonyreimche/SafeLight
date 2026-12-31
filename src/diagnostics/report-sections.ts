@@ -137,6 +137,7 @@ export const REPORTED_SETTINGS = [
   "soloPanels",
   "pinnedPanels",
   "floatPanelHeight",
+  "panelDim",
   "panelEffectDots",
 ] as const satisfies readonly (keyof AppSettings)[];
 

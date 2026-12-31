@@ -14,6 +14,8 @@ export default {
   "prefs.interface.soloPanels.hint": "Das Ausklappen eines Bedienfelds klappt die anderen in seiner Spalte ein, damit ein langes Bedienfeld die übrigen nicht aus dem Blick schiebt. Mit Alt+Klick klappen Sie ein Bedienfeld für sich allein aus oder ein. Aus belässt die Standardeinstellung: Ein Klick klappt ein Bedienfeld aus oder ein, und Alt+Klick klappt nur dieses Bedienfeld aus.",
   "prefs.interface.floatPanelHeight": "Höhe schwebender Bedienfelder ändern",
   "prefs.interface.floatPanelHeight.hint": "Ein schwebendes Bedienfeld erhält einen unteren Rand und eine Ecke zum Ziehen, sodass es so hoch wie der Arbeitsbereich sein kann. Ein Doppelklick auf eines davon passt die Höhe wieder an das Bedienfeld an. Aus belässt die Standardeinstellung: Ein schwebendes Bedienfeld ist so hoch wie sein Inhalt.",
+  "prefs.interface.panelDim": "Um ein ausgeklapptes Bedienfeld herum abdunkeln",
+  "prefs.interface.panelDim.hint": "Wie stark die anderen Bedienfelder, die obere Leiste und die Leiste unten um das ausgeklappte Bedienfeld herum abgedunkelt werden, das Sie gerade verwenden, ob in einer Spalte oder schwebend über dem Foto, damit seine Bedienelemente hervortreten. Das Foto und die Fläche darum herum werden nie abgedunkelt. Zeigen Sie auf einen abgedunkelten Bereich, um ihn normal zu sehen; klappen Sie das Bedienfeld ein, um das Abdunkeln zu beenden. Bei 0 %, der Standardeinstellung, wird nichts abgedunkelt.",
   "prefs.interface.percent": "Prozent",
   "prefs.interface.assessBorder": "Rahmen zur Farbbeurteilung",
   "prefs.interface.windowDim": "Abdunkeln des Hintergrunds",
