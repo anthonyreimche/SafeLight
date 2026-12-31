@@ -48,14 +48,14 @@ export interface FloatCaptureOptions {
   stage?: string;
   /** Merged over the photo's extension-stage params for this capture only. */
   paramBag?: Record<string, unknown>;
-  /** For renderPhotoFloatFrame at "mask": the frame's long edge, up to
-   *  MASK_CAPTURE_MAX_EDGE. Other photo frames are read small and ignore it. */
+  /** For renderPhotoFloatFrame: the frame's long edge, up to
+   *  MASK_CAPTURE_MAX_EDGE; read small without it. */
   maxEdge?: number;
 }
 
 /** What a live capture (api.develop.captureFloatFrame) takes: the options of
  *  any float frame, and the size it is read at. renderPhotoFloatFrame's
- *  thumbnail frames take no edge, so they stay FloatCaptureOptions. */
+ *  frames are held to MASK_CAPTURE_MAX_EDGE. */
 export type LiveFloatCaptureOptions = FloatCaptureOptions & {
   /** The frame's long edge in pixels, as captureMaxEdge reads it. */
   maxEdge?: number;

@@ -614,6 +614,19 @@ describe("a frame at the size asked for", () => {
     for (const { request } of h.requests) expect(request).toMatchObject({ maxEdge: Infinity, lossless: true });
   });
 
+  it("reads a float frame at the edge asked for, up to 2048, from the measuring source while that is large enough", async () => {
+    h.resident.add(KEY);
+    h.resident.add(`${KEY}@2048`);
+    for (const maxEdge of [1024, Infinity, undefined]) {
+      await renderPhotoFloatFrame(ID, params, { point: "stage-input", stage: "acme.look", maxEdge });
+    }
+    expect(h.requests.map(({ request }) => [request.key, request.maxEdge])).toEqual([
+      [KEY, 1024],
+      [`${KEY}@2048`, 2048],
+      [KEY, 640],
+    ]);
+  });
+
   it.each([0, -5, Number.NaN, "big"])("treats a maxEdge of %s as no size at all", async (maxEdge) => {
     h.resident.add(KEY);
 

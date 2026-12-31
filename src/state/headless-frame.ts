@@ -141,7 +141,7 @@ export async function renderPhotoFloatFrame(
         source: MASK_CAPTURE_MAX_EDGE,
         mask: true,
       }
-    : MEASURE;
+    : frameSize(opts.maxEdge === undefined ? undefined : Math.min(opts.maxEdge, MASK_CAPTURE_MAX_EDGE));
   const seen: Seen = { final: true };
   const frame = await measure(
     photoId,

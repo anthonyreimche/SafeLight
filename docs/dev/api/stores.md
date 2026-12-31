@@ -187,7 +187,7 @@ blendModes: readonly { id; label }[];              // 3.2.10: the modes slBlend 
 readSourceSample(): Promise<SourceSample | null>;  // 3.1.0
 captureRegion({ x, y, width, height }): Promise<{ bitmap: ImageBitmap; rect: { x; y; width; height }; frameWidth; frameHeight; colorSpace } | null>; // 3.2.7
 renderPhotoFrame(photoId, params, paramBag?, opts?: { lossless?; maxEdge? }): Promise<ImageBitmap | null>; // maxEdge: 3.2.10
-renderPhotoFloatFrame(photoId, params, opts?: { space?; point?; stage?; paramBag?; maxEdge? }): Promise<FloatFrame | null>; // 3.1.0; maxEdge at "mask": 3.2.8; stage: 3.2.9
+renderPhotoFloatFrame(photoId, params, opts?: { space?; point?; stage?; paramBag?; maxEdge? }): Promise<FloatFrame | null>; // 3.1.0; maxEdge at "mask": 3.2.8, at every point: 3.3.1; stage: 3.2.9
 putPhotoData(key, data: Uint8Array | null, photoId?): void;  // null deletes; photoId: 3.2.8, another photo's
 getPhotoData(key, photoId?): Promise<Uint8Array | null>; // photoId: 3.2.7, another photo's
 setPickDrag(tool: PickDragTool | null): void;      // 3.2.0; uv in each call: 3.2.9
@@ -329,6 +329,7 @@ Read core's own models rather than keeping a copy: copies drift, and a value wor
 - Built-in stages add their entries from `params` (Detail noise reduction) and win over the same keys in `paramBag`. Set `luminanceNR` and `colorNR` to 0 for a frame without it.
 - `renderPhotoFrame` decodes from a JPEG. Pass `lossless: true` (PNG, 3.0.1) for a frame that carries data. A lossless or float frame is `null` where only the grid's camera preview could stand in for the photo.
 - `renderPhotoFrame` with `maxEdge` (3.2.10) draws the photo at that long edge instead of small, up to its own size (`Infinity` for all of it) and the GPU's largest texture: another photo drawn into an export at the export's size, say. The source is held at that size apart from the measuring one, so the first large frame costs a decode at that size. Anything but a positive number draws the small frame; older builds ignore it.
+- `renderPhotoFloatFrame` is at most 640 px on its long edge; `maxEdge` asks for up to 2048 px (3.3.1; older builds take it at `"mask"` only). Read several frames of one photo at one `point` where you can: the first frame at a point builds a GPU program of its own, which takes seconds on Windows when it hasn't been built before.
 - `renderPhotoFloatFrame` at `point: "mask"` (3.2.8) is the live mask capture's frame for any photo, read at `maxEdge` up to 2048 px (default 640) from a source held at 2048 px, with `inputKey` and `finalSource` (false when a stored or embedded preview stood in for the original).
 
 **Per-photo data.** `putPhotoData` stores an opaque blob for the photo open in Develop, under a key namespaced to your extension, outside the catalogue file. Use it for large payloads such as a warp field. You own the format and when to load and save. From 3.2.8 `putPhotoData(key, data, photoId)` writes another photo's blob (a photo the catalogue holds), and a `getPhotoData` of it sees the new data at once, before the write lands.

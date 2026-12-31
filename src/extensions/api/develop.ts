@@ -111,9 +111,9 @@ export interface FloatCaptureOptions {
   stage?: string;
   /** Merged over the photo's extension-stage params for this capture only. */
   paramBag?: Record<string, unknown>;
-  /** For renderPhotoFloatFrame at "mask": the frame's long edge in pixels, up
-   *  to 2048 (default 640). Other photo frames are read small and ignore it.
-   *  Needs Safelight 3.2.8. */
+  /** For renderPhotoFloatFrame: the frame's long edge in pixels, up to 2048
+   *  (default 640). Needs Safelight 3.2.8 at "mask" and 3.3.1 at every other
+   *  point, where older builds read the frame small. */
   maxEdge?: number;
 }
 
