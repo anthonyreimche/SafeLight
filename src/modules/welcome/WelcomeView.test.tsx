@@ -153,8 +153,8 @@ describe("WelcomeView", () => {
     it("cascades in with a stagger", async () => {
       const animate = vi.fn(() => ({ cancel: vi.fn() }));
       Element.prototype.animate = animate as unknown as typeof Element.prototype.animate;
-      render(<WelcomeView />);
-      await waitFor(() => expect(animate).toHaveBeenCalledTimes(3));
+      await act(async () => void render(<WelcomeView />));
+      expect(animate).toHaveBeenCalledTimes(3);
       const delays = (animate.mock.calls as unknown as [unknown, { delay: number }][]).map((c) => c[1].delay);
       expect(delays).toEqual([0, 35, 70]);
     });
@@ -163,8 +163,8 @@ describe("WelcomeView", () => {
       const animate = vi.fn(() => ({ cancel: vi.fn() }));
       Element.prototype.animate = animate as unknown as typeof Element.prototype.animate;
       document.documentElement.classList.add("sl-reduce-motion");
-      render(<WelcomeView />);
-      await screen.findByText("P2");
+      await act(async () => void render(<WelcomeView />));
+      expect(screen.getByText("P2")).toBeTruthy();
       expect(animate).not.toHaveBeenCalled();
     });
 

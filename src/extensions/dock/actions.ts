@@ -22,6 +22,7 @@ import {
   MIN_RAIL,
   openList,
   scheduleSave,
+  spotlightSide,
   useDockStore,
   type ClosedPanel,
   type DockSide,
@@ -90,6 +91,7 @@ export function toggleDockPanel(id: string, at?: DockPanelPlacement): void {
     },
     zOrder: [...s.zOrder, id],
   });
+  spotlight(id);
 }
 
 /** The default dock of panel `id`, when it is in the module showing. */
@@ -148,6 +150,7 @@ export function toggleDockPanelFloating(id: string): void {
     },
     zOrder: [...s.zOrder, id],
   });
+  spotlight(id);
 }
 
 /** Bring panel `id` in front of the person, expanded: scrolled into view where
@@ -233,6 +236,7 @@ function restore({ id, place }: ClosedPanel): void {
   const s = useDockStore.getState();
   if (place.kind === "float") {
     commit({ floating: { ...s.floating, [id]: place.float }, zOrder: [...s.zOrder, id] });
+    spotlight(id);
     showSide("floating");
     return;
   }
@@ -332,7 +336,9 @@ export function setPanelCollapsed(id: string, collapsed: boolean): void {
 /** Apply the flags that expanding or collapsing `id` led to. */
 function setCollapsed(id: string, collapsed: Record<string, boolean>) {
   if (!saveCollapsedToLayout(collapsed)) commit({ collapsed });
-  if (!collapsed[id]) revealPanel(id);
+  if (collapsed[id]) return;
+  spotlight(id);
+  revealPanel(id);
 }
 
 /** Pin `id` to the top of its side column, or unpin it. */
@@ -353,6 +359,13 @@ export function bringToFront(id: string) {
 /** Mark `id` as the panel in use. Not a layout edit, so no commit(). */
 export function setActivePanel(id: string) {
   if (useDockStore.getState().active !== id) useDockStore.setState({ active: id });
+  spotlight(id);
+}
+
+/** Dim around `id` from now on, if it is expanded where one can stand out. */
+function spotlight(id: string) {
+  const s = useDockStore.getState();
+  if (s.spotlit !== id && spotlightSide(s, id)) useDockStore.setState({ spotlit: id });
 }
 
 export function setRailWidth(railId: string, width: number) {
@@ -399,6 +412,7 @@ export function dropToRail(id: string, railId: string, index: number) {
     )
     .filter((r) => r.panels.length > 0);
   commit({ rails, floating, zOrder: s.zOrder.filter((p) => p !== id) });
+  spotlight(id);
 }
 
 /** `size.railId` names the new rail, so a rail rebuilt for a reopened panel
@@ -431,6 +445,7 @@ export function dropToNewRail(
     floating,
     zOrder: s.zOrder.filter((p) => p !== id),
   });
+  spotlight(id);
 }
 
 export function dropToFloat(id: string, x: number, y: number, width: number) {
@@ -445,4 +460,5 @@ export function dropToFloat(id: string, x: number, y: number, width: number) {
     floating: { ...s.floating, [id]: { x, y, width, ...(home && { home }) } },
     zOrder: [...s.zOrder.filter((p) => p !== id), id],
   });
+  spotlight(id);
 }

@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Supported cameras · Safelight</title>
+<meta name="description" content="The cameras whose RAW files Safelight's decoder lists, and the ones that have been tried in Safelight.">
+<meta property="og:title" content="Supported cameras · Safelight">
+<meta property="og:description" content="The cameras whose RAW files Safelight's decoder lists, and the ones that have been tried in Safelight.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="shots/og-cover.jpg">
+<meta name="theme-color" content="#16110F">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="fonts/afacad.css">
+<style>
+:root{
+  --paper:#F3ECE0;--ink:#16110F;--lamp:#E5172F;--blush:#F0BDB9;
+  --pad:clamp(20px,4.4vw,72px);
+  --gap:clamp(14px,1.7vw,26px);
+  --field:clamp(72px,9vw,150px);
+}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:'Afacad',system-ui,sans-serif;font-size:20px;line-height:1.45;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;overflow-x:clip}
+img{display:block;max-width:100%;height:auto}
+a{color:inherit;text-underline-offset:5px;text-decoration-thickness:2px}
+h1,h2,h3,p{margin:0}
+button{font:inherit;color:inherit}
+[hidden]{display:none!important}
+:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.on-ink :focus-visible{outline-color:var(--paper)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
+.wrap{max-width:1440px;margin:0 auto;padding:0 var(--pad)}
+.cols{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--gap)}
+.h2{font-weight:700;font-size:clamp(44px,6vw,96px);line-height:.9;letter-spacing:-.035em;text-wrap:balance}
+.on-ink{background:var(--ink);color:var(--paper)}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:56px;padding:0 28px;border:3px solid var(--ink);background:var(--ink);color:var(--paper);font:inherit;font-weight:700;font-size:19px;line-height:1;text-decoration:none;cursor:pointer;transition:background-color 120ms ease-out,color 120ms ease-out}
+.btn:hover{background:transparent;color:var(--ink)}
+.btn-small{min-height:44px;padding:0 20px;font-size:17px}
+.btn-paper{background:var(--paper);color:var(--ink);border-color:var(--paper)}
+.btn-paper:hover{background:transparent;color:var(--paper)}
+
+/* Nav */
+.nav-in{display:flex;align-items:center;justify-content:space-between;gap:16px;height:76px}
+.brand{display:inline-flex;align-items:center;gap:10px;min-height:44px;font-weight:700;font-size:22px;text-decoration:none}
+.brand img{height:36px;width:auto}
+.nav-links{display:flex;flex-wrap:wrap;gap:4px 28px;font-size:18px}
+.nav-links a{min-height:44px;display:inline-flex;align-items:center;text-decoration:none}
+.nav-links a:hover{text-decoration:underline}
+@media (max-width:720px){.nav-in{height:auto;flex-wrap:wrap;padding-top:10px;padding-bottom:10px}.nav-links{order:3;width:100%;justify-content:center}}
+
+/* The question, and the bar that answers it, which stays at the top of the window. */
+.hero-in{padding-top:clamp(8px,3vh,40px);padding-bottom:clamp(20px,4vh,48px)}
+.hero h1{grid-column:1/9;margin-left:-.045em;font-weight:700;font-size:clamp(52px,min(8.9vw,15.5vh),132px);line-height:.88;letter-spacing:-.045em;text-wrap:balance}
+.hero-side{grid-column:9/13;align-self:end;font-size:21px;line-height:1.4;text-wrap:pretty}
+.find{position:sticky;top:0;z-index:2}
+.find-in{display:flex;flex-wrap:wrap;align-items:center;gap:10px var(--gap);padding-top:10px;padding-bottom:10px}
+.find-box{flex:1 1 320px;max-width:640px;display:flex;align-items:center;height:48px;background:var(--paper);color:var(--ink)}
+.find-box:focus-within{outline:3px solid var(--paper);outline-offset:3px}
+.find-box label{flex:none;padding:0 4px 2px 14px;font-weight:700;font-size:21px}
+#search{flex:1;min-width:0;height:100%;padding:0 14px 2px 8px;border:0;background:transparent;color:inherit;font:inherit;font-weight:700;font-size:21px;caret-color:var(--lamp)}
+#search:focus-visible{outline:0}
+#search::-webkit-search-cancel-button{filter:grayscale(1) brightness(0)}
+#search::placeholder{font-weight:400;color:color-mix(in srgb,var(--ink) 66%,var(--paper));opacity:1}
+.said{font-size:18px}
+
+/* What the marks mean, then the makers, each on a rule with its cameras set in columns. */
+.counts{padding:clamp(28px,3.4vw,52px) 0 6px;font-weight:400;font-size:clamp(24px,2.4vw,34px);line-height:1.15;letter-spacing:-.015em;text-wrap:balance}
+.key{display:flex;flex-wrap:wrap;gap:4px 32px;margin:0;padding:0 0 clamp(24px,2.6vw,40px);list-style:none;font-size:18px}
+.tried::before,.preview::before{content:"";display:inline-block;width:.55em;height:.55em;margin-right:.45em;border:2px solid var(--ink);vertical-align:.02em}
+.tried::before{background:var(--ink)}
+.maker{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--gap);border-top:3px solid var(--ink);padding:14px 0 22px}
+.maker h2{grid-column:1/4;font-weight:700;font-size:clamp(28px,3vw,44px);line-height:1;letter-spacing:-.035em;overflow-wrap:break-word}
+.maker ul{grid-column:4/13;margin:4px 0 0;padding:0;list-style:none;columns:15em;column-gap:var(--gap);font-size:18px;line-height:1.3}
+.maker li{break-inside:avoid;padding:3px 0;overflow-wrap:break-word}
+.maker .tried,.maker .preview{font-weight:700}
+.none{padding:clamp(28px,4vw,56px) 0;border-top:3px solid var(--ink);font-weight:700;font-size:clamp(26px,3vw,44px);line-height:1.05;letter-spacing:-.02em;text-wrap:balance}
+
+.missing{background:var(--blush);padding:clamp(44px,5.4vw,80px) 0;margin-top:clamp(32px,4vw,64px)}
+.missing .h2{grid-column:1/6}
+.missing-text{grid-column:6/13;display:grid;gap:18px;font-size:21px;line-height:1.4;max-width:34em}
+.missing-text a{font-weight:700}
+
+footer{border-top:1px solid color-mix(in srgb,var(--paper) 30%,transparent)}
+.foot{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:32px;padding-top:40px;padding-bottom:56px}
+.foot-brand{display:flex;align-items:center;gap:16px;font-size:17px;line-height:1.4}
+.foot-brand img{height:60px;width:auto}
+.foot-links{display:flex;flex-wrap:wrap;gap:0 24px;font-size:17px}
+.foot-links a{min-height:44px;display:inline-flex;align-items:center;text-decoration:none}
+.foot-links a:hover{text-decoration:underline}
+
+@media (max-width:900px){
+  .hero h1,.hero-side,.missing .h2,.missing-text{grid-column:1/-1}
+  .hero-side{margin-top:16px;max-width:30em}
+  .find-box{flex-basis:100%}
+  .missing-text{margin-top:22px}
+  .maker{display:block}
+  .maker ul{margin-top:10px}
+}
+@media (max-height:460px){.find{position:static}}
+</style>
+</head>
+<body>
+
+<div class="on-ink">
+<nav class="nav">
+<div class="wrap nav-in sl-nav">
+<a class="brand" href="index.html" aria-label="Safelight home"><img src="img/logo-icon.png" alt="">Safelight</a>
+<div class="nav-links sl-nav-links">
+<a href="index.html">Photographers</a>
+<a href="developers.html">Developers</a>
+<a href="labs.html">Labs</a>
+</div>
+<a class="btn btn-small btn-paper" href="download.html">Download</a>
+</div>
+</nav>
+
+<header class="hero">
+<div class="wrap cols hero-in">
+<h1>Is your camera here?</h1>
+<p class="hero-side">Safelight reads RAW files with LibRaw, an open source decoder. This is every camera the LibRaw inside Safelight says it reads, with a mark on those that have been tried in Safelight.</p>
+</div>
+</header>
+</div>
+
+<main>
+<div class="find on-ink" id="find" hidden>
+<div class="wrap find-in">
+<div class="find-box" role="search">
+<label for="search">Search</label>
+<input id="search" type="search" placeholder="Z 6 II, X-T5, A7 IV" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-controls="cameras">
+</div>
+<p class="said" id="said" role="status"></p>
+</div>
+</div>
+
+<div class="wrap">
+<div id="cameras">
+<!-- cameras -->
+<p class="counts"><b>1,257</b> cameras listed by LibRaw 0.22.1, <b>134</b> tried in Safelight</p>
+<ul class="key"><li class="tried">Tried, and opens</li><li class="preview">Tried, and shows the camera's preview only</li><li>No mark: LibRaw's word for it</li></ul>
+<section class="maker"><h2>AgfaPhoto</h2><ul><li>DC-833m</li></ul></section>
+<section class="maker"><h2>Alcatel</h2><ul><li>5035D</li></ul></section>
+<section class="maker"><h2>Apple</h2><ul><li>iPad Pro</li><li>iPhone SE</li><li>iPhone 6s</li><li>iPhone 6 plus</li><li>iPhone 7</li><li>iPhone 7 plus</li><li>iPhone 8</li><li>iPhone 8 plus</li><li>iPhone X</li><li>iPhone 12 Pro</li><li>iPhone 12 Pro Max</li><li>iPhone 13</li><li>iPhone 14</li><li>iPhone 14 Plus</li><li>iPhone 14 Pro</li><li>iPhone 14 Pro Max</li><li>iPhone 15</li><li>iPhone 15 Plus</li><li>iPhone 15 Pro</li><li>iPhone 15 Pro Max</li><li>QuickTake 100</li><li>QuickTake 150</li><li>QuickTake 200</li></ul></section>
+<section class="maker"><h2>ASUS</h2><ul><li>ZenPhone4</li><li>ZenPhone6</li></ul></section>
+<section class="maker"><h2>Autel Robotics</h2><ul><li>XB015</li><li>XT705 (EVO II)</li><li>XL720 (EVO Lite+)</li></ul></section>
+<section class="maker"><h2>AVT</h2><ul><li>F-080C</li><li>F-145C</li><li>F-201C</li><li>F-510C</li><li>F-810C</li></ul></section>
+<section class="maker"><h2>Baumer</h2><ul><li>TXG14</li></ul></section>
+<section class="maker"><h2>Blackmagic Design</h2><ul><li>Cinema Camera</li><li>Micro Cinema Camera</li><li>Pocket Cinema Camera</li><li>Production Camera 4k</li><li>URSA</li><li>URSA Mini 4k</li><li>URSA Mini 4.6k</li><li>URSA Mini Pro 4.6k</li></ul></section>
+<section class="maker"><h2>BQ</h2><ul><li>Aquarius U</li></ul></section>
+<section class="maker"><h2>Canon</h2><ul><li>PowerShot 600</li><li>PowerShot A5</li><li>PowerShot A5 Zoom</li><li>PowerShot A50</li><li>PowerShot A410 (CHDK hack)</li><li>PowerShot A460 (CHDK hack)</li><li>PowerShot A470 (CHDK hack)</li><li>PowerShot A480 (CHDK hack)</li><li>PowerShot A530 (CHDK hack)</li><li>PowerShot A540 (CHDK hack)</li><li>PowerShot A550 (CHDK hack)</li><li>PowerShot A560 (CHDK hack)</li><li>PowerShot A570 IS (CHDK hack)</li><li>PowerShot A590 IS (CHDK hack)</li><li>PowerShot A610 (CHDK hack)</li><li>PowerShot A620 (CHDK hack)</li><li>PowerShot A630 (CHDK hack)</li><li>PowerShot A640 (CHDK hack)</li><li>PowerShot A650 IS (CHDK hack)</li><li>PowerShot A710 IS (CHDK hack)</li><li>PowerShot A720 IS (CHDK hack)</li><li>PowerShot A3300 IS (CHDK hack)</li><li>PowerShot D10 (CHDK hack)</li><li>PowerShot ELPH 130 IS / IXUS 140 / IXY 110F (CHDK hack)</li><li>PowerShot ELPH 160 / IXUS 160 (CHDK hack)</li><li>PowerShot Pro70</li><li>PowerShot Pro90 IS</li><li>PowerShot Pro1</li><li>PowerShot G1</li><li>PowerShot G1 X</li><li class="tried">PowerShot G1 X Mark II<span class="sr"> (tried)</span></li><li>PowerShot G1 X Mark III</li><li>PowerShot G2</li><li>PowerShot G3</li><li>PowerShot G3 X</li><li>PowerShot G5</li><li>PowerShot G5 X</li><li>PowerShot G5 X Mark II</li><li>PowerShot G6</li><li>PowerShot G7 (CHDK hack)</li><li class="tried">PowerShot G7 X<span class="sr"> (tried)</span></li><li>PowerShot G7 X Mark II</li><li>PowerShot G7 X Mark III</li><li>PowerShot G9</li><li>PowerShot G9 X</li><li>PowerShot G9 X Mark II</li><li>PowerShot G10</li><li>PowerShot G11</li><li>PowerShot G12</li><li>PowerShot G15</li><li class="tried">PowerShot G16<span class="sr"> (tried)</span></li><li>PowerShot S2 IS (CHDK hack)</li><li>PowerShot S3 IS (CHDK hack)</li><li>PowerShot S5 IS (CHDK hack)</li><li>PowerShot SD300 / IXUS 40 / IXY Digital 50 (CHDK hack)</li><li class="tried">PowerShot SD750 / IXUS 75 / IXY Digital 90 (CHDK hack)<span class="sr"> (tried)</span></li><li>PowerShot SD900 / Digital IXUS 900 Ti / IXY Digital 1000 (CHDK hack)</li><li>PowerShot SD950 IS / Digital IXUS 960 IS / IXY Digital 2000 IS (CHDK hack)</li><li>PowerShot SD1200 IS / Digital IXUS 95 IS / IXY Digital 110 IS (CHDK hack)</li><li>PowerShot S30</li><li>PowerShot S40</li><li>PowerShot S45</li><li>PowerShot S50</li><li>PowerShot S60</li><li>PowerShot S70</li><li class="tried">PowerShot S90<span class="sr"> (tried)</span></li><li>PowerShot S95</li><li>PowerShot S100</li><li>PowerShot S110</li><li>PowerShot S120</li><li>PowerShot SX1 IS</li><li>PowerShot SX40 HS (CHDK hack, CR2)</li><li>PowerShot SX50 HS</li><li class="tried">PowerShot SX60 HS<span class="sr"> (tried)</span></li><li>PowerShot SX70 HS</li><li>PowerShot SX100 IS (CHDK hack)</li><li>PowerShot SX110 IS (CHDK hack)</li><li>PowerShot SX120 IS (CHDK hack)</li><li>PowerShot SX130 IS (CHDK hack)</li><li>PowerShot SX160 IS (CHDK hack)</li><li>PowerShot SX220 HS (CHDK hack)</li><li>PowerShot SX510 HS (CHDK hack)</li><li>PowerShot SX710 HS (CHDK hack)</li><li>PowerShot SX10 IS (CHDK hack)</li><li>PowerShot SX20 IS (CHDK hack)</li><li>PowerShot SX30 IS (CHDK hack)</li><li>EOS R</li><li>EOS Ra</li><li>EOS RP</li><li>EOS R1</li><li>EOS R3</li><li>EOS R5</li><li>EOS R5 C</li><li>EOS R5 Mark II</li><li>EOS R6</li><li>EOS R6 Mark II</li><li class="tried">EOS R7<span class="sr"> (tried)</span></li><li>EOS R8</li><li>EOS R10</li><li>EOS R50</li><li>EOS R100</li><li class="tried">EOS D30<span class="sr"> (tried)</span></li><li>EOS D60</li><li class="tried">EOS 5DS<span class="sr"> (tried)</span></li><li>EOS 5DS R</li><li>EOS 5D</li><li class="tried">EOS 5D Mark II<span class="sr"> (tried)</span></li><li class="tried">EOS 5D Mark III<span class="sr"> (tried)</span></li><li>EOS 5D Mark IV</li><li class="tried">EOS 6D<span class="sr"> (tried)</span></li><li>EOS 6D Mark II</li><li class="tried">EOS 7D<span class="sr"> (tried)</span></li><li>EOS 7D Mark II</li><li class="tried">EOS 10D<span class="sr"> (tried)</span></li><li class="tried">EOS 20D<span class="sr"> (tried)</span></li><li>EOS 20Da</li><li>EOS 30D</li><li class="tried">EOS 40D<span class="sr"> (tried)</span></li><li class="tried">EOS 50D<span class="sr"> (tried)</span></li><li class="tried">EOS 60D<span class="sr"> (tried)</span></li><li>EOS 60Da</li><li class="tried">EOS 70D<span class="sr"> (tried)</span></li><li>EOS 77D / 9000D</li><li>EOS 80D</li><li>EOS 90D</li><li>EOS 100D / Rebel SL1 / Kiss X7</li><li>EOS 200D / Rebel SL2 / Kiss X9</li><li>EOS 250D / 200D II / Rebel SL3 / Kiss X10</li><li class="tried">EOS 300D / Digital Rebel / Kiss Digital<span class="sr"> (tried)</span></li><li>EOS 350D / Digital Rebel XT / Kiss Digital N</li><li>EOS 400D / Digital Rebel XTi / Kiss Digital X</li><li>EOS 450D / Digital Rebel XSi / Kiss X2</li><li>EOS 500D / Rebel T1i / Kiss X3</li><li>EOS 550D / Rebel T2i / Kiss X4</li><li>EOS 600D / Rebel T3i / Kiss X5</li><li class="tried">EOS 650D / Rebel T4i / Kiss X6i<span class="sr"> (tried)</span></li><li class="tried">EOS 700D / Rebel T5i / Kiss X7i<span class="sr"> (tried)</span></li><li class="tried">EOS 750D / Rebel T6i / Kiss X8i<span class="sr"> (tried)</span></li><li>EOS 760D / Rebel T6S / 8000D</li><li>EOS 800D / Rebel T7i / Kiss X9i</li><li>EOS 850D / Rebel T8i / Kiss X10i</li><li>EOS 1000D / Digital Rebel XS / Kiss F</li><li>EOS 1100D / Rebel T3 / Kiss X50</li><li class="tried">EOS 1200D / Kiss X70 / REBEL T5 / Hi<span class="sr"> (tried)</span></li><li>EOS 1300D / Rebel T6 / Kiss X80</li><li>EOS 1500D / 2000D / Rebel T7 / Kiss X90</li><li>EOS 3000D / 4000D / Rebel T100</li><li>EOS D2000</li><li>EOS M</li><li>EOS M2</li><li class="tried">EOS M3<span class="sr"> (tried)</span></li><li>EOS M5</li><li>EOS M6</li><li>EOS M6 Mark II</li><li>EOS M10</li><li>EOS M50 / Kiss M</li><li>EOS M50 Mark II / Kiss M2</li><li>EOS M100</li><li>EOS M200</li><li>EOS-1D C</li><li class="tried">EOS-1D X<span class="sr"> (tried)</span></li><li>EOS-1D X Mark II</li><li>EOS-1D X Mark III</li><li>EOS-1D</li><li>EOS-1D Mark II</li><li>EOS-1D Mark II N</li><li>EOS-1D Mark III</li><li>EOS-1D Mark IV</li><li>EOS-1Ds</li><li>EOS-1Ds Mark II</li><li>EOS-1Ds Mark III</li></ul></section>
+<section class="maker"><h2>Casio</h2><ul><li>QV-2000UX (secret menu hack)</li><li>QV-3000EX (secret menu hack)</li><li>QV-3500EX (secret menu hack)</li><li>QV-4000 (secret menu hack)</li><li>QV-5700 (secret menu hack)</li><li>QV-R41</li><li>QV-R51</li><li>QV-R61</li><li>EX-F1</li><li>EX-FC300S</li><li>EX-FC400S</li><li>EX-FH20</li><li>EX-FH25</li><li>EX-FH100</li><li>EX-S20 / M20</li><li>EX-S100</li><li>EX-Z4</li><li>EX-Z50</li><li>EX-Z500</li><li>EX-Z55</li><li>EX-Z60</li><li>EX-Z75</li><li>EX-Z750</li><li>EX-Z8</li><li>EX-Z850</li><li>EX-Z1050</li><li>EX-ZR100</li><li>EX-Z1080</li><li>EX-ZR700</li><li>EX-ZR710</li><li>EX-ZR750</li><li>EX-ZR800</li><li>EX-ZR850</li><li>EX-ZR1000</li><li>EX-ZR1100</li><li>EX-ZR1200</li><li>EX-ZR1300</li><li>EX-ZR1500</li><li>EX-ZR3000</li><li>EX-ZR3100</li><li>EX-ZR3200</li><li>EX-ZR3500</li><li>EX-ZR3600</li><li>EX-ZR3700</li><li>EX-ZR4000 / 5000</li><li>EX-ZR4100 / 5100</li><li>EX-100</li><li>EX-100F</li><li>EX-100PRO</li><li>EX-10</li><li>EX-P505 (secret menu hack)</li><li>EX-P600 (secret menu hack)</li><li>EX-P700 (secret menu hack)</li></ul></section>
+<section class="maker"><h2>CLAUSS</h2><ul><li>pix500</li></ul></section>
+<section class="maker"><h2>Contax</h2><ul><li>N Digital</li></ul></section>
+<section class="maker"><h2>Creative</h2><ul><li>PC-CAM 600</li></ul></section>
+<section class="maker"><h2>Digital Bolex</h2><ul><li>D16</li><li>D16M</li></ul></section>
+<section class="maker"><h2>DJI</h2><ul><li>4384x3288</li><li>Inspire 3</li><li>Mavic Air</li><li>Mavic Air 2</li><li>Mavic Air 2S</li><li>Mavic Air 3</li><li>Mavic Mini 2</li><li>Mavic Mini 3</li><li>Mavic Mini 3 Pro</li><li>Mavic 2 Pro</li><li>Mavic 3</li><li>Mavic 3 Classic</li><li>Mavic 3 Pro</li><li>Osmo Action</li><li>Pocket</li><li>Phantom4 Pro/Pro+</li><li>Zenmuse X5</li><li>Zenmuse X5R</li></ul></section>
+<section class="maker"><h2>DXO</h2><ul><li>One</li></ul></section>
+<section class="maker"><h2>Epson</h2><ul><li class="tried">R-D1<span class="sr"> (tried)</span></li><li>R-D1s</li><li>R-D1x</li></ul></section>
+<section class="maker"><h2>Eyedeas</h2><ul><li>E1</li></ul></section>
+<section class="maker"><h2>Foculus</h2><ul><li>531C</li></ul></section>
+<section class="maker"><h2>Fujifilm</h2><ul><li>DBP for GX680 / DX-2000</li><li>E550</li><li>E900</li><li>F500EXR / F505EXR</li><li>F550EXR</li><li>F600EXR / F605EXR</li><li>F700</li><li>F710</li><li>F770EXR / F775EXR</li><li>F800EXR</li><li>F810</li><li>F900EXR</li><li>S2Pro</li><li>S3Pro</li><li class="tried">S5Pro<span class="sr"> (tried)</span></li><li>S20Pro</li><li>S1</li><li>S100FS</li><li>S5000</li><li>S5100 / S5500</li><li>S5200 / S5600</li><li>S6000fd / S6500fd</li><li>S7000</li><li>S9000 / S9500</li><li class="preview">S9100 / S9600<span class="sr"> (tried, preview only)</span></li><li>S200EXR / S205EXR</li><li>SL1000</li><li>HS10/HS11</li><li class="tried">HS20EXR / HS22EXR<span class="sr"> (tried)</span></li><li>HS30EXR / HS33EXR / HS35EXR</li><li>HS50EXR</li><li>GFX 50S</li><li>GFX 50S II</li><li>GFX 50R</li><li>GFX 100</li><li>GFX 100 II</li><li>GFX 100S</li><li>GFX 100S II</li><li class="tried">X-Pro1<span class="sr"> (tried)</span></li><li>X-Pro2</li><li>X-Pro3</li><li>X-S1</li><li>X-S20</li><li>XQ1</li><li>XQ2</li><li>X100</li><li>X100F</li><li class="tried">X100S<span class="sr"> (tried)</span></li><li>X100T</li><li class="tried">X100V<span class="sr"> (tried)</span></li><li>X100VI</li><li class="tried">X10<span class="sr"> (tried)</span></li><li>X20</li><li>X30</li><li>X70</li><li>X-A1</li><li>X-A2</li><li>X-A3</li><li>X-A5</li><li>X-A7</li><li>X-A10</li><li>X-A20</li><li>X-E1</li><li class="tried">X-E2<span class="sr"> (tried)</span></li><li>X-E2S</li><li>X-E3</li><li>X-E4</li><li>X-M1</li><li>XF1</li><li>XF10</li><li>X-H1</li><li>X-H2</li><li>X-H2S</li><li>X-T1</li><li>X-S10</li><li>X-T1 Graphite Silver</li><li>X-T2</li><li>X-T3</li><li>X-T4</li><li>X-T5</li><li class="tried">X-T10<span class="sr"> (tried)</span></li><li>X-T20</li><li>X-T30</li><li>X-T30 II</li><li>X-T50</li><li>X-T100</li><li>X-T200</li><li>IS-1</li><li class="tried">GFX 100RF<span class="sr"> (tried)</span></li></ul></section>
+<section class="maker"><h2>Gione</h2><ul><li>E7</li></ul></section>
+<section class="maker"><h2>GITUP</h2><ul><li>GIT2</li><li>GIT2P</li><li>G3 DUO (16:9 mode only)</li></ul></section>
+<section class="maker"><h2>Google</h2><ul><li>Pixel</li><li>Pixel XL</li><li>Pixel 3a</li><li>Pixel 4 XL</li><li>Pixel 4a (5G)</li><li>Pixel 5</li><li>Pixel 7a</li><li>Pixel 8 Pro</li><li>Pixel 9 Pro</li><li>Pixel 9 Pro XL</li><li>Pixel 9 Pro Fold</li></ul></section>
+<section class="maker"><h2>Hasselblad</h2><ul><li>H2D-22</li><li>H2D-39</li><li>H3DII-22</li><li>H3DII-31</li><li class="tried">H3DII-39<span class="sr"> (tried)</span></li><li>H3DII-50</li><li>H3D-22</li><li>H3D-31</li><li>H3D-39</li><li>H4D-60</li><li>H4D-50</li><li>H4D-40</li><li>H4D-31</li><li>H5D-60</li><li>H5D-50</li><li>H5D-50c</li><li>H5D-40</li><li>H6D-100c</li><li>A6D-100c</li><li class="tried">CFV<span class="sr"> (tried)</span></li><li>CFV-50</li><li>CFV-50c</li><li>CFV II 50C</li><li>CFV-100c</li><li>CFH</li><li>CF-22</li><li>CF-31</li><li>CF-39</li><li>V96C</li><li>L1D-20c (DJI Mavic 2 Pro)</li><li>Lusso</li><li>Lunar</li><li>True Zoom</li><li>Stellar</li><li>Stellar II</li><li>HV</li><li>X1D</li><li>X1D II 50C</li><li>X2D 100C</li></ul></section>
+<section class="maker"><h2>HTC</h2><ul><li>UltraPixel</li><li>MyTouch 4G</li><li>One (A9)</li><li>One (M9)</li><li>10</li><li>U12</li></ul></section>
+<section class="maker"><h2>Huawei</h2><ul><li>P8 Lite (PRA-LX1)</li><li>P9 (EVA-L09/AL00)</li><li>P10 (VTR-L09)</li><li>P10+ (VKY-L09)</li><li>P10 Lite (WAS-LX1A)</li><li>P20 (EML-L09)</li><li>P20 Lite (ANE-LX1)</li><li>P20 Pro (CLT-L29/L09)</li><li>P30 Pro (VOG-L29)</li><li>Honor6a</li><li>Honor7a pro</li><li>Honor8 (FRD-L09)</li><li>Honor9</li><li>Honor10</li><li>Honor20</li><li>Honor View 10 (BKL-L09)</li><li>Honor View 20 (PCT-L29)</li><li>Honor 20 Pro (YAL-L41)</li><li>Mate8 (NXT-L29)</li><li>Mate10 (BLA-L29)</li><li>Mate20 Pro (LYA-L29)</li><li>Mate20 Lite (SNE-LX1)</li></ul></section>
+<section class="maker"><h2>Ikonoskop</h2><ul><li>A-Cam dII Panchromatic</li><li>A-Cam dII</li></ul></section>
+<section class="maker"><h2>Imacon</h2><ul><li>Ixpress 96, 96C</li><li>Ixpress 384, 384C (single shot only)</li><li>Ixpress 132C</li><li>Ixpress 528C (single shot only)</li></ul></section>
+<section class="maker"><h2>ISG</h2><ul><li>2020x1520</li></ul></section>
+<section class="maker"><h2>JaiPulnix</h2><ul><li>BB-500CL</li><li>BB-500GE</li></ul></section>
+<section class="maker"><h2>Kandao</h2><ul><li>QooCam 8K</li></ul></section>
+<section class="maker"><h2>Kinefinity</h2><ul><li>KineMINI</li><li>KineRAW Mini</li><li>KineRAW S35</li></ul></section>
+<section class="maker"><h2>Kodak</h2><ul><li>DC20</li><li>DC25</li><li>DC40</li><li class="tried">DC50<span class="sr"> (tried)</span></li><li class="tried">DC120<span class="sr"> (tried)</span></li><li>DCS200</li><li>DCS315C</li><li>DCS330C</li><li>DCS420</li><li>DCS460</li><li>DCS460M</li><li>DCS520C</li><li>DCS560C</li><li>DCS620C</li><li>DCS620X</li><li>DCS660C</li><li>DCS660M</li><li>DCS720X</li><li>DCS760C</li><li>DCS760M</li><li>EOSDCS1</li><li>EOSDCS3</li><li>NC2000</li><li>ProBack</li><li>PB645C</li><li>PB645H</li><li>PB645M</li><li>DCS Pro 14n</li><li>DCS Pro 14nx</li><li>DCS Pro SLR/c</li><li class="tried">DCS Pro SLR/n<span class="sr"> (tried)</span></li><li class="tried">C330<span class="sr"> (tried)</span></li><li>C603</li><li>P850</li><li>P880</li><li>PIXPRO AZ901</li><li>PIXPRO S-1</li><li>Z980</li><li>Z981</li><li>Z990</li><li class="tried">Z1015<span class="sr"> (tried)</span></li><li>KAI-0340</li></ul></section>
+<section class="maker"><h2>Konica</h2><ul><li>KD-400Z</li><li>KD-510Z</li></ul></section>
+<section class="maker"><h2>Leaf</h2><ul><li>AFi 5</li><li>AFi 6</li><li>AFi 7</li><li>AFi-II 6</li><li>AFi-II 7</li><li>AFi-II 10</li><li>AFi-II 10R</li><li>Aptus-II 5</li><li>Aptus-II 6</li><li>Aptus-II 7</li><li>Aptus-II 8</li><li>Aptus-II 10</li><li>Aptus-II 12</li><li>Aptus-II 12R</li><li>Aptus 17</li><li class="tried">Aptus 22<span class="sr"> (tried)</span></li><li>Aptus 54S</li><li>Aptus 65</li><li>Aptus 65S</li><li class="tried">Aptus 75<span class="sr"> (tried)</span></li><li>Aptus 75S</li><li>Cantare</li><li>Cantare XY</li><li>CatchLight</li><li>CMost</li><li>Credo 40</li><li>Credo 50</li><li>Credo 60</li><li>Credo 80</li><li>DCB-II</li><li>Valeo 6</li><li>Valeo 11</li><li>Valeo 17</li><li>Valeo 17wi</li><li>Valeo 22</li><li>Valeo 22wi</li><li>Volare</li></ul></section>
+<section class="maker"><h2>Leica</h2><ul><li>C (Typ 112)</li><li>CL</li><li>C-Lux / CAM-DC25</li><li class="tried">Digilux 2<span class="sr"> (tried)</span></li><li>Digilux 3</li><li>Digital-Modul-R</li><li>D-LUX2</li><li>D-LUX3</li><li>D-LUX4</li><li>D-LUX5</li><li>D-LUX6</li><li>D-LUX7</li><li>D-Lux8</li><li>D-Lux (Typ 109)</li><li class="tried">M8<span class="sr"> (tried)</span></li><li>M8.2</li><li>M9</li><li>M10</li><li>M10-D</li><li>M10-P</li><li>M10-R</li><li>M10 Monochrom</li><li>M11</li><li>M11 Monochrom</li><li class="tried">M (Typ 240)<span class="sr"> (tried)</span></li><li>M (Typ 262)</li><li>Monochrom (Typ 240)</li><li>Monochrom (Typ 246)</li><li>M-D (Typ 262)</li><li>M-E</li><li>M-P</li><li>R8</li><li>Q (Typ 116)</li><li>Q-P</li><li>Q2</li><li>Q2 Monochrom</li><li>Q3</li><li>Q3 43</li><li>S</li><li>S2</li><li>S3</li><li>S (Typ 007)</li><li>SL (Typ 601)</li><li>SL2</li><li>SL2-S</li><li>SL3</li><li>T (Typ 701)</li><li>TL</li><li>TL2</li><li>X1</li><li>X (Typ 113)</li><li>X2</li><li>X-E (Typ 102)</li><li>X-U (Typ 113)</li><li class="tried">V-LUX1<span class="sr"> (tried)</span></li><li>V-LUX2</li><li>V-LUX3</li><li>V-LUX4</li><li>V-LUX5</li><li>V-Lux (Typ 114)</li><li>X VARIO (Typ 107)</li></ul></section>
+<section class="maker"><h2>Lenovo</h2><ul><li>a820</li></ul></section>
+<section class="maker"><h2>LG</h2><ul><li>G3</li><li>G4</li><li>G5 (H850)</li><li>G6</li><li>V20 (F800K)</li><li>V20 (H910)</li><li>VS995</li></ul></section>
+<section class="maker"><h2>Logitech</h2><ul><li>Fotoman Pixtura</li></ul></section>
+<section class="maker"><h2>Mamiya</h2><ul><li class="tried">ZD<span class="sr"> (tried)</span></li></ul></section>
+<section class="maker"><h2>Matrix</h2><ul><li>4608x3288</li></ul></section>
+<section class="maker"><h2>Meizy</h2><ul><li>MX4</li></ul></section>
+<section class="maker"><h2>Micron</h2><ul><li>2010</li></ul></section>
+<section class="maker"><h2>Minolta</h2><ul><li>RD175 / Agfa ActionCam</li><li>DiMAGE 5</li><li>DiMAGE 7</li><li>DiMAGE 7i</li><li class="tried">DiMAGE 7Hi<span class="sr"> (tried)</span></li><li>DiMAGE A1</li><li class="tried">DiMAGE A2<span class="sr"> (tried)</span></li><li class="tried">DiMAGE A200<span class="sr"> (tried)</span></li><li>DiMAGE G400</li><li>DiMAGE G500</li><li>DiMAGE G530</li><li>DiMAGE G600</li><li>DiMAGE Z2</li><li>Alpha/Dynax/Maxxum 5D</li><li class="tried">Alpha/Dynax/Maxxum 7D<span class="sr"> (tried)</span></li></ul></section>
+<section class="maker"><h2>Motorola</h2><ul><li>PIXL</li><li>Moto G (5S)</li><li>Moto G7 Play</li></ul></section>
+<section class="maker"><h2>Nikon</h2><ul><li class="tried">D1<span class="sr"> (tried)</span></li><li>D1H</li><li>D1X</li><li>D2H</li><li>D2Hs</li><li>D2X</li><li>D2Xs</li><li class="tried">D3<span class="sr"> (tried)</span></li><li>D3s</li><li>D3X</li><li>D4</li><li>D4s</li><li class="tried">D40<span class="sr"> (tried)</span></li><li>D40X</li><li>D5</li><li>D50</li><li>D6</li><li>D60</li><li class="tried">D70<span class="sr"> (tried)</span></li><li>D70s</li><li>D80</li><li class="tried">D90<span class="sr"> (tried)</span></li><li>D100</li><li class="tried">D200<span class="sr"> (tried)</span></li><li>D300</li><li>D300s</li><li>D500</li><li class="tried">D600<span class="sr"> (tried)</span></li><li>D610</li><li>D700</li><li class="tried">D750<span class="sr"> (tried)</span></li><li>D780</li><li class="tried">D800<span class="sr"> (tried)</span></li><li>D800E</li><li>D810</li><li>D810A</li><li>D850</li><li>D3000</li><li>D3100</li><li>D3200</li><li class="tried">D3300<span class="sr"> (tried)</span></li><li>D3400</li><li>D3500</li><li class="tried">D5000<span class="sr"> (tried)</span></li><li>D5100</li><li>D5200</li><li class="tried">D5300<span class="sr"> (tried)</span></li><li>D5500</li><li>D5600</li><li class="tried">D7000<span class="sr"> (tried)</span></li><li class="tried">D7100<span class="sr"> (tried)</span></li><li>D7200</li><li>D7500</li><li>Df</li><li>Z 5</li><li>Z 6</li><li class="tried">Z 6 II<span class="sr"> (tried)</span></li><li>Z 6 III (HE/HE* formats are not supported yet)</li><li>Z 7</li><li>Z 7 II</li><li>Z 8 (HE/HE* formats are not supported yet)</li><li>Z 9 (HE/HE* formats are not supported yet)</li><li>Z 30</li><li>Z 50</li><li>Z f (HE/HE* formats are not supported yet)</li><li>Z fc</li><li>1 AW1</li><li>1 J1</li><li>1 J2</li><li>1 J3</li><li>1 J4</li><li>1 J5</li><li>1 S1</li><li class="tried">1 S2<span class="sr"> (tried)</span></li><li class="tried">1 V1<span class="sr"> (tried)</span></li><li>1 V2</li><li>1 V3</li><li>Coolpix 700 (&quot;DIAG RAW&quot; hack)</li><li>Coolpix 800 (&quot;DIAG RAW&quot; hack)</li><li>Coolpix 880 (&quot;DIAG RAW&quot; hack)</li><li>Coolpix 900 (&quot;DIAG RAW&quot; hack)</li><li>Coolpix 950 (&quot;DIAG RAW&quot; hack)</li><li>Coolpix 990 (&quot;DIAG RAW&quot; hack)</li><li>Coolpix 995 (&quot;DIAG RAW&quot; hack)</li><li>Coolpix 2100 (&quot;DIAG RAW&quot; hack)</li><li>Coolpix 2500 (&quot;DIAG RAW&quot; hack)</li><li>Coolpix 3200 (&quot;DIAG RAW&quot; hack)</li><li>Coolpix 3700 (&quot;DIAG RAW&quot; hack)</li><li>Coolpix 4300 (&quot;DIAG RAW&quot; hack)</li><li>Coolpix 4500 (&quot;DIAG RAW&quot; hack)</li><li>Coolpix 5000</li><li>Coolpix 5400</li><li>Coolpix 5700</li><li>Coolpix 8400</li><li>Coolpix 8700</li><li>Coolpix 8800</li><li>Coolpix A</li><li>Coolpix A1000</li><li>Coolpix B700</li><li>Coolpix P330</li><li class="tried">Coolpix P340<span class="sr"> (tried)</span></li><li>Coolpix P950</li><li class="tried">Coolpix P6000<span class="sr"> (tried)</span></li><li>Coolpix P1000</li><li>Coolpix P7000</li><li class="tried">Coolpix P7100<span class="sr"> (tried)</span></li><li>Coolpix P7700</li><li>Coolpix P7800</li><li>Coolpix S6 (&quot;DIAG RAW&quot; hack)</li><li>Coolscan NEF</li></ul></section>
+<section class="maker"><h2>Nokia</h2><ul><li>7 Plus</li><li>8.3 5G</li><li>9</li><li>N95</li><li>X2</li><li>1200x1600</li><li>Lumia 930</li><li>Lumia 950 XL</li><li class="tried">Lumia 1020<span class="sr"> (tried)</span></li><li>Lumia 1520</li></ul></section>
+<section class="maker"><h2>Olympus</h2><ul><li>AIR A01</li><li>C-3030Z</li><li>C-5050Z</li><li class="tried">C-5060WZ<span class="sr"> (tried)</span></li><li>C-7070WZ</li><li>C-70Z / C-7000Z</li><li>C-740UZ</li><li>C-770UZ</li><li>C-8080WZ</li><li>X200 / D-560Z / C-350Z</li><li class="tried">E-1<span class="sr"> (tried)</span></li><li class="tried">E-3<span class="sr"> (tried)</span></li><li>E-5</li><li>E-10</li><li>E-20 / E-20N / E-20P</li><li>E-30</li><li>E-300</li><li>E-330</li><li>E-400</li><li>E-410</li><li>E-420</li><li>E-450</li><li>E-500</li><li>E-510</li><li>E-520</li><li>E-600</li><li>E-620</li><li>E-P1</li><li>E-P2</li><li class="tried">E-P3<span class="sr"> (tried)</span></li><li>E-P5</li><li>E-P7</li><li>E-PL1</li><li>E-PL1s</li><li>E-PL2</li><li>E-PL3</li><li>E-PL5</li><li>E-PL6</li><li class="tried">E-PL7<span class="sr"> (tried)</span></li><li>E-PL8</li><li>E-PL9</li><li>E-PL10</li><li>E-PM1</li><li>E-PM2</li><li class="tried">E-M1<span class="sr"> (tried)</span></li><li>E-M1 Mark II</li><li>E-M1 Mark III</li><li>E-M1X</li><li>E-M10</li><li class="tried">E-M10 Mark II<span class="sr"> (tried)</span></li><li>E-M10 Mark III</li><li>E-M10 Mark IV</li><li class="tried">E-M5<span class="sr"> (tried)</span></li><li>E-M5 Mark II</li><li>E-M5 Mark III</li><li>Pen-F</li><li>SP-310</li><li>SP-320</li><li>SP-350</li><li>SP-500UZ</li><li>SP-510UZ</li><li>SP-550UZ</li><li>SP-560UZ</li><li>SP-565UZ</li><li>SP-570UZ</li><li>Stylus 1</li><li>Stylus 1s</li><li>SH-2</li><li>SH-3</li><li>TG-4</li><li>TG-5</li><li>TG-6</li><li>TG-7</li><li class="tried">XZ-1<span class="sr"> (tried)</span></li><li>XZ-2</li><li>XZ-10</li></ul></section>
+<section class="maker"><h2>OM Digital Solutions</h2><ul><li>OM-1</li><li>OM-1 Mark II</li><li>OM-5</li></ul></section>
+<section class="maker"><h2>OmniVision</h2><ul><li>4688</li><li>OV5647</li><li>OV5648</li><li>OV8850</li><li>13860</li></ul></section>
+<section class="maker"><h2>OnePlus</h2><ul><li>6 (A6003)</li><li>6T</li><li>7 Pro (GM1913)</li><li>8 Pro (IN2023)</li><li class="tried">One<span class="sr"> (tried)</span></li><li>A3303</li><li>A5000</li></ul></section>
+<section class="maker"><h2>Panasonic</h2><ul><li>DMC-CM1</li><li class="tried">DMC-FZ8<span class="sr"> (tried)</span></li><li>DMC-FZ18</li><li>DMC-FZ28</li><li>DMC-FZ30</li><li>DMC-FZ35 / FZ38</li><li>DMC-FZ40 / FZ42 / FZ45</li><li>DMC-FZ50</li><li>DMC-FZ70 / FZ72</li><li>DC-FZ80 / FZ81 / FZ82 / FZ83 / FZ85</li><li>DMC-FZ100</li><li>DMC-FZ150</li><li>DMC-FZ200</li><li>DMC-FZ300 / FZ330</li><li class="tried">DMC-FZ1000<span class="sr"> (tried)</span></li><li>DC-FZ1000 II / FZ1000M2 / DC-FZ10002</li><li>DMC-FZ2000 / FZ2500 / FZH1</li><li>DMC-FX150 / FX180</li><li class="tried">DMC-G1<span class="sr"> (tried)</span></li><li>DMC-G10</li><li>DMC-G2</li><li>DMC-G3</li><li>DMC-G5</li><li>DMC-G6</li><li>DMC-G7 / G70</li><li>DMC-G8 / G80 / G81 / G85</li><li>DC-G9</li><li class="tried">DC-G9 Mark II<span class="sr"> (tried)</span></li><li>DC-G90 / G95 / G91 / G99</li><li>DC-G100 / G110</li><li class="tried">DMC-GF1<span class="sr"> (tried)</span></li><li>DMC-GF2</li><li>DMC-GF3</li><li>DMC-GF5</li><li>DMC-GF6</li><li>DMC-GF7</li><li>DC-GF10 / GF90</li><li>DMC-GH1</li><li>DMC-GH2</li><li>DMC-GH3</li><li class="tried">DMC-GH4<span class="sr"> (tried)</span></li><li>AG-GH4</li><li>DC-GH5</li><li>DC-GH5S</li><li>DC-GH5 Mark II</li><li>DC-GH6</li><li>DC-GH7</li><li>DMC-GM1</li><li>DMC-GM1s</li><li>DMC-GM5</li><li>DMC-GX1</li><li>DMC-GX7</li><li>DMC-GX8</li><li>DC-GX9 / GX7mkIII</li><li>DMC-GX80 / GX85, DMC-GX7mkII</li><li>DC-GX800 / GX850, DC-GF9</li><li>DMC-L1</li><li>DMC-L10</li><li>DMC-LC1</li><li>DMC-LF1</li><li class="tried">DMC-LX1<span class="sr"> (tried)</span></li><li>DMC-LX2</li><li>DMC-LX3</li><li>DMC-LX5</li><li class="tried">DMC-LX7<span class="sr"> (tried)</span></li><li>DMC-LX9 / LX10 / LX15</li><li>DMC-LX100</li><li>DC-LX100M2</li><li>DC-S1</li><li>DC-S1H</li><li>DC-S1R</li><li>DC-S5</li><li>DC-S5 MkII</li><li>DC-S9</li><li>DMC-ZS40, DMC-TZ60 / TZ61</li><li class="tried">DMC-ZS50, DMC-TZ70 / TZ71<span class="sr"> (tried)</span></li><li>DMC-ZS60, DMC-TZ80 / TZ81 / TZ82 / TZ85</li><li>DC-ZS70, DC-TZ90 / TZ91 / TZ92 / TZ93</li><li>DC-ZS80, DC-TZ95 / TZ96 / TZ97</li><li>DMC-ZS100 / ZS110, DMC-TZ100 / TZ101 / TZ110, DMC-TX1</li><li>DC-ZS200 / ZS220, DC-TZ200 / TZ202 / TZ220, DC-TX2</li><li>DC-ZS200D / ZS220D, DC-TZ200D / TZ202D / TZ220D</li></ul></section>
+<section class="maker"><h2>Parrot</h2><ul><li>Anafi</li><li>Bebop 2</li><li>Bebop Drone</li></ul></section>
+<section class="maker"><h2>Pentax</h2><ul><li class="tried">*ist D<span class="sr"> (tried)</span></li><li>*ist DL</li><li>*ist DL2</li><li>*ist DS</li><li>*ist DS2</li><li class="tried">K10D<span class="sr"> (tried)</span></li><li>K20D</li><li class="tried">K100D<span class="sr"> (tried)</span></li><li>K100D Super</li><li>K110D</li><li>K200D</li><li>K2000/K-m</li><li>KF</li><li>KP</li><li>K-x</li><li>K-r</li><li>K-01</li><li>K-1</li><li>K-1 Mark II</li><li>K-3</li><li class="tried">K-3 Mark II<span class="sr"> (tried)</span></li><li>K-3 Mark III</li><li>K-3 Mark III Monochrome</li><li class="tried">K-30<span class="sr"> (tried)</span></li><li class="tried">K-5<span class="sr"> (tried)</span></li><li>K-5 II</li><li>K-5 IIs</li><li>K-50</li><li>K-500</li><li>K-7</li><li>K-70</li><li class="tried">K-S1<span class="sr"> (tried)</span></li><li>K-S2</li><li>MX-1</li><li>Q</li><li>Q7</li><li>Q10</li><li>QS-1</li><li>Optio S (secret menu or hack)</li><li>Optio S4 (secret menu or hack)</li><li>Optio 33WR (secret menu or hack)</li><li>Optio 750Z (secret menu or hack)</li><li>645D</li><li>645Z</li></ul></section>
+<section class="maker"><h2>Phase One</h2><ul><li>IQ140</li><li>IQ150</li><li>IQ160</li><li>IQ180</li><li>IQ180 IR</li><li>IQ250</li><li>IQ260</li><li>IQ260 Achromatic</li><li>IQ280</li><li>IQ3 50MP</li><li>IQ3 60MP</li><li>IQ3 80MP</li><li>IQ3 100MP</li><li>IQ3 100MP Trichromatic</li><li>IQ4 150MP</li><li>LightPhase</li><li>Achromatic+</li><li>H 10</li><li>H 20</li><li>H 25</li><li>P 20</li><li>P 20+</li><li>P 21</li><li>P 25</li><li>P 25+</li><li>P 30</li><li>P 30+</li><li>P 40+</li><li>P 45</li><li>P 45+</li><li>P 65</li><li>P 65+</li></ul></section>
+<section class="maker"><h2>Photron</h2><ul><li>BC2-HD</li></ul></section>
+<section class="maker"><h2>Pixelink</h2><ul><li>A782</li></ul></section>
+<section class="maker"><h2>Polaroid</h2><ul><li class="preview">x530<span class="sr"> (tried, preview only)</span></li></ul></section>
+<section class="maker"><h2>PtGrey</h2><ul><li>GRAS-50S5C</li></ul></section>
+<section class="maker"><h2>Raspberry Pi</h2><ul><li>Camera</li><li>Camera V2</li></ul></section>
+<section class="maker"><h2>Realme</h2><ul><li>3 Pro</li></ul></section>
+<section class="maker"><h2>Ricoh</h2><ul><li class="tried">GR<span class="sr"> (tried)</span></li><li>GR II</li><li>GR III</li><li>GR IIIx</li><li>GR Digital</li><li class="tried">GR Digital II<span class="sr"> (tried)</span></li><li>GR Digital III</li><li>GR Digital IV</li><li>Caplio GX100</li><li>Caplio GX200</li><li>GXR Mount A12</li><li>GXR GR Lens A12 50mm F2.5 Macro</li><li>GXR GR Lens A12 28mm F2.5</li><li>GXR Ricoh Lens A16 24-85mm F3.5-5.5</li><li>GXR Ricoh Lens S10 24-72mm F2.5-4.4 VC</li><li>GXR Ricoh Lens P10 28-300 mm F3.5-5.6 VC</li></ul></section>
+<section class="maker"><h2>Rollei</h2><ul><li>d530flex</li></ul></section>
+<section class="maker"><h2>RoverShot</h2><ul><li>3320af</li></ul></section>
+<section class="maker"><h2>Samsung</h2><ul><li>EX1 / TL500</li><li class="tried">EX2F<span class="sr"> (tried)</span></li><li>GX-1L</li><li>GX-1S</li><li>GX10</li><li class="tried">GX20<span class="sr"> (tried)</span></li><li>Galaxy Nexus</li><li>Galaxy Note 9</li><li>Galaxy NX (EK-GN120)</li><li>Galaxy S3</li><li>Galaxy S6 (SM-G920F)</li><li>Galaxy S7</li><li>Galaxy S7 Edge</li><li>Galaxy S8 (SM-G950U)</li><li>Galaxy S9 (SM-G960F)</li><li>Galaxy S9+ (SM-G965U / 965F)</li><li>Galaxy S10 (SM-G973F)</li><li>Galaxy S10+ (SM-G975U)</li><li>Galaxy S22 Ultra (SM-S908B)</li><li>Galaxy S23+</li><li>Galaxy S23 Ultra</li><li>NX1</li><li>NX5</li><li>NX10</li><li>NX11</li><li class="tried">NX100<span class="sr"> (tried)</span></li><li>NX1000</li><li>NX1100</li><li>NX20</li><li>NX200</li><li>NX210</li><li>NX2000</li><li>NX30</li><li class="tried">NX300<span class="sr"> (tried)</span></li><li>NX300M</li><li>NX3000</li><li class="tried">NX500<span class="sr"> (tried)</span></li><li>NX mini / NXF1</li><li>Pro815</li><li>WB550 / WB560 / HZ15W</li><li class="tried">WB2000 / TL350<span class="sr"> (tried)</span></li><li>WB5000 / HZ25W</li><li>S85 (hacked)</li><li>S850 (hacked)</li></ul></section>
+<section class="maker"><h2>Sarnoff</h2><ul><li>4096x5440</li></ul></section>
+<section class="maker"><h2>Seitz</h2><ul><li>6x17</li><li>Roundshot D3</li><li>Roundshot D2X</li><li>Roundshot D2Xs</li></ul></section>
+<section class="maker"><h2>Sigma</h2><ul><li>fp</li><li>fp L</li><li>dp0 Quattro (DNG only)</li><li>dp1 Quattro (DNG only)</li><li class="preview">dp2 Quattro (DNG only)<span class="sr"> (tried, preview only)</span></li><li>dp3 Quattro (DNG only)</li><li>sd Quattro (DNG only)</li><li>sd Quattro H (DNG only)</li><li class="preview">DP1<span class="sr"> (tried, preview only)</span></li><li class="preview">DP2 Merrill<span class="sr"> (tried, preview only)</span></li><li class="preview">SD14<span class="sr"> (tried, preview only)</span></li></ul></section>
+<section class="maker"><h2>Sinar</h2><ul><li>eMotion 22</li><li>eMotion 54</li><li>eSpirit 65</li><li>eMotion 75</li><li>eVolution 75</li><li>3072x2048 (Sinarback 23)</li><li>4080x4080 (Sinarback 44)</li><li>4080x5440</li><li>STI format</li><li>Sinarback 54</li></ul></section>
+<section class="maker"><h2>Skydio</h2><ul><li>2+</li></ul></section>
+<section class="maker"><h2>SMaL</h2><ul><li>Ultra-Pocket 3</li><li>Ultra-Pocket 4</li><li>Ultra-Pocket 5</li></ul></section>
+<section class="maker"><h2>Sony</h2><ul><li>ILCE-1 (A1)</li><li>ILCE-7 (A7)</li><li class="tried">ILCE-7M2 (A7 II)<span class="sr"> (tried)</span></li><li>ILCE-7M3 (A7 III)</li><li>ILCE-7M4 (A7 IV)</li><li>ILCE-7C (A7C)</li><li>ILCE-7CR (A7CR)</li><li>ILCE-7CM2 (A7C II)</li><li>ILCE-7R (A7R)</li><li class="tried">ILCE-7RM2 (A7R II)<span class="sr"> (tried)</span></li><li>ILCE-7RM3 (A7R III)</li><li>ILCE-7RM3A (A7R IIIA)</li><li>ILCE-7RM4 (A7R IV)</li><li>ILCE-7RM4A (A7R IVA)</li><li>ILCE-7RM5 (A7R V)</li><li>ILCE-7S (A7S)</li><li>ILCE-7SM2 (A7S II)</li><li>ILCE-7SM3 (A7S III)</li><li>ILCE-9 (A9)</li><li>ILCE-9M2 (A9 II)</li><li>ILCE-9M3 (A9 III)</li><li>ILCA-68 (A68)</li><li class="tried">ILCA-77M2 (A77-II)<span class="sr"> (tried)</span></li><li>ILCA-99M2 (A99-II)</li><li>ILCE-3000 / 3500</li><li>ILCE-5000</li><li>ILCE-5100</li><li class="tried">ILCE-6000<span class="sr"> (tried)</span></li><li>ILCE-6100</li><li>ILCE-6300</li><li>ILCE-6400</li><li>ILCE-6500</li><li>ILCE-6600</li><li>ILCE-6700</li><li>ILCE-QX1 / UMC-R10C</li><li>ILX-LR1</li><li class="tried">DSC-F828<span class="sr"> (tried)</span></li><li>DSC-HX95</li><li>DSC-HX99</li><li class="tried">DSC-R1<span class="sr"> (tried)</span></li><li>DSC-RX0</li><li>DSC-RX0 II</li><li>DSC-RX1</li><li>DSC-RX1R</li><li>DSC-RX1R II</li><li class="tried">DSC-RX10<span class="sr"> (tried)</span></li><li>DSC-RX10 II</li><li>DSC-RX10 III</li><li>DSC-RX10 IV</li><li class="tried">DSC-RX100<span class="sr"> (tried)</span></li><li>DSC-RX100 II</li><li>DSC-RX100 III</li><li class="tried">DSC-RX100 IV<span class="sr"> (tried)</span></li><li>DSC-RX100 V</li><li>DSC-RX100 VA</li><li>DSC-RX100 VI</li><li class="tried">DSC-RX100 VII<span class="sr"> (tried)</span></li><li>DSC-V3</li><li class="tried">DSLR-A100<span class="sr"> (tried)</span></li><li class="tried">DSLR-A200<span class="sr"> (tried)</span></li><li>DSLR-A230</li><li>DSLR-A290</li><li>DSLR-A300</li><li>DSLR-A330</li><li>DSLR-A350</li><li>DSLR-A380 / A390</li><li>DSLR-A450</li><li>DSLR-A500</li><li>DSLR-A550</li><li>DSLR-A560</li><li>DSLR-A580</li><li class="tried">DSLR-A700<span class="sr"> (tried)</span></li><li>DSLR-A850</li><li class="tried">DSLR-A900<span class="sr"> (tried)</span></li><li class="preview">NEX-3<span class="sr"> (tried, preview only)</span></li><li>NEX-3N</li><li>NEX-5</li><li>NEX-5N</li><li>NEX-5R</li><li>NEX-5T</li><li>NEX-6</li><li class="tried">NEX-7<span class="sr"> (tried)</span></li><li>NEX-C3</li><li>NEX-F3</li><li>NEX-VG20</li><li>NEX-VG30</li><li>NEX-VG900</li><li>SLT-A33</li><li>SLT-A35</li><li>SLT-A37</li><li class="tried">SLT-A55(V)<span class="sr"> (tried)</span></li><li>SLT-A57</li><li>SLT-A58</li><li>SLT-A65(V)</li><li class="tried">SLT-A77(V)<span class="sr"> (tried)</span></li><li class="tried">SLT-A99(V)<span class="sr"> (tried)</span></li><li>XCD-SX910CR</li><li>IMX135-mipi 13mp</li><li>IMX135-QCOM</li><li>IMX072-mipi</li><li>IMX214</li><li>IMX219</li><li>IMX230</li><li>IMX298-mipi 16mp</li><li>IMX219-mipi 8mp</li><li>Xperia 5 II (XQ-AS52)</li><li>Xperia L</li><li>Xperia 1 III</li><li>Xperia 1 IV (XQ-CT54)</li><li>ZV-1 (DCZV1/B)</li><li>ZV-1M2</li><li>ZV-E1</li><li>ZV-E10</li><li>ZV-E10 II</li><li>ILME-FX2 (FX2)</li></ul></section>
+<section class="maker"><h2>STV680</h2><ul><li>VGA</li></ul></section>
+<section class="maker"><h2>SVS</h2><ul><li>SVS625CL</li></ul></section>
+<section class="maker"><h2>Vivo</h2><ul><li>X51 5G (V2006)</li></ul></section>
+<section class="maker"><h2>Xiaomi</h2><ul><li>12S Ultra (2203121C)</li><li>13 Pro (2210132G)</li><li>MI3</li><li>MI 8</li><li>MI 9 Lite</li><li>MI MAX</li><li>POCO M3</li><li>RedMi Note3 Pro</li><li>RedMi Note7</li><li>RedMi Note 8T</li><li>FIMI X8SE</li></ul></section>
+<section class="maker"><h2>Xiaoyi</h2><ul><li>YIAC3 (YI 4k)</li></ul></section>
+<section class="maker"><h2>Yi</h2><ul><li>M1</li></ul></section>
+<section class="maker"><h2>YUNEEC</h2><ul><li>CGO3</li><li>CGO3P</li><li>CGO4</li></ul></section>
+<section class="maker"><h2>Zeiss</h2><ul><li>ZX1</li></ul></section>
+<section class="maker"><h2>Zenit</h2><ul><li>M</li></ul></section>
+<!-- /cameras -->
+</div>
+<p class="none" id="none" hidden>That camera isn't on the list. It may open all the same.</p>
+</div>
+
+<section class="missing" aria-labelledby="missing-title">
+<div class="wrap cols">
+<h2 class="h2" id="missing-title">Not on the list?</h2>
+<div class="missing-text">
+<p>If your camera writes DNG, its files most likely open, whether or not it is named here. DNGs compressed with JPEG XL, which some recent phones write, don't yet.</p>
+<p>Sigma's X3F files, GoPro's GPR files and Nikon's High Efficiency files (HE and HE*) don't open yet either. For any RAW it can't read, Safelight shows the preview your camera stored in the file, and says so.</p>
+<p>A new camera has to be added to LibRaw first. Safelight takes it in with a later LibRaw.</p>
+<p>The <a href="https://github.com/anthonyreimche/SafeLight/blob/main/docs/user/supported-cameras.md" target="_blank" rel="noopener">manual</a> says what was tried and how it went. If a camera listed here doesn't open, <a href="https://github.com/anthonyreimche/SafeLight/issues/new/choose" target="_blank" rel="noopener">report it</a>.</p>
+</div>
+</div>
+</section>
+</main>
+
+<footer class="on-ink">
+<div class="wrap foot">
+<div class="foot-brand">
+<img src="img/logo-icon.png" alt="Safelight">
+<span>A lean core plus the open source extension library.<br>Named for the red lamp photographers print by.<br>Photographs by Anthony Reimche.</span>
+</div>
+<div class="foot-links">
+<a href="index.html">Photographers</a>
+<a href="developers.html">Developers</a>
+<a href="labs.html">Labs</a>
+<a href="https://github.com/anthonyreimche/SafeLight/blob/main/docs/user/README.md" target="_blank" rel="noopener">Manual</a>
+<a href="https://github.com/anthonyreimche/SafeLight" target="_blank" rel="noopener">GitHub</a>
+<a href="https://github.com/anthonyreimche/SafeLight/blob/main/PRIVACY.md" target="_blank" rel="noopener">Privacy</a>
+</div>
+</div>
+</footer>
+
+<script>
+// The list is in the page. This narrows it to what is typed.
+(function () {
+  "use strict";
+  function byId(id) { return document.getElementById(id); }
+  /** Letters and digits alone, so "z6ii" finds the Z 6 II. */
+  function bare(text) { return text.toLowerCase().replace(/[^a-z0-9+]/g, ""); }
+
+  var search = byId("search");
+  var said = byId("said");
+  var makers = Array.prototype.map.call(document.querySelectorAll(".maker"), function (section) {
+    var maker = section.querySelector("h2").textContent;
+    var models = Array.prototype.map.call(section.querySelectorAll("li"), function (item) {
+      return { item: item, name: bare(maker + item.firstChild.data) };
+    });
+    return { section: section, models: models };
+  });
+
+  function show(matches) {
+    var found = 0;
+    makers.forEach(function (maker) {
+      var here = 0;
+      maker.models.forEach(function (model) {
+        var on = matches(model.name);
+        model.item.hidden = !on;
+        if (on) here++;
+      });
+      maker.section.hidden = !here;
+      found += here;
+    });
+    return found;
+  }
+
+  function sift() {
+    var typed = bare(search.value);
+    var words = search.value.split(/\s+/).map(bare).filter(Boolean);
+    var found = show(function (name) { return name.indexOf(typed) >= 0; });
+    // Words in another order, or with something between them.
+    if (!found) found = show(function (name) { return words.every(function (word) { return name.indexOf(word) >= 0; }); });
+    byId("none").hidden = found > 0;
+    said.textContent = !typed ? "" : found === 1 ? "1 camera" : found + " cameras";
+  }
+
+  search.addEventListener("input", sift);
+  byId("find").hidden = false;
+  if (search.value) sift();
+})();
+</script>
+</body>
+</html>

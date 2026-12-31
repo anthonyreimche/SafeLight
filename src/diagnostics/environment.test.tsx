@@ -23,6 +23,9 @@ function stubProbeContext(extensions: string[]): void {
   );
 }
 
+// Loaded ahead of the tests, so the first doesn't time what reading it in takes.
+await import("./environment");
+
 async function freshReadWebGLInfo() {
   vi.resetModules();
   return (await import("./environment")).readWebGLInfo;

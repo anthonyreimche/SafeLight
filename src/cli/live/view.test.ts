@@ -7,7 +7,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { freshParams, type CatalogPhoto, type EditState } from "@/catalog/types";
 import type { EngineEvent, EngineRequest } from "@/engine/protocol";
 import type { EngineClient, EngineFrame } from "../engine-client";
@@ -138,15 +138,19 @@ async function setup(options: Partial<LiveViewOptions> = {}, over: Partial<LiveV
   return { view, catalogue, engine, stdout, opened, get, port, workingDir, project };
 }
 
-/** Collects the revs an event stream sends until `stop` says enough. */
-function revs(url: string, enough: (got: number[]) => boolean): Promise<number[]> {
-  return new Promise((resolve, reject) => {
+/** Collects the revs an event stream sends until `enough` says so. `connected` once the
+ *  first is in: the stream then hears of every change. */
+function revs(url: string, enough: (got: number[]) => boolean): { connected: Promise<void>; seen: Promise<number[]> } {
+  let connect = () => {};
+  const connected = new Promise<void>((resolve) => (connect = resolve));
+  const seen = new Promise<number[]>((resolve, reject) => {
     const target = new URL(`${url}events`);
     const req = httpRequest({ host: target.hostname, port: target.port, path: target.pathname, headers: { host: target.host } }, (res) => {
       let text = "";
       res.on("data", (c: Buffer) => {
         text += c.toString("utf8");
         const got = [...text.matchAll(/data: \{"rev":(\d+)\}/g)].map((m) => Number(m[1]));
+        if (got.length > 0) connect();
         if (enough(got)) {
           req.destroy();
           resolve(got);
@@ -156,6 +160,7 @@ function revs(url: string, enough: (got: number[]) => boolean): Promise<number[]
     req.on("error", reject);
     req.end();
   });
+  return { connected, seen };
 }
 
 describe("the live view in the browser", () => {
@@ -182,8 +187,8 @@ describe("the live view in the browser", () => {
   it("sends a rev when this process changed the photo, and none for a change to another photo", async () => {
     const { view, catalogue } = await setup();
     const first = view.model.rev;
-    const seen = revs(view.url ?? "", (got) => got.length >= 2);
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    const { connected, seen } = revs(view.url ?? "", (got) => got.length >= 2);
+    await connected;
     catalogue.edits.set("b", edited("b", 1));
     await view.changed();
     expect(view.model.rev).toBe(first);
@@ -195,8 +200,8 @@ describe("the live view in the browser", () => {
   it("sends a rev when the catalogue file changes under it", async () => {
     const { view, catalogue, workingDir } = await setup();
     const first = view.model.rev;
-    const seen = revs(view.url ?? "", (got) => got.includes(first + 1));
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    const { connected, seen } = revs(view.url ?? "", (got) => got.includes(first + 1));
+    await connected;
     catalogue.photos[0].rating = 5;
     await writeFile(path.join(workingDir, "catalog.json"), '{"changed":true}');
     expect(await seen).toContain(first + 1);
@@ -228,12 +233,14 @@ describe("the live view in the browser", () => {
     const { engine, get } = await setup();
     engine.holdRenders();
     const first = get("frame?w=100&h=100");
-    await new Promise((resolve) => setTimeout(resolve, 30));
-    const burst = [0.1, 0.2, 0.3].map((x) => get(`frame?w=100&h=100&x=${x}&y=0&zw=0.5&zh=0.5`));
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await vi.waitFor(() => expect(engine.requests).toHaveLength(1));
+    const ask = (x: number) => get(`frame?w=100&h=100&x=${x}&y=0&zw=0.5&zh=0.5`);
+    // Each ask is answered once the next is in, so the last is in after them.
+    const [one, two, last] = [ask(0.1), ask(0.2), ask(0.3)];
+    expect([(await one).status, (await two).status]).toEqual([204, 204]);
     engine.release();
     expect((await first).status).toBe(200);
-    expect((await Promise.all(burst)).map((r) => r.status)).toEqual([204, 204, 200]);
+    expect((await last).status).toBe(200);
     expect(engine.requests.map((r) => r.region?.x ?? null)).toEqual([null, 0.3]);
   });
 

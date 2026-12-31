@@ -17,6 +17,9 @@ import type { LibrarySourceItem } from "./library-sources";
 
 type Sources = typeof import("./library-sources");
 
+// Loaded ahead of the tests, so the first doesn't time what reading it in takes.
+await import("./library-sources");
+
 const KEYS = ["a", "b", "c"];
 
 /** A window: its own copy of the module, the source registered in it, and the
@@ -61,7 +64,10 @@ beforeEach(() => {
   vi.setSystemTime(new Date(2026, 10, 11, 12, 0, 0));
 });
 
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.clearAllTimers();
+  vi.useRealTimers();
+});
 
 describe("an original another window holds", () => {
   it("is never removed by this window's limit, and goes once that window lets it go", async () => {
@@ -124,10 +130,9 @@ describe("an original another window holds", () => {
     expect(await kept(fs, main)).toEqual(["a", "b"]);
   });
 
-  it("is renewed when it was taken while the last one's release was being announced", async () => {
-    const failures: number[] = [];
-    for (let n = 0; n < 40; n++) {
-      vi.setSystemTime(new Date(2026, 10, 11, 12, 0, 0));
+  it.each(Array.from({ length: 40 }, (_, n) => n))(
+    "is renewed when it was taken %i turns into the announcement of the last one's release",
+    async (turns) => {
       const fs = new MemoryFs("/sl");
       const develop = await openWindow(fs, null);
       await develop.read("a");
@@ -136,7 +141,7 @@ describe("an original another window holds", () => {
       const release = develop.sources.holdSourceOriginals([await develop.handle("a")]);
       await develop.sources.settleKeptOriginals();
       release();
-      for (let i = 0; i < n; i++) await Promise.resolve();
+      for (let i = 0; i < turns; i++) await Promise.resolve();
       develop.sources.holdSourceOriginals([b]); // an export starts
       await develop.sources.settleKeptOriginals();
       for (let m = 0; m < 15; m++) {
@@ -145,11 +150,9 @@ describe("an original another window holds", () => {
       }
       const main = await openWindow(fs, 4);
       await main.read("c");
-      if (!(await main.sources.sourceOriginalHeld(await main.handle("b")))) failures.push(n);
-      vi.clearAllTimers();
-    }
-    expect(failures).toEqual([]);
-  });
+      expect(await main.sources.sourceOriginalHeld(await main.handle("b"))).toBe(true);
+    },
+  );
 });
 
 describe("the hold files of windows long gone", () => {
