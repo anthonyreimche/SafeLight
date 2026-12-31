@@ -12,9 +12,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CURRENT_PROCESS_VERSION, DEFAULT_DEVELOP_PARAMS } from "@/catalog/types";
 import { encodeHalf, halfToFloat32 } from "@/raw/half-float";
 import type { Float16Source } from "@/rendering/source-sample";
+import { averageFrame } from "@/raw/area-average";
 import { uploadFloatMips } from "./source-cache";
-import type { WebGLRenderer } from "./renderer";
-import { builtinStages, differing, drainGlErrors, glHarness, withRenderer } from "./webgl.test-support";
+import { WebGLRenderer } from "./renderer";
+import { builtinStages, differing, drainGlErrors, freshContext, glHarness, withRenderer } from "./webgl.test-support";
 
 vi.mock("@/raw/half-float", { spy: true });
 
@@ -118,6 +119,55 @@ describe("a cached half-float source", () => {
     const fromFloats = frame((r) => r.setImage(floats));
     expect([fromHalves.width, fromHalves.height]).toEqual([11, 7]);
     expect(differing(fromHalves.data, fromFloats.data)).toBe(0);
+  });
+});
+
+// An export draws a cached preview as it draws the decode the preview was made
+// from (#511): averaged down before the upload, not minified through its mips.
+describe("setExportImage", () => {
+  const drawn = (source: Float16Source, sourceEdge: number, outputEdge: number) =>
+    withRenderer({ stages: builtinStages() }, (renderer) => {
+      const uploads = halfFloatUploads(() => renderer.setExportImage(source, sourceEdge, outputEdge, false));
+      renderer.setParams({ ...DEFAULT_DEVELOP_PARAMS, processVersion: CURRENT_PROCESS_VERSION });
+      renderer.render();
+      return {
+        data: uploads.findLast((u) => u.level === 0)?.data,
+        source: [renderer.sourceWidth, renderer.sourceHeight],
+        frame: [renderer.bufferWidth, renderer.bufferHeight],
+      };
+    });
+
+  it("averages a cached preview on the graphics card as averageFrame does", () => {
+    const source = cached();
+    const want = halfToFloat32(averageFrame({ data: source.data, width: W, height: H, maxEdge: 12 }).data);
+    const got = drawn(source, 12, 12);
+    expect([got.source, got.frame]).toEqual([[12, 8], [12, 8]]);
+    expect(got.data).toBeInstanceOf(Float32Array);
+    (got.data as Float32Array).forEach((v, i) => expect(Math.abs(v - want[i])).toBeLessThan(2e-3 * Math.max(1, Math.abs(want[i]))));
+  });
+
+  it("averages it itself without float targets", () => {
+    const source = cached();
+    const { canvas, release } = freshContext({ noFloat: true });
+    const renderer = new WebGLRenderer(canvas);
+    try {
+      renderer.setExportImage(source, 12, 12, false);
+      expect([renderer.sourceWidth, renderer.sourceHeight]).toEqual([12, 8]);
+    } finally {
+      renderer.dispose();
+      release();
+    }
+  });
+
+  it("draws at the output edge from a source kept larger", () => {
+    const got = drawn(cached(), 20, 10);
+    expect(got.source).toEqual([20, 13]);
+    expect(got.frame).toEqual([10, 7]);
+  });
+
+  it("uploads a preview no larger than asked for as it is", () => {
+    const source = cached();
+    expect(drawn(source, W, W).data).toBe(source.data);
   });
 });
 

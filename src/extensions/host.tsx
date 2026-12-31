@@ -171,7 +171,7 @@ import {
 import { getPhotoData, putPhotoData } from "@/state/photo-blob-store";
 import { readEmbeddedPreview } from "@/catalog/embedded-preview";
 import { applyBagPatch } from "@/catalog/stored-edit";
-import { applyParamPatches, storedLook } from "@/catalog/param-patches";
+import { applyParamPatches, settledLook } from "@/catalog/param-patches";
 import { refreshStoredThumbnails } from "@/state/edited-thumbnail";
 import { requestThumbnail } from "@/state/thumbnail-loader";
 import {
@@ -820,7 +820,7 @@ export function makeScopedAPI(
         refreshStoredThumbnails([editState.photoId]);
       },
       applyBagPatch: (photoId, patch, label) => applyBagPatch(photoId, patch, label, extensionId),
-      getLook: (photoId) => storedLook(photoId),
+      getLook: (photoId) => settledLook(photoId),
       applyParamPatches: (patches, label) => applyParamPatches(patches, label, extensionId),
       renamePhoto: (photoId, newBaseName) => renamePhoto(photoId, newBaseName),
       useVisiblePhotos,

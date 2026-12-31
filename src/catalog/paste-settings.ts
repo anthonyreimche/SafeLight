@@ -11,9 +11,9 @@
 // read, so both read it first.
 
 import { pasteLook } from "./paste-look";
-import { appendStoredSnapshots, storedSnapshotTargets } from "./stored-edit";
+import { appendStoredSnapshots, settledSnapshotTargets } from "./stored-edit";
 import { loadSavedEdit, type SavedEdit } from "./edit-params";
-import { settlePendingMetadata } from "@/modules/library/import-photos";
+import { settlePendingMetadata } from "@/modules/library/import-passes";
 import { useCatalogStore } from "@/state/catalog-store";
 import { withoutComputedParams } from "@/extensions/param-registry";
 import type { DevelopClipboard } from "@/state/develop-clipboard";
@@ -28,8 +28,7 @@ export async function pasteSettings(
   clip: DevelopClipboard,
 ): Promise<number> {
   await historyHooks.beforeBatch(PASTE_LABEL, ids);
-  await settlePendingMetadata(ids);
-  return appendStoredSnapshots(storedSnapshotTargets(ids), PASTE_LABEL, (base) => pasteLook(base, clip));
+  return appendStoredSnapshots(await settledSnapshotTargets(ids), PASTE_LABEL, (base) => pasteLook(base, clip));
 }
 
 /** The saved edit Copy settings offers from `photoId`, as Develop would open it

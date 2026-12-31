@@ -49,6 +49,19 @@ vi.mock("@/catalog/edit-params", () => ({
   },
 }));
 
+// Reading a RAW's pending metadata needs libraw; here it finds 7150 K for every
+// pending photo it is asked about.
+vi.mock("@/modules/library/import-passes", () => ({
+  settlePendingMetadata: async (ids: string[]) => {
+    const { useCatalogStore: store } = await import("@/state/catalog-store");
+    store.setState((s) => ({
+      photos: s.photos.map((p) =>
+        ids.includes(p.id) && p.metadataPending ? { ...p, metadataPending: undefined, exif: { ...p.exif, colorTemperature: 7150 } } : p,
+      ),
+    }));
+  },
+}));
+
 const { autoAdjustPhoto } = await import("./photo-auto-adjust");
 
 /** A frame whose every pixel is one colour (0 to 255 a channel). */
@@ -86,6 +99,12 @@ afterEach(() => {
 });
 
 describe("autoAdjustPhoto", () => {
+  it("starts from the white balance a RAW's import left for later", async () => {
+    useCatalogStore.setState({ photos: [{ ...fixture("p1"), metadataPending: true, exif: {} }] });
+    await autoAdjustPhoto("p1", { tone: true });
+    expect(h.loads).toEqual([{ photoId: "p1", asShot: 7150 }]);
+  });
+
   it("settles Auto Tone from the photo's saved edit, measuring each step's own frame", async () => {
     const out = await autoAdjustPhoto("p1", { tone: true });
     expect(h.loads).toEqual([{ photoId: "p1", asShot: 5000 }]);

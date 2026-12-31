@@ -12,6 +12,7 @@
 import type { StageSpace } from "@/extensions/types";
 import type { HistogramData } from "../histogram";
 import {
+  averageHalves,
   createDownsamplePrograms,
   deleteDownsamplePrograms,
   drawDownsampled,
@@ -184,6 +185,14 @@ export class Readback {
   ): Float32Array | null {
     this.downsamplePrograms ??= createDownsamplePrograms(this.gl, this.createProgram);
     return drawDownsampled(this.gl, this.downsamplePrograms, full, size, space, draw);
+  }
+
+  /** A cached preview's halves averaged down to `to` on the GPU (downsample.ts
+   *  averageHalves); null without float targets. */
+  averagedHalves(data: Uint16Array, from: { w: number; h: number }, to: { w: number; h: number }): Float32Array | null {
+    if (!this.float) return null;
+    this.downsamplePrograms ??= createDownsamplePrograms(this.gl, this.createProgram);
+    return averageHalves(this.gl, this.downsamplePrograms, data, from, to);
   }
 
   /** drawSharpened, with its programs built on first use. */

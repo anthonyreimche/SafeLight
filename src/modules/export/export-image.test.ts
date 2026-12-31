@@ -18,6 +18,7 @@ import { parseExif } from "@/catalog/exif";
 import type { DecodedImage } from "@/catalog/load-image";
 import type { CatalogPhoto, DevelopParams, ExifData } from "@/catalog/types";
 import { CURRENT_PROCESS_VERSION, LEGACY_PROCESS_VERSION, normalizeParams } from "@/catalog/types";
+import type { AverageJob, AveragedFrame } from "@/raw/area-average";
 import type { ExportFrame, ExportProcessorContext, ProcessingStageContribution } from "@/extensions/types";
 import { buildIccProfile, type ColorSpaceId } from "@/rendering/color-space";
 import { denoiseBag } from "@/rendering/webgl/builtin-denoise";
@@ -59,8 +60,10 @@ const h = vi.hoisted(() => {
     static overflowedForSize: (image: number) => string[] = () => [];
 
     pipeline: unknown = null;
-    /** Each setImage call's image and long-edge cap. */
-    uploads: { image: unknown; maxEdge: number }[] = [];
+    /** Each setExportImage call's image, the long edge its source is held at, and the frame's. */
+    uploads: { image: unknown; sourceEdge: number; outputEdge: number }[] = [];
+    /** Each setAsShotTemperature call's. */
+    asShots: number[] = [];
     private lost = false;
     /** Each prepareProgram call: its version, and the pipeline the renderer held. */
     prepared: { version: number; pipeline: unknown }[] = [];
@@ -131,13 +134,15 @@ const h = vi.hoisted(() => {
     setOutputColorSpace(space: string) {
       this.outputSpaces.push(space);
     }
-    setAsShotTemperature() {}
+    setAsShotTemperature(kelvin: number) {
+      this.asShots.push(kelvin);
+    }
     setContributedParams(bag: Record<string, unknown>) {
       this.contributed.push(bag);
     }
-    setImage(image: unknown, maxEdge: number) {
+    setExportImage(image: unknown, sourceEdge: number, outputEdge: number) {
       events.push("setImage");
-      this.uploads.push({ image, maxEdge });
+      this.uploads.push({ image, sourceEdge, outputEdge });
       if (++this.images === FakeRenderer.quarantineAtImage)
         this.opts.onStageQuarantined?.({ stageId: "ext.film", signature: "abc", log: "syntax error" });
     }
@@ -217,6 +222,16 @@ const h = vi.hoisted(() => {
     decodeGates: new Map<string, Promise<void>>(),
     /** The long edge each decode was asked for, in order. */
     minEdges: [] as (number | undefined)[],
+    /** Whether each decode was asked to come out as a cached one does, in order. */
+    repeatables: [] as (boolean | undefined)[],
+    /** Each source averaged down, and the long edge it was averaged to, in order. */
+    averaged: [] as { data: unknown; maxEdge: number }[],
+    /** What extensionsStarting answers. */
+    starting: (_startedBy?: string): Promise<boolean> | null => null,
+    /** What reading a photo's pending metadata finds, by id: its as-shot temperature. */
+    pendingTemps: new Map<string, number>(),
+    /** The as-shot temperature each saved edit was read with, in order. */
+    editTemps: [] as (number | undefined)[],
     /** Whether each decode asked for the source's native centre sample, in order. */
     samplesAsked: [] as (boolean | undefined)[],
     /** The computed values Develop holds for the photo open there, by id. */
@@ -288,8 +303,9 @@ vi.mock("@/rendering/gpu-crash-guard", async (importOriginal) => ({
   blameLostContext,
 }));
 vi.mock("@/catalog/load-image", () => ({
-  loadPhotoImage: async (photo: CatalogPhoto, opts?: { minEdge?: number; sample?: boolean }) => {
+  loadPhotoImage: async (photo: CatalogPhoto, opts?: { minEdge?: number; sample?: boolean; repeatable?: boolean }) => {
     h.events.push(`decode:${photo.id}`);
+    h.repeatables.push(opts?.repeatable);
     h.minEdges.push(opts?.minEdge);
     h.samplesAsked.push(opts?.sample);
     const delay = h.decodeDelays.get(photo.id);
@@ -299,7 +315,8 @@ vi.mock("@/catalog/load-image", () => ({
   },
 }));
 vi.mock("@/catalog/edit-params", () => ({
-  loadSavedEdit: async (id: string) => {
+  loadSavedEdit: async (id: string, asShot?: number) => {
+    h.editTemps.push(asShot);
     const params = h.edits.get(id);
     if (!params) throw new Error(`no edit for ${id}`);
     return { params, paramBag: h.bags.get(id) ?? {} };
@@ -392,6 +409,23 @@ vi.mock("@/project/project-store", () => ({
     }),
   },
   projectPassSignal: () => h.projectPass?.signal,
+}));
+vi.mock("@/raw/frame-bridge", () => ({
+  averageFrameDown: async ({ data, width, height, maxEdge }: AverageJob): Promise<AveragedFrame> => {
+    h.averaged.push({ data, maxEdge });
+    const scale = maxEdge / Math.max(width, height);
+    return { data: new Uint16Array(0), width: Math.round(width * scale), height: Math.round(height * scale) };
+  },
+}));
+vi.mock("@/extensions/startup", () => ({ extensionsStarting: (startedBy?: string) => h.starting(startedBy) }));
+vi.mock("@/modules/library/import-passes", () => ({
+  settlePendingMetadata: async (ids: string[]) => {
+    h.catalog = h.catalog.map((p) =>
+      ids.includes(p.id) && p.metadataPending
+        ? { ...p, metadataPending: undefined, exif: { ...p.exif, colorTemperature: h.pendingTemps.get(p.id) } }
+        : p,
+    );
+  },
 }));
 vi.mock("@/modules/library/import-record", () => ({
   importPhoto: async (handle: { name: string }) => {
@@ -506,6 +540,11 @@ beforeEach(() => {
   h.decodeGates.clear();
   h.minEdges.length = 0;
   h.samplesAsked.length = 0;
+  h.repeatables.length = 0;
+  h.averaged.length = 0;
+  h.starting = () => null;
+  h.pendingTemps.clear();
+  h.editTemps.length = 0;
   h.openComputed.clear();
   h.projectRoot = null;
   h.projectPass = null;
@@ -1966,35 +2005,70 @@ describe("a rendered batch", () => {
       expect(seen[0]).not.toHaveProperty(hidden);
   });
 
-  // The upload caps a float decode and a bitmap to the long edge it is given, so
-  // a crop needs that edge raised to keep the asked-for pixels inside it. The
-  // cached half-size float16 uploads at its stored size, which the edge only caps
-  // on output.
+  // Every linear source is averaged down to the size it is drawn at, a cached
+  // preview like a decode, so a photo exports the same whichever it comes from
+  // (#511). A crop needs its source larger, to keep the asked-for pixels inside it.
   describe("cropped to a quarter of the frame at a 2048 px long edge", () => {
     const EDGE_2048: ExportSettings = { ...SETTINGS, longEdge: 2048 };
-    const sources: [string, DecodedImage, number][] = [
-      ["a float decode", { kind: "float", data: new Float32Array(0), width: 6000, height: 4000 }, 4096],
-      ["a bitmap", { kind: "bitmap", bitmap: { width: 6000, height: 4000, close: () => undefined } as unknown as ImageBitmap }, 4096],
-      ["the cached float16", { kind: "float16", data: new Uint16Array(0), width: 3000, height: 2000 }, 2048],
-      // A non-RAW photo read through its input profile is full size, and capped at upload.
-      [
-        "a display-referred float16",
-        { kind: "float16", data: new Uint16Array(0), width: 6000, height: 4000, displayReferred: true },
-        4096,
-      ],
+    const linear: [string, DecodedImage][] = [
+      ["a float decode", { kind: "float", data: new Float32Array(0), width: 6000, height: 4000, baselineExposure: 0.4 }],
+      // A non-RAW photo read through its input profile is full size.
+      ["a display-referred float16", { kind: "float16", data: new Uint16Array(0), width: 6000, height: 4000, displayReferred: true }],
     ];
 
-    it.each(sources)("uploads %s capped to the edge the crop needs", async (_, image, maxEdge) => {
+    it.each(linear)("draws %s averaged to the edge the crop needs", async (_, image) => {
       h.cropRegion = { x: 0, y: 0, width: 0.5, height: 0.5 };
       h.decoded.set("a", image);
       await renderPhotosToBlobs([photo("a")], EDGE_2048);
-      expect(h.FakeRenderer.instances[0].uploads.map((u) => u.maxEdge)).toEqual([maxEdge]);
+      expect(h.averaged.map((a) => a.maxEdge)).toEqual([4096]);
+      const { data: _data, width: _w, height: _h, kind: _kind, ...carried } = image as Extract<DecodedImage, { kind: "float16" }>;
+      expect(h.FakeRenderer.instances[0].uploads).toEqual([
+        {
+          image: { ...carried, kind: "float16", data: new Uint16Array(0), width: 4096, height: 2731, fullWidth: 6000, fullHeight: 4000 },
+          sourceEdge: 4096,
+          outputEdge: 2048,
+        },
+      ]);
     });
 
-    it.each(sources)("uploads %s uncropped capped to the long edge", async (_, image) => {
+    it.each(linear)("draws %s uncropped averaged to the long edge", async (_, image) => {
       h.decoded.set("a", image);
       await renderPhotosToBlobs([photo("a")], EDGE_2048);
-      expect(h.FakeRenderer.instances[0].uploads.map((u) => u.maxEdge)).toEqual([2048]);
+      expect(h.averaged.map((a) => a.maxEdge)).toEqual([2048]);
+      expect(h.FakeRenderer.instances[0].uploads).toMatchObject([{ sourceEdge: 2048, outputEdge: 2048 }]);
+    });
+
+    const bitmap = { width: 6000, height: 4000, close: () => undefined } as unknown as ImageBitmap;
+    const cached: DecodedImage = { kind: "float16", data: new Uint16Array(0), width: 4800, height: 3200, fullWidth: 6000, fullHeight: 4000 };
+    it.each<[string, DecodedImage, unknown]>([
+      ["a bitmap", { kind: "bitmap", bitmap }, bitmap],
+      ["the cached float16", cached, cached],
+    ])("leaves %s for the renderer to average to that edge", async (_, image, uploaded) => {
+      h.cropRegion = { x: 0, y: 0, width: 0.5, height: 0.5 };
+      h.decoded.set("a", image);
+      await renderPhotosToBlobs([photo("a")], EDGE_2048);
+      expect(h.averaged).toEqual([]);
+      expect(h.FakeRenderer.instances[0].uploads).toEqual([{ image: uploaded, sourceEdge: 4096, outputEdge: 2048 }]);
+    });
+
+    it("draws a photo no larger than asked for as it is", async () => {
+      const image: DecodedImage = { kind: "float", data: new Float32Array(0), width: 1800, height: 1200 };
+      h.decoded.set("a", image);
+      await renderPhotosToBlobs([photo("a")], EDGE_2048);
+      expect(h.averaged).toEqual([]);
+      expect(h.FakeRenderer.instances[0].uploads).toEqual([{ image, sourceEdge: 1800, outputEdge: 2048 }]);
+    });
+
+    // Rounding the photo's short side can leave a tall crop of it a pixel shy.
+    it("raises the edge until a crop along the short side holds the long edge asked for", async () => {
+      h.cropRegion = { x: 0, y: 0, width: 0.1, height: 0.9 };
+      for (const longEdge of [1000, 1001, 1002, 1003, 1004]) {
+        h.decoded.set("a", { kind: "float", data: new Float32Array(0), width: 6001, height: 3907 });
+        await renderPhotosToBlobs([photo("a")], { ...SETTINGS, longEdge });
+        const { sourceEdge, outputEdge } = h.FakeRenderer.instances.at(-1)!.uploads[0];
+        expect(outputEdge).toBe(longEdge);
+        expect(Math.round(Math.round((3907 * sourceEdge) / 6001) * 0.9)).toBeGreaterThanOrEqual(longEdge);
+      }
     });
   });
 
@@ -3031,6 +3105,24 @@ describe("an export with several jobs", () => {
     expect(decodes()).toEqual(["decode:a", "decode:a"]);
   });
 
+  // The averaging takes the pixels it is given with it.
+  it("averages a decode once for each size its jobs ask for, from pixels still there", async () => {
+    const data = new Float32Array(8);
+    const sizes = (...longEdges: (number | null)[]): ExportJob[] =>
+      longEdges.map((longEdge) => ({ settings: { ...FOLDER, longEdge }, destDir: folder() }));
+    h.decoded.set("a", { kind: "float", data, width: 600, height: 400 });
+
+    await exportPhotos([photo("a")], sizes(300, 200, 300));
+    expect(h.averaged.map((a) => a.maxEdge)).toEqual([300, 200]);
+    expect(h.averaged.map((a) => a.data === data)).toEqual([false, true]);
+    expect(h.FakeRenderer.instances[0].uploads.map((u) => u.sourceEdge)).toEqual([300, 200, 300]);
+
+    h.averaged.length = 0;
+    await exportPhotos([photo("a")], sizes(300, null));
+    expect(h.averaged.map((a) => a.data === data)).toEqual([false]);
+    expect(h.FakeRenderer.instances[1].uploads[1].image).toMatchObject({ data });
+  });
+
   it("decodes each photo once, draws it once per job and closes it after its last draw", async () => {
     const archive = folder();
     const web = folder();
@@ -3043,7 +3135,7 @@ describe("an export with several jobs", () => {
     expect(decodes()).toEqual(["decode:a", "decode:b"]);
     expect(drawsAndCloses()).toEqual(["setImage", "setImage", "close:a", "setImage", "setImage", "close:b"]);
     expect(h.FakeRenderer.instances).toHaveLength(1);
-    expect(h.FakeRenderer.instances[0].uploads.map((u) => u.maxEdge)).toEqual([600, 300, 600, 300]);
+    expect(h.FakeRenderer.instances[0].uploads.map((u) => u.sourceEdge)).toEqual([600, 300, 600, 300]);
     expect(archive.written).toEqual(["a.webp", "b.webp"]);
     expect(web.written).toEqual(["a_web.jpg", "b_web.jpg"]);
     expect(results).toEqual([
@@ -3752,5 +3844,58 @@ describe("cancelling an export partway through a photo", () => {
     ]);
     expect([...one.steps, ...two.steps]).toEqual([]);
     expect(h.FakeRenderer.instances[0].uploads).toHaveLength(1);
+  });
+});
+
+// The seconds after a project opens: extensions still starting, RAWs whose
+// metadata and cache entry are still to come (#511).
+describe("an export made while its project is still opening", () => {
+  beforeEach(() => {
+    h.edits.set("a", CURRENT);
+    h.decoded.set("a", { kind: "float16", data: new Uint16Array(0), width: 3000, height: 2000 });
+  });
+
+  it("asks for each photo as any later export of it is decoded", async () => {
+    await renderPhotosToBlobs([photo("a")], SETTINGS);
+    expect(h.repeatables).toEqual([true]);
+  });
+
+  it("waits for the extensions to start, whose effects its photos may need", async () => {
+    let start = (_yes: boolean): void => {};
+    h.starting = () => new Promise((resolve) => (start = resolve));
+    const rendering = renderPhotosToBlobs([photo("a")], SETTINGS);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(h.FakeRenderer.instances).toEqual([]);
+    start(true);
+    await rendering;
+    expect(h.FakeRenderer.instances[0].draws).toEqual(["render"]);
+  });
+
+  it("says so when they don't, and draws nothing without them", async () => {
+    h.starting = async () => false;
+    const result = await exportPhotos([photo("a")], { ...SETTINGS, delivery: "folder" });
+    expect(result).toMatchObject({ exported: 0, failed: ["a.RAF"] });
+    expect(result.failures?.[0].reason).toMatch(/extensions are still starting/i);
+    expect((await renderPhotosToBlobs([photo("a")], SETTINGS))[0].blob).toBeNull();
+    expect(h.FakeRenderer.instances).toEqual([]);
+  });
+
+  it("asks on behalf of the extension that began it", async () => {
+    const asked: (string | undefined)[] = [];
+    h.starting = (startedBy) => {
+      asked.push(startedBy);
+      return null;
+    };
+    await renderPhotosToBlobs([photo("a")], SETTINGS, undefined, { startedBy: "recipes" });
+    expect(asked).toEqual(["recipes"]);
+  });
+
+  it("reads the white balance a RAW's import left for later before drawing its cached preview", async () => {
+    const taken: CatalogPhoto = { ...photo("a"), metadataPending: true };
+    h.catalog = [{ ...taken }];
+    h.pendingTemps.set("a", 7150);
+    await renderPhotosToBlobs([taken], SETTINGS);
+    expect(h.FakeRenderer.instances[0].asShots).toEqual([7150]);
+    expect(h.editTemps.at(-1)).toBe(7150);
   });
 });

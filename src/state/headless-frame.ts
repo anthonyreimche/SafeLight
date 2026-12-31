@@ -20,6 +20,7 @@ import type { SourceImage, ThumbRequest } from "@/rendering/render-protocol";
 import { MASK_CAPTURE_MAX_EDGE, captureMaxEdge, type FloatCaptureOptions, type FloatFrame } from "@/rendering/float-frame";
 import { frameStageBag } from "@/rendering/stage-bag";
 import type { StartedBy } from "@/extensions/photo-work";
+import { extensionsStarting } from "@/extensions/startup";
 import { isRawFile } from "@/raw/raw-preview";
 import { loadPhotoImage, photoSourceKey, type LoadImageOptions } from "@/catalog/load-image";
 import { convertedTargetEdge } from "@/catalog/input-profiles";
@@ -175,6 +176,9 @@ async function measure<T>(
   seen?: Seen,
   startedBy?: string,
 ): Promise<T | null> {
+  // What it measures is often kept, as Batch Auto's values are.
+  const starting = extensionsStarting(startedBy);
+  if (starting && !(await starting)) return null;
   const photo = useCatalogStore.getState().photos.find((p) => p.id === photoId);
   if (!photo) return null;
   // Without a bag of its own the photo draws its params alone: a renderer's
@@ -241,7 +245,7 @@ async function measureFrom<T>(
   //    Auto's convergence, a sampler on a timer), and a RAW libraw gave no answer
   //    for is then passed over (null) instead of decoded again on every call.
   if (!frame) {
-    const decoded = await loadPhotoImage(photo, { background: true, ...loadSize(photo, size) });
+    const decoded = await loadPhotoImage(photo, { background: true, repeatable: true, ...loadSize(photo, size) });
     if (decoded?.kind === "bitmap" && showsEdit(decoded)) {
       decoded.bitmap.close();
       return null;

@@ -90,6 +90,8 @@ const DEFAULT_CFA: [number, number, number, number] = [0, 1, 1, 2]; // RGGB
 // ones are kept; one that later decodes is forgotten.
 const UNANSWERED_LIMIT = 256;
 const decoding = new Map<string, number>();
+/** Who waits for the decodes of a file to end (decodeUnderWay). */
+const waitingForEnd = new Map<string, (() => void)[]>();
 const unanswered = new Set<string>();
 
 type Decoded = RawFloatImage | DecodeFailure;
@@ -247,8 +249,22 @@ export async function decodeRawToFloat(
     if (flights.get(id) === flight) flights.delete(id);
     const left = (decoding.get(id) ?? 1) - 1;
     if (left > 0) decoding.set(id, left);
-    else decoding.delete(id);
+    else {
+      decoding.delete(id);
+      const ended = waitingForEnd.get(id);
+      waitingForEnd.delete(id);
+      for (const resolve of ended ?? []) resolve();
+    }
   }
+}
+
+/** Resolves once no decode of `file` is under way, at once when none is: for
+ *  background work that decodeRawToFloat passed over as busy but which must
+ *  have the photo's own pixels. `path` as decodeRawToFloat was given it. */
+export function decodeUnderWay(file: Blob, path?: string): Promise<void> {
+  const id = fileId(file, path);
+  if (id === undefined || !decoding.has(id)) return Promise.resolve();
+  return new Promise((resolve) => waitingForEnd.set(id, [...(waitingForEnd.get(id) ?? []), resolve]));
 }
 
 /** The file by the decoders `tried`. While libraw's is the file's only

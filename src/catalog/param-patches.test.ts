@@ -16,7 +16,21 @@ vi.mock("@/state/broadcast", () => ({
 }));
 vi.mock("@/state/edited-thumbnail", () => ({ regenerateEditedThumbnail: vi.fn(), refreshStoredThumbnails: vi.fn() }));
 
-import { applyParamPatches, storedLook } from "./param-patches";
+// Reading a RAW's pending metadata needs libraw; here it finds 7150 K for every
+// pending photo it is asked about.
+vi.mock("@/modules/library/import-passes", () => ({
+  settlePendingMetadata: async (ids: string[]) => {
+    const { useCatalogStore: store } = await import("@/state/catalog-store");
+    store.setState((s) => ({
+      photos: s.photos.map((p) =>
+        ids.includes(p.id) && p.metadataPending ? { ...p, metadataPending: undefined, exif: { ...p.exif, colorTemperature: 7150 } } : p,
+      ),
+    }));
+  },
+}));
+
+import { applyParamPatches, settledLook, storedLook } from "./param-patches";
+import { applyBagPatch } from "./stored-edit";
 import { installMemoryStorage, photo, snapshot } from "./stored-edit.fixtures";
 import { setCatalogStorage } from "./storage";
 import { freshParams, type EditSnapshot, type EditState } from "./types";
@@ -230,5 +244,30 @@ describe("applyParamPatches", () => {
     );
     expect(memory.written).toHaveLength(1);
     expect(memory.written[0].stack[1].params).toMatchObject({ exposure: 2, tint: 4 });
+  });
+});
+
+// The seconds after an import: edited then, a RAW kept 6500 K for good, whatever
+// its camera set (#511).
+describe("a RAW whose white balance its import left for later", () => {
+  beforeEach(() => {
+    useCatalogStore.setState({ photos: [{ ...photo("p"), metadataPending: true, exif: {} }] });
+  });
+
+  it("is patched from its as-shot look", async () => {
+    const memory = installMemoryStorage();
+    await applyParamPatches([{ photoId: "p", params: { exposure: 1 } }], "Match", "m");
+    expect(memory.written[0].stack.map((s) => s.params?.temperature)).toEqual([7150, 7150]);
+  });
+
+  it("takes a bag patch over its as-shot look", async () => {
+    const memory = installMemoryStorage();
+    await applyBagPatch("p", { "x.s.on": true }, "Match", "m");
+    expect(memory.written[0].stack.map((s) => s.params?.temperature)).toEqual([7150, 7150]);
+  });
+
+  it("answers an extension with its as-shot look", async () => {
+    installMemoryStorage();
+    expect((await settledLook("p")).params).toEqual(freshParams(7150));
   });
 });

@@ -30,7 +30,7 @@ type EditCommitCtx = Parameters<NonNullable<CatalogHooksContribution["onEditComm
 
 // Reading a RAW's pending metadata needs libraw; here it finds a 5200 K as-shot
 // white balance for every pending photo it is asked about.
-vi.mock("@/modules/library/import-photos", () => ({
+vi.mock("@/modules/library/import-passes", () => ({
   settlePendingMetadata: async (ids: string[]) => {
     const { useCatalogStore: store } = await import("@/state/catalog-store");
     store.setState((s) => ({

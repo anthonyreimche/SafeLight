@@ -10,10 +10,11 @@
 // Export, issue #93) the source file's EXIF is harvested and re-embedded; GPS
 // location tags need a second opt-in on top of that.
 
-import type { CatalogPhoto } from "@/catalog/types";
+import type { CatalogPhoto, CropRect } from "@/catalog/types";
 import { photoExportBase } from "@/catalog/copy-name";
 import { loadPhotoImage, type DecodedImage } from "@/catalog/load-image";
 import { loadSavedEdit, type SavedEdit } from "@/catalog/edit-params";
+import { catchUpOnLearned } from "@/catalog/decode-learned";
 import { EXIF_HEAD_BYTES, readExifEntries, type RawExifIfds } from "@/catalog/exif";
 import { WebGLRenderer } from "@/rendering/webgl/renderer";
 import { stageOfCopy } from "@/rendering/webgl/mask-stage-instances";
@@ -26,6 +27,10 @@ import { windowDerived } from "@/rendering/window-derive";
 import { resolveDefaultPipeline, resolvePipelineFor, setPhotoParams } from "@/extensions/pipelines";
 import { useRegistry, type RegisteredExportProcessor } from "@/extensions/registry";
 import { getExtensionName } from "@/extensions/param-registry";
+import { extensionsStarting } from "@/extensions/startup";
+import { averageFrameDown } from "@/raw/frame-bridge";
+import type { Float16Source } from "@/rendering/source-sample";
+import { settlePendingMetadata } from "@/modules/library/import-passes";
 import { CORE_EXTENSION_ID } from "@/extensions/core-extension";
 import type { ExportFrame, ExportProcessorContext, ExportProcessorContribution } from "@/extensions/types";
 import { getSettings } from "@/state/settings-store";
@@ -757,8 +762,12 @@ async function harvestPhotoExif(photo: CatalogPhoto): Promise<RawExifIfds | null
  *  touches no renderer, so the next photo's can be made while this one renders. */
 interface PreparedPhoto {
   saved: SavedEdit;
-  /** Null when the photo can't be decoded. */
+  /** Null when the photo can't be decoded. Its size stands, but its pixels are
+   *  gone once every job draws a source averaged from them. */
   image: DecodedImage | null;
+  /** The source averaged down to what each long edge asked for needs, by that edge;
+   *  none for one drawn from `image` itself. */
+  averaged?: ReadonlyMap<number | null, Float16Source>;
   /** The source file's EXIF, when the export carries metadata. */
   sourceExif: RawExifIfds | null;
 }
@@ -769,23 +778,74 @@ function discardImage(image: DecodedImage | null): void {
 
 /** What decoding a batch's photos depends on: the size asked for, and whether
  *  the source metadata is wanted. */
-type DecodeNeeds = Pick<ExportSettings, "longEdge" | "includeMetadata">;
+type DecodeNeeds = Pick<ExportSettings, "longEdge" | "includeMetadata"> & {
+  /** Every long edge the photos are drawn at. */
+  longEdges: readonly (number | null)[];
+};
 
 /** One decode serves every job: the largest size any asks for, the metadata if
  *  any carries it. */
 function decodeNeedsOf(jobs: ExportJob[]): DecodeNeeds {
-  const edges = jobs.map((j) => j.settings.longEdge);
+  const edges = jobs.map((j) => j.settings.longEdge ?? null);
   const sized = edges.filter((e): e is number => e != null);
   return {
     longEdge: sized.length < edges.length ? null : Math.max(...sized),
+    longEdges: [...new Set(edges)],
     includeMetadata: jobs.some((j) => j.settings.includeMetadata),
   };
+}
+
+const sizeOf = (image: DecodedImage): { w: number; h: number } =>
+  image.kind === "bitmap" ? { w: image.bitmap.width, h: image.bitmap.height } : { w: image.width, h: image.height };
+
+/** The long edge a `w` × `h` source is held at to draw `crop` of it at `longEdge`
+ *  (null: its own size). A crop needs the source larger than the export, to keep
+ *  enough pixels inside it, bounded by the size it has. */
+function sourceEdgeFor(w: number, h: number, crop: CropRect, longEdge: number | null): number {
+  const native = Math.max(w, h);
+  if (longEdge === null) return native;
+  // Rounding each side to whole pixels can leave the crop short of the edge asked for.
+  const longEdgeInCrop = (edge: number) =>
+    Math.round(Math.max(Math.round((w * edge) / native) * crop.width, Math.round((h * edge) / native) * crop.height));
+  const cropFrac = Math.max(Math.max(w * crop.width, h * crop.height) / native, 0.01);
+  let edge = Math.min(Math.ceil(longEdge / cropFrac), native);
+  while (edge < native && longEdgeInCrop(edge) < longEdge) edge++;
+  return edge;
+}
+
+/** A full-size source (a decode, or a photo read through its input profile)
+ *  averaged down for each of `longEdges` that needs less than all of it, off this
+ *  thread. A cached preview is averaged on the graphics card (setExportImage),
+ *  which one this large could be too much for. */
+async function averagedFor(
+  image: DecodedImage,
+  crop: CropRect,
+  longEdges: readonly (number | null)[],
+): Promise<ReadonlyMap<number | null, Float16Source>> {
+  const averaged = new Map<number | null, Float16Source>();
+  const whole = image.kind === "float" ? !image.isFallbackPreview : image.kind === "float16" && image.displayReferred;
+  if (image.kind === "bitmap" || !whole) return averaged;
+  const { data, width, height } = image;
+  const native = Math.max(width, height);
+  const wanted = longEdges.map((longEdge) => ({ longEdge, maxEdge: sourceEdgeFor(width, height, crop, longEdge) }));
+  const smaller = wanted.filter(({ maxEdge }) => maxEdge < native);
+  const { fullWidth = width, fullHeight = height } = image.kind === "float16" ? image : {};
+  for (const [i, { longEdge, maxEdge }] of smaller.entries()) {
+    // The worker takes the pixels: the last to need them hands over the originals.
+    const last = i === smaller.length - 1 && smaller.length === wanted.length;
+    const frame = await averageFrameDown({ data: last ? data : data.slice(), width, height, maxEdge });
+    averaged.set(longEdge, { ...image, kind: "float16", ...frame, fullWidth, fullHeight });
+  }
+  return averaged;
 }
 
 /** `saved` with `values` drawn over its bag, or `saved` itself without any. */
 function withValues(saved: SavedEdit, values: Record<string, unknown> | null): SavedEdit {
   return values && Object.keys(values).length > 0 ? { ...saved, paramBag: { ...saved.paramBag, ...values } } : saved;
 }
+
+/** Why nothing is exported when extensionsStarting gives up. */
+const STILL_STARTING = "Safelight's extensions are still starting. Try again in a moment.";
 
 async function preparePhoto(
   photo: CatalogPhoto,
@@ -817,9 +877,14 @@ async function preparePhoto(
 
   // Same decode as Develop: full-res RAW float when available (gets the
   // base tone curve), else the 8-bit bitmap — so exports match what's on screen.
-  const image = await loadPhotoImage(photo, { minEdge, signal, ...(computes ? { sample: true } : {}) });
+  const image = await loadPhotoImage(photo, { minEdge, signal, repeatable: true, ...(computes ? { sample: true } : {}) });
   if (!image) return { saved: withValues(saved, openPhotoComputedValues(photo.id)), image, sourceExif: null };
   try {
+    // A decode learns it; a cached one doesn't, and the import may have left it.
+    if (photo.exif.colorTemperature == null) {
+      await settlePendingMetadata([photo.id]);
+      catchUpOnLearned(photo);
+    }
     if (knownTemp == null) saved = await loadSavedEdit(photo.id, photo.exif.colorTemperature);
     const computed = await renderValues(photo, saved.paramBag, decodedSource(image), startedBy);
     // Opt-in only: harvest the source file's EXIF once per photo — the canvas
@@ -827,7 +892,9 @@ async function preparePhoto(
     // layered with catalogue-held edits (RAW caption/copyright/GPS edits never
     // reach the source bytes, so the harvest alone would drop them).
     const sourceExif = settings.includeMetadata ? await harvestPhotoExif(photo) : null;
-    return { saved: withValues(saved, computed), image, sourceExif };
+    // Last: it takes the pixels the computed values may be read from.
+    const averaged = await averagedFor(image, crop, settings.longEdges);
+    return { saved: withValues(saved, computed), image, averaged, sourceExif };
   } catch (err) {
     discardImage(image);
     throw err;
@@ -1019,39 +1086,18 @@ async function drawOne(
       : "The original can't be read.";
     return { blob: null, width: 0, height: 0, degradedTo8Bit: false, reducedPrecision: false, failure };
   }
-  const crop = photoGeometry(saved.params, 1).region;
-  const w = image.kind === "bitmap" ? image.bitmap.width : image.width;
-  const h = image.kind === "bitmap" ? image.bitmap.height : image.height;
-  // Long-edge fraction the crop keeps of this source, exactly as the
-  // renderer's resize() computes it from the real decode dimensions.
-  const cropFrac = Math.max(
-    Math.max(w * crop.width, h * crop.height) / Math.max(w, h),
-    0.01,
-  );
+  const { w, h } = sizeOf(image);
   const requestEdge = settings.longEdge ?? Math.max(w, h);
-  // Float and bitmap sources are downsampled to maxEdge at upload, so a
-  // cropped export must inflate the cap to keep enough pixels inside the crop
-  // (bounded by the native size and the GPU's texture limit). The cached
-  // float16 uploads at its stored size; for it maxEdge is purely the output
-  // cap, and inflating it would overshoot the requested long edge. A
-  // display-referred float16 (a non-RAW photo through its input profile) is
-  // full size and capped at upload, as a float decode is.
-  const maxEdge =
-    image.kind !== "float16" || image.displayReferred
-      ? Math.min(
-          Math.ceil(requestEdge / cropFrac),
-          Math.max(w, h),
-          renderer.maxTextureEdge,
-        )
-      : requestEdge;
+  const source = prepared.averaged?.get(settings.longEdge ?? null) ?? image;
+  // What isn't averaged yet is at upload, within the graphics card's texture limit.
+  const sourceEdge = Math.min(
+    sourceEdgeFor(w, h, photoGeometry(saved.params, 1).region, settings.longEdge ?? null),
+    renderer.maxTextureEdge,
+  );
   const isFallback =
     image.kind === "float" ? (image.isFallbackPreview ?? false) : false;
   renderer.setAsShotTemperature(photo.exif.colorTemperature ?? 6500);
-  renderer.setImage(
-    image.kind === "bitmap" ? image.bitmap : image,
-    maxEdge,
-    isFallback,
-  );
+  renderer.setExportImage(source.kind === "bitmap" ? source.bitmap : source, sourceEdge, requestEdge, isFallback);
   const bag = bagPatch ? { ...saved.paramBag, ...bagPatch } : saved.paramBag;
   renderer.setContributedParams(windowFrameBag(saved.params, bag, photo.id));
   setPhotoParams(renderer, saved.params);
@@ -1291,8 +1337,10 @@ export async function renderPhotosToBlobs(
       photo.missing ? [{ photo, blob: null, width: 0, height: 0 }] : (byId.get(photo.id) ?? []),
     );
   }
+  const starting = extensionsStarting(options?.startedBy);
+  if (starting && !(await starting)) return photos.map((photo) => ({ photo, blob: null, width: 0, height: 0 }));
   const signal = options?.signal;
-  const ahead = new DecodeAhead(photos, settings, signal, options?.startedBy);
+  const ahead = new DecodeAhead(photos, decodeNeedsOf([{ settings }]), signal, options?.startedBy);
   // A stop lets go of the decodes under way, the one of the photo in flight too.
   const stopDecodes = () => ahead.release();
   signal?.addEventListener("abort", stopDecodes, { once: true });
@@ -1632,18 +1680,22 @@ async function exportJobs(
   if (jobs.length === 0) return [];
   const signal = options?.signal;
   const startedBy = options?.startedBy;
+  const failAll = (reason: string): ExportResult[] =>
+    jobs.map(() => ({
+      exported: 0,
+      failed: photos.map((p) => p.filename),
+      failures: photos.map((p) => ({ filename: p.filename, reason })),
+      degradedTo8Bit: 0,
+      reducedPrecision: 0,
+    }));
   const pass = projectPassSignal();
+  const starting = extensionsStarting(startedBy);
+  if (starting && !(await starting)) return failAll(STILL_STARTING);
   const ahead = new DecodeAhead(photos, decodeNeedsOf(jobs), signal, startedBy);
   const made = await makeBatchRenderer(jobs[0].settings, photos[0], ahead);
   if ("unavailable" in made) {
     ahead.release();
-    return jobs.map(() => ({
-      exported: 0,
-      failed: photos.map((p) => p.filename),
-      failures: photos.map((p) => ({ filename: p.filename, reason: made.unavailable })),
-      degradedTo8Bit: 0,
-      reducedPrecision: 0,
-    }));
+    return failAll(made.unavailable);
   }
   const { renderer, canvas } = made;
   const runs = jobs.map((job) => new JobRun(job, photos.length));

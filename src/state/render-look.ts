@@ -39,7 +39,7 @@ export function heldSource(photo: CatalogPhoto): () => Promise<ComputeSource> {
   return async () => {
     let decode: Promise<ComputeSource | null> | undefined;
     const decoded = () =>
-      (decode ??= loadPhotoImage(photo, { sample: true, background: true }).then((image) => image && sourceOf(image)));
+      (decode ??= loadPhotoImage(photo, { sample: true, background: true, repeatable: true }).then((image) => image && sourceOf(image)));
     const known = photo.width > 0 && photo.height > 0 && photo.metadataPending !== true;
     const size = { width: photo.width, height: photo.height };
     if (known) return { sourceSize: size, readSourceSample: async () => (await decoded())?.readSourceSample() ?? null };
