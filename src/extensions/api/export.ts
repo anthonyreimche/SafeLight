@@ -138,6 +138,24 @@ export interface ExportResult {
   missing?: string[];
 }
 
+/** One job of a finished export, as api.export.onExport tells it: its settings,
+ *  and the path of the folder it wrote into, null for another delivery or
+ *  outside the desktop app. */
+export interface FinishedExportJob {
+  settings: ExportSettings;
+  folder: string | null;
+}
+
+/** An export that ended (api.export.onExport). Needs Safelight 3.3.1. */
+export interface FinishedExport {
+  /** The extension whose exportPhotos call it was. */
+  extensionId: string;
+  photoIds: string[];
+  jobs: FinishedExportJob[];
+  /** How each job went, in the jobs' order; `cancelled` on one that was stopped. */
+  results: ExportResult[];
+}
+
 /** What a headless render (api.export.renderPhotos) takes beyond the export
  *  settings. */
 export interface RenderPhotosOptions {

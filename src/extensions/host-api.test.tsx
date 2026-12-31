@@ -56,7 +56,7 @@ import { useSettings } from "@/state/settings-store";
 import { useDevelopStore } from "@/state/develop-store";
 import { broadcast } from "@/state/broadcast";
 import { settleSelectedPhoto } from "@/modules/library/import-photos";
-import { exportPhotos, exportStatus, proPhotoAt8Bit } from "@/modules/export/export-image";
+import { exportStatus, proPhotoAt8Bit } from "@/modules/export/export-image";
 import { shownModule, useShownModule, detachedModule } from "@/state/detach";
 import { targetPhotoIds, useTargetPhotos } from "@/state/target-photos";
 import { removeFromCatalog } from "@/modules/library/use-culling-shortcuts";
@@ -645,9 +645,8 @@ describe("api.catalog, api.events and api.export additions", () => {
     expect(api().events.FOCUS_KEYWORD_INPUT).toBe("sl-focus-keyword-input");
   });
 
-  it("hands over the export run and the ProPhoto warning", () => {
+  it("hands over the export status line and the ProPhoto warning", () => {
     const a = api();
-    expect(a.export.exportPhotos).toBe(exportPhotos);
     expect(a.export.proPhotoAt8Bit).toBe(proPhotoAt8Bit);
     expect(a.export.describeResult).toBe(exportStatus);
   });
