@@ -1,11 +1,10 @@
 // Drives a running Safelight over the Chrome DevTools protocol and films it:
 // real pointer and key input, the window's pictures as they are drawn, and a
-// record of where the pointer was, which the encoder draws on afterwards
-// because the pictures don't include it.
+// record of where the pointer was, which is drawn on afterwards because the
+// pictures don't include it.
 
 import fs from "node:fs";
 import path from "node:path";
-import { readingTime } from "./timeline.mjs";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const now = () => Date.now() / 1000;
@@ -32,6 +31,7 @@ function locate(want) {
   const { left, top, width, height } = hit.el.getBoundingClientRect();
   const onTop = document.elementFromPoint(left + width / 2, top + height / 2);
   const reachable = onTop !== null && (hit.el.contains(onTop) || onTop.contains(hit.el));
+  if (want.centre) hit.el.scrollIntoView({ block: "center" });
   if (!reachable && want.scroll) hit.el.scrollIntoView({ block: "center", behavior: "smooth" });
   return { x: left, y: top, width, height, reachable };
 }
@@ -108,7 +108,7 @@ export class App {
 
   async roll(dir) {
     fs.mkdirSync(dir, { recursive: true });
-    this.film = { dir, start: now(), end: 0, frames: [], cuts: [], captions: [], pointer: [{ t: now(), ...this.at, down: false }] };
+    this.film = { dir, start: now(), end: 0, frames: [], cuts: [], steps: [], pointer: [{ t: now(), ...this.at, down: false }] };
     await this.send("Page.enable");
     const { width, height, scale } = this.view;
     await this.send("Page.startScreencast", {
@@ -129,7 +129,6 @@ export class App {
   }
 
   async stop() {
-    await this.captionRead();
     const film = this.film;
     film.end = now();
     await this.send("Page.stopScreencast");
@@ -138,25 +137,21 @@ export class App {
     return film;
   }
 
-  /** Do something that isn't part of the video: a download, a long wait. */
+  /** Do something that isn't part of a snippet: a download, a long wait. */
   async offCamera(work) {
-    await this.captionRead();
     const from = now();
     await work();
     this.film?.cuts.push({ from, to: now() });
   }
 
-  // ── captions and pace ─────────────────────────────────────────────────────
-
-  async captionRead() {
-    const last = this.film?.captions.at(-1);
-    if (last) await sleep(Math.max(0, last.readBy - Date.now()));
-  }
-
-  async say(text) {
-    await this.captionRead();
-    this.film?.captions.push({ t: now(), text, readBy: Date.now() + readingTime(text) });
+  /** The next step begins here, and the one before it ends. `crop` is the part of the window its snippet shows. */
+  async step(id, crop) {
     await sleep(500);
+    const { width, height } = this.view;
+    const x = Math.max(0, Math.min(crop.x, width - crop.width));
+    const y = Math.max(0, Math.min(crop.y, height - crop.height));
+    this.film.steps.push({ id, t: now(), crop: { ...crop, x, y } });
+    await sleep(400);
   }
 
   hold(ms) {
@@ -212,6 +207,16 @@ export class App {
       if (k === 1) return;
       await sleep(POINTER_STEP_MS);
     }
+  }
+
+  /** Scroll something to the middle off camera, so its step doesn't begin with a scroll; returns where it is. */
+  async reveal(want) {
+    await this.find(want);
+    await this.offCamera(async () => {
+      await this.evaluate(`(${locate})(${JSON.stringify({ ...want, centre: true })})`);
+      await sleep(500);
+    });
+    return this.find(want);
   }
 
   /** Move onto something found on screen; `fx`, `fy` say where on it, from 0 to 1. */

@@ -4,11 +4,43 @@ Safelight is extensible: panels, tools, themes, display transforms, and more are
 
 ## The Extensions panel
 
-The Extensions panel (**View ▸ Extensions**, or **Ctrl+Shift+X**) is where you browse the open source extension library, with master/detail browsing, READMEs, categories, and update checks. It covers the full lifecycle:
+The Extensions panel (**View ▸ Extensions**, or **Ctrl+Shift+X**) is where you browse the open source extension library, with master/detail browsing, READMEs, categories, and update checks. It covers the full lifecycle.
+
+### Install an extension
+
+1. Click the **Extensions** button at the top of the window, or press **Ctrl+Shift+X**.
+
+   <picture>
+     <source media="(prefers-reduced-motion: reduce)" srcset="images/open-extensions-still.webp">
+     <img src="images/open-extensions.webp" width="720" loading="lazy" style="aspect-ratio:720/432" alt="The Extensions button in the top bar is clicked and the Extensions window opens with its list of categories">
+   </picture>
+
+2. Search for a name, or for what you want to do.
+
+   <picture>
+     <source media="(prefers-reduced-motion: reduce)" srcset="images/search-extensions-still.webp">
+     <img src="images/search-extensions.webp" width="720" loading="lazy" style="aspect-ratio:720/420" alt="The words before and after are typed in the search box, and Image Comparison comes first in the results">
+   </picture>
+
+3. Click **Install** on the one you like. The first time, Safelight reminds you that extensions are made by other people. Click **I understand** to go on.
+
+   <picture>
+     <source media="(prefers-reduced-motion: reduce)" srcset="images/install-extension-still.webp">
+     <img src="images/install-extension.webp" width="720" loading="lazy" style="aspect-ratio:720/420" alt="Install is clicked, then I understand in the notice, and the card gets a switch that shows the extension is on">
+   </picture>
+
+4. Close the window. The extension works at once, without a restart. This one, Image Comparison, adds **Compare** under the photo, which puts the original beside your edit.
+
+   <picture>
+     <source media="(prefers-reduced-motion: reduce)" srcset="images/use-extension-still.webp">
+     <img src="images/use-extension.webp" width="720" loading="lazy" style="aspect-ratio:720/594" alt="Compare is clicked under the photo, and a divider with Before on its left and After on its right is dragged across it">
+   </picture>
+
+### Everything else in the panel
 
 - **Find one by what it does** — the home page of **Browse** lists every category with the small groups inside it, such as **Grain and noise** or **Print**. Pick a group to see the few extensions that do that job, or a category to see all of it and narrow it with the groups along the top. An extension's page lists the others in its group, to compare. **All extensions** in the sidebar shows everything.
 - **Find what you have** — **Browse** lists the extensions you have beside the ones you don't. Its filter shows **All**, only the **Installed** ones (the built-ins too) or only those **Not installed**, and the search box and the categories in the sidebar narrow any of them. Extensions with an update come first. Search for what you want done, such as "fix skin tone" or "photos are grainy", not only for a name; small typos are fine, and the best match comes first. Point at an installed extension's name to see its version.
-- **Install** — browse official extensions (GitHub repos tagged with the `safelight-extension` topic; configurable in Preferences ▸ Extensions) or enter `owner/repo`, `owner/repo#branch`, or a github.com URL. The repo is downloaded into `<userData>/plugins/<id>/` and activated live — no restart. [Watch an extension being installed](../../site/video/install-extension.mp4) (37 s).
+- **Install** — browse official extensions (GitHub repos tagged with the `safelight-extension` topic; configurable in Preferences ▸ Extensions) or enter `owner/repo`, `owner/repo#branch`, or a github.com URL. The repo is downloaded into `<userData>/plugins/<id>/` and activated live — no restart.
 - **See what uses AI** — **Local AI** on a card or page means the author says the extension uses an AI model that runs on your computer; **Online AI** means they say it sends photos to a server. It's their own statement, which Safelight doesn't check, and an extension without a tag hasn't said either way.
 - **Disable / enable** — the toggle on each installed extension's card deactivates an extension and removes its contributions while keeping its files and settings. Re-enabling is instant.
 - **Settings** — extensions that expose options get a section in **Preferences ▸ Extensions**; **Settings** in a card's ⚙ menu opens it, and so does **Open in Preferences** in the right-click menu of the extension's panels. The ⚙ menu (or a right-click on the card) also has **Change version…** and **Uninstall**.

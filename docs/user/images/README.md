@@ -1,17 +1,10 @@
-# Short Videos
+# Pictures in the user guide
 
-Four videos that show the main steps in Safelight itself. They have captions and no sound, and each one takes less than a minute. The written steps are in [Getting Started](getting-started.md) and [Using Extensions](using-extensions.md). On a Mac, use **Cmd** where a caption says Ctrl.
-
-| Video | Length | What it shows |
-|---|---|---|
-| [Open your first folder](../../site/video/first-import.mp4) | 32 s | Opening a folder of photos, rating them, and showing only the ones you picked |
-| [Edit a photo](../../site/video/basic-edit.mp4) | 44 s | Opening a photo in Develop, cropping it, changing its light and colour, and undoing a step |
-| [Add a tool](../../site/video/install-extension.mp4) | 37 s | Finding an extension in the library, installing it, and using it on a photo |
-| [Export a photo](../../site/video/export.mp4) | 25 s | Choosing a format and a size, and saving the finished photos to a folder |
+`build-scripts/guide-snippets` makes these pictures from a running Safelight; [its README](../../../build-scripts/guide-snippets/README.md) says how.
 
 ## Sample photos
 
-The photos in the videos were shared on [discuss.pixls.us](https://discuss.pixls.us/c/processing/playraw/30) by the people who took them, who gave up their rights to them (CC0 or public domain). You can download the RAW files there and follow along.
+The photos were shared on [discuss.pixls.us](https://discuss.pixls.us/c/processing/playraw/30) by the people who took them, who gave up their rights to them (CC0 or public domain). You can download the RAW files there and follow along.
 
 - [Heath](https://discuss.pixls.us/t/13804), by andabata
 - [Adaptall-2 SP 90mm with extension tube](https://discuss.pixls.us/t/61038), by thehatterman

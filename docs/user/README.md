@@ -5,7 +5,6 @@ Everything you need to use Safelight. New here? Start with **Getting Started**.
 | Page | What's inside |
 |---|---|
 | [Getting Started](getting-started.md) | Launch, open a project, cull, edit, and export — the whole flow in one pass. |
-| [Short Videos](videos.md) | The first import, a basic edit, adding a tool and exporting, each in less than a minute and without sound. |
 | [Installation](installation.md) | Prebuilt downloads (Windows / Linux / macOS), source builds, and troubleshooting. |
 | [System requirements](system-requirements.md) | What a computer needs, what Safelight took when it was measured, and what hasn't been checked. |
 | [Supported Cameras](supported-cameras.md) | The cameras whose RAW files Safelight's decoder reads, and the ones that have been tried. |

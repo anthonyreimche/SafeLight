@@ -33,10 +33,22 @@ Everything in the first two steps also lives in Preferences. You can skip setup 
 
 ## Open a Project
 
-Safelight is project-based: instead of importing photos into a central catalogue, you open a folder. [Watch it being done](../../site/video/first-import.mp4) (32 s).
+Safelight is project-based: instead of importing photos into a central catalogue, you open a folder.
 
-1. In the **Library** module, click **Open Folder** in the Folders panel (or press **Ctrl+O**).
+1. On the welcome screen, click **Open Folder…** at the top right. When a project is already open, use **Open Folder…** in the Library's Folders panel, or press **Ctrl+O**.
+
+   <picture>
+     <source media="(prefers-reduced-motion: reduce)" srcset="images/open-folder-still.webp">
+     <img src="images/open-folder.webp" width="640" loading="lazy" style="aspect-ratio:640/220" alt="The pointer goes to Open Folder at the top right of the welcome screen and clicks it">
+   </picture>
+
 2. Pick any folder containing photos. Safelight scans it (including subfolders) and builds thumbnails.
+
+   <picture>
+     <source media="(prefers-reduced-motion: reduce)" srcset="images/library-fills-still.webp">
+     <img src="images/library-fills.webp" width="720" loading="lazy" style="aspect-ratio:720/420" alt="The Library opens and fills with thumbnails, and the Folders panel shows the folder with 14 photos">
+   </picture>
+
 3. All catalogue data — ratings, flags, labels, keywords, and edit history — is written to a hidden `.safelight/` directory inside that folder. Your project travels with the folder; originals are never modified.
 
 Safelight reopens your last project on launch when **Restore last project** is enabled. Browsers reset folder permissions between sessions, so you may see a **Reconnect** prompt — one click re-grants access.
@@ -45,7 +57,30 @@ Supported formats: JPEG, PNG, WebP, AVIF, TIFF, NetPBM, HEIC/HEIF (iPhone photos
 
 ## Cull and Organize
 
-In the Library grid (sensible defaults below; everything is rebindable in Preferences ▸ Shortcuts):
+Culling is going through the photos to find the ones worth editing. A few keys do most of it:
+
+1. Click a photo and press **1** to **5** to rate it.
+
+   <picture>
+     <source media="(prefers-reduced-motion: reduce)" srcset="images/rate-photo-still.webp">
+     <img src="images/rate-photo.webp" width="560" loading="lazy" style="aspect-ratio:560/340" alt="A click selects the first photo, and after pressing 4 it shows four stars">
+   </picture>
+
+2. Press **P** to pick a photo you want to edit. A flag marks it.
+
+   <picture>
+     <source media="(prefers-reduced-motion: reduce)" srcset="images/pick-photo-still.webp">
+     <img src="images/pick-photo.webp" width="560" loading="lazy" style="aspect-ratio:560/340" alt="The first photo gets a pick flag, then the photo beside it is clicked and gets one too">
+   </picture>
+
+3. Click **Picks** in the Filters panel to see only those. **All Photos** brings the rest back.
+
+   <picture>
+     <source media="(prefers-reduced-motion: reduce)" srcset="images/show-picks-still.webp">
+     <img src="images/show-picks.webp" width="720" loading="lazy" style="aspect-ratio:720/379" alt="A click on Picks in the Filters panel leaves only the two picked photos in the grid">
+   </picture>
+
+These are the default keys in the Library grid. You can change them all in Preferences ▸ Shortcuts:
 
 - **1–5** rate, **0** clear rating
 - **6–9** colour labels (red, yellow, green, blue)
@@ -56,20 +91,99 @@ In the Library grid (sensible defaults below; everything is rebindable in Prefer
 
 ## Edit
 
-Double-click a photo (or press **D**) to open it in the **Develop** module. Tool panels stack in rails on either side of the canvas:
+A basic edit takes a few steps. Every step can be undone, and the photo file itself never changes.
+
+1. Double-click a photo (or press **D**) to open it in the **Develop** module.
+
+   <picture>
+     <source media="(prefers-reduced-motion: reduce)" srcset="images/open-in-develop-still.webp">
+     <img src="images/open-in-develop.webp" width="720" loading="lazy" style="aspect-ratio:720/443" alt="A double-click on a thumbnail of a misty heath opens it large in Develop, with the tool panels beside it">
+   </picture>
+
+2. Click **Crop** in the Crop & Straighten panel, drag a corner to leave out what you don't need, and click **Done**.
+
+   <picture>
+     <source media="(prefers-reduced-motion: reduce)" srcset="images/crop-photo-still.webp">
+     <img src="images/crop-photo.webp" width="720" loading="lazy" style="aspect-ratio:720/517" alt="Crop is clicked, the bottom right corner is dragged inward, and Done shows the photo without the edges">
+   </picture>
+
+3. Drag **Temp** in the White Balance panel to make the colours warmer (right) or cooler (left).
+
+   <picture>
+     <source media="(prefers-reduced-motion: reduce)" srcset="images/warm-colours-still.webp">
+     <img src="images/warm-colours.webp" width="720" loading="lazy" style="aspect-ratio:720/480" alt="As Temp is dragged to the right the mist turns golden, then it is brought back a little">
+   </picture>
+
+4. Drag **Exposure** in the Basic panel to make the whole photo brighter or darker.
+
+   <picture>
+     <source media="(prefers-reduced-motion: reduce)" srcset="images/change-exposure-still.webp">
+     <img src="images/change-exposure.webp" width="720" loading="lazy" style="aspect-ratio:720/480" alt="Exposure is dragged right and the photo gets brighter, then left until it is a little darker than before">
+   </picture>
+
+5. If the sky or another bright part has lost its detail, drag **Highlights** to the left to bring it back. **Shadows** does the same for dark parts when you drag it to the right.
+
+   <picture>
+     <source media="(prefers-reduced-motion: reduce)" srcset="images/recover-highlights-still.webp">
+     <img src="images/recover-highlights.webp" width="720" loading="lazy" style="aspect-ratio:720/480" alt="Highlights is dragged to the left and the pale sky between the trees gets its colour back">
+   </picture>
+
+6. Drag **Vibrance** to the right to make the muted colours stronger. It leaves colours that are already strong mostly alone.
+
+   <picture>
+     <source media="(prefers-reduced-motion: reduce)" srcset="images/add-vibrance-still.webp">
+     <img src="images/add-vibrance.webp" width="720" loading="lazy" style="aspect-ratio:720/480" alt="Vibrance is dragged to the right and the purple heather and green grass get stronger">
+   </picture>
+
+7. Press **Ctrl+Z** to take back a step, and **Ctrl+Shift+Z** to bring it back.
+
+   <picture>
+     <source media="(prefers-reduced-motion: reduce)" srcset="images/undo-redo-still.webp">
+     <img src="images/undo-redo.webp" width="720" loading="lazy" style="aspect-ratio:720/480" alt="The Vibrance slider and the colours jump back to where they were, and then return">
+   </picture>
+
+Tool panels stack in rails on either side of the canvas:
 
 - White Balance, Basic, Tone Curve, HSL, and Colour Grading for tone and colour
 - Detail for sharpening and noise reduction; Lens Correction and Effects for optics and finishing
 - Crop & Straighten, Transform, and Upright for geometry
 - Masking (radial / linear / brush / range components) and Heal/Clone for local adjustments and retouching
 
-[Watch a basic edit](../../site/video/basic-edit.mp4) (44 s).
-
-Tips: hold **Shift** while dragging a slider for fine control, double-click to reset it, and use **Ctrl+Z / Ctrl+Shift+Z** for undo/redo. All edits are non-destructive.
+Tips: hold **Shift** while dragging a slider for fine control, and double-click it to reset it.
 
 ## Export
 
-Open the **Export** panel (View ▸ Export, docked in Library by default), select photos, choose JPEG/PNG/WebP/TIFF, quality, an output colour space, and an optional long-edge limit, then export — multiple photos can be bundled into a single ZIP. [Watch an export](../../site/video/export.mp4) (25 s).
+Exporting makes new image files with your edits in them.
+
+1. In the Library, click a photo. **Ctrl+click** others to export several at once.
+
+   <picture>
+     <source media="(prefers-reduced-motion: reduce)" srcset="images/select-photos-still.webp">
+     <img src="images/select-photos.webp" width="560" loading="lazy" style="aspect-ratio:560/340" alt="One photo is clicked, then a second one with Ctrl held, and both have a frame around them">
+   </picture>
+
+2. In the **Export** panel (docked in the Library, or **View ▸ Export**), choose a format and a size. JPEG at **2048 px** suits the web; choose **Original** for a print or more editing.
+
+   <picture>
+     <source media="(prefers-reduced-motion: reduce)" srcset="images/choose-format-still.webp">
+     <img src="images/choose-format.webp" width="400" loading="lazy" style="aspect-ratio:400/375" alt="JPEG is clicked under Format, then 2048 px under Resolution">
+   </picture>
+
+3. Under **Delivery**, choose **Folder** to save the photos in a folder. **ZIP** puts several photos in one file.
+
+   <picture>
+     <source media="(prefers-reduced-motion: reduce)" srcset="images/choose-delivery-still.webp">
+     <img src="images/choose-delivery.webp" width="400" loading="lazy" style="aspect-ratio:400/375" alt="Folder is clicked under Delivery">
+   </picture>
+
+4. Click **Export** and pick the folder. The panel says when the photos are done.
+
+   <picture>
+     <source media="(prefers-reduced-motion: reduce)" srcset="images/export-photos-still.webp">
+     <img src="images/export-photos.webp" width="400" loading="lazy" style="aspect-ratio:400/375" alt="Export 2 is clicked, the button counts the photos, and the panel says Exported 2 photos">
+   </picture>
+
+The panel has more settings, such as the colour space and sharpening. [Exporting](user-guide.md#exporting) in the User Guide explains them and says which to use for what.
 
 ## Make It Yours
 
@@ -80,7 +194,8 @@ Open the **Export** panel (View ▸ Export, docked in Library by default), selec
 
 ## Next Steps
 
-- [Short videos](videos.md) — the first import, a basic edit, adding a tool and exporting
 - [User Guide](user-guide.md) — every feature in detail
 - [Using Extensions](using-extensions.md) — install and manage community add-ons
 - [Developer Docs](../dev/README.md) — architecture and the extension API reference
+
+The photos in the pictures on this page and in Using Extensions were shared on [discuss.pixls.us](https://discuss.pixls.us/c/processing/playraw/30) by the people who took them, as CC0 or public domain. [Their names and the RAW files](images/README.md) are listed with the pictures.
