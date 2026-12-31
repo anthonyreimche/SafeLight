@@ -7,9 +7,10 @@
 // is away (its drive is unplugged). A copy is the photo's entry in the develop-
 // preview cache (raw-cache.ts), which Develop draws from whether the RAW is there or
 // not, so an edit looks the same on both. Unlike a cached entry it stays until the
-// person removes it. The cache is in this computer's own data on the desktop, and a
-// catalogue kept on this computer (kept-here.ts) is what opens without its folder,
-// so copies are made only for a project with one.
+// person removes it, or until another takes its place once the RAW has changed. The
+// cache is in this computer's own data on the desktop, and a catalogue kept on this
+// computer (kept-here.ts) is what opens without its folder, so copies are made only
+// for a project with one.
 
 import type { CatalogPhoto } from "@/catalog/types";
 import { settleCameraMatch } from "@/catalog/load-image";
@@ -17,7 +18,7 @@ import { normalizeRotation } from "@/catalog/orient";
 import { isNativeFS } from "@/project/native-fs";
 import { projectPassSignal, useProjectStore } from "@/project/project-store";
 import { workerDeleteCachedPreview, workerDropKept, workerKeep, workerKept } from "@/raw/cache-bridge";
-import { photoCacheKey, recallDecoderVerdicts } from "@/raw/photo-cache-key";
+import { isEarlierDecode, photoCacheKey, recallDecoderVerdicts } from "@/raw/photo-cache-key";
 import { rawCacheGeneration } from "@/raw/raw-cache";
 import { isRawFile } from "@/raw/raw-preview";
 import { useCatalogStore } from "@/state/catalog-store";
@@ -45,6 +46,10 @@ export interface OfflineCopiesMade {
 export interface OfflineCopies {
   /** The open project's photos that have a copy, virtual copies included. */
   ids: string[];
+  /** Those whose only copy was made before another program saved the RAW: Develop
+   *  can't draw from it. `make` replaces it. */
+  outdated: string[];
+  /** Every copy on the disk, the outdated ones too. */
   count: number;
   bytes: number;
   /** The copies of every other project. */
@@ -141,7 +146,7 @@ export async function makeOfflineCopies(
   const has = new Set([...held, ...taken.map(photoCacheKey)]);
   const failedKeys = new Set(failed.map(photoCacheKey));
   const made = raws.filter((photo) => has.has(photoCacheKey(photo)));
-  if (!project.aborted) await dropTurned(made);
+  if (!project.aborted) await dropReplaced(made);
   return {
     made: made.map((photo) => photo.id),
     failed: raws.flatMap((photo) =>
@@ -152,24 +157,44 @@ export async function makeOfflineCopies(
   };
 }
 
-/** Drop the copies `photos` had before they were turned, but for those another photo
- *  (a virtual copy turned another way) is drawn from. */
-async function dropTurned(photos: readonly CatalogPhoto[]): Promise<void> {
+/** Drop the copies `photos` had before they were turned or their files saved again, but
+ *  for those another photo (a virtual copy turned another way) is drawn from. */
+async function dropReplaced(photos: readonly CatalogPhoto[]): Promise<void> {
   const inUse = new Set(useCatalogStore.getState().photos.filter(isRaw).map(photoCacheKey));
+  await dropCopiesOf(photos, (key) => !inUse.has(key));
+}
+
+/** Drop every copy made of `photos`, turned any way and of their files at any time,
+ *  that `goes` names. */
+async function dropCopiesOf(photos: readonly CatalogPhoto[], goes: (key: string) => boolean = () => true): Promise<void> {
+  const now = new Set(photos.flatMap(keysOf));
   const { here } = await workerKept();
-  const kept = new Set(here.map((entry) => entry.key));
-  const before = new Set(photos.flatMap(keysOf).filter((key) => kept.has(key) && !inUse.has(key)));
-  await Promise.all([...before].map(workerDeleteCachedPreview));
+  const doomed = here.flatMap(({ key }) =>
+    goes(key) && (now.has(key) || photos.some((photo) => isEarlierDecode(key, photo))) ? [key] : [],
+  );
+  await Promise.all(doomed.map((key) => workerDeleteCachedPreview(key)));
 }
 
 /** The offline copies there are, and the disk space they take. */
 export async function offlineCopies(): Promise<OfflineCopies> {
   const { here, elsewhere } = await workerKept();
   const kept = new Set(here.map((entry) => entry.key));
+  const unclaimed = new Set(kept);
   const raws = kept.size === 0 ? [] : useCatalogStore.getState().photos.filter(isRaw);
   await recallKeys(raws);
+  const ids: string[] = [];
+  const lacking: CatalogPhoto[] = [];
+  for (const photo of raws) {
+    const keys = keysOf(photo).filter((key) => kept.has(key));
+    if (keys.length > 0) ids.push(photo.id);
+    else lacking.push(photo);
+    for (const key of keys) unclaimed.delete(key);
+  }
   return {
-    ids: raws.flatMap((photo) => (keysOf(photo).some((key) => kept.has(key)) ? [photo.id] : [])),
+    ids,
+    outdated: lacking.flatMap((photo) =>
+      [...unclaimed].some((key) => isEarlierDecode(key, photo)) ? [photo.id] : [],
+    ),
     count: here.length,
     bytes: here.reduce((sum, entry) => sum + entry.bytes, 0),
     elsewhere,
@@ -182,10 +207,7 @@ export async function removeOfflineCopies(ids?: readonly string[]): Promise<void
   if (ids === undefined) return workerDropKept(false);
   const raws = photosOf(ids).filter(isRaw);
   await recallKeys(raws);
-  const { here } = await workerKept();
-  const kept = new Set(here.map((entry) => entry.key));
-  const doomed = new Set(raws.flatMap(keysOf).filter((key) => kept.has(key)));
-  await Promise.all([...doomed].map(workerDeleteCachedPreview));
+  await dropCopiesOf(raws);
 }
 
 /** Remove the copies of every project, those of folders that are gone too. */

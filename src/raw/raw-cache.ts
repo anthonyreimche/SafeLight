@@ -60,9 +60,12 @@ export function rawCacheKey(
   rotation = 0,
   signature = "",
 ): string {
-  const key = `v6:${relPath}:${fileSize}:${rotation}`;
+  const key = `${rawCacheKeyStart(relPath)}:${fileSize}:${rotation}`;
   return signature ? `${key}:${signature}` : key;
 }
+
+/** What every key of `relPath` starts with, whatever its size and turn. */
+export const rawCacheKeyStart = (relPath: string): string => `v6:${relPath}`;
 
 // ─── Decode markers ──────────────────────────────────────────────────────────
 
@@ -292,9 +295,14 @@ export async function hasDecodeMarker(
 
 // The photo's markers go with its preview: whatever makes the preview stale
 // (Reimport, the file leaving the disk) makes the decoder's verdict stale too.
-export async function deleteCachedPreview(key: string, decoders?: readonly string[]): Promise<void> {
+// `spareKept`: an entry the person asked to keep (offline-copies.ts) stays.
+export async function deleteCachedPreview(
+  key: string,
+  decoders?: readonly string[],
+  { spareKept = false }: { spareKept?: boolean } = {},
+): Promise<void> {
   const keys = [key, ...markerKeysOf(key, decoders), ...(decoders ?? []).map((decoder) => verdictKey(key, decoder))];
-  await Promise.all(keys.map((k) => workerDeleteCachedPreview(k).catch(() => {})));
+  await Promise.all(keys.map((k) => workerDeleteCachedPreview(k, spareKept).catch(() => {})));
 }
 
 // What a decoder that checks files first (ImageDecoderContribution.accepts)

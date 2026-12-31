@@ -180,9 +180,10 @@ export async function workerReadMarker(key: string): Promise<string | null> {
   return resp.value;
 }
 
-export async function workerDeleteCachedPreview(key: string): Promise<void> {
+/** `spareKept`: an entry kept (workerKeep) stays. */
+export async function workerDeleteCachedPreview(key: string, spareKept = false): Promise<void> {
   const id = nextId++;
-  await send<Extract<CacheResponse, { type: "delete" }>>({ cmd: "delete", id, key });
+  await send<Extract<CacheResponse, { type: "delete" }>>({ cmd: "delete", id, key, ...(spareKept ? { spareKept } : {}) });
 }
 
 export async function workerClearRawCache(): Promise<{ failed: number }> {

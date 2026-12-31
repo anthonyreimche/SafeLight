@@ -11212,6 +11212,10 @@ export interface OfflineCopiesMade {
 export interface OfflineCopies {
     /** The open project's photos that have a copy, virtual copies included. */
     ids: string[];
+    /** Those whose only copy was made before another program saved the RAW: Develop
+     *  can't draw from it. `make` replaces it. */
+    outdated: string[];
+    /** Every copy on the disk, the outdated ones too. */
     count: number;
     bytes: number;
     /** The copies of every other project. */

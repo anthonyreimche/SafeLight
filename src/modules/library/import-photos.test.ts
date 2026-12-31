@@ -68,6 +68,8 @@ const h = vi.hoisted(() => ({
   floatSignals: [] as (AbortSignal | undefined)[],
   /** RAW cache keys dropped, in order, and how many were by the last putPhoto. */
   dropped: [] as string[],
+  /** Those of h.dropped that go even where the person asked to keep them. */
+  droppedKept: [] as string[],
   droppedAtStore: 0,
   /** Photos handed to catalogStorage().putPhoto. */
   saved: [] as CatalogPhoto[],
@@ -192,8 +194,9 @@ vi.mock("@/raw/raw-cache", () => ({
   decoderMarkerId: () => "libraw",
   cachedKeys: async () => new Set<string>(),
   cacheListing: async () => ({ done: new Set<string>(), stale: new Set<string>() }),
-  deleteCachedPreview: async (key: string) => {
+  deleteCachedPreview: async (key: string, _decoders?: readonly string[], options?: { spareKept?: boolean }) => {
     h.dropped.push(key);
+    if (!options?.spareKept) h.droppedKept.push(key);
   },
   hasDecodeMarker: async () => false,
   rawCacheKey: (rel: string, size: number, rot: number) => `${rel}:${size}:${rot}`,
@@ -391,6 +394,7 @@ beforeEach(() => {
   h.passedOver = false;
   h.saved = [];
   h.dropped = [];
+  h.droppedKept = [];
   h.droppedAtStore = 0;
   h.merged = [];
   h.wholeReads = 0;
@@ -1458,6 +1462,12 @@ describe("reimportPhotos on a file saved again", () => {
     const photo = saved("a.NEF", () => 1);
     await reimportPhotos([photo]);
     expect(h.dropped.slice(h.droppedAtStore)).toContain("a.NEF:64:0");
+  });
+
+  it("leaves an offline copy of the old contents, which tells that the photo needs a new one", async () => {
+    await reimportPhotos([saved("a.NEF", () => 1)]);
+    expect(h.dropped).toContain("a.NEF:64:0");
+    expect(h.droppedKept).toEqual([]);
   });
 
   it("keeps the time and the hash of what it read, for a later open to compare with", async () => {

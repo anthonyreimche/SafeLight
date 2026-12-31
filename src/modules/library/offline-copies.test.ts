@@ -23,7 +23,8 @@ const h = vi.hoisted(() => ({
   metadataRead: [] as string[],
 }));
 
-const keyOf = (p: Pick<CatalogPhoto, "relPath" | "rotation">) => `${p.relPath}:${p.rotation ?? 0}`;
+const keyOf = (p: Pick<CatalogPhoto, "relPath" | "rotation" | "fileRevision">) =>
+  `${p.relPath}${p.fileRevision ? `@${p.fileRevision}` : ""}:${p.rotation ?? 0}`;
 
 vi.mock("@/project/native-fs", () => ({ isNativeFS: () => h.native }));
 vi.mock("@/project/project-store", () => ({
@@ -34,7 +35,9 @@ vi.mock("@/state/catalog-store", () => ({
   useCatalogStore: { getState: () => ({ photos: h.photos, mergeRebuiltPhoto: () => {} }) },
 }));
 vi.mock("@/raw/photo-cache-key", () => ({
-  photoCacheKey: (p: CatalogPhoto) => `${p.relPath}:${p.rotation ?? 0}`,
+  photoCacheKey: (p: CatalogPhoto) => keyOf(p),
+  isEarlierDecode: (key: string, p: CatalogPhoto) =>
+    key.split(/[@:]/)[0] === p.relPath && key.split(":")[0] !== keyOf(p).split(":")[0],
   recallDecoderVerdicts: () => null,
 }));
 vi.mock("@/raw/decode-pool", () => ({ decodePoolSize: () => 3, warmDecodePool: async () => {} }));
@@ -62,7 +65,7 @@ vi.mock("@/catalog/cache-fill", () => ({
   fillCacheEntry: async (p: CatalogPhoto, _generation: number, _signal: AbortSignal, keep: boolean) => {
     h.fills.push({ id: p.id, keep });
     const result = h.fill(p);
-    if (result === "taken") h.entries.set(`${p.relPath}:${p.rotation ?? 0}`, { bytes: 40, kept: keep });
+    if (result === "taken") h.entries.set(keyOf(p), { bytes: 40, kept: keep });
     return result;
   },
 }));
@@ -182,6 +185,15 @@ describe("makeOfflineCopies", () => {
     expect([...h.entries.keys()]).toEqual(["a.NEF:90"]);
   });
 
+  it("drops the copy of a photo's file as it was before it was read again, once the new one is made", async () => {
+    h.entries.set("a.NEF:0", { bytes: 40, kept: true });
+    h.entries.set("b.NEF:0", { bytes: 40, kept: true });
+    h.photos = [raw("a", { fileRevision: "new.1" }), raw("b", { fileRevision: "new.1" })];
+    h.fill = (p) => (p.id === "b" ? "nothing" : "taken");
+    expect(await makeOfflineCopies(["a", "b"])).toMatchObject({ made: ["a"], failed: ["b"] });
+    expect([...h.entries.keys()]).toEqual(["b.NEF:0", "a.NEF@new.1:0"]);
+  });
+
   it.each([
     ["in the browser", () => void (h.native = false), /desktop app/],
     ["with no project open", () => void (h.project = { ...h.project, root: null }), /No project is open/],
@@ -200,7 +212,24 @@ describe("offlineCopies and removeOfflineCopies", () => {
     h.entries.set("b.NEF:0", { bytes: 30, kept: true });
     h.entries.set("c.NEF:0", { bytes: 30, kept: false });
     h.photos = [raw("a"), raw("a2", { relPath: "a.NEF", filename: "a.NEF", copyOf: "a" }), raw("b", { rotation: 90 }), raw("c")];
-    expect(await offlineCopies()).toEqual({ ids: ["a", "a2", "b"], count: 2, bytes: 70, elsewhere: { count: 2, bytes: 70 } });
+    expect(await offlineCopies()).toEqual({ ids: ["a", "a2", "b"], outdated: [], count: 2, bytes: 70, elsewhere: { count: 2, bytes: 70 } });
+  });
+
+  it("tells apart the photos whose copy was made before their file was read again", async () => {
+    h.entries.set("a.NEF:0", { bytes: 40, kept: true });
+    h.entries.set("b.NEF:0", { bytes: 30, kept: true });
+    h.entries.set("b.NEF@new.1:0", { bytes: 30, kept: true });
+    h.entries.set("c.NEF:0", { bytes: 30, kept: false });
+    h.photos = ["a", "b", "c"].map((id) => raw(id, { fileRevision: "new.1" }));
+    h.photos.push(raw("a2", { relPath: "a.NEF", filename: "a.NEF", copyOf: "a", fileRevision: "new.1" }));
+    expect(await offlineCopies()).toMatchObject({ ids: ["b"], outdated: ["a", "a2"], count: 3 });
+  });
+
+  it("removes a photo's copy made before its file was read again too", async () => {
+    h.entries.set("a.NEF:0", { bytes: 40, kept: true });
+    h.photos = [raw("a", { fileRevision: "new.1" }), raw("b")];
+    await removeOfflineCopies(["a"]);
+    expect([...h.entries.keys()]).toEqual([]);
   });
 
   it("removes the copies of the photos named, and no cached one", async () => {

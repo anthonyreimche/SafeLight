@@ -157,7 +157,7 @@ describe("deletePhotosFromDisk", () => {
   it("purges the photo's raw-cache entry", async () => {
     h.photos = [fakePhoto("a", "D:/pics/a.NEF", { rotation: 90 })];
     await deletePhotosFromDisk(["a"]);
-    expect(h.deleteCachedPreview).toHaveBeenCalledWith("a.NEF|25000000|90", ["libraw"]);
+    expect(h.deleteCachedPreview).toHaveBeenCalledWith("a.NEF|25000000|90", ["libraw"], undefined);
   });
 
   it("removes trashed photos from the catalogue in batches as it goes, each once", async () => {

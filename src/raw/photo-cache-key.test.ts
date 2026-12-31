@@ -11,7 +11,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { decoderChain, dropImageDecoders, isExtensionEntry, registerImageDecoder, rememberAccepts } from "@/catalog/image-decoders";
 import { useSettings } from "@/state/settings-store";
-import { photoCacheKey, photoDecodeKeys, photoMarkerKey, rawDecoders, rawSignature } from "./photo-cache-key";
+import { isEarlierDecode, photoCacheKey, photoDecodeKeys, photoMarkerKey, rawDecoders, rawSignature } from "./photo-cache-key";
 
 const local = { relPath: "2026/DSCF2946.RAF", fileSize: 31_457_280, rotation: 90 };
 
@@ -109,6 +109,33 @@ describe("photoCacheKey with an extension's RAW decoder", () => {
     useSettings.setState({ decoderOrder: { nef: ["ext.raw/fast", "libraw"] } });
 
     expect(photoCacheKey({ ...nef, relPath: "a.CR3" })).toBe("v6:a.CR3:7:0");
+  });
+});
+
+describe("isEarlierDecode", () => {
+  const now = { relPath: "a/b.NEF", fileSize: 8, rotation: 90, fileRevision: "c7028d94d949fde5.mybb2eqc" };
+
+  it.each([
+    ["as it was imported", photoCacheKey({ ...now, fileRevision: undefined })],
+    ["of another size", photoCacheKey({ ...now, fileSize: 7 })],
+    ["saved again since", photoCacheKey({ ...now, fileRevision: "size.7", rotation: 0 })],
+    ["read by another decoder", `${photoCacheKey({ ...now, fileSize: 7 })}:ext.raw/fast@1.2.0>libraw`],
+  ])("knows a decode of the photo's file %s", (_when, key) => {
+    expect(isEarlierDecode(key, now)).toBe(true);
+  });
+
+  it("isn't fooled by the file as it is, another turn or decoder of it, or another photo", () => {
+    expect(isEarlierDecode(photoCacheKey(now), now)).toBe(false);
+    expect(isEarlierDecode(photoCacheKey({ ...now, rotation: 0 }), now)).toBe(false);
+    expect(isEarlierDecode(`${photoCacheKey(now)}:ext.raw/fast@1.2.0>libraw`, now)).toBe(false);
+    expect(isEarlierDecode(photoCacheKey({ ...now, relPath: "a/b.NEF.NEF", fileSize: 7 }), now)).toBe(false);
+    expect(isEarlierDecode(photoCacheKey({ ...now, relPath: "a/b.NEF@2.NEF", fileSize: 7 }), now)).toBe(false);
+  });
+
+  it("goes by the key of a library source's photo, not its path", () => {
+    const listed = { ...now, sourceKey: "k1" };
+    expect(isEarlierDecode(photoCacheKey({ ...listed, relPath: "moved.NEF", fileSize: 7 }), listed)).toBe(true);
+    expect(isEarlierDecode(photoCacheKey({ ...now, fileSize: 7 }), listed)).toBe(false);
   });
 });
 
