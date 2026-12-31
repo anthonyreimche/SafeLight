@@ -7,7 +7,7 @@
 // by plumbing, one call at a time, every file landing whole, refs last. Runs
 // against temp folders; the system git, when it is on PATH, checks the result.
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { execFileSync } from "node:child_process";
 import fsp from "node:fs/promises";
 import os from "node:os";
@@ -20,6 +20,10 @@ import { refNameProblem } from "./git-paths.cjs";
 // A git hook (the pre-push check) runs these tests with GIT_DIR and friends
 // set, which would point every git command below at the hook's repository.
 for (const key of Object.keys(process.env)) if (key.startsWith("GIT_")) delete process.env[key];
+
+// Real repositories of many small files, which a virus scanner reads one by one: on a
+// busy disk that is seconds of work, not a hang.
+vi.setConfig({ testTimeout: 30_000 });
 
 let root: string;
 let gitdir: string;

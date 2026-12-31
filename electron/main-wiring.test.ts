@@ -1101,3 +1101,23 @@ describe("outdated launcher", () => {
     expect(PRELOAD).toMatch(/outdatedPackage: \(\) => ipcRenderer\.invoke\("updates:outdated-package"\)/);
   });
 });
+
+// Electron denies whatever this handler doesn't grant: with "fullscreen" left
+// out, F and a slideshow's full screen did nothing (#439).
+describe("permissions the app's pages are granted", () => {
+  const granted = () => {
+    const list = /const ALLOWED_PERMISSIONS = new Set\(\[([\s\S]*?)\]\);/.exec(MAIN)?.[1] ?? "";
+    return [...list.replace(/\/\/.*$/gm, "").matchAll(/"([^"]+)"/g)].map((m) => m[1]).sort();
+  };
+
+  it("are the file, clipboard, storage and full-screen ones, and keeping the display on", () => {
+    expect(granted()).toEqual([
+      "clipboard-sanitized-write",
+      "file-system-access",
+      "fileSystem",
+      "fullscreen",
+      "persistent-storage",
+      "screen-wake-lock",
+    ]);
+  });
+});

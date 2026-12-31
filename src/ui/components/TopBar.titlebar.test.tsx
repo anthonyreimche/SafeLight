@@ -16,18 +16,28 @@ const TRAFFIC_LIGHTS_WIDTH = 78; // macOS
 afterEach(() => {
   vi.unstubAllGlobals();
   document.documentElement.removeAttribute("style");
-  vi.resetModules();
 });
 
-async function renderBar(platform: string, uiScale: number) {
+/** The bar as the app loads it on `platform`, which it reads once, as it loads. */
+async function loadBar(platform: string) {
   vi.resetModules();
+  vi.stubGlobal("safelightNative", { platform });
+  const { useSettings } = await import("@/state/settings-store");
+  const { TopBar } = await import("./TopBar");
+  vi.unstubAllGlobals();
+  return { platform, useSettings, TopBar };
+}
+
+// Loaded here, once a platform, and not in each test: the bar brings most of the app
+// with it, which is seconds of work on a busy computer and not what a test times.
+const bars = [await loadBar("win32"), await loadBar("linux"), await loadBar("darwin")];
+
+function renderBar({ platform, useSettings, TopBar }: (typeof bars)[number], uiScale: number) {
   const setOverlay = vi.fn(async () => {});
   vi.stubGlobal("safelightNative", { platform, titlebar: { setOverlay } });
   document.documentElement.style.setProperty("--color-surface-1", "#222");
   document.documentElement.style.setProperty("--color-text-secondary", "#ccc");
-  const { useSettings } = await import("@/state/settings-store");
   useSettings.setState({ uiScale });
-  const { TopBar } = await import("./TopBar");
   const { container } = render(<TopBar />);
   const bar = container.firstElementChild as HTMLElement;
   return { bar, setOverlay };
@@ -39,9 +49,10 @@ function onScreen(length: string, uiScale: number): number {
   return (px / uiScale) * uiScale;
 }
 
-describe.each(["win32", "linux", "darwin"])("TopBar on %s", (platform) => {
-  it.each([0.8, 0.9, 1, 1.25, 1.5, 2])("tracks the controls at scale %s", async (uiScale) => {
-    const { bar, setOverlay } = await renderBar(platform, uiScale);
+describe.each(bars)("TopBar on $platform", (loaded) => {
+  const { platform } = loaded;
+  it.each([0.8, 0.9, 1, 1.25, 1.5, 2])("tracks the controls at scale %s", (uiScale) => {
+    const { bar, setOverlay } = renderBar(loaded, uiScale);
 
     expect(setOverlay).toHaveBeenLastCalledWith("#222", "#ccc", uiScale);
     expect(document.documentElement.style.getPropertyValue("--ui-scale")).toBe(String(uiScale));

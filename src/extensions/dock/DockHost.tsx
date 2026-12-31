@@ -21,6 +21,7 @@ import {
 import { useShallow } from "zustand/react/shallow";
 import { ContextMenu, type ContextMenuEntry } from "@/ui/components/ContextMenu";
 import { ErrorBoundary } from "@/ui/components/ErrorBoundary";
+import { ResizeSeparator } from "@/ui/components/ResizeSeparator";
 import { Button } from "../ui-kit";
 import {
   useRegistry,
@@ -48,7 +49,10 @@ import {
   MAX_BOTTOM,
   MAX_RAIL,
   MIN_BOTTOM,
+  MIN_FLOAT,
+  MIN_FLOAT_HEIGHT,
   MIN_RAIL,
+  spotlitPanel,
   useDockStore,
   type DockSide,
   type RailState,
@@ -64,9 +68,12 @@ import {
   returnToPlace,
   togglePinned,
 } from "./actions";
-import { startFloatResize, startHeaderDrag, startResize } from "./dnd";
+import { clamp, startFloatResize, startHeaderDrag, startResize, stepFloatSize } from "./dnd";
+import { closeWithFocus, keepHeaderFocus } from "./header-focus";
+import { panelMoves } from "./moves";
 import { usePanelExtensionItems } from "./panel-extension-menu";
 import { prewarmPanel } from "./prewarm";
+import { revealPanel } from "./reveal";
 import { EASE_OUT, MOTION_FAST_MS } from "@/ui/motion";
 import { reducedMotion } from "@/ui/reduced-motion";
 import { useT } from "@/i18n";
@@ -211,17 +218,25 @@ function PanelHeader({ id }: { id: string }) {
     (s) => id in s.floating && (!!s.floating[id].home || (!!module && module === s.module)),
   );
   const extensionItems = usePanelExtensionItems(extensionId);
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  // Read as the menu opens: a header that followed the rails would redraw with
+  // every step of a resize.
+  const moves = menu ? panelMoves(useDockStore.getState(), id) : [];
+  const moveItems = moves.map(({ label, run }) => ({
+    label: t(label),
+    onClick: () => {
+      keepHeaderFocus(id, run);
+      revealPanel(id);
+    },
+  }));
   const panelItems = [
-    ...(returnable ? [{ label: t("dock.returnToPlace"), onClick: () => void returnToPlace(id) }] : []),
+    ...(returnable ? [{ label: t("dock.returnToPlace"), onClick: () => keepHeaderFocus(id, () => void returnToPlace(id)) }] : []),
     ...(pinnable ? [{ label: t(pinned ? "dock.unpin" : "dock.pin"), onClick: () => togglePinned(id) }] : []),
     ...(onReset ? [{ label: t("dock.resetDefaults"), onClick: onReset }] : []),
   ];
-  const menuItems: ContextMenuEntry[] = [
-    ...panelItems,
-    ...(panelItems.length && extensionItems.length ? (["separator"] as const) : []),
-    ...extensionItems,
-  ];
-  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const menuItems: ContextMenuEntry[] = [panelItems, moveItems, extensionItems]
+    .filter((group) => group.length > 0)
+    .flatMap((group, i) => (i > 0 ? ["separator" as const, ...group] : group));
   // Led by the full title, which the rail's width may cut short.
   const headerTip = [
     source ? t("shell.panelFromSource", { title, source }) : title,
@@ -229,7 +244,7 @@ function PanelHeader({ id }: { id: string }) {
       clickHint,
       ...(returnable ? [t(onMac() ? "dock.header.returnMac" : "dock.header.return")] : []),
       t("dock.header.drag"),
-      ...(menuItems.length ? [t("dock.header.menu")] : []),
+      t("dock.header.menu"),
     ].join(" · "),
   ].join("\n");
   return (
@@ -237,14 +252,10 @@ function PanelHeader({ id }: { id: string }) {
       onPointerDown={(e) => startHeaderDrag(id, e, containerRef?.current ?? null)}
       onMouseDown={noAutoscroll}
       onPointerEnter={() => prewarmPanel(id)}
-      onContextMenu={
-        menuItems.length
-          ? (e) => {
-              e.preventDefault();
-              setMenu({ x: e.clientX, y: e.clientY });
-            }
-          : undefined
-      }
+      onContextMenu={(e) => {
+        e.preventDefault();
+        setMenu({ x: e.clientX, y: e.clientY });
+      }}
       className="flex h-7 shrink-0 cursor-grab select-none items-center gap-1.5 border-b border-border-subtle bg-surface-2 px-2"
     >
       <span className="w-2 text-[9px] text-text-muted" aria-hidden="true">
@@ -297,12 +308,13 @@ function PanelHeader({ id }: { id: string }) {
       <span
         role="button"
         tabIndex={0}
+        data-panel-title={id}
         aria-expanded={!collapsed}
         title={headerTip}
         onKeyDown={(e) => {
           if (e.key !== "Enter" && e.key !== " ") return;
           e.preventDefault();
-          clickHeader(id, e);
+          keepHeaderFocus(id, () => clickHeader(id, e));
         }}
         className="flex-1 truncate text-[11px] uppercase tracking-wider text-text-secondary"
       >
@@ -315,7 +327,7 @@ function PanelHeader({ id }: { id: string }) {
           size="icon"
           title={t("dock.pinned.tooltip")}
           aria-label={t("dock.unpinPanel", { title })}
-          onClick={() => togglePinned(id)}
+          onClick={(e) => (e.detail === 0 ? keepHeaderFocus(id, () => togglePinned(id)) : togglePinned(id))}
         >
           <PinIcon />
         </Button>
@@ -324,14 +336,14 @@ function PanelHeader({ id }: { id: string }) {
         type="button"
         title={t("dock.close.tooltip")}
         aria-label={t("dock.closePanel", { title })}
-        onClick={() => closeDockPanel(id)}
+        // A press from the keyboard has no click count. After the pointer's, the
+        // focus stays off the panels, so Space is still the photo's.
+        onClick={(e) => (e.detail === 0 ? closeWithFocus(id) : closeDockPanel(id))}
         className="ml-1 flex h-5 w-5 shrink-0 items-center justify-center rounded text-[12px] leading-none text-text-muted hover:bg-surface-3 hover:text-text-primary"
       >
         ×
       </button>
-      {menu && menuItems.length > 0 && (
-        <ContextMenu x={menu.x} y={menu.y} items={menuItems} onClose={() => setMenu(null)} />
-      )}
+      {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems} onClose={() => setMenu(null)} />}
     </div>
   );
 }
@@ -395,12 +407,19 @@ function ExpandEnter({
 }
 
 /** Marks the panel last pressed or focused for stylesheets (`.sl-dock-panel`,
- *  `data-active`). React events bubble out of portals, so a panel's popups
+ *  `data-active`), and the one index.css leaves alone as it dims around an
+ *  expanded panel (`data-spotlit`). React events bubble out of portals, so a panel's popups
  *  count as the panel. */
 function usePanelInUse(id: string) {
   const active = useDockStore((s) => s.active === id);
+  const spotlit = useDockStore((s) => spotlitPanel(s) === id);
   const use = () => setActivePanel(id);
-  return { "data-active": active ? "" : undefined, onPointerDownCapture: use, onFocusCapture: use };
+  return {
+    "data-active": active ? "" : undefined,
+    "data-spotlit": spotlit ? "" : undefined,
+    onPointerDownCapture: use,
+    onFocusCapture: use,
+  };
 }
 
 /** `stretch` panels fill the remaining rail space and let the body scroll
@@ -420,6 +439,7 @@ const DockedPanel = memo(function DockedPanel({
   const extensionId = useRegistry((s) => s.panels[id]?.extensionId);
   const enter = useExpandedEnter(collapsed);
   const inUse = usePanelInUse(id);
+  const title = usePanelTitle(id);
   const body = (
     <PanelErrorBoundary id={id}>
       <PanelBody id={id} />
@@ -429,6 +449,8 @@ const DockedPanel = memo(function DockedPanel({
     <div
       data-dock-panel={id}
       data-extension={extensionId}
+      role="group"
+      aria-label={title}
       {...inUse}
       className={`sl-dock-panel border-b border-border ${
         stretch ? "flex min-h-0 min-w-0 flex-1 flex-col" : "shrink-0"
@@ -505,11 +527,14 @@ const Rail = memo(function Rail({ rail }: { rail: RailState }) {
     ),
   );
   const columnRef = useRef<HTMLDivElement>(null);
+  const t = useT();
   const tops = usePinnedTops(columnRef, pinnedIds);
   return (
     <PlacementCtx.Provider value={PLACEMENTS[rail.side]}>
       <div
         data-rail={rail.id}
+        role="region"
+        aria-label={t(rail.side === "left" ? "dock.leftPanels" : "dock.rightPanels")}
         onMouseDown={noRailAutoscroll}
         className={`relative h-full shrink-0 bg-surface-1 ${
           rail.side === "left" ? "border-r" : "border-l"
@@ -534,7 +559,14 @@ const Rail = memo(function Rail({ rail }: { rail: RailState }) {
             />
           ))}
         </div>
-        <div
+        <ResizeSeparator
+          label={t(rail.side === "left" ? "dock.leftWidth" : "dock.rightWidth")}
+          orientation="vertical"
+          value={rail.width}
+          min={MIN_RAIL}
+          max={MAX_RAIL}
+          grows={rail.side === "left" ? "ArrowRight" : "ArrowLeft"}
+          onStep={(by) => setRailWidth(rail.id, clamp(rail.width + by, MIN_RAIL, MAX_RAIL))}
           onPointerDown={(e) =>
             startResize(e, rail.width, MIN_RAIL, MAX_RAIL,
               rail.side === "left" ? 1 : -1,
@@ -555,13 +587,17 @@ const BottomRail = memo(function BottomRail({ rail }: { rail: RailState }) {
   // the canvas takes back the band instead of looking at an empty strip. (One
   // collapsed panel beside an expanded one just narrows to its own header.)
   const allCollapsed = useDockStore((s) => rail.panels.every((id) => s.collapsed[id]));
+  const t = useT();
+  const height = rail.height ?? DEFAULT_BOTTOM;
   return (
     <PlacementCtx.Provider value={PLACEMENTS.bottom}>
       <div
         data-rail={rail.id}
+        role="region"
+        aria-label={t("dock.bottomPanels")}
         onMouseDown={noRailAutoscroll}
         className="relative w-full shrink-0 border-t border-border bg-surface-1"
-        style={allCollapsed ? undefined : { height: rail.height ?? DEFAULT_BOTTOM }}
+        style={allCollapsed ? undefined : { height }}
       >
         <div
           className={`flex overflow-hidden [&>*:not(:last-child)]:border-r ${
@@ -575,9 +611,16 @@ const BottomRail = memo(function BottomRail({ rail }: { rail: RailState }) {
         {/* Nothing to resize while it's folded away; the stored height comes
             back when a panel is expanded again. */}
         {!allCollapsed && (
-          <div
+          <ResizeSeparator
+            label={t("dock.bottomHeight")}
+            orientation="horizontal"
+            value={height}
+            min={MIN_BOTTOM}
+            max={MAX_BOTTOM}
+            grows="ArrowUp"
+            onStep={(by) => setRailHeight(rail.id, clamp(height + by, MIN_BOTTOM, MAX_BOTTOM))}
             onPointerDown={(e) =>
-              startResize(e, rail.height ?? DEFAULT_BOTTOM, MIN_BOTTOM, MAX_BOTTOM, -1,
+              startResize(e, height, MIN_BOTTOM, MAX_BOTTOM, -1,
                 (h) => setRailHeight(rail.id, h), "y")
             }
             className="absolute -top-0.5 left-0 z-10 h-1 w-full cursor-row-resize hover:bg-accent/40"
@@ -598,6 +641,7 @@ const FloatingPanel = memo(function FloatingPanel({ id }: { id: string }) {
   const heightOn = useSettings((s) => s.floatPanelHeight);
   const enter = useExpandedEnter(collapsed);
   const inUse = usePanelInUse(id);
+  const title = usePanelTitle(id);
   const t = useT();
   if (!pos) return null;
   // Given a height, the window holds it and the body fills what the header
@@ -618,10 +662,14 @@ const FloatingPanel = memo(function FloatingPanel({ id }: { id: string }) {
     : { left: pos.x, top: pos.y };
   const resize = (axes: "x" | "y" | "xy") => (e: ReactPointerEvent) =>
     startFloatResize(id, e, axes, containerRef?.current ?? null);
+  const step = (axis: "x" | "y") => (by: number, edge: HTMLElement) =>
+    stepFloatSize(id, edge, axis, by, containerRef?.current ?? null);
   const fitHeight = () => setFloatSize(id, { height: null });
   return (
     <div
       data-extension={extensionId}
+      role="group"
+      aria-label={title}
       {...inUse}
       onPointerDown={() => bringToFront(id)}
       className="sl-dock-panel sl-floating-panel absolute flex flex-col overflow-hidden rounded border border-border bg-surface-1 shadow-2xl"
@@ -648,16 +696,32 @@ const FloatingPanel = memo(function FloatingPanel({ id }: { id: string }) {
           </div>
         </ExpandEnter>
       )}
-      <div
+      <ResizeSeparator
         data-float-resize="x"
+        label={t("dock.windowWidth", { title })}
+        orientation="vertical"
+        value={pos.width}
+        min={MIN_FLOAT}
+        max={window.innerWidth}
+        grows="ArrowRight"
+        onStep={step("x")}
         onPointerDown={resize("x")}
         className="absolute right-0 top-0 h-full w-1 cursor-col-resize hover:bg-accent/40"
       />
       {/* A folded window is its header alone: no height to set. */}
       {heightOn && !collapsed && (
         <>
-          <div
+          <ResizeSeparator
             data-float-resize="y"
+            label={t("dock.windowHeight", { title })}
+            orientation="horizontal"
+            value={pos.height ?? MIN_FLOAT_HEIGHT}
+            min={MIN_FLOAT_HEIGHT}
+            max={window.innerHeight}
+            aria-valuetext={sized ? undefined : t("dock.naturalHeight")}
+            grows="ArrowDown"
+            onStep={step("y")}
+            onFit={fitHeight}
             title={t("dock.fitHeight")}
             onPointerDown={resize("y")}
             onDoubleClick={fitHeight}
@@ -665,6 +729,7 @@ const FloatingPanel = memo(function FloatingPanel({ id }: { id: string }) {
           />
           <div
             data-float-resize="xy"
+            aria-hidden="true"
             title={t("dock.fitHeight")}
             onPointerDown={resize("xy")}
             onDoubleClick={fitHeight}

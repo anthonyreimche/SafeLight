@@ -1037,6 +1037,8 @@ if (!app.requestSingleInstanceLock()) {
       "file-system-access", // older/alternate name, kept for safety
       "clipboard-sanitized-write", // navigator.clipboard.writeText
       "persistent-storage", // keep IndexedDB (project handles, cache) from eviction
+      "fullscreen", // F, and an extension's full-screen view
+      "screen-wake-lock", // keep the display on, such as through a slideshow
     ]);
     // requestPermission() — needs a user gesture (the Reconnect button / Open
     // Folder click). Governs the browser-style re-grant path.

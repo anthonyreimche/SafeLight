@@ -24,7 +24,7 @@ import photoTypes from "../../../electron/photo-types.json";
 import { isTiffName } from "@/raw/tiff-image";
 import type { DecodeFailure } from "@/raw/decode";
 import { getSettings } from "@/state/settings-store";
-import { nativePathOf, readFileSlice, type FileSlice } from "@/project/native-fs";
+import { nativePathOf, partsOf, readFileSlice, type FileSlice } from "@/project/native-fs";
 import { isSourceFile, readSourcePreview, sourceItemOf } from "@/project/library-sources";
 import { createThumbnail } from "./import-thumb-task";
 import {
@@ -227,7 +227,7 @@ export async function importPhoto(
   });
   if (prefix.data.length >= prefix.size) return buildPhoto(file, directoryHandle, fileHandle);
 
-  const tags = await readTags(file);
+  const tags = await readTags(partsOf(fileHandle, prefix));
   const pix = await workerThumb(file, tags.exif.orientation);
   if (!pix) return whole();
   return {

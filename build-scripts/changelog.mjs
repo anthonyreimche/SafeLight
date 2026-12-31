@@ -71,6 +71,15 @@ export function releaseNotes(source, version) {
   return found.body.join("\n").trim();
 }
 
+/** What [Unreleased] holds for the coming release, without the plans: a
+ *  pre-release's notes. */
+export function unreleasedNotes(source) {
+  const found = section(source.split(/\r?\n/), UNRELEASED);
+  if (!found) return "";
+  const pending = groups(found.body).filter((g) => !KEEP_UNRELEASED.includes(g.title));
+  return blockOf(pending).join("\n").trim();
+}
+
 const run = () => {
   const [command, version, date = new Date().toISOString().slice(0, 10)] = process.argv.slice(2);
   const file = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "docs", "user", "changelog.md");

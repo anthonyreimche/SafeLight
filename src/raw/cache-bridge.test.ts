@@ -46,6 +46,9 @@ class FakeWorker {
   }
 }
 
+// Loaded ahead of the tests, so the first doesn't time what reading it in takes.
+await import("./cache-bridge");
+
 // The bridge keeps its worker in module scope, and native-fs brands handles
 // with a module-local symbol, so both load fresh, together, for each case.
 async function load() {

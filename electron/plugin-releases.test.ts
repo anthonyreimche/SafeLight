@@ -20,6 +20,7 @@ import {
   findRelease,
   isPrerelease,
   isSemver,
+  meetsMinimum,
   mustContainFor,
   newestRunnable,
   normaliseReleases,
@@ -67,6 +68,12 @@ describe("semver mirror", () => {
       expect(isSemver(t), t).toBe(appSemver.isSemver(t));
       expect(isPrerelease(t), t).toBe(appSemver.isPrerelease(t));
     }
+  });
+
+  it("judges a minimum version the way src/update/semver.ts does", () => {
+    for (const a of TABLE)
+      for (const b of TABLE)
+        expect(meetsMinimum(a, b), `${a} for ${b}`).toBe(appSemver.meetsMinimum(a, b));
   });
 });
 
@@ -928,6 +935,13 @@ describe("withRunnable", () => {
       await withRunnable({ remote, appVersion: "3.2.7", releaseList, manifestAt: manifestsAt({}) }),
     ).toEqual(remote);
     expect(releaseList).not.toHaveBeenCalled();
+  });
+
+  it("runs what the coming release can on its pre-release", async () => {
+    const remote = { version: "1.3.0", minAppVersion: "3.2.8" };
+    expect(
+      await withRunnable({ remote, appVersion: "3.2.8-beta.1", releaseList: async () => list, manifestAt: manifestsAt({}) }),
+    ).toEqual(remote);
   });
 
   it("names the newest version that runs here when the latest can't", async () => {

@@ -16,7 +16,7 @@ const { replacePlugin, settlePlugin, removePlugin, contains } = require("../plug
 const { unzip } = require("../unzip.cjs");
 const {
   checkInstallFiles,
-  compareSemver,
+  meetsMinimum,
   downloadReleaseFiles,
   isSemver,
   mustContainFor,
@@ -76,7 +76,7 @@ function createInstaller({
   // renderer's helper). A too-old install is refused before any files are
   // written; the renderer can't know minAppVersion until the manifest lands.
   function appOlderThan(minVersion) {
-    return compareSemver(appVersion(), minVersion) < 0;
+    return !meetsMinimum(appVersion(), minVersion);
   }
 
   function installedFolders() {

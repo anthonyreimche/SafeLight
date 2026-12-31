@@ -78,7 +78,7 @@ Browsers reset folder permissions between sessions. One click re-grants access t
 
 ### Does Safelight support RAW files?
 
-Yes. Safelight decodes RAW at full resolution via libraw-wasm, with an in-house decoder for uncompressed CFA/DNG, covering NEF, CR2, CR3, ARW, DNG, ORF, RAF, PEF, SRW, RW2, IIQ, 3FR, NRW, KDC, MOS, MRW, ERF, SR2, and X3F. If a file can't be decoded, Safelight falls back to the embedded JPEG preview so it always displays, and Develop's corner says "Preview (Safelight can't open this RAW yet)". Once two launches have failed on a file, Safelight opens it on that preview straight away instead of trying again each time. After an update, **Re-import** the photo, or use **Preferences ▸ Previews ▸ Clear preview cache**, to try it again.
+Yes. Safelight decodes RAW at full resolution via libraw-wasm, with an in-house decoder for uncompressed CFA/DNG, covering NEF, CR2, CR3, ARW, DNG, ORF, RAF, PEF, SRW, RW2, IIQ, 3FR, NRW, KDC, MOS, MRW, ERF, and SR2. [Supported Cameras](supported-cameras.md) lists the cameras, and which of them have been tried. If a file can't be decoded, Safelight falls back to the embedded JPEG preview so it always displays, and Develop's corner says "Preview (Safelight can't open this RAW yet)". Once two launches have failed on a file, Safelight opens it on that preview straight away instead of trying again each time. After an update, **Re-import** the photo, or use **Preferences ▸ Previews ▸ Clear preview cache**, to try it again.
 
 ### Can I make local adjustments?
 
