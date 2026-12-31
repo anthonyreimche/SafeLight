@@ -29,5 +29,9 @@ export default {
   "export.starting": "Safelight's extensions are still starting. Try again in a moment.",
   "export.noGraphics": "This computer can't run Safelight's image engine.",
   "export.reason.graphicsReset": "the graphics driver reset",
+  "export.reason.memory": "There isn't enough memory to export it at this size. Close other apps, or export it smaller.",
+  "export.cut.one": "The export stopped at {name}, because Safelight had to reload.",
+  "export.cut.many": "The export stopped at {name}, photo {at} of {total}, because Safelight had to reload.",
+  "export.cut.why": "The computer may have run out of memory: close other apps, or export smaller, and try again.",
   "export.reason.render": "render failed",
 } as const;

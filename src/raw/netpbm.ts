@@ -7,12 +7,14 @@
 // neither libraw nor the browser's createImageBitmap, so we parse them here and
 // hand back an ImageBitmap that flows through the normal 8-bit (JPEG-like) path.
 //
-// Supported magics: P1/P4 (bitmap), P2/P5 (greyscale), P3/P6 (RGB). 16-bit
-// samples (maxval > 255) are scaled down to 8-bit for display. ImageData and
+// Supported magics: P1/P4 (bitmap), P2/P5 (greyscale), P3/P6 (RGB). Samples of
+// over 8 bits (maxval > 255) are scaled down to 8 in the bitmap; readNetpbmCodes
+// gives them whole, for a photo read at its file's own depth (file-codes.ts). ImageData and
 // createImageBitmap are available on both the main thread and in workers, so
 // this needs no DOM.
 
 import { MAX_DECODE_PIXELS } from "./decode-limits";
+import type { FileCodes } from "./file-codes";
 import { getExtension } from "./raw-preview";
 
 const NETPBM_EXTENSIONS = new Set([".ppm", ".pgm", ".pbm", ".pnm"]);
@@ -71,6 +73,91 @@ function readBit(buf: Uint8Array, start: number): { bit: string; pos: number } {
   return { bit: String.fromCharCode(c), pos: pos + 1 };
 }
 
+interface Header {
+  /** The magic number's digit, 1 to 6. */
+  type: number;
+  width: number;
+  height: number;
+  /** The white of a sample; 1 for a bitmap, which names none. */
+  maxval: number;
+  /** Just past the last header token. */
+  end: number;
+}
+
+function readHeader(buf: Uint8Array): Header | null {
+  if (buf.length < 2 || buf[0] !== 80 /* P */) return null;
+  const magicR = readToken(buf, 0);
+  if (!/^P[1-6]$/.test(magicR.token)) return null;
+  const type = Number(magicR.token[1]);
+
+  let pos = magicR.pos;
+  const wR = readToken(buf, pos); pos = wR.pos;
+  const hR = readToken(buf, pos); pos = hR.pos;
+  const width = Number(wR.token);
+  const height = Number(hR.token);
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0) {
+    return null;
+  }
+
+  let maxval = 1;
+  if (type !== 1 && type !== 4) {
+    const mR = readToken(buf, pos); pos = mR.pos;
+    maxval = Number(mR.token);
+    if (!Number.isInteger(maxval) || maxval < 1 || maxval > 65535) return null;
+  }
+  return { type, width, height, maxval, end: pos };
+}
+
+const isColour = (type: number): boolean => type === 3 || type === 6;
+const isBinary = (type: number): boolean => type >= 4;
+
+/** Where the binary samples start. The spec ends the header at a single whitespace
+ *  byte, and only that one may be skipped: a sample byte can legitimately be 0x20
+ *  or 0x0A, so eating every whitespace byte would consume pixel data. CRLF is the
+ *  exception: the pair is one line terminator. */
+const samplesAt = (buf: Uint8Array, end: number): number => end + (buf[end] === 13 && buf[end + 1] === 10 ? 2 : 1);
+
+/** As much of a file as holds its header, unless it opens with a long comment. */
+export const NETPBM_HEADER_BYTES = 4096;
+
+/** Whether a file that starts with `head` holds more than 8 bits a sample; true
+ *  as well where its header runs on past `head`, which only a long comment does. */
+export function isDeepNetpbmHead(head: Uint8Array): boolean {
+  const header = readHeader(head);
+  if (header !== null && header.end < head.length) return header.maxval > 255;
+  return /^P[2356]/.test(String.fromCharCode(...head.subarray(0, 2)));
+}
+
+/** A Netpbm file's samples of over 8 bits, stretched from its own white to 16;
+ *  null for one of 8 bits or fewer, or that can't be read. */
+export function readNetpbmCodes(buffer: ArrayBuffer): FileCodes | null {
+  const buf = new Uint8Array(buffer);
+  const header = readHeader(buf);
+  if (!header || header.maxval <= 255) return null;
+  const { type, width, height, maxval } = header;
+  if (width * height > MAX_DECODE_PIXELS) return null;
+  const channels = isColour(type) ? 3 : 1;
+  const count = width * height * channels;
+  const stretch = 65535 / maxval;
+  let pos = isBinary(type) ? samplesAt(buf, header.end) : header.end;
+  if (isBinary(type) && pos + count * 2 > buf.length) return null;
+  const data = new Uint16Array(count);
+  for (let i = 0; i < count; i++) {
+    let sample: number;
+    if (isBinary(type)) {
+      sample = (buf[pos] << 8) | buf[pos + 1];
+      pos += 2;
+    } else {
+      const read = readToken(buf, pos);
+      sample = Number(read.token);
+      if (read.token === "" || !Number.isInteger(sample)) return null;
+      pos = read.pos;
+    }
+    data[i] = Math.min(65535, Math.round(sample * stretch));
+  }
+  return { data, width, height, channels, bits: 16, colour: null };
+}
+
 /**
  * Decode a Netpbm file to an ImageBitmap, or null if it isn't a parseable
  * Netpbm image. Best-effort: malformed/truncated files return null so the
@@ -83,44 +170,19 @@ export async function decodeNetpbm(file: Blob): Promise<ImageBitmap | null> {
   } catch {
     return null;
   }
-  if (buf.length < 2 || buf[0] !== 80 /* P */) return null;
-
-  const magicR = readToken(buf, 0);
-  const magic = magicR.token;
-  if (!/^P[1-6]$/.test(magic)) return null;
-  const type = Number(magic[1]);
-  const isBitmap = type === 1 || type === 4; // P1/P4 have no maxval, 1 bit/sample
-  const channels = type === 3 || type === 6 ? 3 : 1;
-
-  let pos = magicR.pos;
-  const wR = readToken(buf, pos); pos = wR.pos;
-  const hR = readToken(buf, pos); pos = hR.pos;
-  const width = Number(wR.token);
-  const height = Number(hR.token);
-  if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0) {
-    return null;
-  }
+  const header = readHeader(buf);
+  if (!header) return null;
+  const { type, width, height, maxval } = header;
   if (width * height > MAX_DECODE_PIXELS) return null;
-
-  let maxval = 1;
-  if (!isBitmap) {
-    const mR = readToken(buf, pos); pos = mR.pos;
-    maxval = Number(mR.token);
-    if (!Number.isInteger(maxval) || maxval < 1 || maxval > 65535) return null;
-  }
+  const channels = isColour(type) ? 3 : 1;
+  let pos = header.end;
 
   const out = new Uint8ClampedArray(width * height * 4);
   const scale = (v: number): number => Math.round((v / maxval) * 255);
-  const binary = type === 4 || type === 5 || type === 6;
   const twoBytes = maxval > 255;
 
-  if (binary) {
-    // The spec ends the header at a single whitespace byte, and only that one
-    // may be skipped: a sample byte can legitimately be 0x20 or 0x0A, so eating
-    // every whitespace byte would consume pixel data. CRLF is the exception —
-    // the pair is one line terminator.
-    const crlf = buf[pos] === 13 && buf[pos + 1] === 10;
-    let p = pos + (crlf ? 2 : 1);
+  if (isBinary(type)) {
+    let p = samplesAt(buf, pos);
     if (type === 4) {
       // Packed bits, MSB first, one row padded to a whole byte. 1 = black.
       const rowBytes = Math.ceil(width / 8);

@@ -23,6 +23,7 @@ import {
 import type { AverageJob, AveragedFrame } from "./area-average";
 import type { LinearDngJob, LinearDngResult } from "./linear-dng";
 import type { FilePicture, FilePreview } from "./file-codes";
+import { OutOfMemoryError } from "./out-of-memory";
 import {
   answerFrameRequest,
   decodesFile,
@@ -205,7 +206,8 @@ export interface FramePriority {
 }
 
 function failure(reply: FrameReply): Error | null {
-  return reply.op === "error" ? new Error(reply.message) : null;
+  if (reply.op !== "error") return null;
+  return reply.outOfMemory ? new OutOfMemoryError() : new Error(reply.message);
 }
 
 /** The job's frame, turned upright, with its cache entry when asked for: built
@@ -267,8 +269,8 @@ export async function convertInputFrame(job: ProfileJob, priority?: FramePriorit
   return reply.frame;
 }
 
-/** A TIFF or 16-bit PNG read at its own bit depth and through its own profile
- *  (file-codes.ts), averaged down to `job.targetEdge` and turned, off the main
+/** A TIFF, 16-bit PNG or 16-bit netpbm file read at its own bit depth and through
+ *  its own profile (file-codes.ts), averaged down to `job.targetEdge` and turned, off the main
  *  thread; a bitmap, neither averaged nor turned, where 8-bit sRGB holds all of
  *  it, and null for a file to decode another way. */
 export async function readFilePicture(job: FileJob, priority?: FramePriority): Promise<FilePicture | null> {

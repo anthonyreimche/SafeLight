@@ -37,7 +37,7 @@ import {
 /** What a background rebuild of a photo changed (see mergeRebuiltPhoto): an
  *  edited or repaired preview with its size, rotation and the edit it shows, a
  *  re-import's file details, the RAW metadata an import left pending or missed,
- *  or how a TIFF or PNG from an earlier version is read. */
+ *  or how a TIFF, PNG or netpbm file from an earlier version is read. */
 export type RebuiltChange = Partial<
   Pick<
     CatalogPhoto,
@@ -332,7 +332,7 @@ interface CatalogState {
   /** Store the input profile extension's token on the photos, or with null
    *  clear it. Catalogue metadata like a rating: no undo entry. */
   setInputProfile: (ids: string[], token: string | null) => Promise<void>;
-  /** Read the photos' TIFFs and PNGs at their own bit depth and through their
+  /** Read the photos' TIFFs, PNGs and netpbm files at their own bit depth and through their
    *  profiles from now on (catalog/file-reading.ts), as one undo step. */
   readInFull: (ids: string[]) => Promise<void>;
 

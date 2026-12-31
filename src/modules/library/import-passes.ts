@@ -219,7 +219,7 @@ export async function readMissingCaptureTimes(
   }
 }
 
-/** The photo's grid preview from its TIFF or PNG at the file's own bit depth and
+/** The photo's grid preview from its TIFF, PNG or netpbm file at the file's own bit depth and
  *  through its profile, or null when it can't be made now. */
 async function ownCodesThumb(photo: CatalogPhoto, request: DecodeRequest): Promise<Blob | null> {
   const file = await photo.fileHandle!.getFile();
@@ -235,7 +235,7 @@ async function ownCodesThumb(photo: CatalogPhoto, request: DecodeRequest): Promi
 }
 
 /**
- * Settle how each TIFF and PNG from before 3.3.1 is read (file-reading.ts). One
+ * Settle how each TIFF, PNG and netpbm file from before 3.3.1 is read (file-reading.ts). One
  * that was edited keeps the reading its edits were made on, unless its file reads
  * the same either way; any other is read at its own bit depth and through its
  * profile from now on, and gets a new grid preview where that shows. A file that

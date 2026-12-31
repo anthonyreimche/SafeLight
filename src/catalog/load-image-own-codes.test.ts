@@ -128,6 +128,60 @@ describe("a photo read at its file's own bit depth", () => {
   });
 });
 
+const pgm16 = () => new Blob(["P5 4 2 65535\n", Uint8Array.from({ length: 16 }, (_, i) => (i % 2 ? GREY & 255 : GREY >> 8))]);
+
+describe("a 16-bit netpbm photo", () => {
+  it("is read at its bit depth, and at 8 bits where it was edited so", async () => {
+    expect(firstPixel(await loadPhotoImage(photo("a.pgm", pgm16())))).toEqual(near(SRGB_GREY));
+    expect(await loadPhotoImage(photo("a.pgm", pgm16(), { fileReading: LEGACY_FILE_READING }))).toMatchObject({ kind: "bitmap" });
+  });
+
+  it("stays a bitmap at 8 bits", async () => {
+    const eight = new Blob(["P5 4 2 255\n", new Uint8Array(8).fill(9)]);
+
+    expect(await loadPhotoImage(photo("a.pgm", eight))).toMatchObject({ kind: "bitmap", bitmap: { width: 4 } });
+  });
+});
+
+// At 8 bits, its profile passed over, the photo would look and export otherwise.
+describe("without the memory to read a file in full", () => {
+  const refuse = () => {
+    const Whole = globalThis.Uint16Array;
+    vi.stubGlobal("Uint16Array", new Proxy(Whole, {
+      construct(target, args: [number], newTarget) {
+        if (args[0] === 4 * 2 * 4) throw new RangeError("Array buffer allocation failed");
+        return Reflect.construct(target, args, newTarget) as Uint16Array;
+      },
+    }));
+  };
+
+  it("falls back on the stored preview, saying why, and not on 8 bits", async () => {
+    const taken = photo("a.tif", tiff16(PROPHOTO), { thumbnailBlob: new Blob(["preview"]) });
+    refuse();
+
+    expect(await loadPhotoImage(taken)).toMatchObject({
+      kind: "bitmap",
+      fallback: { from: "stored", offline: false, outOfMemory: true },
+    });
+  });
+
+  it("says so too where the file itself couldn't be brought across", async () => {
+    const taken = photo("a.tif", tiff16(), { thumbnailBlob: new Blob(["preview"]) });
+    // How Electron words an answer the page has no room for.
+    const getFile = () => Promise.reject(new Error("Uncaught Error: Unable to deserialize cloned data."));
+    const image = await loadPhotoImage({ ...taken, fileHandle: { ...taken.fileHandle, getFile } as FileSystemFileHandle });
+
+    expect(image).toMatchObject({ kind: "bitmap", fallback: { from: "stored", outOfMemory: true } });
+  });
+
+  it("gives nothing without one", async () => {
+    const taken = photo("a.tif", tiff16(PROPHOTO));
+    refuse();
+
+    expect(await loadPhotoImage(taken)).toBeNull();
+  });
+});
+
 describe("a photo edited on the older reading", () => {
   it.each([LEGACY_FILE_READING, undefined])("keeps its 8-bit bitmap (fileReading %s)", async (fileReading) => {
     const old = (name: string, data: BlobPart) => photo(name, data, { fileReading });

@@ -15,6 +15,7 @@ import { normalizeRotation } from "@/catalog/orient";
 import { averageFrame, type AverageJob, type AveragedFrame } from "./area-average";
 import { encodeCacheEntry, type EncodedEntry } from "./cache-encode";
 import { halfBits } from "./half-float";
+import { isOutOfMemory } from "./out-of-memory";
 import type { LinearDngJob, LinearDngResult } from "./linear-dng";
 import type { FilePicture, FilePreview } from "./file-codes";
 import type { FileJob, HalfFrame, PreviewJob, ProfileJob } from "./profile-frame";
@@ -85,7 +86,7 @@ export type FrameReply =
   | { id: number; op: "file"; picture: FilePicture | null }
   | { id: number; op: "preview"; preview: FilePreview | null }
   | { id: number; op: "dng"; result: LinearDngResult }
-  | { id: number; op: "error"; message: string };
+  | { id: number; op: "error"; message: string; outOfMemory?: boolean };
 
 // dcraw's gamma_curve() for its default transfer (power 0.45, toe slope 4.5:
 // Rec.709), inverted and tabulated per 16-bit code. libraw-wasm ignores the
@@ -301,6 +302,13 @@ export function nativeHalves(data: Float32Array): { luma: Uint16Array<ArrayBuffe
   return { luma, rgb };
 }
 
+export const errorReply = (id: number, e: unknown): FrameReply => ({
+  id,
+  op: "error",
+  message: e instanceof Error ? e.message : String(e),
+  ...(isOutOfMemory(e) ? { outOfMemory: true } : {}),
+});
+
 /** One message of the frame worker: its reply, and the buffers that go with it. */
 export function handleFrameRequest(req: SyncFrameRequest): { reply: FrameReply; transfer: Transferable[] } {
   try {
@@ -328,9 +336,6 @@ export function handleFrameRequest(req: SyncFrameRequest): { reply: FrameReply; 
     const transfer = "rejected" in result ? [] : frameBuffers(result);
     return { reply: { id: req.id, op: "build", result }, transfer };
   } catch (e) {
-    return {
-      reply: { id: req.id, op: "error", message: e instanceof Error ? e.message : String(e) },
-      transfer: [],
-    };
+    return { reply: errorReply(req.id, e), transfer: [] };
   }
 }

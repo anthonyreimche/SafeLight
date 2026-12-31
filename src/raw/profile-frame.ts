@@ -11,7 +11,7 @@
 // so colour outside sRGB arrives as negative channels as a RAW's does. The
 // frame is averaged down to the edge the caller renders from, turned upright
 // and kept as half floats, the form a RAW cache entry takes to the renderer.
-// A TIFF or 16-bit PNG read at its own bit depth (file-codes.ts) goes through
+// A TIFF, 16-bit PNG or 16-bit netpbm file read at its own bit depth (file-codes.ts) goes through
 // the transform the same way, or through the profile it carries without one.
 
 import { normalizeRotation } from "@/catalog/orient";
@@ -19,6 +19,7 @@ import type { InputTransform } from "@/extensions/api/develop";
 import { transformTable } from "./code-plane";
 import { codesFrame, codesPicture, readFileCodes, readFilePreview } from "./file-codes";
 import {
+  errorReply,
   frameBuffers,
   handleFrameRequest,
   placement,
@@ -210,9 +211,6 @@ export async function answerFrameRequest(
     const frame = await buildProfileFrame(req.job);
     return { reply: { id: req.id, op: "profile", frame }, transfer: [frame.data.buffer] };
   } catch (e) {
-    return {
-      reply: { id: req.id, op: "error", message: e instanceof Error ? e.message : String(e) },
-      transfer: [],
-    };
+    return { reply: errorReply(req.id, e), transfer: [] };
   }
 }

@@ -216,6 +216,14 @@ describe("runThumbTask — TIFF and Netpbm", () => {
     expect(h.previews).toHaveLength(1);
   });
 
+  it("thumbnails a 16-bit Netpbm image from its own samples", async () => {
+    h.preview = { bitmap: [640, 480], full: [6400, 4800] };
+    const buffer = new TextEncoder().encode("P6 6400 4800 65535\n\0\0").buffer;
+
+    expect(await runThumbTask(input({ buffer, name: "scan.ppm" }))).toMatchObject({ ok: true, width: 6400, height: 4800 });
+    expect(h.previews).toEqual([["netpbm", 640]]);
+  });
+
   it("thumbnails a Netpbm image and bakes the EXIF turn", async () => {
     h.netpbm = [800, 600];
 
