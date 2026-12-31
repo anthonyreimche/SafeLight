@@ -30,6 +30,7 @@ export default {
   "prefs.search.open": "打开{section}",
   "prefs.search.crumb": "{group} ›",
   "prefs.rail.resize": "拖动以调整宽度",
+  "prefs.rail.width": "分区列表的宽度",
   "prefs.resetAll": "恢复默认设置",
   "prefs.resetAll.tooltip": "将所有偏好设置恢复为默认值（保留主题和布局）",
   "prefs.appliesNow": "更改立即生效",

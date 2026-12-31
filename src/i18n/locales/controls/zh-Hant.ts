@@ -78,6 +78,7 @@ export default {
   "markers.tip.span": "拖曳控點以移動 · 在控點之間拖曳可同時移動兩者",
   "markers.span": "{from} 至 {to}",
 
+  "histogram.name": "直方圖",
   "histogram.channels": "色階分佈圖色版",
   "histogram.clipping": "切換剪裁覆蓋 ({key})",
   "histogram.zone.blacks": "黑色",

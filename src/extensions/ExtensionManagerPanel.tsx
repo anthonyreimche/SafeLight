@@ -983,6 +983,7 @@ export function ExtensionManagerPanel() {
                     }}
                     disabled={busy !== null}
                     title="Check all installed extensions for new releases"
+                    aria-label="Check for updates"
                     className="rounded px-1.5 text-[12px] leading-none text-text-muted hover:text-text-primary disabled:opacity-40"
                   >
                     ↻
@@ -1054,6 +1055,7 @@ export function ExtensionManagerPanel() {
                     onClick={reload}
                     disabled={searching}
                     title="Reload the extension list and search results"
+                    aria-label="Reload"
                     className="rounded px-1.5 text-[12px] leading-none text-text-muted hover:text-text-primary disabled:opacity-40"
                   >
                     ↻
@@ -1309,6 +1311,7 @@ function ExtensionRow({
           <button
             onClick={onSettings}
             title={`${name} settings`}
+            aria-label={`${name} settings`}
             className="rounded px-1 py-0.5 text-text-muted hover:bg-surface-4 hover:text-text-primary"
           >
             ⚙
