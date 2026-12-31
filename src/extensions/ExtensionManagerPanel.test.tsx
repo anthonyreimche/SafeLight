@@ -1770,7 +1770,7 @@ describe("ExtensionManagerPanel extensions made for a newer Safelight", () => {
   });
 
   it("leaves no empty place for one it doesn't offer, and doesn't count it", async () => {
-    useExtStoreUI.setState({ browse: "all" });
+    useExtStoreUI.setState({ browse: "all", owned: "available" });
     mountStore();
     const card = (await screen.findByText("older")).closest("div.border")!;
     expect(card.parentElement!.children).toHaveLength(2);
@@ -1787,7 +1787,7 @@ describe("ExtensionManagerPanel extensions made for a newer Safelight", () => {
   });
 
   it("says why on the page a link opens, without an Install button", async () => {
-    useExtStoreUI.setState({ view: "detail", selected: "acme/none" });
+    useExtStoreUI.setState({ pendingDetail: "acme/none" });
     mountStore();
     await screen.findByText("Needs Safelight 99.0.0 or newer");
     expect(screen.queryByRole("button", { name: /^Install/ })).toBeNull();
