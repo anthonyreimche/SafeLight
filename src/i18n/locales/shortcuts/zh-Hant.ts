@@ -90,4 +90,6 @@ export default {
   "shortcuts.wheel": "滾輪",
   "shortcuts.click": "按一下",
   "shortcuts.drag": "拖曳",
+  "shortcuts.focus.nextArea": "將焦點移至下一個區域",
+  "shortcuts.focus.previousArea": "將焦點移至上一個區域",
 } satisfies Translation<typeof en>;

@@ -90,4 +90,6 @@ export default {
   "shortcuts.wheel": "Molette",
   "shortcuts.click": "Clic",
   "shortcuts.drag": "Glisser",
+  "shortcuts.focus.nextArea": "Passer à la zone suivante",
+  "shortcuts.focus.previousArea": "Revenir à la zone précédente",
 } satisfies Translation<typeof en>;

@@ -87,4 +87,6 @@ export default {
   "shortcuts.wheel": "Wheel",
   "shortcuts.click": "Click",
   "shortcuts.drag": "Drag",
+  "shortcuts.focus.nextArea": "Move the focus to the next area",
+  "shortcuts.focus.previousArea": "Move the focus to the previous area",
 } as const;

@@ -3231,6 +3231,34 @@ describe("an export with several jobs", () => {
       expect((await renderPhotosToBlobs([photo("a")], SETTINGS))[0]).toMatchObject({ blob: null, failure: reason });
     });
 
+    it("says when a RAW is cut short on disk, whether what is left of it decoded or not", async () => {
+      const onDisk = (id: string): CatalogPhoto => ({
+        ...photo(id),
+        fileHandle: { name: `${id}.RAF` } as unknown as FileSystemFileHandle,
+      });
+      const file = (length: number) => {
+        const bytes = new Uint8Array(3000);
+        bytes.set([..."FUJIFILMCCD-RAW "].map((c) => c.charCodeAt(0)));
+        const view = new DataView(bytes.buffer);
+        [148, 852, 1000, 200, 1200, 1800].forEach((value, i) => view.setUint32(84 + i * 4, value));
+        return bytes.subarray(0, length);
+      };
+      h.fileBytes.set("a.RAF", file(2999));
+      h.fileBytes.set("b.RAF", file(2000));
+      h.decoded.set("b", { kind: "bitmap", bitmap: bitmap(), fallback: { from: "embedded", offline: false, ...NONE, unsupported: true } });
+      const run = (includeMetadata: boolean) =>
+        exportPhotos(["a", "b"].map(onDisk), { ...FOLDER, includeMetadata }, undefined, folder());
+      const standIns = [
+        { filename: "a.RAF", used: "incomplete" },
+        { filename: "b.RAF", used: "incomplete" },
+      ];
+      expect(await run(false)).toMatchObject({ exported: 2, failed: [], standIns });
+      expect(await run(true)).toMatchObject({ exported: 2, failed: [], standIns });
+
+      h.fileBytes.set("a.RAF", file(3000));
+      expect(await run(false)).toMatchObject({ exported: 2, failed: [], standIns: standIns.slice(1) });
+    });
+
     it("says when a backup decoder made the photo, but fails it for want of memory", async () => {
       h.decoded.set("a", float({ standIn: { by: "decoder", ...NONE, timedOut: true } }));
       h.decoded.set("b", float({ standIn: { by: "decoder", ...NONE, outOfMemory: true } }));

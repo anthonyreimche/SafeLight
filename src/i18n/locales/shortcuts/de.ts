@@ -90,4 +90,6 @@ export default {
   "shortcuts.wheel": "Mausrad",
   "shortcuts.click": "Klicken",
   "shortcuts.drag": "Ziehen",
+  "shortcuts.focus.nextArea": "Fokus zum nächsten Bereich bewegen",
+  "shortcuts.focus.previousArea": "Fokus zum vorherigen Bereich bewegen",
 } satisfies Translation<typeof en>;

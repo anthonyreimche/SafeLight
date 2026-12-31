@@ -46,6 +46,8 @@ export const KEY_ACTIONS: KeyAction[] = [
   { id: "panels.toggleRight", label: "shortcuts.panels.toggleRight", category: "General", def: "" },
   { id: "panels.toggleBottom", label: "shortcuts.panels.toggleBottom", category: "General", def: "" },
   { id: "panels.reopenClosed", label: "shortcuts.panels.reopenClosed", category: "General", def: "Ctrl+Shift+T" },
+  { id: "focus.nextArea", label: "shortcuts.focus.nextArea", category: "General", def: "Ctrl+F6" },
+  { id: "focus.previousArea", label: "shortcuts.focus.previousArea", category: "General", def: "Ctrl+Shift+F6" },
   { id: "view.fullscreen", label: "shortcuts.view.fullscreen", category: "General", def: "F" },
   { id: "app.preferences", label: "prefs.title", category: "General", def: "Ctrl+," },
   { id: "app.extensions", label: "shell.extensions", category: "General", def: "Ctrl+Shift+X" },

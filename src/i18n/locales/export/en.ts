@@ -32,6 +32,7 @@ export default {
   "export.standIn.preview": "Exported from the camera's preview (Safelight can't open the RAW yet): {photos}.",
   "export.standIn.smaller": "Exported smaller than asked (too large for this computer to read or draw in full): {photos}.",
   "export.standIn.decoder": "Exported with a backup decoder (the usual one failed, so colours and detail may differ): {photos}.",
+  "export.standIn.incomplete": "Exported from what could be read (the file is cut short on disk, so part of the photo may be missing): {photos}.",
   "export.starting": "Safelight's extensions are still starting. Try again in a moment.",
   "export.reason.graphicsReset": "the graphics driver reset",
   "export.reason.memory": "There isn't enough memory to export it at this size. Close other apps, or export it smaller.",
