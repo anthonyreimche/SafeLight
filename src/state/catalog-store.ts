@@ -380,6 +380,14 @@ export function setLastProjectOpener(opener: LastProjectOpener): void {
   lastProject = opener;
 }
 
+/** Which of the photos a Shift-range spans it selects. photo-navigation, which
+ *  imports this store, sets it as it loads. */
+let rangeFilter: (ids: string[]) => string[] = (ids) => ids;
+
+export function setRangeFilter(filter: (ids: string[]) => string[]): void {
+  rangeFilter = filter;
+}
+
 /** Takes `turn` off each id's shown turn, dropping an entry that comes back to none,
  *  so a turn still being made for the same photo stays shown. */
 const untilTurned = (
@@ -976,7 +984,7 @@ export const useCatalogStore = create<CatalogState>((set, get) => {
       if (startIdx === -1 || endIdx === -1) return;
       const [lo, hi] = startIdx < endIdx ? [startIdx, endIdx] : [endIdx, startIdx];
       const next = new Set(selectedIds);
-      for (const rid of order.slice(lo, hi + 1)) next.add(rid);
+      for (const rid of rangeFilter(order.slice(lo, hi + 1))) next.add(rid);
       set({ selectedIds: next });
     },
 

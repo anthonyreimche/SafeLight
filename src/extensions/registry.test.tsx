@@ -26,6 +26,7 @@ import {
   registerGridFilter,
   registerGridMenuItem,
   registerLayout,
+  registerLibraryGrouping,
   registerLibrarySort,
   registerModule,
   registerPanel,
@@ -1181,6 +1182,8 @@ describe("register*: contribution ids belong to their extension", () => {
       registerPanelHeaderAccessory(o, { id, component: View })],
     ["registerLibrarySort", "librarySorts", (o, id, tag) =>
       registerLibrarySort(o, { id, label: tag, compare: () => 0 })],
+    ["registerLibraryGrouping", "libraryGroupings", (o, id, tag) =>
+      registerLibraryGrouping(o, { id, label: tag, groupOf: () => null })],
     ["registerStylesheet", "stylesheets", (o, id, tag) => registerStylesheet(o, { id, css: tag })],
     ["registerTopBarButton", "topBarButtons", (o, id, tag) =>
       registerTopBarButton(o, { id, label: tag, svg: "<svg></svg>", onClick: () => {} })],

@@ -4,6 +4,9 @@ All notable changes to Safelight are documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **Photo groups in the Library** — an extension can now group the Library's photos under headings, such as by year or by camera (#468). Each heading shows how many photos it holds, and a click closes or opens it. The arrow keys, **Select all** and a Shift-range pass over a closed group; the filmstrip still shows its photos. For extension authors: `api.registerLibraryGrouping`, and `groupBy` and `setGroupBy` in `useUIStore`. Needs Safelight 3.3.1.
+
 ### Planned
 - B&W and HDR image support
 - HDR / focus stacking and photo merge

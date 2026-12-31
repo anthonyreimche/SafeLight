@@ -506,6 +506,7 @@ Notes:
 - A vertical grid, the default, fills rows across and scrolls down. A single column stretches its cells to the grid's width, for list rows.
 - `direction: "horizontal"` (3.2.9) fills each column downward and scrolls across, for a strip of thumbnails in a bottom rail. A plain vertical wheel scrolls it across, since it has nothing to scroll down.
 - A cell size can be a function of the grid's viewport, its size inside the scrollbar, so thumbnails follow the rail they sit in. A grid whose cells follow its cross axis this way keeps its scrollbar showing, or the scrollbar coming and going would resize the cells.
+- A vertical grid whose `items` is the very list `useVisiblePhotos` returned draws a heading over each of the Library's [groups](contributions.md#librarygroupingcontribution) (3.3.1), as the Library does. Pass a copy of the list, `[...photos]`, for a grid without them.
 - `renderCell`'s `cell` (3.2.9) is the size the cell was given, for a cell drawn at a size, such as a `Thumbnail`.
 
 ```typescript

@@ -343,6 +343,16 @@ export interface UIState {
   sortDirection: SortDirection;
   setSort: (field: string, direction: SortDirection) => void;
 
+  /** The id of the registerLibraryGrouping grouping the Library's photos are
+   *  gathered by, null for none. Kept between sessions, and while the extension
+   *  that registered it is off. Needs Safelight 3.3.1. */
+  groupBy: string | null;
+  setGroupBy: (id: string | null) => void;
+  /** The groups closed in the Library, by a key core makes; per session, a
+   *  group starts open. Needs Safelight 3.3.1. */
+  closedGroups: ReadonlySet<string>;
+  toggleGroup: (key: string) => void;
+
   filter: LibraryFilter;
   setFilter: (patch: Partial<LibraryFilter>) => void;
   clearFilters: () => void;

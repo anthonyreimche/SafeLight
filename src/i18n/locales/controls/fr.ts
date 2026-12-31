@@ -93,4 +93,8 @@ export default {
   "badge.fileType": "Fichier {type}",
   "stack.expand": "Déplier la pile de {count}",
   "stack.collapse": "Replier la pile de {count}",
+  "photoGroup.unknown": "Inconnu",
+  "photoGroup.name": { one: "{label}, {count} photo", other: "{label}, {count} photos" },
+  "photoGroup.open": "Afficher les photos de ce groupe",
+  "photoGroup.close": "Masquer les photos de ce groupe",
 } satisfies Translation<typeof en>;

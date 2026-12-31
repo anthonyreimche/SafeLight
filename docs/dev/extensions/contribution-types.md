@@ -34,6 +34,7 @@ Every `register*` call, one line each, with a link to its full reference. Everyt
 | [`registerCatalogHooks`](../api/contributions.md#cataloghookscontribution) | Callbacks on photo import, metadata change, edit commit and removal |
 | [`registerGridFilter`](../api/contributions.md#gridfiltercontribution) | A predicate that narrows the Library grid |
 | [`registerLibrarySort`](../api/contributions.md#librarysortcontribution) | A sort order in the Library toolbar |
+| [`registerLibraryGrouping`](../api/contributions.md#librarygroupingcontribution) | A way to group the Library's photos under headings (3.3.1) |
 | [`registerGridMenuItem`](../api/contributions.md#gridmenuitemcontribution) | An action in the Library right-click menu |
 | [`registerPresetImporter`](../api/contributions.md#presetimportercontribution) | A reader for other apps' preset files in the Presets panel |
 

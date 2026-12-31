@@ -20,6 +20,7 @@ import type {
   GridFilterContribution,
   GridMenuItemContribution,
   LayoutContribution,
+  LibraryGroupingContribution,
   LibrarySortContribution,
   ModuleContribution,
   ModuleId,
@@ -129,6 +130,9 @@ export interface RegisteredPanelHeaderAccessory
   extends PanelHeaderAccessoryContribution {
   extensionId: string;
 }
+export interface RegisteredLibraryGrouping extends LibraryGroupingContribution {
+  extensionId: string;
+}
 export interface RegisteredLibrarySort extends LibrarySortContribution {
   extensionId: string;
 }
@@ -186,6 +190,8 @@ export interface RegistryState {
   panelHeaderAccessories: Record<string, RegisteredPanelHeaderAccessory>;
   /** Keyed by contribution id. Extra Library sort orders. */
   librarySorts: Record<string, RegisteredLibrarySort>;
+  /** Keyed by contribution id. Ways to group the Library's photos. */
+  libraryGroupings: Record<string, RegisteredLibraryGrouping>;
   /** Keyed by contribution id. Badges drawn on grid and Filmstrip thumbnails. */
   thumbnailBadges: Record<string, RegisteredThumbnailBadge>;
   /** Keyed by contribution id, in registration order. CSS applied to every
@@ -221,6 +227,7 @@ export const useRegistry = create<RegistryState>(() => ({
   slots: {},
   panelHeaderAccessories: {},
   librarySorts: {},
+  libraryGroupings: {},
   thumbnailBadges: {},
   stylesheets: {},
   modules: {},
@@ -248,6 +255,7 @@ interface ContributionOf {
   slots: SlotContribution;
   panelHeaderAccessories: PanelHeaderAccessoryContribution;
   librarySorts: LibrarySortContribution;
+  libraryGroupings: LibraryGroupingContribution;
   thumbnailBadges: ThumbnailBadgeContribution;
   stylesheets: StylesheetContribution;
   modules: ModuleContribution;
@@ -552,6 +560,7 @@ const KINDS: { [K in IdKind]: KindSpec<K> } = {
   slots: { call: "registerSlot" },
   panelHeaderAccessories: { call: "registerPanelHeaderAccessory" },
   librarySorts: { call: "registerLibrarySort" },
+  libraryGroupings: { call: "registerLibraryGrouping" },
   thumbnailBadges: { call: "registerThumbnailBadge" },
   stylesheets: { call: "registerStylesheet" },
   modules: {
@@ -643,6 +652,7 @@ const TEXT_FIELDS: { [K in IdKind]?: readonly TextField<ContributionOf[K]>[] } =
   presetImporters: ["label"],
   gridMenuItems: ["label"],
   librarySorts: ["label"],
+  libraryGroupings: ["label"],
   modules: ["label"],
   topBarButtons: ["label"],
   windows: ["title"],
@@ -1211,6 +1221,13 @@ export function registerLibrarySort(
 /** Reactive list of extension-contributed Library sort orders, for the toolbar. */
 export function useLibrarySorts(): RegisteredLibrarySort[] {
   return useRegistry(useShallow((s) => Object.values(s.librarySorts)));
+}
+
+export function registerLibraryGrouping(
+  extensionId: string,
+  c: LibraryGroupingContribution,
+): void {
+  registerKind("libraryGroupings", extensionId, c);
 }
 
 export function registerThumbnailBadge(extensionId: string, c: ThumbnailBadgeContribution): void {

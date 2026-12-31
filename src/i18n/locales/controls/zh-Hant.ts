@@ -93,4 +93,8 @@ export default {
   "badge.fileType": "{type} 檔案",
   "stack.expand": "展開 {count} 張的堆疊",
   "stack.collapse": "收合 {count} 張的堆疊",
+  "photoGroup.unknown": "未知",
+  "photoGroup.name": { other: "{label}，{count} 張相片" },
+  "photoGroup.open": "顯示此群組的相片",
+  "photoGroup.close": "隱藏此群組的相片",
 } satisfies Translation<typeof en>;

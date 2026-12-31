@@ -1723,6 +1723,40 @@ export interface LibrarySortContribution {
 }
 
 // ---------------------------------------------------------------------------
+// Library groupings (generic — lets an extension gather the Library's photos
+// under headings, e.g. by month or camera; core draws the headings)
+// ---------------------------------------------------------------------------
+
+/** The group a photo belongs to. */
+export interface LibraryPhotoGroup {
+  /** The same for every photo of the group. Groups come in the order of their
+   *  ids, with the numbers in them read as numbers, so give a date's as
+   *  "2026-12-30". */
+  id: string;
+  /** The heading over the group's photos. */
+  label: string;
+}
+
+/** A way to gather the Library's photos into groups, in force while
+ *  useUIStore's `groupBy` is its id. Photos keep the sort's order inside their
+ *  group, and an expanded stack stays whole in its cover's group. Needs
+ *  Safelight 3.3.1. */
+export interface LibraryGroupingContribution {
+  /** Globally unique, also the persisted choice, e.g. "my-ext.month". */
+  id: string;
+  /** Names the grouping where it is picked, e.g. "Month". */
+  label: string;
+  /** The photo's group, or null when the photo doesn't have the information:
+   *  those come last, under Unknown. Core keeps the answer until the photo's
+   *  record changes, so read nothing but the photo; register again when
+   *  something else you use changes, such as the language of the labels. */
+  groupOf(photo: import("@/catalog/types").CatalogPhoto): LibraryPhotoGroup | null;
+  /** Keep the groups ascending whichever way the photos are sorted, as names
+   *  read A to Z. Left out, the toolbar's direction turns the groups too. */
+  alwaysAscending?: boolean;
+}
+
+// ---------------------------------------------------------------------------
 // Library grid context-menu items (generic — lets an extension add an action to
 // the right-click menu on a photo / multi-selection, e.g. "Create virtual copy")
 // ---------------------------------------------------------------------------

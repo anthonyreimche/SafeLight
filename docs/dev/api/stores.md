@@ -114,13 +114,17 @@ setShowClipping(mode); setPanelBypass(panelId, on);
 ```ts
 activeModule;   // "library" | "develop" or a registered module id
 viewMode; gridSize; gridColumns; sortField; sortDirection;
+groupBy; closedGroups;                             // 3.3.1
 filter; activeFolder; detached: Set<string>;
 setActiveModule; setViewMode; setSort; setFilter; clearFilters;
+setGroupBy; toggleGroup;                           // 3.3.1
 setActiveFolder; setGridSize; stepGridSize; setGridColumns;
 markDetached; markAttached;
 ```
 
 `setSort`, `setGridSize` and `stepGridSize` are saved and restored on the next launch.
+
+`groupBy` (3.3.1) is the id of the [Library grouping](contributions.md#librarygroupingcontribution) in use, `null` for none, saved like the sort. `closedGroups` holds a key of core's for each group closed in the Library, and lasts the session.
 
 `filter.edited` is `"any"`, `"edited"` or `"unedited"`. A photo counts as edited while its history stands on a step after the original, so undoing every step makes it unedited again. `sortField: "dateEdited"` sorts by when that step was made, with photos never edited counting as the oldest (3.2.6).
 

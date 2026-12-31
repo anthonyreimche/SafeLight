@@ -24,6 +24,7 @@ import {
   registerGridFilter,
   registerGridMenuItem,
   registerLayout,
+  registerLibraryGrouping,
   registerLibrarySort,
   registerThumbnailBadge,
   unregisterThumbnailBadge,
@@ -500,6 +501,7 @@ export function makeScopedAPI(
       registerPanelHeaderAccessory(extensionId, c),
     registerCursor: (c) => registerCursor(extensionId, c),
     registerLibrarySort: (c) => registerLibrarySort(extensionId, c),
+    registerLibraryGrouping: (c) => registerLibraryGrouping(extensionId, c),
     registerThumbnailBadge: (c) => registerThumbnailBadge(extensionId, c),
     registerHistorySection: trackSubscription(extensionId, (section: Parameters<typeof registerHistorySection>[1]) =>
       registerHistorySection(extensionId, section),

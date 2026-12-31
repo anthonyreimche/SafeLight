@@ -93,4 +93,8 @@ export default {
   "badge.fileType": "{type}-Datei",
   "stack.expand": "Stapel mit {count} aufklappen",
   "stack.collapse": "Stapel mit {count} zuklappen",
+  "photoGroup.unknown": "Unbekannt",
+  "photoGroup.name": { one: "{label}, {count} Foto", other: "{label}, {count} Fotos" },
+  "photoGroup.open": "Fotos dieser Gruppe anzeigen",
+  "photoGroup.close": "Fotos dieser Gruppe ausblenden",
 } satisfies Translation<typeof en>;
