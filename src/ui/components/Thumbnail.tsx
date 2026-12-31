@@ -146,6 +146,7 @@ function ThumbnailImpl({
   const badges = useThumbnailBadges();
   // The Recent scope shows photos from every folder, so each says which it is in.
   const place = useRecentPlace(photo.id);
+  const flagName = t(isReject ? "photos.flag.rejected" : "photos.flag.pick");
 
   // The cell clips what it draws to its rounded corners; an expanded stack's
   // tray sits behind it, in a wrapper that doesn't, so it can reach into the gap.
@@ -241,7 +242,8 @@ function ThumbnailImpl({
           {(photo.flag === "pick" || photo.flag === "reject") && (
             <div
               role="img"
-              aria-label={t(isReject ? "photos.flag.rejected" : "photos.flag.pick")}
+              aria-label={flagName}
+              title={flagName}
               className={`shrink-0 rounded bg-black/50 px-1 text-[10px] leading-tight ${
                 isReject ? "text-label-red" : "text-flag-pick"
               }`}

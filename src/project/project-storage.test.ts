@@ -281,6 +281,7 @@ async function open(
     ) => void;
     onProgress?: (done: number, total: number) => void;
     signal?: AbortSignal;
+    onFilesFound?: (photos: CatalogPhoto[]) => void;
   } = {},
 ): Promise<OpenedProject> {
   const opened = await ProjectStorage.open(
@@ -290,6 +291,7 @@ async function open(
     opts.onSkeletons,
     opts.onProgress,
     opts.signal,
+    { onFilesFound: opts.onFilesFound },
   );
   openCatalogs.push(opened.storage);
   for (const photo of opened.photos) freezeHeld(photo);
@@ -417,6 +419,45 @@ describe.each(BUILDS)("ProjectStorage ($label)", (cfg) => {
     expect(rels(second.newPhotos)).toEqual(["trip/new.jpg"]);
     expect(rels(second.photos)).toHaveLength(4);
     expect(ids(second.photos).filter((id) => ids(first.photos).includes(id))).toHaveLength(3);
+  });
+
+  it("hands over the saved photos' files, copies' too, before it imports a new file", async () => {
+    const p = mount(cfg, { "2024/a.jpg": "A" });
+    const first = await open(p);
+    const master = first.photos[0];
+    await first.storage.putPhoto({ ...master, id: "copy", copyOf: master.id, copyName: "Copy 1" });
+    await first.storage.flush();
+    p.fs.put(`${p.rootPath}/b.jpg`, "B");
+
+    const built = h.built;
+    const found: { photos: CatalogPhoto[]; built: number }[] = [];
+    await open(p, { onFilesFound: (photos) => found.push({ photos, built: h.built }) });
+
+    expect(found).toHaveLength(1);
+    expect(found[0].built).toBe(built);
+    expect(ids(found[0].photos)).toEqual([master.id, "copy"]);
+    for (const photo of found[0].photos) expect(await (await photo.fileHandle!.getFile()).text()).toBe("A");
+  });
+
+  it("keeps a photo stored while a first import runs, with its edit", async () => {
+    const p = mount(cfg, { "a.jpg": "A", "b.jpg": "B" });
+    let storage: ProjectStorage | null = null;
+    let storing: Promise<void> | null = null;
+
+    const opened = await open(p, {
+      onSkeletons: (handed) => void (storage = handed),
+      onPhoto: (found) => {
+        storing ??= (async () => {
+          await storage!.putPhotos([{ ...found, id: "ingested", filename: "c.jpg", relPath: "c.jpg" }]);
+          await storage!.putEditState(edit("ingested", "Exposure"));
+        })();
+      },
+    });
+    await storing;
+
+    expect(rels(opened.photos).sort()).toEqual(["a.jpg", "b.jpg", "c.jpg"]);
+    expect(opened.photos.find((photo) => photo.id === "ingested")?.fileHandle).toBeTruthy();
+    expect(opened.storage.heldEditState("ingested")).toBeDefined();
   });
 
   describe("with a photo whose file left the folder", () => {

@@ -16,6 +16,7 @@
 
 import type { CatalogPhoto, DevelopParams } from "@/catalog/types";
 import { getRenderBridge, needStageVariants, withoutMaskRasters, type RenderBridge } from "@/rendering/render-bridge";
+import { FrameTooLarge } from "@/rendering/render-bridge/requests";
 import type { SourceImage, ThumbRequest } from "@/rendering/render-protocol";
 import { MASK_CAPTURE_MAX_EDGE, captureMaxEdge, type FloatCaptureOptions, type FloatFrame } from "@/rendering/float-frame";
 import { frameStageBag } from "@/rendering/stage-bag";
@@ -82,6 +83,13 @@ function encodingFor(lossless: boolean): { quality: number } | { lossless: true 
   return lossless ? { lossless: true } : { quality: MEASURE_JPEG_QUALITY };
 }
 
+// A frame too large to draw whole ends the search for a source: from any other
+// it would be as large, or a small preview in the photo's place.
+function nullUnlessTooLarge(err: unknown): null {
+  if (err instanceof FrameTooLarge) throw err;
+  return null;
+}
+
 /** Render `photoId` with `params` (and the photo's own extension-stage
  *  `paramBag`, drawn as the live view draws it: under the entries the built-in
  *  stages take from `params`) to an ImageBitmap, or null if the photo can't be
@@ -91,7 +99,8 @@ function encodingFor(lossless: boolean): { quality: number } | { lossless: true 
  *  only the grid's camera preview could stand in for the photo.
  *  `maxEdge` draws the frame at that long edge instead of MEASURE_MAX_EDGE, up
  *  to the photo's own size (Infinity for all of it), from a source held that
- *  large apart from the measuring one. */
+ *  large apart from the measuring one. Null, with the reason in the console, for
+ *  a frame the graphics card can't draw whole at that edge. */
 export async function renderPhotoFrame(
   photoId: string,
   params: DevelopParams,
@@ -108,11 +117,15 @@ export async function renderPhotoFrame(
     (bridge, request) =>
       request.key !== undefined
         ? bridge.renderThumbnailFromSource({ ...request, ...encoding })
-        : bridge.renderThumbnailAsync({ ...request, ...encoding }).catch(() => null),
+        : bridge.renderThumbnailAsync({ ...request, ...encoding }).catch(nullUnlessTooLarge),
     frameSize(options?.maxEdge),
     undefined,
     options?.startedBy,
-  );
+  ).catch((err: unknown) => {
+    if (!(err instanceof FrameTooLarge)) throw err;
+    console.warn(`[render] ${err.message}`);
+    return null;
+  });
   if (!blob) return null;
   try {
     return await createImageBitmap(blob);

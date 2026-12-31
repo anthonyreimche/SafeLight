@@ -7,6 +7,7 @@
 // The app and `slu` never write one catalogue at once: whoever saves last would
 // replace the other's whole catalog.json.
 
+import type { CatalogPhoto } from "@/catalog/types";
 import { MessageError } from "@/i18n/message-error";
 
 export type LockOwner = "safelight" | "slu";
@@ -44,6 +45,9 @@ export interface StorageOpenOptions {
    *  root). Other new files stay new. A named file removed from the catalogue is
    *  taken back. Moved photos are followed and gone ones dropped as in any open. */
   importOnly?: { files: string[]; folders: { relPath: string; recursive: boolean }[] };
+  /** Told once, before any new file is imported, of the saved photos whose files the
+   *  scan found, as the storage then holds them: with their handles. */
+  onFilesFound?: (photos: CatalogPhoto[]) => void;
   /** Keep the catalogue as opened as catalog.bak.json at the first save. Default:
    *  only in the main window. */
   keepBackup?: boolean;
