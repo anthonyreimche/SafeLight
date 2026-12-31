@@ -707,6 +707,12 @@ export interface ProjectState {
   keptOnThisComputer: boolean;
   /** `api.project.keepOnThisComputer`. Needs Safelight 3.2.10. */
   keepOnThisComputer: () => Promise<boolean>;
+  /** Whether the open project's folder isn't there (its drive is unplugged) and the
+   *  project is open on the catalogue this computer keeps for it: every photo is
+   *  marked `missing`, edits are saved as ever, and nothing on disk can be changed.
+   *  The project opens again by itself once the folder is back. Needs Safelight
+   *  3.3.1. */
+  folderAway: boolean;
   dismissOpenError: () => void;
   dismissStorageNotice: () => void;
 

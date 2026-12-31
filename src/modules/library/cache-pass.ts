@@ -110,8 +110,35 @@ export async function preDecodeRawsForCache(
     );
   }
   const todo = takeOld ? [...missing, ...old] : missing;
-  opts?.onProgress?.(0, todo.length);
-  if (todo.length === 0) return;
+  const { busy } = await fillEntries(todo, { generation, signal, onProgress: opts?.onProgress });
+  // Those are cached by the decode under way, and the pass is done with them.
+  if (busy.length > 0) opts?.onProgress?.(todo.length, todo.length);
+}
+
+/** Decode each of `todo` into the cache, a few at a time. `keep`: entries that stay
+ *  until the person removes them (offline-copies.ts). Answers the photos whose
+ *  entry was written, those that gave none, those being decoded for another request
+ *  (which `onProgress` doesn't count), and whether it stopped because the cache
+ *  refused writes in a row; a photo not reached is in no list. */
+export async function fillEntries(
+  todo: readonly CatalogPhoto[],
+  {
+    generation,
+    signal,
+    keep = false,
+    onProgress,
+  }: {
+    generation: number;
+    signal?: AbortSignal;
+    keep?: boolean;
+    onProgress?: (done: number, total: number) => void;
+  },
+): Promise<{ taken: CatalogPhoto[]; failed: CatalogPhoto[]; busy: CatalogPhoto[]; full: boolean }> {
+  onProgress?.(0, todo.length);
+  const taken: CatalogPhoto[] = [];
+  const failed: CatalogPhoto[] = [];
+  const busy: CatalogPhoto[] = [];
+  if (todo.length === 0) return { taken, failed, busy, full: false };
   let done = 0;
   let refusedInARow = 0;
   let giveUp = false;
@@ -120,7 +147,14 @@ export async function preDecodeRawsForCache(
 
   const decodeOne = async (photo: CatalogPhoto): Promise<void> => {
     try {
-      const result = await fillCacheEntry(photo, generation, signal);
+      const result = await fillCacheEntry(photo, generation, signal, keep);
+      if (result === "busy") {
+        busy.push(photo);
+        return;
+      }
+      if (result === "taken") taken.push(photo);
+      else if (!signal?.aborted) failed.push(photo);
+      onProgress?.(++done, todo.length);
       if (result === "taken") {
         refusedInARow = 0;
       } else if (result === "refused" && ++refusedInARow >= REFUSED_WRITES_BEFORE_GIVING_UP && !giveUp) {
@@ -132,8 +166,8 @@ export async function preDecodeRawsForCache(
       }
     } catch {
       // A single decode failure shouldn't stop the rest.
-    } finally {
-      opts?.onProgress?.(++done, todo.length);
+      failed.push(photo);
+      onProgress?.(++done, todo.length);
     }
   };
 
@@ -154,4 +188,5 @@ export async function preDecodeRawsForCache(
   await Promise.all(
     Array.from({ length: Math.min(limit, todo.length) }, () => worker()),
   );
+  return { taken, failed, busy, full: giveUp };
 }

@@ -5,7 +5,7 @@
 
 import { nativePathOf } from "@/project/native-fs";
 import type { CachedPreview, EncodedEntry } from "./cache-encode";
-import type { CacheListing, CacheRequest, CacheResponse } from "./cache-worker";
+import type { CacheListing, CacheRequest, CacheResponse, KeptEntry } from "./cache-worker";
 
 let worker: Worker | null = null;
 let ready: Promise<void> | null = null;
@@ -122,14 +122,15 @@ export function setCacheDirOnWorker(dir: FileSystemDirectoryHandle | null): void
 }
 
 /** The entry under `key`, with its centre sample only when `sample` asks for it
- *  (8 MB more to decompress and move). */
+ *  (8 MB more to decompress and move). `keptOnly`: null for one that isn't kept. */
 export async function workerReadCachedPreview(
   key: string,
   sample: boolean,
+  keptOnly = false,
 ): Promise<CachedPreview | null> {
   const id = nextId++;
   const resp = await send<Extract<CacheResponse, { type: "read" }>>(
-    { cmd: "read", id, key, sample },
+    { cmd: "read", id, key, sample, ...(keptOnly ? { keptOnly } : {}) },
   );
   return resp.data
     ? { data: resp.data, width: resp.width, height: resp.height, full: resp.full, sample: resp.sample }
@@ -139,7 +140,8 @@ export async function workerReadCachedPreview(
 /** `entry`: the cache entry already built from `data` (the decode builds it off
  *  the main thread, frame-job.ts). It goes to the worker as it is and the frame
  *  stays where it is. Without one, the frame is copied across for the worker to
- *  encode, which copies it on this thread. */
+ *  encode, which copies it on this thread. `keep`: the entry stays until it is
+ *  removed (workerDropKept). */
 export async function workerWriteCachedPreview(
   key: string,
   data: Float32Array,
@@ -147,18 +149,20 @@ export async function workerWriteCachedPreview(
   height: number,
   maxEdge: number,
   entry?: EncodedEntry,
+  keep = false,
 ): Promise<boolean> {
   const id = nextId++;
+  const kept = keep ? { keep } : {};
   if (entry) {
     const stored = await send<Extract<CacheResponse, { type: "write" }>>(
-      { cmd: "store", id, key, entry },
+      { cmd: "store", id, key, entry, ...kept },
       [entry.preview.data.buffer, entry.sample.data.buffer],
     );
     return stored.ok;
   }
   const copy = new Float32Array(data);
   const resp = await send<Extract<CacheResponse, { type: "write" }>>(
-    { cmd: "write", id, key, data: copy, width, height, maxEdge },
+    { cmd: "write", id, key, data: copy, width, height, maxEdge, ...kept },
     [copy.buffer],
   );
   return resp.ok;
@@ -185,6 +189,25 @@ export async function workerClearRawCache(): Promise<{ failed: number }> {
   const id = nextId++;
   const resp = await send<Extract<CacheResponse, { type: "clear" }>>({ cmd: "clear", id });
   return { failed: resp.failed };
+}
+
+/** Keep the complete entries there are under `keys`; answers their keys. */
+export async function workerKeep(keys: string[]): Promise<string[]> {
+  const id = nextId++;
+  return (await send<Extract<CacheResponse, { type: "keep" }>>({ cmd: "keep", id, keys })).kept;
+}
+
+/** What is kept for the project, and what for every other. */
+export async function workerKept(): Promise<{ here: KeptEntry[]; elsewhere: { count: number; bytes: number } }> {
+  const id = nextId++;
+  const { here, elsewhere } = await send<Extract<CacheResponse, { type: "kept" }>>({ cmd: "kept", id });
+  return { here, elsewhere };
+}
+
+/** Remove what is kept for the project, or for every one. */
+export async function workerDropKept(everywhere: boolean): Promise<void> {
+  const id = nextId++;
+  await send<Extract<CacheResponse, { type: "dropKept" }>>({ cmd: "dropKept", id, everywhere });
 }
 
 export async function workerCachedKeys(): Promise<CacheListing[]> {

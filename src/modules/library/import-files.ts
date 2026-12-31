@@ -50,6 +50,7 @@ export type IngestResult =
 /** `updated` marks a file the catalogue held already, read again. */
 export type InPlaceResult = { path: string; id: string; updated?: true } | { path: string; error: string };
 
+const FOLDER_AWAY = "The project's folder isn't available.";
 const PROJECT_CLOSED = "The project was closed.";
 
 function entryName(entry: unknown): string {
@@ -283,12 +284,13 @@ export function importFiles(
 ): Promise<IngestResult[]> {
   if (!Array.isArray(files)) return Promise.resolve([]);
   const run = async (): Promise<IngestResult[]> => {
-    const root = useProjectStore.getState().root;
+    const { root, folderAway } = useProjectStore.getState();
     const signal = projectPassSignal();
     const segments = folderSegments(options?.folder);
     const refuse = (error: string): IngestResult[] =>
       files.map((file) => ({ name: entryName(file), error }));
     if (!root || !signal) return refuse("No project is open.");
+    if (folderAway) return refuse(FOLDER_AWAY);
     if (!segments) return refuse("The folder must be a plain path inside the project.");
 
     const keywords = cleanKeywords(options?.keywords);
@@ -360,11 +362,12 @@ async function takeInPlace(root: FileSystemDirectoryHandle, path: string, signal
 export function importInPlace(paths: readonly string[]): Promise<InPlaceResult[]> {
   if (!Array.isArray(paths)) return Promise.resolve([]);
   return inTurn(async () => {
-    const root = useProjectStore.getState().root;
+    const { root, folderAway } = useProjectStore.getState();
     const signal = projectPassSignal();
     const results: InPlaceResult[] = [];
     for (const path of paths) {
       if (!root || !signal) results.push({ path, error: "No project is open." });
+      else if (folderAway) results.push({ path, error: FOLDER_AWAY });
       else if (signal.aborted) results.push({ path, error: PROJECT_CLOSED });
       else results.push(await takeInPlace(root, path, signal));
     }

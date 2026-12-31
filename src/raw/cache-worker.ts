@@ -44,17 +44,30 @@ export interface CacheListing {
 
 export type CacheRequest =
   | { cmd: "setCacheDir"; dir: FileSystemDirectoryHandle | null; scope: string | null }
-  // `sample`: also decompress the entry's centre sample (8 MB).
-  | { cmd: "read"; id: number; key: string; sample: boolean }
-  | { cmd: "write"; id: number; key: string; data: Float32Array; width: number; height: number; maxEdge: number }
+  // `sample`: also decompress the entry's centre sample (8 MB). `keptOnly`: miss
+  // an entry that isn't kept.
+  | { cmd: "read"; id: number; key: string; sample: boolean; keptOnly?: boolean }
+  // `keep`: the entry stays until it is removed by name or with "dropKept".
+  | { cmd: "write"; id: number; key: string; data: Float32Array; width: number; height: number; maxEdge: number; keep?: boolean }
   // The entry already built from the frame (frame-job.ts), answered as a write.
-  | { cmd: "store"; id: number; key: string; entry: EncodedEntry }
+  | { cmd: "store"; id: number; key: string; entry: EncodedEntry; keep?: boolean }
+  // Keep the complete entries there are under `keys`.
+  | { cmd: "keep"; id: number; keys: string[] }
+  // What is kept, and its removal, for this project or for every one.
+  | { cmd: "kept"; id: number }
+  | { cmd: "dropKept"; id: number; everywhere: boolean }
   // A negative marker: an entry holding a short text instead of pixels.
   | { cmd: "mark"; id: number; key: string; value: string }
   | { cmd: "peek"; id: number; key: string }
   | { cmd: "delete"; id: number; key: string }
   | { cmd: "clear"; id: number }
   | { cmd: "keys"; id: number };
+
+/** An entry kept until it is removed, and the bytes it takes. */
+export interface KeptEntry {
+  key: string;
+  bytes: number;
+}
 
 type ReadReply = Omit<CachedPreview, "data"> & { data: Uint16Array | null };
 
@@ -66,6 +79,9 @@ export type CacheResponse =
   | { type: "peek"; id: number; value: string | null }
   | { type: "delete"; id: number }
   | { type: "clear"; id: number; failed: number }
+  | { type: "keep"; id: number; kept: string[] }
+  | { type: "kept"; id: number; here: KeptEntry[]; elsewhere: { count: number; bytes: number } }
+  | { type: "dropKept"; id: number }
   | { type: "keys"; id: number; entries: CacheListing[] }
   | { type: "error"; id: number; message: string };
 
@@ -100,6 +116,9 @@ interface CacheMeta {
   bytes: number; // 0 when unknown
   usedAt: number; // last written or read (day granularity on reads); 0 when unknown
   marker: boolean; // a marker weighs nothing and is never evicted
+  /** Kept until the person removes it (an offline copy): neither evicted nor
+   *  cleared, and not counted against the cap. */
+  kept?: boolean;
 }
 
 // Entries are keyed by absolute path, so a moved project or a changed drive
@@ -214,8 +233,9 @@ async function measure(db: IDBDatabase, keys: string[]): Promise<CacheMeta[]> {
 }
 
 /** Delete the least recently used pictures until the store holds `limitBytes`
- *  or less. Only the meta records are read, never the pictures: they can total
- *  gigabytes. An entry with no meta (written before v7) is measured once and given one
+ *  or less, but for those kept. Only the meta records are read, never the
+ *  pictures: they can total gigabytes. An entry with no meta (written before v7)
+ *  is measured once and given one
  *  that sorts oldest, and a meta with no entry is dropped. */
 export async function evictLeastRecentlyUsed(db: IDBDatabase, limitBytes: number): Promise<void> {
   const reader = db.transaction([STORE, META], "readonly");
@@ -228,7 +248,7 @@ export async function evictLeastRecentlyUsed(db: IDBDatabase, limitBytes: number
   const orphaned = metas.filter((m) => !have.has(m.key));
   const live = metas.filter((m) => have.has(m.key));
   const unmeasured = await measure(db, (entryKeys as string[]).filter((key) => !known.has(key)));
-  const pictures = [...unmeasured, ...live].filter((m) => !m.marker);
+  const pictures = [...unmeasured, ...live].filter((m) => !m.marker && !m.kept);
   let total = pictures.reduce((sum, m) => sum + m.bytes, 0);
   const doomed: string[] = [];
   if (total > limitBytes) {
@@ -361,7 +381,8 @@ async function writeToDir(dir: FileSystemDirectoryHandle, key: string, entry: En
 // Command handlers
 // ---------------------------------------------------------------------------
 
-async function handleRead(key: string, wantSample: boolean): Promise<ReadReply> {
+async function handleRead(key: string, wantSample: boolean, keptOnly = false): Promise<ReadReply> {
+  if (keptOnly && !(await isKept(key))) return miss();
   if (cacheDir) return (await readFromDir(cacheDir, key, wantSample)) ?? miss();
   const s = scope;
   if (s === null) return miss();
@@ -404,10 +425,71 @@ async function handleRead(key: string, wantSample: boolean): Promise<ReadReply> 
   return { data, width: entry.width, height: entry.height, full, sample };
 }
 
-const handleWrite = (key: string, data: Float32Array, width: number, height: number, maxEdge: number) =>
-  handleStore(key, encodeCacheEntry(data, width, height, maxEdge));
+async function isKept(key: string): Promise<boolean> {
+  if (cacheDir || scope === null) return false;
+  const meta = await metaOf(await getDB(), scopedKey(scope, key));
+  return meta?.kept === true;
+}
 
-async function handleStore(key: string, entry: EncodedEntry): Promise<boolean> {
+const metaOf = (db: IDBDatabase, key: string): Promise<CacheMeta | undefined> =>
+  idbReq(db.transaction(META, "readonly").objectStore(META).get(key));
+
+/** Every kept entry, by its stored key. */
+async function keptMetas(db: IDBDatabase): Promise<CacheMeta[]> {
+  const metas: CacheMeta[] = await idbReq(db.transaction(META, "readonly").objectStore(META).getAll());
+  return metas.filter((m) => m.kept);
+}
+
+/** Keep the complete entries under `keys`, and answer their keys. A cache in the
+ *  project's own folder keeps nothing: it goes where the photos go. */
+async function handleKeep(keys: string[]): Promise<string[]> {
+  const s = scope;
+  if (cacheDir || s === null) return [];
+  const db = await getDB();
+  const kept: string[] = [];
+  for (const key of keys) {
+    const stored = scopedKey(s, key);
+    const entry: CacheEntry | undefined = await idbReq(db.transaction(STORE, "readonly").objectStore(STORE).get(stored));
+    if (!entry || entry.width === 0 || entry.fullWidth === undefined) continue;
+    const held = (await metaOf(db, stored)) ?? { key: stored, bytes: entryBytes(entry), usedAt: Date.now(), marker: false };
+    if (!held.kept) await committed(db, (tx) => void tx.objectStore(META).put({ ...held, kept: true }));
+    kept.push(key);
+  }
+  return kept;
+}
+
+async function handleKept(): Promise<{ here: KeptEntry[]; elsewhere: { count: number; bytes: number } }> {
+  const s = scope;
+  const here: KeptEntry[] = [];
+  const elsewhere = { count: 0, bytes: 0 };
+  for (const { key: stored, bytes } of await keptMetas(await getDB())) {
+    const key = s === null ? null : unscopedKey(s, stored);
+    if (key !== null) here.push({ key, bytes });
+    else {
+      elsewhere.count++;
+      elsewhere.bytes += bytes;
+    }
+  }
+  return { here, elsewhere };
+}
+
+async function handleDropKept(everywhere: boolean): Promise<void> {
+  const s = scope;
+  const db = await getDB();
+  const doomed = (await keptMetas(db)).filter((m) => everywhere || (s !== null && unscopedKey(s, m.key) !== null));
+  if (doomed.length === 0) return;
+  await committed(db, (tx) => {
+    for (const { key } of doomed) {
+      tx.objectStore(STORE).delete(key);
+      tx.objectStore(META).delete(key);
+    }
+  });
+}
+
+const handleWrite = (key: string, data: Float32Array, width: number, height: number, maxEdge: number, keep?: boolean) =>
+  handleStore(key, encodeCacheEntry(data, width, height, maxEdge), keep);
+
+async function handleStore(key: string, entry: EncodedEntry, keep = false): Promise<boolean> {
   // Taken as the write arrives: a folder set while it compresses is the next
   // project's, and the write must not land there.
   const dir = cacheDir;
@@ -437,7 +519,14 @@ async function handleStore(key: string, entry: EncodedEntry): Promise<boolean> {
     },
   };
   const db = await getDB();
-  await putEntry(db, row, { key: row.key, bytes: entryBytes(row), usedAt: Date.now(), marker: false });
+  const kept = keep || (await metaOf(db, row.key))?.kept === true;
+  await putEntry(db, row, {
+    key: row.key,
+    bytes: entryBytes(row),
+    usedAt: Date.now(),
+    marker: false,
+    ...(kept ? { kept } : {}),
+  });
   if (++writesSinceEvict >= EVICT_EVERY_WRITES) {
     writesSinceEvict = 0;
     await evictLeastRecentlyUsed(db, IDB_CAP_BYTES).catch(() => {});
@@ -496,8 +585,9 @@ async function handleDelete(key: string): Promise<void> {
   await dropEntry(await getDB(), scopedKey(s, key));
 }
 
-/** How many parts of the cache could not be cleared: each file left in the
- *  folder, and the folder's listing or the database when they failed whole. */
+/** Clear all but the kept entries. Answers how many parts of the cache could not
+ *  be cleared: each file left in the folder, and the folder's listing or the
+ *  database when they failed whole. */
 async function handleClear(): Promise<number> {
   let failed = 0;
   // As for a write: a folder set while this clears belongs to the next project.
@@ -511,10 +601,23 @@ async function handleClear(): Promise<number> {
   }
   try {
     const db = await getDB();
-    await committed(db, (tx) => {
-      tx.objectStore(STORE).clear();
-      tx.objectStore(META).clear();
-    });
+    const kept = new Set((await keptMetas(db)).map((m) => m.key));
+    if (kept.size === 0) {
+      await committed(db, (tx) => {
+        tx.objectStore(STORE).clear();
+        tx.objectStore(META).clear();
+      });
+    } else {
+      const reader = db.transaction([STORE, META], "readonly");
+      const [entries, metas] = (await Promise.all([
+        idbReq(reader.objectStore(STORE).getAllKeys()),
+        idbReq(reader.objectStore(META).getAllKeys()),
+      ])) as [string[], string[]];
+      await committed(db, (tx) => {
+        for (const key of entries) if (!kept.has(key)) tx.objectStore(STORE).delete(key);
+        for (const key of metas) if (!kept.has(key)) tx.objectStore(META).delete(key);
+      });
+    }
   } catch { failed++; }
   return failed;
 }
@@ -613,7 +716,7 @@ self.onmessage = async (e: MessageEvent<CacheRequest>) => {
         break;
 
       case "read": {
-        const result = await handleRead(msg.key, msg.sample);
+        const result = await handleRead(msg.key, msg.sample, msg.keptOnly);
         const transfer: Transferable[] = [];
         if (result.data) transfer.push(result.data.buffer);
         if (result.sample) transfer.push(result.sample.data.buffer);
@@ -625,12 +728,12 @@ self.onmessage = async (e: MessageEvent<CacheRequest>) => {
         respond({
           type: "write",
           id: msg.id,
-          ok: await handleWrite(msg.key, msg.data, msg.width, msg.height, msg.maxEdge),
+          ok: await handleWrite(msg.key, msg.data, msg.width, msg.height, msg.maxEdge, msg.keep),
         });
         break;
 
       case "store":
-        respond({ type: "write", id: msg.id, ok: await handleStore(msg.key, msg.entry) });
+        respond({ type: "write", id: msg.id, ok: await handleStore(msg.key, msg.entry, msg.keep) });
         break;
 
       case "mark":
@@ -645,6 +748,19 @@ self.onmessage = async (e: MessageEvent<CacheRequest>) => {
       case "delete":
         await handleDelete(msg.key);
         respond({ type: "delete", id: msg.id });
+        break;
+
+      case "keep":
+        respond({ type: "keep", id: msg.id, kept: await handleKeep(msg.keys) });
+        break;
+
+      case "kept":
+        respond({ type: "kept", id: msg.id, ...(await handleKept()) });
+        break;
+
+      case "dropKept":
+        await handleDropKept(msg.everywhere);
+        respond({ type: "dropKept", id: msg.id });
         break;
 
       case "clear":

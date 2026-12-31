@@ -9,6 +9,7 @@
 
 import { create } from "zustand";
 import { canLocate, locateMissingPhoto } from "@/project/locate-missing";
+import { useProjectStore } from "@/project/project-store";
 import { useActivePhoto } from "@/state/use-active-photo";
 import { CanvasNotice } from "@/ui/components/CanvasNotice";
 
@@ -20,7 +21,9 @@ export const resetDismissedMissingOriginals = () => useDismissed.setState({ ids:
 export function MissingOriginalNotice() {
   const photo = useActivePhoto();
   const dismissed = useDismissed((s) => s.ids);
-  if (!photo?.missing || dismissed.includes(photo.id)) return null;
+  // The project's folder being away is said once, for the project (storageNotice).
+  const folderAway = useProjectStore((s) => s.folderAway);
+  if (!photo?.missing || folderAway || dismissed.includes(photo.id)) return null;
   const { id } = photo;
   return (
     <CanvasNotice

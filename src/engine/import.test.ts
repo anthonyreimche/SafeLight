@@ -134,6 +134,7 @@ function fakeOpen(walk: Walk) {
         storageLocation: "in-folder",
         externalPath: null,
         promotedFromExternal: null,
+        folderAway: false,
         recovered: null,
         moved: walk.moved ?? [],
         missing: walk.missing ?? [],

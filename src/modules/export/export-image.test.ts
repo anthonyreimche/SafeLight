@@ -725,6 +725,21 @@ describe("a photo whose original can't be read", () => {
     expect(close).toHaveBeenCalled();
   });
 
+  it("fails an unedited photo's too, never writing its small stored preview", async () => {
+    h.edits.set("a", CURRENT);
+    const close = vi.fn();
+    h.decoded.set("a", {
+      kind: "bitmap",
+      bitmap: { width: 768, height: 512, close } as unknown as ImageBitmap,
+      fallback: { from: "stored", offline: true, unsupported: false, timedOut: false },
+    });
+
+    const result = await exportPhotos([photo("a")], SETTINGS);
+
+    expect(result).toMatchObject({ exported: 0, failures: [{ filename: "a.RAF", reason: "The original isn't available." }] });
+    expect(close).toHaveBeenCalled();
+  });
+
   it("renders nothing for it in a batch rendered to blobs", async () => {
     h.edits.set("a", CURRENT);
     editedPreviewOnly("a");

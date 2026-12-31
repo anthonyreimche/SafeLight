@@ -86,18 +86,19 @@ export function previewUprightRotation(
 
 // Rotate a linear float RGBA buffer by a 90° step (for the high-bit-depth RAW
 // path, which has no ImageBitmap to draw through a canvas).
-export function rotateFloatRGBA(
-  data: Float32Array,
+export function rotateFloatRGBA<T extends Float32Array | Uint16Array>(
+  data: T,
   w: number,
   h: number,
   deg: number,
-): { data: Float32Array; width: number; height: number } {
+): { data: T; width: number; height: number } {
   const d = normalizeRotation(deg);
   if (d === 0) return { data, width: w, height: h };
   const swap = d === 90 || d === 270;
   const nw = swap ? h : w;
   const nh = swap ? w : h;
-  const out = new Float32Array(nw * nh * 4);
+  const size = nw * nh * 4;
+  const out = (data instanceof Float32Array ? new Float32Array(size) : new Uint16Array(size)) as T;
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       let nx: number;

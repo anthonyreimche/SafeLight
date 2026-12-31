@@ -11,6 +11,7 @@ import { MemoryFs, fsaDirectoryHandle } from "./memory-fs.test-support";
 const h = vi.hoisted(() => ({
   fs: null as NativeFsBridge | null,
   root: null as FileSystemDirectoryHandle | null,
+  folderAway: false,
   photos: [] as CatalogPhoto[],
   activeFolder: null as string | null,
   edits: new Map<string, EditState>(),
@@ -21,7 +22,7 @@ vi.mock("@/native/privileged", () => ({ privilegedFs: () => h.fs }));
 
 vi.mock("./project-store", () => ({
   useProjectStore: {
-    getState: () => ({ root: h.root, refreshTree: async () => {} }),
+    getState: () => ({ root: h.root, folderAway: h.folderAway, refreshTree: async () => {} }),
   },
 }));
 
@@ -174,6 +175,7 @@ const find = (id: string): CatalogPhoto => {
 beforeEach(() => {
   h.fs = null;
   h.root = null;
+  h.folderAway = false;
   h.photos = [];
   h.activeFolder = null;
   h.edits = new Map();
@@ -250,6 +252,15 @@ describe.each(BUILDS)("folder ops ($label)", ({ rootPath, native }) => {
     await expect(createFolder("", "   ")).resolves.toBeNull();
     h.root = null;
     await expect(createFolder("", "Trip")).resolves.toBeNull();
+    expect(env.fs.tree()).toEqual([]);
+  });
+
+  it("changes nothing on disk while the project's folder is away", async () => {
+    const env = start();
+    h.folderAway = true;
+    await expect(createFolder("day", "Trip")).resolves.toBeNull();
+    h.photos = [{ ...TEMPLATE, id: "a", filename: "a.jpg", relPath: "a.jpg", folder: "", missing: true }];
+    expect(await renamePhoto("a", "b")).toEqual({ ok: false, reason: "The original isn't available." });
     expect(env.fs.tree()).toEqual([]);
   });
 

@@ -57,6 +57,7 @@ function openProject(mode: "fsa" | "native" = "fsa") {
   h.project = new AbortController();
   useProjectStore.setState({
     root: mode === "native" ? nativeDirectoryHandle("/proj") : fsaDirectoryHandle(fs, "/proj"),
+    folderAway: false,
     refreshTree,
   });
 }
@@ -234,6 +235,15 @@ describe("importFiles", () => {
     useProjectStore.setState({ root: null });
     const [r] = await importFiles([{ name: "a.jpg", data: jpeg() }]);
     expect(r).toMatchObject({ error: expect.stringMatching(/project/i) });
+  });
+
+  it("takes nothing while the project's folder is away, making no folder in its place", async () => {
+    openProject("native");
+    useProjectStore.setState({ folderAway: true });
+    const [r] = await importFiles([{ name: "a.jpg", data: jpeg() }], { folder: "in" });
+    expect(r).toMatchObject({ error: expect.stringMatching(/isn't available/) });
+    expect(await importInPlace(["a.tif"])).toMatchObject([{ error: expect.stringMatching(/isn't available/) }]);
+    expect(fs.tree()).toEqual([]);
   });
 
   it("writes natively through a temp file, then renames it into place", async () => {

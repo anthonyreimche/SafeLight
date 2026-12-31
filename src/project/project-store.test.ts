@@ -115,7 +115,7 @@ vi.mock("@/state/thumbnail-loader", () => ({
   setThumbnailLoader: h.setThumbnailLoader,
   thumbnailGen: () => 1,
 }));
-vi.mock("@/state/settings-store", () => ({ getSettings: () => ({ recentEditsLimit: 50 }) }));
+vi.mock("@/state/settings-store", () => ({ getSettings: () => ({ recentEditsLimit: 50, externalCatalogDir: "" }) }));
 vi.mock("@/state/catalog-store", () => ({
   useCatalogStore: {
     getState: () => ({

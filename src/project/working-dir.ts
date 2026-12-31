@@ -32,7 +32,8 @@
 //      built up while it was read-only would be silently orphaned.
 //   4. Otherwise create the in-folder .safelight; on read-only, redirect.
 // Before all of these, a folder this computer keeps its own catalogue for opens that
-// one (kept-here.ts): a shared folder whose .safelight other computers write.
+// one (kept-here.ts): a shared folder whose .safelight other computers write. That
+// one opens while the folder is away too, as it holds everything but the photos.
 //
 // Read-only round-trip (rule 1's fallback): when a folder that owns an in-folder
 // catalogue is opened read-only, writes go to a separate catalogue. We avoid stranding
@@ -110,6 +111,9 @@ export interface WorkingDir {
    *  per-photo edit files reads `sl` first and falls back to this; writes go only
    *  to `sl`. */
   editsFallback?: { sl: FileSystemDirectoryHandle; path: string };
+  /** The folder isn't there (its drive is unplugged) and `sl` is the catalogue
+   *  this computer keeps for it, which opens without it. */
+  folderAway?: boolean;
 }
 
 /** Thrown when a writeable .safelight can't be established. Carries enough to
@@ -478,7 +482,8 @@ async function promoteSeparateCatalog(
 
 /** Resolve the writeable .safelight working dir for `root`, redirecting to a
  *  separate location when the folder is read-only (or when "external" mode is on).
- *  Throws FolderUnavailableError when the folder isn't there (its drive is gone),
+ *  Throws FolderUnavailableError when the folder isn't there (its drive is gone)
+ *  and this computer keeps no catalogue for it,
  *  FolderAccessDeniedError when macOS keeps Safelight out of its volume,
  *  ReadOnlyProjectError when no writeable location can be established,
  *  CatalogUnreadableError when a catalogue a promotion or a seed needs can't be read,
@@ -494,7 +499,19 @@ export async function resolveWorkingDir(
   const canRedirect =
     isNativeFS() && !!fs && typeof fs.externalCatalogDir === "function" && !!rootPath;
   const base = getSettings().externalCatalogDir.trim() || null;
-  if (fs && rootPath) await reachRoot(fs, rootPath);
+  const keptHere = async (): Promise<WorkingDir | null> => {
+    const kept = canRedirect ? await keptWorkingDir(fs!, rootPath!, base) : null;
+    return kept ? { sl: nativeDirectoryHandle(kept), location: "this-computer", externalPath: kept } : null;
+  };
+  if (fs && rootPath) {
+    try {
+      await reachRoot(fs, rootPath);
+    } catch (error) {
+      const kept = error instanceof FolderUnavailableError ? await keptHere() : null;
+      if (!kept) throw error;
+      return { ...kept, folderAway: true };
+    }
+  }
 
   const inFolder = async (): Promise<WorkingDir> => {
     const sl = await root.getDirectoryHandle(".safelight", { create: true });
@@ -532,10 +549,8 @@ export async function resolveWorkingDir(
 
   // 0. A folder this computer keeps its own catalogue for opens that one, whatever
   //    its own .safelight holds: other computers may be writing that.
-  if (canRedirect) {
-    const kept = await keptWorkingDir(fs!, rootPath!, base);
-    if (kept) return { sl: nativeDirectoryHandle(kept), location: "this-computer", externalPath: kept };
-  }
+  const kept = await keptHere();
+  if (kept) return kept;
 
   // 1. A folder that already owns an in-folder catalogue is canonical — even in
   //    "external" mode, so the setting never orphans data the user built here.

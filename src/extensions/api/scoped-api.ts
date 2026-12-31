@@ -1973,6 +1973,15 @@ export interface SafelightAPI {
     isKeptOnThisComputer(): boolean;
     /** isKeptOnThisComputer as a React hook. Needs Safelight 3.2.10. */
     useKeptOnThisComputer(): boolean;
+    /** Whether the open project's folder isn't there (its drive is unplugged)
+     *  and the project is open on the catalogue kept on this computer. Every
+     *  photo is marked `missing`, ratings and edits are saved as ever, and
+     *  nothing on disk can be changed; the project opens again by itself once
+     *  the folder is back. A project whose catalogue isn't kept here doesn't
+     *  open without its folder. Needs Safelight 3.3.1. */
+    isFolderAway(): boolean;
+    /** isFolderAway as a React hook. Needs Safelight 3.3.1. */
+    useFolderAway(): boolean;
   };
   /** Bring files into the open project from outside it (a tether, a watch
    *  folder, a download), and open photos kept elsewhere as a project of their
@@ -2028,6 +2037,35 @@ export interface SafelightAPI {
      *  is read from the source again when it is next needed. Needs Safelight
      *  3.2.4. */
     clearKeptOriginals(id: string): Promise<{ removed: number; kept: number }>;
+    /** Small linear copies of RAWs kept on this computer, which Develop draws
+     *  from while the project's folder is away (api.project.isFolderAway). A
+     *  copy is the photo's entry in the develop-preview cache, at the size set
+     *  in Preferences ▸ Previews (3072 px on the long edge by default), so an
+     *  edit looks the same on it as with the RAW there; unlike a cached entry
+     *  it stays until it is removed, whatever the cache's limit, and Clear
+     *  cache leaves it. Copies are never photos of the project and never
+     *  exported: an export skips a photo whose original is missing and says so.
+     *  Needs Safelight 3.3.1. */
+    offlineCopies: {
+      /** Make copies of the photos `ids` (RAWs only; virtual copies share their
+       *  original's). One already cached is kept as it is; the rest are decoded,
+       *  a few at a time, about 2 s and 40 MB each. `onProgress` counts those
+       *  decoded; `signal` stops after the ones under way, and the copies made
+       *  stay. Resolves with the ids by outcome: `made`, `failed` (the file
+       *  couldn't be read or decoded), `notRaw`, and `full` when it stopped
+       *  because the disk took no more. Rejects in the browser build, with no
+       *  project open, while its folder is away, and for a project whose
+       *  catalogue isn't kept on this computer (api.project.keepOnThisComputer),
+       *  as that wouldn't open without its folder. */
+      make: typeof import("@/modules/library/offline-copies").makeOfflineCopies;
+      /** The open project's copies: the photos that have one, how many files and
+       *  bytes they are, and what other projects' copies take (`elsewhere`). */
+      list: typeof import("@/modules/library/offline-copies").offlineCopies;
+      /** Remove the copies of the photos `ids`, or all of the open project's. */
+      remove: typeof import("@/modules/library/offline-copies").removeOfflineCopies;
+      /** Remove every project's copies. */
+      removeEverywhere: typeof import("@/modules/library/offline-copies").removeEveryOfflineCopy;
+    };
     /** Offer a decoder for formats Safelight already imports: HEIC, a RAW
      *  format, JPEG and so on (a file extension Safelight doesn't import is
      *  left out, with a warning). It joins the end of each format's list in

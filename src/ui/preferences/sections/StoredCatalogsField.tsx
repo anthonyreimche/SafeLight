@@ -11,7 +11,7 @@ import { btnCls, Field, useFieldVisible } from "@/ui/preferences/fields";
 import { useT } from "@/i18n";
 
 /** Human-readable byte size (1 KB = 1024 B). */
-function formatBytes(n: number): string {
+export function formatBytes(n: number): string {
   if (n < 1024) return `${n} B`;
   const units = ["KB", "MB", "GB", "TB"];
   let v = n / 1024;

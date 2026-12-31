@@ -18,6 +18,11 @@ const h = vi.hoisted(() => ({
   entriesWritten: [] as unknown[],
   /** The reads the worker was asked for: the key, and whether with the sample. */
   reads: [] as [string, boolean][],
+  /** Whether each read asked for a kept entry only. */
+  keptOnly: [] as boolean[],
+  /** Whether each write asked for its entry to be kept. */
+  keeps: [] as boolean[],
+  enabled: true,
   /** What the worker reports it could not clear, or why it was unreachable. */
   /** The worker has no folder or project scope to write to. */
   stores: true,
@@ -28,13 +33,15 @@ vi.mock("./cache-bridge", () => ({
   setCacheDirOnWorker: (dir: FileSystemDirectoryHandle | null) => {
     h.sent.push(`folder ${dir?.name ?? "none"}`);
   },
-  workerWriteCachedPreview: async (key: string, _data: Float32Array, _w: number, _h: number, _edge: number, entry?: unknown) => {
+  workerWriteCachedPreview: async (key: string, _data: Float32Array, _w: number, _h: number, _edge: number, entry?: unknown, keep = false) => {
+    h.keeps.push(keep);
     h.entriesWritten.push(entry);
     if (h.refuseWrites) throw new Error("The quota has been exceeded.");
     h.sent.push(`write ${key}`);
     return h.stores;
   },
-  workerReadCachedPreview: async (key: string, sample: boolean) => {
+  workerReadCachedPreview: async (key: string, sample: boolean, keptOnly: boolean) => {
+    h.keptOnly.push(keptOnly);
     h.reads.push([key, sample]);
     return null;
   },
@@ -49,7 +56,7 @@ vi.mock("./cache-bridge", () => ({
 }));
 
 vi.mock("@/state/settings-store", () => ({
-  getSettings: () => ({ rawCacheEnabled: true, rawCacheMaxEdge: 3072 }),
+  getSettings: () => ({ rawCacheEnabled: h.enabled, rawCacheMaxEdge: 3072 }),
 }));
 
 import { encodeCacheEntry } from "./cache-encode";
@@ -77,6 +84,30 @@ beforeEach(() => {
   h.reads = [];
   h.clear = { failed: 0 };
   h.stores = true;
+  h.keptOnly = [];
+  h.keeps = [];
+  h.enabled = true;
+});
+
+describe("entries the person asked to keep", () => {
+  it("are written and read with the cache off, which serves and takes no other", async () => {
+    h.enabled = false;
+    const write = (keep: boolean) =>
+      writeCachedPreview("k", pixels(), 1, 1, rawCacheGeneration(), undefined, undefined, keep);
+
+    expect(await write(false)).toBe(true);
+    expect(h.sent).toEqual([]);
+    expect(await write(true)).toBe(true);
+    expect(h.sent).toEqual(["write k"]);
+    expect(h.keeps).toEqual([true]);
+    await readCachedPreview("k");
+    expect(h.keptOnly).toEqual([true]);
+  });
+
+  it("are read as any other with the cache on", async () => {
+    await readCachedPreview("k");
+    expect(h.keptOnly).toEqual([false]);
+  });
 });
 
 describe("rawCacheKey", () => {
