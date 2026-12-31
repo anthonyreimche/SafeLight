@@ -7,6 +7,8 @@
 // comes from an extension and only seeds the dialogue: the file goes where the
 // person points it, so all the name must be is one segment every system takes.
 
+const { say } = require("./language.cjs");
+
 // In UTF-8 bytes, which ext4 and APFS cap at 255; the rest leaves room for the
 // atomic writer's temporary suffix.
 const MAX_NAME = 200;
@@ -48,8 +50,8 @@ function saveFilters(name) {
   const ext = EXTENSION.exec(name)?.[1];
   if (!ext) return [];
   return [
-    { name: `${ext.toUpperCase()} file`, extensions: [ext.toLowerCase()] },
-    { name: "All files", extensions: ["*"] },
+    { name: say("files.ofType", { type: ext.toUpperCase() }), extensions: [ext.toLowerCase()] },
+    { name: say("files.all"), extensions: ["*"] },
   ];
 }
 

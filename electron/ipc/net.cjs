@@ -13,6 +13,7 @@ const { createExtensionFiles } = require("../extension-files.cjs");
 const { createLoopbackAuth } = require("../oauth-loopback.cjs");
 const { listDevManifests, readDevFolder } = require("../extension-origins.cjs");
 const { parseLockedKey } = require("../plugin-locked.cjs");
+const { say } = require("../language.cjs");
 
 /**
  * @param {{
@@ -38,21 +39,18 @@ function netChannels({ BrowserWindow, dialog, shell, userData, fileWriter, listP
 
   const showConsent = async (event, { name, origin, plain }) => {
     const win = event && event.sender ? BrowserWindow.fromWebContents(event.sender) : null;
-    const detail =
-      `“${name}” asked to connect to this address. It can send and receive data there ` +
-      `until you disconnect it in its settings.` +
-      (plain
-        ? `\n\nThis address uses plain HTTP: anyone on the same network can read what ` +
-          `is sent, keys and photos included. Use it only on a network you trust.`
-        : "");
+    const detail = [
+      say("consent.connect.detail", { extension: name }),
+      ...(plain ? [say("consent.connect.plain")] : []),
+    ].join("\n\n");
     const options = {
       type: "question",
-      buttons: ["Allow", "Don't allow"],
+      buttons: [say("consent.allow"), say("consent.refuse")],
       defaultId: 1,
       cancelId: 1,
       noLink: true,
-      title: "Connect to a server",
-      message: `Allow “${name}” to connect to ${origin}?`,
+      title: say("consent.connect.title"),
+      message: say("consent.connect", { extension: name, address: origin }),
       detail,
     };
     const { response } = win ? await dialog.showMessageBox(win, options) : await dialog.showMessageBox(options);

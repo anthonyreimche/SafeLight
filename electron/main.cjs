@@ -43,6 +43,8 @@ const fs = require("node:fs");
 const crypto = require("node:crypto");
 const os = require("node:os");
 const { readMaterial, windowOptions, writeMaterial } = require("./window-material.cjs");
+const { createLanguageSetting, say, speak } = require("./language.cjs");
+const { macMenu } = require("./mac-menu.cjs");
 const {
   isRuntimeGpuCrash,
   isRendererCrash,
@@ -500,6 +502,22 @@ const materialSystem = () => ({
   software: backend === SOFTWARE_BACKEND,
 });
 const materialOptions = () => windowOptions(readMaterial(materialFile()), materialSystem());
+
+const languageSetting = createLanguageSetting({
+  file: path.join(userData(), "language"),
+  systemLanguages: () => app.getPreferredSystemLanguages(),
+});
+speak(languageSetting.language);
+
+/** macOS takes Cmd+Q and the text-field Edit shortcuts from the menu bar. */
+function setMenu() {
+  Menu.setApplicationMenu(process.platform === "darwin" ? Menu.buildFromTemplate(macMenu(app.name)) : null);
+}
+
+function chooseLanguage(setting) {
+  if (languageSetting.choose(setting)) setMenu();
+}
+
 const pluginsDir = () => path.join(userData(), "plugins");
 // Work area for in-flight installs/updates (see plugin-files.cjs): beside
 // plugins/, never inside it.
@@ -556,7 +574,7 @@ function updateHost() {
 async function installRelease(repo, tag) {
   if (repo !== SAFELIGHT_REPO) throw new Error("Only Safelight's own releases can be installed.");
   const method = selfInstallMethod(updateHost());
-  if (!method) throw new Error("This copy of Safelight updates from the release page.");
+  if (!method) throw new Error(say("update.releasePage"));
 
   const res = await net.fetch(
     `https://api.github.com/repos/${SAFELIGHT_REPO}/releases/tags/${encodeURIComponent(tag)}`,
@@ -565,12 +583,12 @@ async function installRelease(repo, tag) {
       signal: AbortSignal.timeout(30_000),
     }
   );
-  if (!res.ok) throw new Error(`Could not fetch release metadata (${res.status})`);
+  if (!res.ok) throw new Error(say("update.metadata", { status: res.status }));
   const release = await res.json();
   const asset = pickAsset(Array.isArray(release.assets) ? release.assets : [], method);
-  if (!asset) throw new Error("No installable asset found for your platform.");
+  if (!asset) throw new Error(say("update.noAsset"));
   const expected = sha256Digest(asset.digest);
-  if (!expected) throw new Error("This release has no published checksum, so it can't be installed in-app.");
+  if (!expected) throw new Error(say("update.noChecksum"));
 
   const { dir, file, clear } = downloadPath(method, app.getPath("downloads"), asset.name);
   if (clear) await emptyDir(dir);
@@ -581,7 +599,7 @@ async function installRelease(repo, tag) {
     { headers: { "User-Agent": "Safelight" } },
     30_000
   );
-  if (!dlRes.ok || !dlRes.body) throw new Error(`Download failed (${dlRes.status})`);
+  if (!dlRes.ok || !dlRes.body) throw new Error(say("update.download", { status: dlRes.status }));
   await downloadVerified(dlRes.body, file, expected);
 
   // The shell open is the double-click equivalent, so the installer gets its
@@ -646,6 +664,7 @@ async function registerIpcChannels() {
     devExtensions,
     extensionConnectHosts,
     gpuBackendState,
+    chooseLanguage,
     saveMaterial: (material) => writeMaterial(materialFile(), material),
     isSoftware: () => backend === SOFTWARE_BACKEND,
     setSoftwareRendering,
@@ -1007,18 +1026,9 @@ if (!app.requestSingleInstanceLock()) {
     });
   });
 
-  // The page sees each key first, so the app's own Cmd+Z / Cmd+A handlers win
-  // where they claim the key and the Edit roles serve text fields otherwise.
-  const MAC_MENU = [{ role: "appMenu" }, { role: "editMenu" }, { role: "windowMenu" }];
-
   app.whenReady().then(async () => {
     cacheWorkingBackend();
-    // macOS takes Cmd+Q and the text-field Edit shortcuts from the menu bar.
-    Menu.setApplicationMenu(
-      process.platform === "darwin"
-        ? Menu.buildFromTemplate(MAC_MENU)
-        : null,
-    );
+    setMenu();
     // Permissions: the File System Access API (Open Folder / Reconnect
     // originals) must be granted or showDirectoryPicker/requestPermission
     // silently fail. Everything else (camera, mic, geolocation, ...) is denied.
@@ -1063,7 +1073,7 @@ if (!app.requestSingleInstanceLock()) {
     });
   }).catch((e) => {
     console.error("[safelight] startup failed:", e);
-    dialog.showErrorBox("Safelight could not start", e instanceof Error ? e.message : String(e));
+    dialog.showErrorBox(say("crash.startFailed"), e instanceof Error ? e.message : String(e));
     app.quit();
   });
 

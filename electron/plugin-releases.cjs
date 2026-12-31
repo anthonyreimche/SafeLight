@@ -15,6 +15,7 @@ const crypto = require("node:crypto");
 const { validRepo } = require("./window-policy.cjs");
 const { validManifest } = require("./extension-origins.cjs");
 const { limitMessage } = require("./github-limit.cjs");
+const { say } = require("./language.cjs");
 
 // ── Versions ─────────────────────────────────────────────────────────────────
 // A mirror of src/update/semver.ts (main can't import TypeScript);
@@ -395,11 +396,11 @@ async function resolveInstallSource({ repo, version, registry, releaseList, appV
   if (list.length === 0) return BRANCH;
   if (!version) {
     const latest = pickLatest(list);
-    if (!latest) throw new Error(`${repo} has only pre-releases; choose one from the version list.`);
+    if (!latest) throw new Error(say("install.onlyPrereleases", { repo }));
     return runnableSource(repo, latest, async () => list, appVersion, manifestAt);
   }
   const hit = findRelease(list, version);
-  if (!hit) throw new Error(`${repo} has no release ${version}.`);
+  if (!hit) throw new Error(say("install.noRelease", { repo, version }));
   return { kind: "release", release: hit };
 }
 
@@ -417,15 +418,13 @@ async function runnableSource(repo, latest, releaseList, appVersion, manifestAt)
   if (runsOn(appVersion, min)) return sourceOf(latest);
   const fit = await newestRunnable({ list: await releaseList(), below: latest.version, appVersion, manifestAt });
   if (fit) return { kind: "release", release: fit };
-  throw new Error(
-    `${repo} has no release that runs on Safelight ${appVersion}. Update Safelight first.`,
-  );
+  throw new Error(say("install.noneRuns", { repo, version: appVersion }));
 }
 
 /** The error for a failed release-list request, naming when GitHub's limit for
  *  unsigned requests resets. */
 function rateLimitMessage(status, headers, repo) {
-  return limitMessage(status, headers) ?? `Couldn't read ${repo}'s releases from GitHub (${status}).`;
+  return limitMessage(status, headers) ?? say("github.releases", { repo, status });
 }
 
 // ── Files and checks ─────────────────────────────────────────────────────────
@@ -481,17 +480,17 @@ async function downloadReleaseFiles({ release, fetchBuffer, readTarball, unzip }
       const buf = await fetchBuffer(zip.url);
       sha256 = sha256Hex(buf);
       if (zip.digest && zip.digest !== sha256)
-        throw new ChecksumMismatch(`${zip.name} doesn't match the checksum GitHub publishes for it, so it wasn't installed.`);
+        throw new ChecksumMismatch(say("install.checksum", { file: zip.name }));
       files = zipFiles(buf, unzip);
     } catch (e) {
       if (e instanceof ChecksumMismatch) throw e;
-      skipped.push(`${zip.name} couldn't be read (${e instanceof Error ? e.message : String(e)})`);
+      skipped.push(say("install.unread", { file: zip.name, reason: e instanceof Error ? e.message : String(e) }));
       continue;
     }
     if (files.some((f) => f.name === "safelight.json")) return { files, origin: zip.name, skipped, sha256 };
-    skipped.push(`${zip.name} has no safelight.json`);
+    skipped.push(say("install.noFile", { source: zip.name, file: "safelight.json" }));
   }
-  return { files: await readTarball(release.tag), origin: "the release's source", skipped, sha256: null };
+  return { files: await readTarball(release.tag), origin: say("install.releaseSource"), skipped, sha256: null };
 }
 
 const sentence = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -501,27 +500,30 @@ const sentence = (s) => s.charAt(0).toUpperCase() + s.slice(1);
  *  Returns the manifest. */
 function checkInstallFiles(
   files,
-  { repo, release = null, origin = "the repo", skipped = [], appOlderThan, appVersion },
+  { repo, release = null, origin = say("install.theRepo"), skipped = [], appOlderThan, appVersion },
 ) {
-  const fail = (what) => new Error(skipped.length ? `${skipped.join("; ")}, and ${what}` : sentence(what));
+  const fail = (problem) =>
+    new Error(
+      skipped.length
+        ? say("install.passedOver", { skipped: skipped.join(say("install.gap")), problem })
+        : sentence(problem),
+    );
   const manifestFile = files.find((f) => f.name === "safelight.json");
-  if (!manifestFile) throw fail(`${origin} has no safelight.json`);
+  if (!manifestFile) throw fail(say("install.noFile", { source: origin, file: "safelight.json" }));
   let manifest;
   try {
     manifest = JSON.parse(manifestFile.data.toString("utf8"));
   } catch {
-    throw fail(`${origin}'s safelight.json isn't valid JSON`);
+    throw fail(say("install.badJson", { source: origin }));
   }
-  if (!validManifest(manifest)) throw new Error("Invalid safelight.json");
+  if (!validManifest(manifest)) throw new Error(say("install.badManifest"));
   if (release && compareSemver(manifest.version, release.version) !== 0)
-    throw new Error(
-      `Release ${release.tag} of ${repo} contains version ${manifest.version} in safelight.json; the author needs to fix the release.`,
-    );
+    throw new Error(say("install.versionMismatch", { tag: release.tag, repo, version: manifest.version }));
   if (manifest.minAppVersion && appOlderThan(manifest.minAppVersion))
     throw new Error(
-      `"${manifest.name}" requires SafeLight ${manifest.minAppVersion} or newer — you have ${appVersion}. Update SafeLight first.`,
+      say("install.needsApp", { name: manifest.name, version: manifest.minAppVersion, installed: appVersion }),
     );
-  if (!files.some((f) => f.name === manifest.main)) throw fail(`${origin} has no ${manifest.main}`);
+  if (!files.some((f) => f.name === manifest.main)) throw fail(say("install.noFile", { source: origin, file: manifest.main }));
   return manifest;
 }
 
