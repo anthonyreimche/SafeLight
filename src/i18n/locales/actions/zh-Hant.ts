@@ -11,6 +11,8 @@ export default {
   "action.app.goTo": "前往資料夾或相片",
   "action.module.library": "前往圖庫",
   "action.module.develop": "前往沖印",
+  "action.focus.nextArea": "將焦點移到下一個區域",
+  "action.focus.previousArea": "將焦點移到上一個區域",
   "action.panels.toggle": "隱藏/顯示所有面板",
   "action.panels.toggleLeft": "隱藏/顯示左側面板",
   "action.panels.toggleRight": "隱藏/顯示右側面板",

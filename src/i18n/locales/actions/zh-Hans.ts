@@ -11,6 +11,8 @@ export default {
   "action.app.goTo": "转到文件夹或照片",
   "action.module.library": "转到图库",
   "action.module.develop": "转到冲印",
+  "action.focus.nextArea": "将焦点移到下一个区域",
+  "action.focus.previousArea": "将焦点移到上一个区域",
   "action.panels.toggle": "隐藏/显示所有面板",
   "action.panels.toggleLeft": "隐藏/显示左侧面板",
   "action.panels.toggleRight": "隐藏/显示右侧面板",

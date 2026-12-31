@@ -11,6 +11,8 @@ export default {
   "action.app.goTo": "Aller à un dossier ou à une photo",
   "action.module.library": "Aller à Bibliothèque",
   "action.module.develop": "Aller à Développement",
+  "action.focus.nextArea": "Déplacer le focus vers la zone suivante",
+  "action.focus.previousArea": "Déplacer le focus vers la zone précédente",
   "action.panels.toggle": "Masquer / afficher tous les panneaux",
   "action.panels.toggleLeft": "Masquer / afficher les panneaux de gauche",
   "action.panels.toggleRight": "Masquer / afficher les panneaux de droite",

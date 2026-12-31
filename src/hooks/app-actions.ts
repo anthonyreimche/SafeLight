@@ -19,6 +19,7 @@ import { useUIStore } from "@/state/ui-store";
 import { viewportZoomCommands } from "@/state/viewport-zoom-commands";
 import { toggleExtensions } from "@/ui/components/extensions-dialog-store";
 import { toggleReportIssue } from "@/ui/components/report-issue-store";
+import { focusNextArea } from "@/ui/focus-areas";
 import { openHelp } from "@/ui/help-target";
 import { togglePreferences } from "@/ui/preferences/preferences-store";
 
@@ -60,6 +61,8 @@ const ACTIONS: Readonly<Record<string, AppAction>> = {
   },
   "module.library": { run: goTo("library") },
   "module.develop": { run: goTo("develop") },
+  "focus.nextArea": { run: () => focusNextArea(1) },
+  "focus.previousArea": { run: () => focusNextArea(-1) },
   // Hides or shows every dock panel; positions are restored exactly.
   "panels.toggle": { run: toggleDockVisibility },
   "panels.toggleLeft": { run: () => toggleDockSide("left") },

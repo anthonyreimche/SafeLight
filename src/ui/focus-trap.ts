@@ -8,9 +8,7 @@
 // the first wraps to the last. Focus on something inside that isn't a tab stop
 // (a step heading, the container itself) moves to the nearest tab stop in the
 // direction of travel, since the browser would otherwise step out of the
-// surface from it. With no tab stops at all, Tab does nothing. Tab stops that
-// aren't laid out (display:none, collapsed) are skipped, since focusing them
-// would lose the user.
+// surface from it. With no tab stops at all, Tab does nothing.
 
 const FOCUSABLE =
   'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
@@ -18,14 +16,20 @@ const FOCUSABLE =
 const follows = (el: Node, from: Node): boolean =>
   (from.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
 
+/** The controls Tab stops at in `container`, in order. Ones that aren't laid out
+ *  (display:none, collapsed) are left out, since focusing them would lose the
+ *  user, and so are a radio group's or a grid's other items (tabindex -1). */
+export const tabStops = (container: ParentNode): HTMLElement[] =>
+  Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
+    (el) => el.tabIndex >= 0 && el.getClientRects().length > 0,
+  );
+
 export function trapTab(
   e: Pick<KeyboardEvent, "key" | "shiftKey" | "preventDefault">,
   container: HTMLElement | null,
 ): void {
   if (e.key !== "Tab" || !container) return;
-  const items = Array.from(
-    container.querySelectorAll<HTMLElement>(FOCUSABLE),
-  ).filter((el) => el.getClientRects().length > 0);
+  const items = tabStops(container);
   if (items.length === 0) {
     e.preventDefault();
     return;

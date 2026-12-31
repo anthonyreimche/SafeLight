@@ -11,6 +11,8 @@ export default {
   "action.app.goTo": "Zu Ordner oder Foto gehen",
   "action.module.library": "Zu Bibliothek gehen",
   "action.module.develop": "Zu Entwickeln gehen",
+  "action.focus.nextArea": "Fokus in den nächsten Bereich setzen",
+  "action.focus.previousArea": "Fokus in den vorherigen Bereich setzen",
   "action.panels.toggle": "Alle Bedienfelder aus-/einblenden",
   "action.panels.toggleLeft": "Linke Bedienfelder aus-/einblenden",
   "action.panels.toggleRight": "Rechte Bedienfelder aus-/einblenden",

@@ -11,6 +11,8 @@ export default {
   "action.app.goTo": "Go to a folder or photo",
   "action.module.library": "Go to Library",
   "action.module.develop": "Go to Develop",
+  "action.focus.nextArea": "Move the focus to the next area",
+  "action.focus.previousArea": "Move the focus to the previous area",
   "action.panels.toggle": "Hide / show all panels",
   "action.panels.toggleLeft": "Hide / show left panels",
   "action.panels.toggleRight": "Hide / show right panels",

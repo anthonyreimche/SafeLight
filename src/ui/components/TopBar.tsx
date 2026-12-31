@@ -173,6 +173,7 @@ export function TopBar() {
   if (dm) {
     return (
       <div
+        data-focus-area=""
         className="flex h-[38px] items-center justify-between border-b border-border bg-surface-1 px-3"
         style={dragBarStyle}
       >
@@ -203,6 +204,7 @@ export function TopBar() {
   return (
     <div
       role="banner"
+      data-focus-area=""
       className="flex h-[38px] items-center justify-between border-b border-border bg-surface-1 px-3"
       style={dragBarStyle}
     >
