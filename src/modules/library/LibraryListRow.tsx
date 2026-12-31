@@ -159,6 +159,7 @@ function LibraryListRowImpl({
         <span
           role="img"
           aria-label={t("photos.flag.pick")}
+          title={t("photos.flag.pick")}
           className="shrink-0 rounded bg-black/40 px-1 text-[10px] text-flag-pick"
         >
           {"⚑"}
@@ -178,6 +179,7 @@ function LibraryListRowImpl({
         <span
           role="img"
           aria-label={t("photos.flag.rejected")}
+          title={t("photos.flag.rejected")}
           className="shrink-0 rounded bg-black/40 px-1 text-[10px] text-label-red"
         >
           {"✕"}
