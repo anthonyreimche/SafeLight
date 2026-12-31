@@ -59,7 +59,7 @@ export default {
   "action.label.blue": "Étiquette bleue",
   "action.flag.pick": "Marquer comme retenue",
   "action.flag.reject": "Marquer comme rejetée",
-  "action.flag.unflag": "Retirer le drapeau",
+  "action.flag.unflag": "Retirer le marqueur",
   "action.photo.prev": "Photo précédente",
   "action.photo.next": "Photo suivante",
   "action.photo.rotateCCW": "Faire pivoter à gauche",
