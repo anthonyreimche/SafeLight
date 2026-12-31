@@ -9,6 +9,8 @@
 // then, so the store stops spending requests that cannot succeed, and every
 // caller reports the same message.
 
+const { say } = require("./language.cjs");
+
 const API_HOST = "api.github.com";
 
 const clock = (ms) =>
@@ -44,13 +46,13 @@ function limitMessage(status, headers, now = Date.now(), body = "") {
   if (headers.get("x-ratelimit-remaining") === "0") {
     const reset = primaryResetMs(headers);
     return reset
-      ? `GitHub's limit for requests without sign-in is reached; try again after ${clock(reset)}.`
-      : "GitHub's limit for requests without sign-in is reached; try again later.";
+      ? say("github.limitUntil", { time: clock(reset) })
+      : say("github.limit");
   }
   const after = retryAfterMs(headers, now);
   return after
-    ? `GitHub is limiting requests right now; try again after ${clock(after)}.`
-    : "GitHub is limiting requests right now; try again in a few minutes.";
+    ? say("github.busyUntil", { time: clock(after) })
+    : say("github.busy");
 }
 
 /**

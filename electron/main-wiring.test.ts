@@ -39,7 +39,7 @@ const ELECTRON_SOURCES = [
 ].map(read);
 
 const PRIVILEGED =
-  /^(?:fs:.+|updates:.+|os-open:take|diagnostics:capturePage|gpu:.+|window:(?:setMaterial|openApp|closeApp|focusMain)|net:.+|secrets:.+|sockets:.+|programs:.+|git:.+|devtools:sync-dev-folder|plugins:(?:install|uninstall|settle-update|readDisabled|writeDisabled|locked-.+)|mirror:.+)$/;
+  /^(?:fs:.+|updates:.+|os-open:take|diagnostics:capturePage|gpu:.+|window:(?:setMaterial|setLanguage|openApp|closeApp|focusMain)|net:.+|secrets:.+|sockets:.+|programs:.+|git:.+|devtools:sync-dev-folder|plugins:(?:install|uninstall|settle-update|readDisabled|writeDisabled|locked-.+)|mirror:.+)$/;
 
 type Deps = Parameters<typeof ipcChannels>[0];
 type Channel = ReturnType<typeof ipcChannels>[number];
