@@ -299,14 +299,13 @@ describe("a TIFF's codes", () => {
     });
   });
 
-  it("leaves CMYK samples to the 8-bit reading, and their profile unused", async () => {
+  it("leaves an RGB profile on CMYK samples unused", async () => {
     const extra = [icc(buildIccProfile("prophoto-rgb"))];
     const cmyk = tiffOf({ width: 1, height: 1, channels: 4, bits: 8, samples: [0, 0, 0, 0], photometric: 5, extra });
+    const codes = await readFileCodes(cmyk, "tiff");
 
-    // The decoder reads CMYK only where there is a window.
-    vi.stubGlobal("window", {});
-    expect(await readFileCodes(cmyk, "tiff")).toMatchObject({ bits: 8, colour: null });
-    vi.unstubAllGlobals();
+    expect(codes).toMatchObject({ bits: 8, colour: null });
+    expect(pixels(codes)[0]).toEqual(near([1, 1, 1]));
   });
 
   it("is null for a file that isn't a TIFF", async () => {

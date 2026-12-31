@@ -8034,8 +8034,10 @@ export interface ExportJob {
  *  - "decoder": another decoder's reading of it, the usual one having failed.
  *    Colours and detail may differ;
  *  - "smaller": a frame smaller than the size asked for, the whole one being too
- *    large for this computer to read or draw. */
-export type StandInKind = "preview" | "decoder" | "smaller";
+ *    large for this computer to read or draw;
+ *  - "incomplete": what could be read of a RAW whose file is cut short on disk:
+ *    part of the photo may be missing, or it is the camera's preview. */
+export type StandInKind = "preview" | "decoder" | "smaller" | "incomplete";
 
 export interface ExportResult {
     exported: number;

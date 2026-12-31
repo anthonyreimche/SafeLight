@@ -23,6 +23,7 @@ export function BottomBanners() {
   return (
     <div
       data-bottom-banners
+      data-focus-area=""
       className="pointer-events-none fixed inset-x-0 bottom-0 z-[150] flex flex-col [&>*]:pointer-events-auto"
     >
       <GraphicsNotice />

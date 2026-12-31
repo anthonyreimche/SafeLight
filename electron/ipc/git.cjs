@@ -19,6 +19,7 @@ const { createGitStore, GitStoreError, PACK_AFTER } = require("../git-store.cjs"
 const { createGitRemotes } = require("../git-remotes.cjs");
 const { askCredentialsInWindow } = require("../git-credentials-window.cjs");
 const { listDevManifests, readDevFolder } = require("../extension-origins.cjs");
+const { say } = require("../language.cjs");
 
 /**
  * @param {{
@@ -57,15 +58,13 @@ function gitChannels({ BrowserWindow, dialog, net, safeStorage, userData, fileWr
     const win = windowOf(e);
     const options = {
       type: "question",
-      buttons: ["Allow", "Don't allow"],
+      buttons: [say("consent.allow"), say("consent.refuse")],
       defaultId: 1,
       cancelId: 1,
       noLink: true,
-      title: "Send a project's history",
-      message: `Allow “${extension}” to send the history of “${project}” to ${host}?`,
-      detail:
-        `The history holds this project's ratings, labels, keywords and edits, not the photos. It goes to ${url}, ` +
-        `and comes back from there when the extension fetches. You'll be asked again for another extension or address.`,
+      title: say("consent.history.title"),
+      message: say("consent.history", { extension, project, host }),
+      detail: say("consent.history.detail", { url }),
     };
     const { response } = win ? await dialog.showMessageBox(win, options) : await dialog.showMessageBox(options);
     return response === 0;

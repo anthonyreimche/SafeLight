@@ -42,6 +42,7 @@ import { toggleExtensions } from "@/ui/components/extensions-dialog-store";
 import { toggleReportIssue } from "@/ui/components/report-issue-store";
 import { openHelp, trackPointer } from "@/ui/help-target";
 import { popEscapeHandler } from "@/ui/escape-stack";
+import { focusNextArea } from "@/ui/focus-areas";
 import { usePickDragStore } from "@/modules/develop/pick-drag";
 import { canvasToolAction, escapeCanvasTool } from "@/modules/develop/canvas-tool";
 import { TOOL_ACTIONS, claimAction } from "@/modules/develop/action-claim";
@@ -232,6 +233,12 @@ export function useKeyboardShortcuts() {
           break;
         case "panels.reopenClosed":
           reopenClosedDockPanel();
+          break;
+        case "focus.nextArea":
+          focusNextArea(1);
+          break;
+        case "focus.previousArea":
+          focusNextArea(-1);
           break;
         case "view.fullscreen":
           document.documentElement.requestFullscreen?.();

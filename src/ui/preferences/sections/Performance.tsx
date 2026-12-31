@@ -5,7 +5,7 @@
 
 import { useState } from "react";
 import { readWebGLInfo } from "@/diagnostics/environment";
-import { integratedGpuName } from "@/diagnostics/integrated-gpu";
+import { INTEGRATED_GRAPHICS, integratedGpuName } from "@/diagnostics/integrated-gpu";
 import {
   DEVELOP_MAX_ZOOMS,
   DEVELOP_ZOOM_STOPS,
@@ -22,18 +22,6 @@ import { t, useT } from "@/i18n";
 
 type DevelopMaxEdge = AppSettings["developMaxEdge"];
 type RenderResolution = DevelopMaxEdge | "dynamic";
-
-// Graphics that share the processor's memory pay for every full-size target
-// Develop draws through: a smaller render buffer, a smaller GPU cache, no
-// background decode of the next photo and a histogram that waits for edits to
-// settle.
-const INTEGRATED_GRAPHICS = {
-  developMaxEdge: 2560,
-  developDynamicDetail: false,
-  gpuSourceCacheBytes: 256 * 1024 * 1024,
-  developPrefetchNeighbors: false,
-  liveHistogram: false,
-} satisfies Partial<AppSettings>;
 
 // integratedGpuName's name for a renderer drawing without the graphics card.
 const SOFTWARE_RENDERING = "Software rendering";

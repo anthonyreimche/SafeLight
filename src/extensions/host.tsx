@@ -275,6 +275,7 @@ import { groupMetadataUndo } from "@/state/metadata-undo";
 import { ensureCoreModules, startEssentialsMigration } from "./essentials-migration";
 import { DEVTOOLS_EXTENSION_ID } from "./official-extensions";
 import { windowRole } from "@/diagnostics/environment";
+import { initNativeLanguage } from "@/i18n/native-language";
 import { initSettingsMirror } from "@/state/settings-mirror";
 import { initVariables, variableRegistry } from "./variables-host";
 import { Panel } from "@/ui/components/Panel";
@@ -1000,6 +1001,7 @@ export function initExtensionHost(): void {
   restoreAccessibility();
   window.safelight = makeScopedAPI("host");
   initSettings();
+  initNativeLanguage();
   initDisplayProfile();
   initKeybindings();
   initShortcutTrust();
