@@ -37,6 +37,8 @@ describe("normalizeRegistryEntry", () => {
     const e = normalizeRegistryEntry(
       row({
         categories: ["detail", "tone"],
+        groups: ["reshape", "Bad slug"],
+        downloads: 12,
         type: "pipeline",
         keywords: ["liquify"],
         screenshots: ["https://e.com/a.png"],
@@ -45,6 +47,8 @@ describe("normalizeRegistryEntry", () => {
     );
     expect(e).toMatchObject({
       categories: ["detail", "tone"],
+      groups: ["reshape"],
+      downloads: 12,
       type: "pipeline",
       keywords: ["liquify"],
       screenshots: ["https://e.com/a.png"],
@@ -55,7 +59,7 @@ describe("normalizeRegistryEntry", () => {
 
   it("leaves absent store fields absent", () => {
     const e = normalizeRegistryEntry(row());
-    for (const key of ["categories", "type", "keywords", "screenshots", "worksWith"])
+    for (const key of ["categories", "groups", "downloads", "type", "keywords", "screenshots", "worksWith"])
       expect(e).not.toHaveProperty(key);
   });
 
@@ -122,6 +126,20 @@ describe("normalizeRegistryEntry", () => {
 });
 
 describe("parseVocabulary", () => {
+  it("keeps the groups whose category exists, and finds extensions by their label", () => {
+    const vocabulary = parseVocabulary({
+      categories: [{ slug: "detail", label: "Detail" }],
+      groups: [
+        { slug: "noise", label: "Noise", category: "detail" },
+        { slug: "lost", label: "Lost", category: "gone" },
+        { slug: "detail", label: "Taken", category: "detail" },
+      ],
+    });
+    expect(vocabulary?.groups).toEqual([{ slug: "noise", label: "Noise", category: "detail" }]);
+    const items = [normalizeRegistryEntry(row({ groups: ["noise"] }))!, normalizeRegistryEntry(row({ fullName: "acme/other" }))!];
+    expect(filterRegistry(items, "noise", vocabulary).map((i) => i.fullName)).toEqual(["acme/warp"]);
+  });
+
   const body = {
     categories: [{ slug: "detail", label: "Detail and repair", description: "Repairs." }],
     types: [{ slug: "pipeline", label: "Processing" }],

@@ -493,11 +493,11 @@ describe("loadReleases", () => {
 });
 
 describe("browse navigation", () => {
-  it("starts on the home page with the category list collapsed", async () => {
+  it("starts on the home page with the category list open", async () => {
     vi.resetModules();
     const fresh = await import("./store-ui.ts");
     const state = fresh.useExtStoreUI.getState();
-    expect(state).toMatchObject({ browse: "home", railExpanded: false });
+    expect(state).toMatchObject({ browse: "home", group: null, railExpanded: true });
     expect(state.vocabulary).toEqual(FALLBACK_VOCABULARY);
   });
 

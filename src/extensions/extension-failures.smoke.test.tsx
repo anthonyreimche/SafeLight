@@ -143,7 +143,7 @@ async function installedCards() {
   render(<ExtensionManagerPanel />);
   await user.click(screen.getByRole("radio", { name: "Installed" }));
   await screen.findByText("Good One", { exact: false });
-  const row = (name: string) => screen.getByText(name, { exact: false }).closest("button")!;
+  const row = (name: string) => screen.getByText(name, { exact: false }).closest<HTMLElement>("div.border")!;
   return row;
 }
 

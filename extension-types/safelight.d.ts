@@ -4475,6 +4475,11 @@ export interface ExtensionSearchResult {
      *  results and older indexes, where the store reads the topics instead;
      *  [] means the registry found none (shown under Other). */
     categories?: string[];
+    /** Slugs of the groups inside the categories (Noise, Sharpness) the registry
+     *  put it in. Absent on live-search results and older indexes. */
+    groups?: string[];
+    /** How often its releases were downloaded. Absent on live-search results. */
+    downloads?: number;
     /** Type badge slug from the registry build (module, pipeline, panel), or
      *  null when it found none. */
     type?: string | null;
@@ -4534,16 +4539,28 @@ export interface StoreCategory {
     description: string;
 }
 
+/** A job inside a category, such as Noise in Detail and repair: small enough
+ *  to read all of. */
+export interface StoreGroup {
+    slug: string;
+    label: string;
+    /** The category its page is under. */
+    category: string;
+}
+
 /** A type badge: what an extension adds (Module, Processing, Panel). */
 export interface StoreType {
     slug: string;
     label: string;
 }
 
-/** The store's categories in display order and type badges in precedence order. */
+/** The store's categories and their groups in display order, and type badges in
+ *  precedence order. */
 export interface StoreVocabulary {
     categories: StoreCategory[];
     types: StoreType[];
+    /** Absent in an index from before groups. */
+    groups?: StoreGroup[];
 }
 
 /** Curation lists from the trust registry repo, fetched + normalized (lowercased)
