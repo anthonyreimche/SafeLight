@@ -206,6 +206,17 @@ Contributions follow the standard inbound = outbound model: contributions are li
 
 See the [project board](https://github.com/users/anthonyreimche/projects/4) for planned and in-progress work.
 
+## What it costs to run
+
+Safelight is free, and payment is never expected. It does have a few bills. If you'd like to help with one, [buy me a coffee](https://buymeacoffee.com/anthonyreimche) and name it in your note. A coffee without a note goes to the first open one.
+
+<a href="https://github.com/anthonyreimche/SafeLight/tree/costs">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/anthonyreimche/SafeLight/costs/costs-dark.svg">
+    <img alt="Bars showing what each cost is and how much of it donations have covered. The same as text is behind the link." src="https://raw.githubusercontent.com/anthonyreimche/SafeLight/costs/costs-light.svg" width="480">
+  </picture>
+</a>
+
 ## Licence
 
 Safelight is free software licensed under the [GNU GPL v3](LICENSE). There is no paid, Pro or proprietary edition.

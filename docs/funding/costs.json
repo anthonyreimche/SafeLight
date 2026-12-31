@@ -1,0 +1,13 @@
+{
+  "currency": "USD",
+  "costs": [
+    {
+      "name": "Apple Developer Program",
+      "why": "Lets Safelight open on a Mac without a warning. Yearly.",
+      "amount": 99,
+      "words": ["apple", "mac", "macos"],
+      "paid": false
+    }
+  ],
+  "received": []
+}
