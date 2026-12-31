@@ -209,6 +209,16 @@ describe("a copy of the folder on a second drive", () => {
     expect(await matchKept(bridge, shoot("E"), null)).toBeNull();
   });
 
+  it("opens on its own catalogue while the original's drive is there under another letter", async () => {
+    await keep();
+    copyTo("D", "E");
+    returnAs("D", "F");
+    expect(await session(shoot("E"))).toMatchObject({ storageLocation: "in-folder" });
+    returnAs("E", "D");
+    volumes = { [at("D")]: "other-disk" };
+    expect(await session(shoot("D"))).toMatchObject({ storageLocation: "in-folder" });
+  });
+
   it("asks when the original is away, and writes nothing", async () => {
     const dir = await keep();
     copyTo("D", "E");

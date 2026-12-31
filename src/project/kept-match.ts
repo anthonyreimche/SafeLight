@@ -15,7 +15,8 @@
 //     where the recorded folder is no longer at its path: it may be the folder on a
 //     new disk, or a copy of it. That can't be told, so the person is asked
 //     (KeptFolderUnsureError), and a folder they said no to isn't asked about again.
-// A copy opened while the original is in its place is never matched.
+// A copy opened while the original is in the computer, under any letter, is never
+// matched.
 
 import type { FolderIdentity, NativeFsBridge } from "@/extensions/api/native-bridge";
 import { isNotFound, isPlainObject, parseJSONObject } from "./fs";
@@ -134,13 +135,14 @@ const refusalKey = (kept: KeptCatalog, here: FolderIdentity | null, rootPath: st
     ? `path:${keyOf(rootPath)}`
     : `${here.volume}:${here.file}`;
 
-/** Whether the folder `kept` is for is still where it was last opened, so a folder
- *  elsewhere is not it. */
-async function stillInPlace(fs: MatchBridge, kept: KeptCatalog): Promise<boolean> {
-  const there = await fs.folderIdentity!(kept.path);
-  if (there === null) return false;
+/** Whether the folder `kept` is for is where it was last opened, or in the computer
+ *  under another letter, so any other folder is not it. */
+async function isElsewhere(fs: MatchBridge, kept: KeptCatalog): Promise<boolean> {
   const { identity } = kept.record;
-  if (identity?.volume && there.volume) return sameFolder(identity, there);
+  const there = await fs.folderIdentity!(kept.path);
+  if (identity?.volume && sameFolder(identity, there)) return true;
+  if (identity?.volume && (await fs.findFolder?.(identity))) return true;
+  if (there === null || (identity?.volume && there.volume)) return false;
   return (await judgeVolume(fs, kept.path, kept.dir)) !== "other";
 }
 
@@ -166,6 +168,7 @@ export async function matchKept(fs: MatchBridge, rootPath: string, base: string 
     if (refused(kept)) continue;
     const before = kept.record.identity?.volume ?? null;
     const otherDrive = before !== null && here.volume !== null && before !== here.volume;
+    if (otherDrive && (await isElsewhere(fs, kept))) continue;
     const unsure = otherDrive || (await judgeVolume(fs, rootPath, kept.dir)) === "other";
     return { kind: unsure ? "ask" : "kept", kept, here };
   }
@@ -173,7 +176,7 @@ export async function matchKept(fs: MatchBridge, rootPath: string, base: string 
     const { identity } = kept.record;
     const samePlace = identity !== null && identity.volume === here.volume && identity.path === here.path;
     if (atPath.includes(kept) || refused(kept) || !(samePlace || leafOf(kept.path) === leafOf(rootPath))) continue;
-    if (await stillInPlace(fs, kept)) continue;
+    if (await isElsewhere(fs, kept)) continue;
     if ((await judgeVolume(fs, rootPath, kept.dir)) === "same") return { kind: "ask", kept, here };
   }
   return null;
