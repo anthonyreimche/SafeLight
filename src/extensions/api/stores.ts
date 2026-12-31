@@ -511,6 +511,9 @@ export interface AppSettings {
   largerControls: boolean;
   lowercaseHeadings: boolean;
   reduceTransparency: boolean;
+  /** Write the name of a photo's colour label on its thumbnail and in its list
+   *  row. Needs Safelight 3.3.1. */
+  showLabelNames: boolean;
   /** Also follow the OS's own accessibility preferences. */
   syncOSAccessibility: boolean;
   /** On-canvas keyboard editing for direct-manipulation tools. */

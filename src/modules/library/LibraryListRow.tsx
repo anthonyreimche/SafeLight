@@ -9,6 +9,7 @@ import { photoDisplayName } from "@/catalog/copy-name";
 import { shownReason } from "@/catalog/decode-reason";
 import { missingOriginalTip } from "@/catalog/missing-original";
 import { Skeleton } from "@/ui/components/Skeleton";
+import { useColourLabel } from "@/ui/components/colour-label";
 import { StackBadge } from "@/ui/components/StackBadge";
 import { TagIcon } from "@/ui/components/TagIcon";
 import { usePhotoOption } from "@/ui/components/use-photo-option";
@@ -17,14 +18,6 @@ import { usePreviewRequest } from "@/ui/components/use-preview-request";
 import { useRecentPlace } from "@/ui/components/use-recent-place";
 import { isRecentStandIn } from "@/project/recent-edits";
 import { useT } from "@/i18n";
-
-const colorDot: Record<string, string> = {
-  red: "bg-label-red",
-  yellow: "bg-label-yellow",
-  green: "bg-label-green",
-  blue: "bg-label-blue",
-  purple: "bg-label-purple",
-};
 
 interface LibraryListRowProps {
   photo: CatalogPhoto;
@@ -71,6 +64,7 @@ function LibraryListRowImpl({
   const t = useT();
   const missingTip = photo.missing ? missingOriginalTip(t, photo) : null;
   const place = useRecentPlace(photo.id);
+  const label = useColourLabel(photo.colorLabel);
 
   const rowClass = active
     ? "bg-surface-4 text-text-primary"
@@ -90,12 +84,6 @@ function LibraryListRowImpl({
       onContextMenu={onContextMenu ? (e) => onContextMenu(photo.id, e) : undefined}
       className={`relative flex cursor-pointer items-center gap-3 border-b border-border-subtle px-3 py-1.5 ${rowClass}`}
     >
-      {photo.colorLabel !== "none" && (
-        <span
-          className={`absolute inset-y-0 left-0 w-1 ${colorDot[photo.colorLabel] ?? ""}`}
-        />
-      )}
-
       {src ? (
         <img
           src={src}
@@ -132,6 +120,17 @@ function LibraryListRowImpl({
 
       <span className="flex-1 truncate text-xs">{photoDisplayName(photo)}</span>
 
+      {/* As wide as the row's padding, so the thin strip's tooltip is easy to reach. */}
+      {label && (
+        <span
+          {...(label.name ? { "aria-hidden": true } : { role: "img", "aria-label": label.title })}
+          title={label.title}
+          className="absolute inset-y-0 left-0 w-3"
+        >
+          <span className={`block h-full w-1 ${label.strip}`} />
+        </span>
+      )}
+
       {place && (
         <span className="max-w-[40%] shrink truncate text-[10px] text-text-muted" title={t("library.recentPlace", { place: place.place })}>
           {place.folder}
@@ -149,6 +148,12 @@ function LibraryListRowImpl({
       )}
 
       {photo.stackId && <StackBadge photoId={photo.id} inline />}
+
+      {label?.name && (
+        <span role="img" aria-label={label.title} title={label.title} className="shrink-0 text-[10px]">
+          {label.name.full}
+        </span>
+      )}
 
       {photo.flag === "pick" && (
         <span
