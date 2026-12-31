@@ -27,6 +27,7 @@ import {
   MASK_RASTER_MAX_EDGE,
   liveMaskRasterBag,
   maskRastersRevision,
+  masksLeftOut,
   packMaskRasters,
   startMaskRasters,
   subscribeMaskRasters,
@@ -138,6 +139,27 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+// A mask made from a picture a pixel or two off the size it is given at, as
+// one from a camera preview is once the RAW has replaced it.
+describe("a mask whose data doesn't fill its size", () => {
+  const rows = (width: number, height: number) => bitmap(width, height, (_x, y) => (y < height / 2 ? 255 : 0)).data;
+
+  it("is read at the size its data has, one or two pixels off", () => {
+    const tex = packMaskRasters([{ width: 300, height: 201, data: rows(300, 200) }], [false]);
+    expect(tex).toMatchObject({ width: 300, height: 200 });
+    expect(tex.data[99 * 300 + 299]).toBe(255);
+    expect(tex.data[100 * 300]).toBe(0);
+    expect(packMaskRasters([{ width: 300, height: 200, data: rows(298, 201) }], [false])).toMatchObject({ width: 298, height: 201 });
+  });
+
+  it("is nothing when its data could be of two sizes, or is further off", () => {
+    const blank = { width: 2, height: 2 };
+    expect(packMaskRasters([{ width: 300, height: 300, data: rows(300, 299) }], [false])).toMatchObject(blank);
+    expect(packMaskRasters([{ width: 300, height: 200, data: rows(300, 197) }], [false])).toMatchObject(blank);
+    expect(packMaskRasters([{ width: 60, height: 40, data: rows(60, 39) }], [false])).toMatchObject(blank);
+  });
+});
+
 describe("core's raster provider", () => {
   it("provides Masking's raster under Masking's name while Masking declares it", () => {
     expect(stageTextureProviderOwner(MASK_RASTERS_KEY)).toBe(MASKS_EXTENSION_ID);
@@ -177,6 +199,50 @@ describe("core's raster provider", () => {
     expect(heldData(nameOf(second))).toBeDefined();
     expect(heldData(nameOf(third))).toBeDefined();
     pinned?.release();
+  });
+
+  describe("when a mask's data doesn't fit its size", () => {
+    const wrong = async (): Promise<MaskCoverageBitmap> => ({ width: 600, height: 400, data: new Uint8Array(1200) });
+    const warnings = () => vi.mocked(console.warn).mock.calls.map(([text]) => String(text));
+
+    it("says so once for the photo and mask, however often its values change", async () => {
+      coverage = wrong;
+      await frame(bagOf([fuzzy("w1", { t: 1 })]));
+      await frame(bagOf([fuzzy("w1", { t: 2 })]));
+      expect(warnings()).toHaveLength(1);
+      expect(warnings()[0]).toContain("acme.fuzzy");
+      expect(warnings()[0]).toContain("600×400");
+      expect(warnings()[0]).toContain("1200 of 240000");
+      await frame(bagOf([fuzzy("w2", { t: 3 })]));
+      expect(warnings()).toHaveLength(2);
+    });
+
+    it("says nothing of a mask still being worked out, one that fits, or one no longer wanted", async () => {
+      coverage = async () => null;
+      await frame(bagOf([fuzzy("w3", { t: 1 })]));
+      coverage = async () => ({ width: 300, height: 201, data: new Uint8Array(300 * 200) });
+      await frame(bagOf([fuzzy("w3", { t: 2 })]));
+      expect(warnings()).toEqual([]);
+    });
+
+    it("tells which extensions' masks a frame went without, of the masks that apply", async () => {
+      coverage = async (req) => (req.componentId === "bad" ? wrong() : bitmap(4, 2, () => 128));
+      const components = [fuzzy("bad", { t: 1 }), fuzzy("good", { t: 1 })];
+      const name = nameOf(bagOf(components));
+      await frame({ [MASK_RASTERS_KEY]: name });
+      expect(masksLeftOut(name, [mask(components)])).toEqual(["acme.fuzzy"]);
+      expect(masksLeftOut(name, [{ ...mask(components), visible: false }])).toEqual([]);
+      expect(masksLeftOut(name, [{ ...mask(components), opacity: 0 }])).toEqual([]);
+      // A raster is named by what its masks hold, so a mask made again shares it.
+      const again = [fuzzy("bad again", { t: 1 }), fuzzy("good again", { t: 1 })];
+      expect(nameOf(bagOf(again))).toBe(name);
+      expect(masksLeftOut(name, [mask(again)])).toEqual(["acme.fuzzy"]);
+      expect(masksLeftOut(name, [mask([again[0]]), { ...mask([again[1]]), visible: false }])).toEqual(["acme.fuzzy"]);
+      expect(masksLeftOut(name, [{ ...mask([again[0]]), visible: false }, mask([again[1]])])).toEqual([]);
+      const good = nameOf(bagOf([components[1]]));
+      await frame({ [MASK_RASTERS_KEY]: good });
+      expect(masksLeftOut(good, [mask([components[1]])])).toEqual([]);
+    });
   });
 
   it("isn't waited for by a mask capture's bag", () => {

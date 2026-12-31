@@ -21,8 +21,8 @@ import { stageOfCopy } from "@/rendering/webgl/mask-stage-instances";
 import { recordStageFailure } from "@/rendering/render-bridge/stage-failures";
 import { embedColorProfile, buildIccProfile, type ColorSpaceId } from "@/rendering/color-space";
 import type { Sharpen } from "@/rendering/webgl/export-draw";
-import { exportStageVariants, getStageTextures, needStageVariants } from "@/rendering/render-bridge";
-import { frameStageBag, windowFrameBag } from "@/rendering/stage-bag";
+import { exportStageVariants, getStageTextures, masksLeftOut, needStageVariants } from "@/rendering/render-bridge";
+import { frameStageBag, MASK_RASTERS_KEY, windowFrameBag } from "@/rendering/stage-bag";
 import { windowDerived } from "@/rendering/window-derive";
 import { resolveDefaultPipeline, resolvePipelineFor, setPhotoParams } from "@/extensions/pipelines";
 import { useRegistry, type RegisteredExportProcessor } from "@/extensions/registry";
@@ -173,6 +173,10 @@ export interface ExportResult {
    *  result, or a program couldn't hold a copy for every mask. Fewer effects
    *  may keep them, at any size. Needs Safelight 3.2.10. */
   withoutEffectsTooMany?: string[];
+  /** The exported photos drawn without an extension's mask, because the size it
+   *  gave didn't match its data, each with the names of the extensions. Needs
+   *  Safelight 3.3.1. */
+  masksLeftOut?: { filename: string; effects: string[] }[];
   /** The file names of the photos skipped because their originals are missing
    *  (CatalogPhoto.missing). Needs Safelight 3.2.10. */
   missing?: string[];
@@ -204,6 +208,19 @@ function withoutEffectsText(
       .map(({ cause, group }) => t(`export.without.why.${cause}`, { count: group.length, effects: listed(group) }))
       .join(t("export.without.whyGap")),
   });
+}
+
+const MAX_NAMED_PHOTOS = 5;
+
+function masksLeftOutText(photos: NonNullable<ExportResult["masksLeftOut"]>): string {
+  const effects = [...new Set(photos.flatMap((p) => p.effects))];
+  const names = photos.map((p) => p.filename);
+  const shown = names.length > MAX_NAMED_PHOTOS ? names.slice(0, MAX_NAMED_PHOTOS - 1) : names;
+  const rest = names.length - shown.length;
+  const text = listed(rest > 0 ? [...shown, t("export.withoutMask.more", { count: rest })] : shown);
+  return effects.length === 1
+    ? t("export.withoutMask.one", { effect: effects[0], photos: text })
+    : t("export.withoutMask.many", { effects: listed(effects), photos: text });
 }
 
 /** The name of the extension a stage, or a mask copy of one, came from, or a
@@ -249,6 +266,7 @@ export function exportStatus(result: ExportResult): string {
         result.withoutEffectsTooMany,
       ),
     );
+  if (result.masksLeftOut?.length) lines.push(masksLeftOutText(result.masksLeftOut));
   if (result.missing?.length) lines.push(t("export.missing", { count: result.missing.length }));
   if (result.zipFellBack) lines.push(t("export.zipTooLarge"));
   return sentences(lines);
@@ -733,6 +751,8 @@ interface RenderOneResult {
   failure?: string;
   /** The file was meant to carry a colour profile that couldn't be embedded. */
   unprofiled?: boolean;
+  /** The extensions, by id, whose masks it was drawn without (masksLeftOut). */
+  masksLeftOut?: string[];
 }
 
 // Untagged, a wide-gamut file reads as sRGB in most apps, its colours dulled.
@@ -1046,7 +1066,8 @@ async function renderOne(
   const bag = bagPatch ? { ...saved.paramBag, ...bagPatch } : saved.paramBag;
   // The batch renderer keeps the stages it was built with, so one turned off
   // since fails the photo rather than drawing without its texture.
-  const needed = prepared.image ? needStageVariants(frameStageBag(saved.params, bag, photo.id), { fixedStages: true }) : null;
+  const named = frameStageBag(saved.params, bag, photo.id);
+  const needed = prepared.image ? needStageVariants(named, { fixedStages: true }) : null;
   const lease = needed && (await needed);
   try {
     signal?.throwIfAborted();
@@ -1054,7 +1075,10 @@ async function renderOne(
       return { blob: null, width: 0, height: 0, degradedTo8Bit: false, reducedPrecision: false, failure: lease.failure };
     // Handed again so the GPU copies of variants let go of since are freed.
     if (lease) renderer.setStageTextures(getStageTextures());
-    return await drawOne(renderer, canvas, photo, prepared, settings, processorSettings, { ...draw, bagPatch });
+    const masks = named[MASK_RASTERS_KEY];
+    const leftOut = typeof masks === "string" ? masksLeftOut(masks, saved.params.masks) : [];
+    const drawn = await drawOne(renderer, canvas, photo, prepared, settings, processorSettings, { ...draw, bagPatch });
+    return leftOut.length > 0 ? { ...drawn, masksLeftOut: leftOut } : drawn;
   } finally {
     lease?.release();
   }
@@ -1444,14 +1468,16 @@ function unlessStopped<T>(work: Promise<T>, signal: AbortSignal | undefined): Pr
   });
 }
 
-/** The stages a photo was drawn without that its edit calls for; those of
+/** What a photo was drawn without: the stages its edit calls for; those of
  *  them that got no room for their result (WebGLRenderer.overflowedStages)
  *  rather than failing to build; and those of these the GPU refused memory of
- *  the export's size (overflowedForSize), the rest being too many at once. */
-interface MissedStages {
+ *  the export's size (overflowedForSize), the rest being too many at once; and
+ *  the extensions, by id, whose masks were left out (masksLeftOut). */
+interface MissedEffects {
   drawnWithout: readonly string[];
   forRoom: readonly string[];
   forSize: readonly string[];
+  masks: readonly string[];
 }
 
 /** One job's part of a batch export: its settings, where its files go, and how
@@ -1488,6 +1514,7 @@ class JobRun {
   private readonly failedToBuild = new Set<string>();
   // Those missed on some photo for too many effects at once, not for the size.
   private readonly crowdedOut = new Set<string>();
+  private readonly masksLeftOut: { filename: string; effects: string[] }[] = [];
   warnedUnprofiled = false;
   // Where a folder delivery's folder is in the open project (projectFolderOf),
   // and the names written there, for its catalogue.
@@ -1529,7 +1556,7 @@ class JobRun {
 
   /** Names and delivers one photo's file: into the ZIP, the folder or a download.
    *  False when `signal` fired before the file was kept: nothing of it is left. */
-  async deliver(photo: CatalogPhoto, blob: Blob, missed: MissedStages, signal?: AbortSignal): Promise<boolean> {
+  async deliver(photo: CatalogPhoto, blob: Blob, missed: MissedEffects, signal?: AbortSignal): Promise<boolean> {
     if (signal?.aborted) return false;
     const { settings, usedNames } = this;
     const ext = exportExtension(settings.format, blob.type);
@@ -1585,6 +1612,8 @@ class JobRun {
           else if (!forSize.has(id)) this.crowdedOut.add(effect);
         }
       }
+      if (missed.masks.length > 0)
+        this.masksLeftOut.push({ filename: photo.filename, effects: missed.masks.map((id) => getExtensionName(id)) });
       this.lastRefusal = undefined;
     } catch (e) {
       if (signal?.aborted) return false;
@@ -1656,6 +1685,7 @@ class JobRun {
       ...(this.stopped ? { stopped: this.stopped } : {}),
       ...(this.failures.length > 0 ? { failures: this.failures } : {}),
       ...(this.withoutStages > 0 ? this.missedEffects() : {}),
+      ...(this.masksLeftOut.length > 0 ? { masksLeftOut: this.masksLeftOut } : {}),
     };
   }
 }
@@ -1763,7 +1793,7 @@ async function exportJobs(
           }
           let blob: Blob | null = null;
           let renderReason = unprepared;
-          let missed: MissedStages = { drawnWithout: [], forRoom: [], forSize: [] };
+          let missed: MissedEffects = { drawnWithout: [], forRoom: [], forSize: [], masks: [] };
           if (prepared) {
             const drawing = renderOne(renderer, canvas, photo, prepared, run.settings, run.procSettings, {
               last: k === lastDraw,
@@ -1787,6 +1817,7 @@ async function exportJobs(
                 drawnWithout: renderer.stagesDrawnWithout,
                 forRoom: renderer.overflowedStages,
                 forSize: renderer.overflowedForSize,
+                masks: r.masksLeftOut ?? [],
               };
               blob = r.blob;
               if (r.degradedTo8Bit) run.degradedTo8Bit++;

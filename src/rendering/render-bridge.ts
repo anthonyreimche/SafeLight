@@ -75,6 +75,7 @@ export {
 export {
   liveMaskRasterBag,
   maskRastersRevision,
+  masksLeftOut,
   subscribeMaskRasters,
   withoutMaskRasters,
 } from "./render-bridge/mask-rasters";
