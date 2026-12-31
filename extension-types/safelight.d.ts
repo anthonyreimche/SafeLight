@@ -5760,10 +5760,11 @@ export interface NativeUpdatesBridge {
      *  opened, or restarting once an AppImage has been replaced. */
     install(repo: string, tag: string): Promise<void>;
     /** What this copy can offer for a release with these asset names: install
-     *  it, replace itself and restart (an AppImage), or its release page (no
-     *  asset for this platform and processor, or a copy that can't install
-     *  itself: Flatpak, Nix, Arch, an AppImage in a folder it can't write, a
-     *  non-package Linux install). Optional: absent in older Electron builds. */
+     *  it, replace itself and restart (an AppImage), the store that updates it
+     *  (a snap), or its release page (no asset for this platform and processor,
+     *  or a copy that can't install itself: Flatpak, Nix, Arch, an AppImage in a
+     *  folder it can't write, a non-package Linux install). Optional: absent in
+     *  older Electron builds. */
     support?(assetNames: string[]): Promise<UpdateSupport>;
     /** The version of the installed Linux package that started this copy from
      *  the temp folder, when it is older than this one: the copy an update is
@@ -5771,7 +5772,7 @@ export interface NativeUpdatesBridge {
     outdatedPackage?(): Promise<string | null>;
 }
 
-export type UpdateSupport = "install" | "restart" | "release-page";
+export type UpdateSupport = "install" | "restart" | "store" | "release-page";
 
 /** Window capture for the Report an issue dialogue. Privileged so extensions
  *  can't take silent captures of the whole window. */

@@ -128,6 +128,33 @@ describe("selfInstallMethod", () => {
     ).toBeNull();
   });
 
+  // snapd keeps a snap up to date, and nothing inside one can be written.
+  describe("a snap", () => {
+    const SNAP = { SNAP: "/snap/safelight/12", SNAP_NAME: "safelight" };
+    const execPath = "/snap/safelight/12/app/safelight";
+
+    it("is updated by its store", () => {
+      expect(selfInstallMethod(host({ env: SNAP, execPath }))).toEqual({ kind: "store" });
+    });
+
+    it("never replaces the AppImage it was started from", () => {
+      expect(
+        selfInstallMethod(host({ env: { ...SNAP, APPIMAGE: "/home/a/Safelight.AppImage" }, execPath })),
+      ).toEqual({ kind: "store" });
+    });
+
+    // A terminal inside another snap, such as an editor's, passes its own $SNAP on.
+    it("isn't what another snap's terminal starts", () => {
+      const other = { SNAP: "/snap/code/7", SNAP_NAME: "code" };
+      expect(selfInstallMethod(host({ env: other }))).toEqual({ kind: "package", ext: ".deb", arch: "x64" });
+      expect(selfInstallMethod(host({ env: { SNAP: "/opt/Safe" } }))).toEqual({
+        kind: "package",
+        ext: ".deb",
+        arch: "x64",
+      });
+    });
+  });
+
   it.each([
     ['ID=ubuntu\nID_LIKE=debian\n', ".deb"],
     ["ID=debian\n", ".deb"],
@@ -192,6 +219,7 @@ describe("pickAsset", () => {
 
   it("finds nothing without a method or a matching asset", () => {
     expect(pickAsset(assets, null)).toBeNull();
+    expect(pickAsset(assets, { kind: "store" })).toBeNull();
     expect(pickAsset([{ name: "notes.txt" }], { kind: "installer", ext: ".exe", arch: "x64" })).toBeNull();
   });
 });
@@ -216,6 +244,11 @@ describe("updateSupport", () => {
 
   it("points at the release page when this copy can't install itself", () => {
     expect(updateSupport(null, ASSETS)).toBe("release-page");
+  });
+
+  it("points a snap at its store, whatever the release carries", () => {
+    expect(updateSupport({ kind: "store" }, ASSETS)).toBe("store");
+    expect(updateSupport({ kind: "store" }, [])).toBe("store");
   });
 });
 

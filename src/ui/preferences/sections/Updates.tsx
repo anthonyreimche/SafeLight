@@ -18,6 +18,7 @@ import {
   type ReleaseEntry,
   type UpdateChannel,
 } from "@/update/update-checker";
+import { SnapStoreButton } from "@/update/SnapStoreButton";
 import { btnCls, Field, OptionRow, ToggleField } from "@/ui/preferences/fields";
 import type { PrefSection } from "@/ui/preferences/section-model";
 import { isPrerelease } from "@/update/semver";
@@ -25,14 +26,17 @@ import { t, useT } from "@/i18n";
 
 /** View release + Download where this copy can install the release (Update &
  *  restart where it replaces itself), or one Open release page button where
- *  it can't. `goBackTo` names the earlier version an install would go back to. */
+ *  it can't. `goBackTo` names the earlier version an install would go back to.
+ *  `inHistory` leaves out the store, which only has the newest version. */
 function ReleaseActions({
   release,
   goBackTo,
+  inHistory = false,
   className = "",
 }: {
   release: Pick<ReleaseEntry, "tag" | "releasesUrl" | "assetNames">;
   goBackTo?: string;
+  inHistory?: boolean;
   className?: string;
 }) {
   const t = useT();
@@ -70,6 +74,7 @@ function ReleaseActions({
       >
         {t("prefs.updates.viewRelease")}
       </button>
+      {support === "store" && !inHistory && <SnapStoreButton className="shrink-0 px-2 py-0.5 text-[10px]" />}
       {(support === "install" || support === "restart") &&
         (state === "downloading" ? (
           <span className="shrink-0 text-[10px] text-text-muted">{t("prefs.updates.downloading")}</span>
@@ -307,7 +312,7 @@ export function UpdatesSection() {
                   </span>
                 )}
                 {r.opensSavedWork ? (
-                  <ReleaseActions release={r} className="ml-auto" />
+                  <ReleaseActions release={r} inHistory className="ml-auto" />
                 ) : (
                   <div className="ml-auto flex shrink-0 items-center gap-2">
                     <span className="text-[10px] text-text-muted" title={t("prefs.updates.cantOpen", { release: r.version })}>
