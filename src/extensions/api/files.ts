@@ -6,9 +6,12 @@
 // api.files: save a file the person places. On the desktop the main process
 // asks with the OS save dialogue and writes where it was pointed (fs:saveFile,
 // privileged, so the extension never names a path); in the browser it is a
-// download, which can't report a cancel.
+// download, which can't report a cancel. Reading part of a file is the
+// project's own ranged read.
 
 import { nativeFs } from "@/project/native-fs";
+
+export { readFileSlice as readRange, type FileSlice } from "@/project/native-fs";
 
 const TEXT_TYPE = "text/plain;charset=utf-8";
 const BYTES_TYPE = "application/octet-stream";

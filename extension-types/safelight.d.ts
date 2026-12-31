@@ -278,6 +278,9 @@ export interface CatalogPhoto {
      *  (readPendingMetadata, in the background once the import is done). Until
      *  then width/height are the preview's. */
     metadataPending?: true;
+    /** Set on a RAW whose file gives no capture time: the version of the EXIF
+     *  reader that found none (EXIF_READER), so only a later one reads it again. */
+    undatedBy?: number;
     /** The editFingerprint of the edit the stored preview was rendered with.
      *  Undefined when the preview was built from the file, without any edit. The
      *  edit can change without a new preview (Paste Settings, Update processing,
@@ -4289,7 +4292,8 @@ export interface SafelightAPI {
      *  written where the person points it; in the browser it is a download.
      *  Resolves false when the person cancels the dialogue, and true once the
      *  file is written or the download is handed to the browser, which can't
-     *  report a cancel; rejects when the write fails. Needs Safelight 3.2.9. */
+     *  report a cancel; rejects when the write fails. Needs Safelight 3.2.9.
+     *  `readRange` reads part of a file instead of all of it (3.3.1). */
     files: {
         /** Save `text` as UTF-8. `mime` types the browser's download
          *  (default `text/plain;charset=utf-8`). */
@@ -4297,6 +4301,13 @@ export interface SafelightAPI {
         /** Save `data`'s bytes. `mime` types the browser's download (default a
          *  Blob's own type, else `application/octet-stream`). */
         saveBytes(name: string, data: Blob | Uint8Array, mime?: string): Promise<boolean>;
+        /** Bytes [start, end) of the file behind `handle`, such as one from
+         *  `api.project.pickDirectory`, clipped to the file's end, with the whole
+         *  file's `size` and `lastModified`. On the desktop a handle's `getFile()`
+         *  reads the whole file into memory and can't read one over 2 GB, so walk a
+         *  large one in ranges. Never writes. Rejects when the file can't be read.
+         *  Needs Safelight 3.3.1. */
+        readRange(handle: FileSystemFileHandle, start: number, end: number): Promise<FileSlice>;
     };
     /** Presets: the file formats and the descriptions the Presets panel and
      *  Copy Settings share. */
@@ -4881,7 +4892,7 @@ export type LoadedPreview = Blob & {
 };
 
 /** What a background rebuild of a photo changed (see mergeRebuiltPhoto). */
-export type RebuiltChange = Partial<Pick<CatalogPhoto, "thumbnailBlob" | "thumbnailUrl" | "previewEdit" | "width" | "height" | "rotation" | "exif" | "decodeError" | "fileSize" | "mimeType" | "dateCreated" | "metadataPending">>;
+export type RebuiltChange = Partial<Pick<CatalogPhoto, "thumbnailBlob" | "thumbnailUrl" | "previewEdit" | "width" | "height" | "rotation" | "exif" | "decodeError" | "fileSize" | "mimeType" | "dateCreated" | "metadataPending" | "undatedBy">>;
 
 export interface CatalogState {
     photos: CatalogPhoto[];
@@ -10889,6 +10900,14 @@ declare function folderHolds(dir: FileSystemDirectoryHandle, name: string, optio
 }): Promise<boolean>;
 
 // src/project/native-fs.ts
+
+/** Part of a file, with what getFile() would say of the whole file. */
+export interface FileSlice {
+    data: Uint8Array<ArrayBuffer>;
+    size: number;
+    lastModified: number;
+    type: string;
+}
 
 /** The size in bytes and the modification time (ms since the epoch) of folder
  *  `dir`'s file `name` now, or null when it isn't there: ask again to learn that

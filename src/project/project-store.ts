@@ -18,6 +18,7 @@ import { useUIStore } from "@/state/ui-store";
 import {
   isSupportedName,
   preDecodeRawsForCache,
+  readMissingCaptureTimes,
   readPendingMetadata,
   repairMissingPreviews,
 } from "@/modules/library/import-photos";
@@ -926,14 +927,20 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
           (p, change) => useCatalogStore.getState().mergeRebuiltPhoto(p.id, change),
           passes,
         );
-        // Background: read the RAW metadata the import left pending (frame size,
-        // as-shot white balance), then pre-decode RAWs so first Develop open is
-        // instant. A cached decode is served without libraw, so a photo is cached
+        // Background: read the capture times an earlier version's import missed.
+        const dated = readMissingCaptureTimes(
+          photos,
+          (p, change) => useCatalogStore.getState().mergeRebuiltPhoto(p.id, change),
+          passes,
+        );
+        // Background: once those are in, as both write a photo's exif, read the
+        // RAW metadata the import left pending (frame size, as-shot white
+        // balance), then pre-decode RAWs so first Develop open is instant. A cached decode is served without libraw, so a photo is cached
         // only once its as-shot white balance is known. Pass the full set (not just
         // newPhotos) so any RAW left unread or uncached by an interrupted earlier
         // run is done now; the per-photo checks skip ones already done. The
         // warm-up can outlast this project: one left meanwhile starts no pass.
-        void warmOnce().then(async () => {
+        void Promise.all([warmOnce(), dated]).then(async () => {
           if (passes.aborted) return;
           await readPendingMetadata(
             photos,

@@ -19,6 +19,10 @@ const h = vi.hoisted(() => ({
   repairs: [] as (AbortSignal | undefined)[],
   /** The signal each Cache all pre-decode was handed, in order. */
   preDecodes: [] as (AbortSignal | undefined)[],
+  /** The signal each capture-time pass was handed, in order. */
+  captureReads: [] as (AbortSignal | undefined)[],
+  /** Holds each capture-time pass until it settles. */
+  captureDone: (): Promise<void> => Promise.resolve(),
   /** The signal each pending-metadata pass was handed, in order. */
   metadataReads: [] as (AbortSignal | undefined)[],
   /** Holds each pending-metadata pass until it settles. */
@@ -40,6 +44,10 @@ vi.mock("@/modules/library/import-photos", () => ({
   },
   preDecodeRawsForCache: async (_photos: unknown, opts?: { signal?: AbortSignal }) => {
     h.preDecodes.push(opts?.signal);
+  },
+  readMissingCaptureTimes: async (_photos: unknown, _onRead: unknown, signal?: AbortSignal) => {
+    h.captureReads.push(signal);
+    await h.captureDone();
   },
   readPendingMetadata: async (
     _photos: unknown,
@@ -128,6 +136,8 @@ beforeEach(async () => {
   h.repairs = [];
   h.preDecodes = [];
   h.metadataReads = [];
+  h.captureReads = [];
+  h.captureDone = () => Promise.resolve();
   h.metadataDone = () => Promise.resolve();
   h.metadataRead = null;
   h.merged = [];
@@ -148,6 +158,7 @@ describe("the background passes of an open project", () => {
     await settle();
 
     expect(h.repairs).toHaveLength(1);
+    expect(h.captureReads).toEqual(h.repairs);
     expect(h.metadataReads).toEqual(h.repairs);
     expect(h.preDecodes).toEqual(h.repairs);
     expect(h.repairs[0]?.aborted).toBe(false);
@@ -165,6 +176,20 @@ describe("the background passes of an open project", () => {
     finish();
     await settle();
     expect(h.preDecodes).toEqual(h.metadataReads);
+  });
+
+  it("read the pending metadata only once the missing capture times are stored", async () => {
+    let finish: () => void = () => {};
+    h.captureDone = () => new Promise<void>((resolve) => (finish = resolve));
+
+    await openProject("A");
+    await settle();
+    expect(h.captureReads).toHaveLength(1);
+    expect(h.metadataReads).toEqual([]);
+
+    finish();
+    await settle();
+    expect(h.metadataReads).toEqual(h.captureReads);
   });
 
   it("show the metadata they read on the photos in the catalogue", async () => {
@@ -196,6 +221,7 @@ describe("the background passes of an open project", () => {
     await settle();
 
     expect(h.repairs).toEqual([]);
+    expect(h.captureReads).toEqual([]);
     expect(h.metadataReads).toEqual([]);
     expect(h.preDecodes).toEqual([]);
   });

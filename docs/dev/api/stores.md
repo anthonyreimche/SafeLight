@@ -676,6 +676,9 @@ File names from metadata, one set of tokens for every extension that names files
 ```ts
 saveText(name: string, text: string, mime?: string): Promise<boolean>;
 saveBytes(name: string, data: Blob | Uint8Array, mime?: string): Promise<boolean>;
+readRange(handle: FileSystemFileHandle, start: number, end: number): Promise<FileSlice>; // 3.3.1
+
+interface FileSlice { data: Uint8Array; size: number; lastModified: number; type: string }
 ```
 
 Save a file where the person chooses, such as your settings exported to share, a keyword list or a look table. Use it rather than an `<a download>` of your own.
@@ -689,6 +692,13 @@ Save a file where the person chooses, such as your settings exported to share, a
 ```ts
 const saved = await api.files.saveText("safelight-keywords.txt", exportTree());
 if (saved) api.ui.notify("Keywords saved.");
+```
+
+`readRange` (3.3.1) reads bytes `[start, end)` of a file, clipped to its end, with the whole file's `size` and `lastModified`. Use it for a large file, such as a database: on the desktop a handle's `getFile()` reads the whole file into memory and can't read one over 2 GB. The handle is one you were given, such as from a folder of `api.project.pickDirectory`. It only reads, and rejects when the file can't be read.
+
+```ts
+const HEADER_BYTES = 100;
+const { data, size } = await api.files.readRange(file, 0, HEADER_BYTES);
 ```
 
 ## `api.network` (3.2.4)

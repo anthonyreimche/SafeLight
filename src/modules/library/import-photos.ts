@@ -10,6 +10,7 @@
 export { isSupportedName, buildPreviewBlob, importPhoto, buildPhoto } from "./import-record";
 export {
   repairMissingPreviews,
+  readMissingCaptureTimes,
   readPendingMetadata,
   settlePendingMetadata,
   settleSelectedPhoto,

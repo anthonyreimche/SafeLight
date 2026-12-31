@@ -75,6 +75,7 @@ vi.mock("@/state/detach", () => ({ detachedModule: () => null }));
 vi.mock("@/raw/decode-pool", () => ({ warmDecodePool: async () => {} }));
 vi.mock("@/modules/library/import-photos", () => ({
   preDecodeRawsForCache: async () => {},
+  readMissingCaptureTimes: async () => {},
   readPendingMetadata: async () => {},
   repairMissingPreviews: async () => {},
   isSupportedName: () => true,

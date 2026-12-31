@@ -213,7 +213,7 @@ import { mayUseGit } from "./git-permission";
 import { registerHistorySection } from "@/git/sections";
 import { historyHooks } from "@/git/hooks";
 import { exportPreset, importPresetFile, pickPresetFile, presetPickerAccept } from "@/modules/develop/preset-io";
-import { saveBytes, saveText } from "./api/files";
+import { readRange, saveBytes, saveText } from "./api/files";
 import { presetFields, summarizePreset } from "@/modules/develop/preset-summary";
 import { loadSavedEdit } from "@/catalog/edit-params";
 import { normalizeParams, usesOlderProcessing } from "@/catalog/types";
@@ -924,7 +924,7 @@ export function makeScopedAPI(
     secrets: secretsAPI(folder),
     sockets: socketsAPI(folder),
     programs: programsAPI(folder),
-    files: { saveText, saveBytes },
+    files: { saveText, saveBytes, readRange },
     presets: {
       useImporters: usePresetImporters,
       describeBag: describePresetBag,
