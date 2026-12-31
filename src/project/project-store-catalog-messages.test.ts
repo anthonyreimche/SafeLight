@@ -20,6 +20,7 @@ import { useProjectStore } from "./project-store";
 import { ReadOnlyProjectError, type WorkingDirLocation } from "./working-dir";
 
 const h = vi.hoisted(() => ({
+  language: "en",
   open: vi.fn(),
 }));
 
@@ -53,7 +54,7 @@ vi.mock("@/state/thumbnail-loader", () => ({
   thumbnailGen: () => 1,
 }));
 vi.mock("@/state/settings-store", () => ({
-  getSettings: () => ({ catalogLocation: "in-folder", externalCatalogDir: "" }),
+  getSettings: () => ({ catalogLocation: "in-folder", externalCatalogDir: "", language: h.language }),
 }));
 vi.mock("@/state/catalog-store", () => ({
   setLastProjectOpener: () => {},
@@ -113,6 +114,7 @@ function opened(
 
 beforeEach(() => {
   h.open.mockReset();
+  h.language = "en";
   vi.stubGlobal("window", { addEventListener: () => {}, requestIdleCallback: () => {} });
   vi.stubGlobal("requestAnimationFrame", () => 0);
   vi.spyOn(console, "error").mockImplementation(() => {});
@@ -314,5 +316,27 @@ describe("a catalogue the open recovered", () => {
     const notice = useProjectStore.getState().storageNotice ?? "";
     expect(notice).toContain("restored it from its backup");
     expect(notice).toContain("C:\\Safelight\\catalogs\\shoot");
+  });
+});
+
+describe("in the language in use", () => {
+  it("says why an open failed, its reason too", async () => {
+    h.language = "de";
+    h.open.mockRejectedValue(new Error("ENOSPC: no space left on device, open 'D:\\Shoot\\catalog.json'"));
+
+    await useProjectStore.getState().openProject(shoot);
+
+    expect(useProjectStore.getState().openError).toBe("„Shoot“ konnte nicht geöffnet werden (der Datenträger ist voll).");
+  });
+
+  it("says what the open found, its sentences spaced as the language spaces them", async () => {
+    h.language = "zh-Hans";
+    h.open.mockResolvedValue(opened({ unreadable: ["locked"], skipped: { ".psd": 2 } }));
+
+    await useProjectStore.getState().openProject(shoot);
+
+    expect(useProjectStore.getState().storageNotice).toBe(
+      "无法读取文件夹“locked”，因此已跳过。其中已编入目录的照片会保留。已跳过 2 个 PSD 文件——尚不支持 PSD。",
+    );
   });
 });

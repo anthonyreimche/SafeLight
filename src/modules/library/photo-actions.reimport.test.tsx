@@ -15,6 +15,7 @@ vi.mock("@/state/broadcast", () => ({
   WINDOW_ID: "test-window",
 }));
 
+import { updateSettings } from "@/state/settings-store";
 import { reimportReport } from "./photo-actions";
 
 describe("reimportReport", () => {
@@ -33,5 +34,13 @@ describe("reimportReport", () => {
     expect(reimportReport({ ok: 3, failed: 0, refetched: 3 })).toBe(
       "Re-imported 3 photos from what their server lists now. Their previews download again as they come into view.",
     );
+  });
+
+  it("says it in the language in use", () => {
+    updateSettings({ language: "fr" });
+    expect(reimportReport({ ok: 2, failed: 1 })).toBe(
+      "2 photos réimportées. Impossible d'en lire ou d'en décoder 1 depuis le disque.",
+    );
+    updateSettings({ language: "system" });
   });
 });

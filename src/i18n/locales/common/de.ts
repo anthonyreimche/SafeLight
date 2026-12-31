@@ -34,6 +34,7 @@ export default {
   "common.maximize": "Maximieren",
   "common.restore": "Wiederherstellen",
   "common.percent": "{value} %",
+  "common.sentenceGap": " ",
   "scaleStepper.decrease": "{name} verringern",
   "scaleStepper.increase": "{name} erhöhen",
   "module.library": "Bibliothek",

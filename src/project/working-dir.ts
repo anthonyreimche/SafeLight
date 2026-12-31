@@ -72,6 +72,7 @@
 // recorded source path, so an orphan can be found and reclaimed. A catalogue kept on
 // this computer is known by its folder instead (kept-match.ts), under any letter.
 
+import { MessageError } from "@/i18n/message-error";
 import { getSettings } from "@/state/settings-store";
 import {
   CATALOG_VERSION,
@@ -618,7 +619,7 @@ export async function resolveWorkingDir(
   try {
     const wd = await external(true);
     if (wd) return wd;
-    throw new Error("separate catalogue location unavailable");
+    throw new MessageError("reason.noSeparateLocation");
   } catch (e) {
     if (e instanceof ReadOnlyProjectError) throw e;
     throw new ReadOnlyProjectError(root.name, true, e);

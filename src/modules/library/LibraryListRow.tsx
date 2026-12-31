@@ -6,6 +6,7 @@
 import { memo, useEffect, useState } from "react";
 import type { CatalogPhoto } from "@/catalog/types";
 import { photoDisplayName } from "@/catalog/copy-name";
+import { shownReason } from "@/catalog/decode-reason";
 import { missingOriginalTip } from "@/catalog/missing-original";
 import { Skeleton } from "@/ui/components/Skeleton";
 import { StackBadge } from "@/ui/components/StackBadge";
@@ -67,9 +68,9 @@ function LibraryListRowImpl({
   const { src, loaded, onLoad } = usePreviewFade(thumbUrl, photo.id);
   const rowRef = usePreviewRequest<HTMLDivElement>(photo.id, !thumbUrl && !isRecentStandIn(photo.id));
   const optionProps = usePhotoOption(rowRef, photo.id, selected, active, onDoubleClick);
-  const missingTip = photo.missing ? missingOriginalTip(photo) : null;
-  const place = useRecentPlace(photo.id);
   const t = useT();
+  const missingTip = photo.missing ? missingOriginalTip(t, photo) : null;
+  const place = useRecentPlace(photo.id);
 
   const rowClass = active
     ? "bg-surface-4 text-text-primary"
@@ -114,7 +115,7 @@ function LibraryListRowImpl({
         // reads as loading.
         <span
           className="flex h-10 w-14 shrink-0 items-center justify-center rounded bg-surface-2 text-text-secondary"
-          title={`${photo.filename}: ${photo.decodeError}`}
+          title={t("photos.fileReason", { file: photo.filename, reason: shownReason(t, photo.decodeError) })}
         >
           <span aria-hidden="true">{"⚠"}</span>
         </span>
@@ -152,7 +153,7 @@ function LibraryListRowImpl({
       {photo.flag === "pick" && (
         <span
           role="img"
-          aria-label="Pick"
+          aria-label={t("photos.flag.pick")}
           className="shrink-0 rounded bg-black/40 px-1 text-[10px] text-flag-pick"
         >
           {"⚑"}
@@ -171,7 +172,7 @@ function LibraryListRowImpl({
       {photo.flag === "reject" && (
         <span
           role="img"
-          aria-label="Rejected"
+          aria-label={t("photos.flag.rejected")}
           className="shrink-0 rounded bg-black/40 px-1 text-[10px] text-label-red"
         >
           {"✕"}

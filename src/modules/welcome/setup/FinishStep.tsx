@@ -10,7 +10,7 @@
 // has settled (the queue's timeouts bound the wait), because the app has no
 // other surface that could report a failure afterwards.
 
-import { currentLanguage, useLanguage, useT, type CoreKey, type LanguageCode } from "@/i18n";
+import { currentLanguage, listed, useLanguage, useT, type CoreKey, type LanguageCode } from "@/i18n";
 import { EXTENSION_RISK_NOTICE } from "@/extensions/install-gate";
 import { useTrust } from "@/extensions/trust";
 import { useProjectStore } from "@/project/project-store";
@@ -45,8 +45,7 @@ export function joinNames(
   names: string[],
   language: LanguageCode = currentLanguage(),
 ): string {
-  const locale = language === "en" ? "en-CA" : language;
-  return new Intl.ListFormat(locale, { type: "conjunction" }).format(names);
+  return listed(names, language);
 }
 
 function InstallProgress({

@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import type { Dispatch, RefObject, SetStateAction } from "react";
 import type { CatalogPhoto } from "@/catalog/types";
+import { shownReason } from "@/catalog/decode-reason";
 import { formatOf, missingLeadOwners, onDecodersChanged, useDecoders } from "@/catalog/image-decoders";
 import { loadPhotoImage, photoSourceKey } from "@/catalog/load-image";
 import {
@@ -33,6 +34,7 @@ import {
 import { holdSourceOriginals } from "@/project/library-sources";
 import { useDevelopStore } from "@/state/develop-store";
 import { showsEdit, standsForPhoto } from "@/state/fallback-rules";
+import { t } from "@/i18n";
 import { getSettings } from "@/state/settings-store";
 import { previewShowsEdit } from "./preview-shows-edit";
 import {
@@ -135,7 +137,7 @@ export function useDevelopPhotoLoad({
         bitmap?.close();
         if (!held) return;
         if (isShowing()) clearPicture();
-        setCantShow(held.offline ? "The original isn't available." : "Can't show this photo.");
+        setCantShow(t(held.offline ? "project.originalUnavailable" : "project.cantShow"));
         return;
       }
       setCantShow(null);
@@ -374,10 +376,8 @@ export function useDevelopPhotoLoad({
       if (!image) {
         setCantShow(
           photo.decodeError
-            ? `Can't show this photo: ${photo.decodeError}`
-            : photo.fileHandle
-              ? "Can't read this file."
-              : "The original isn't available.",
+            ? t("project.cantShow.because", { reason: shownReason(t, photo.decodeError) })
+            : t(photo.fileHandle ? "project.cantRead" : "project.originalUnavailable"),
         );
         setLoading(false);
         return;
@@ -419,7 +419,7 @@ export function useDevelopPhotoLoad({
     run().catch((e) => {
       if (cancelled) return;
       console.error("[develop] couldn't show photo", photo.id, e);
-      setCantShow("Can't show this photo.");
+      setCantShow(t("project.cantShow"));
       setLoading(false);
     });
     return () => {

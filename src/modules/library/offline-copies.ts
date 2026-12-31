@@ -21,6 +21,7 @@ import { workerDeleteCachedPreview, workerDropKept, workerKeep, workerKept } fro
 import { isEarlierDecode, photoCacheKey, recallDecoderVerdicts } from "@/raw/photo-cache-key";
 import { rawCacheGeneration } from "@/raw/raw-cache";
 import { isRawFile } from "@/raw/raw-preview";
+import { t } from "@/i18n";
 import { useCatalogStore } from "@/state/catalog-store";
 import { fillEntries } from "./cache-pass";
 import { settlePendingMetadata } from "./import-passes";
@@ -89,10 +90,10 @@ export async function makeOfflineCopies(
 ): Promise<OfflineCopiesMade> {
   const { root, keptOnThisComputer, folderAway } = useProjectStore.getState();
   const project = projectPassSignal();
-  if (!isNativeFS()) throw new Error("Offline copies need the desktop app.");
-  if (!root || !project) throw new Error("No project is open.");
-  if (folderAway) throw new Error("The project's folder isn't available.");
-  if (!keptOnThisComputer) throw new Error("Offline copies need the project's catalogue to be kept on this computer.");
+  if (!isNativeFS()) throw new Error(t("photos.offline.desktop"));
+  if (!root || !project) throw new Error(t("photos.noProject"));
+  if (folderAway) throw new Error(t("photos.folderAway"));
+  if (!keptOnThisComputer) throw new Error(t("photos.offline.notKept"));
 
   const generation = rawCacheGeneration();
   const stop = signal ? AbortSignal.any([project, signal]) : project;

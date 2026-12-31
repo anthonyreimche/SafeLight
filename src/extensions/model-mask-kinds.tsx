@@ -24,7 +24,7 @@ import type {
 } from "@/rendering/mask-component-kinds";
 import { Slider } from "@/ui/components/Slider";
 import { useDelayedFlag } from "@/ui/use-delayed-flag";
-import { currentLanguage, useLanguage, useT, type Translate } from "@/i18n";
+import { currentLanguage, listed, useLanguage, useT, type Translate } from "@/i18n";
 import { extensionLabel } from "@/i18n/extension-messages";
 
 export const DEFAULT_EDGE = 0;
@@ -77,11 +77,6 @@ export function covers(data: Uint8Array): boolean {
   for (let i = 0; i < data.length; i++) if (data[i] >= 128 && ++hits >= needed) return true;
   return false;
 }
-
-/** "A", "A and B", "A, B and C" in `language` (Canadian English's list has no
- *  comma before "and"). */
-const listed = (names: readonly string[], language: string) =>
-  new Intl.ListFormat(language === "en" ? "en-CA" : language, { type: "conjunction" }).format(names);
 
 type ModelState = "unknown" | "missing" | "ready" | "downloading";
 

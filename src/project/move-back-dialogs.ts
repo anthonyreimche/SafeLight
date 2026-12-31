@@ -11,7 +11,7 @@ import { workerKept } from "@/raw/cache-bridge";
 import { alertDialog, choiceDialog } from "@/ui/components/ConfirmDialog";
 import type { MergeSide, SideChanges } from "./catalog-merge";
 import { failureReason } from "./catalog-errors";
-import { fsErrorText } from "./fs-errors";
+import { fsErrorText, unended } from "./fs-errors";
 import { MoveBackError, type MoveBackPlan } from "./move-back";
 
 /** How many of the photos both sides changed are named. */
@@ -84,9 +84,11 @@ function failureText(error: unknown): string {
     return t("dialogs.moveBack.failed.held", { host: error.heldBy?.host || "?" });
   if (error instanceof MoveBackError && error.reason === "changed") return t("dialogs.moveBack.failed.changed");
   if (error instanceof MoveBackError && error.reason === "gone") return t("dialogs.moveBack.failed.gone");
+  if (error instanceof MoveBackError && error.reason === "unreadable")
+    return t("dialogs.moveBack.failed.reason", { reason: t("project.error.moveUnreadable") });
   const reason = failureReason(error);
   if (reason === "ENOSPC") return t("dialogs.moveBack.failed.full");
   if (["EROFS", "EACCES", "EPERM", "EBUSY"].includes(reason)) return t("dialogs.moveBack.failed.unwritable");
   if (["ENOENT", "ENODEV", "EIO", "ENOTCONN", "ESTALE"].includes(reason)) return t("dialogs.moveBack.failed.gone");
-  return t("dialogs.moveBack.failed.reason", { reason: fsErrorText(error).replace(/\.$/, "") });
+  return t("dialogs.moveBack.failed.reason", { reason: unended(fsErrorText(error)) });
 }

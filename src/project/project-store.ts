@@ -42,12 +42,12 @@ import {
   FolderAccessDeniedError,
   FolderUnavailableError,
 } from "./catalog-errors";
-import { fsErrorText } from "./fs-errors";
+import { fsErrorText, unended } from "./fs-errors";
 import { shouldWarmDecodePool } from "./warm-decode";
 import { ReadOnlyProjectError, type WorkingDirLocation } from "./working-dir";
 import { APP_LOCK, ProjectHeldElsewhereError, type StorageLock } from "./storage-options";
 import { alertDialog, choiceDialog } from "@/ui/components/ConfirmDialog";
-import { t } from "@/i18n";
+import { sentences, shownMessage, t } from "@/i18n";
 import { workerDropKept } from "@/raw/cache-bridge";
 import { keepHere, keptWorkingDir } from "./kept-here";
 import { bindKept, KeptFolderUnsureError, refuseKept, whereKeptFolderIs } from "./kept-match";
@@ -295,10 +295,7 @@ function describeSkippedFormats(skipped: Record<string, number>): string[] {
   return [...byFormat]
     .sort((a, b) => b[1] - a[1])
     .slice(0, 3)
-    .map(
-      ([format, n]) =>
-        `${n} ${format} ${n === 1 ? "file was" : "files were"} skipped — ${format} isn't supported yet.`,
-    );
+    .map(([format, count]) => t("project.notice.skippedFormat", { count, format }));
 }
 
 let hearingSaves = false;
@@ -318,17 +315,14 @@ function hearSaves(): void {
       const name = leftProjects.get(storage);
       if (!status.ok && status.gaveUp && name)
         useProjectStore.setState({
-          storageNotice:
-            `Safelight couldn't save your last changes to “${name}” after you left it ` +
-            `(${status.reason}). If “${name}” is open in another Safelight window, that ` +
-            `window saves them.`,
+          storageNotice: t("project.saveFailed.left", { name, reason: status.reason }),
         });
       return;
     }
     useProjectStore.setState({
       saveError: status.ok
         ? null
-        : `Couldn't save the catalogue: ${status.reason}. Your latest changes aren't saved yet.`,
+        : t("project.saveFailed", { reason: status.reason }),
     });
   });
 }
@@ -391,68 +385,27 @@ async function findKeptFolder(path: string): Promise<string | null> {
 /** Turn an open failure into a verbose, actionable message for the error banner.
  *  The motivating case is a read-only source folder (a memory card) where the
  *  old code only console.error'd and left an unexplained empty library. */
-function describeOpenError(e: unknown, folderName: string): string {
+function describeOpenError(e: unknown, name: string): string {
   if (e instanceof SourceUnavailableError)
-    return (
-      `Couldn't reach “${folderName}” (${e.reason.replace(/\.$/, "")}), and it has no photos ` +
-      `kept from an earlier visit. Check its connection in Preferences, then open it again.`
-    );
+    return t("project.openFailed.source", { name, reason: unended(shownMessage(e.cause)) });
   if (e instanceof ReadOnlyProjectError) {
-    if (e.redirectFailed) {
-      const reason = e.cause instanceof Error ? ` (${e.cause.message})` : "";
-      return (
-        `Couldn't open “${folderName}”: Safelight couldn't write to the catalogue ` +
-        `storage location${reason}. Choose a writeable folder under Preferences ▸ ` +
-        `Previews ▸ “Separate catalogue location”, then try again.`
-      );
-    }
-    return (
-      `Couldn't open “${folderName}”. This folder is read-only, so Safelight ` +
-      `can't create its .safelight working folder here. Use the desktop app ` +
-      `(which stores the catalogue in a writeable location automatically), or ` +
-      `open a writeable copy of the folder.`
-    );
+    if (!e.redirectFailed) return t("project.openFailed.readOnly", { name });
+    return e.cause instanceof Error
+      ? t("project.openFailed.noStorageBecause", { name, reason: shownMessage(e.cause) })
+      : t("project.openFailed.noStorage", { name });
   }
-  if (e instanceof CatalogUnreadableError)
-    return (
-      `Couldn't open “${folderName}”: its catalogue can't be read right now (${e.reason}). ` +
-      `A sync or antivirus program may be using it. Nothing was changed. Try again in a moment.`
-    );
-  if (e instanceof CatalogDamagedError)
-    return (
-      `Couldn't open “${folderName}”: its catalogue is damaged and Safelight couldn't keep ` +
-      `a copy of it (${e.reason}). Nothing was changed.`
-    );
-  if (e instanceof CatalogTooNewError)
-    return (
-      `“${folderName}” was saved by a newer version of Safelight. Update Safelight to ` +
-      `open it. Nothing was changed.`
-    );
-  if (e instanceof FolderUnavailableError)
-    return (
-      `“${folderName}” isn't available. If it's on an external drive or network share, ` +
-      `reconnect it and open the project again. If the folder was moved or deleted, open it ` +
-      `from its new location.`
-    );
-  if (e instanceof FolderAccessDeniedError)
-    return (
-      `macOS hasn't allowed Safelight to read “${folderName}”. Allow it under System ` +
-      `Settings ▸ Privacy & Security ▸ Files and Folders, then open the project again.`
-    );
-  return `Couldn't open “${folderName}” (${fsErrorText(e).replace(/\.$/, "")}).`;
+  if (e instanceof CatalogUnreadableError) return t("project.openFailed.unreadable", { name, reason: e.reason });
+  if (e instanceof CatalogDamagedError) return t("project.openFailed.damaged", { name, reason: e.reason });
+  if (e instanceof CatalogTooNewError) return t("project.openFailed.tooNew", { name });
+  if (e instanceof FolderUnavailableError) return t("project.openFailed.away", { name });
+  if (e instanceof FolderAccessDeniedError) return t("project.openFailed.macAccess", { name });
+  return t("project.openFailed.other", { name, reason: unended(fsErrorText(e)) });
 }
 
 /** Tell the user how a catalogue that couldn't be used as saved was recovered. */
-function describeRecovery(recovered: CatalogRecovery, folderName: string): string {
-  const how =
-    recovered.from === "backup"
-      ? `The catalogue of “${folderName}” couldn't be used, so Safelight restored it from ` +
-        `its backup. Changes made since that backup may be missing.`
-      : `The catalogue of “${folderName}” couldn't be used and had no usable backup, so ` +
-        `Safelight imported the folder again. Earlier ratings and edits could not be ` +
-        `recovered.`;
-  if (!recovered.kept) return how;
-  return `${how} The damaged file was kept next to the catalogue as ${recovered.kept}.`;
+function describeRecovery(recovered: CatalogRecovery, name: string): string {
+  const how = t(recovered.from === "backup" ? "project.recovered.backup" : "project.recovered.reimported", { name });
+  return recovered.kept ? sentences([how, t("project.recovered.kept", { file: recovered.kept })]) : how;
 }
 
 interface ProjectState {
@@ -965,11 +918,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         );
       const notices: string[] = [];
       if (opened.folderAway)
-        notices.push(
-          `“${handle.name}” isn't connected, so Safelight opened the catalogue it keeps on this ` +
-            `computer. Ratings and edits are saved there, and the photos' files come back as soon as ` +
-            `the folder does.`,
-        );
+        notices.push(t("project.notice.away", { name: handle.name }));
       if (opened.recovered) notices.push(describeRecovery(opened.recovered, handle.name));
       // The catalog/previews/cache landed in a separate location (a read-only
       // source can't host its own .safelight). Tell the user where their data
@@ -978,45 +927,31 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         opened.storageLocation === "external" &&
         getSettings().catalogLocation !== "external"
       ) {
-        notices.push(
-          `“${handle.name}” can't store its Safelight catalogue in the folder ` +
-            `itself, so its catalogue, previews and cache are kept at ` +
-            `${opened.externalPath}. Edits and ratings are saved there.`,
-        );
+        notices.push(t("project.notice.separate", { name: handle.name, path: opened.externalPath ?? "" }));
       } else if (opened.promotedFromExternal) {
         // The folder is writeable again; edits made while it was read-only have
         // been folded back into its in-folder catalogue and the separate copy
         // retired. The pre-merge catalogue is kept under its own name, which no
         // session's backup writes over (working-dir.ts).
-        notices.push(
-          `Edits you made to “${handle.name}” while it was read-only have been ` +
-            `merged back into its catalogue. The catalogue from before the merge was kept ` +
-            `in .safelight as catalog.before-merge- followed by the date and time, in ` +
-            `case you need it.`,
-        );
+        notices.push(t("project.notice.merged", { name: handle.name }));
       }
       if (opened.unreadable.length > 0) {
-        const n = opened.unreadable.length;
         notices.push(
-          `${n === 1 ? `The folder “${opened.unreadable[0]}” couldn't` : `${n} folders couldn't`} ` +
-            `be read, so ${n === 1 ? "it was" : "they were"} skipped. Photos already ` +
-            `catalogued there are kept.`,
+          t("project.notice.unreadableFolders", { count: opened.unreadable.length, folder: opened.unreadable[0] }),
         );
       }
       const offline = sourceOffline(handle)
-        ? `“${handle.name}” can't be reached right now, so its photos are shown as they were ` +
-          `last time. Photos opened before still open; the rest show their preview until it ` +
-          `can be reached again.`
+        ? t("project.notice.sourceOffline", { name: handle.name })
         : null;
       if (offline) notices.push(offline);
       notices.push(...describeSkippedFormats(opened.skipped));
-      if (notices.length > 0) set({ storageNotice: notices.join(" ") });
+      if (notices.length > 0) set({ storageNotice: sentences(notices) });
       if (offline) {
-        const shown = notices.join(" ");
+        const shown = get().storageNotice;
         onSourceBack(handle, () => {
           if (gen !== openGen || get().storageNotice !== shown) return;
           const rest = notices.filter((n) => n !== offline);
-          set({ storageNotice: rest.length > 0 ? rest.join(" ") : null });
+          set({ storageNotice: rest.length > 0 ? sentences(rest) : null });
         });
       }
       // Phase 2 — the scan finished: attach handles, add new, drop removed. If we
@@ -1142,7 +1077,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       // Its extension isn't running, signed out, or shows another library now.
       if (entry.source)
         set({
-          openError: `“${entry.name}” isn't connected. Connect it again in its extension, then open it here.`,
+          openError: t("project.openFailed.sourceNotRunning", { name: entry.name }),
           openErrorReadOnly: false,
           openErrorRecentId: entry.id,
         });
@@ -1218,7 +1153,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       else if (project.path !== null && nativeFs()) await get().openProject(nativeDirectoryHandle(project.path));
       else {
         set({
-          openError: `“${project.name}” isn't among the recent folders any more. Open it again to work on its photos.`,
+          openError: t("project.openFailed.notRecent", { name: project.name }),
           openErrorReadOnly: false,
           openErrorRecentId: null,
         });
@@ -1334,17 +1269,15 @@ async function answerHeldElsewhere(
   held: ProjectHeldElsewhereError,
   gen: number,
 ): Promise<void> {
-  const where = held.holder === "other-system" ? "another system on this computer" : `“${held.heldBy.host}”`;
   const choice = await choiceDialog({
-    title: "Project open elsewhere",
+    title: t("project.elsewhere.title"),
     message:
-      `“${handle.name}” is open in Safelight on ${where}. If both save its catalogue, each can ` +
-      `overwrite the other's changes. Keep a catalogue on this computer to work side by side safely: ` +
-      `the photos stay shared, and Safelight here keeps its own ratings, edits, history and previews. ` +
-      `Open anyway uses the shared catalogue as it is.`,
+      held.holder === "other-system"
+        ? t("project.elsewhere.otherSystem", { name: handle.name })
+        : t("project.elsewhere.otherComputer", { name: handle.name, host: held.heldBy.host }),
     choices: [
-      { value: "take", label: "Open anyway" },
-      { value: "keep", label: "Keep a catalogue on this computer" },
+      { value: "take", label: t("project.elsewhere.openAnyway") },
+      { value: "keep", label: t("project.elsewhere.keepHere") },
     ],
   });
   if (choice === null || gen !== openGen) return;
@@ -1365,9 +1298,7 @@ async function answerHeldElsewhere(
     console.error("[project] the catalogue couldn't be kept on this computer:", error);
     useProjectStore.setState({
       opening: false,
-      openError:
-        `Couldn't keep a catalogue of “${handle.name}” on this computer ` +
-        `(${fsErrorText(error).replace(/\.$/, "")}). Nothing was changed in the folder.`,
+      openError: t("project.elsewhere.keepFailed", { name: handle.name, reason: unended(fsErrorText(error)) }),
       openErrorReadOnly: false,
       openErrorRecentId: null,
     });
@@ -1384,26 +1315,20 @@ async function answerLockTaken(storage: ProjectStorage): Promise<void> {
   lockTakenFrom = storage;
   const gen = openGen;
   const { root, name, keptOnThisComputer } = useProjectStore.getState();
-  const taken =
-    `“${name}” was opened in Safelight somewhere else, which now saves its catalogue, ` +
-    `so changes made here are no longer saved to it.`;
   if (root === null || keptOnThisComputer || keeperOf(root) === null) {
     await alertDialog({
-      title: "Project opened elsewhere",
-      message: `${taken} Close the project, then open it again.`,
-      confirmLabel: "Close the project",
+      title: t("project.taken.title"),
+      message: t("project.taken.close", { name }),
+      confirmLabel: t("project.taken.closeProject"),
     });
     if (gen === openGen) useProjectStore.getState().closeProject();
     return;
   }
   const choice = await choiceDialog({
-    title: "Project opened elsewhere",
-    message:
-      `${taken} Keep a catalogue on this computer to go on working: the photos stay shared, ` +
-      `and Safelight here keeps its own ratings, edits, history and previews, with the changes ` +
-      `made here.`,
-    cancelLabel: "Close the project",
-    choices: [{ value: "keep", label: "Keep a catalogue on this computer" }],
+    title: t("project.taken.title"),
+    message: t("project.taken.keep", { name }),
+    cancelLabel: t("project.taken.closeProject"),
+    choices: [{ value: "keep", label: t("project.elsewhere.keepHere") }],
   });
   if (gen !== openGen) return;
   if (choice === null) {
@@ -1493,7 +1418,7 @@ export function watchOsOpen(): void {
       useProjectStore.setState({
         openError: folderName
           ? describeOpenError(e, folderName)
-          : "Couldn't open what was sent to Safelight. Try opening it again.",
+          : t("project.openFailed.sent"),
         openErrorReadOnly: false,
         openErrorRecentId: null,
       });

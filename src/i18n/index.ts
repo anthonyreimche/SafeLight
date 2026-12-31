@@ -11,8 +11,9 @@ import { useMemo } from "react";
 import { useSettings, getSettings } from "@/state/settings-store";
 import { CATALOGUES, type CoreKey } from "./catalogue";
 import type { MessageValues } from "./format";
-import { resolveLanguage, SOURCE_LANGUAGE, systemLanguages, type LanguageCode } from "./languages";
+import { resolveLanguage, SOURCE_LANGUAGE, spokenOnly, systemLanguages, type LanguageCode } from "./languages";
 import { translateWith } from "./lookup";
+import { saidBy } from "./message-error";
 
 export type { CoreKey } from "./catalogue";
 export { isCoreKey } from "./catalogue";
@@ -41,7 +42,28 @@ function translatorFor(language: LanguageCode): Translate {
 }
 
 /** `key` in the language in use now. Not reactive: in a component, use useT. */
-export const t: Translate = (key, values) => translatorFor(currentLanguage())(key, values);
+export const t: Translate = (key, values) => translatorFor(spokenOnly() ?? currentLanguage())(key, values);
+
+/** What `error` says, in the language in use when it was made from a catalogue
+ *  message (message-error.ts); any other's message as it came. */
+export function shownMessage(error: unknown): string {
+  const from = saidBy(error);
+  if (!from) return error instanceof Error ? error.message : String(error);
+  const { key, values } = from;
+  return t(
+    key,
+    values &&
+      Object.fromEntries(Object.entries(values).map(([name, v]) => [name, v instanceof Error ? shownMessage(v) : v])),
+  );
+}
+
+/** "A", "A and B", "A, B and C" in `language` (Canadian English's list has no
+ *  comma before "and"). */
+export const listed = (names: readonly string[], language: LanguageCode = spokenOnly() ?? currentLanguage()): string =>
+  new Intl.ListFormat(language === "en" ? "en-CA" : language, { type: "conjunction" }).format(names);
+
+/** Whole sentences run together, spaced as the language spaces them. */
+export const sentences = (parts: readonly string[]): string => parts.join(t("common.sentenceGap"));
 
 /** React hook: the language in use, re-rendering when it changes. */
 export function useLanguage(): LanguageCode {

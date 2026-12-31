@@ -29,6 +29,7 @@ import type { RendererAvailability } from "@/rendering/render-bridge";
 import type { RenderBridge, FrameResult } from "@/rendering/render-bridge";
 import { setSourcePixels } from "@/rendering/source-pixels";
 import { useDevelopStore, type DevelopState } from "@/state/develop-store";
+import { t } from "@/i18n";
 import { useCatalogStore } from "@/state/catalog-store";
 import { useSettings } from "@/state/settings-store";
 import { usePipelineStore } from "@/extensions/pipelines";
@@ -469,7 +470,7 @@ export function useDevelopRenderer(
       console.error("[render-worker]", msg);
     });
     bridge.setOnSourceError((gen, message) => {
-      if (gen === sentGenRef.current) setCantShow(`Can't show this photo: ${message}`);
+      if (gen === sentGenRef.current) setCantShow(t("project.cantShow.because", { reason: message }));
     });
     let lost = false;
     bridge.setOnAvailability((next, detail) => {

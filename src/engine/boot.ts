@@ -15,6 +15,7 @@ import { initExtensionHost } from "@/extensions/host";
 import { isExtensionDisabled, isPluginRunning, useExternalPluginsSettled } from "@/extensions/loader";
 import { startFailureText, useStartFailures } from "@/extensions/start-failures";
 import { bannedReasonForManifest } from "@/extensions/trust";
+import { speakOnly } from "@/i18n/languages";
 import { claimPrivileged, privilegedGpu } from "@/native/privileged";
 import { ENGINE_PROTOCOL, type EngineExtensionState } from "./protocol";
 import { serveEngine, type EngineChannel } from "./rpc";
@@ -67,6 +68,7 @@ export async function extensionStates(): Promise<EngineExtensionState[]> {
 export async function boot(channel: EngineChannel): Promise<void> {
   installErrorLog({ source: windowRole() });
   stubDialogs();
+  speakOnly("en");
   claimPrivileged();
   initExtensionHost();
 

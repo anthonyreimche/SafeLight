@@ -8,6 +8,7 @@
 // file. A dismissed notice stays away for the session.
 
 import { create } from "zustand";
+import { useT } from "@/i18n";
 import { canLocate, locateMissingPhoto } from "@/project/locate-missing";
 import { useProjectStore } from "@/project/project-store";
 import { useActivePhoto } from "@/state/use-active-photo";
@@ -19,6 +20,7 @@ const useDismissed = create<{ ids: string[] }>(() => ({ ids: [] }));
 export const resetDismissedMissingOriginals = () => useDismissed.setState({ ids: [] });
 
 export function MissingOriginalNotice() {
+  const t = useT();
   const photo = useActivePhoto();
   const dismissed = useDismissed((s) => s.ids);
   // The project's folder being away is said once, for the project (storageNotice).
@@ -27,10 +29,10 @@ export function MissingOriginalNotice() {
   const { id } = photo;
   return (
     <CanvasNotice
-      actions={canLocate() ? [{ label: "Locate…", run: () => void locateMissingPhoto(id) }] : undefined}
+      actions={canLocate() ? [{ label: t("project.locate"), run: () => void locateMissingPhoto(id) }] : undefined}
       onDismiss={() => useDismissed.setState((s) => ({ ids: [...s.ids, id] }))}
     >
-      This photo's original is missing: {photo.relPath} wasn't found. Its edits are kept.
+      {t("project.missingOriginal", { path: photo.relPath })}
     </CanvasNotice>
   );
 }

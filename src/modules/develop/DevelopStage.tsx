@@ -13,7 +13,9 @@ import { useCatalogStore } from "@/state/catalog-store";
 import { flushPendingThumbnails, holdsEdit, useDevelopStore } from "@/state/develop-store";
 import { useActivePhoto } from "@/state/use-active-photo";
 import { useDisplaySpace } from "@/rendering/display-space";
+import { unended } from "@/project/fs-errors";
 import { isRecentStandIn } from "@/project/recent-edits";
+import { useT } from "@/i18n";
 
 // The Develop module's main area as core draws it: the surround behind the
 // image and the canvas of the active photo, with its overlays. The Develop
@@ -33,6 +35,7 @@ export interface DevelopStageProps {
 }
 
 export function DevelopStage({ zoom, onZoomChange, empty }: DevelopStageProps) {
+  const t = useT();
   const activePhotoId = useCatalogStore((s) => s.activePhotoId);
   const activePhoto = useActivePhoto();
   const loadEdit = useDevelopStore((s) => s.loadEdit);
@@ -98,12 +101,12 @@ export function DevelopStage({ zoom, onZoomChange, empty }: DevelopStageProps) {
                 role="alert"
                 actions={[
                   {
-                    label: "Try again",
+                    label: t("common.retry"),
                     run: () => void loadEdit(activePhoto.id, activePhoto.exif.colorTemperature),
                   },
                 ]}
               >
-                Can't open this photo's saved edits ({editError}). Changes to it won't be saved until it opens.
+                {t("project.editUnopened", { reason: unended(editError) })}
               </CanvasNoticeCard>
             </div>
           )}

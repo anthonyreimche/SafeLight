@@ -20,6 +20,7 @@
 
 import { useEffect } from "react";
 import type { CatalogPhoto, ColorLabel, FlagStatus } from "@/catalog/types";
+import { sentences, t } from "@/i18n";
 import { useCatalogStore } from "@/state/catalog-store";
 import { targetPhotoIds } from "@/state/target-photos";
 import { canvasToolClaims } from "@/modules/develop/canvas-tool";
@@ -96,10 +97,9 @@ let removeConfirmOpen = false;
 /** What Remove from catalogue asks before removing `photos`. The originals on
  *  disk are said to stay; a missing photo's original isn't there to stay. */
 export function removeConfirmMessage(photos: readonly Pick<CatalogPhoto, "missing">[]): string {
-  const n = photos.length;
   const onDisk = photos.filter((photo) => !photo.missing).length;
-  const kept = onDisk === 0 ? "" : ` The original file${onDisk === 1 ? "" : "s"} on disk won't be deleted.`;
-  return `Remove ${n} photo${n === 1 ? "" : "s"} from the catalogue? ${n === 1 ? "Its" : "Their"} edits, ratings and labels are discarded.${kept}`;
+  const ask = t("photos.remove.ask", { count: photos.length });
+  return onDisk === 0 ? ask : sentences([ask, t("photos.remove.kept", { count: onDisk })]);
 }
 
 /** Remove photos from the catalogue, after the confirmation when it's turned on.
@@ -114,9 +114,9 @@ export async function removeFromCatalog(ids: string[]): Promise<void> {
     if (removeConfirmOpen) return;
     removeConfirmOpen = true;
     const ok = await confirmDialog({
-      title: "Remove from catalogue",
+      title: t("photos.remove.title"),
       message: removeConfirmMessage(ids.map((id) => held.get(id) ?? {})),
-      confirmLabel: "Remove",
+      confirmLabel: t("common.remove"),
       variant: "danger",
     }).finally(() => {
       removeConfirmOpen = false;

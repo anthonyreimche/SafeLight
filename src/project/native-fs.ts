@@ -22,6 +22,7 @@
 
 import type { NativeFsBridge } from "@/extensions/types";
 import photoTypes from "../../electron/photo-types.json";
+import { messageException } from "@/i18n/message-error";
 import { privilegedFs } from "@/native/privileged";
 import { isSourceFile, readSourceFileSlice } from "./library-sources";
 import { fileToRead, isNotFound, OPEN_TO_READ } from "./fs";
@@ -60,9 +61,7 @@ function entryName(name: string): string {
   return name;
 }
 
-function notFound(name: string): DOMException {
-  return new DOMException(`A requested file or directory could not be found: ${name}`, "NotFoundError");
-}
+const notFound = (name: string) => messageException("reason.nameNotFound", { name }, "NotFoundError");
 
 /** `name` under `dir`, refused with the NotFoundError the browser's handles give
  *  when nothing of that name is there. A folder of that name passes for a file,
