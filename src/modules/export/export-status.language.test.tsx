@@ -30,6 +30,7 @@ const shortfalls = result({
     { filename: "7.dng", used: "preview" },
     { filename: "8.dng", used: "smaller" },
     { filename: "9.dng", used: "decoder" },
+    { filename: "10.dng", used: "incomplete" },
   ],
   zipFellBack: true,
 });
@@ -78,7 +79,8 @@ describe("exportStatus", () => {
     expect(exportStatus(shortfalls)).toContain(
       "Exported from the camera's preview (Safelight can't open the RAW yet): 7.dng. " +
         "Exported smaller than asked (too large for this computer to read or draw in full): 8.dng. " +
-        "Exported with a backup decoder (the usual one failed, so colours and detail may differ): 9.dng.",
+        "Exported with a backup decoder (the usual one failed, so colours and detail may differ): 9.dng. " +
+        "Exported from what could be read (the file is cut short on disk, so part of the photo may be missing): 10.dng.",
     );
   });
 
