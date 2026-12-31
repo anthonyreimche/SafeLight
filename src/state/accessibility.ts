@@ -388,3 +388,11 @@ export function useKeyboardCanvasEditing(): boolean {
 export function isKeyboardCanvasEditingActive(): boolean {
   return useA11yActive.getState().active && getSettings().keyboardCanvasEditing;
 }
+
+/** Hook: true when a colour label's name is written on its photo. Gated the same
+ *  way: the switch for it goes with the extension, so the names do too. */
+export function useColourLabelNames(): boolean {
+  const active = useA11yActive((s) => s.active);
+  const on = useSettings((s) => s.showLabelNames);
+  return active && on;
+}
