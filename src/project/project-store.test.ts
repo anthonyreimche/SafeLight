@@ -16,13 +16,14 @@ import type { CatalogHooksContribution, NativeOsOpenBridge } from "@/extensions/
 import { CatalogUnreadableError } from "./catalog-errors";
 import type { FolderNode } from "./folder-node";
 import { nativeDirectoryHandle } from "./native-fs";
+import type { StorageOpenOptions } from "./storage-options";
 
 const h = vi.hoisted(() => ({
   open: vi.fn(),
   /** Thrown by the next replaceCatalog, once. */
   replaceError: null as Error | null,
   finalizeCatalog: vi.fn(),
-  reconcileCatalog: vi.fn(),
+  reconcileCatalog: vi.fn<(photos: CatalogPhoto[]) => void>(),
   /** The window's beforeunload listeners. */
   unload: [] as Array<() => void>,
   /** What project-store hears how each catalogue save ended through. */
@@ -376,6 +377,28 @@ describe("the catalogue a change goes into while a project opens", () => {
     for (const listener of h.unload) listener();
 
     expect(order).toEqual(["left", "open"]);
+  });
+
+  it("gives the saved photos their files before the new ones are in, their ratings kept", async () => {
+    const s = projectStorage();
+    const file = { kind: "file", name: "a" } as FileSystemFileHandle;
+    let shown: CatalogPhoto[] | undefined;
+    h.open.mockImplementationOnce(
+      async (...[, , , paint, , , options]: [unknown, unknown, OnPhoto, OnSkeletons, unknown, unknown, StorageOpenOptions]) => {
+        paint(s, {}, [photo("a")]);
+        h.photos = [{ ...photo("a"), rating: 4, fileHandle: null }, { ...photo("new"), rating: 1 }];
+        options.onFilesFound?.([{ ...photo("a"), rating: 0, fileHandle: file, fileRevision: "s2" }]);
+        shown = h.reconcileCatalog.mock.lastCall?.[0];
+        return opened(s, [photo("a")]);
+      },
+    );
+
+    await openProject("Saved");
+
+    expect(shown).toMatchObject([
+      { id: "a", rating: 4, fileHandle: file, fileRevision: "s2" },
+      { id: "new", rating: 1 },
+    ]);
   });
 
   it("paints a first import from the photos found, with no saved photos to reconcile", async () => {
