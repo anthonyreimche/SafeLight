@@ -1850,6 +1850,16 @@ describe("RenderBridge worker replies", () => {
       expect(outcome.value).toBe(blob);
     });
 
+    it("rejects a frame too large to draw whole with its size, whichever way it was asked for", async () => {
+      const asked = [
+        track(bridge.renderThumbnailFromSource(sourceRequest("s1"))),
+        track(bridge.renderThumbnailAsync(thumbRequest("t1"))),
+      ];
+      for (const requestId of ["s1", "t1"]) worker.reply({ type: "thumbnailTooLarge", requestId, width: 12000, height: 9000 });
+      await flush();
+      for (const outcome of asked) expect(outcome.reason).toMatchObject({ name: "FrameTooLarge", message: expect.stringContaining("12000×9000") });
+    });
+
     it("resolves renderThumbnailFromSource with the blob", async () => {
       const blob = new Blob(["jpeg"]);
       const outcome = track(bridge.renderThumbnailFromSource(sourceRequest("s1")));

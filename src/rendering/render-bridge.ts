@@ -24,7 +24,7 @@ import { setSourcePixels } from "./source-pixels";
 import {
   RenderTransport, type AvailabilityCallback, type RendererAvailability, type WorkerAnswer,
 } from "./render-bridge/transport";
-import { RenderRequests, blankBitmap } from "./render-bridge/requests";
+import { FrameTooLarge, RenderRequests, blankBitmap } from "./render-bridge/requests";
 import { RenderMailbox } from "./render-bridge/mailbox";
 import { ParamSync, derivedFor } from "./render-bridge/param-sync";
 import { flushStageSync, flushStageTextures, stagesForWorker, unwireBridge, wireBridge } from "./render-bridge/wiring";
@@ -311,6 +311,7 @@ export class RenderBridge {
       // null for a miss or a failure.
       case "thumbnail":
       case "thumbnailFloat":
+      case "thumbnailTooLarge":
         requests.answer(requests.thumbs, msg.requestId, msg);
         break;
       case "thumbnailMiss":
@@ -569,14 +570,18 @@ export class RenderBridge {
   }
 
   // Render a thumbnail from a resident source. Resolves null on a cache miss so
-  // the caller can decode + uploadSource("thumb", …) and retry.
+  // the caller can decode + uploadSource("thumb", …) and retry, and rejects with
+  // FrameTooLarge, as renderThumbnailAsync does, for one that can't be drawn whole.
   // `lossless` wins over `quality`.
   renderThumbnailFromSource(opts: ThumbEncodeOptions & { key: string }): Promise<Blob | null> {
-    return this.withStageVariants(opts.contributedParams, () => new Promise<Blob | null>((resolve) => {
+    return this.withStageVariants(opts.contributedParams, () => new Promise<Blob | null>((resolve, reject) => {
       this.requests.expect(
         this.requests.thumbs,
         opts.requestId,
-        (answer) => resolve(answer?.type === "thumbnail" ? answer.blob : null),
+        (answer) => {
+          if (answer?.type === "thumbnailTooLarge") reject(new FrameTooLarge(answer));
+          else resolve(answer?.type === "thumbnail" ? answer.blob : null);
+        },
         () => null,
       );
       flushStageSync();
@@ -888,8 +893,10 @@ export class RenderBridge {
       this.requests.expect(
         this.requests.thumbs,
         opts.requestId,
-        (answer) =>
-          answer?.type === "thumbnail" ? resolve(answer.blob) : reject(new Error("thumbnail render failed")),
+        (answer) => {
+          if (answer?.type === "thumbnail") resolve(answer.blob);
+          else reject(answer?.type === "thumbnailTooLarge" ? new FrameTooLarge(answer) : new Error("thumbnail render failed"));
+        },
         () => null,
       );
       this.renderThumbnail(opts);
