@@ -99,7 +99,7 @@ describe("install", () => {
   it("refuses a version that needs a newer Safelight", async () => {
     const zip = zipOf({ id: "acme.film", version: "1.4.0", minAppVersion: "9.0.0" });
     const { s } = store({ zip });
-    await expect(s.install({ ...want, sha256: sha(zip) })).rejects.toThrow(/requires SafeLight 9\.0\.0/);
+    await expect(s.install({ ...want, sha256: sha(zip) })).rejects.toThrow(/requires Safelight 9\.0\.0/);
   });
 
   it("refuses a file that holds another extension", async () => {
