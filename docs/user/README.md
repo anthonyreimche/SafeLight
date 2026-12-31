@@ -5,6 +5,7 @@ Everything you need to use Safelight. New here? Start with **Getting Started**.
 | Page | What's inside |
 |---|---|
 | [Getting Started](getting-started.md) | Launch, open a project, cull, edit, and export — the whole flow in one pass. |
+| [Short Videos](videos.md) | The first import, a basic edit, adding a tool and exporting, each in less than a minute and without sound. |
 | [Installation](installation.md) | Prebuilt downloads (Windows / Linux / macOS), source builds, and troubleshooting. |
 | [User Guide](user-guide.md) | Every feature in detail: the Library and Develop modules, exporting, the dockable workspace, and customization. |
 | [Coming from Lightroom or Capture One](coming-from-other-editors.md) | Names you know mapped to Safelight's, what's not there yet, and moving your photos across. |

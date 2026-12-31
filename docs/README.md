@@ -7,6 +7,7 @@ Safelight is a fast, project-based, GPU-accelerated RAW photo editor with an IDE
 For photographers. Installing the app, opening projects, culling, editing, exporting, and installing extensions.
 
 - [Getting Started](user/getting-started.md) — first project to first export
+- [Short videos](user/videos.md) — the first import, a basic edit, adding a tool, exporting
 - [Installation](user/installation.md) — desktop app and source builds
 - [User Guide](user/user-guide.md) — every feature in detail
 - [Coming from Lightroom or Capture One](user/coming-from-other-editors.md) — the names you know, what's missing, moving across

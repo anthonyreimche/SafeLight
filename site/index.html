@@ -203,6 +203,15 @@ summary::-webkit-details-marker{display:none}
   .m-pair{grid-column:1/-1;grid-row:3;aspect-ratio:8/3}
 }
 
+/* Four short videos */
+.watch{padding:var(--field) 0}
+.watch-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(36px,4vw,64px) var(--gap);margin-top:clamp(40px,5vw,72px)}
+.watch video{display:block;width:100%;height:auto;aspect-ratio:16/9;background:var(--ink)}
+.watch figcaption{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 20px;margin-top:14px}
+.watch-name{font-weight:700;font-size:clamp(20px,1.9vw,27px);line-height:1.05;letter-spacing:-.01em}
+.watch-steps{font-size:17px}
+@media (max-width:820px){.watch-grid{grid-template-columns:1fr}}
+
 /* Questions */
 .faq{padding:var(--field) 0}
 .faq-head{grid-column:1/5}
@@ -423,6 +432,33 @@ footer{border-top:1px solid color-mix(in srgb,var(--paper) 30%,transparent)}
 </div>
 </section>
 
+<section class="watch" aria-labelledby="s8">
+<div class="wrap">
+<div class="cols head-row">
+<h2 id="s8" class="h2">See it done.</h2>
+<p class="lede">Four videos of less than a minute each, from the first folder to the finished photo. They have captions and no sound.</p>
+</div>
+<div class="watch-grid">
+<figure>
+<video controls muted playsinline preload="none" width="1920" height="1080" poster="video/first-import.webp" src="video/first-import.mp4" aria-label="Open your first folder, @@first-import@@ seconds, no sound"></video>
+<figcaption><span class="watch-name">Open your first folder</span><a class="watch-steps" href="https://github.com/anthonyreimche/SafeLight/blob/main/docs/user/getting-started.md#open-a-project" target="_blank" rel="noopener">Read the steps instead</a></figcaption>
+</figure>
+<figure>
+<video controls muted playsinline preload="none" width="1920" height="1080" poster="video/basic-edit.webp" src="video/basic-edit.mp4" aria-label="Edit a photo, @@basic-edit@@ seconds, no sound"></video>
+<figcaption><span class="watch-name">Edit a photo</span><a class="watch-steps" href="https://github.com/anthonyreimche/SafeLight/blob/main/docs/user/getting-started.md#edit" target="_blank" rel="noopener">Read the steps instead</a></figcaption>
+</figure>
+<figure>
+<video controls muted playsinline preload="none" width="1920" height="1080" poster="video/install-extension.webp" src="video/install-extension.mp4" aria-label="Add a tool, @@install-extension@@ seconds, no sound"></video>
+<figcaption><span class="watch-name">Add a tool</span><a class="watch-steps" href="https://github.com/anthonyreimche/SafeLight/blob/main/docs/user/using-extensions.md#the-extensions-panel" target="_blank" rel="noopener">Read the steps instead</a></figcaption>
+</figure>
+<figure>
+<video controls muted playsinline preload="none" width="1920" height="1080" poster="video/export.webp" src="video/export.mp4" aria-label="Export a photo, @@export@@ seconds, no sound"></video>
+<figcaption><span class="watch-name">Export a photo</span><a class="watch-steps" href="https://github.com/anthonyreimche/SafeLight/blob/main/docs/user/getting-started.md#export" target="_blank" rel="noopener">Read the steps instead</a></figcaption>
+</figure>
+</div>
+</div>
+</section>
+
 <section class="faq" aria-labelledby="s6">
 <div class="wrap cols">
 <div class="faq-head"><h2 id="s6" class="h2">Questions</h2></div>
@@ -470,7 +506,7 @@ footer{border-top:1px solid color-mix(in srgb,var(--paper) 30%,transparent)}
 <div class="wrap foot">
 <div class="foot-brand">
 <img src="img/logo-icon.png" alt="Safelight">
-<span>A lean core plus the open source extension library.<br>Named for the red lamp photographers print by.<br>Photographs by Anthony Reimche.</span>
+<span>A lean core plus the open source extension library.<br>Named for the red lamp photographers print by.<br>Photographs by Anthony Reimche, <a href="https://github.com/anthonyreimche/SafeLight/blob/main/docs/user/videos.md#sample-photos" target="_blank" rel="noopener">except in the videos</a>.</span>
 </div>
 <div class="foot-links">
 <a href="index.html">Photographers</a>
