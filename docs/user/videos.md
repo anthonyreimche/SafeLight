@@ -4,10 +4,10 @@ Four videos that show the main steps in Safelight itself. They have captions and
 
 | Video | Length | What it shows |
 |---|---|---|
-| [Open your first folder](../../site/video/first-import.mp4) | @@first-import@@ | Opening a folder of photos, rating them, and showing only the ones you picked |
-| [Edit a photo](../../site/video/basic-edit.mp4) | @@basic-edit@@ | Opening a photo in Develop, changing its light and colour, and comparing it with the original |
-| [Add a tool](../../site/video/install-extension.mp4) | @@install-extension@@ | Finding an extension in the library, installing it, and using it on a photo |
-| [Export a photo](../../site/video/export.mp4) | @@export@@ | Choosing a format, a quality and a size, and saving the finished photo to a folder |
+| [Open your first folder](../../site/video/first-import.mp4) | 32 s | Opening a folder of photos, rating them, and showing only the ones you picked |
+| [Edit a photo](../../site/video/basic-edit.mp4) | 44 s | Opening a photo in Develop, cropping it, changing its light and colour, and undoing a step |
+| [Add a tool](../../site/video/install-extension.mp4) | 37 s | Finding an extension in the library, installing it, and using it on a photo |
+| [Export a photo](../../site/video/export.mp4) | 25 s | Choosing a format and a size, and saving the finished photos to a folder |
 
 ## Sample photos
 

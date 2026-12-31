@@ -33,7 +33,7 @@ Everything in the first two steps also lives in Preferences. You can skip setup 
 
 ## Open a Project
 
-Safelight is project-based: instead of importing photos into a central catalogue, you open a folder. [Watch it being done](../../site/video/first-import.mp4) (@@first-import@@).
+Safelight is project-based: instead of importing photos into a central catalogue, you open a folder. [Watch it being done](../../site/video/first-import.mp4) (32 s).
 
 1. In the **Library** module, click **Open Folder** in the Folders panel (or press **Ctrl+O**).
 2. Pick any folder containing photos. Safelight scans it (including subfolders) and builds thumbnails.
@@ -63,13 +63,13 @@ Double-click a photo (or press **D**) to open it in the **Develop** module. Tool
 - Crop & Straighten, Transform, and Upright for geometry
 - Masking (radial / linear / brush / range components) and Heal/Clone for local adjustments and retouching
 
-[Watch a basic edit](../../site/video/basic-edit.mp4) (@@basic-edit@@).
+[Watch a basic edit](../../site/video/basic-edit.mp4) (44 s).
 
 Tips: hold **Shift** while dragging a slider for fine control, double-click to reset it, and use **Ctrl+Z / Ctrl+Shift+Z** for undo/redo. All edits are non-destructive.
 
 ## Export
 
-Open the **Export** panel (View ▸ Export, docked in Library by default), select photos, choose JPEG/PNG/WebP/TIFF, quality, an output colour space, and an optional long-edge limit, then export — multiple photos can be bundled into a single ZIP. [Watch an export](../../site/video/export.mp4) (@@export@@).
+Open the **Export** panel (View ▸ Export, docked in Library by default), select photos, choose JPEG/PNG/WebP/TIFF, quality, an output colour space, and an optional long-edge limit, then export — multiple photos can be bundled into a single ZIP. [Watch an export](../../site/video/export.mp4) (25 s).
 
 ## Make It Yours
 
