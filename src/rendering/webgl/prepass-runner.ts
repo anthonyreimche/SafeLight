@@ -85,7 +85,13 @@ function passesPrint(stage: PrepassStage): string {
   return simpleHash(JSON.stringify([passes, stage.passesOf ?? ""]));
 }
 
-type PassProgram = { owner: string; program: WebGLProgram; locs: Record<string, WebGLUniformLocation | null> };
+type PassProgram = {
+  owner: string;
+  program: WebGLProgram;
+  locs: Record<string, WebGLUniformLocation | null>;
+  /** The passesPrint it was asked for ahead under (AheadPass). */
+  print?: string;
+};
 
 /** The pass programs a runner builds, which a second runner may draw with
  *  (PrepassOptions.programs). */
@@ -101,7 +107,7 @@ type AheadPass = {
   print: string;
   name: string;
   sources: { fragment: string; vertex?: string };
-  bindings: ContributedBinding[];
+  bindings: readonly Pick<ContributedBinding, "glslName">[];
 };
 
 // Pass programs built ahead at once; the rest wait their turn.
@@ -120,6 +126,19 @@ function passBuild(owner: string, passIdx: number, pass: PrepassPass, version: P
     },
   };
 }
+
+/** What a pass's program is bound by name: its uniforms and its textures. */
+const passLocations = (pass: PrepassPass): Pick<ContributedBinding, "glslName">[] => [...pass.bindings, ...(pass.textures ?? [])];
+
+/** The program that draws `stage`'s input target, as passBuild gives a pass's. */
+function inputBuild(owner: string, inputSource: string, version: ProcessVersion) {
+  return {
+    key: `${owner}|input|${simpleHash(inputSource)}|pv${version}`,
+    name: `input of stage "${owner}"`,
+    sources: { fragment: withProcessVersion(inputSource, version) },
+  };
+}
+
 type Target = { tex: WebGLTexture; fbo: WebGLFramebuffer; w: number; h: number };
 
 /** The state after a kept pass, the prefix signature it was drawn under, and
@@ -290,6 +309,10 @@ export class PrepassRunner {
   // those waiting their turn. A dormant stage's are kept while it is out of the set.
   private submittedPasses = new Map<string, AheadPass & { build: SubmittedProgram }>();
   private queuedPasses = new Map<string, AheadPass>();
+  // Those that failed ahead of a draw, which builds them again and meets the
+  // failure; and how many submitted have ended, finished or let go.
+  private failedAhead = new Set<string>();
+  private ended = 0;
   // Each stage's passes as the set holding it declared them (passesPrint), so a
   // new set tells the stages it changed from the ones it kept.
   private prints = new Map<string, string>();
@@ -462,7 +485,8 @@ export class PrepassRunner {
     };
     this.prints = next;
     for (const [key, pass] of this.passPrograms) {
-      if (kept(pass.owner) || !this.ownsPrograms) continue;
+      // One asked for ahead of its stage's set is kept for it.
+      if (kept(pass.owner) || !this.ownsPrograms || (pass.print !== undefined && pass.print === next.get(pass.owner))) continue;
       this.gl.deleteProgram(pass.program);
       this.passPrograms.delete(key);
     }
@@ -487,6 +511,7 @@ export class PrepassRunner {
       this.resultTargets.delete(stageId);
     }
     this.failed.clear();
+    this.failedAhead.clear();
     this.releaseTargets(prepass);
     this.layers.release(layered);
     this.forgetDroppedLayers();
@@ -525,12 +550,54 @@ export class PrepassRunner {
       if (stage.passesOf !== undefined) continue;
       const owner = stage.stageId;
       stage.passes.forEach((pass, passIdx) => {
-        const { key, name, sources } = passBuild(owner, passIdx, pass, processVersion);
-        if (this.passPrograms.has(key) || this.submittedPasses.has(key) || this.queuedPasses.has(key)) return;
-        this.queuedPasses.set(key, { owner, print: passesPrint(stage), name, sources, bindings: pass.bindings });
+        this.queueAhead(stage, passBuild(owner, passIdx, pass, processVersion), passLocations(pass));
       });
     }
     this.submitQueued();
+  }
+
+  /** Start building, without waiting for the driver, the pass programs
+   *  `frame`'s draws lack, and say whether any is still to come. One that
+   *  failed isn't waited for: the draw meets it. */
+  buildsFor(frame: PrepassFrame): boolean {
+    const byId = new Map(frame.stages.map((s) => [s.stageId, s]));
+    const atWork = this.stagesAtWork(frame);
+    const wanted: string[] = [];
+    frame.stages.forEach((stage, i) => {
+      if (!atWork[i]) return;
+      const owner = stage.passesOf ?? stage.stageId;
+      const holder = byId.get(owner) ?? stage;
+      const ask = (build: ReturnType<typeof passBuild>, locations: AheadPass["bindings"]) => {
+        wanted.push(build.key);
+        this.queueAhead(holder, build, locations);
+      };
+      let fetches = false;
+      stage.passes.forEach((pass, passIdx) => {
+        if (passDraws(pass, frame.bag) === 0) return;
+        fetches ||= pass.fetchesInput === true;
+        ask(passBuild(owner, passIdx, pass, frame.processVersion), passLocations(pass));
+      });
+      const { inputSource } = stage;
+      const resampled = this.float && !stage.split && (frame.srcW !== frame.w || frame.srcH !== frame.h);
+      if (fetches && resampled && inputSource !== undefined) {
+        ask(inputBuild(owner, inputSource, frame.processVersion), []);
+      }
+    });
+    this.submitQueued();
+    if (this.gl.isContextLost()) return false;
+    return wanted.some((key) => this.submittedPasses.has(key) || this.queuedPasses.has(key));
+  }
+
+  /** How many programs submitted ahead have ended, finished or let go. */
+  get submissionsEnded(): number {
+    return this.ended;
+  }
+
+  // `holder`: the stage the program is built for, never a mask copy.
+  private queueAhead(holder: PrepassStage, build: ReturnType<typeof passBuild>, bindings: AheadPass["bindings"]): void {
+    const { key, name, sources } = build;
+    if (this.passPrograms.has(key) || this.submittedPasses.has(key) || this.queuedPasses.has(key) || this.failedAhead.has(key)) return;
+    this.queuedPasses.set(key, { owner: holder.stageId, print: passesPrint(holder), name, sources, bindings });
   }
 
   /** Finish the passes asked for ahead that the driver says are built
@@ -548,6 +615,7 @@ export class PrepassRunner {
         this.passProgram(key, s.owner, s.name, s.sources, s.bindings);
       } catch {
         // Told to the crash guard; the frame that draws the stage meets it.
+        this.failedAhead.add(key);
       }
     }
   }
@@ -574,6 +642,7 @@ export class PrepassRunner {
     const s = this.submittedPasses.get(key);
     if (!s) return;
     this.submittedPasses.delete(key);
+    this.ended++;
     this.host.builds?.ended(new Set([s.owner]), letGoOutcome(this.gl));
     const gl = this.gl;
     gl.deleteShader(s.build.vs);
@@ -709,7 +778,7 @@ export class PrepassRunner {
     if (e) return e;
     const stageIds = new Set([owner]);
     const submitted = this.submittedPasses.get(key);
-    this.submittedPasses.delete(key);
+    if (this.submittedPasses.delete(key)) this.ended++;
     this.queuedPasses.delete(key);
     if (submitted) this.submitQueued();
     else this.host.builds?.started(stageIds);
@@ -733,7 +802,7 @@ export class PrepassRunner {
       locs[n] = gl.getUniformLocation(program, n);
     }
     for (const b of bindings) locs[b.glslName] = gl.getUniformLocation(program, b.glslName);
-    e = { owner, program, locs };
+    e = { owner, program, locs, ...(submitted ? { print: submitted.print } : {}) };
     this.passPrograms.set(key, e);
     return e;
   }
@@ -1192,7 +1261,7 @@ export class PrepassRunner {
           // A pass that draws nothing this frame isn't built until one draws it.
           if (draws === 0) continue;
           const { key, name, sources } = passBuild(owner, passIdx, pass, frame.processVersion);
-          const prog = this.passProgram(key, owner, name, sources, [...pass.bindings, ...(pass.textures ?? [])]);
+          const prog = this.passProgram(key, owner, name, sources, passLocations(pass));
           this.bindPassTextures(prog, pass.textures, frame, lentTextures);
           for (let it = 0; it < draws; it++) {
             const last = --remaining === 0;
@@ -1340,9 +1409,8 @@ export class PrepassRunner {
       this.host.drawSplit(split.index, srcTex, frame.applyRetouch, { fbo: input.fbo, w, h });
     } else if (inputSource !== undefined) {
       const owner = stage.passesOf ?? stage.stageId;
-      const key = `${owner}|input|${simpleHash(inputSource)}|pv${frame.processVersion}`;
-      const sources = { fragment: withProcessVersion(inputSource, frame.processVersion) };
-      const prog = this.passProgram(key, owner, `input of stage "${owner}"`, sources, []);
+      const { key, name, sources } = inputBuild(owner, inputSource, frame.processVersion);
+      const prog = this.passProgram(key, owner, name, sources, []);
       this.drawPass(prog, input.fbo, frame, [], { readTex: srcTex, it: 0, draws: 1, whole: true, prevRaw: true, input: null });
     }
     this.draws.split++;

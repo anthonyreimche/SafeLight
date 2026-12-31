@@ -21,11 +21,11 @@ import {
   glHarness,
   identityParams,
   liveFrame,
+  onParallelDriver,
 } from "./webgl.test-support";
 
 const SOURCE = floatImage(8, 8, (x, y) => [x / 8, y / 8, 0.3]);
 const PARAMS = identityParams();
-const COMPLETION_STATUS_KHR = 0x91b1;
 
 const stage = (id: string, glsl: string): ProcessingStageContribution => ({
   id,
@@ -44,42 +44,6 @@ async function withAsyncRenderer<T>(opts: WebGLRendererOpts, fn: (r: WebGLRender
     return await fn(renderer);
   } finally {
     renderer.dispose();
-  }
-}
-
-/** `fn` on a driver that builds in parallel (KHR_parallel_shader_compile) and
- *  says each program is unfinished `busyPolls` times before it is done.
- *  SwiftShader has no such extension, so a stand-in answers for it. `log`
- *  holds each answer, "busy" or "done", and each COMPILE_STATUS and
- *  LINK_STATUS read, which waits for the driver, in order. */
-async function onParallelDriver<T>(busyPolls: number, fn: (log: string[]) => Promise<T>): Promise<T> {
-  const { gl } = glHarness();
-  const { getExtension, getProgramParameter, getShaderParameter } = gl;
-  const extension = getExtension.bind(gl);
-  const log: string[] = [];
-  const polls = new Map<WebGLProgram, number>();
-  gl.getExtension = ((name: string) =>
-    name === "KHR_parallel_shader_compile" ? { COMPLETION_STATUS_KHR } : extension(name)) as typeof gl.getExtension;
-  gl.getProgramParameter = (program: WebGLProgram, pname: number): unknown => {
-    if (pname === COMPLETION_STATUS_KHR) {
-      const n = (polls.get(program) ?? 0) + 1;
-      polls.set(program, n);
-      log.push(n > busyPolls ? "done" : "busy");
-      return n > busyPolls;
-    }
-    if (pname === gl.LINK_STATUS) log.push("LINK_STATUS");
-    return getProgramParameter.call(gl, program, pname);
-  };
-  gl.getShaderParameter = (shader: WebGLShader, pname: number): unknown => {
-    if (pname === gl.COMPILE_STATUS) log.push("COMPILE_STATUS");
-    return getShaderParameter.call(gl, shader, pname);
-  };
-  try {
-    return await fn(log);
-  } finally {
-    gl.getExtension = getExtension;
-    gl.getProgramParameter = getProgramParameter;
-    gl.getShaderParameter = getShaderParameter;
   }
 }
 

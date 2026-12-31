@@ -14,7 +14,8 @@ import {
   type WorkerContext,
 } from "./context";
 import { cancelDetailCut } from "./detail";
-import { ensureThumbRenderer } from "./thumbnails";
+import { thumbRendererForUpload } from "./thumbnails";
+import { leavePhoto } from "./waiting-frames";
 
 type SourceCmd =
   | "clearSource"
@@ -31,6 +32,7 @@ export function sourceHandlers(ctx: WorkerContext): HandlersFor<SourceCmd> {
     // The native frame is the photo's own, so it goes with it, as a pending cut does
     // with any change of photo below.
     clearSource() {
+      leavePhoto(ctx);
       state.awaitingSource = true;
       cancelDetailCut(ctx);
       state.renderer?.clearNativeFrame();
@@ -85,7 +87,7 @@ export function sourceHandlers(ctx: WorkerContext): HandlersFor<SourceCmd> {
         state.sourceGen++;
         cancelDetailCut(ctx);
       }
-      const target = msg.target === "thumb" ? ensureThumbRenderer(ctx) : state.renderer;
+      const target = msg.target === "thumb" ? thumbRendererForUpload(ctx) : state.renderer;
       if (!target) return;
       const img = msg.image;
       // Cap a cached float16 source to maxEdge: neither renderer draws larger.

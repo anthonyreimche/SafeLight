@@ -32,7 +32,7 @@ import type { ProcessingStageContribution, StageSpace, StageTextureData } from "
 import { BUILTIN_RESOLVED, type ResolvedPipeline } from "@/extensions/pipelines";
 import type { MaskPatch, WorkerRequest, WorkerResponse } from "./render-protocol";
 import { LIVE_MASK_COPY_PREPASSES } from "./webgl/mask-stage-instances";
-import type { ProbePoint, WebGLRendererOpts } from "./webgl/renderer";
+import type { FrameMeasure, ProbePoint, WebGLRendererOpts } from "./webgl/renderer";
 import type { MonitorTransform } from "./display-profile";
 import type { ColorSpaceId, DisplaySpace } from "./color-space";
 import type { CapturePoint, FloatFrame } from "./float-frame";
@@ -137,12 +137,16 @@ const { FakeRenderer } = vi.hoisted(() => {
     programBuilt() {
       return this.built;
     }
-    /** How often the worker waited for the program a live frame went without. */
-    finished = 0;
-    finishAwaitedPrograms() {
-      this.finished++;
-      this.built = true;
+    /** Whether a frame would wait for its programs, what each frameBuilding
+     *  call asked about, and how many builds have ended. */
+    static building = false;
+    asked: { measure: FrameMeasure | undefined; params: DevelopParams | undefined; pipeline: ResolvedPipeline | null }[] = [];
+    buildsEnded = 0;
+    frameBuilding(measure?: FrameMeasure) {
+      this.asked.push({ measure, params: this.paramsSeen.at(-1), pipeline: this.pipeline });
+      return FakeRenderer.building;
     }
+    settlePrograms() {}
     /** The window setViewport holds, which each render draws. */
     viewport: { x: number; y: number; w: number; h: number } | null = null;
     /** The size of a frame of the whole image, which a window's frame doesn't have. */
@@ -585,6 +589,7 @@ beforeEach(async () => {
   vi.resetModules();
   FakeRenderer.instances = [];
   FakeRenderer.throwOnConstruct = false;
+  FakeRenderer.building = false;
   FakeRenderer.prepareError = null;
   FakeRenderer.stockError = null;
   FakeRenderer.renderError = null;
@@ -1649,7 +1654,6 @@ describe("render-worker dormant stages", () => {
     expect(FakeRenderer.instances[1].waking).toEqual([
       "wake:acme.grain",
       "prepare",
-      "wake:acme.grain",
       "render",
       "wake:acme.grain",
       "render",
@@ -1661,7 +1665,7 @@ describe("render-worker dormant stages", () => {
     FakeRenderer.instances[0].awakeStages = ["acme.grain"];
     send(thumbnail());
     await Promise.resolve();
-    expect(FakeRenderer.instances[1].waking).toEqual(["wake all", "prepare", "wake all", "render"]);
+    expect(FakeRenderer.instances[1].waking).toEqual(["wake all", "prepare", "render"]);
   });
 
   it("prepares the thumbnail renderer's first program with the request's bag", async () => {
@@ -1741,17 +1745,19 @@ describe("render-worker a program still building", () => {
     expect(frames[1]).toMatchObject({ seq: 0 });
   });
 
-  it("shows the change ahead of a thumbnail, which would hold the thread for builds of its own", () => {
+  it("draws the photo's grid preview once the live view's program is built", async () => {
     send(INIT);
     const renderer = FakeRenderer.instances[0];
     renderer.programPending = true;
     posted = [];
     send({ cmd: "render", seq: 1 });
-    send(thumbnail());
-    expect(renderer.finished).toBe(1);
-    const kinds = posted.map((m) => (m.type === "frame" ? `frame ${m.seq}` : m.type));
-    expect(kinds.indexOf("frame 0")).toBeGreaterThan(kinds.indexOf("frame 1"));
-    expect(kinds).toEqual(["frame 1", "frame 0"]);
+    send(thumbnail({ preview: true }));
+    await vi.advanceTimersByTimeAsync(PROGRAM_WAIT_MS * 3);
+    expect(posted.map((m) => m.type)).toEqual(["frame"]);
+    renderer.programPending = false;
+    renderer.built = true;
+    await vi.advanceTimersByTimeAsync(PROGRAM_WAIT_MS * 3);
+    expect(posted.map((m) => m.type)).toEqual(["frame", "frame", "thumbnail"]);
   });
 
   it("shows the change as soon as a message's work built the program", () => {
@@ -1775,6 +1781,195 @@ describe("render-worker a program still building", () => {
     renderer.built = true;
     await vi.advanceTimersByTimeAsync(PROGRAM_WAIT_MS * 3);
     expect(posted.filter((m) => m.type === "frame")).toHaveLength(1);
+  });
+});
+
+// Building a program at the draw held the worker, and the GPU process with it, for
+// seconds on Direct3D 11 (#504).
+describe("render-worker a frame asked for whose programs are still building", () => {
+  const INIT: WorkerRequest = { cmd: "init", width: 64, height: 64, highBitDepth: false };
+  const ROI = { x: 0.25, y: 0.25, w: 0.5, h: 0.5 };
+  const MINE = { ...DEFAULT_DEVELOP_PARAMS, exposure: 1 };
+  const floatCapture = (over: Partial<Extract<WorkerRequest, { cmd: "captureFloat" }>> = {}): WorkerRequest => ({
+    cmd: "captureFloat",
+    derived: {},
+    reqId: 7,
+    params: MINE,
+    pipeline: BUILTIN_RESOLVED,
+    point: "scene",
+    space: { encoding: "linear", primaries: "rec709" },
+    maxEdge: 640,
+    ...over,
+  });
+  const answers = () => posted.filter((m) => m.type !== "frame" && m.type !== "ready");
+  const wait = () => vi.advanceTimersByTimeAsync(PROGRAM_WAIT_MS * 3);
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    FakeRenderer.building = true;
+    FakeRenderer.floatFrame = { data: new Float32Array(4), width: 1, height: 1 };
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** Ends a build on `renderer`, the last one a frame waited for. */
+  const finishBuilds = async (renderer: InstanceType<typeof FakeRenderer>) => {
+    FakeRenderer.building = false;
+    renderer.buildsEnded++;
+    await wait();
+  };
+
+  it("leaves the live view drawing, and draws a thumbnail once they are built", async () => {
+    send(INIT);
+    send(thumbnail());
+    const [live, thumbs] = FakeRenderer.instances;
+    send({ cmd: "render", seq: 1 });
+    await wait();
+    expect(live.calls).toContain("render");
+    expect(thumbs.calls).toEqual([]);
+    expect(answers()).toEqual([]);
+    await finishBuilds(thumbs);
+    expect(thumbs.calls).toEqual(["render"]);
+    expect(answers()).toEqual([expect.objectContaining({ type: "thumbnail", requestId: "t1" })]);
+  });
+
+  it("asks again only once a build has ended", async () => {
+    send(INIT);
+    send(thumbnail());
+    const thumbs = FakeRenderer.instances[1];
+    await wait();
+    expect(thumbs.asked).toHaveLength(1);
+    thumbs.buildsEnded++;
+    await wait();
+    expect(thumbs.asked).toHaveLength(2);
+    expect(answers()).toEqual([]);
+  });
+
+  it("draws it with the values the worker held when it was asked for", async () => {
+    send(INIT);
+    const bag = { "a.gain": 1 };
+    send({ cmd: "setContributedParams", bag });
+    send(thumbnail());
+    send({ cmd: "setContributedParams", bag: { "a.gain": 2 } });
+    const thumbs = FakeRenderer.instances[1];
+    await finishBuilds(thumbs);
+    expect(thumbs.drawn).toEqual([expect.objectContaining({ bag })]);
+    expect(thumbs.contributedParams).toEqual({ "a.gain": 2 });
+  });
+
+  it("lets a frame that is ready go ahead of it", async () => {
+    send(INIT);
+    send(thumbnail());
+    FakeRenderer.building = false;
+    send(thumbnail({ requestId: "t2" }));
+    await Promise.resolve();
+    expect(answers().map((m) => "requestId" in m && m.requestId)).toEqual(["t2"]);
+  });
+
+  it("uploads an image sent with the request once, and again when another took its place", async () => {
+    send(INIT);
+    send(thumbnail());
+    const thumbs = FakeRenderer.instances[1];
+    await finishBuilds(thumbs);
+    expect(thumbs.capFloat16).toHaveLength(1);
+    FakeRenderer.building = true;
+    send(thumbnail({ requestId: "t2" }));
+    send(thumbnail({ requestId: "t3" }));
+    await finishBuilds(thumbs);
+    expect(thumbs.capFloat16).toHaveLength(5);
+    expect(answers()).toHaveLength(3);
+  });
+
+  it("answers thumbnailError when the graphics context goes meanwhile", async () => {
+    send(INIT);
+    send(thumbnail());
+    FakeOffscreenCanvas.made[1].fire("webglcontextlost");
+    await wait();
+    expect(answers()).toEqual([expect.objectContaining({ type: "thumbnailError", requestId: "t1" })]);
+  });
+
+  it("draws a capture once they are built, of the view it was asked in", async () => {
+    send(INIT);
+    send({ cmd: "setParams", params: DEFAULT_DEVELOP_PARAMS, derived: {} });
+    send({ cmd: "setContributedParams", bag: { "a.gain": 1 } });
+    send({ cmd: "setViewport", roi: ROI, outW: 8, outH: 8 });
+    send(floatCapture({ bagPatch: { "b.on": 1 } }));
+    const live = FakeRenderer.instances[0];
+    expect(live.asked.at(-1)).toMatchObject({ measure: { measure: "scene" }, params: MINE });
+    expect(live.floatReads).toEqual([]);
+    send({ cmd: "setViewport", roi: null });
+    send({ cmd: "setContributedParams", bag: { "a.gain": 2 } });
+    let viewport: unknown;
+    const read = live.readFloatFrame.bind(live);
+    live.readFloatFrame = (...args: Parameters<typeof read>) => {
+      viewport = live.viewport;
+      return read(...args);
+    };
+    await finishBuilds(live);
+    expect(live.floatReads).toEqual([expect.objectContaining({ params: MINE, bag: { "a.gain": 1, "b.on": 1 } })]);
+    expect(viewport).toEqual(ROI);
+    expect(answers()).toEqual([expect.objectContaining({ type: "capturedFloat", reqId: 7 })]);
+    // The live view has its own back.
+    expect(live.viewport).toBeNull();
+    expect(live.contributedParams).toEqual({ "a.gain": 2 });
+    expect(live.paramsSeen.at(-1)).toBe(DEFAULT_DEVELOP_PARAMS);
+  });
+
+  it("gives the live view its own values back while a capture waits", () => {
+    send(INIT);
+    send({ cmd: "setParams", params: DEFAULT_DEVELOP_PARAMS, derived: {} });
+    send(floatCapture());
+    expect(FakeRenderer.instances[0].paramsSeen.at(-1)).toBe(DEFAULT_DEVELOP_PARAMS);
+  });
+
+  it("answers a waiting measurement with none as the view leaves its photo, and draws a waiting capture", () => {
+    send(INIT);
+    send(floatCapture());
+    send({ cmd: "capture", derived: {}, reqId: 8, params: MINE, pipeline: BUILTIN_RESOLVED });
+    const live = FakeRenderer.instances[0];
+    expect(live.calls).toEqual([]);
+    send({ cmd: "clearSource" });
+    expect(live.calls).toEqual(["render"]);
+    expect(answers()).toEqual([
+      expect.objectContaining({ type: "capturedFloat", reqId: 7, frame: null }),
+      expect.objectContaining({ type: "captured", reqId: 8 }),
+    ]);
+  });
+
+  it("answers a waiting capture with none when the develop renderer goes", async () => {
+    send(INIT);
+    send(floatCapture());
+    FakeOffscreenCanvas.made[0].fire("webglcontextlost");
+    await wait();
+    expect(answers().filter((m) => m.type === "capturedFloat")).toEqual([
+      expect.objectContaining({ reqId: 7, frame: null }),
+    ]);
+  });
+
+  it("probes the view as it was once its program is built", async () => {
+    send(INIT);
+    send({ cmd: "setParams", params: DEFAULT_DEVELOP_PARAMS, derived: {} });
+    FakeRenderer.probed = [0.1, 0.2, 0.3];
+    send({ cmd: "probe", reqId: 3, u: 0.5, v: 0.5, point: "mask" });
+    const live = FakeRenderer.instances[0];
+    expect(live.asked[0]).toMatchObject({ measure: { probe: { point: "mask" } } });
+    expect(live.probes).toEqual([]);
+    await finishBuilds(live);
+    expect(live.probes).toHaveLength(1);
+    expect(answers()).toEqual([{ type: "probed", reqId: 3, rgb: [0.1, 0.2, 0.3] }]);
+  });
+
+  it("holds the full program's build off meanwhile", async () => {
+    send(INIT);
+    send(thumbnail());
+    const [live, thumbs] = FakeRenderer.instances;
+    await vi.advanceTimersByTimeAsync(3000 * 2);
+    expect(live.fullBuilds).toEqual([]);
+    await finishBuilds(thumbs);
+    await vi.advanceTimersByTimeAsync(3000 * 2);
+    expect(live.fullBuilds).toHaveLength(1);
   });
 });
 
@@ -1993,10 +2188,10 @@ describe("render-worker contributed params", () => {
       const [live, thumb] = FakeRenderer.instances;
       const merged = live.contributedParams;
       expect(merged).toEqual({ "a.gain": 2, "a.cov": dabs(0.2) });
-      // Its first program is prepared with the request's own bag, then it holds the worker's again.
-      expect(thumb.contributedSeen).toEqual([own, base, own, base, merged, ownLater, merged]);
-      expect(thumb.contributedSeen[3]).toBe(base);
-      expect(thumb.contributedSeen[6]).toBe(merged);
+      // Each request is drawn with its own bag, then it holds the worker's again.
+      expect(thumb.contributedSeen).toEqual([base, own, base, merged, ownLater, merged]);
+      expect(thumb.contributedSeen[2]).toBe(base);
+      expect(thumb.contributedSeen[5]).toBe(merged);
       expect(thumb.contributedParams).toBe(merged);
       expect(posted.filter((msg) => msg.type === "thumbnailError")).toEqual([]);
     });
@@ -2409,7 +2604,7 @@ describe("render-worker thumbnails", () => {
     expect(FakeRenderer.instances[0].prepared).toEqual([{ version: 1, pipeline: PICK }]);
   });
 
-  it("builds it the same way when the render starts from a resident source", () => {
+  it("starts it the same way for a photo the caller has yet to load, and answers the miss", () => {
     send({
       cmd: "renderThumbnailFromSource", derived: {},
       requestId: "t1",
@@ -2419,7 +2614,9 @@ describe("render-worker thumbnails", () => {
       maxEdge: 256,
       pipeline: PICK,
     });
-    expect(FakeRenderer.instances[0].prepared).toEqual([{ version: 1, pipeline: PICK }]);
+    const [{ params, pipeline }] = FakeRenderer.instances[0].asked;
+    expect(params?.processVersion).toBe(1);
+    expect(pipeline).toEqual(PICK);
     expect(posted.at(-1)).toMatchObject({ type: "thumbnailMiss", requestId: "t1" });
   });
 

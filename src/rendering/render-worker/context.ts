@@ -13,8 +13,11 @@ import type { ProcessingStageContribution, StageTextureData } from "@/extensions
 import type { ColorSpaceId, DisplaySpace } from "../color-space";
 import type { MonitorTransform } from "../display-profile";
 import type { WorkerRequest, WorkerResponse } from "../render-protocol";
-import type { QuarantinedStage, StageBuildEvent, WebGLRenderer } from "../webgl/renderer";
+import type { FrameMeasure, QuarantinedStage, StageBuildEvent, WebGLRenderer } from "../webgl/renderer";
 import type { FullProgramFor } from "./full-program";
+import type { WaitingFrames } from "./waiting-frames";
+
+export type LiveViewport = Pick<Extract<WorkerRequest, { cmd: "setViewport" }>, "roi" | "outW" | "outH">;
 
 export interface WorkerState {
   canvas: OffscreenCanvas | null;
@@ -23,6 +26,10 @@ export interface WorkerState {
   // doesn't clobber the develop canvas mid-frame.
   thumbCanvas: OffscreenCanvas | null;
   thumbRenderer: WebGLRenderer | null;
+  // Whether the thumbnail renderer's first program is built (warmUp).
+  thumbWarm: boolean;
+  // The request whose own image (renderThumbnail's) the thumbnail renderer holds.
+  thumbImageOf: string | null;
   latestStages: ProcessingStageContribution[];
   // Every stage draw the window has said finished on this machine, for a renderer
   // made after the setStages that said so.
@@ -58,6 +65,8 @@ export interface WorkerState {
   // capture's params, bag and pipeline only puts back what the next render binds,
   // so until one runs they would measure the capture (a gain map, a "before").
   liveStateStale: boolean;
+  // The window the live view shows, as setViewport last said it.
+  viewport: LiveViewport;
   // The number of the develop renderer's source, carried by every frame: moved on by each
   // setImage and each main uploadSource that binds, sent while there is a renderer or not,
   // and by each bindSource hit. RenderBridge.sourceGen counts the same messages, so the
@@ -77,6 +86,10 @@ export interface WorkerState {
   // The next look at whether the program the last live frame went without is
   // built, for the frame that shows it (program-wait.ts).
   programWait: ReturnType<typeof setTimeout> | null;
+  // The frames waiting for their programs, and the next look at them
+  // (waiting-frames.ts).
+  waitingFrames: WaitingFrames;
+  waitingTimer: ReturnType<typeof setTimeout> | null;
   // The wait before the program with every stage in is built ahead, what it was
   // last built for, and whether a build is in progress (full-program.ts).
   fullProgramTimer: ReturnType<typeof setTimeout> | null;
@@ -93,6 +106,8 @@ export function initialState(): WorkerState {
     renderer: null,
     thumbCanvas: null,
     thumbRenderer: null,
+    thumbWarm: false,
+    thumbImageOf: null,
     latestStages: [],
     confirmedDraws: new Set(),
     latestPipeline: BUILTIN_RESOLVED,
@@ -105,12 +120,15 @@ export function initialState(): WorkerState {
     lastDerived: {},
     awaitingSource: false,
     liveStateStale: false,
+    viewport: { roi: null },
     sourceGen: 0,
     cacheBudgetBytes: 0,
     detailTimer: null,
     detailFollowUp: null,
     windowRelease: null,
     programWait: null,
+    waitingFrames: [],
+    waitingTimer: null,
     fullProgramTimer: null,
     fullProgramFor: null,
     fullProgramBuilding: false,
@@ -264,10 +282,11 @@ export function reportStageBuilds(ctx: WorkerContext): (event: StageBuildEvent) 
 // stays. A stock program (the built-in transform with Safelight's own stages) that
 // can't be built either means this machine can't run Safelight's own shader, so
 // that throws: init answers it with initError for the bridge to retry and report,
-// a thumbnail request with thumbnailError.
-export function warmUp(target: WebGLRenderer, processVersion: number): void {
+// a thumbnail request with thumbnailError. `measure`: the first frame's, when it
+// is a measurement.
+export function warmUp(target: WebGLRenderer, processVersion: number, measure?: FrameMeasure): void {
   try {
-    target.prepareProgram(processVersion);
+    target.prepareProgram(processVersion, measure);
   } catch (err) {
     target.prepareStockProgram(processVersion);
     console.error(
