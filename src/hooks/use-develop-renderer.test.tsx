@@ -386,9 +386,17 @@ function renderWorker(): FakeWorker {
   return worker;
 }
 
+/** Lets what is under way run on until it waits on something the test controls. It
+ *  counts turns of the event loop, not time: a timer takes 15 ms on Windows, and ten
+ *  in a row made this the file the whole run waited for. */
 async function settle() {
-  for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0));
+  for (let i = 0; i < 10; i++) await new Promise((r) => setImmediate(r));
 }
+
+/** Until the neighbours are asked for and may be decoded: 250 ms after the photo opened
+ *  (prefetchNeighbors), and 300 without a render asked for (whenRenderQuiet), which
+ *  another clock measures: a timer of just 300 can end a moment before it. */
+const neighboursDue = () => new Promise((r) => setTimeout(r, 330));
 
 /** Answers every bindSource the worker hasn't answered yet: with `hit`, or with what
  *  the worker's cache holds when it has one (FakeWorker.cache). */
@@ -759,7 +767,7 @@ describe("useDevelopRenderer opening a photo", () => {
 
     const { worker } = await open(shot("a"));
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 300));
+      await neighboursDue();
     });
     const asked = worker.posted.flatMap((m) => (m.cmd === "hasSource" ? [m.key] : []));
     expect(asked[0]).toBe("c:0");
@@ -779,7 +787,7 @@ describe("useDevelopRenderer opening a photo", () => {
 
     const { worker } = await open(shot("a"));
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 300));
+      await neighboursDue();
       for (const m of worker.posted) {
         if (m.cmd === "hasSource") worker.reply({ type: "hasSource", reqId: m.reqId, has: false });
       }
@@ -1097,7 +1105,7 @@ describe("useDevelopRenderer telling what it shows", () => {
       settlesOnEmbeddedJpeg();
       const { worker, rerender } = await open(raw("a"));
       await act(async () => {
-        await new Promise((r) => setTimeout(r, 300));
+        await neighboursDue();
         for (const m of worker.posted) {
           if (m.cmd === "hasSource") {
             worker.reply({ type: "hasSource", reqId: m.reqId, has: false });
@@ -1271,7 +1279,7 @@ describe("useDevelopRenderer keeping fallbacks out of the GPU's source cache", (
       const view = await open(shot(id));
       const asked = new Set<number>();
       await act(async () => {
-        await new Promise((r) => setTimeout(r, 300));
+        await neighboursDue();
         for (let round = 0; round < 3; round++) {
           for (const m of view.worker.posted) {
             if (m.cmd !== "hasSource" || asked.has(m.reqId)) continue;
@@ -2624,7 +2632,7 @@ describe("useDevelopRenderer leaving a photo before its decode starts", () => {
     expect(order).toEqual(["b"]);
     const busy = await busyDecoders();
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 300));
+      await neighboursDue();
       for (const m of view.worker.posted) {
         if (m.cmd === "hasSource") {
           view.worker.reply({ type: "hasSource", reqId: m.reqId, has: false });
@@ -4470,7 +4478,7 @@ describe("a cached preview whose RAW cache entry is rewritten while it is held",
 
     const { worker } = await open(shot("a"));
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 300));
+      await neighboursDue();
       for (const m of worker.posted) {
         if (m.cmd === "hasSource") worker.reply({ type: "hasSource", reqId: m.reqId, has: false });
       }

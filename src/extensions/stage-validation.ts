@@ -72,6 +72,26 @@ function formatValue(v: unknown): string {
   }
 }
 
+/** Why `edgeResult` can't be honoured, or null. */
+function edgeResultError(c: ProcessingStageContribution): string | null {
+  const value: unknown = c.edgeResult;
+  if (value === undefined) return null;
+  if (typeof value !== "object" || value === null) return `edgeResult must be an object, got ${formatValue(value)}`;
+  const { as, fade } = value as Record<string, unknown>;
+  if (as !== "colour" && as !== "offset" && as !== "factor")
+    return `edgeResult as must be "colour", "offset" or "factor", got ${formatValue(as)}`;
+  if (as === "colour") {
+    if (typeof fade === "string") {
+      if (c.uniforms.find((u) => u.key === fade)?.glslType !== "float")
+        return `edgeResult fade must name a float uniform of the stage, got ${formatValue(fade)}`;
+    } else if (typeof fade !== "number" || !Number.isFinite(fade) || fade < 0) {
+      return `edgeResult fade must be a share of the photo's long edge or a uniform's key, got ${formatValue(fade)}`;
+    }
+  }
+  if ((c.passes?.length ?? 0) === 0) return "edgeResult is about what the stage's passes give, and it has none";
+  return null;
+}
+
 /** Why `produces` or `consumes` can't be honoured, or null. */
 function interStageError(c: ProcessingStageContribution): string | null {
   const produces: unknown = c.produces;
@@ -653,6 +673,9 @@ export function checkStageContract(
     if (fillsFrame && c.phase !== "geometry")
       return fail("only a geometry stage decides where a pixel is read from, so only one can set fillsFrame");
   }
+
+  const edgeResult = edgeResultError(c);
+  if (edgeResult) return fail(edgeResult);
 
   const windowSafe: unknown = c.windowSafe;
   if (windowSafe !== undefined && typeof windowSafe !== "boolean")

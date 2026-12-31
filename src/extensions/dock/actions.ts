@@ -242,7 +242,7 @@ export function returnToPlace(id: string): boolean {
   return true;
 }
 
-function showSide(side: DockSide): void {
+export function showSide(side: DockSide): void {
   if (!useDockStore.getState().hidden[side]) return;
   useDockStore.setState((st) => ({ hidden: { ...st.hidden, [side]: false } }));
 }

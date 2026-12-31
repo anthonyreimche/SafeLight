@@ -45,7 +45,7 @@ import { Markdown } from "./Markdown";
 import { AllowedSockets } from "./AllowedSockets";
 import { AllowedPrograms } from "./AllowedPrograms";
 import { openUrl } from "@/update/update-checker";
-import { isNewer } from "@/update/semver";
+import { meetsMinimum } from "@/update/semver";
 import { DiscontinuedBar } from "./DiscontinuedBar";
 import { isDiscontinued, type Discontinued } from "./discontinued";
 
@@ -306,7 +306,7 @@ export function ExtensionDetail({
   // The extension declares a newer SafeLight than this build — warn (the running
   // version comes from the Vite build-time constant).
   const minApp = target.manifest?.minAppVersion;
-  const appTooOld = !!minApp && isNewer(__APP_VERSION__, minApp);
+  const appTooOld = !!minApp && !meetsMinimum(__APP_VERSION__, minApp);
 
   const refreshVersions = repo && (
     <button

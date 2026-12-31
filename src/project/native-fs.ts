@@ -24,6 +24,7 @@ import type { NativeFsBridge } from "@/extensions/types";
 import photoTypes from "../../electron/photo-types.json";
 import { messageException } from "@/i18n/message-error";
 import { privilegedFs } from "@/native/privileged";
+import { filePartsOf, type FileParts } from "@/raw/file-parts";
 import { freeBuffer, LARGE_BUFFER_BYTES } from "@/raw/free-buffer";
 import { isSourceFile, readSourceFileSlice } from "./library-sources";
 import { fileToRead, isNotFound, OPEN_TO_READ } from "./fs";
@@ -310,6 +311,11 @@ export async function readFileSlice(
     type: file.type,
   };
 }
+
+/** The file's parts for a reader of metadata, read as it asks for them. `head` is
+ *  its first bytes, read already. */
+export const partsOf = (handle: FileSystemFileHandle, head: FileSlice): FileParts =>
+  filePartsOf(head, async (start, end) => (await readFileSlice(handle, start, end)).data);
 
 /** The size in bytes and the modification time (ms since the epoch) of folder
  *  `dir`'s file `name` now, or null when it isn't there: ask again to learn that
