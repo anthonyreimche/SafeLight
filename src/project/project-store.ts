@@ -537,6 +537,13 @@ function shownPhotos(): ShownPhotos {
   };
 }
 
+/** Where `photo`'s file is, and which contents it is known by. */
+const fileFields = ({
+  filename, relPath, folder, directoryHandle, fileHandle, fileSize, fileRevision, fileModified, fileHash,
+}: CatalogPhoto) => ({
+  filename, relPath, folder, directoryHandle, fileHandle, fileSize, fileRevision, fileModified, fileHash,
+});
+
 /** Select and open `shown` again in the catalogue the window holds now, but for
  *  photos it doesn't hold, Develop showing the one open at the view it had. */
 function showAgain(shown: ShownPhotos): void {
@@ -1038,6 +1045,21 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         warmOnce();
       };
 
+      // The files of the photos painted, found before any new file is imported: one
+      // opened while a long import runs is read from its file, not its preview. Only
+      // what says where the file is and which it is, so a rating given meanwhile stays.
+      const onFilesFound = (attached: CatalogPhoto[]) => {
+        if (gen !== openGen || !painted) return;
+        const byId = new Map(attached.map((photo) => [photo.id, photo]));
+        const { photos, reconcileCatalog } = useCatalogStore.getState();
+        reconcileCatalog(
+          photos.map((photo) => {
+            const found = byId.get(photo.id);
+            return found ? { ...photo, ...fileFields(found) } : photo;
+          }),
+        );
+      };
+
       await leftCatalogSaved;
       await reopen?.beforeRead?.();
       const opened = await ProjectStorage.open(
@@ -1051,7 +1073,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
           if (gen === openGen) set({ importDone: done, importTotal: total });
         },
         signal,
-        reopen?.lock ? { lock: reopen.lock } : {},
+        { ...(reopen?.lock ? { lock: reopen.lock } : {}), onFilesFound },
       );
       if (gen !== openGen) {
         found.discard(); // discard any stragglers if cancelled
