@@ -29,6 +29,7 @@ import { catalogStorage, type CatalogStorage } from "@/catalog/storage";
 import { historyCursor } from "@/catalog/history-cursor";
 import { same, sameEdit } from "@/catalog/edit-equality";
 import { writeInTurn, writePending } from "@/catalog/edit-writes";
+import { updateFileReading } from "@/catalog/update-file-reading";
 import { fsErrorText } from "@/project/fs-errors";
 import { broadcast } from "./broadcast";
 import { createViewSlice, type ViewSlice } from "./develop-slices/view-slice";
@@ -161,8 +162,10 @@ export interface DevelopState extends ViewSlice, MaskSlice {
   restoreEdit: (edit: Pick<EditSnapshot, "params" | "paramBag">, label: string) => Promise<void>;
   reset: () => Promise<void>;
   /** Move the open photo from the older processing to the current one, as one
-   *  undoable step that keeps every other setting. Does nothing with no photo
-   *  open or on a photo that is already current. With reset(), the only store
+   *  undoable step that keeps every other setting; one edited on the older
+   *  reading of its file (catalog/file-reading) takes the current one before it,
+   *  as a metadata step. Does nothing with no photo open or on a photo that is
+   *  already current. With reset(), the only store
    *  actions that change a photo's process version; the Library's bulk update
    *  (catalog/update-processing) writes the stored edit directly. */
   updateProcessing: () => Promise<void>;
@@ -1021,8 +1024,11 @@ export const useDevelopStore = create<DevelopState>()((set, get, store) => ({
   },
 
   async updateProcessing() {
-    const { photoId, params } = get();
-    if (!photoId || !usesOlderProcessing(params)) return;
+    const { photoId } = get();
+    if (!photoId) return;
+    await updateFileReading([photoId]);
+    const { params } = get();
+    if (get().photoId !== photoId || !usesOlderProcessing(params)) return;
     noteDiscreteChange();
     set((s) => ({
       params: { ...params, processVersion: CURRENT_PROCESS_VERSION },

@@ -221,7 +221,7 @@ function chromaticity([x, y, z]: Xyz): [number, number] {
 
 // A red, green and blue display: red sits furthest along x, green highest in
 // y, blue lowest in y. A swapped matrix fails this on purpose.
-function plausiblePrimaries(r: Xyz, g: Xyz, b: Xyz): boolean {
+export function plausiblePrimaries(r: Xyz, g: Xyz, b: Xyz): boolean {
   const [rx, ry] = chromaticity(r);
   const [gx, gy] = chromaticity(g);
   const [bx, by] = chromaticity(b);

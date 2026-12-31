@@ -1444,10 +1444,11 @@ export interface SafelightAPI {
     /** Turn non-RAW photos (JPEG, PNG, WebP, AVIF, TIFF, NetPBM) into linear
      *  Rec.709 yourself. Each load of such a photo asks `resolver` for a
      *  transform and hands it the original's bytes; core reads the file's
-     *  8-bit codes without colour management and applies the transform with
-     *  nothing clipped, so colour outside sRGB arrives as negative channels.
+     *  codes without colour management (8-bit, or since 3.3.1 a TIFF's or
+     *  PNG's own 16 bits) and applies the transform with nothing clipped, so colour outside sRGB arrives as negative channels.
      *  A null answer, a throw, an answer later than 3 s or an invalid
-     *  transform leaves the photo to the browser's decode (sRGB). Develop,
+     *  transform leaves the photo to core's own reading: a TIFF or 16-bit PNG
+     *  through its profile, any other file as sRGB. Develop,
      *  exports, headless renders and edited thumbnails use it; the Library's
      *  plain previews don't. One extension holds it: another's is refused
      *  with a warning, and registering again replaces your own. Dropped when

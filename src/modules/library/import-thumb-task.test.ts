@@ -11,21 +11,21 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({
-  /** Long edges decodeTiffBuffer was asked to reach, in order. */
-  tiffMinEdges: [] as (number | undefined)[],
-  /** What decodeTiffBuffer answers: a bitmap's size and the full image's. */
-  tiff: null as { bitmap: [number, number]; full: [number, number] } | null,
+  /** What readFilePreview was asked for: the decoder and the long edge, in order. */
+  previews: [] as [string, number][],
+  /** What it answers: a bitmap's size and the full image's. */
+  preview: null as { bitmap: [number, number]; full: [number, number] } | null,
   /** The size decodeNetpbm decodes to, or null for a file it can't read. */
   netpbm: null as [number, number] | null,
 }));
 
-vi.mock("@/raw/tiff-image", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/raw/tiff-image")>()),
-  decodeTiffBuffer: async (_buffer: ArrayBuffer, minLongEdge?: number) => {
-    h.tiffMinEdges.push(minLongEdge);
-    if (!h.tiff) return null;
-    const [width, height] = h.tiff.full;
-    return { bitmap: bitmapOf(...h.tiff.bitmap), width, height };
+vi.mock("@/raw/file-codes", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/raw/file-codes")>()),
+  readFilePreview: async (_file: ArrayBuffer, decoder: string, maxEdge: number) => {
+    h.previews.push([decoder, maxEdge]);
+    if (!h.preview) return null;
+    const [width, height] = h.preview.full;
+    return { bitmap: bitmapOf(...h.preview.bitmap), width, height };
   },
 }));
 
@@ -69,8 +69,8 @@ class FakeOffscreenCanvas {
 }
 
 beforeEach(() => {
-  h.tiffMinEdges = [];
-  h.tiff = null;
+  h.previews = [];
+  h.preview = null;
   h.netpbm = null;
   vi.stubGlobal("OffscreenCanvas", FakeOffscreenCanvas);
   vi.stubGlobal(
@@ -192,15 +192,28 @@ describe("runThumbTask — plain images", () => {
 
 describe("runThumbTask — TIFF and Netpbm", () => {
   it("thumbnails a TIFF from a copy big enough for the grid, sized by its full image", async () => {
-    h.tiff = { bitmap: [1600, 1200], full: [6400, 4800] };
+    h.preview = { bitmap: [1600, 1200], full: [6400, 4800] };
 
     const r = await runThumbTask(input({ name: "scan.tif", type: "image/tiff", orientation: 6 }));
 
-    expect(h.tiffMinEdges).toEqual([640]);
+    expect(h.previews).toEqual([["tiff", 640]]);
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect({ width: r.width, height: r.height }).toEqual({ width: 4800, height: 6400 });
     await expect(thumbTag(r.thumb)).resolves.toBe("jpeg:480x640");
+  });
+
+  it("thumbnails a 16-bit PNG from its own codes, and leaves an 8-bit one to the browser", async () => {
+    h.preview = { bitmap: [640, 480], full: [6400, 4800] };
+    const header = (bits: number) =>
+      bytes(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0x19, 0, 0, 0, 0x12, 0xc0, bits, 2, 0, 0, 0, 0, 0, 0, 0);
+
+    const deep = await runThumbTask(input({ buffer: header(16).buffer, name: "scan.png" }));
+    expect(h.previews).toEqual([["browser", 640]]);
+    expect(deep).toMatchObject({ ok: true, width: 6400, height: 4800 });
+
+    expect(await runThumbTask(input({ buffer: header(8).buffer, name: "shot.png" }))).toMatchObject({ width: 800 });
+    expect(h.previews).toHaveLength(1);
   });
 
   it("thumbnails a Netpbm image and bakes the EXIF turn", async () => {

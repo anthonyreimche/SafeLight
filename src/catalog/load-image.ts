@@ -39,9 +39,11 @@ import {
   type DecodeMarker,
 } from "@/raw/raw-cache";
 import { getSettings } from "@/state/settings-store";
-import { convertInputFrame } from "@/raw/frame-bridge";
+import { convertInputFrame, readFilePicture } from "@/raw/frame-bridge";
+import { isDeepPng } from "@/raw/png-codes";
 import type { CodeDecoder } from "@/raw/profile-frame";
 import { hasCameraMatch, learnedMatch, rememberLearned, rememberSourceFrame, type DecodeLearned } from "./decode-learned";
+import { readsOwnCodes } from "./file-reading";
 import { inputProfileKey, resolveInputTransform } from "./input-profiles";
 import { isSourceFile, sourceOriginalHeld } from "@/project/library-sources";
 import {
@@ -108,8 +110,10 @@ const NOT_DECODED: Shortfall = { unsupported: false, timedOut: false };
 // Develop edits are parameters (not pixels), so only identity + baked rotation
 // change the decoded buffer. A rotation change re-decodes under a new key; the old
 // entry ages out via LRU. A non-RAW photo's pixels also depend on how its input
-// profile is read (input-profiles.ts), which a RAW's never do. A RAW's depend on
-// the decoders that read it once an extension's leads them (rawSignature).
+// profile is read (input-profiles.ts), which a RAW's never do, and a TIFF's or
+// PNG's on whether it is read at its own bit depth (file-reading.ts). A RAW's
+// depend on the decoders that read it once an extension's leads them
+// (rawSignature).
 export function photoSourceKey(photo: CatalogPhoto): string {
   const key = `${photo.id}:${photo.rotation ?? 0}`;
   if (isRawFile({ name: photo.filename } as File)) {
@@ -120,7 +124,8 @@ export function photoSourceKey(photo: CatalogPhoto): string {
   const signature = format ? chainSignature(format.id) : "";
   const decoded = signature ? `${key}:d${signature}` : key;
   const readsCodes = format === null || decoderChain(format.id).some((entry) => isCodeDecoder(entry.id));
-  return readsCodes ? decoded + inputProfileKey(photo) : decoded;
+  if (!readsCodes) return decoded;
+  return `${decoded}${readsOwnCodes(photo) ? ":own" : ""}${inputProfileKey(photo)}`;
 }
 
 export interface LoadImageOptions {
@@ -652,6 +657,13 @@ async function decodeNonRaw(
   return null;
 }
 
+/** Whether `file` is read at its own bit depth: its photo is, and it is a kind
+ *  Safelight reads so. */
+async function hasOwnCodes(photo: CatalogPhoto, file: File, decoder: CodeDecoder): Promise<boolean> {
+  if (!readsOwnCodes(photo)) return false;
+  return decoder === "tiff" || (decoder === "browser" && (await isDeepPng(file)));
+}
+
 function displayReferred(frame: HalfFrame): Float16Source {
   return {
     kind: "float16",
@@ -722,8 +734,13 @@ async function decodeNonRawWith(
     return decoded.hdr ? { ...displayReferred(decoded.frame), hdrShownAsSdr: true } : displayReferred(decoded.frame);
   }
   if (!isCodeDecoder(entry.id)) return null;
-  const converted = await convertedImage(photo, file, entry.id, opts);
+  const ownDepth = await hasOwnCodes(photo, file, entry.id);
+  const converted = await convertedImage(photo, file, entry.id, ownDepth, opts);
   if (converted || signal?.aborted) return converted;
+  if (ownDepth) {
+    const own = await ownImage(photo, file, entry.id, opts);
+    if (own || signal?.aborted) return own;
+  }
   try {
     const raw =
       entry.id === "netpbm"
@@ -740,6 +757,31 @@ async function decodeNonRawWith(
   }
 }
 
+/** A TIFF or 16-bit PNG at its own bit depth and through its own profile; null
+ *  when that can't be read, which leaves the photo to the 8-bit decode. */
+async function ownImage(
+  photo: CatalogPhoto,
+  file: File,
+  decoder: CodeDecoder,
+  opts: LoadImageOptions | undefined,
+): Promise<DecodedImage | null> {
+  const turn = photo.rotation ?? 0;
+  try {
+    const picture = await readFilePicture(
+      { source: file, decoder, turn, ...(opts?.targetEdge ? { targetEdge: opts.targetEdge } : {}) },
+      { background: opts?.background, signal: opts?.signal },
+    );
+    if (!picture) return null;
+    if (picture.frame) return displayReferred(picture.frame);
+    const upright = await rotateBitmap(picture.bitmap, turn);
+    if (upright !== picture.bitmap) picture.bitmap.close();
+    return { kind: "bitmap", bitmap: upright };
+  } catch (e) {
+    if (!opts?.signal?.aborted) console.warn("[load] reading the file at its own bit depth failed; decoding at 8 bits:", e);
+    return null;
+  }
+}
+
 /** A non-RAW photo read through the input profile resolver's transform, as
  *  display-referred linear halves; null when there is no transform for it, or
  *  when anything after the resolve fails, which leaves the photo to the
@@ -748,6 +790,7 @@ async function convertedImage(
   photo: CatalogPhoto,
   file: File,
   decoder: CodeDecoder,
+  ownDepth: boolean,
   opts: LoadImageOptions | undefined,
 ): Promise<Float16Source | null> {
   const transform = await resolveInputTransform(photo, file);
@@ -759,19 +802,12 @@ async function convertedImage(
         decoder,
         transform,
         turn: photo.rotation ?? 0,
+        ownDepth,
         ...(opts?.targetEdge ? { targetEdge: opts.targetEdge } : {}),
       },
       { background: opts?.background, signal: opts?.signal },
     );
-    return {
-      kind: "float16",
-      data: frame.data,
-      width: frame.width,
-      height: frame.height,
-      fullWidth: frame.fullWidth,
-      fullHeight: frame.fullHeight,
-      displayReferred: true,
-    };
+    return displayReferred(frame);
   } catch (e) {
     if (!opts?.signal?.aborted) console.warn("[load] input profile conversion failed; decoding as sRGB:", e);
     return null;

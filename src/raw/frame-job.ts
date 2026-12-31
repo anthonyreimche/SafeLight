@@ -15,7 +15,8 @@ import { normalizeRotation } from "@/catalog/orient";
 import { encodeCacheEntry, type EncodedEntry } from "./cache-encode";
 import { halfBits } from "./half-float";
 import type { LinearDngJob, LinearDngResult } from "./linear-dng";
-import type { HalfFrame, ProfileJob } from "./profile-frame";
+import type { FilePicture, FilePreview } from "./file-codes";
+import type { FileJob, HalfFrame, PreviewJob, ProfileJob } from "./profile-frame";
 
 export interface FrameJob {
   /** libraw's processed samples, `stride` to a pixel, row-major. */
@@ -55,8 +56,8 @@ export interface BuiltFrame {
 
 export type FrameResult = { rejected: string } | BuiltFrame;
 
-/** The requests answered as they arrive; a "profile" or "dng" one decodes
- *  its file first, so profile-frame.ts answers it. */
+/** The requests answered as they arrive; any other decodes its file first, so
+ *  profile-frame.ts answers it. */
 export type SyncFrameRequest =
   | { id: number; op: "build"; job: FrameJob }
   | { id: number; op: "linear"; job: LinearFrameJob }
@@ -67,6 +68,8 @@ export type SyncFrameRequest =
 export type FrameRequest =
   | SyncFrameRequest
   | { id: number; op: "profile"; job: ProfileJob }
+  | { id: number; op: "file"; job: FileJob }
+  | { id: number; op: "preview"; job: PreviewJob }
   | { id: number; op: "dng"; job: LinearDngJob };
 
 export type FrameReply =
@@ -76,6 +79,8 @@ export type FrameReply =
   | { id: number; op: "luma"; data: Uint16Array<ArrayBuffer> }
   | { id: number; op: "native"; luma: Uint16Array<ArrayBuffer>; rgb: Uint16Array<ArrayBuffer> }
   | { id: number; op: "profile"; frame: HalfFrame }
+  | { id: number; op: "file"; picture: FilePicture | null }
+  | { id: number; op: "preview"; preview: FilePreview | null }
   | { id: number; op: "dng"; result: LinearDngResult }
   | { id: number; op: "error"; message: string };
 

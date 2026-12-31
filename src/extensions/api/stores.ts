@@ -142,7 +142,9 @@ export interface DevelopState {
   restoreEdit: (edit: Pick<EditSnapshot, "params" | "paramBag">, label: string) => Promise<void>;
   reset: () => Promise<void>;
   /** Move the open photo from the older processing to the current one, as one
-   *  undoable step that keeps every other setting. */
+   *  undoable step that keeps every other setting. Since 3.3.1 a photo edited
+   *  while its TIFF or PNG was read at 8 bits a channel is read in full as well,
+   *  as an undo step of its own. */
   updateProcessing: () => Promise<void>;
   canUndo: () => boolean;
   canRedo: () => boolean;
@@ -203,6 +205,7 @@ export type RebuiltChange = Partial<
     | "dateCreated"
     | "metadataPending"
     | "undatedBy"
+    | "fileReading"
   >
 >;
 
@@ -264,6 +267,10 @@ export interface CatalogState {
    *  api.catalog.setInputProfile instead: it checks that you hold the
    *  resolver, and draws edited thumbnails again. Needs Safelight 3.2.3. */
   setInputProfile: (ids: string[], token: string | null) => Promise<void>;
+  /** Read the photos' TIFFs and PNGs at their own bit depth and through their
+   *  profiles from now on, as one undo step. Update processing does this and
+   *  draws the photos again. Needs Safelight 3.3.1. */
+  readInFull: (ids: string[]) => Promise<void>;
 
   setRating: (id: string, rating: number) => Promise<void>;
   setColorLabel: (id: string, label: ColorLabel) => Promise<void>;

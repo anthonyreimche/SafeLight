@@ -15,6 +15,9 @@ import {
   normalizeRotation,
   orientationToRotation,
 } from "@/catalog/orient";
+import { CURRENT_FILE_READING, hasFileReading, LEGACY_FILE_READING, readsOwnCodes } from "@/catalog/file-reading";
+import { writeInTurn } from "@/catalog/edit-writes";
+import { losesAt8Bits } from "@/raw/file-probe";
 import { isRawFile } from "@/raw/raw-preview";
 import type { DecodeRequest } from "@/raw/decode-pool";
 import { deletePhotoDecodes, unsupportedByEvery } from "@/raw/photo-cache-key";
@@ -111,7 +114,9 @@ export async function repairMissingPreviews(
       if (signal?.aborted) return;
       const bytes = await rawBytesOf(file);
       const decoded = storable(
-        await decodeImportBitmap(file, photo.exif.orientation, request, undefined, photo.relPath, bytes),
+        await decodeImportBitmap(
+          file, photo.exif.orientation, request, undefined, photo.relPath, bytes, readsOwnCodes(photo),
+        ),
       );
       if (!decoded) continue; // still can't — try again next open
       if (signal?.aborted) {
@@ -205,6 +210,69 @@ export async function readMissingCaptureTimes(
         : { undatedBy: EXIF_READER };
       const updated = await storeOnCurrent(current, change, DERIVED_AGAIN);
       if (updated) onRead?.(updated.photo, updated.change);
+
+      await new Promise<void>((res) => setTimeout(res, 0));
+    } catch {
+      // The file can't be read now; a later open tries again.
+    }
+  }
+}
+
+/** The photo's grid preview from its TIFF or PNG at the file's own bit depth and
+ *  through its profile, or null when it can't be made now. */
+async function ownCodesThumb(photo: CatalogPhoto, request: DecodeRequest): Promise<Blob | null> {
+  const file = await photo.fileHandle!.getFile();
+  const decoded = storable(
+    await decodeImportBitmap(file, photo.exif.orientation, request, undefined, photo.relPath),
+  );
+  if (!decoded) return null;
+  try {
+    return await createThumbnail(decoded.bitmap, bakeFor(photo, decoded.oriented).bake, getSettings().thumbMaxEdge);
+  } finally {
+    decoded.bitmap.close();
+  }
+}
+
+/**
+ * Settle how each TIFF and PNG from before 3.3.1 is read (file-reading.ts). One
+ * that was edited keeps the reading its edits were made on, unless its file reads
+ * the same either way; any other is read at its own bit depth and through its
+ * profile from now on, and gets a new grid preview where that shows. A file that
+ * can't be read now is left for a later open. A library source's photo isn't
+ * fetched for it: edited, it keeps the older reading. Sequential background work,
+ * stopped by the project's `signal`, like repairMissingPreviews; `onSettled` is
+ * handed the fields that changed.
+ */
+export async function settleFileReadings(
+  photos: CatalogPhoto[],
+  onSettled?: (photo: CatalogPhoto, change: RebuiltChange) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  const request: DecodeRequest = { background: true, signal };
+  const unsettled = (p: CatalogPhoto) => p.fileReading === undefined && hasFileReading(p.filename);
+  const edited = async (id: string) => ((await catalogStorage().getEditState(id))?.stack.length ?? 0) > 0;
+  for (const photo of photos.filter((p) => unsettled(p) && p.fileHandle)) {
+    if (signal?.aborted) return;
+    try {
+      const handle = photo.fileHandle!;
+      const source = isSourceFile(handle);
+      const differs =
+        source || (await losesAt8Bits(photo.filename, async (a, b) => (await readFileSlice(handle, a, b)).data));
+      const redraw = differs && !source && !(await edited(photo.id));
+      const thumbnailBlob = redraw ? await ownCodesThumb(photo, request) : null;
+      if (signal?.aborted) return;
+
+      // Between the edits' own writes, so one made meanwhile is seen.
+      const updated = await writeInTurn(photo.id, async () => {
+        const current = photoById(useCatalogStore.getState().photos, photo.id);
+        if (!current || !unsettled(current)) return null;
+        const change =
+          differs && (await edited(photo.id))
+            ? { fileReading: LEGACY_FILE_READING }
+            : { fileReading: CURRENT_FILE_READING, ...(thumbnailBlob ? { thumbnailBlob } : {}) };
+        return storeOnCurrent(photo, change, DERIVED_AGAIN);
+      });
+      if (updated) onSettled?.(updated.photo, updated.change);
 
       await new Promise<void>((res) => setTimeout(res, 0));
     } catch {
@@ -354,7 +422,9 @@ export async function rebuildThumbnails(
       if (signal?.aborted) return { refetched: fromSource.length };
       const bytes = await rawBytesOf(file);
       const decoded = storable(
-        await decodeImportBitmap(file, photo.exif.orientation, request, undefined, photo.relPath, bytes),
+        await decodeImportBitmap(
+          file, photo.exif.orientation, request, undefined, photo.relPath, bytes, readsOwnCodes(photo),
+        ),
       );
       if (decoded) {
         if (signal?.aborted) {
@@ -519,6 +589,7 @@ export async function reimportPhotos(
         undefined,
         photo.relPath,
         bytes,
+        readsOwnCodes(photo),
       ).catch(() => null);
       if (signal?.aborted) {
         if (decoded && !("failure" in decoded)) decoded.bitmap.close();

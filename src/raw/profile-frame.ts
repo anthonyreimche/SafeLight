@@ -11,10 +11,21 @@
 // so colour outside sRGB arrives as negative channels as a RAW's does. The
 // frame is averaged down to the edge the caller renders from, turned upright
 // and kept as half floats, the form a RAW cache entry takes to the renderer.
+// A TIFF or 16-bit PNG read at its own bit depth (file-codes.ts) goes through
+// the transform the same way, or through the profile it carries without one.
 
 import { normalizeRotation } from "@/catalog/orient";
 import type { InputTransform } from "@/extensions/api/develop";
-import { frameBuffers, handleFrameRequest, placement, type FrameReply, type FrameRequest } from "./frame-job";
+import { transformTable } from "./code-plane";
+import { codesFrame, codesPicture, readFileCodes, readFilePreview } from "./file-codes";
+import {
+  frameBuffers,
+  handleFrameRequest,
+  placement,
+  type FrameReply,
+  type FrameRequest,
+  type SyncFrameRequest,
+} from "./frame-job";
 import { halfBits } from "./half-float";
 import { decodeLinearDng } from "./linear-dng";
 import { decodeNetpbm } from "./netpbm";
@@ -34,7 +45,15 @@ export interface ProfileJob {
   turn: number;
   /** The long edge to average the frame down to; full size without one. */
   targetEdge?: number;
+  /** Read the codes at the file's own bit depth, where Safelight can. */
+  ownDepth?: boolean;
 }
+
+/** A file to read at its own bit depth and through its own profile. */
+export type FileJob = Pick<ProfileJob, "source" | "decoder" | "turn" | "targetEdge">;
+
+/** The same, for a thumbnail no longer than `maxEdge`. */
+export type PreviewJob = Pick<ProfileJob, "source" | "decoder"> & { maxEdge: number };
 
 /** RGBA half floats, rows top-down. */
 export interface HalfFrame {
@@ -45,19 +64,6 @@ export interface HalfFrame {
    *  frame is: what passes scale source-pixel radii by (uSourceSize). */
   fullWidth: number;
   fullHeight: number;
-}
-
-/** A channel's table read at each 8-bit code: the code's place among the
- *  table's even steps, interpolated between the two samples around it. */
-function curveOfCodes(table: Float32Array): Float64Array {
-  const last = table.length - 1;
-  const out = new Float64Array(256);
-  for (let code = 0; code < 256; code++) {
-    const p = (code / 255) * last;
-    const i = Math.min(last - 1, Math.floor(p));
-    out[code] = table[i] + (table[i + 1] - table[i]) * (p - i);
-  }
-  return out;
 }
 
 /** `codes` (RGBA8, `width` × `height`, rows top-down) through `transform`,
@@ -72,7 +78,7 @@ export function linearizeCodes(
   turn: number,
   targetEdge?: number,
 ): HalfFrame {
-  const [red, green, blue] = transform.trc.map(curveOfCodes);
+  const [red, green, blue] = transform.trc.map((samples) => transformTable(samples, 8));
   const [m0, m1, m2, m3, m4, m5, m6, m7, m8] = transform.toRec709;
   const scale = targetEdge ? Math.min(1, targetEdge / Math.max(width, height)) : 1;
   const w = scale < 1 ? Math.max(1, Math.round(width * scale)) : width;
@@ -167,8 +173,15 @@ export async function readCodes(
 }
 
 export async function buildProfileFrame(job: ProfileJob): Promise<HalfFrame> {
+  const own = job.ownDepth ? await readFileCodes(job.source, job.decoder) : null;
+  if (own) return codesFrame(own, job, job.transform);
   const { codes, width, height } = await readCodes(job.source, job.decoder);
   return linearizeCodes(codes, width, height, job.transform, job.turn, job.targetEdge);
+}
+
+/** Whether `req` decodes its file first, so only answerFrameRequest answers it. */
+export function decodesFile(req: FrameRequest): req is Exclude<FrameRequest, SyncFrameRequest> {
+  return req.op === "profile" || req.op === "file" || req.op === "preview" || req.op === "dng";
 }
 
 /** One message of the frame worker, whatever its op: the reply, and the
@@ -176,8 +189,19 @@ export async function buildProfileFrame(job: ProfileJob): Promise<HalfFrame> {
 export async function answerFrameRequest(
   req: FrameRequest,
 ): Promise<{ reply: FrameReply; transfer: Transferable[] }> {
-  if (req.op !== "profile" && req.op !== "dng") return handleFrameRequest(req);
+  if (!decodesFile(req)) return handleFrameRequest(req);
   try {
+    if (req.op === "file") {
+      const codes = await readFileCodes(req.job.source, req.job.decoder);
+      const picture = codes && (await codesPicture(codes, req.job));
+      const transfer = picture ? [picture.bitmap ?? picture.frame.data.buffer] : [];
+      return { reply: { id: req.id, op: "file", picture }, transfer };
+    }
+    if (req.op === "preview") {
+      const { source, decoder, maxEdge } = req.job;
+      const preview = await readFilePreview(source, decoder, maxEdge);
+      return { reply: { id: req.id, op: "preview", preview }, transfer: preview ? [preview.bitmap] : [] };
+    }
     if (req.op === "dng") {
       const result = await decodeLinearDng(req.job);
       const transfer = "rejected" in result ? [] : frameBuffers(result);

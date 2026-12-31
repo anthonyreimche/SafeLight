@@ -32,6 +32,7 @@ vi.mock("@/state/settings-store", () => ({
   useSettings: { subscribe: () => () => {} },
 }));
 
+import { encodeTiff } from "@/modules/export/tiff";
 import { decodeImportBitmap, workerThumb } from "./import-decode";
 
 const bitmap = (width: number, height: number) => ({ width, height, close() {} }) as ImageBitmap;
@@ -75,6 +76,29 @@ describe("a non-RAW grid preview", () => {
     const decoded = await decodeImportBitmap(file("IMG_1.HEIC"), 6, { background: true });
     expect(h.heifThumb).toHaveBeenCalledWith(expect.any(File), expect.objectContaining({ maxEdge: 640, background: true }));
     expect(decoded).toMatchObject({ oriented: true, sourceWidth: 3024, sourceHeight: 4032 });
+  });
+
+  it("reads a TIFF at its own bit depth at the thumbnail size, or as it was read when its photo is", async () => {
+    const sizes: number[] = [];
+    vi.stubGlobal("ImageData", class {
+      width: number;
+      height: number;
+      constructor(_data: Uint8ClampedArray, width: number, height: number) {
+        this.width = width;
+        this.height = height;
+      }
+    });
+    vi.stubGlobal("createImageBitmap", async (image: ImageData) => {
+      sizes.push(image.width);
+      return bitmap(image.width, image.height);
+    });
+    const tiff = encodeTiff(new Uint16Array(1280 * 4 * 4), 1280, 4, { bitDepth: 16 }).slice();
+    const scan = () => new File([tiff], "scan.tif");
+
+    expect(await decodeImportBitmap(scan(), 6)).toMatchObject({ oriented: false, sourceWidth: 1280, sourceHeight: 4 });
+    await decodeImportBitmap(scan(), 6, undefined, undefined, undefined, undefined, false);
+
+    expect(sizes).toEqual([640, 1280]);
   });
 
   it("passes a HEIC the worker can't read to an extension decoder after it", async () => {

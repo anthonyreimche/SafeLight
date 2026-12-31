@@ -10,7 +10,8 @@
 //
 // The task covers RAW embedded previews, TIFF and Netpbm (whose pure-JS
 // decoders would otherwise hold the main thread through a whole 16-bit scan),
-// and plain browser-decodable images. Anything else — rendered-mode RAW,
+// a 16-bit PNG, and plain browser-decodable images. A TIFF or PNG is read at its
+// own bit depth and through its profile, as every photo imported now is. Anything else — rendered-mode RAW,
 // libraw fallbacks — answers { ok: false }, as does a file it can't decode, and
 // the caller runs the full inline decode chain (import-photos.ts).
 
@@ -28,7 +29,9 @@ import {
   rotateBitmap,
 } from "@/catalog/orient";
 import { decodeNetpbm, isNetpbmName } from "@/raw/netpbm";
-import { decodeTiffBuffer, isTiffName } from "@/raw/tiff-image";
+import { isTiffName } from "@/raw/tiff-image";
+import { readFilePreview } from "@/raw/file-codes";
+import { isDeepPngHead } from "@/raw/png-codes";
 import type { PreviewSource } from "@/state/settings-store";
 
 export interface ThumbTaskInput {
@@ -139,11 +142,12 @@ export async function runThumbTask(input: ThumbTaskInput): Promise<ThumbTaskResu
     };
   }
 
-  // TIFF from a reduced-resolution copy when the file carries one big enough.
-  if (isTiffName(name)) {
-    const tiff = await decodeTiffBuffer(buffer, thumbMaxEdge);
-    if (!tiff) return { ok: false };
-    return bakedThumb(tiff.bitmap, tiff.width, tiff.height, orientation, thumbMaxEdge);
+  const u8 = new Uint8Array(buffer);
+  const tiff = isTiffName(name);
+  if (tiff || isDeepPngHead(u8)) {
+    const preview = await readFilePreview(buffer, tiff ? "tiff" : "browser", thumbMaxEdge);
+    if (preview) return bakedThumb(preview.bitmap, preview.width, preview.height, orientation, thumbMaxEdge);
+    if (tiff) return { ok: false };
   }
   if (isNetpbmName(name)) {
     const bitmap = await decodeNetpbm(file);
@@ -155,7 +159,6 @@ export async function runThumbTask(input: ThumbTaskInput): Promise<ThumbTaskResu
   // scale shortcut via their SOF header, and shed their Exif segment so the
   // decode is sensor-native (see sensorNativeJpeg); other formats decode at
   // full size.
-  const u8 = new Uint8Array(buffer);
   const isJpegBytes =
     u8.length > 3 && u8[0] === 0xff && u8[1] === 0xd8 && u8[2] === 0xff;
   const dims = isJpegBytes ? jpegDimensions(u8, 0) : null;

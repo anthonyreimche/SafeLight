@@ -15,6 +15,7 @@ import {
 } from "@/catalog/types";
 import { catalogStorage } from "@/catalog/storage";
 import { same } from "@/catalog/edit-equality";
+import { CURRENT_FILE_READING } from "@/catalog/file-reading";
 import { rotateBlob, normalizeRotation } from "@/catalog/orient";
 import { mapLimit } from "@/project/fs";
 import { broadcast, WINDOW_ID } from "./broadcast";
@@ -35,8 +36,8 @@ import {
 
 /** What a background rebuild of a photo changed (see mergeRebuiltPhoto): an
  *  edited or repaired preview with its size, rotation and the edit it shows, a
- *  re-import's file details, or the RAW metadata an import left pending or
- *  missed. */
+ *  re-import's file details, the RAW metadata an import left pending or missed,
+ *  or how a TIFF or PNG from an earlier version is read. */
 export type RebuiltChange = Partial<
   Pick<
     CatalogPhoto,
@@ -53,6 +54,7 @@ export type RebuiltChange = Partial<
     | "dateCreated"
     | "metadataPending"
     | "undatedBy"
+    | "fileReading"
   >
 >;
 
@@ -327,6 +329,9 @@ interface CatalogState {
   /** Store the input profile extension's token on the photos, or with null
    *  clear it. Catalogue metadata like a rating: no undo entry. */
   setInputProfile: (ids: string[], token: string | null) => Promise<void>;
+  /** Read the photos' TIFFs and PNGs at their own bit depth and through their
+   *  profiles from now on (catalog/file-reading.ts), as one undo step. */
+  readInFull: (ids: string[]) => Promise<void>;
 
   setRating: (id: string, rating: number) => Promise<void>;
   setColorLabel: (id: string, label: ColorLabel) => Promise<void>;
@@ -890,6 +895,7 @@ export const useCatalogStore = create<CatalogState>((set, get) => {
         const { inputProfile: _token, ...rest } = p;
         return rest;
       }),
+    readInFull: (ids) => commit(ids, (p) => ({ ...p, fileReading: CURRENT_FILE_READING }), true),
 
     setRating: (id, rating) => commit([id], (p) => ({ ...p, rating }), true),
     setColorLabel: (id, colorLabel) =>

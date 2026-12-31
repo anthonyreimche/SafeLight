@@ -27,6 +27,9 @@ const h = vi.hoisted(() => ({
   metadataReads: [] as (AbortSignal | undefined)[],
   /** Holds each pending-metadata pass until it settles. */
   metadataDone: (): Promise<void> => Promise.resolve(),
+  readings: [] as (AbortSignal | undefined)[],
+  /** What the file reading pass reports for each photo it settles. */
+  fileReading: null as null | { id: string; change: Record<string, unknown> },
   /** What the pending-metadata pass reports for each photo it reads. */
   metadataRead: null as null | { id: string; change: Record<string, unknown> },
   /** Changes merged into the catalogue store, as [id, change]. */
@@ -48,6 +51,14 @@ vi.mock("@/modules/library/import-photos", () => ({
   readMissingCaptureTimes: async (_photos: unknown, _onRead: unknown, signal?: AbortSignal) => {
     h.captureReads.push(signal);
     await h.captureDone();
+  },
+  settleFileReadings: async (
+    _photos: unknown,
+    onSettled: (photo: { id: string }, change: Record<string, unknown>) => void,
+    signal?: AbortSignal,
+  ) => {
+    h.readings.push(signal);
+    if (h.fileReading) onSettled({ id: h.fileReading.id }, h.fileReading.change);
   },
   readPendingMetadata: async (
     _photos: unknown,
@@ -140,6 +151,8 @@ beforeEach(async () => {
   h.captureDone = () => Promise.resolve();
   h.metadataDone = () => Promise.resolve();
   h.metadataRead = null;
+  h.readings = [];
+  h.fileReading = null;
   h.merged = [];
   h.remembered = () => Promise.resolve();
   h.open.mockReset();
@@ -159,6 +172,7 @@ describe("the background passes of an open project", () => {
 
     expect(h.repairs).toHaveLength(1);
     expect(h.captureReads).toEqual(h.repairs);
+    expect(h.readings).toEqual(h.repairs);
     expect(h.metadataReads).toEqual(h.repairs);
     expect(h.preDecodes).toEqual(h.repairs);
     expect(h.repairs[0]?.aborted).toBe(false);
@@ -201,6 +215,15 @@ describe("the background passes of an open project", () => {
     expect(h.merged).toEqual([["p1", { width: 6240, height: 4160, metadataPending: undefined }]]);
   });
 
+  it("show the reading they settle for a TIFF from an earlier version", async () => {
+    h.fileReading = { id: "scan", change: { fileReading: 2 } };
+
+    await openProject("A");
+    await settle();
+
+    expect(h.merged).toEqual([["scan", { fileReading: 2 }]]);
+  });
+
   it("fill no RAW cache for a project left while its metadata was read", async () => {
     let finish: () => void = () => {};
     h.metadataDone = () => new Promise<void>((resolve) => (finish = resolve));
@@ -222,6 +245,7 @@ describe("the background passes of an open project", () => {
 
     expect(h.repairs).toEqual([]);
     expect(h.captureReads).toEqual([]);
+    expect(h.readings).toEqual([]);
     expect(h.metadataReads).toEqual([]);
     expect(h.preDecodes).toEqual([]);
   });
