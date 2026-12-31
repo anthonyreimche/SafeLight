@@ -9,7 +9,7 @@
 // registry index; FALLBACK_VOCABULARY is a copy of safelight-registry's
 // categories.json for when it can't be read, so keep the two in step.
 
-import type { ExtensionSearchResult, StoreCategory, StoreType, StoreVocabulary } from "./types";
+import type { ExtensionSearchResult, StoreCategory, StoreGroup, StoreType, StoreVocabulary } from "./types";
 
 export const MAX_CATEGORIES = 3;
 
@@ -35,6 +35,9 @@ export const FALLBACK_VOCABULARY: StoreVocabulary = {
 
 /** The Browse list of results with no category. */
 export const OTHER: StoreCategory = { slug: "other", label: "Other", description: "" };
+
+/** The Browse list of everything. */
+export const ALL: StoreCategory = { slug: "all", label: "All extensions", description: "" };
 
 const topicSet = (topics?: string[]) => new Set((topics ?? []).map((t) => t.toLowerCase()));
 
@@ -67,27 +70,42 @@ export function typeOf(
   return vocab.types.find((t) => topics.has(`safelight-${t.slug}`)) ?? null;
 }
 
-/** The results in one category, or with none for "other". */
+/** The groups under one category, in display order. */
+export function groupsUnder(category: string, vocab: StoreVocabulary): StoreGroup[] {
+  return (vocab.groups ?? []).filter((g) => g.category === category);
+}
+
+/** The results in one group, whatever their categories. */
+export function inGroup<T extends Pick<ExtensionSearchResult, "groups">>(results: T[], slug: string): T[] {
+  return results.filter((r) => r.groups?.includes(slug));
+}
+
+/** The results in one category, all of them for "all", or those with none for
+ *  "other". */
 export function inCategory<T extends Pick<ExtensionSearchResult, "categories" | "topics">>(
   results: T[],
   key: string,
   vocab: StoreVocabulary,
 ): T[] {
+  if (key === ALL.slug) return results;
   return results.filter((r) => {
     const cats = categoriesOf(r, vocab);
     return key === OTHER.slug ? cats.length === 0 : cats.some((c) => c.slug === key);
   });
 }
 
-/** The page header for a Browse key: OTHER, a known category, or null. */
+/** The page header for a Browse key: ALL, OTHER, a known category, or null. */
 export function categoryInfo(key: string, vocab: StoreVocabulary): StoreCategory | null {
+  if (key === ALL.slug) return ALL;
   if (key === OTHER.slug) return OTHER;
   return vocab.categories.find((c) => c.slug === key) ?? null;
 }
 
 const ownerOf = (fullName: string) => fullName.split("/")[0].toLowerCase();
-const byStars = (a: Pick<ExtensionSearchResult, "stars">, b: Pick<ExtensionSearchResult, "stars">) =>
-  b.stars - a.stars;
+type Popularity = Pick<ExtensionSearchResult, "stars" | "downloads">;
+/** Most downloaded first; by stars where the downloads aren't known. */
+export const byPopularity = (a: Popularity, b: Popularity) =>
+  (b.downloads ?? 0) - (a.downloads ?? 0) || b.stars - a.stars;
 
 /** The loaded results a result says it works with, in its order. */
 export function worksWithOf<T extends Pick<ExtensionSearchResult, "fullName">>(
@@ -98,7 +116,7 @@ export function worksWithOf<T extends Pick<ExtensionSearchResult, "fullName">>(
   return (result.worksWith ?? []).flatMap((repo) => byName.get(repo.toLowerCase()) ?? []);
 }
 
-export function moreFromAuthor<T extends Pick<ExtensionSearchResult, "fullName" | "stars">>(
+export function moreFromAuthor<T extends Pick<ExtensionSearchResult, "fullName" | "stars" | "downloads">>(
   results: T[],
   fullName: string,
   limit: number,
@@ -106,16 +124,30 @@ export function moreFromAuthor<T extends Pick<ExtensionSearchResult, "fullName" 
   const self = fullName.toLowerCase();
   return results
     .filter((r) => ownerOf(r.fullName) === ownerOf(fullName) && r.fullName.toLowerCase() !== self)
-    .sort(byStars)
+    .sort(byPopularity)
+    .slice(0, limit);
+}
+
+/** The others in one group: what to compare an extension with. */
+export function moreInGroup<T extends Pick<ExtensionSearchResult, "fullName" | "stars" | "downloads" | "groups">>(
+  results: T[],
+  fullName: string,
+  slug: string,
+  limit: number,
+): T[] {
+  const self = fullName.toLowerCase();
+  return inGroup(results, slug)
+    .filter((r) => r.fullName.toLowerCase() !== self)
+    .sort(byPopularity)
     .slice(0, limit);
 }
 
 export function moreInCategory<
-  T extends Pick<ExtensionSearchResult, "fullName" | "stars" | "categories" | "topics">,
+  T extends Pick<ExtensionSearchResult, "fullName" | "stars" | "downloads" | "categories" | "topics">,
 >(results: T[], fullName: string, slug: string, vocab: StoreVocabulary, limit: number): T[] {
   const self = fullName.toLowerCase();
   return inCategory(results, slug, vocab)
     .filter((r) => r.fullName.toLowerCase() !== self)
-    .sort(byStars)
+    .sort(byPopularity)
     .slice(0, limit);
 }

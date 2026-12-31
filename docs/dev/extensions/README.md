@@ -188,6 +188,8 @@ Tag the GitHub repo with the `safelight-extension` topic so it appears in the op
 
 - `categories` in `safelight.json` overrides the topics when a value names a category by slug or label, in any case. Values that name none are ignored.
 - `safelight-module`, `safelight-pipeline` and `safelight-panel` aren't categories. The Extensions window shows the first one present as a badge (Module, Processing, Panel).
+- A card shows your extension's name and one line of up to 65 characters, from `description`; a longer one is cut at a sentence or a word. Start with a verb and say what a photographer gets: "Reduces rainbow patterns on fabric and screens".
+- Inside a category, the registry's [`groups.json`](https://github.com/anthonyreimche/safelight-registry/blob/main/groups.json) puts extensions that do the same job together (3.3.1). To have yours added or moved, open a pull request there. Without a group it still shows in its category and in search.
 - Search also covers `keywords`. The category list lives in [safelight-registry's `categories.json`](https://github.com/anthonyreimche/safelight-registry/blob/main/categories.json).
 - `screenshots` (at most 6, https URLs or repo paths) show on your listing page. `worksWith` (at most 6 `"owner/repo"`) lists extensions yours pairs with. Yours appears on theirs when it is verified.
 

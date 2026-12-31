@@ -34,8 +34,8 @@ import { resolveUrl } from "./markdown-url";
 import { useSettings } from "@/state/settings-store";
 import { useVerificationStatus, useReviewedFor, useBannedReason, useTrust, isVerifiedIn } from "./trust";
 import { VerifiedBadge, FlaggedBadge } from "./TrustBadges";
-import { categoriesOf, moreFromAuthor, moreInCategory, typeOf, worksWithOf } from "./store-categories";
-import { NOTHING_PENDING, SHELF_LIMIT, Shelf, StoreExpanded } from "./StoreCards";
+import { categoriesOf, moreFromAuthor, moreInCategory, moreInGroup, typeOf, worksWithOf } from "./store-categories";
+import { NOTHING_PENDING, SHELF_LIMIT, Shelf, StoreExpanded, TEXT_SHELF_LIMIT } from "./StoreCards";
 import { Screenshots } from "./Screenshots";
 import { TextSkeleton } from "./StoreSkeletons";
 import { LoadingDots } from "@/ui/components/LoadingDots";
@@ -209,10 +209,16 @@ export function ExtensionDetail({
     !isDiscontinued(r) && (!onlyVerified || isVerifiedIn(trust, r.fullName));
   const companions = related && listing ? worksWithOf(listing, related.results).filter(offerable) : [];
   const browsable = related ? related.results.filter((r) => !related.isInstalled(r) && offerable(r)) : [];
-  const fromAuthor = related && repo ? moreFromAuthor(browsable, repo, SHELF_LIMIT) : [];
+  const fromAuthor = related && repo ? moreFromAuthor(browsable, repo, TEXT_SHELF_LIMIT) : [];
   const primary = categories[0] ?? null;
+  // The others that do the same job, to compare it with; an index without
+  // groups falls back to the whole category.
+  const job = vocabulary.groups?.find((g) => g.slug === listing?.groups?.[0]) ?? null;
+  const alike = related && repo && job ? moreInGroup(browsable, repo, job.slug, SHELF_LIMIT) : [];
   const inPrimary =
-    related && repo && primary ? moreInCategory(browsable, repo, primary.slug, vocabulary, SHELF_LIMIT) : [];
+    related && repo && primary && alike.length === 0
+      ? moreInCategory(browsable, repo, primary.slug, vocabulary, SHELF_LIMIT)
+      : [];
 
   // README/metadata come through the native github bridge; absent in the plain
   // browser build and older Electron, where the fetches no-op (no perpetual spin).
@@ -352,11 +358,24 @@ export function ExtensionDetail({
         This extension has no README.
       </div>
     );
-  const moreShelves = related && repo && (fromAuthor.length > 0 || inPrimary.length > 0) && (
+  const moreShelves = related && repo && (fromAuthor.length > 0 || alike.length > 0 || inPrimary.length > 0) && (
     <>
+      {job && alike.length > 0 && (
+        <Shelf
+          title={`More for ${job.label}`}
+          layout="text"
+          items={alike}
+          thumbs={{}}
+          busy={busy}
+          pending={pending}
+          onOpen={related.onOpen}
+          onInstall={related.onInstall}
+        />
+      )}
       {fromAuthor.length > 0 && (
         <Shelf
           title={`More from ${repo.split("/")[0]}`}
+          layout="text"
           items={fromAuthor}
           thumbs={{}}
           busy={busy}
@@ -368,6 +387,7 @@ export function ExtensionDetail({
       {primary && inPrimary.length > 0 && (
         <Shelf
           title={`More in ${primary.label}`}
+          layout="text"
           items={inPrimary}
           thumbs={{}}
           busy={busy}

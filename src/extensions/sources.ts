@@ -57,11 +57,13 @@ export const pruneSources = (installed: ExtensionManifest[]): void => {
 };
 
 /** The "owner/repo" for an installed extension: the repo we installed it from,
- *  falling back to the manifest's declared `repository`. Null when neither
- *  exists. Not a trust lookup — the fallback is the extension's own word, so
+ *  falling back to the manifest's declared `repository`, or to where core
+ *  lists an official extension that still names an older one. Null when
+ *  neither exists. Not a trust lookup — the fallback is the extension's own word, so
  *  ban checks go through bannedReasonForManifest instead. */
 export const repoFor = (manifest: ExtensionManifest): string | null =>
-  readSources()[manifest.id] || declaredRepo(manifest);
+  readSources()[manifest.id] ||
+  (isOfficialManifest(manifest) ? officialExtension(manifest.id)!.repo : declaredRepo(manifest));
 
 function declaredRepo(manifest: ExtensionManifest): string | null {
   return manifest.repository && /^[\w.-]+\/[\w.-]+$/.test(manifest.repository)

@@ -50,7 +50,6 @@ import { confirmDialog } from "@/ui/components/ConfirmDialog";
 import {
   forgetSource,
   pruneSources,
-  readSources,
   rememberSource,
   repoFor,
 } from "./sources";
@@ -62,7 +61,8 @@ import {
   type StoreSearchSort,
   type StoreSort,
 } from "./store-ui";
-import { categoryInfo, inCategory, OTHER } from "./store-categories";
+import { byPopularity, categoryInfo, groupsUnder, inCategory, inGroup, OTHER } from "./store-categories";
+import { StoreIndex } from "./StoreIndex";
 import { StoreRail, type StoreSection } from "./StoreRail";
 import {
   loadTrustList,
@@ -83,6 +83,7 @@ import { ExtensionDetail, type DetailTarget } from "./ExtensionDetail";
 import { discontinuedFor, discontinuedLast, isDiscontinued } from "./discontinued";
 import {
   EXPANDED_GRID,
+  EXPANDED_TEXT_GRID,
   ExtensionCard,
   FailureNotes,
   NOTHING_PENDING,
@@ -90,6 +91,8 @@ import {
   SHELF_LIMIT,
   Shelf,
   StoreExpanded,
+  TEXT_GRID,
+  TEXT_SHELF_LIMIT,
   type CardManage,
 } from "./StoreCards";
 import { SegmentedControl } from "./ui-kit";
@@ -130,6 +133,9 @@ const SEARCH_SORTS: { id: StoreSearchSort; label: string }[] = [
   { id: "best", label: "Best match" },
   ...SORTS,
 ];
+
+/** Updates on the home page: one row, so the index below stays in view. */
+const UPDATES_SHOWN = 3;
 
 /** Fixed so the search row never reflows when the sort shows, hides or changes. */
 const SORT_WIDTH = "w-[6.5rem] shrink-0";
@@ -195,6 +201,7 @@ export function ExtensionManagerPanel() {
   const selected = useExtStoreUI((s) => s.selected);
   const pendingDetail = useExtStoreUI((s) => s.pendingDetail);
   const browse = useExtStoreUI((s) => s.browse);
+  const group = useExtStoreUI((s) => s.group);
   const vocabulary = useExtStoreUI((s) => s.vocabulary);
   const kits = useExtStoreUI((s) => s.kits);
   const kitId = useExtStoreUI((s) => s.kit);
@@ -549,20 +556,15 @@ export function ExtensionManagerPanel() {
     })().catch(failMsg);
   };
 
-  const installedIds = new Set(list.map((m) => m.id));
-  const installedRepos = new Set(
-    Object.entries(readSources())
-      .filter(([id]) => installedIds.has(id))
-      .map(([, fullName]) => fullName),
-  );
-  const isInstalled = (r: ExtensionSearchResult) =>
-    installedRepos.has(r.fullName.toLowerCase());
+  // By the repo it came from, or the one its manifest names when that was
+  // never recorded; lowercase, as older records are mixed-case.
+  const installedRepos = new Set(list.flatMap((m) => repoFor(m)?.toLowerCase() ?? []));
+  const isInstalledRepo = (repo: string) => installedRepos.has(repo.toLowerCase());
+  const isInstalled = (r: ExtensionSearchResult) => isInstalledRepo(r.fullName);
   const enabled = (id: string) => !disabledIds.includes(id);
 
   // The registry's discontinued marks, read from the whole catalogue.
   const catalogList = catalog ?? results ?? [];
-  const isInstalledRepo = (repo: string) =>
-    list.some((m) => repoFor(m)?.toLowerCase() === repo.toLowerCase());
   const discontinuedOf = (repo: string | null) => discontinuedFor(repo, catalogList, isInstalledRepo);
   const installReplacement = (repo: string) =>
     void install(
@@ -594,10 +596,7 @@ export function ExtensionManagerPanel() {
   // launch the registry can land after the search results, and the filters
   // below must follow it rather than keep a one-off answer.
   const trust = useTrust((s) => s.list);
-  // Kit repos are lowercase; legacy remembered sources may be mixed-case, so
-  // compare lowercased.
-  const installedLower = new Set([...installedRepos].map((r) => r.toLowerCase()));
-  const homeKits = kits ? shelfKits(kits, trust, installedLower) : [];
+  const homeKits = kits ? shelfKits(kits, trust, installedRepos) : [];
   const openKit = kitId && kits ? (visibleKits(kits, trust).find((k) => k.id === kitId) ?? null) : null;
   const allowlisted = (r: ExtensionSearchResult) =>
     isVerifiedIn(trust, r.fullName);
@@ -706,7 +705,30 @@ export function ExtensionManagerPanel() {
       : ownedView === "available" || shelfView
         ? newMatching
         : newMatching && [...ownedMatching, ...newMatching];
-  const inView = offered && openInfo ? inCategory(offered, browseKey, vocabulary) : offered;
+  // Every extension the filter allows, whatever the search: what the rail and
+  // the index count.
+  const listable = [
+    ...(ownedView === "available" ? [] : ownedEntries.map((e) => e.result)),
+    ...(ownedView === "installed"
+      ? []
+      : (catalog ?? []).filter(
+          (r) => !isInstalled(r) && !isDiscontinued(r) && (!onlyVerified || allowlisted(r)),
+        )),
+  ];
+  const counts = new Map<string, number>([["all", listable.length]]);
+  for (const c of [...vocabulary.categories, OTHER])
+    counts.set(c.slug, inCategory(listable, c.slug, vocabulary).length);
+  for (const g of vocabulary.groups ?? []) counts.set(g.slug, inGroup(listable, g.slug).length);
+  const openGroups = openInfo ? groupsUnder(openInfo.slug, vocabulary).filter((g) => counts.get(g.slug)) : [];
+  const openGroup = openGroups.find((g) => g.slug === group) ?? null;
+  const inView =
+    offered && openGroup
+      ? inGroup(offered, openGroup.slug)
+      : offered && openInfo
+        ? inCategory(offered, browseKey, vocabulary)
+        : offered;
+  // A theme is chosen by its look; everything else by what it does.
+  const layout = browseKey === "theme" && !searched ? "picture" : "text";
   const filtered = onlyVerified
     ? (inView?.filter((r) => !!ownedOf(r) || allowlisted(r)) ?? null)
     : inView;
@@ -735,40 +757,33 @@ export function ExtensionManagerPanel() {
       sorted.sort((a, b) => shownName(a).localeCompare(shownName(b)));
     else if (shownSort === "updated")
       sorted.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
-    else sorted.sort((a, b) => b.stars - a.stars);
+    else sorted.sort(byPopularity);
     return discontinuedLast([...sorted.filter(hasUpdate), ...sorted.filter((r) => !hasUpdate(r))]);
   })();
 
   // Discrete "shelves" (App-Store style) for the unfiltered browse: a horizontal
-  // row each for Featured (verified), New, Popular and Recently updated, after
-  // the installed extensions with an update waiting. Only used on the home page
+  // row for Featured (verified, with a picture of their own), then Popular and
+  // New, after the installed extensions with an update waiting. Only used on the home page
   // with no search query — a narrowed browse falls back to the flat sorted grid
   // above. ISO date strings sort lexically, so localeCompare gives a correct
   // newest-first order. Empty rows (e.g. no verified extensions) are dropped so
   // the user never sees a labelled blank shelf.
   const shelves = (() => {
     if (!shelfView || !filtered) return null;
-    const byStars = (a: ExtensionSearchResult, b: ExtensionSearchResult) =>
-      b.stars - a.stars;
     const waiting = ownedView === "all" ? ownedEntries.filter(canUpdate).map((e) => e.result) : [];
-    // Under "Only verified extensions" every row is verified, so Featured would
-    // only repeat Popular; leaving it empty drops it below.
-    const featured = onlyVerified
-      ? []
-      : filtered.filter(allowlisted).sort(byStars).slice(0, SHELF_LIMIT);
+    const featured = filtered
+      .filter((r) => allowlisted(r) && !!r.thumbnail?.custom)
+      .sort(byPopularity)
+      .slice(0, SHELF_LIMIT);
     const newest = [...filtered]
       .sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""))
-      .slice(0, SHELF_LIMIT);
-    const popular = [...filtered].sort(byStars).slice(0, SHELF_LIMIT);
-    const recent = [...filtered]
-      .sort((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""))
-      .slice(0, SHELF_LIMIT);
+      .slice(0, TEXT_SHELF_LIMIT);
+    const popular = [...filtered].sort(byPopularity).slice(0, TEXT_SHELF_LIMIT);
     const all = [
-      { id: "updates", title: "Updates", items: waiting },
+      { id: "updates", title: "Updates", items: waiting.slice(0, UPDATES_SHOWN) },
       { id: "featured", title: "Featured", items: featured },
-      { id: "new", title: "New", items: newest },
       { id: "popular", title: "Popular", items: popular },
-      { id: "updated", title: "Recently updated", items: recent },
+      { id: "new", title: "New", items: newest },
     ].filter((s) => s.items.length > 0);
     return all.length > 0 ? all : null;
   })();
@@ -915,6 +930,7 @@ export function ExtensionManagerPanel() {
         onSection={setSection}
         badges={{ Updates: installable.length }}
         categories={!!native}
+        counts={counts}
         showOther={showOther || browse === OTHER.slug}
       />
 
@@ -972,7 +988,7 @@ export function ExtensionManagerPanel() {
           ) : native && openKit ? (
             <KitPage
               kit={openKit}
-              installed={installedLower}
+              installed={installedRepos}
               busy={busy}
               onBusy={setBusy}
               onOpen={openDetail}
@@ -985,7 +1001,7 @@ export function ExtensionManagerPanel() {
                 <input
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder={native ? "Search official extensions…" : "Search built-in extensions…"}
+                  placeholder={native ? "Search, or say what you want to do: “grainy”, “rename files”" : "Search built-in extensions…"}
                   aria-label="Search official extensions"
                   spellCheck={false}
                   autoFocus
@@ -1046,6 +1062,19 @@ export function ExtensionManagerPanel() {
                 </div>
               )}
 
+              {openGroups.length > 1 && (
+                <SegmentedControl
+                  size="sm"
+                  ariaLabel={`Narrow ${openInfo?.label}`}
+                  value={openGroup?.slug ?? ""}
+                  onChange={(v) => useExtStoreUI.getState().openCategory(browseKey, v || null)}
+                  options={[
+                    { value: "", label: `All ${counts.get(browseKey)}` },
+                    ...openGroups.map((g) => ({ value: g.slug, label: `${g.label} ${counts.get(g.slug)}` })),
+                  ]}
+                />
+              )}
+
               {/* Result cards: ranked shelves for the unfiltered browse, a flat
                   sorted grid once a search query, category or filter narrows it. */}
               {searching && browsable === null ? (
@@ -1053,16 +1082,26 @@ export function ExtensionManagerPanel() {
               ) : shelves ? (
                 <div className="flex flex-col gap-4">
                   {[
-                    ...shelves.filter((sh) => sh.id === "updates" || sh.id === "featured"),
+                    ...shelves.filter((sh) => sh.id === "updates"),
+                    "index" as const,
+                    ...shelves.filter((sh) => sh.id === "featured"),
                     "kits" as const,
                     ...shelves.filter((sh) => sh.id !== "updates" && sh.id !== "featured"),
                   ].map((sh) =>
-                    sh === "kits" ? (
+                    sh === "index" ? (
+                      <StoreIndex key="index" counts={counts} />
+                    ) : sh === "kits" ? (
                       <KitShelf key="kits" kits={homeKits} onOpen={(id) => useExtStoreUI.getState().openKit(id)} />
                     ) : (
                       <Shelf
                         key={sh.id}
                         title={sh.title}
+                        layout={sh.id === "featured" ? "picture" : "text"}
+                        more={
+                          sh.id === "updates" && pending.length > UPDATES_SHOWN
+                            ? { label: `See all ${pending.length}`, onOpen: () => setSection("Updates") }
+                            : undefined
+                        }
                         items={sh.items}
                         thumbs={thumbs}
                         busy={busy}
@@ -1089,11 +1128,18 @@ export function ExtensionManagerPanel() {
                         : `No ${openInfo.label} extensions yet.`}
                 </div>
               ) : (
-                <div className={expanded ? EXPANDED_GRID : "grid grid-cols-4 gap-2"}>
+                <div
+                  className={
+                    layout === "text"
+                      ? expanded ? EXPANDED_TEXT_GRID : TEXT_GRID
+                      : expanded ? EXPANDED_GRID : "grid grid-cols-4 gap-2"
+                  }
+                >
                   {browsable?.map((r, i) => (
                     <ExtensionCard
                       key={r.fullName}
                       index={i}
+                      layout={layout}
                       result={r}
                       thumb={thumbs[r.fullName] ?? r.thumbnail ?? null}
                       installing={busy === r.fullName}

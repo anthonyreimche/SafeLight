@@ -93,7 +93,7 @@ const mountStore = () =>
 
 /** The store card or row an extension's name is shown on. */
 const cardOf = (name: string) =>
-  screen.getByText(name, { selector: "span" }).closest("div.border, div.rounded") as HTMLElement;
+  screen.getByText(name, { selector: "span, button" }).closest("div.border, div.rounded") as HTMLElement;
 
 const importRepo = async (user: ReturnType<typeof userEvent.setup>) => {
   await user.type(
@@ -299,11 +299,10 @@ describe("ExtensionManagerPanel verified-only browse", () => {
     mountStore();
     await screen.findAllByText("reviewed-tool");
     expect(screen.queryByText("random-tool")).toBeNull();
-    // Every shelf is the verified set now, so Featured would only repeat Popular.
+    // Featured is for pictures, and none here has one of its own.
     expect(screen.queryByText("Featured")).toBeNull();
     screen.getByText("New");
     screen.getByText("Popular");
-    screen.getByText("Recently updated");
     screen.getByText(/1 unverified extension hidden/);
   });
 
@@ -395,7 +394,10 @@ describe("ExtensionManagerPanel starter kits", () => {
     vi.stubGlobal("safelightNative", {
       plugins: {
         list: async () => [{ id: "acme.installed", name: "Installed Tool", version: "1.0.0", main: "index.js" }],
-        search: async () => [listing("acme/reviewed-tool"), listing("acme/installed-tool")],
+        search: async () => [
+          { ...listing("acme/reviewed-tool"), thumbnail: { url: "https://e.com/a.png", custom: true } },
+          listing("acme/installed-tool"),
+        ],
         kits: async () => kitsJson,
       },
     });
@@ -547,8 +549,9 @@ describe("ExtensionManagerPanel kept versions and release notes", () => {
   });
 });
 
-// Browse by category: the chips row is gone; the rail lists the registry's
-// categories on request, and a category page shows its header and members.
+// Browse by category: the rail lists the registry's categories, the home page
+// also the groups inside them, and a category page shows its header, a filter
+// by group and its members.
 describe("ExtensionManagerPanel categories", () => {
   const r = (fullName: string, over: Partial<ExtensionSearchResult> = {}): ExtensionSearchResult => ({
     fullName,
@@ -611,7 +614,56 @@ describe("ExtensionManagerPanel categories", () => {
     screen.getByText("warp");
     screen.getByText("denoise");
     expect(screen.queryByText("grade")).toBeNull();
-    screen.getByText("Detail and repair · Processing");
+  });
+
+  describe("with groups", () => {
+    const vocabulary = {
+      ...FALLBACK_VOCABULARY,
+      groups: [
+        { slug: "noise", label: "Noise", category: "detail" },
+        { slug: "reshape", label: "Retouch and reshape", category: "detail" },
+        { slug: "print", label: "Print", category: "export" },
+      ],
+    };
+
+    beforeEach(() => {
+      vi.stubGlobal("safelightNative", {
+        plugins: {
+          list: async () => [],
+          search: async () => [
+            r("acme/warp", { categories: ["detail"], groups: ["reshape"], downloads: 5 }),
+            r("acme/denoise", { categories: ["detail"], groups: ["noise"], downloads: 900 }),
+            r("acme/speckle", { categories: ["tone"], groups: ["noise"], downloads: 40 }),
+          ],
+          vocabulary: async () => vocabulary,
+        },
+      });
+    });
+
+    it("opens a group from the home page, whatever its extensions' own category", async () => {
+      const user = userEvent.setup();
+      mountStore();
+      const index = await screen.findByRole("navigation", { name: "Extensions by what they do" });
+      expect(within(index).queryByRole("button", { name: "Print" })).toBeNull();
+      await user.click(within(index).getByRole("button", { name: "Noise" }));
+      screen.getByRole("heading", { name: "Detail and repair" });
+      expect(screen.getByRole("radio", { name: "Noise 2" }).getAttribute("aria-checked")).toBe("true");
+      screen.getByText("denoise");
+      screen.getByText("speckle");
+      expect(screen.queryByText("warp")).toBeNull();
+      await user.click(screen.getByRole("radio", { name: "All 2" }));
+      screen.getByText("warp");
+      expect(screen.queryByText("speckle")).toBeNull();
+    });
+
+    it("puts the most downloaded first under Popular", async () => {
+      useExtStoreUI.setState({ sort: "popular" });
+      mountStore();
+      act(() => useExtStoreUI.getState().openCategory("all"));
+      await screen.findByText("denoise");
+      const names = screen.getAllByText(/^(warp|denoise|speckle)$/).map((b) => b.textContent);
+      expect(names).toEqual(["denoise", "speckle", "warp"]);
+    });
   });
 
   it("lists uncategorized extensions under Other", async () => {
@@ -635,7 +687,7 @@ describe("ExtensionManagerPanel categories", () => {
     const user = userEvent.setup();
     mountStore();
     await openCategory(user, "Colour");
-    await screen.findByRole("button", { name: /Grade v1\.0\.0/ });
+    await screen.findByRole("button", { name: "Grade" });
     await user.click(screen.getByRole("radio", { name: "Not installed" }));
     await screen.findByText("You have every Colour extension installed.");
   });
@@ -1117,8 +1169,8 @@ describe("ExtensionManagerPanel Browse filters", () => {
 
   const cardNames = () =>
     screen
-      .getAllByRole("button", { name: / v1\.0\.0/ })
-      .map((b) => b.querySelector(".font-medium")?.textContent);
+      .getAllByTitle(/ \d+\.\d+\.\d+$/)
+      .map((b) => b.textContent);
 
   it("has no Installed tab; Browse shows All by default", async () => {
     mountStore();
@@ -1152,7 +1204,7 @@ describe("ExtensionManagerPanel Browse filters", () => {
     await user.click(screen.getByRole("radio", { name: "Not installed" }));
     await user.type(screen.getByLabelText("Search official extensions"), "acme");
     await screen.findByText("fresh");
-    expect(screen.queryByRole("button", { name: /Grain v1\.0\.0/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Grain" })).toBeNull();
   });
 
   it("puts installed and new extensions in one category page, updates first", async () => {
@@ -1164,10 +1216,37 @@ describe("ExtensionManagerPanel Browse filters", () => {
     expect(cards[0]).toMatch(/^Zones/);
   });
 
+  it("doesn't offer an installed extension whose origin was never recorded", async () => {
+    localStorage.removeItem("sl_ext_sources");
+    const user = userEvent.setup();
+    mountStore();
+    await user.click(screen.getByRole("radio", { name: "Not installed" }));
+    act(() => useExtStoreUI.getState().openCategory("all"));
+    await screen.findByText("fresh");
+    expect(screen.queryByRole("button", { name: "Grain" })).toBeNull();
+    expect(screen.queryByText("grain")).toBeNull();
+  });
+
+  it("shows one row of updates on the home page, and opens the rest", async () => {
+    const many = ["one", "two", "three", "four"].map((n) => manifest(`acme.${n}`, n, `acme/${n}`));
+    vi.stubGlobal("safelightNative", {
+      plugins: {
+        list: async () => many,
+        search: async () => many.map((m) => r(m.repository!, ["tone"])),
+        vocabulary: async () => FALLBACK_VOCABULARY,
+        remoteManifest: async () => ({ version: "2.0.0" }),
+      },
+    });
+    const user = userEvent.setup();
+    mountStore();
+    await user.click(await screen.findByRole("button", { name: "See all 4" }));
+    screen.getByText("4 updates available");
+  });
+
   it("starts the home page with the updates that are waiting", async () => {
     mountStore();
     const label = await screen.findByText("Updates", { selector: "div.uppercase" });
-    within(label.parentElement!).getByRole("button", { name: /Zones v1\.0\.0/ });
+    within(label.parentElement!.parentElement!).getByRole("button", { name: "Zones" });
     const labels = screen.getAllByText(/^(Updates|Popular)$/, { selector: "div.uppercase" });
     expect(labels.map((l) => l.textContent)).toEqual(["Updates", "Popular"]);
   });
@@ -1199,7 +1278,7 @@ describe("ExtensionManagerPanel Browse filters", () => {
     const user = userEvent.setup();
     mountStore();
     await user.click(screen.getByRole("radio", { name: "Installed" }));
-    await user.pointer({ keys: "[MouseRight]", target: await screen.findByRole("button", { name: /Grain v1\.0\.0/ }) });
+    await user.pointer({ keys: "[MouseRight]", target: await screen.findByRole("button", { name: "Grain" }) });
     screen.getByRole("menuitem", { name: "Uninstall" });
   });
 });

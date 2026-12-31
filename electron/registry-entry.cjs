@@ -17,14 +17,16 @@ const { searchCatalogue } = require("./store-search.cjs");
 
 const SLUG = /^[a-z][a-z0-9-]{0,23}$/;
 // The store's Browse keys: never category slugs.
-const RESERVED = new Set(["home", "other"]);
+const RESERVED = new Set(["home", "all", "other"]);
 const MAX_CATEGORIES = 3;
+const MAX_GROUPS = 4;
 const MAX_KEYWORDS = 20;
 const MAX_KEYWORD_LENGTH = 40;
 const MAX_SCREENSHOTS = 6;
 const MAX_WORKS_WITH = 6;
 const MAX_NAME = 60;
 const MAX_LABEL = 24;
+const MAX_GROUP_LABEL = 32;
 const MAX_DESCRIPTION = 140;
 
 function avatarFor(repo, avatarUrl) {
@@ -45,6 +47,8 @@ function storeFields(e) {
   if (name && name.length <= MAX_NAME) out.name = name;
   if (Array.isArray(e.categories))
     out.categories = uniqueWhere(e.categories, (s) => SLUG.test(s), MAX_CATEGORIES);
+  if (Array.isArray(e.groups)) out.groups = uniqueWhere(e.groups, (s) => SLUG.test(s), MAX_GROUPS);
+  if (Number.isFinite(e.downloads) && e.downloads >= 0) out.downloads = e.downloads;
   if (e.type !== undefined)
     out.type = typeof e.type === "string" && SLUG.test(e.type) ? e.type : null;
   if (Array.isArray(e.keywords))
@@ -100,20 +104,20 @@ function normalizeRegistryEntry(e) {
 const text = (v) => (typeof v === "string" ? v.trim() : "");
 const list = (v) => (Array.isArray(v) ? v : []);
 
-// One category or type with a valid slug no earlier entry took (categories
-// and types share the slug space) and a label that fits, or null.
-function vocabEntry(raw, taken) {
+// One category, type or group with a valid slug no earlier entry took (all
+// three share the slug space) and a label that fits, or null.
+function vocabEntry(raw, taken, maxLabel = MAX_LABEL) {
   if (!raw || typeof raw !== "object") return null;
   const label = text(raw.label);
   if (typeof raw.slug !== "string" || !SLUG.test(raw.slug) || RESERVED.has(raw.slug) || taken.has(raw.slug))
     return null;
-  if (!label || label.length > MAX_LABEL) return null;
+  if (!label || label.length > maxLabel) return null;
   taken.add(raw.slug);
   return { slug: raw.slug, label };
 }
 
-/** The categories and type badges published at the top of registry.json, or
- *  null when no category is usable (the store then keeps its fallback). */
+/** The categories, their groups and the type badges published at the top of
+ *  registry.json, or null when no category is usable (the store then keeps its fallback). */
 function parseVocabulary(body) {
   if (!body || typeof body !== "object" || Array.isArray(body)) return null;
   const taken = new Set();
@@ -126,7 +130,13 @@ function parseVocabulary(body) {
     const entry = vocabEntry(t, taken);
     return entry ? [entry] : [];
   });
-  return { categories, types };
+  // A group belongs to the category its page is under.
+  const groups = list(body.groups).flatMap((g) => {
+    if (!categories.some((c) => c.slug === g?.category)) return [];
+    const entry = vocabEntry(g, taken, MAX_GROUP_LABEL);
+    return entry ? [{ ...entry, category: g.category }] : [];
+  });
+  return groups.length > 0 ? { categories, types, groups } : { categories, types };
 }
 
 /** The registry index cache file as main.cjs writes it, or null. A file from
@@ -140,7 +150,8 @@ function readIndexCache(raw) {
 // store-search.cjs), with the vocabulary's labels for each entry's categories.
 // Instant and offline: the index is already the whole catalogue.
 function filterRegistry(items, query, vocabulary) {
-  const labels = new Map((vocabulary ? vocabulary.categories : []).map((c) => [c.slug, c.label.toLowerCase()]));
+  const named = vocabulary ? [...vocabulary.categories, ...(vocabulary.groups ?? [])] : [];
+  const labels = new Map(named.map((c) => [c.slug, c.label.toLowerCase()]));
   return searchCatalogue(items, query, labels);
 }
 

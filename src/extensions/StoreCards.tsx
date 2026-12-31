@@ -33,6 +33,17 @@ export const StoreExpanded = createContext(false);
 /** Card grid for the expanded store: as many columns as fit the window. */
 export const EXPANDED_GRID = "grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-2";
 
+/** Text cards in the same two cases. */
+export const TEXT_GRID = "grid grid-cols-3 gap-2";
+export const EXPANDED_TEXT_GRID = "grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-2";
+
+/** A card that leads with its picture, or one that is all name and line: what
+ *  it does reads in full, and twice as many fit. */
+export type CardLayout = "picture" | "text";
+
+/** How many text cards a home shelf shows: two rows. */
+export const TEXT_SHELF_LIMIT = 6;
+
 /** How many cards a shelf shows. */
 export const SHELF_LIMIT = 12;
 
@@ -57,12 +68,17 @@ export function Shelf({
   thumbs,
   busy,
   pending = NOTHING_PENDING,
+  layout = "picture",
+  more,
   onOpen,
   onInstall,
   isInstalled,
   manageFor,
 }: {
   title: string;
+  layout?: CardLayout;
+  /** Where the rest are, when the shelf shows only some. */
+  more?: { label: string; onOpen: () => void };
   items: ExtensionSearchResult[];
   thumbs: Record<string, ExtensionThumbnail>;
   busy: string | null;
@@ -77,14 +93,24 @@ export function Shelf({
   manageFor?: (r: ExtensionSearchResult) => CardManage | undefined;
 }) {
   const expanded = useContext(StoreExpanded);
+  const wrap = expanded || layout === "text";
+  const grid = layout === "text" ? (expanded ? EXPANDED_TEXT_GRID : TEXT_GRID) : EXPANDED_GRID;
   return (
     <div>
-      <SectionLabel>{title}</SectionLabel>
-      <div className={expanded ? `mt-1 ${EXPANDED_GRID}` : "mt-1 flex gap-2 overflow-x-auto pb-1"}>
+      <div className="flex items-baseline gap-2">
+        <SectionLabel>{title}</SectionLabel>
+        {more && (
+          <button onClick={more.onOpen} className="text-[10px] text-text-secondary hover:text-text-primary">
+            {more.label}
+          </button>
+        )}
+      </div>
+      <div className={wrap ? `mt-1 ${grid}` : "mt-1 flex gap-2 overflow-x-auto pb-1"}>
         {items.map((r, i) => (
-          <div key={r.fullName} className={expanded ? "grid" : "w-44 shrink-0"}>
+          <div key={r.fullName} className={wrap ? "grid" : "w-44 shrink-0"}>
             <ExtensionCard
               index={i}
+              layout={layout}
               result={r}
               thumb={thumbs[r.fullName] ?? r.thumbnail ?? null}
               installing={busy === r.fullName}
@@ -148,11 +174,13 @@ export function FailureNotes({ id }: { id: string }) {
   );
 }
 
-// A browse-result preview card: repo thumbnail, name, description, stars, and its
-// category · type tag. Clicking the body opens the detail page; Install stays
-// inline. An installed extension's card has its controls in Install's place.
+// A browse-result card. The picture layout has the repo thumbnail, name,
+// description and category · type tag; the text layout the name and
+// description. Clicking the body opens the detail page; Install stays inline. An
+// installed extension's card has its controls in Install's place.
 export function ExtensionCard({
   index,
+  layout = "picture",
   result,
   thumb,
   installing,
@@ -164,6 +192,7 @@ export function ExtensionCard({
   onInstall,
 }: {
   index: number;
+  layout?: CardLayout;
   result: ExtensionSearchResult;
   /** Resolved thumbnail (icon / social preview / avatar). Null until the parent's
    *  batched resolution lands — we then fall back to the owner avatar. */
@@ -258,6 +287,134 @@ export function ExtensionCard({
 
   if (!runsHere) return null;
 
+  const controls = manage ? (
+      <div className="flex shrink-0 items-center gap-1.5">
+        {banned && <FlaggedBadge reason={banned} />}
+        {manage.onUpdate && (
+          <button
+            disabled={disabled}
+            onClick={manage.onUpdate}
+            title="A newer version is available — update now"
+            className="rounded px-1.5 py-0.5 text-[10px] font-medium text-black hover:opacity-90 disabled:opacity-40"
+            style={{ background: "var(--color-rating)" }}
+          >
+            Update
+          </button>
+        )}
+        {!manage.locked && (
+          <Switch
+            checked={manage.enabled}
+            ariaLabel={`Enable ${name}`}
+            disabled={disabled}
+            onChange={manage.onToggle}
+            title={manage.enabled ? "Disable (keeps files and settings)" : "Enable"}
+          />
+        )}
+        {manage.menu.length > 0 && (
+          <button
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              setMenuAt({ x: r.left, y: r.bottom });
+            }}
+            aria-label={`${name} options`}
+            aria-haspopup="menu"
+            title="Settings, versions and uninstall"
+            className="rounded px-1 py-0.5 text-text-muted hover:bg-surface-4 hover:text-text-primary"
+          >
+            ⚙
+          </button>
+        )}
+      </div>
+    ) : banned ? (
+      <FlaggedBadge reason={banned} />
+    ) : installed ? (
+      <span className="shrink-0 text-text-muted">Installed</span>
+    ) : (
+      <button
+        disabled={disabled}
+        onClick={onInstall}
+        className="shrink-0 rounded bg-slider-fill px-2 py-0.5 font-medium text-on-accent hover:opacity-80 disabled:opacity-40"
+      >
+        {checking ? (
+          <LoadingDots label="Checking" />
+        ) : installing ? (
+          "…"
+        ) : (
+          "Install"
+        )}
+      </button>
+    );
+  const badges = (
+    <>
+      {manage?.locked && (
+        <span className="shrink-0 rounded bg-surface-3 px-1 py-px text-[9px] uppercase tracking-wider text-text-muted">
+          Core
+        </span>
+      )}
+      {manage && kept && (
+        <span
+          title={`The workspace open now uses version ${kept} in place of ${manage.version} until you leave it`}
+          className="shrink-0 rounded bg-surface-3 px-1 py-px text-[9px] uppercase tracking-wider text-text-muted"
+        >
+          Workspace {kept}
+        </span>
+      )}
+      {verified && <VerifiedBadge iconOnly />}
+    </>
+  );
+  const contextMenu = menuAt && manage && (
+    <ContextMenu x={menuAt.x} y={menuAt.y} items={manage.menu} onClose={() => setMenuAt(null)} />
+  );
+  const discontinuedBar = manage?.discontinued && (
+    <div className="px-2 pb-2">
+      <DiscontinuedBar
+        discontinued={manage.discontinued}
+        busy={disabled}
+        onInstallReplacement={manage.onInstallReplacement}
+        onUninstall={manage.onUninstall}
+      />
+    </div>
+  );
+
+  // The name's button covers the card; whatever has a tooltip or a click of its
+  // own sits above it.
+  const off = !!manage && !manage.enabled;
+  if (layout === "text")
+    return (
+      <div
+        ref={cardRef}
+        onContextMenu={manage ? openMenu : undefined}
+        className="relative flex flex-col rounded border border-border-subtle bg-surface-2 text-[11px] hover:bg-surface-3"
+      >
+        <div className="flex-1 p-2">
+          <div className="flex h-5 items-center gap-1.5">
+            <button
+              onClick={onOpen}
+              title={manage ? `${name} ${manage.version}` : name}
+              className={`min-w-0 truncate text-left font-medium ${off ? "text-text-muted" : "text-text-primary"} after:absolute after:inset-0 after:content-['']`}
+            >
+              {name}
+            </button>
+            <div className="relative z-10 flex shrink-0 items-center gap-1.5">{badges}</div>
+            <div className="flex-1" />
+            <div className="relative z-10">{controls}</div>
+          </div>
+          {result.description && (
+            <div className={`mt-0.5 line-clamp-2 ${off ? "text-text-muted" : "text-text-secondary"}`}>
+              {result.description}
+            </div>
+          )}
+          {manage && (
+            <div className="relative z-10">
+              <FailureNotes id={manage.id} />
+            </div>
+          )}
+        </div>
+        {discontinuedBar && <div className="relative z-10">{discontinuedBar}</div>}
+        {contextMenu}
+      </div>
+    );
+
   return (
     <div
       ref={cardRef}
@@ -321,24 +478,7 @@ export function ExtensionCard({
                 <span className="shrink-0 text-text-muted">v{manage.version}</span>
               </>
             )}
-            {manage?.locked && (
-              <span className="shrink-0 rounded bg-surface-3 px-1 py-px text-[9px] uppercase tracking-wider text-text-muted">
-                Core
-              </span>
-            )}
-            {manage && kept && (
-              <span
-                title={`The workspace open now uses version ${kept} in place of ${manage.version} until you leave it`}
-                className="shrink-0 rounded bg-surface-3 px-1 py-px text-[9px] uppercase tracking-wider text-text-muted"
-              >
-                Workspace {kept}
-              </span>
-            )}
-            {verified && <VerifiedBadge iconOnly />}
-            <div className="flex-1" />
-            {result.stars > 0 && (
-              <span className="shrink-0 text-text-muted">★ {result.stars}</span>
-            )}
+            {badges}
           </div>
           {result.description && (
             <div className="mt-0.5 line-clamp-2 text-text-muted">
@@ -348,16 +488,7 @@ export function ExtensionCard({
           {manage && <FailureNotes id={manage.id} />}
         </div>
       </button>
-      {manage?.discontinued && (
-        <div className="px-2 pb-2">
-          <DiscontinuedBar
-            discontinued={manage.discontinued}
-            busy={disabled}
-            onInstallReplacement={manage.onInstallReplacement}
-            onUninstall={manage.onUninstall}
-          />
-        </div>
-      )}
+      {discontinuedBar}
       <div className="mt-auto flex items-center justify-between gap-2 px-2 pb-2">
         {tag ? (
           <span
@@ -369,67 +500,9 @@ export function ExtensionCard({
         ) : (
           <span />
         )}
-        {manage ? (
-          <div className="flex shrink-0 items-center gap-1.5">
-            {banned && <FlaggedBadge reason={banned} />}
-            {manage.onUpdate && (
-              <button
-                disabled={disabled}
-                onClick={manage.onUpdate}
-                title="A newer version is available — update now"
-                className="rounded px-1.5 py-0.5 text-[10px] font-medium text-black hover:opacity-90 disabled:opacity-40"
-                style={{ background: "var(--color-rating)" }}
-              >
-                Update
-              </button>
-            )}
-            {!manage.locked && (
-              <Switch
-                checked={manage.enabled}
-                ariaLabel={`Enable ${name}`}
-                disabled={disabled}
-                onChange={manage.onToggle}
-                title={manage.enabled ? "Disable (keeps files and settings)" : "Enable"}
-              />
-            )}
-            {manage.menu.length > 0 && (
-              <button
-                onClick={(e) => {
-                  const r = e.currentTarget.getBoundingClientRect();
-                  setMenuAt({ x: r.left, y: r.bottom });
-                }}
-                aria-label={`${name} options`}
-                aria-haspopup="menu"
-                title="Settings, versions and uninstall"
-                className="rounded px-1 py-0.5 text-text-muted hover:bg-surface-4 hover:text-text-primary"
-              >
-                ⚙
-              </button>
-            )}
-          </div>
-        ) : banned ? (
-          <FlaggedBadge reason={banned} />
-        ) : installed ? (
-          <span className="shrink-0 text-text-muted">Installed</span>
-        ) : (
-          <button
-            disabled={disabled}
-            onClick={onInstall}
-            className="shrink-0 rounded bg-slider-fill px-2 py-0.5 font-medium text-on-accent hover:opacity-80 disabled:opacity-40"
-          >
-            {checking ? (
-              <LoadingDots label="Checking" />
-            ) : installing ? (
-              "…"
-            ) : (
-              "Install"
-            )}
-          </button>
-        )}
+        {controls}
       </div>
-      {menuAt && manage && (
-        <ContextMenu x={menuAt.x} y={menuAt.y} items={manage.menu} onClose={() => setMenuAt(null)} />
-      )}
+      {contextMenu}
     </div>
   );
 }

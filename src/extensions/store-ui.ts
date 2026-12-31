@@ -109,11 +109,13 @@ interface ExtStoreUI {
   /** Which extensions Browse lists: all, only installed ones, or only ones
    *  that aren't installed. */
   owned: StoreOwned;
-  /** What Browse shows: "home" (shelves), "other" (no category) or a
-   *  category slug. */
+  /** What Browse shows: "home" (the index and shelves), "all", "other" (no
+   *  category) or a category slug. */
   browse: string;
-  /** The category list under Browse in the rail: collapsed at launch, kept
-   *  for the session. */
+  /** The group the open category is narrowed to, or null for all of it. */
+  group: string | null;
+  /** The category list under Browse in the rail: open at launch, kept for the
+   *  session. */
   railExpanded: boolean;
   /** Categories and type badges from the registry index, or the fallback. */
   vocabulary: StoreVocabulary;
@@ -138,7 +140,7 @@ interface ExtStoreUI {
   setSort: (s: StoreSort) => void;
   setSearchSort: (s: StoreSearchSort) => void;
   setOwned: (o: StoreOwned) => void;
-  openCategory: (key: string) => void;
+  openCategory: (key: string, group?: string | null) => void;
   goHome: () => void;
   toggleRail: () => void;
   setVocabulary: (v: StoreVocabulary) => void;
@@ -156,7 +158,8 @@ export const useExtStoreUI = create<ExtStoreUI>((set) => ({
   searchSort: "best",
   owned: "all",
   browse: "home",
-  railExpanded: false,
+  group: null,
+  railExpanded: true,
   vocabulary: FALLBACK_VOCABULARY,
   kits: null,
   kit: null,
@@ -172,8 +175,8 @@ export const useExtStoreUI = create<ExtStoreUI>((set) => ({
   setSort: (sort) => set({ sort }),
   setSearchSort: (searchSort) => set({ searchSort }),
   setOwned: (owned) => set({ owned, kit: null, view: "list", selected: null }),
-  openCategory: (browse) => set({ browse, kit: null, railExpanded: true, view: "list", selected: null }),
-  goHome: () => set({ browse: "home", kit: null, railExpanded: true, view: "list", selected: null }),
+  openCategory: (browse, group = null) => set({ browse, group, kit: null, railExpanded: true, view: "list", selected: null }),
+  goHome: () => set({ browse: "home", group: null, kit: null, railExpanded: true, view: "list", selected: null }),
   openKit: (kit) => set({ kit, view: "list", selected: null }),
   toggleRail: () => set((s) => ({ railExpanded: !s.railExpanded })),
   setVocabulary: (vocabulary) => set({ vocabulary }),

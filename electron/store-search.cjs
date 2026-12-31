@@ -61,6 +61,7 @@ const CONCEPTS = [
   ["import", "ingest", "card", "offload"],
   ["rating", "rate", "star", "cull", "culling", "pick", "reject"],
   ["moire", "aliasing"],
+  ["watermark", "logo", "signature", "branding"],
 ];
 
 const FIELD_WEIGHT = { name: 6, repo: 5, tags: 4, category: 3, description: 2 };
@@ -71,7 +72,7 @@ const FEW_RESULTS = 3;
 // An entry's searchable text, split by where it came from.
 function fieldsOf(item, labels) {
   const tags = [...(item.keywords || []), ...(item.topics || [])];
-  const category = (item.categories || []).map((slug) => (labels && labels.get(slug)) || "");
+  const category = [...(item.categories || []), ...(item.groups || [])].map((slug) => (labels && labels.get(slug)) || "");
   return [
     { weight: FIELD_WEIGHT.name, index: indexText([item.name]) },
     { weight: FIELD_WEIGHT.repo, index: indexText([String(item.fullName || "").split("/")[1]]) },
@@ -82,8 +83,8 @@ function fieldsOf(item, labels) {
 }
 
 /** The entries of `items` that match `query`, best match first; `labels`
- *  maps category slugs to their lowercase labels, so "colour" finds the
- *  Colour category. An empty query returns `items` itself. */
+ *  maps category and group slugs to their lowercase labels, so "colour" finds
+ *  the Colour category. An empty query returns `items` itself. */
 function searchCatalogue(items, query, labels = null) {
   const entries = items.map((item) => ({ item, fields: fieldsOf(item, labels) }));
   const knownWords = new Set(entries.flatMap((e) => e.fields.flatMap((f) => f.index.words)));

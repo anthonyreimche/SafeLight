@@ -4,13 +4,13 @@
 // be preserved in derived versions.
 
 // The Extensions store's left rail: Updates, Browse and Dev, with
-// the registry's categories listed under Browse on request. The list starts
-// hidden; the chevron only shows or hides it, while the Browse label opens the
-// home page and shows it, so a category is always one click away.
+// the registry's categories listed under Browse. The list starts open; the
+// chevron only shows or hides it, while the Browse label opens the home page and
+// shows it.
 
 import { useContext } from "react";
 import { useExtStoreUI } from "./store-ui";
-import { OTHER } from "./store-categories";
+import { ALL, OTHER } from "./store-categories";
 import { StoreExpanded } from "./StoreCards";
 
 export type StoreSection = "Updates" | "Browse" | "Dev";
@@ -26,6 +26,7 @@ export function StoreRail({
   onSection,
   badges = {},
   categories,
+  counts,
   showOther,
 }: {
   sections: StoreSection[];
@@ -34,6 +35,8 @@ export function StoreRail({
   badges?: Partial<Record<StoreSection, number>>;
   /** List the categories under Browse (Browse needs the desktop bridge). */
   categories: boolean;
+  /** How many extensions each category lists, by slug. */
+  counts: ReadonlyMap<string, number>;
   /** Something not installed has no category, so Other has members. */
   showOther: boolean;
 }) {
@@ -57,11 +60,14 @@ export function StoreRail({
           onClick={() => open(slug)}
           title={label}
           aria-current={active ? "page" : undefined}
-          className={`flex w-full py-1 pl-5 pr-3 text-left text-[11px] tracking-wider ${
+          className={`flex w-full items-baseline gap-2 py-1 pl-5 pr-3 text-left text-[11px] tracking-wider ${
             active ? "bg-surface-3" : ""
           } ${rowText(active)}`}
         >
-          <span className="truncate">{label}</span>
+          <span className="min-w-0 flex-1 truncate">{label}</span>
+          <span aria-hidden="true" className="text-[9px] tracking-normal text-text-muted">
+            {counts.get(slug) || null}
+          </span>
         </button>
       </li>
     );
@@ -70,7 +76,7 @@ export function StoreRail({
   return (
     <nav
       aria-label="Extensions"
-      className={`${wide ? "w-48" : "w-36"} shrink-0 overflow-y-auto border-r border-border bg-surface-0/40 py-2`}
+      className={`${wide ? "w-52" : "w-48"} shrink-0 overflow-y-auto border-r border-border bg-surface-0/40 py-2`}
     >
       {sections.map((s) =>
         s === "Browse" ? (
@@ -100,6 +106,7 @@ export function StoreRail({
             </div>
             {categories && (
               <ul id={CATEGORY_LIST_ID} aria-label="Categories" hidden={!listed}>
+                {listed && categoryRow(ALL.slug, ALL.label)}
                 {listed && vocabulary.categories.map((c) => categoryRow(c.slug, c.label))}
                 {listed && showOther && categoryRow(OTHER.slug, OTHER.label)}
               </ul>

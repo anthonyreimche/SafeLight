@@ -3,7 +3,7 @@
 // attribution-preservation term (GPL v3 §7b) — see LICENSE. This notice must
 // be preserved in derived versions.
 
-// The store's rail: Browse's category list is hidden until asked for. The
+// The store's rail: Browse's category list, with how many each holds. The
 // chevron only shows or hides it; the Browse label opens the home page and
 // shows it; a category row opens that category. Other is listed only when
 // something has no category.
@@ -23,6 +23,7 @@ const mount = (over: Partial<Parameters<typeof StoreRail>[0]> = {}) => {
       section="Browse"
       onSection={onSection}
       categories
+      counts={new Map([["tone", 24]])}
       showOther={false}
       {...over}
     />,
@@ -41,7 +42,7 @@ beforeEach(() =>
 );
 
 describe("StoreRail", () => {
-  it("starts with the category list hidden", () => {
+  it("hides the category list while it is folded", () => {
     mount();
     expect(screen.queryByRole("button", { name: "Library" })).toBeNull();
     expect(screen.getByRole("button", { name: "Show categories" }).getAttribute("aria-expanded")).toBe("false");
@@ -80,10 +81,18 @@ describe("StoreRail", () => {
     expect(screen.getByRole("button", { name: "Browse" }).getAttribute("aria-current")).toBeNull();
   });
 
+  it("lists everything first, and says how many each category holds", () => {
+    useExtStoreUI.setState({ railExpanded: true });
+    mount();
+    const [first] = screen.getAllByRole("listitem");
+    expect(first.textContent).toBe("All extensions");
+    expect(screen.getByRole("button", { name: "Tone" }).textContent).toBe("Tone24");
+  });
+
   it("lists Other only when something has no category", () => {
     useExtStoreUI.setState({ railExpanded: true });
     const { unmount } = render(
-      <StoreRail sections={["Browse"]} section="Browse" onSection={() => {}} categories showOther={false} />,
+      <StoreRail sections={["Browse"]} section="Browse" onSection={() => {}} categories counts={new Map()} showOther={false} />,
     );
     expect(screen.queryByRole("button", { name: "Other" })).toBeNull();
     unmount();
