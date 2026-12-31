@@ -10,7 +10,7 @@
 import type { ExtensionRelease, RegistryVersions, RemoteManifest } from "./types";
 import type { Translate } from "@/i18n";
 import type { SelectOption } from "@/ui/components/Select";
-import { compareSemver, isNewer, isPrerelease } from "@/update/semver";
+import { compareSemver, isNewer, isPrerelease, meetsMinimum } from "@/update/semver";
 
 /** The picker's value for "follow the latest release". */
 export const LATEST = "latest";
@@ -101,9 +101,9 @@ export function installBlock(
   return appBlock(t, versions.latest.minAppVersion, appVersion);
 }
 
-/** `minAppVersion` when it is newer than `appVersion`, else null. */
+/** `minAppVersion` when `appVersion` is older than it, else null. */
 export const neededApp = (minAppVersion: string | undefined, appVersion: string): string | null =>
-  minAppVersion && isNewer(appVersion, minAppVersion) ? minAppVersion : null;
+  minAppVersion && !meetsMinimum(appVersion, minAppVersion) ? minAppVersion : null;
 
 /** The block for a version that needs `minAppVersion`, or null. */
 export function appBlock(t: Translate, minAppVersion: string | undefined, appVersion: string): string | null {

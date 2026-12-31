@@ -157,17 +157,17 @@ function strokeRuns<D extends BrushDab>(
 
 export type BakeContext = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
-export function createBakeContext(): BakeContext | null {
+export function createBakeContext(size = BAKE_SIZE): BakeContext | null {
   // An OffscreenCanvas wherever there is one, as in the render worker, which
   // has no `document`. A DOM canvas read back often rasterizes a dab's edge a
   // level apart once anything has drawn another canvas onto it (a brush tip),
   // so its bytes would depend on what was baked before them.
   const canvas: HTMLCanvasElement | OffscreenCanvas =
     typeof OffscreenCanvas !== "undefined"
-      ? new OffscreenCanvas(BAKE_SIZE, BAKE_SIZE)
+      ? new OffscreenCanvas(size, size)
       : document.createElement("canvas");
-  canvas.width = BAKE_SIZE;
-  canvas.height = BAKE_SIZE;
+  canvas.width = size;
+  canvas.height = size;
   // Every stroke is read back, so keep the canvas in CPU memory.
   return canvas.getContext("2d", { willReadFrequently: true }) as BakeContext | null;
 }
@@ -220,6 +220,7 @@ function layRun(
   lay: (i: number, s: number) => void,
   open?: { stroke: OpenStroke; continued: boolean; reset: (i: number) => void },
 ): PixelBox | null {
+  const size = ctx.canvas.width;
   // Stamp one dab's unit disc with the given composite op; addStops fills in the
   // radial gradient (the solid centre runs out to `core`, then falls off).
   const stamp = (
@@ -227,12 +228,12 @@ function layRun(
     op: GlobalCompositeOperation,
     addStops: (g: CanvasGradient, core: number) => void,
   ) => {
-    const ry = dab.radius * BAKE_SIZE;
-    const rx = (dab.radius / aspect) * BAKE_SIZE;
+    const ry = dab.radius * size;
+    const rx = (dab.radius / aspect) * size;
     if (rx < 0.3 || ry < 0.3) return;
     const core = clamp01(1 - dab.feather); // solid centre fraction
     ctx.save();
-    ctx.translate(dab.x * BAKE_SIZE, dab.y * BAKE_SIZE);
+    ctx.translate(dab.x * size, dab.y * size);
     ctx.scale(rx, ry);
     const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
     addStops(grad, core);
@@ -256,13 +257,13 @@ function layRun(
     shape: CanvasImageSource,
     alpha: number,
   ) => {
-    const ry = dab.radius * BAKE_SIZE;
-    const rx = (dab.radius / aspect) * BAKE_SIZE;
+    const ry = dab.radius * size;
+    const rx = (dab.radius / aspect) * size;
     if (rx < 0.3 || ry < 0.3) return;
     const halfWidth = width >= height ? 1 : width / height;
     const halfHeight = height >= width ? 1 : height / width;
     ctx.save();
-    ctx.translate(dab.x * BAKE_SIZE, dab.y * BAKE_SIZE);
+    ctx.translate(dab.x * size, dab.y * size);
     ctx.scale(rx, ry);
     ctx.rotate(dab.angle ?? run.angle ?? 0);
     ctx.globalAlpha = alpha;
@@ -273,13 +274,13 @@ function layRun(
   // An edge-aware dab's stencilled disc (BrushDab.edge), stamped over the
   // disc's square in its place. A tipped stroke stamps its tip instead.
   const stampEdge = (dab: BrushDab, stencil: EdgeStencil, op: GlobalCompositeOperation, alpha: number) => {
-    const ry = dab.radius * BAKE_SIZE;
-    const rx = (dab.radius / aspect) * BAKE_SIZE;
+    const ry = dab.radius * size;
+    const rx = (dab.radius / aspect) * size;
     if (rx < 0.3 || ry < 0.3) return;
     const shape = edgeCoverShape(stencil, dab.feather, rx, ry);
     if (!shape) return;
     ctx.save();
-    ctx.translate(dab.x * BAKE_SIZE, dab.y * BAKE_SIZE);
+    ctx.translate(dab.x * size, dab.y * size);
     ctx.scale(rx, ry);
     ctx.globalAlpha = alpha;
     ctx.globalCompositeOperation = op;
@@ -290,7 +291,7 @@ function layRun(
   // A tip's corners reach past the disc it replaces.
   const reach = tip && coverShape ? Math.SQRT2 : 1;
 
-  const box = reachOf(run.dabs, aspect, reach);
+  const box = reachOf(run.dabs, aspect, reach, size);
   if (!box) return null;
   const continued = open?.continued === true;
 
@@ -355,7 +356,7 @@ function layRun(
       const j = (y * box.w + x) * 4;
       const a = cover[j + 3]; // accumulated flow (alpha)
       const c = ceil[j]; // opacity ceiling (luminance)
-      const i = (box.y + y) * BAKE_SIZE + box.x + x;
+      const i = (box.y + y) * size + box.x + x;
       if (open) {
         open.stroke.cover[i] = a;
         open.stroke.ceil[i] = c;
@@ -373,11 +374,12 @@ function layRun(
  *  the flow pass, as an opaque grey for the ceiling pass. putImageData replaces
  *  the pixels whatever the composite op or transform. */
 function restoreCanvas(ctx: BakeContext, box: PixelBox, plane: Uint8Array, as: "alpha" | "grey"): void {
+  const size = ctx.canvas.width;
   const image = ctx.createImageData(box.w, box.h);
   const px = image.data;
   for (let y = 0; y < box.h; y++) {
     for (let x = 0; x < box.w; x++) {
-      const v = plane[(box.y + y) * BAKE_SIZE + box.x + x];
+      const v = plane[(box.y + y) * size + box.x + x];
       const j = (y * box.w + x) * 4;
       const c = as === "alpha" ? 255 : v;
       px[j] = c;
@@ -400,6 +402,9 @@ export interface PixelBox {
 /** Every pixel of one coverage bake. */
 export const WHOLE_BAKE: Readonly<PixelBox> = Object.freeze({ x: 0, y: 0, w: BAKE_SIZE, h: BAKE_SIZE });
 
+/** Every pixel of a bake `size` across. */
+const wholeBake = (size: number): Readonly<PixelBox> => (size === BAKE_SIZE ? WHOLE_BAKE : { x: 0, y: 0, w: size, h: size });
+
 export function unionBox(a: PixelBox | null, b: PixelBox | null): PixelBox | null {
   if (!a) return b;
   if (!b) return a;
@@ -410,23 +415,23 @@ export function unionBox(a: PixelBox | null, b: PixelBox | null): PixelBox | nul
 
 // The pixels the dabs can reach, `reach` times their radius out, plus a pixel
 // for antialiasing; null when that misses the bake.
-function reachOf(dabs: BrushDab[], aspect: number, reach: number): PixelBox | null {
-  let x0 = BAKE_SIZE;
-  let y0 = BAKE_SIZE;
+function reachOf(dabs: BrushDab[], aspect: number, reach: number, size: number): PixelBox | null {
+  let x0 = size;
+  let y0 = size;
   let x1 = 0;
   let y1 = 0;
   for (const dab of dabs) {
-    const ry = dab.radius * BAKE_SIZE * reach;
-    const rx = (dab.radius / aspect) * BAKE_SIZE * reach;
-    x0 = Math.min(x0, Math.floor(dab.x * BAKE_SIZE - rx) - 1);
-    y0 = Math.min(y0, Math.floor(dab.y * BAKE_SIZE - ry) - 1);
-    x1 = Math.max(x1, Math.ceil(dab.x * BAKE_SIZE + rx) + 1);
-    y1 = Math.max(y1, Math.ceil(dab.y * BAKE_SIZE + ry) + 1);
+    const ry = dab.radius * size * reach;
+    const rx = (dab.radius / aspect) * size * reach;
+    x0 = Math.min(x0, Math.floor(dab.x * size - rx) - 1);
+    y0 = Math.min(y0, Math.floor(dab.y * size - ry) - 1);
+    x1 = Math.max(x1, Math.ceil(dab.x * size + rx) + 1);
+    y1 = Math.max(y1, Math.ceil(dab.y * size + ry) + 1);
   }
   x0 = Math.max(0, x0);
   y0 = Math.max(0, y0);
-  x1 = Math.min(BAKE_SIZE, x1);
-  y1 = Math.min(BAKE_SIZE, y1);
+  x1 = Math.min(size, x1);
+  y1 = Math.min(size, y1);
   if (x1 <= x0 || y1 <= y0) return null;
   return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
 }
@@ -451,7 +456,8 @@ export function sameDab(a: BrushDab, b: BrushDab): boolean {
  *  what it was before the last stroke, which dabs are the same, and where else
  *  a stroke starts (strokeRuns). */
 export interface StrokeAccumulator<D extends BrushDab, P> {
-  empty(): P;
+  /** Planes for a bake `size` across. */
+  empty(size: number): P;
   /** `planes` copied into `into`, or into new planes. */
   copy(planes: P, into?: P): P;
   lay(planes: P, run: StrokeRun<D>): (i: number, s: number) => void;
@@ -487,7 +493,8 @@ export interface StrokeBake<D extends BrushDab, P> {
  *  where its dabs only grew since: only the dabs added are rasterized, and
  *  `changed` holds the pixels they changed. Otherwise the item bakes from
  *  scratch and `changed` is the whole bake. Null when there is no canvas to
- *  rasterize with. */
+ *  rasterize with. The bake is as large as `context`'s canvas, and the dabs lie
+ *  in it from 0 to 1. */
 export function bakeStrokes<D extends BrushDab, P>(
   acc: StrokeAccumulator<D, P>,
   dabs: D[],
@@ -501,9 +508,10 @@ export function bakeStrokes<D extends BrushDab, P>(
 
   const ctx = context();
   if (!ctx) return null;
+  const size = ctx.canvas.width;
   const bake: StrokeBake<D, P> = grows
     ? prev
-    : { dabs: [], cursor: RUN_START, before: acc.empty(), total: acc.empty(), open: null };
+    : { dabs: [], cursor: RUN_START, before: acc.empty(size), total: acc.empty(size), open: null };
   const added = dabs.slice(bake.dabs.length).map((d) => acc.keep(d));
   const { runs, continues, cursor } = strokeRuns(bake.cursor, added, acc.splits);
   const reset = (i: number) => acc.reset(bake.total, bake.before, i);
@@ -516,7 +524,7 @@ export function bakeStrokes<D extends BrushDab, P>(
       open = bake.open;
     } else if (r === runs.length - 1) {
       acc.copy(bake.total, bake.before);
-      open = bake.open ?? { cover: new Uint8Array(BAKE_SIZE * BAKE_SIZE), ceil: new Uint8Array(BAKE_SIZE * BAKE_SIZE) };
+      open = bake.open ?? { cover: new Uint8Array(size * size), ceil: new Uint8Array(size * size) };
       open.cover.fill(0);
       open.ceil.fill(0);
       bake.open = open;
@@ -527,20 +535,20 @@ export function bakeStrokes<D extends BrushDab, P>(
   }
   for (const d of added) bake.dabs.push(d);
   bake.cursor = cursor;
-  return { bake, changed: grows ? changed : WHOLE_BAKE };
+  return { bake, changed: grows ? changed : wholeBake(size) };
 }
 
 /** Lazily made, so a bake whose items all stand as baked makes no canvas, and
  *  then kept: every run clears or restores the pixels it reads first. */
-export function lazyBakeContext(): () => BakeContext | null {
+export function lazyBakeContext(size = BAKE_SIZE): () => BakeContext | null {
   let ctx: BakeContext | null | undefined;
-  return () => (ctx === undefined ? (ctx = createBakeContext()) : ctx);
+  return () => (ctx === undefined ? (ctx = createBakeContext(size)) : ctx);
 }
 
 // A paint stroke lays its coverage over what is there ("source-over", so two
 // 50% strokes reach 75%), and an erase stroke removes that share of it.
 const COVERAGE: StrokeAccumulator<BrushDab, Float32Array> = {
-  empty: () => new Float32Array(BAKE_SIZE * BAKE_SIZE),
+  empty: (size) => new Float32Array(size * size),
   copy: (total, into) => {
     if (!into) return total.slice();
     into.set(total);

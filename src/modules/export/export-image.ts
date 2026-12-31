@@ -15,7 +15,8 @@ import { photoExportBase } from "@/catalog/copy-name";
 import { loadPhotoImage, type DecodedImage } from "@/catalog/load-image";
 import { loadSavedEdit, type SavedEdit } from "@/catalog/edit-params";
 import { catchUpOnLearned } from "@/catalog/decode-learned";
-import { EXIF_HEAD_BYTES, readExifEntries, type RawExifIfds } from "@/catalog/exif";
+import { EXIF_HEAD_BYTES, readExifEntries } from "@/catalog/exif";
+import { serializeExifTiff, type RawExifIfds } from "@/catalog/exif-block";
 import { frameCodes, narrowCodes } from "@/rendering/webgl/frame-codes";
 import { WebGLRenderer } from "@/rendering/webgl/renderer";
 import { stageOfCopy } from "@/rendering/webgl/mask-stage-instances";
@@ -38,7 +39,7 @@ import type { StandInKind } from "@/extensions/api/export";
 import type { ExportFrame, ExportProcessorContext, ExportProcessorContribution } from "@/extensions/types";
 import { getSettings } from "@/state/settings-store";
 import { probeGraphics } from "@/state/graphics-store";
-import { buildExportIfds, embedExif, serializeExifTiff, type ExportIfds } from "./exif-write";
+import { buildExportIfds, embedExif, type ExportIfds } from "./exif-write";
 import { encodePng16 } from "./png16";
 import { applyOutputSharpening } from "./sharpen";
 import { encodeTiff } from "./tiff";
@@ -48,8 +49,7 @@ import { ZipWriter } from "./zip";
 import { listed, sentences, t } from "@/i18n";
 import { MessageError } from "@/i18n/message-error";
 import { failsEveryWrite, fsErrorText, mayFailEveryWrite } from "@/project/fs-errors";
-import { nativeFs, nativePathOf, readFileSlice } from "@/project/native-fs";
-import { isHeifHead } from "@/raw/heif-container";
+import { nativeFs, nativePathOf, partsOf, readFileSlice } from "@/project/native-fs";
 import { downloadBlob } from "@/extensions/api/files";
 import { listNames } from "@/project/fs";
 import { holdSourceOriginals } from "@/project/library-sources";
@@ -756,14 +756,13 @@ function warnUnprofiled(photo: CatalogPhoto, colorSpace: ColorSpaceId): void {
 // Source EXIF for re-embedding. A virtual copy shares its master's live file
 // handle; a photo without one (or an unreadable file) harvests nothing, and
 // the export carries catalogue-held edits alone. Only the head of the original
-// is read, over the desktop bridge, but for a HEIF, whose EXIF is an item
-// anywhere in the file.
+// is read, over the desktop bridge, and for the kinds that keep their EXIF
+// elsewhere (catalog/exif readsPastHead) the parts that hold it.
 async function harvestPhotoExif(photo: CatalogPhoto): Promise<RawExifIfds | null> {
   if (!photo.fileHandle) return null;
   try {
-    const { data, size } = await readFileSlice(photo.fileHandle, 0, EXIF_HEAD_BYTES);
-    const whole = data.length < size && isHeifHead(data);
-    return await readExifEntries(whole ? await photo.fileHandle.getFile() : new Blob([data]));
+    const head = await readFileSlice(photo.fileHandle, 0, EXIF_HEAD_BYTES);
+    return await readExifEntries(partsOf(photo.fileHandle, head));
   } catch {
     return null;
   }

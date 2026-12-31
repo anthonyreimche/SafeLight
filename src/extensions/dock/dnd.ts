@@ -167,7 +167,7 @@ export function startHeaderDrag(
   window.addEventListener("pointerup", up);
 }
 
-const clamp = (v: number, min: number, max: number) => Math.min(Math.max(v, min), max);
+export const clamp = (v: number, min: number, max: number) => Math.min(Math.max(v, min), max);
 
 export function startResize(
   e: ReactPointerEvent,
@@ -182,35 +182,46 @@ export function startResize(
   trackDrag(e, (dx, dy) => apply(clamp(start + sign * (axis === "x" ? dx : dy), min, max)));
 }
 
-/** A floating window's right edge ("x"), bottom edge ("y") or corner ("xy").
- *  The window may grow to the workspace's far edges; one never resized by its
- *  bottom edge starts from the height it has. */
-export function startFloatResize(
-  id: string,
-  e: ReactPointerEvent,
-  axes: "x" | "y" | "xy",
-  container: HTMLElement | null,
-) {
+type FloatAxes = "x" | "y" | "xy";
+
+/** Sizes a floating window by px along its right edge ("x"), bottom edge ("y")
+ *  or corner ("xy"), from the size it has now. It may grow to the workspace's
+ *  far edges; one never resized by its bottom edge starts from the height it
+ *  has. Null for a panel that isn't floating. */
+function floatSizer(id: string, axes: FloatAxes, win: HTMLElement | null, container: HTMLElement | null) {
   const f = useDockStore.getState().floating[id];
-  if (e.button !== 0 || !f) return;
+  if (!f) return null;
   const z = getSettings().uiScale || 1;
-  const win = (e.currentTarget as HTMLElement).closest<HTMLElement>(".sl-floating-panel");
   const startH = f.height ?? (win ? win.getBoundingClientRect().height / z : 0);
-  // A centred window grows both ways from its centre, so it grows by twice the
-  // pointer's travel to keep the grabbed edge under it. One placed grows away
-  // from its top-left corner. Unmeasured (no layout yet), nothing caps it.
-  const grow = f.centered ? 2 : 1;
+  // Unmeasured (no layout yet), nothing caps it.
   const room = container?.getBoundingClientRect();
   const span = (size: number | undefined, offset: number) =>
     size ? size / z - (f.centered ? 2 * Math.abs(offset) : offset) : Infinity;
   const maxW = Math.max(span(room?.width, f.x), MIN_FLOAT);
   const maxH = Math.max(span(room?.height, f.y), MIN_FLOAT_HEIGHT);
-  trackDrag(e, (dx, dy) =>
+  return (dw: number, dh: number) =>
     setFloatSize(id, {
-      ...(axes !== "y" ? { width: clamp(f.width + grow * dx, MIN_FLOAT, maxW) } : {}),
-      ...(axes !== "x" ? { height: clamp(startH + grow * dy, MIN_FLOAT_HEIGHT, maxH) } : {}),
-    }),
-  );
+      ...(axes !== "y" ? { width: clamp(f.width + dw, MIN_FLOAT, maxW) } : {}),
+      ...(axes !== "x" ? { height: clamp(startH + dh, MIN_FLOAT_HEIGHT, maxH) } : {}),
+    });
+}
+
+const windowOf = (el: Element) => el.closest<HTMLElement>(".sl-floating-panel");
+
+export function startFloatResize(id: string, e: ReactPointerEvent, axes: FloatAxes, container: HTMLElement | null) {
+  const f = useDockStore.getState().floating[id];
+  if (e.button !== 0 || !f) return;
+  const size = floatSizer(id, axes, windowOf(e.currentTarget), container);
+  // A centred window grows both ways from its centre, so it grows by twice the
+  // pointer's travel to keep the grabbed edge under it. One placed grows away
+  // from its top-left corner.
+  const grow = f.centered ? 2 : 1;
+  trackDrag(e, (dx, dy) => size?.(grow * dx, grow * dy));
+}
+
+/** The same from the keyboard: `by` px larger along one edge. */
+export function stepFloatSize(id: string, edge: Element, axis: "x" | "y", by: number, container: HTMLElement | null) {
+  floatSizer(id, axis, windowOf(edge), container)?.(by, by);
 }
 
 /** Follows a press to its release, handing `apply` the pointer's offset from

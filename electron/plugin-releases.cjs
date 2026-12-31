@@ -81,6 +81,11 @@ function compareSemver(a, b) {
 const isNewer = (current, candidate) => compareSemver(candidate, current) > 0;
 const isPrerelease = (tag) => parsePrerelease(tag) !== null;
 
+function meetsMinimum(current, minimum) {
+  if (compareSemver(current, minimum) >= 0) return true;
+  return isPrerelease(current) && !isPrerelease(minimum) && compareSemver(minimum, parseSemver(current).join(".")) === 0;
+}
+
 // ── GitHub release lists ─────────────────────────────────────────────────────
 
 const NOTES_CAP = 20 * 1024;
@@ -328,13 +333,13 @@ async function newestRunnable({ list, below, prerelease = false, appVersion, man
     const m = await manifestAt(r.tag);
     if (m && typeof m.version === "string" && compareSemver(m.version, r.version) !== 0) continue;
     const min = m && typeof m.minAppVersion === "string" ? m.minAppVersion : null;
-    if (!min || compareSemver(appVersion, min) >= 0) return r;
+    if (!min || meetsMinimum(appVersion, min)) return r;
   }
   return null;
 }
 
 const runsOn = (appVersion, minAppVersion) =>
-  !minAppVersion || compareSemver(appVersion, minAppVersion) >= 0;
+  !minAppVersion || meetsMinimum(appVersion, minAppVersion);
 
 /** The update check's answer with, when its version needs a newer Safelight
  *  than `appVersion`, the newest version that runs here as `compatible` (null
@@ -531,6 +536,7 @@ module.exports = {
   isNewer,
   isPrerelease,
   isSemver,
+  meetsMinimum,
   mustContainFor,
   newestRunnable,
   normaliseReleases,

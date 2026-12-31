@@ -578,6 +578,7 @@ const ROLE_KEYS: Readonly<Record<string, readonly string[]>> = {
   slider: PAGE_KEYS,
   spinbutton: PAGE_KEYS,
   scrollbar: PAGE_KEYS,
+  separator: STEP_KEYS,
   listbox: PAGE_KEYS,
   option: PAGE_KEYS,
   grid: PAGE_KEYS,

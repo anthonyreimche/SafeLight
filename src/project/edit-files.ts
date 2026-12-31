@@ -37,8 +37,9 @@ export const UNREADABLE_RETRY_DELAYS = [250, 500, 1000, 2000];
  *  repeats the last one; an edit file's gives up after it. */
 export const SAVE_RETRY_DELAYS = [2000, 5000, 15_000, 30_000, 60_000];
 
-/** The newest edit file format this build reads. */
-const EDIT_FORMAT = 1;
+/** The newest edit file format this build reads. Raise it with the release that
+ *  first reads the new one, in saved-formats.ts. */
+export const EDIT_FORMAT = 1;
 const EDITS = "edits";
 const BACKUP = ".bak.json";
 /** How many photos' files are written at once. */

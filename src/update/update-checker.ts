@@ -7,8 +7,9 @@
 // against the latest tag on the GitHub releases API and stores whether the
 // user has dismissed a particular version so the banner doesn't reappear.
 
-import { isSemver, isNewer, compareSemver } from "./semver";
 import { t } from "@/i18n";
+import { opensSavedWork } from "@/project/saved-formats";
+import { isSemver, isNewer, isPrerelease, compareSemver } from "./semver";
 import { privilegedUpdates } from "@/native/privileged";
 import type { UpdateSupport } from "@/extensions/types";
 
@@ -45,6 +46,8 @@ export interface ReleaseEntry {
   prerelease: boolean;
   /** The release's asset file names, for deciding what install to offer. */
   assetNames: string[];
+  /** False for an earlier release that can't open what this version saves. */
+  opensSavedWork: boolean;
 }
 
 /**
@@ -59,6 +62,8 @@ export interface ReleaseEntry {
  * | current-version-unknown | Could not determine what version is running   |
  * | up-to-date        | Fetched a version; it is not newer than current      |
  * | update-available  | A newer release was found                            |
+ * | on-prerelease     | A pre-release is running, ahead of the channel's     |
+ * |                   | latest full release, which is the way back           |
  */
 export type CheckResult =
   | { kind: "network-error"; detail: string }
@@ -66,7 +71,8 @@ export type CheckResult =
   | { kind: "no-releases" }
   | { kind: "current-version-unknown"; rawVersion: string }
   | { kind: "up-to-date"; currentVersion: string; latestVersion: string }
-  | { kind: "update-available"; currentVersion: string; info: UpdateInfo };
+  | { kind: "update-available"; currentVersion: string; info: UpdateInfo }
+  | { kind: "on-prerelease"; currentVersion: string; release: UpdateInfo; opensSavedWork: boolean };
 
 interface GHRelease {
   tag_name: string;
@@ -82,7 +88,7 @@ interface GHRelease {
  * "stable" accepts only full releases; "all" also accepts pre-releases.
  */
 function matchesChannel(release: GHRelease, channel: UpdateChannel): boolean {
-  return channel === "all" || !release.prerelease;
+  return channel === "all" || !(release.prerelease || isPrerelease(release.tag_name));
 }
 
 const assetNames = (release: GHRelease): string[] =>
@@ -161,7 +167,7 @@ export function dismissVersion(version: string): void {
  *  In Electron, reads live from package.json via IPC so version changes in
  *  package.json are reflected without a Vite rebuild.
  *  Falls back to the Vite build-time constant in browser builds. */
-async function resolveCurrentVersion(): Promise<string> {
+export async function resolveCurrentVersion(): Promise<string> {
   try {
     const native = window.safelightNative;
     if (native?.appVersion) return await native.appVersion();
@@ -178,6 +184,11 @@ async function outdatedPackageVersion(): Promise<string | null> {
     return null;
   }
 }
+
+/** Whether installing `version` over `current` leaves every project openable. A
+ *  newer version reads whatever this one saved. */
+const keepsWorkOpenable = (version: string, current: string): boolean =>
+  !isNewer(version, current) || opensSavedWork(version);
 
 /** Core check — returns a full `CheckResult` describing every step. */
 export async function checkForUpdateFull(
@@ -213,21 +224,23 @@ export async function checkForUpdateFull(
   }
 
   const latestVersion = best.tag_name.replace(/^v/, "");
-  if (!isNewer(currentVersion, best.tag_name)) {
-    return { kind: "up-to-date", currentVersion, latestVersion };
-  }
-
-  return {
-    kind: "update-available",
-    currentVersion,
-    info: {
-      version: latestVersion,
-      tag: best.tag_name,
-      releasesUrl: best.html_url,
-      assetNames: assetNames(best),
-      outdatedPackage: outdatedPackage ?? undefined,
-    },
+  const info: UpdateInfo = {
+    version: latestVersion,
+    tag: best.tag_name,
+    releasesUrl: best.html_url,
+    assetNames: assetNames(best),
+    outdatedPackage: outdatedPackage ?? undefined,
   };
+  if (isNewer(currentVersion, best.tag_name)) return { kind: "update-available", currentVersion, info };
+  if (channel === "stable" && isPrerelease(currentVersion)) {
+    return {
+      kind: "on-prerelease",
+      currentVersion,
+      release: info,
+      opensSavedWork: keepsWorkOpenable(latestVersion, runningVersion),
+    };
+  }
+  return { kind: "up-to-date", currentVersion, latestVersion };
 }
 
 /**
@@ -235,7 +248,7 @@ export async function checkForUpdateFull(
  * / downgrade UI. Rejects with why when the list can't be fetched or read.
  */
 export async function fetchAllReleases(): Promise<ReleaseEntry[]> {
-  const outcome = await fetchReleases(false);
+  const [outcome, current] = await Promise.all([fetchReleases(false), resolveCurrentVersion()]);
   if (!outcome.ok) throw new Error(outcome.detail);
   return outcome.releases
     .filter((r) => !r.draft && isSemver(r.tag_name))
@@ -246,17 +259,21 @@ export async function fetchAllReleases(): Promise<ReleaseEntry[]> {
       body: r.body ?? "",
       prerelease: r.prerelease,
       assetNames: assetNames(r),
+      opensSavedWork: keepsWorkOpenable(r.tag_name, current),
     }));
 }
 
 /**
  * Trigger an in-app install of the given release tag.
  * Downloads the platform asset via the Electron main-process IPC bridge,
- * runs the installer, then quits. Throws if not in Electron or on error.
+ * runs the installer, then quits. Throws if not in Electron, on error, or for an
+ * earlier release that can't open what this version saves.
  */
 export async function installVersion(tag: string): Promise<void> {
   const updates = privilegedUpdates();
   if (!updates) throw new Error("In-app install is only available in the desktop app.");
+  if (!keepsWorkOpenable(tag, await resolveCurrentVersion()))
+    throw new Error(t("prefs.updates.cantOpen", { release: tag.replace(/^v/, "") }));
   await updates.install(REPO, tag);
 }
 
