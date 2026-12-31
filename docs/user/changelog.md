@@ -6,6 +6,7 @@ All notable changes to Safelight are documented in this file.
 
 ### Added
 - **Photo groups in the Library** — an extension can now group the Library's photos under headings, such as by year or by camera (#468). Each heading shows how many photos it holds, and a click closes or opens it. The arrow keys, **Select all** and a Shift-range pass over a closed group; the filmstrip still shows its photos. For extension authors: `api.registerLibraryGrouping`, and `groupBy` and `setGroupBy` in `useUIStore`. Needs Safelight 3.3.1.
+- **Send a floating panel back to its place** — **Ctrl+click** the header of a panel you dragged onto the canvas (**Cmd+click** on macOS), or right-click it and choose **Return to its place**, and it goes back between the panels it sat with (#466). It remembers its place across a restart and in saved layouts. A panel opened from the **View** menu goes to its default column.
 
 ### Planned
 - B&W and HDR image support

@@ -37,6 +37,7 @@ import { releasePickDragExcept } from "@/modules/develop/pick-drag";
 import { releaseCanvasToolExcept } from "@/modules/develop/canvas-tool";
 import { PanelEffectDot } from "./PanelEffectDot";
 import { SliderLabelColumn } from "@/ui/components/SliderLabelColumn";
+import { onMac } from "@/state/keybindings-store";
 import { getSettings, useSettings } from "@/state/settings-store";
 import type { AppModule } from "@/catalog/types";
 import type { PanelPlacement } from "../types";
@@ -59,7 +60,8 @@ import {
   setFloatSize,
   setRailHeight,
   setRailWidth,
-  clickCollapsed,
+  clickHeader,
+  returnToPlace,
   togglePinned,
 } from "./actions";
 import { startFloatResize, startHeaderDrag, startResize } from "./dnd";
@@ -204,7 +206,11 @@ function PanelHeader({ id }: { id: string }) {
   // Only a side column scrolls, so only there is there a top to pin to.
   const pinnable = side === "left" || side === "right";
   const pinned = useSettings((s) => pinnable && s.pinnedPanels.includes(id));
+  const returnable = useDockStore(
+    (s) => id in s.floating && (!!s.floating[id].home || (!!module && module === s.module)),
+  );
   const menuItems = [
+    ...(returnable ? [{ label: t("dock.returnToPlace"), onClick: () => void returnToPlace(id) }] : []),
     ...(pinnable ? [{ label: t(pinned ? "dock.unpin" : "dock.pin"), onClick: () => togglePinned(id) }] : []),
     ...(onReset ? [{ label: t("dock.resetDefaults"), onClick: onReset }] : []),
   ];
@@ -217,7 +223,12 @@ function PanelHeader({ id }: { id: string }) {
   // Led by the full title, which the rail's width may cut short.
   const headerTip = [
     source ? t("shell.panelFromSource", { title, source }) : title,
-    [clickHint, t("dock.header.drag"), ...(menuHint ? [t(menuHint)] : [])].join(" · "),
+    [
+      clickHint,
+      ...(returnable ? [t(onMac() ? "dock.header.returnMac" : "dock.header.return")] : []),
+      t("dock.header.drag"),
+      ...(menuHint ? [t(menuHint)] : []),
+    ].join(" · "),
   ].join("\n");
   return (
     <div
@@ -289,7 +300,7 @@ function PanelHeader({ id }: { id: string }) {
         onKeyDown={(e) => {
           if (e.key !== "Enter" && e.key !== " ") return;
           e.preventDefault();
-          clickCollapsed(id, e.altKey);
+          clickHeader(id, e);
         }}
         className="flex-1 truncate text-[11px] uppercase tracking-wider text-text-secondary"
       >
