@@ -12,6 +12,7 @@
 import type { CatalogPhoto } from "@/catalog/types";
 import type { DecodedImage } from "@/catalog/load-image";
 import { guardCallback } from "@/extensions/guard";
+import { PhotoWork } from "@/extensions/photo-work";
 import { fitsUniform } from "@/extensions/pipeline-validation";
 import { declaredUniforms } from "@/extensions/stage-validation";
 import type { ComputeUniformsInput, ProcessingStageContribution, UniformValue } from "@/extensions/types";
@@ -26,6 +27,9 @@ export type ComputeSource = Pick<ComputeUniformsInput, "sourceSize" | "readSourc
 /** How long a render waits for a stage's computeUniforms before drawing the
  *  photo's stored values for it. */
 export const COMPUTE_UNIFORMS_TIMEOUT_MS = 30_000;
+
+/** The photos whose computed uniforms each extension is working out. */
+export const computing = new PhotoWork();
 
 const warned = new WeakSet<Stage>();
 // What a call that threw answers: guardCallback has logged it already.
@@ -87,6 +91,7 @@ async function answerOf(stage: Stage, input: ComputeUniformsInput): Promise<Answ
     THREW,
     stage,
   );
+  const done = computing.begin(extensionId, input.photo.id);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<Answer | typeof THREW>((resolve) => {
     timer = setTimeout(() => {
@@ -100,6 +105,7 @@ async function answerOf(stage: Stage, input: ComputeUniformsInput): Promise<Answ
     console.error(`[extensions] ${extensionId}: stage "${stage.id}" computeUniforms rejected:`, e);
     return THREW;
   } finally {
+    done();
     clearTimeout(timer);
   }
 }

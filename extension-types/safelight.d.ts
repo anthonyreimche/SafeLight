@@ -1939,8 +1939,8 @@ export interface ProcessingStageContribution {
      *  It runs once per photo per render, before the photo is drawn. Every stage
      *  of a render is handed the same `input` for a photo, so stages that share a
      *  result (one lens profile behind several stages) can keep it, keyed by the
-     *  input. A render it begins of the same photo draws the bag it is handed
-     *  without asking again. Nothing it returns is stored, and the photo open in
+     *  input. A render of the same photo that it begins through your `api` draws
+     *  the bag it is handed without asking again. Nothing it returns is stored, and the photo open in
      *  Develop draws the values its extension works out there instead, except in
      *  an `slu` frame. Needs Safelight 3.2.10; older builds ignore it. */
     computeUniforms?(input: ComputeUniformsInput): Record<string, UniformValue> | null | undefined | Promise<Record<string, UniformValue> | null | undefined>;
@@ -3760,7 +3760,8 @@ export interface SafelightAPI {
          *  `options.paramBag` is merged over each photo's own extension-stage
          *  params for this render only. The render runs the registered export
          *  processors unless `options.processors` is false; a render of the same
-         *  photo started from inside its export processors runs none either way.
+         *  photo that your own export processor starts while it works on it runs
+         *  none either way.
          *  A `signal` in `options` stops the render once it fires, partway through
          *  a photo too (from Safelight 3.2.10), with the photos finished by then.
          *  Returns one entry per input, in

@@ -1594,7 +1594,8 @@ export interface SafelightAPI {
      *  `options.paramBag` is merged over each photo's own extension-stage
      *  params for this render only. The render runs the registered export
      *  processors unless `options.processors` is false; a render of the same
-     *  photo started from inside its export processors runs none either way.
+     *  photo that your own export processor starts while it works on it runs
+     *  none either way.
      *  A `signal` in `options` stops the render once it fires, partway through
      *  a photo too (from Safelight 3.2.10), with the photos finished by then.
      *  Returns one entry per input, in

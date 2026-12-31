@@ -257,6 +257,7 @@ const h = vi.hoisted(() => {
       {
         id: string;
         order: number;
+        extensionId?: string;
         settings?: unknown[];
         process?: (
           b: Blob,
@@ -974,10 +975,12 @@ describe("a rendered batch", () => {
     h.processors.nest = {
       id: "nest",
       order: 0,
+      extensionId: "acme.nest",
       process: async (blob, p) => {
         calls++;
         if (calls > 3) throw new Error("processors recursed");
-        await renderPhotosToBlobs([p], SETTINGS, undefined, { paramBag: { "own.stage.mode": 1 } });
+        await renderPhotosToBlobs([p], SETTINGS, undefined, { paramBag: { "own.stage.mode": 1 }, startedBy: "acme.nest" });
+        await exportPhotos([p], SETTINGS, undefined, undefined, { startedBy: "acme.nest" });
         return blob;
       },
     };
@@ -1058,6 +1061,34 @@ describe("a rendered batch", () => {
 
     expect(await second.blob?.text()).toBe("done:b");
     expect(await firstOut.blob?.text()).toBe("done:a");
+  });
+
+  // Two export recipes, or a gallery publish beside an export, of one photo (#503).
+  it("runs the processors of a photo another batch's processors are at work on", async () => {
+    let entered!: () => void;
+    const firstIsInside = new Promise<void>((resolve) => (entered = resolve));
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let calls = 0;
+    h.processors.mark = {
+      id: "mark",
+      order: 0,
+      process: async () => {
+        const call = ++calls;
+        if (call === 1) {
+          entered();
+          await gate;
+        }
+        return new Blob([`marked:${call}`]);
+      },
+    };
+    const first = renderPhotosToBlobs([photo("a")], SETTINGS);
+    await firstIsInside;
+    const [second] = await renderPhotosToBlobs([photo("a")], SETTINGS);
+    release();
+    const [firstOut] = await first;
+    expect(await second.blob?.text()).toBe("marked:2");
+    expect(await firstOut.blob?.text()).toBe("marked:1");
   });
 
   it("runs a processor again for a photo after the processor threw", async () => {
@@ -2760,11 +2791,12 @@ describe("an export's pixel hooks", () => {
     h.processors.nest = {
       id: "nest",
       order: 0,
+      extensionId: "acme.nest",
       processPixels: async (_frame, p) => {
         ran.push("pixels");
         if (ran.length > 3) throw new Error("processors recursed");
-        await renderPhotosToBlobs([p], TIFF8);
-        await renderPhotosToBlobs([p], TIFF8);
+        await renderPhotosToBlobs([p], TIFF8, undefined, { startedBy: "acme.nest" });
+        await renderPhotosToBlobs([p], TIFF8, undefined, { startedBy: "acme.nest" });
       },
       process: async (blob) => {
         ran.push("process");
@@ -3314,6 +3346,38 @@ describe("computed values in an export", () => {
     expect(compute).not.toHaveBeenCalled();
     expect(drawnBag()).toMatchObject({ [K1]: 0.42 });
     expect(h.samplesAsked).toEqual([undefined]);
+  });
+
+  // Two exports of a photo at once, or one beside a grid preview (#503).
+  it("draws the values worked out in each of two exports of one photo at once", async () => {
+    let answer!: () => void;
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    let asked = 0;
+    h.stages["acme.lens"] = lens(async () => {
+      if (++asked === 1) await held;
+      return { k1: 0.6 };
+    });
+    const first = renderPhotosToBlobs([photo("b")], SETTINGS);
+    await vi.waitFor(() => expect(asked).toBe(1));
+    await renderPhotosToBlobs([photo("b")], SETTINGS);
+    answer();
+    await first;
+    expect(h.FakeRenderer.instances.map((r) => r.contributed.at(-1)?.[K1])).toEqual([0.6, 0.6]);
+  });
+
+  it("draws the bag as handed for a render the stage's own extension begins of the photo", async () => {
+    let asked = 0;
+    h.stages["acme.lens"] = {
+      ...lens(async ({ photo: p }) => {
+        if (++asked > 3) throw new Error("the stage recursed");
+        await renderPhotosToBlobs([p], SETTINGS, undefined, { startedBy: "acme" });
+        return { k1: 0.6 };
+      }),
+      extensionId: "acme",
+    };
+    await renderPhotosToBlobs([photo("b")], SETTINGS);
+    expect(asked).toBe(1);
+    expect(h.FakeRenderer.instances.map((r) => r.contributed.at(-1)?.[K1])).toEqual([0.6, 0.1]);
   });
 
   it("keeps the stored values of a stage that answers nothing", async () => {

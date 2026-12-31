@@ -13,6 +13,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeScopedAPI } from "./host";
 import * as exportImage from "@/modules/export/export-image";
 import type { ExportSettings } from "@/modules/export/export-image";
+import * as headlessFrame from "@/state/headless-frame";
+import * as photoAutoAdjust from "@/state/photo-auto-adjust";
+import { DEFAULT_DEVELOP_PARAMS } from "@/catalog/types";
 import { updateSettings } from "@/state/settings-store";
 
 class SilentChannel {
@@ -75,5 +78,39 @@ describe("api.export.renderPhotos and the PNG bit depth", () => {
   it("leaves getDefaultSettings on the Preference, for a caller that reads it", () => {
     updateSettings({ exportPngBitDepth: 16 });
     expect(makeScopedAPI("ext.render").export.getDefaultSettings().pngBitDepth).toBe(16);
+  });
+});
+
+// A render an extension begins while it works on that photo for core (its
+// stage's computeUniforms, its export processor) must not call it again, and
+// only its api can say the render is its own (photo-work.ts).
+describe("a render an extension begins", () => {
+  const PARAMS = DEFAULT_DEVELOP_PARAMS;
+  const mine = expect.objectContaining({ startedBy: "ext.render" });
+
+  it("names the extension on every way to render a photo", async () => {
+    const batch = vi.mocked(exportImage.renderPhotosToBlobs);
+    const exported = vi
+      .spyOn(exportImage, "exportPhotos")
+      .mockResolvedValue([]);
+    const frame = vi.spyOn(headlessFrame, "renderPhotoFrame").mockResolvedValue(null);
+    const floats = vi.spyOn(headlessFrame, "renderPhotoFloatFrame").mockResolvedValue(null);
+    const auto = vi.spyOn(photoAutoAdjust, "autoAdjustPhoto").mockResolvedValue(null);
+    const api = makeScopedAPI("ext.render");
+    const settings = api.export.getDefaultSettings();
+
+    await api.export.renderPhotos([], undefined, undefined, { processors: false });
+    await api.export.exportPhotos([], settings);
+    await api.export.exportPhotos([], [{ settings }]);
+    await api.develop.renderPhotoFrame("p", PARAMS, { k: 1 }, { lossless: true });
+    await api.develop.renderPhotoFloatFrame("p", PARAMS, { point: "mask" });
+    await api.develop.autoAdjust.forPhoto("p", { tone: true });
+
+    expect(batch.mock.calls[0][3]).toEqual({ processors: false, startedBy: "ext.render" });
+    expect(exported.mock.calls[0].at(4)).toEqual(mine);
+    expect(exported.mock.calls[1].at(3)).toEqual(mine);
+    expect(frame).toHaveBeenCalledWith("p", PARAMS, { k: 1 }, { lossless: true, startedBy: "ext.render" });
+    expect(floats).toHaveBeenCalledWith("p", PARAMS, { point: "mask", startedBy: "ext.render" });
+    expect(auto).toHaveBeenCalledWith("p", { tone: true, startedBy: "ext.render" });
   });
 });

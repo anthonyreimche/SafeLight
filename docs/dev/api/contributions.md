@@ -215,7 +215,7 @@ computeUniforms: async ({ photo, paramBag, sourceSize, readSourceSample }) => {
 - Return the values by uniform key, inline or in a pass, as you write them for the open photo. Keys that aren't the stage's computed uniforms, and values that don't fit their type, are dropped with a warning. Return null, throw, or take longer than 30 s, and the photo draws what it has stored (3.2.10).
 - Every stage of the render is handed the same input object for a photo, and the sample is read once however many stages ask, so stages that share a result can keep it in a `WeakMap` keyed by the input.
 - It runs before the photo is drawn, in the window, once per render, so keep it to what the photo needs: a lookup, a measurement of the sample. A grid thumbnail is drawn again for every photo a paste or a preset changes.
-- A render your call begins of the same photo (`renderPhotoFrame` to measure it) draws the bag it is handed without asking again.
+- A render of the same photo that your call begins through your own `api` (`renderPhotoFrame` to measure it) draws the bag it is handed without asking again. Any other render of the photo at that moment, such as an export, asks for itself.
 - Needs Safelight 3.2.10; older builds ignore it and draw the stored values.
 
 ### Values worked out every frame: `derived`
@@ -662,7 +662,7 @@ interface ExportFrame {
 - **`processPixels`** is the better choice for mats, borders and watermarks: it keeps the file's bit depth and ICC profile and works for TIFF. Edit `frame.data` in place or return a new frame. You may change the size. An 8-bit export's values arrive multiplied by 257.
 - **`process`** gets the encoded file. Return a Blob of another image type and the file takes that type's extension.
 - A processor that throws is logged and skipped, so an export is never lost.
-- You can render more of the photo with `api.export.renderPhotos`; started from here, that render runs no export processors. Render with `context.longEdge` to match the file's pixel grid.
+- You can render more of the photo with `api.export.renderPhotos`; started from here through your own `api`, that render runs no export processors. Render with `context.longEdge` to match the file's pixel grid.
 - **`context.settings`** (`ExportOutput`) is the output the user asked for: `format`, `quality`, `longEdge`, `tiffBitDepth`/`pngBitDepth`, `colorSpace`, `sharpenAmount`/`sharpenRadius`, `includeMetadata`/`includeLocation`, those fields of [`ExportSettings`](stores.md#apiexport). The delivery, the filename template and the other processors' settings are not in it. Pass it to `api.export.renderPhotos` to build your own render of the photo with the same output choices. An optional field that isn't there takes its default: sRGB, no sharpening, 8-bit, no metadata. It is frozen, so changing it doesn't change the export. Needs Safelight 3.2.0.
 - Needs Safelight 3.1.0 for `processPixels`. Keep a `process` if you must run on older builds.
 

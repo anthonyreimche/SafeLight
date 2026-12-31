@@ -656,7 +656,7 @@ describe("api.catalog, api.events and api.export additions", () => {
     const render = vi.spyOn(thumbnailRenderer, "renderPhotoHistogram").mockResolvedValue(data);
     const photo = { id: "p1", filename: "a.jpg", exif: { colorTemperature: 5000 } } as CatalogPhoto;
     await expect(api().catalog.renderHistogram(photo)).resolves.toBe(data);
-    expect(render).toHaveBeenCalledWith(photo, freshParams(5000), {});
+    expect(render).toHaveBeenCalledWith(photo, freshParams(5000), {}, undefined, "ext.panels");
   });
 });
 

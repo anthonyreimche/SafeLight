@@ -1541,8 +1541,8 @@ export interface ProcessingStageContribution {
    *  It runs once per photo per render, before the photo is drawn. Every stage
    *  of a render is handed the same `input` for a photo, so stages that share a
    *  result (one lens profile behind several stages) can keep it, keyed by the
-   *  input. A render it begins of the same photo draws the bag it is handed
-   *  without asking again. Nothing it returns is stored, and the photo open in
+   *  input. A render of the same photo that it begins through your `api` draws
+   *  the bag it is handed without asking again. Nothing it returns is stored, and the photo open in
    *  Develop draws the values its extension works out there instead, except in
    *  an `slu` frame. Needs Safelight 3.2.10; older builds ignore it. */
   computeUniforms?(

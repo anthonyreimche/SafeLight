@@ -13,6 +13,7 @@ import { NEUTRAL_TEMPERATURE_K, type DevelopParams } from "@/catalog/types";
 import { loadSavedEdit } from "@/catalog/edit-params";
 import { autoToneStep, autoWhiteBalanceStep } from "@/rendering/auto-adjust";
 import { computeHistogram, type HistogramData } from "@/rendering/histogram";
+import type { StartedBy } from "@/extensions/photo-work";
 import { renderPhotoFrame } from "./headless-frame";
 import { useCatalogStore } from "./catalog-store";
 import { useDevelopStore } from "./develop-store";
@@ -43,8 +44,13 @@ const WHITE_BALANCE_KEYS = ["temperature", "tint"] as const;
 const MAX_PASSES = 8;
 const MAX_PASSES_BOTH = 10;
 
-async function measure(photoId: string, params: DevelopParams, paramBag: Record<string, unknown>): Promise<HistogramData | null> {
-  const frame = await renderPhotoFrame(photoId, params, paramBag);
+async function measure(
+  photoId: string,
+  params: DevelopParams,
+  paramBag: Record<string, unknown>,
+  startedBy: string | undefined,
+): Promise<HistogramData | null> {
+  const frame = await renderPhotoFrame(photoId, params, paramBag, { startedBy });
   if (!frame) return null;
   try {
     return computeHistogram(frame);
@@ -72,7 +78,7 @@ async function startingPoint(
  *  the values the last step set, and hand back the values reached for the keys
  *  asked for. Null for a photo the catalogue doesn't hold, or when any frame
  *  can't be rendered, so nothing that wasn't measured comes back. */
-export async function autoAdjustPhoto(photoId: string, options: PhotoAutoAdjustOptions): Promise<PhotoAutoAdjustResult | null> {
+export async function autoAdjustPhoto(photoId: string, options: PhotoAutoAdjustOptions & StartedBy): Promise<PhotoAutoAdjustResult | null> {
   const photo = useCatalogStore.getState().photos.find((p) => p.id === photoId);
   if (!photo) return null;
   const tone = options.tone === true;
@@ -87,7 +93,7 @@ export async function autoAdjustPhoto(photoId: string, options: PhotoAutoAdjustO
   let whiteBalanceDone = !whiteBalance;
   const passes = tone && whiteBalance ? MAX_PASSES_BOTH : MAX_PASSES;
   for (let i = 0; i < passes && !(toneDone && whiteBalanceDone); i++) {
-    const histogram = await measure(photoId, params, start.paramBag);
+    const histogram = await measure(photoId, params, start.paramBag, options.startedBy);
     if (!histogram) return null;
     const before = params;
     if (!toneDone) {
