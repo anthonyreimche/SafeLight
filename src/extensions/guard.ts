@@ -139,6 +139,8 @@ const SUBSCRIBE_CALL = /^(on|subscribe)([A-Z]|$)/;
 const FENCED_WRITERS = new Set([
   "putEditState",
   "putPhotoData",
+  "putLocalPhotoData",
+  "removeLocalPhotoDataFromHistory",
   "applyBagPatch",
   "applyParamPatches",
   "groupUndo",

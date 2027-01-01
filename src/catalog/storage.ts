@@ -57,6 +57,12 @@ export interface CatalogStorage {
    *  outside catalog.json as individual sidecar files so large payloads don't
    *  bloat the whole-file JSON rewrite on every save. */
   putPhotoBlob?(photoId: string, key: string, data: Uint8Array | null): Promise<void>;
+  /** getPhotoBlob and putPhotoBlob for data that stays on this computer: no
+   *  project history holds it (project/local-photo-blobs.ts). */
+  /** Count `key`'s data as staying here, before any of it is read or stored. */
+  keepPhotoDataLocal?(key: string): Promise<void>;
+  getLocalPhotoBlob?(photoId: string, key: string): Promise<Uint8Array | null>;
+  putLocalPhotoBlob?(photoId: string, key: string, data: Uint8Array | null): Promise<void>;
   /** Write any pending (debounced) changes now. With `unloading` (the window is
    *  closing), the write starts at once even beside one still running, since a
    *  closing page won't run a write queued behind it. */

@@ -237,6 +237,14 @@ export function blobFileName(mirrorPath: string, safeId: string): string | null 
   return /^[A-Za-z0-9._-]+$/.test(decoded) ? `${safeId}.${decoded}` : null;
 }
 
+/** Whether a history path holds data of one of `keys`, which stay on this
+ *  computer (project/local-photo-blobs.ts). */
+export function isLocalDataPath(mirrorPath: string, keys: ReadonlySet<string>): boolean {
+  if (keys.size === 0 || !mirrorPath.startsWith("blobs/")) return false;
+  const rest = blobFileName(mirrorPath, "")?.slice(1);
+  return rest !== undefined && rest.endsWith(".bin") && keys.has(rest.slice(0, -".bin".length));
+}
+
 // ── the workspace ────────────────────────────────────────────────────────────
 
 export interface MirrorWorkspace {

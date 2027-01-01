@@ -15,7 +15,7 @@
   "consent.refuse": "Nicht erlauben",
   "consent.history.title": "Den Verlauf eines Projekts senden",
   "consent.history": "„{extension}“ erlauben, den Verlauf von „{project}“ an {host} zu senden?",
-  "consent.history.detail": "Der Verlauf enthält die Bewertungen, Etiketten, Stichwörter und Bearbeitungen dieses Projekts, nicht die Fotos. Er wird an {url} gesendet und kommt von dort zurück, wenn die Erweiterung ihn abruft. Für eine andere Erweiterung oder Adresse werden Sie erneut gefragt.",
+  "consent.history.detail": "Der Verlauf enthält die Bewertungen, Etiketten, Stichwörter und Bearbeitungen dieses Projekts sowie Daten, die Erweiterungen zu den Fotos aufbewahren, aber nicht die Fotos selbst. Er wird an {url} gesendet und kommt von dort zurück, wenn die Erweiterung ihn abruft. Für eine andere Erweiterung oder Adresse werden Sie erneut gefragt.",
   "consent.connect.title": "Mit einem Server verbinden",
   "consent.connect": "„{extension}“ erlauben, sich mit {address} zu verbinden?",
   "consent.connect.detail": "„{extension}“ möchte sich mit dieser Adresse verbinden. Sie kann dort Daten senden und empfangen, bis Sie die Verbindung in ihren Einstellungen trennen.",

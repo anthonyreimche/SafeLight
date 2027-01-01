@@ -173,6 +173,29 @@ describe("what the history reads of a storage", () => {
   });
 });
 
+describe("photo data that stays on this computer", () => {
+  it("is never among the files the history reads, and goes with its photo", async () => {
+    const sl = path.join(project, ".safelight");
+    seedProject(sl);
+    const { storage } = await open(deps(), { recordsOnly: true, lock: false });
+    await storage.putPhotoBlob("a", "people.faces", new Uint8Array([1]));
+    expect(await storage.getLocalPhotoBlob("a", "people.faces")).toEqual(new Uint8Array([1]));
+    await vi.waitFor(async () => expect(await storage.listPhotoBlobFiles()).toEqual([]));
+    await storage.putLocalPhotoBlob("b", "people.faces", new Uint8Array([2]));
+    expect(await storage.listPhotoBlobFiles()).toEqual([]);
+    expect(await storage.localPhotoDataKeys()).toEqual(new Set(["people.faces"]));
+    expect(fs.readdirSync(path.join(sl, "local-blobs")).sort()).toEqual(["a.people.faces.bin", "b.people.faces.bin"]);
+    await storage.deletePhotos(["a"]);
+    expect(fs.readdirSync(path.join(sl, "local-blobs"))).toEqual(["b.people.faces.bin"]);
+  });
+
+  it("is refused by a read-only open", async () => {
+    seedProject(path.join(project, ".safelight"));
+    const { storage } = await open(deps(), { readOnly: true });
+    await expect(storage.putLocalPhotoBlob("a", "people.faces", new Uint8Array([1]))).rejects.toThrow();
+  });
+});
+
 describe("edits an extension writes", () => {
   it("are told to the history before they are stored, with each photo's edit as it stood", async () => {
     seedProject(path.join(project, ".safelight"));
