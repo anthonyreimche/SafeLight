@@ -53,8 +53,8 @@ function keepPlace(): void {
   }
 }
 
-/** An export or a render of photos under way: `at` as each photo is begun, `end`
- *  however it finishes. */
+/** An export or a render of photos under way, from before its first decode: `at` as
+ *  each photo is begun, `end` however it finishes. */
 export function noteExport(): { at: (place: UnfinishedExport) => void; end: (how?: { failed: boolean }) => void } {
   const run = Symbol("export");
   justFailed = null;

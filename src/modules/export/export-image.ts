@@ -1476,8 +1476,12 @@ export async function renderPhotosToBlobs(
   // A stop lets go of the decodes under way, the one of the photo in flight too.
   const stopDecodes = () => ahead.release();
   signal?.addEventListener("abort", stopDecodes, { once: true });
+  const underWay = noteExport();
+  const begin = (i: number) => underWay.at({ filename: photos[i].filename, at: i + 1, total: photos.length });
+  if (photos.length > 0) begin(0);
   const made = await makeBatchRenderer(settings, photos[0], ahead, options?.paramBag);
   if ("unavailable" in made) {
+    underWay.end({ failed: true });
     signal?.removeEventListener("abort", stopDecodes);
     ahead.release();
     return photos.map((photo) => noImage(photo, made.unavailable));
@@ -1486,7 +1490,6 @@ export async function renderPhotosToBlobs(
   const procSettings = settings.processorSettings ?? {};
   const out: RenderedPhoto[] = [];
   let warnedUnprofiled = false;
-  const underWay = noteExport();
   // Never rejects: a photo that can't be rendered, or whose render was stopped,
   // gets a null blob.
   const renderAt = async (i: number): Promise<RenderedPhoto> => {
@@ -1530,7 +1533,7 @@ export async function renderPhotosToBlobs(
   try {
     for (let i = 0; i < photos.length; i++) {
       if (signal?.aborted) break;
-      underWay.at({ filename: photos[i].filename, at: i + 1, total: photos.length });
+      begin(i);
       const rendering = renderAt(i);
       const rendered = await unlessStopped(rendering, signal);
       if (rendered === STOPPED) {
@@ -1846,8 +1849,12 @@ async function exportJobs(
   const starting = extensionsStarting(startedBy);
   if (starting && !(await starting)) return failAll(t("export.starting"));
   const ahead = new DecodeAhead(photos, decodeNeedsOf(jobs), signal, startedBy);
+  const underWay = noteExport();
+  const begin = (i: number) => underWay.at({ filename: photos[i].filename, at: i + 1, total: photos.length });
+  begin(0);
   const made = await makeBatchRenderer(jobs[0].settings, photos[0], ahead);
   if ("unavailable" in made) {
+    underWay.end({ failed: true });
     ahead.release();
     return failAll(made.unavailable);
   }
@@ -1865,7 +1872,6 @@ async function exportJobs(
   // The draw in flight when the signal fired: the batch's renderer is let go of
   // once it stops, at its next step.
   let unfinished: Promise<void> | null = null;
-  const underWay = noteExport();
 
   try {
     for (const run of runs) await run.readFolder();
@@ -1876,7 +1882,7 @@ async function exportJobs(
         break;
       }
       const photo = photos[i];
-      underWay.at({ filename: photo.filename, at: i + 1, total: photos.length });
+      begin(i);
       let prepared: PreparedPhoto | null = null;
       let unprepared: string | undefined;
       const taking = ahead.take(i);

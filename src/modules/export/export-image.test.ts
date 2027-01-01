@@ -1433,11 +1433,18 @@ describe("a rendered batch", () => {
         removeItem: (key: string) => void kept.delete(key),
       });
       const during: string[] = [];
+      const note = () => void during.push(...kept.values());
+      // The renderer's canvas is made ahead of the first decode, which can take the most memory.
       vi.stubGlobal("document", {
-        createElement: () => ({ ...canvas, toBlob: (done: BlobCallback) => (during.push(...kept.values()), canvas.toBlob(done)) }),
+        createElement: () => (note(), { ...canvas, toBlob: (done: BlobCallback) => (note(), canvas.toBlob(done)) }),
       });
+      const place = JSON.stringify({ filename: "a.RAF", at: 1, total: 1 });
       await renderPhotosToBlobs([photo("a")], SETTINGS);
-      expect(during.map((place) => JSON.parse(place) as unknown)).toEqual([{ filename: "a.RAF", at: 1, total: 1 }]);
+      expect(during).toEqual([place, place]);
+      expect(kept.size).toBe(0);
+
+      await exportPhotos([photo("a")], FOLDER, undefined, folder);
+      expect(during).toEqual([place, place, place, place]);
       expect(kept.size).toBe(0);
     });
 
