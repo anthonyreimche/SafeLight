@@ -33,9 +33,9 @@ export default defineConfig({
   },
   test: {
     name: "webgl",
-    // Nearly all of a test is SwiftShader compiling its programs: the slowest take up to
-    // 10 s on GitHub, where a machine can be slower still. As in vite.config.ts, a hang
-    // still fails there, just later.
+    // Nearly all of a test is SwiftShader compiling its programs: on GitHub the slowest
+    // without a limit of its own takes 11 s, and its computers differ by half or more in
+    // speed. As in vite.config.ts, a hang still fails there, just later.
     testTimeout: process.env.CI ? 30_000 : 15_000,
     // `.browser.test.ts` specs need Chromium's real image decoder rather than a
     // GL context, and ride along for the same reason: the engine Electron ships.
