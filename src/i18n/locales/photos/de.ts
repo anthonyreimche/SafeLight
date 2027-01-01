@@ -17,6 +17,7 @@ export default {
   "photos.undecoded.failed": { one: "{count} {format}-Foto kann nicht dekodiert werden.", other: "{count} {format}-Fotos können nicht dekodiert werden." },
   "photos.undecoded.open.off": "{name}, der dieses Foto liest, ist deaktiviert. Dies ist die Vorschau der Kamera.",
   "photos.undecoded.open.failed": "Die Datei dieses Fotos kann nicht dekodiert werden. Dies ist die Vorschau der Kamera.",
+  "photos.undecoded.open.kept": "Sie haben dieses Foto auf der Vorschau der Kamera bearbeitet, daher bleibt es dabei. Aktualisieren Sie die Verarbeitung, um das RAW zu öffnen. Rückgängig stellt es wieder her.",
   "photos.undecoded.turnOn": "{name} aktivieren",
   "photos.undecoded.versions": "Version wechseln…",
   "photos.undecoded.versions.title": "Eine frühere oder neuere Version des Decoders wählen, der es nicht lesen konnte",

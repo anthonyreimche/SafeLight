@@ -7,6 +7,7 @@
 // loads, then the GPU source cache if it still holds the photo, else the decode (its
 // camera preview first), and the neighbours decoded ahead afterwards.
 
+import { usesOlderDecoder } from "@/catalog/decoded-as";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Dispatch, RefObject, SetStateAction } from "react";
 import type { CatalogPhoto } from "@/catalog/types";
@@ -86,6 +87,11 @@ export interface PhotoLoadArgs {
    *  photo's edit. */
   drawSourceRef: RefObject<(bridge: RenderBridge, photo: CatalogPhoto) => void>;
 }
+
+/** previewReason, for a photo that stays on the preview its edits were made on though
+ *  the decoder that runs now may read its file. */
+const settledReason = (photo: CatalogPhoto, fallback: Fallback | null | undefined): CoreKey | null =>
+  fallback?.unsupported && usesOlderDecoder(photo) ? "develop.reason.editedOnPreview" : previewReason(fallback);
 
 /** What Develop's notice says of a photo whose load settled on `fallback`. */
 const undecodedOpen = (filename: string, fallback: Fallback | null | undefined): ReturnType<typeof useUndecoded.getState>["open"] => {
@@ -363,7 +369,7 @@ export function useDevelopPhotoLoad({
         if (cancelled) return;
         const kept = keptPreview(bridge, key);
         finalGenRef.current = kept === undefined ? bridge.sourceGen : null;
-        setSettledReason(previewReason(kept));
+        setSettledReason(settledReason(photo, kept));
         noteOpenUndecoded(undecodedOpen(photo.filename, kept));
         setSourceNotice(photo.missing ? MISSING_ORIGINAL : shownAsSdr(key) ? HDR_SHOWN_AS_SDR : null);
         syncAsShotTemp();
@@ -413,7 +419,7 @@ export function useDevelopPhotoLoad({
       syncAsShotTemp();
 
       const fallback = image.kind === "bitmap" ? image.fallback : undefined;
-      setSettledReason(previewReason(fallback));
+      setSettledReason(settledReason(photo, fallback));
       noteOpenUndecoded(undecodedOpen(photo.filename, fallback));
       if (image.kind === "bitmap" && fallback && showsEdit(image)) {
         editedPreviewRef.current = { photo, offline: fallback.offline };

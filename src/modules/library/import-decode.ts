@@ -10,7 +10,7 @@ import { decodeRawToFloat, type DecodeFailure } from "@/raw/decode";
 import { readRawInfo, type RawMetadata } from "@/raw/raw-decoder";
 import type { DecodeRequest } from "@/raw/decode-request";
 import { encodeSrgb8, readFileThumb } from "@/raw/frame-bridge";
-import { rgbaBitmap, type CodesFrom } from "@/raw/file-codes";
+import { rgbaBitmap, type FilePreview } from "@/raw/file-codes";
 import { mayHoldOwnCodes } from "@/raw/file-probe";
 import {
   distrustsEmbeddedPreview,
@@ -34,7 +34,7 @@ import { orientationToRotation, previewUprightRotation, rotateBitmap } from "@/c
 import { noteUndecoded } from "@/catalog/undecoded";
 import { getSettings, type PreviewSource } from "@/state/settings-store";
 import type { ThumbTaskResult } from "./import-thumb-task";
-import { processThumb } from "./import-thumb-pool";
+import { processCodes, processThumb } from "./import-thumb-pool";
 
 // Bake a linear Float32 RGBA buffer down to an 8-bit sRGB ImageBitmap: the
 // thumbnail of a RAW without a camera preview that will do. HDR values above 1.0 are clamped. The encode runs in the frame
@@ -367,17 +367,22 @@ async function decodeImageBitmap(
   return null;
 }
 
+const previewOf = ({ bitmap, width, height }: FilePreview): DecodedImport => ({
+  bitmap,
+  oriented: false,
+  sourceWidth: width,
+  sourceHeight: height,
+});
+
 /** A file's own codes as a bitmap at the thumbnail size, through the file's profile;
  *  null where that fails, for a file to decode at 8 bits. */
-async function ownPreview(from: CodesFrom, request: DecodeRequest | undefined): Promise<DecodedImport | null> {
+async function ownPreview(file: Blob, request: DecodeRequest | undefined): Promise<DecodedImport | null> {
   try {
     const preview = await readFileThumb(
-      { from, maxEdge: getSettings().thumbMaxEdge },
+      { from: { file }, maxEdge: getSettings().thumbMaxEdge },
       { background: request?.background, signal: request?.signal },
     );
-    return (
-      preview && { bitmap: preview.bitmap, oriented: false, sourceWidth: preview.width, sourceHeight: preview.height }
-    );
+    return preview && previewOf(preview);
   } catch {
     return null;
   }
@@ -393,7 +398,7 @@ async function decodeWith(
   if (decoder) return decodeByExtension(decoder, file, ownCodes, request);
   if (entry.id !== "browser") return null;
   if (ownCodes && (await mayHoldOwnCodes(file, "browser").catch(() => false))) {
-    const own = await ownPreview({ file }, request);
+    const own = await ownPreview(file, request);
     if (own || request?.signal?.aborted) return own;
   }
   try {
@@ -429,8 +434,9 @@ async function decodeByExtension(
   const own = readsCodes && ownCodes && (await mayHoldOwnCodes(file, format).catch(() => false));
   let outcome = await ask(readsCodes && !own);
   if (own) {
-    const preview = outcome.ok && outcome.image.kind === "codes" ? await ownPreview({ codes: outcome.image }, request) : null;
-    if (preview || signal?.aborted) return preview;
+    const drawn = outcome.ok && outcome.image.kind === "codes" ? await processCodes({ codes: outcome.image, maxEdge }) : null;
+    if (drawn?.ok) return previewOf(drawn.preview);
+    if (signal?.aborted) return null;
     if (!outcome.ok || outcome.image.kind === "codes") outcome = await ask(true);
   }
   if (!outcome.ok || outcome.image.kind === "samples") return null;

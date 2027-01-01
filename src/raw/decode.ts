@@ -182,7 +182,7 @@ export async function decodeRawToFloat(
   const tried = ruledOut ? chain.entries.filter((entry) => !ruledOut.has(decoderMarkerId(entry))) : chain.entries;
   const decoders = { tried, extended: chain.entries.some(isExtension), signature: chain.signature };
   const id = fileId(file, path);
-  if (id === undefined) return told(name, await decodeFloat(file, name, decoders, request, undefined, bytes));
+  if (id === undefined) return told(name, readAs, await decodeFloat(file, name, decoders, request, undefined, bytes));
   if (request?.background) {
     if (tried.length > 0 && tried.every((entry) => unanswered.has(answerKey(id, entry))))
       return { failure: "transient", reason: "no answer earlier this session", passedOver: true };
@@ -203,7 +203,7 @@ export async function decodeRawToFloat(
   if (!flights.has(id)) flights.set(id, flight);
   decoding.set(id, (decoding.get(id) ?? 0) + 1);
   try {
-    const decoded = told(name, await decodeFloat(file, name, decoders, { ...request, heir: () => flight.heir }, id, bytes));
+    const decoded = told(name, readAs, await decodeFloat(file, name, decoders, { ...request, heir: () => flight.heir }, id, bytes));
     if (!flight.heir) return decoded;
     flight.heir.answer(flight.heir.signal?.aborted ? ABORTED : decoded);
     return ABORTED;
@@ -220,9 +220,10 @@ export async function decodeRawToFloat(
   }
 }
 
-/** `decoded`, once the person can be told that nothing reads the file named `name`. */
-function told(name: string, decoded: Decoded): Decoded {
-  if ("failure" in decoded) {
+/** `decoded`, once the person can be told that nothing reads the file named `name`.
+ *  One that only an earlier version was asked for (`readAs`) may be read all the same. */
+function told(name: string, readAs: string | undefined, decoded: Decoded): Decoded {
+  if ("failure" in decoded && (readAs === undefined || decoded.noDecoder)) {
     if (decoded.noDecoder) noteUndecoded(name, "off");
     else if (decoded.failure === "unsupported") noteUndecoded(name, "failed");
   }

@@ -25,7 +25,10 @@ vi.mock("@/raw/pixel-bridge", () => ({
   convertPixelsThumb: h.pixelsThumb,
 }));
 
-vi.mock("./import-thumb-pool", () => ({ processThumb: h.processThumb }));
+vi.mock("./import-thumb-pool", async () => {
+  const { runCodesTask } = await import("./import-thumb-task");
+  return { processThumb: h.processThumb, processCodes: runCodesTask };
+});
 
 vi.mock("@/state/settings-store", () => ({
   getSettings: () => ({ previewSource: "auto", thumbMaxEdge: 640, decoderOrder: h.decoderOrder }),
