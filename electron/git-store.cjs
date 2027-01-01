@@ -21,6 +21,7 @@ const zlib = require("node:zlib");
 const crypto = require("node:crypto");
 const nodeFs = require("node:fs");
 const { isMirrorPath, refNameProblem, sameRefName } = require("./git-paths.cjs");
+const { createGitRewrite } = require("./git-rewrite.cjs");
 
 const MARKER = "safelight/open";
 /** The largest per-photo data file read back: above the largest the
@@ -69,6 +70,7 @@ function treeOrder(a, b) {
  */
 function createGitStore({ fs, git = require("isomorphic-git"), now = Date.now }) {
   const fsp = fs.promises;
+  const rewrite = createGitRewrite({ fs, git });
   const queues = new Map();
   /** gitdir → { oid, files: Map<path, oid>, dirs: Map<dir, oid> } for the last tree read. */
   const trees = new Map();
@@ -165,6 +167,7 @@ function createGitStore({ fs, git = require("isomorphic-git"), now = Date.now })
         .then(() => fsp.writeFile(marker, mark))
         .then(() => markers.set(markerKey(gitdir), mark))
         .catch(() => {});
+      await rewrite.resume(gitdir);
       return { ...(await headInfo(gitdir)), recovered };
     });
   }
@@ -257,7 +260,8 @@ function createGitStore({ fs, git = require("isomorphic-git"), now = Date.now })
   /** Store files from the working dir (extension per-photo data) as blobs, read
    *  again only when their size or time moved. Resolves with each path's blob id
    *  (null: no such file) and the paths whose file is larger than `limit` bytes,
-   *  which are left out. Each must lie under `root`. */
+   *  which are left out. Each must lie in `root`'s blobs/: nothing else of a
+   *  working dir, such as the data kept on this computer only, goes into a history. */
   async function putFiles(gitdir, root, files, { limit = Infinity } = {}) {
     return inTurn(gitdir, async () => {
       const statFile = path.join(gitdir, BLOB_STAT);
@@ -275,7 +279,7 @@ function createGitStore({ fs, git = require("isomorphic-git"), now = Date.now })
         checkPath(p);
         const abs = path.resolve(base, String(file));
         const rel = path.relative(base, abs);
-        if (rel.startsWith("..") || path.isAbsolute(rel)) throw new GitStoreError("bad-path", `${file} is outside the project's data.`, String(file));
+        if (rel.split(path.sep)[0] !== "blobs") throw new GitStoreError("bad-path", `${file} is outside the project's data.`, String(file));
         const st = await fsp.stat(abs).catch(() => null);
         if (!st || !st.isFile()) {
           out[p] = null;
@@ -699,6 +703,32 @@ function createGitStore({ fs, git = require("isomorphic-git"), now = Date.now })
     });
   }
 
+  // ── data files that are to be in no version ──────────────────────────────
+
+  function checkDataNames(names) {
+    if (names.length === 0 || names.some((name) => !/^[A-Za-z0-9._-]{1,200}\.bin$/.test(name)))
+      throw new GitStoreError("bad-path", "That isn't the name of extension data.", names.join(", "));
+  }
+
+  /** How many versions hold extension data files called `names` (git-rewrite.cjs). */
+  async function countData(gitdir, names) {
+    checkDataNames(names);
+    return inTurn(gitdir, () => rewrite.count(gitdir, names));
+  }
+
+  /** Take the extension data files called `names` out of every version, and
+   *  delete them; how many held one. */
+  async function dropData(gitdir, names) {
+    checkDataNames(names);
+    return inTurn(gitdir, async () => {
+      trees.delete(gitdir);
+      const versions = await rewrite.drop(gitdir, names);
+      if ((await rewrite.count(gitdir, names)) > 0)
+        throw new GitStoreError("moved", "The history moved on while its versions were being changed: try again.");
+      return versions;
+    });
+  }
+
   /** Loose objects on disk, for packLoose after a big commit. */
   async function looseObjects(gitdir) {
     const out = [];
@@ -738,6 +768,8 @@ function createGitStore({ fs, git = require("isomorphic-git"), now = Date.now })
     deleteTag,
     pack,
     unpack,
+    countData,
+    dropData,
     packLoose,
     looseObjects,
     inTurn,

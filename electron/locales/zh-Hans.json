@@ -15,7 +15,7 @@
   "consent.refuse": "不允许",
   "consent.history.title": "发送项目历史",
   "consent.history": "允许“{extension}”将“{project}”的历史发送到 {host} 吗？",
-  "consent.history.detail": "历史包含此项目的星级、色标、关键字和编辑，不包含照片。它会发送到 {url}，并在扩展获取时从那里取回。换用其他扩展或地址时会再次询问你。",
+  "consent.history.detail": "历史包含此项目的星级、色标、关键字和编辑，以及扩展随照片保存的数据，但不包含照片本身。它会发送到 {url}，并在扩展获取时从那里取回。换用其他扩展或地址时会再次询问你。",
   "consent.connect.title": "连接到服务器",
   "consent.connect": "允许“{extension}”连接到 {address} 吗？",
   "consent.connect.detail": "“{extension}”请求连接到此地址。在你于其设置中断开连接之前，它可以在那里收发数据。",

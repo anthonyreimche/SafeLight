@@ -111,4 +111,9 @@ export default {
   "source.noFile": "the source gave no file for {name}",
   "source.noPreview": "the source gave no preview for {name}",
   "source.incomplete": "the original of {name} arrived incomplete ({got} of {size} bytes)",
+  "project.historyData.title": "Take this data out of the project's history?",
+  "project.historyData.what": { one: "{count} saved version in this project's history holds data that {extension} keeps with your photos. Safelight will take the data out of it and delete it from the history. Edits, ratings, messages, dates, branches and tags stay as they are.", other: "{count} saved versions in this project's history hold data that {extension} keeps with your photos. Safelight will take the data out of them and delete it from the history. Edits, ratings, messages, dates, branches and tags stay as they are." },
+  "project.historyData.undo": "This can't be undone. The versions that change, and every version after them, get new ids.",
+  "project.historyData.shared": "Copies you already pushed or shared can't be called back, and they keep the data. Merging from a remote or a teammate that still has the old versions brings them back here. To share this history again, push it to a new, empty remote.",
+  "project.historyData.confirm": "Change the history",
 } as const;

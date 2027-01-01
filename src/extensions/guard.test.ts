@@ -89,6 +89,8 @@ describe("fenceAPI", () => {
       getEditState: vi.fn(() => null),
       putEditState: vi.fn(),
       putPhotoData: vi.fn(),
+      putLocalPhotoData: vi.fn(),
+      removeLocalPhotoDataFromHistory: vi.fn(),
       applyBagPatch: vi.fn(),
       applyParamPatches: vi.fn(),
       addPhotos: vi.fn(),
@@ -124,6 +126,8 @@ describe("fenceAPI", () => {
     expect(() => f.stores.subscribeAll("cb")).toThrow(refused);
     expect(() => f.catalog.putEditState()).toThrow(refused);
     expect(() => f.catalog.putPhotoData()).toThrow(refused);
+    expect(() => f.catalog.putLocalPhotoData()).toThrow(refused);
+    expect(() => f.catalog.removeLocalPhotoDataFromHistory()).toThrow(refused);
     expect(() => f.catalog.applyBagPatch()).toThrow(refused);
     expect(() => f.catalog.applyParamPatches()).toThrow(refused);
     expect(() => f.catalog.addPhotos()).toThrow(refused);

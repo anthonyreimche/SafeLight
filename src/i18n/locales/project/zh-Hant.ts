@@ -114,4 +114,9 @@ export default {
   "source.noFile": "來源沒有提供 {name} 的檔案",
   "source.noPreview": "來源沒有提供 {name} 的預覽",
   "source.incomplete": "{name} 的原始檔接收不完整（{got}/{size} 位元組）",
+  "project.historyData.title": "從專案歷程中移除這些資料？",
+  "project.historyData.what": { other: "此專案的歷程中有 {count} 個已儲存的版本包含 {extension} 隨相片保存的資料。Safelight 會將這些資料從中移除，並從歷程中刪除。編輯、星等、說明、日期、分支和標籤保持不變。" },
+  "project.historyData.undo": "此操作無法復原。變更的版本及其之後的所有版本都會取得新的 ID。",
+  "project.historyData.shared": "已經推送或分享的副本無法收回，它們仍保留這些資料。如果從仍有舊版本的遠端或團隊成員處合併，舊版本會回到這裡。若要再次分享此歷程，請將它推送到一個新的空遠端。",
+  "project.historyData.confirm": "變更歷程",
 } satisfies Translation<typeof en>;

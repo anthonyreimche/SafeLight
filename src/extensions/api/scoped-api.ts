@@ -1111,6 +1111,22 @@ export interface SafelightAPI {
      *  instead, and a getPhotoData of it sees the new data at once, before the
      *  write lands. Naming a photo needs Safelight 3.2.8. */
     putPhotoData(key: string, data: Uint8Array | null, photoId?: string): void;
+    /** putPhotoData for data that must stay on this computer, such as faces:
+     *  the project's history never holds it, so neither does a remote it is
+     *  pushed to or a branch shared in Studio Collab. It is kept in the
+     *  project's working folder, so it goes along when the person copies that
+     *  folder. The first call for a key, this one or either below, keeps the
+     *  key's data out of this project's history from then on, and moves
+     *  what putPhotoData stored under it over. Needs Safelight 3.4.0. */
+    putLocalPhotoData(key: string, data: Uint8Array | null, photoId?: string): void;
+    /** Take a key's data out of the versions the project's history saved before
+     *  the key was first used with putLocalPhotoData or getLocalPhotoData.
+     *  Safelight asks the person first, and says that copies already pushed or
+     *  shared keep it; call it only when they ask for it. `versions` is how many
+     *  held the data, `removed` whether it is out of them now: false when none
+     *  did, or the person said no. Rejects with a GitErrorLike. Needs Safelight
+     *  3.4.0. */
+    removeLocalPhotoDataFromHistory(key: string): Promise<{ versions: number; removed: boolean }>;
     /** Hold the canvas's pick-drag tool (an eyedropper or on-image target
      *  tool), or with null let go of it. While it's held, a press on the image
      *  calls `tool.onPress` with the point in the canvas's pixels at once;
@@ -1490,6 +1506,9 @@ export interface SafelightAPI {
      *  another photo's thumbnail or export), under `key`, or null if none
      *  exists (or no photo/project is open). */
     getPhotoData(key: string, photoId?: string): Promise<Uint8Array | null>;
+    /** Read what putLocalPhotoData stored, or what putPhotoData stored under
+     *  the same key before. Needs Safelight 3.4.0. */
+    getLocalPhotoData(key: string, photoId?: string): Promise<Uint8Array | null>;
     /** Core develop scalars that live INSIDE a structured param object (e.g.
      *  "vignette.amount", "grain.size") — the ones a top-level setParam can't
      *  reach without merging the owning object. `list()` gives each one's range

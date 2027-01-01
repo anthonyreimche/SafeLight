@@ -20,6 +20,10 @@
 // Extension data files larger than the Preferences' limit are never committed,
 // and so never touched by a write-back either: one the history can't bring
 // back is never removed or written over.
+//
+// Data an extension keeps on this computer only (putLocalPhotoData) is in no
+// commit, and a commit that holds some, from before it was kept so or from
+// another computer, never brings it back: see Snapshot.localKeys.
 
 import type { CatalogPhoto, EditState, StoredPhoto } from "@/catalog/types";
 import { freshParams, NEUTRAL_TEMPERATURE_K } from "@/catalog/types";
@@ -27,12 +31,14 @@ import type { ChangeStamp, PhotoStamps } from "@/project/change-stamps";
 import type { HistoryDirs } from "@/project/project-storage";
 import type { GitAutoReason, GitNameProblem } from "@/extensions/api/git";
 import { safeName } from "@/project/fs";
+import { dataFileRest } from "@/project/photo-blobs";
 import { GitError, type GitBridge } from "./git-bridge";
 import { blobOid, contentText, PhotoMirror } from "./mirror";
 import {
   blobFileName,
   blobMirrorPath,
   catalogMarkerText,
+  isLocalDataPath,
   MirrorTooNewError,
   parseMirrorPhoto,
   parseMirrorWorkspace,
@@ -58,6 +64,9 @@ export interface HistoryStorage {
   heldEditState(id: string): EditState | undefined;
   changeStampsOf(id: string): { photo: PhotoStamps | undefined; edit: ChangeStamp | undefined };
   listPhotoBlobFiles(): Promise<string[]>;
+  /** The keys whose per-photo data stays on this computer. Rejects when that
+   *  can't be told. */
+  localPhotoDataKeys(): Promise<ReadonlySet<string>>;
   putPhotoBlobFile(name: string, data: Uint8Array | null): Promise<void>;
 }
 
@@ -174,6 +183,8 @@ interface Snapshot {
   photos: Map<string, { key: string; path: string; oid: string }>;
   /** blobs path → its file under blobs/. */
   blobs: Map<string, string>;
+  /** The keys whose data no commit takes in and no write-back brings back. */
+  localKeys: ReadonlySet<string>;
   /** sections path → text now. */
   sections: Map<string, { text: string; section: RegisteredSection }>;
 }
@@ -368,9 +379,12 @@ export class GitService {
     const photos = await this.mirror.build(storage);
     const owners = new Map([...photos].map(([id, { key }]) => [safeName(id), key] as const));
     const blobs = new Map<string, string>();
-    for (const name of await storage.listPhotoBlobFiles()) {
+    const names = await storage.listPhotoBlobFiles();
+    // Asked after the listing: a key first used meanwhile counts for what was listed.
+    const localKeys = await storage.localPhotoDataKeys();
+    for (const name of names) {
       const p = blobMirrorPath(name, (safe) => owners.get(safe));
-      if (p) blobs.set(p, `blobs/${name}`);
+      if (p && !isLocalDataPath(p, localKeys)) blobs.set(p, `blobs/${name}`);
     }
     const sections = new Map<string, { text: string; section: RegisteredSection }>();
     for (const section of this.deps.sections()) {
@@ -381,7 +395,7 @@ export class GitService {
         console.warn(`[git] ${section.extensionId}'s ${section.section.id} couldn't be read:`, e);
       }
     }
-    return { storage, dirs: storage.history(), photos, blobs, sections };
+    return { storage, dirs: storage.history(), photos, blobs, localKeys, sections };
   }
 
   /** What differs from `tree`. Blob ids of data files come from the main
@@ -802,7 +816,7 @@ export class GitService {
     const headFiles = head?.files ?? {};
     const leftOut: string[] = [];
     for (const [p, oid] of Object.entries(target.files)) {
-      if (!p.startsWith(BLOBS) || !ownerOf(p) || current[p] === oid) continue;
+      if (!p.startsWith(BLOBS) || !ownerOf(p) || current[p] === oid || isLocalDataPath(p, snap.localKeys)) continue;
       const unsaved = snap.blobs.has(p) && (tooLarge.has(p) || current[p] !== headFiles[p]);
       if (unsaved) {
         leftOut.push(p);
@@ -972,7 +986,7 @@ export class GitService {
       picked: "ours", oursChangedAt: null, theirsChangedAt: null,
     });
     for (const p of new Set([...Object.keys(tf), ...Object.keys(bf)])) {
-      if (!p.startsWith(BLOBS) || tf[p] === bf[p] || tf[p] === of[p]) continue;
+      if (!p.startsWith(BLOBS) || tf[p] === bf[p] || tf[p] === of[p] || isLocalDataPath(p, snap.localKeys)) continue;
       if (of[p] !== bf[p]) {
         conflicts.push(conflict(p));
         continue;
@@ -1018,6 +1032,38 @@ export class GitService {
         return back;
       });
       return { savedFirst: null, restored, notInCatalogue, notInCommit: [], leftOut: [] };
+    });
+  }
+
+  // ── data that stays on this computer ─────────────────────────────────────
+
+  /** The data file's name for `key`, once `key`'s data stays on this computer:
+   *  anything else would go into the next commit again. */
+  private async localDataName(storage: HistoryStorage, key: string): Promise<string> {
+    if (!(await storage.localPhotoDataKeys()).has(safeName(key)))
+      throw new GitError("bad-path", "Only data that is kept on this computer can be taken out of a history.", key);
+    return dataFileRest(key);
+  }
+
+  /** How many saved versions hold `key`'s data; none without a history. */
+  async versionsHolding(key: string): Promise<number> {
+    const storage = this.storageOf();
+    const dir = this.writeDir(storage);
+    if (!(await this.open(dir)).initialized) return 0;
+    const name = await this.localDataName(storage, key);
+    return this.write(() => this.bridge().call<number>("countData", dir, [name]));
+  }
+
+  /** Take `key`'s data out of every saved version, which gives those and the
+   *  ones after them new ids. Resolves with how many held it. */
+  takeOutOfHistory(key: string): Promise<number> {
+    return this.write(async () => {
+      const storage = this.storageOf();
+      const dir = this.writeDir(storage);
+      await this.initialized(dir);
+      const name = await this.localDataName(storage, key);
+      this.trees.clear();
+      return this.bridge().call<number>("dropData", dir, [name]);
     });
   }
 

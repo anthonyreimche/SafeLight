@@ -114,4 +114,9 @@ export default {
   "source.noFile": "来源没有提供 {name} 的文件",
   "source.noPreview": "来源没有提供 {name} 的预览",
   "source.incomplete": "{name} 的原片接收不完整（{got}/{size} 字节）",
+  "project.historyData.title": "从项目历史中移除这些数据？",
+  "project.historyData.what": { other: "此项目的历史中有 {count} 个已保存的版本包含 {extension} 随照片保存的数据。Safelight 会将这些数据从中移除，并从历史中删除。编辑、星级、说明、日期、分支和标签保持不变。" },
+  "project.historyData.undo": "此操作无法撤销。被更改的版本及其之后的所有版本都会获得新的 ID。",
+  "project.historyData.shared": "已经推送或共享的副本无法收回，它们仍保留这些数据。如果从仍有旧版本的远程或团队成员处合并，旧版本会回到这里。要再次共享此历史，请将它推送到一个新的空远程。",
+  "project.historyData.confirm": "更改历史",
 } satisfies Translation<typeof en>;

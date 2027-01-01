@@ -24,7 +24,7 @@ Each commit holds a text mirror of the catalogue:
 |---|---|
 | `safelight.json` | The catalogue's id and the mirror's format (1). |
 | `photos/<hh>/<name>.json` | One file per photo (masters and virtual copies alike), named after its key: its path in the project ("/", Unicode NFC) plus a virtual copy's name, as Studio Collab keys photos. Catalogue ids are made at random by each computer's import, so the key, not the id, matches a photo between computers; the id that wrote the file is kept in it. |
-| `blobs/<hh>/<name>/<rest>` | Extensions' per-photo data (`putPhotoData`), byte for byte. Files over the size set in Preferences are left out, listed in `status().leftOut`, and never removed or written over by a checkout, switch or merge. |
+| `blobs/<hh>/<name>/<rest>` | Extensions' per-photo data (`putPhotoData`), byte for byte. Files over the size set in Preferences are left out, listed in `status().leftOut`, and never removed or written over by a checkout, switch or merge. Data stored with `putLocalPhotoData` (3.4.0) is in no version: see [Data that stays on this computer](#data-that-stays-on-this-computer). |
 | `sections/<extension id>/<id>.json` | Project data an extension registered with `registerHistorySection`. |
 | `workspace.json` | The saved layout that was showing, with its extension lock. The lock is never stored as accepted, and its recording time is left out. |
 
@@ -133,6 +133,19 @@ Only https remotes work. ssh and folder remotes may come later. Safelight keeps 
 - **Credentials:** when the host wants a user name and password or token, Safelight asks for them in its own window and, if the person ticks Remember, keeps them in the OS keychain. Your extension never sees them.
 - **Redirects:** a redirect to another host is refused.
 - **Uninstall:** uninstalling an extension forgets what the person allowed it and what was kept for it.
+
+## Data that stays on this computer
+
+Needs Safelight 3.4.0.
+
+An extension stores data that must not leave with the history, such as faces, with [`api.develop.putLocalPhotoData`](stores.md). Such data is in no commit, and isn't counted by `status()`. A commit that holds some, made before the extension kept it this way or on another computer, never brings it back: a checkout, a switch and a merge pass over it, and list it nowhere.
+
+`api.develop.removeLocalPhotoDataFromHistory(key)` takes an extension's own data out of the versions already saved, once the person has agreed. It changes every commit that holds some:
+
+- **What stays:** the author, dates and message of each commit, every other file in it, and the branches, tags and merges. A commit that held nothing but that data stays too, as an empty one.
+- **What changes:** a commit that held the data, and every commit after it, gets a new id, and a signature on it is dropped. Commits before the first one that held it keep theirs. Don't keep commit ids across `onChange`: one you held may be gone.
+- **Carried refs** (`refs/remotes/…`) change along with the branches. What is on a remote or another computer doesn't. A push to a remote that has the old commits is refused, and fetching from it or unpacking from a teammate who has them brings them back.
+- **If Safelight stops partway,** the history is whole, and the next open finishes the job.
 
 ## Who writes
 

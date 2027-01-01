@@ -114,4 +114,9 @@ export default {
   "source.noFile": "la source n'a fourni aucun fichier pour {name}",
   "source.noPreview": "la source n'a fourni aucun aperçu pour {name}",
   "source.incomplete": "l'original de {name} est arrivé incomplet ({got} octets sur {size})",
+  "project.historyData.title": "Retirer ces données de l'historique du projet ?",
+  "project.historyData.what": { one: "{count} version enregistrée dans l'historique de ce projet contient des données que {extension} conserve avec vos photos. Safelight les en retirera et les supprimera de l'historique. Les retouches, notes, messages, dates, branches et étiquettes restent tels quels.", other: "{count} versions enregistrées dans l'historique de ce projet contiennent des données que {extension} conserve avec vos photos. Safelight les en retirera et les supprimera de l'historique. Les retouches, notes, messages, dates, branches et étiquettes restent tels quels." },
+  "project.historyData.undo": "Cette action est irréversible. Les versions modifiées, et toutes celles qui les suivent, changent d'identifiant.",
+  "project.historyData.shared": "Les copies déjà envoyées ou partagées ne peuvent pas être rappelées, et elles gardent ces données. Une fusion depuis un dépôt distant ou un coéquipier qui a encore les anciennes versions les ramène ici. Pour partager de nouveau cet historique, envoyez-le vers un nouveau dépôt distant vide.",
+  "project.historyData.confirm": "Modifier l'historique",
 } satisfies Translation<typeof en>;

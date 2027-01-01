@@ -190,6 +190,9 @@ renderPhotoFrame(photoId, params, paramBag?, opts?: { lossless?; maxEdge? }): Pr
 renderPhotoFloatFrame(photoId, params, opts?: { space?; point?; stage?; paramBag?; maxEdge? }): Promise<FloatFrame | null>; // 3.1.0; maxEdge at "mask": 3.2.8, at every point: 3.3.1; stage: 3.2.9
 putPhotoData(key, data: Uint8Array | null, photoId?): void;  // null deletes; photoId: 3.2.8, another photo's
 getPhotoData(key, photoId?): Promise<Uint8Array | null>; // photoId: 3.2.7, another photo's
+putLocalPhotoData(key, data: Uint8Array | null, photoId?): void;  // 3.4.0: never in the project's history
+getLocalPhotoData(key, photoId?): Promise<Uint8Array | null>;     // 3.4.0
+removeLocalPhotoDataFromHistory(key): Promise<{ versions: number; removed: boolean }>; // 3.4.0
 setPickDrag(tool: PickDragTool | null): void;      // 3.2.0; uv in each call: 3.2.9
 usePickDragHeld(): boolean;                        // 3.2.0
 probe(point): Promise<[r, g, b] | null>;            // 3.2.0
@@ -333,7 +336,15 @@ Read core's own models rather than keeping a copy: copies drift, and a value wor
 - `renderPhotoFloatFrame` is at most 640 px on its long edge; `maxEdge` asks for up to 2048 px (3.3.1; older builds take it at `"mask"` only). Its `finalSource` is false while a preview stood in for the photo (on every frame from 3.3.1): measure again later rather than keep what such a frame gave. Read several frames of one photo at one `point` where you can: the first frame at a point builds a GPU program of its own, which takes seconds on Windows when it hasn't been built before. From 3.3.1 the frame waits for it while Develop goes on drawing; on older builds Develop stands still meanwhile.
 - `renderPhotoFloatFrame` at `point: "mask"` (3.2.8) is the live mask capture's frame for any photo, read at `maxEdge` up to 2048 px (default 640) from a source held at 2048 px, with `inputKey` and `finalSource` (false when a stored or embedded preview stood in for the original).
 
-**Per-photo data.** `putPhotoData` stores an opaque blob for the photo open in Develop, under a key namespaced to your extension, outside the catalogue file. Use it for large payloads such as a warp field. You own the format and when to load and save. From 3.2.8 `putPhotoData(key, data, photoId)` writes another photo's blob (a photo the catalogue holds), and a `getPhotoData` of it sees the new data at once, before the write lands.
+**Per-photo data.** `putPhotoData` stores an opaque blob for the photo open in Develop, under a key namespaced to your extension, outside the catalogue file. Use it for large payloads such as a warp field. You own the format and when to load and save. From 3.2.8 `putPhotoData(key, data, photoId)` writes another photo's blob (a photo the catalogue holds), and a `getPhotoData` of it sees the new data at once, before the write lands. Every version of the project's [history](git.md) holds this data, so it goes along when a history is pushed or a branch is shared.
+
+**Per-photo data that stays on this computer** (3.4.0). Use `putLocalPhotoData` and `getLocalPhotoData` instead for data that is nobody else's business, such as faces. They work the same way, but the data is in no version of the project's history, so it reaches no remote and nobody in Studio Collab. Safelight sees to that where it writes the history; there is nothing for you to do.
+
+- **Once a key is used this way in a project, it stays so.** The first call for it, a read or a write, keeps the key's data out of that project's history from then on, also while your extension is off and after all of it is deleted. `putPhotoData` with the same key no longer reaches the history there either.
+- **Moving over from `putPhotoData`:** keep the key and change the calls. Safelight moves what is stored under it, and a read finds it before and after. Make the first call when your extension starts or a project opens (`getLocalPhotoData` for the photos, say), so the next version is made without it.
+- **The history never touches it:** going back to an older version, switching branches and merging neither bring old data back nor delete what is there. It doesn't follow the history back either, so don't count on the two to match.
+- **Versions saved before** still hold what `putPhotoData` stored. `removeLocalPhotoDataFromHistory(key)` takes it out of them. Safelight asks the person first, with how many versions hold some and that copies already pushed or shared keep it. Call it only when the person asks for it, from a button that says what it does, in the main window. `removed` is false when no version holds any, or the person said no.
+- **Where it is:** `local-blobs/` in the project's working folder (`.safelight`), not in the person's profile. Copying the whole project folder copies it, and a folder on a shared or synced drive shares it. Say so where you tell people what you keep.
 
 Members marked 3.1.0 are undefined on older builds: check for them, or set `minAppVersion` in the [manifest](../extensions/README.md#manifest). Below `minAppVersion` an extension is neither installed nor started, a dev-folder copy included (3.2.9).
 
