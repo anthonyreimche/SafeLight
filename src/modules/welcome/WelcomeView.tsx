@@ -174,23 +174,28 @@ export function WelcomeView() {
   const showSkeletons = useDelayedFlag(cards === null);
 
   useEffect(() => {
-    const urls: string[] = [];
     let alive = true;
     void listRecentProjects().then((list) => {
-      if (!alive) return;
-      setCards(
-        list.map((p) => {
-          const coverUrl = p.cover ? URL.createObjectURL(p.cover) : null;
-          if (coverUrl) urls.push(coverUrl);
-          return { ...p, coverUrl };
-        }),
-      );
+      if (alive) setCards(list.map((p) => ({ ...p, coverUrl: p.cover ? URL.createObjectURL(p.cover) : null })));
     });
     return () => {
       alive = false;
-      for (const u of urls) URL.revokeObjectURL(u);
     };
   }, [recentsRevision]);
+
+  // A cover's URL lasts as long as its card is listed: an extension may be reading it (api.welcome).
+  const coverUrls = useRef<ReadonlySet<string>>(new Set());
+  useEffect(() => {
+    const listed = new Set((cards ?? []).flatMap((c) => c.coverUrl ?? []));
+    for (const url of coverUrls.current) if (!listed.has(url)) URL.revokeObjectURL(url);
+    coverUrls.current = listed;
+  }, [cards]);
+  useEffect(
+    () => () => {
+      for (const url of coverUrls.current) URL.revokeObjectURL(url);
+    },
+    [],
+  );
 
   const remove = async (id: string) => {
     await removeRecentProject(id);

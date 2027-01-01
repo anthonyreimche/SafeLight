@@ -31,6 +31,7 @@ vi.mock("@/project/recent", () => ({
 }));
 
 import { textIn } from "@/i18n/i18n.test-support";
+import { useProjectStore } from "@/project/project-store";
 import { updateSettings } from "@/state/settings-store";
 import { WelcomeView } from "./WelcomeView";
 import { resetSetupForTests } from "./setup/setup-store";
@@ -106,6 +107,43 @@ describe("WelcomeView", () => {
 
       await waitFor(() => expect(screen.queryByText("Rome")).toBeNull());
       expect(recents.remove).toHaveBeenCalledWith("/p/rome");
+    });
+  });
+
+  describe("a card's cover", () => {
+    const rome = { id: "/p/rome", name: "Rome", path: "/p/rome", handle: null, openedAt: Date.now(), cover: new Blob(["rome"]) };
+    let made: string[];
+    let revoked: string[];
+    beforeEach(() => {
+      made = [];
+      revoked = [];
+      vi.stubGlobal("URL", Object.assign(Object.create(URL), {
+        createObjectURL: () => (made.push(`blob:${made.length}`), made.at(-1)),
+        revokeObjectURL: (url: string) => void revoked.push(url),
+      }));
+    });
+
+    it("is kept until the list that replaces it is there, then let go", async () => {
+      recents.list = [rome];
+      render(<WelcomeView />);
+      await screen.findByText("Rome");
+
+      let ready = () => {};
+      recents.hold = new Promise((done) => (ready = done));
+      act(() => useProjectStore.setState((s) => ({ recentsRevision: s.recentsRevision + 1 })));
+      expect(revoked).toEqual([]);
+      await act(async () => ready());
+      await waitFor(() => expect(revoked).toEqual(["blob:0"]));
+      expect(made).toEqual(["blob:0", "blob:1"]);
+    });
+
+    it("is let go with its card, and the others with the screen", async () => {
+      recents.list = [rome, { ...rome, id: "/p/oslo", name: "Oslo", path: "/p/oslo" }];
+      const view = render(<WelcomeView />);
+      fireEvent.click(await screen.findByRole("button", { name: "Remove Rome from recents" }));
+      await waitFor(() => expect(revoked).toEqual(["blob:0"]));
+      view.unmount();
+      expect(revoked).toEqual(["blob:0", "blob:1"]);
     });
   });
 
