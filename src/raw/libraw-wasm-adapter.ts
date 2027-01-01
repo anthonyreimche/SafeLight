@@ -26,8 +26,9 @@
 // memory — see vite.config.ts. Without an image it answers why (DecodeFailure)
 // and the caller falls back to the in-house decoder / embedded preview. It logs
 // the reason so a silent fallback can be diagnosed. A photo it calls
-// unsupported is remembered under raw-cache.ts's DECODER_ID: bump that with the
-// vendored LibRaw or with any change to what counts as unsupported here.
+// unsupported is remembered under raw-cache.ts's librawMarkerId: bump its version
+// (official-decoders.ts) with the vendored LibRaw or with any change to what counts
+// as unsupported here.
 
 import { kelvinFromWhiteBalanceGains, whiteBalanceMultipliers } from "@/rendering/blackbody";
 import type { DecodeFailure, RawFloatImage } from "./decode-result";
@@ -35,6 +36,7 @@ import { isFujifilmRaw, parseExif } from "@/catalog/exif";
 import { normalizeRotation, orientationToRotation } from "@/catalog/orient";
 import { getSettings } from "@/state/settings-store";
 import { finishFrame, isAbandoned } from "./frame-bridge";
+import { LIBRAW_CURVE, SRGB_FROM_ACES } from "./libraw-frame";
 import { isOutOfMemory } from "./out-of-memory";
 import {
   acquireInstance,
@@ -398,10 +400,10 @@ export async function decodeRawFloatViaLibRaw(
       useCameraWb: true,
       // ACES (LibRaw -o 6), not sRGB: libraw clips its output at 0, and the
       // ACES primaries enclose every visible colour (see the header).
-      // SRGB_FROM_ACES (frame-job.ts) rotates the samples to linear sRGB.
+      // SRGB_FROM_ACES (libraw-frame.ts) rotates the samples to linear sRGB.
       outputColor: 6,
       // No `gamm`: the wrapper ignores it and always encodes Rec.709 (see
-      // LINEAR_OF_CODE in frame-job.ts), which is linearized there.
+      // LIBRAW_CURVE in libraw-frame.ts); frame-job.ts linearizes it.
       // No content-driven auto-brighten: it scaled each image so ~1% of pixels
       // clipped to white, destroying exactly the data Highlights recovery needs
       // (and made baseline brightness vary per image). LR uses a fixed baseline.
@@ -541,9 +543,11 @@ export async function decodeRawFloatViaLibRaw(
         width,
         height,
         stride,
+        curve: LIBRAW_CURVE,
+        matrix: SRGB_FROM_ACES,
         gain: scale * 2 ** -bias,
         turn: normalizeRotation(turn + (bands?.upright ?? 0)),
-        foveon: num((meta as Record<string, unknown>).is_foveon) > 0,
+        checkColour: !(num((meta as Record<string, unknown>).is_foveon) > 0),
         cacheEdge: request?.cacheEdge,
       },
       waiting,

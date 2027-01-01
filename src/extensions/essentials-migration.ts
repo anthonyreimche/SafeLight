@@ -45,13 +45,14 @@ export type MigrationStorage = Pick<
 >;
 
 /** The official extensions core no longer ships a built-in for: Library and
- *  Develop (core ships no module), and every row whose built-in is gone.
+ *  Develop (core ships no module), and every row whose built-in is gone. Not one
+ *  that comes with Safelight, which needs no install.
  *  `isBuiltin` says whether core still ships a built-in extension. */
 export function extractedEssentials(
   rows: readonly OfficialExtension[] = OFFICIAL_EXTENSIONS,
   isBuiltin: (id: string) => boolean = isBuiltinExtension,
 ): OfficialExtension[] {
-  return rows.filter((row) => row.replaces === null || !isBuiltin(row.replaces));
+  return rows.filter((row) => !row.bundled && (row.replaces === null || !isBuiltin(row.replaces)));
 }
 
 function readJson(storage: MigrationStorage, key: string): unknown {
@@ -160,6 +161,7 @@ function renameKind(storage: MigrationStorage, from: string, to: string): void {
  *  official extension's: core's key, then the extension's. */
 const CORE_PREFERENCES_MOVED: Readonly<Record<string, readonly (readonly [string, string])[]>> = {
   "safelight.basic": [["basicDetailSliders", "detailSliders"]],
+  "safelight.libraw": [["fujifilmRawDecode", "fujifilmRawDecode"]],
 };
 
 function movePreferences(storage: MigrationStorage, id: string): void {
@@ -198,6 +200,7 @@ export function prepareEssentialsMigration(
   storage: MigrationStorage,
   extracted: readonly OfficialExtension[],
 ): OfficialExtension[] {
+  for (const row of OFFICIAL_EXTENSIONS) if (row.bundled) movePreferences(storage, row.id);
   if (classifyProfile(storage) === "fresh") {
     markDone(storage, extracted.map((r) => r.id));
     return [];

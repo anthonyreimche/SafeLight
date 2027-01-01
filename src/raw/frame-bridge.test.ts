@@ -70,7 +70,7 @@ async function load() {
 
 function job(): FrameJob {
   const pixels = Uint16Array.from({ length: 5 * 3 * 3 }, (_, i) => (i * 4099) % 65536);
-  return { pixels, width: 5, height: 3, stride: 3, gain: 1.5, turn: 90, foveon: false, cacheEdge: 4 };
+  return { pixels, width: 5, height: 3, stride: 3, gain: 1.5, turn: 90, checkColour: true, cacheEdge: 4 };
 }
 
 const settle = (): Promise<void> => new Promise((r) => setTimeout(r, 0));

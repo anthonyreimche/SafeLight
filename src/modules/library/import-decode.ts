@@ -7,7 +7,7 @@
 // the fallback chain, and the size and metadata reads that share its bytes.
 
 import { decodeRawToFloat, decodeRawToBitmap, type DecodeFailure } from "@/raw/decode";
-import { extractRawMetadata, type RawMetadata } from "@/raw/libraw-wasm-adapter";
+import { readRawInfo, type RawMetadata } from "@/raw/raw-decoder";
 import type { DecodeRequest } from "@/raw/decode-pool";
 import { encodeSrgb8, readFileThumb } from "@/raw/frame-bridge";
 import { mayHoldOwnCodes } from "@/raw/file-probe";
@@ -181,9 +181,7 @@ export async function readRawMetadata(
 ): Promise<RawMetadata | undefined> {
   if (!isRawFile(file)) return undefined;
   try {
-    if (bytes) return await extractRawMetadata(bytes, request);
-    // Read for libraw alone, so it takes them without a copy.
-    return await extractRawMetadata(await file.arrayBuffer(), request, true);
+    return await readRawInfo(file, request, bytes);
   } catch {
     return undefined;
   }
@@ -419,7 +417,7 @@ async function decodeWith(
       background,
       ...(signal ? { signal } : {}),
     });
-    if (!outcome.ok) return null;
+    if (!outcome.ok || outcome.image.kind === "samples") return null;
     const { width, height, oriented, sourceWidth, sourceHeight } = outcome.image;
     const full = (sourceWidth ?? 0) > width || (sourceHeight ?? 0) > height;
     const thumb = await convertPixelsThumb(outcome.image, { maxEdge, background, ...(signal ? { signal } : {}) });

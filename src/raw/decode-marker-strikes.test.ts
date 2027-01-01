@@ -171,7 +171,7 @@ describe.each(stores)("decode markers in $name", ({ make }) => {
   it("ignores a final marker another decoder left", async () => {
     const cache = await session();
     const final = cache.decodeMarkerKey(KEY, "unsupported");
-    const stale = final.replace(cache.DECODER_ID, "libraw-0.21.3+1");
+    const stale = final.replace(cache.librawMarkerId(), "libraw-0.21.3+1");
     await h.worker?.post({ cmd: "mark", id: h.nextId++, key: stale, value: "earlier" });
 
     expect(await cache.hasDecodeMarker(KEY, "unsupported")).toBe(false);

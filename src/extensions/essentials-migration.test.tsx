@@ -217,6 +217,15 @@ describe("prepareEssentialsMigration", () => {
     expect(localStorage.getItem("sl_ext_settings_safelight.basic")).toBeNull();
   });
 
+  it("carries the Fujifilm preference to the LibRaw decoder, which it never installs", () => {
+    existing();
+    put("sl_settings_v1", { fujifilmRawDecode: "faster" });
+    expect(extractedEssentials().map((r) => r.id)).not.toContain("safelight.libraw");
+    prepareEssentialsMigration(localStorage, []);
+    expect(json("sl_ext_settings_safelight.libraw")).toEqual({ fujifilmRawDecode: "faster" });
+    expect(json("sl_settings_v1")).toEqual({ fujifilmRawDecode: "faster" });
+  });
+
   it("skips Developer Tools when the old id was disabled, and records it done", () => {
     existing();
     put("sl_ext_disabled", ["core.devtools"]);

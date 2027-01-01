@@ -52,7 +52,7 @@ vi.mock("@/raw/raw-cache", async (importOriginal) => {
   return {
     rawCacheKey: actual.rawCacheKey,
     decoderMarkerId: actual.decoderMarkerId,
-    DECODER_ID: actual.DECODER_ID,
+    librawMarkerId: actual.librawMarkerId,
     rawCacheGeneration: () => 1,
     readCachedPreview: async (key: string) => {
       h.reads.push(key);
@@ -75,11 +75,11 @@ vi.mock("@/raw/raw-cache", async (importOriginal) => {
       h.writes.push({ key, verdicts });
       return true;
     },
-    hasDecodeMarker: async (key: string, kind: string, decoder = actual.DECODER_ID) => {
+    hasDecodeMarker: async (key: string, kind: string, decoder = actual.librawMarkerId()) => {
       h.lookups.push(`${kind} ${decoder} ${key}`);
       return kind === "unsupported" && h.marked.has(`${decoder} ${key}`);
     },
-    markDecode: async (key: string, kind: string, _begunIn: number, decoder = actual.DECODER_ID) => {
+    markDecode: async (key: string, kind: string, _begunIn: number, decoder = actual.librawMarkerId()) => {
       h.marks.push(`${kind} ${decoder} ${key}`);
     },
   };

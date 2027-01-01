@@ -19,7 +19,7 @@ export const versionNotes = (libraw) =>
   [
     ["docs/dev/architecture.md", `LibRaw ${libraw}`],
     ["src/raw/vendor/libraw-wasm/PATCHES.md", `LibRaw ${libraw}`],
-    ["src/raw/raw-cache.ts", `DECODER_ID = "libraw-${libraw}+`],
+    ["src/catalog/official-decoders.ts", `unnamedVersion: "${libraw}+`],
     ["vite.config.ts", `libraw ${libraw}`],
   ].map(([file, note]) => ({ file: path.join(REPO, file), note }));
 

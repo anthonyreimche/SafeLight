@@ -25,7 +25,7 @@ import {
 } from "@/modules/library/import-photos";
 import { changesWhileClosed, refreshChangedFiles } from "@/modules/library/changed-files";
 import { setRawCacheDir } from "@/raw/raw-cache";
-import { warmDecodePool } from "@/raw/decode-pool";
+import { warmRawDecoder } from "@/raw/raw-decoder";
 import { detachedModule } from "@/state/detach";
 import {
   ProjectStorage,
@@ -187,7 +187,7 @@ function onIdle(fn: () => void): void {
 function warmDecoding(): Promise<void> {
   if (!shouldWarmDecodePool(detachedModule())) return Promise.resolve();
   return new Promise((resolve) => {
-    onIdle(() => void warmDecodePool().then(resolve, resolve));
+    onIdle(() => void warmRawDecoder().then(resolve, resolve));
   });
 }
 

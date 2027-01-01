@@ -24,10 +24,12 @@ export interface RawFloatImage {
   entry?: EncodedEntry;      // with DecodeRequest.cacheEdge: the develop-preview cache entry for `data`
   /** The decoder that made it, by the id its markers are kept under
    *  (raw-cache.ts decoderMarkerId). Set only when an extension's decoder is
-   *  among the file's decoders: libraw's alone marks as DECODER_ID. */
+   *  among the file's decoders: libraw's alone marks as librawMarkerId. */
   decoder?: string;
   /** Decoders tried before it that found nothing usable, by marker id. */
   unsupportedBy?: string[];
+  /** The decoder found part of the file missing or damaged. */
+  incomplete?: boolean;
   /** Why a decoder ahead of the one that made it failed for now (no memory left, no
    *  answer in time, a crash): that one, asked again, may make another frame. */
   insteadOf?: DecodeFailure;
@@ -39,8 +41,10 @@ export interface RawFloatImage {
 
 /** Whether a frame is worth keeping for later loads. One made because a decoder
  *  ahead of its own failed for now isn't: the next decode makes the photo's usual
- *  one. A decoder that gave no answer in time would only be waited on again. */
-export const worthKeeping = ({ insteadOf }: RawFloatImage): boolean => !insteadOf || insteadOf.timedOut === true;
+ *  one. A decoder that gave no answer in time would only be waited on again. Nor is
+ *  one of a file with a part missing, which a kept copy couldn't tell of. */
+export const worthKeeping = ({ insteadOf, incomplete }: RawFloatImage): boolean =>
+  !incomplete && (!insteadOf || insteadOf.timedOut === true);
 
 /**
  * Why a float decode produced no image. `unsupported`: the file was read and

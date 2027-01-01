@@ -39,10 +39,11 @@ import {
   type DevelopOptions,
 } from "./pixels";
 import { MAX_DECODE_PIXELS } from "./decode-limits";
+import { positive, reportedOf } from "./decoder-report";
 import { decodeRawFloatViaLibRaw } from "./libraw-wasm-adapter";
-import { decodeLinearDngFrame, finishLinearFrame, isAbandoned } from "./frame-bridge";
+import { decodeLinearDngFrame, finishFrame, finishLinearFrame, isAbandoned } from "./frame-bridge";
 import { linearDngKind, type LinearDngResult } from "./linear-dng";
-import type { BuiltFrame } from "./frame-job";
+import type { FrameResult } from "./frame-job";
 import { isOutOfMemory } from "./out-of-memory";
 import { decoderMarkerId } from "./raw-cache";
 import {
@@ -55,9 +56,10 @@ import {
   signatureOf,
   type ChainEntry,
   type ExtensionChainEntry,
+  type OwnedDecodedImage,
 } from "@/catalog/image-decoders";
+import { officialDecoder, officialDecoderComing } from "@/catalog/official-decoders";
 import { normalizeRotation, orientationToRotation } from "@/catalog/orient";
-import type { DecodedImageResult } from "@/extensions/api/library";
 import type { DecodeRequest } from "./decode-pool";
 import type { DecodeFailure, RawFloatImage } from "./decode-result";
 
@@ -216,6 +218,9 @@ export async function decodeRawToFloat(
   const name = path ?? (file instanceof File ? file.name : "");
   const asking = askLeadingDecoders(file, name);
   if (asking) await asking;
+  // Its version is part of what the decode is kept under.
+  const coming = officialDecoderComing("libraw");
+  if (coming) await coming;
   const chain = rawChain(name, file.size);
   const ruledOut = request?.ruledOut;
   const tried = ruledOut ? chain.entries.filter((entry) => !ruledOut.has(decoderMarkerId(entry))) : chain.entries;
@@ -283,7 +288,10 @@ async function decodeFloat(
   if (chain.length === 0) {
     return { failure: "unsupported", reason: "every decoder has failed on this file before", unsupportedBy: [] };
   }
-  if (!extended) return decodeWithLibRaw(file, request, id, bytes);
+  if (!extended) {
+    const decoded = await decodeWithLibRaw(file, name, request, id, bytes);
+    return signature && !("failure" in decoded) ? { ...decoded, signature } : decoded;
+  }
   const unsupportedBy: string[] = [];
   const failures: DecodeFailure[] = [];
   let skipped = false;
@@ -295,7 +303,7 @@ async function decodeFloat(
     }
     const decoded = isExtension(entry)
       ? await decodeWithExtension(entry, file, name, request, key)
-      : await decodeWithLibRaw(file, request, id, bytes);
+      : await decodeWithLibRaw(file, name, request, id, bytes);
     const decoder = decoderMarkerId(entry);
     if (!("failure" in decoded)) {
       const insteadOf = failures.find((f) => f.failure === "transient" && !f.declined);
@@ -326,7 +334,8 @@ async function decodeFloat(
 
 async function decodeWithLibRaw(
   file: Blob,
-  request: DecodeRequest | undefined,
+  name: string,
+  request: RawDecodeRequest | undefined,
   id: string | undefined,
   bytes: ArrayBuffer | (() => Promise<ArrayBuffer>) | undefined,
 ): Promise<RawFloatImage | DecodeFailure> {
@@ -346,7 +355,10 @@ async function decodeWithLibRaw(
   // the in-house fallback reads the buffer after it, and only a TIFF stream,
   // so libraw takes any other buffer read here without a copy.
   const transfer = !bytes && !isTiffStream(buffer);
-  const viaLib = await decodeRawFloatViaLibRaw(buffer, request, transfer, () => file.arrayBuffer());
+  const own = officialDecoder("libraw");
+  const viaLib = own
+    ? await decodeWithExtension(own, file, name, request, undefined, bytesOnce(buffer, transfer, file))
+    : await decodeRawFloatViaLibRaw(buffer, request, transfer, () => file.arrayBuffer());
   if (!("failure" in viaLib)) {
     if (id !== undefined) unanswered.delete(id);
     return { ...viaLib, oriented: true };
@@ -360,10 +372,10 @@ async function decodeWithLibRaw(
   if (transfer) return viaLib;
   const insteadOf = viaLib.failure === "transient" ? { insteadOf: viaLib } : {};
   if (linear === "integer") {
-    const own = await decodeWithLinearDng(buffer, !bytes, request, id);
-    if (!("failure" in own)) return { ...own, ...insteadOf };
-    if (own.failure === "aborted") return own;
-    return neither(viaLib, own.reason ?? "no reason given", own.outOfMemory);
+    const inHouse = await decodeWithLinearDng(buffer, !bytes, request, id);
+    if (!("failure" in inHouse)) return { ...inHouse, ...insteadOf };
+    if (inHouse.failure === "aborted") return inHouse;
+    return neither(viaLib, inHouse.reason ?? "no reason given", inHouse.outOfMemory);
   }
   try {
     const reader = new TiffReader(buffer);
@@ -376,6 +388,19 @@ async function decodeWithLibRaw(
   } catch (e) {
     return neither(viaLib, describeError(e), isOutOfMemory(e));
   }
+}
+
+/** How a decoder reads the file whose bytes are in `buffer`: that buffer the first
+ *  time, or a copy when it is still wanted (`transfer` false), and from the file
+ *  after that. */
+function bytesOnce(buffer: ArrayBuffer, transfer: boolean, file: Blob): () => Promise<ArrayBuffer> {
+  let handed = false;
+  return () => {
+    if (!transfer) return Promise.resolve(buffer.slice(0));
+    if (handed) return file.arrayBuffer();
+    handed = true;
+    return Promise.resolve(buffer);
+  };
 }
 
 /** libraw's verdict on a file the in-house decoder couldn't read either, for
@@ -431,25 +456,36 @@ async function decodeWithLinearDng(
   };
 }
 
-type LinearImage = Extract<DecodedImageResult, { kind: "linear" }>;
-
-const positive = (v: unknown): v is number => typeof v === "number" && v > 0 && Number.isFinite(v);
-
-/** What an extension's decoder reported of the photo, as far as it is usable. */
-function reportedOf(image: LinearImage): Pick<RawFloatImage, "asShotMultipliers" | "colorTemperature" | "rawExposureBias"> {
-  const m = image.asShotMultipliers;
-  const bias = image.rawExposureBias;
-  return {
-    ...(Array.isArray(m) && m.length === 3 && m.every(positive) ? { asShotMultipliers: [m[0], m[1], m[2]] } : {}),
-    ...(positive(image.colorTemperature) ? { colorTemperature: image.colorTemperature } : {}),
-    ...(typeof bias === "number" && Number.isFinite(bias) && bias !== 0 ? { rawExposureBias: bias } : {}),
-  };
-}
+type RawImage = Exclude<OwnedDecodedImage, { kind: "rgba8" }>;
 
 const frameSide = (v: unknown, decoded: number): number => (Number.isInteger(v) && positive(v) ? v : decoded);
 
+/** `image` as core keeps a frame: linear, turned by `turn` once it stands upright
+ *  by `upright`, with its cache entry when asked for; made off the main thread. */
+function finish(image: RawImage, upright: number, turn: number, request: RawDecodeRequest | undefined): Promise<FrameResult> {
+  const { width, height } = image;
+  const shared = { width, height, cacheEdge: request?.cacheEdge };
+  const priority = { background: request?.background, signal: request?.signal };
+  if (image.kind === "linear") {
+    return finishLinearFrame({ ...shared, pixels: image.data, turn: normalizeRotation(upright + turn) }, priority);
+  }
+  return finishFrame(
+    {
+      ...shared,
+      pixels: image.data,
+      stride: image.channels,
+      ...(image.curve ? { curve: image.curve } : {}),
+      ...(image.matrix ? { matrix: image.matrix } : {}),
+      gain: image.gain ?? 1,
+      turn: normalizeRotation(upright + (image.turn ?? 0) + turn),
+      checkColour: image.checkColour === true,
+    },
+    priority,
+  );
+}
+
 /** The file by an extension's decoder: its frame finished as libraw's is, and
- *  what it reported of the photo. `key`: how its answers on the file are
+ *  what it reported of the photo. `read`: the file's bytes, when held already. `key`: how its answers on the file are
  *  remembered (answerKey). A decoder that answers nothing, throws, or answers
  *  an image core can't use has found nothing usable in the file. */
 async function decodeWithExtension(
@@ -458,6 +494,7 @@ async function decodeWithExtension(
   name: string,
   request: RawDecodeRequest | undefined,
   key: string | undefined,
+  read?: () => Promise<ArrayBuffer>,
 ): Promise<RawFloatImage | DecodeFailure> {
   const outcome = await runExtensionDecoder(entry, file, {
     name,
@@ -467,40 +504,42 @@ async function decodeWithExtension(
     fullSize: !request?.targetEdge || request.cacheEdge !== undefined,
     ...(request?.asShotMultipliers ? { asShotMultipliers: request.asShotMultipliers } : {}),
     background: request?.background ?? false,
+    ...(request?.orientation !== undefined ? { orientation: request.orientation } : {}),
+    ...(read ? { read } : {}),
     ...(request?.signal ? { signal: request.signal } : {}),
   });
   if (!outcome.ok) {
     if (outcome.aborted) return ABORTED;
     // Passed on unread, or a failure that may pass: nothing held against the file.
     if (outcome.declined) return { failure: "transient", reason: outcome.reason, declined: true };
-    if (outcome.transient) return failedForNow(outcome.reason, outcome.reason);
-    if (!outcome.timedOut) return { failure: "unsupported", reason: outcome.reason };
-    if (key !== undefined) markUnanswered(key);
-    return { failure: "transient", reason: outcome.reason, timedOut: true };
+    const { reason, timedOut, outOfMemory, tooLarge } = outcome;
+    if (!outcome.transient && !timedOut) return { failure: "unsupported", reason, ...(tooLarge ? { tooLarge } : {}) };
+    if (timedOut && key !== undefined) markUnanswered(key);
+    return { failure: "transient", reason, ...(timedOut ? { timedOut } : {}), ...(outOfMemory ? { outOfMemory } : {}) };
   }
   if (key !== undefined) unanswered.delete(key);
   const { image } = outcome;
-  if (image.kind !== "linear") return { failure: "unsupported", reason: `${entry.label} answered 8-bit pixels` };
+  if (image.kind === "rgba8") return { failure: "unsupported", reason: `${entry.label} answered 8-bit pixels` };
   const turn = request?.turn ? normalizeRotation(request.turn) : 0;
   // A frame left as the sensor lay is turned upright here, as libraw's is.
   const uprights = image.oriented !== true && request?.orientation !== undefined;
   const upright = uprights ? orientationToRotation(request?.orientation) : 0;
-  let built: BuiltFrame;
+  // Left while a decoder that runs to its end ran: the frame is made only for a
+  // caller that took the decode over, and as that caller's, an opened photo's.
+  let waiting = request;
+  if (request?.signal?.aborted) {
+    const heir = request.heir?.();
+    if (!heir || heir.signal?.aborted) return ABORTED;
+    waiting = { ...request, signal: heir.signal, background: false };
+  }
+  let built: FrameResult;
   try {
-    built = await finishLinearFrame(
-      {
-        pixels: image.data,
-        width: image.width,
-        height: image.height,
-        turn: normalizeRotation(upright + turn),
-        cacheEdge: request?.cacheEdge,
-      },
-      { background: request?.background, signal: request?.signal },
-    );
+    built = await finish(image, upright, turn, waiting);
   } catch (e) {
     if (isAbandoned(e)) return ABORTED;
     return failedForNow(`${entry.label}: the frame couldn't be finished (${describeError(e)})`, e);
   }
+  if ("rejected" in built) return { failure: "unsupported", reason: built.rejected };
   const sourceWidth = frameSide(image.sourceWidth, image.width);
   const sourceHeight = frameSide(image.sourceHeight, image.height);
   const reduced = sourceWidth > image.width || sourceHeight > image.height;
@@ -509,6 +548,8 @@ async function decodeWithExtension(
     width: built.width,
     height: built.height,
     oriented: image.oriented === true || uprights,
+    ...(image.kind === "samples" && image.uncertain ? { suspicious: true } : {}),
+    ...(image.incomplete === true ? { incomplete: true } : {}),
     ...reportedOf(image),
     ...(reduced ? { halfSize: true, sourceWidth, sourceHeight } : {}),
     ...(turn ? { turned: turn } : {}),
