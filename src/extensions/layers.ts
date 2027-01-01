@@ -20,7 +20,9 @@ import {
   updateLayer,
   useLayers,
 } from "@/state/pixel-layers";
+import { remakeLayer, useOutdatedLayers } from "@/state/layer-makers";
 import type { LayersAPI } from "./api/layers";
+import { registerLayerMaker } from "./registry";
 
 function useMissing(): readonly string[] {
   const layers = useLayers();
@@ -36,6 +38,9 @@ export const layersAPI = (extensionId: string): LayersAPI => ({
   input: layerInput,
   add: (picture, options) => addLayer(extensionId, picture, options),
   replace: (id, picture, options) => replaceLayer(extensionId, id, picture, options),
+  registerMaker: (maker) => registerLayerMaker(extensionId, maker),
+  useOutdated: useOutdatedLayers,
+  remake: remakeLayer,
   update: (id, settings, options) => updateLayer(extensionId, id, settings, options),
   move: (id, index, options) => moveLayer(extensionId, id, index, options),
   remove: (id, options) => removeLayer(extensionId, id, options),

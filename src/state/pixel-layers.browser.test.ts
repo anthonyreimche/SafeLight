@@ -29,7 +29,7 @@ const open = () => layersIn(s().paramBag);
 const bag = () => frameStageBag(s().params, s().paramBag, "open");
 const solid = (width: number, height: number, rgba: readonly number[]): ImageData =>
   new ImageData(Uint8ClampedArray.from({ length: width * height * 4 }, (_, i) => rgba[i % 4]), width, height);
-const from = { photoId: "open", image: new ImageData(1, 1), key: "k" };
+const from = { photoId: "open", image: new ImageData(1, 1), key: "k", turn: 0 };
 
 function held(name: unknown): LayersTextureData {
   return getStageTextures()[`${LAYERS_TEXTURE}#${String(name)}`] as LayersTextureData;

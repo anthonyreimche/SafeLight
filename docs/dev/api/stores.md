@@ -394,9 +394,12 @@ list(photoId?): Promise<readonly PixelLayer[]>;                 // bottom to top
 useLayers(): readonly PixelLayer[];                             // the open photo's, as Develop draws them
 useMissing(): readonly string[];                                // ids of those whose pixels aren't on this computer
 input({ photoId?, maxEdge? }?): Promise<LayerInput | null>;     // the photo as it reaches its layers, whole
-add(picture, { name?, opacity?, blend?, mask?, recipe?, from?, photoId? }?): Promise<string>;
+add(picture, { name?, opacity?, blend?, mask?, recipe?, from?, also?, photoId? }?): Promise<string>;
 replace(id, picture, { from?, recipe?, photoId? }?): Promise<void>;
 update(id, { name?, visible?, opacity?, blend?, mask?, recipe? }, { live?, photoId? }?): Promise<void>;
+registerMaker({ make(input, layer, signal), blocked?(layer) }): void;  // how your layers are made again
+useOutdated(): readonly { id; updating; blocked }[];            // the open photo's, made before the latest edits under them
+remake(id, { signal?, photoId? }?): Promise<void>;              // has a layer's maker make it again
 move(id, index, { photoId? }?): Promise<void>;                  // 0 is the bottom
 remove(id, { photoId? }?): Promise<void>;
 picture(id, { photoId? }?): Promise<ImageBitmap | null>;
@@ -413,12 +416,25 @@ const id = await api.layers.add(await dream(input.image, 3), { name: "Dream", fr
 await api.layers.replace(id, await dream(input.image, 5), { from: input, recipe: { amount: 5 } });
 ```
 
+To have your layers made again when the photo's edit has changed under them, say how once, as your extension starts. The Pixel Layers panel then offers **Update** on each:
+
+```typescript
+api.layers.registerMaker({
+  blocked: (layer) => (isRecipe(layer.recipe) ? null : t("Made by a newer version of this extension")),
+  make: (input, layer, signal) => dream(input.image, layer.recipe.amount, signal),
+});
+```
+
+- `make` is handed the whole photo as it is now, at the layer's size, and returns the new picture. Core replaces the pixels as one step, "Update layer", and keeps the layer's blend mode, opacity, mask and recipe. Reject to leave the layer as it is. It works on a photo that isn't open too, and on one left during the run.
+- `blocked` is the reason a layer can't be made again, shown as a tooltip in place of Update. It is asked when the layers or the edit change: register the maker again when your answer does.
+- Only what reaches the layers counts as an edit under them: settings, the stages ahead of the layers, and masks that adjust something. The crop, straighten, Transform, lens geometry, Vignette, Grain and view-only stages don't.
+- `add`'s `also(paramBag)` returns values of your own to set in the same step. Use it to switch off a panel the layer stands in for, so its work isn't done twice and one undo brings it back.
 - `input()` is as large as Develop holds the open photo, up to 4096 px. The first of a session takes a few seconds while its program is built; the next ones come at once. Ask for more with `maxEdge`, up to 16.7 million pixels: the photo is then decoded first, which takes seconds for a RAW.
 - `input.image` is an `ImageData` of the whole photo, before its crop, straighten, Transform and lens correction. Hand the input back as `from`, so the picture is laid over the whole photo at whatever size it came out, and follows every later change of the crop.
 - Without `from`, the picture is taken to be of the photo as its crop and Transform show it now, which is what `captureFrame` and an export give you. It stays over that part. With a lens correction it may sit slightly off.
 - A picture is an `ImageData`, an `ImageBitmap` or a `Blob`. It is kept as an 8-bit PNG in sRGB, and made smaller past 16.7 million pixels.
 - Every change is one undo step in your name, on a photo that isn't open too. While a slider is dragged, call `update` with `live: true`, then once without it at the end.
-- Exposure or colour changed later don't change a layer. It keeps the `key` of the edit it was made from as `madeFrom`.
+- Exposure or colour changed later don't change a layer. It keeps the `key` of the edit it was made from as `madeFrom`, which `useOutdated()` compares.
 - Virtual copies share their original's pixels. Copy Settings, Paste and presets leave layers out. A pixel file is removed once no history step of the photo or its copies has it.
 - A sidecar names the layers, not their pixels. Where the pixels are missing, Develop draws the photo without that layer and an export of it fails with the reason, unless the layer is hidden.
 

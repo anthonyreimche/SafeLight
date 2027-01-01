@@ -10,7 +10,6 @@
 
 import { appendStoredSnapshots, settledSnapshotTargets } from "@/catalog/stored-edit";
 import { loadSavedEdit } from "@/catalog/edit-params";
-import { editFingerprint } from "@/catalog/edit-fingerprint";
 import {
   MAX_LAYER_PIXELS,
   MAX_PIXEL_LAYERS,
@@ -23,10 +22,9 @@ import {
   type PixelLayer,
 } from "@/catalog/pixel-layers";
 import { catalogStorage } from "@/catalog/storage";
-import { DEFAULT_DEVELOP_PARAMS, type CatalogPhoto, type DevelopParams } from "@/catalog/types";
-import type { LayerInput, LayerPhoto, LayerPicture, LayerSettings, LayerSource } from "@/extensions/api/layers";
+import type { CatalogPhoto, DevelopParams } from "@/catalog/types";
+import type { LayerAddition, LayerInput, LayerPhoto, LayerPicture, LayerSettings, LayerSource } from "@/extensions/api/layers";
 import { getExtensionName } from "@/extensions/param-registry";
-import { useRegistry, type RegisteredProcessingStage } from "@/extensions/registry";
 import { MessageError } from "@/i18n/message-error";
 import type { StageSource } from "@/rendering/float-frame";
 import { BLEND_MODES } from "@/rendering/blend-modes";
@@ -35,16 +33,11 @@ import { geometryOf } from "@/rendering/photo-geometry";
 import { getRenderBridge } from "@/rendering/render-bridge";
 import { hasLiveView, liveSourceIsFinal } from "@/rendering/render-bridge/live-status";
 import { mat3Mul } from "@/rendering/transform";
-import { layersTexture } from "@/rendering/webgl/stage-layers";
 import { photoById, useCatalogStore } from "./catalog-store";
 import { commitsAs, useDevelopStore } from "./develop-store";
 import { renderPhotoStageSource } from "./headless-frame";
 import { readPixels, storePixels, sweepLayerFilesSoon } from "./layer-files";
-
-interface Edit {
-  params: DevelopParams;
-  paramBag: Record<string, unknown>;
-}
+import { drawingStage, layerInputKey, type LayeredEdit } from "./layer-input-key";
 
 const isOpen = (photoId: string): boolean => useDevelopStore.getState().photoId === photoId;
 
@@ -55,19 +48,12 @@ function photoOf(photoId: string | undefined): CatalogPhoto {
   return photo;
 }
 
-async function editOf(photo: CatalogPhoto): Promise<Edit> {
+async function editOf(photo: CatalogPhoto): Promise<LayeredEdit> {
   if (isOpen(photo.id)) {
     const { params, paramBag } = useDevelopStore.getState();
     return { params, paramBag };
   }
   return loadSavedEdit(photo.id, photo.exif.colorTemperature);
-}
-
-/** What the photo that reaches the layers is made from: its edit without the
- *  layers and without what only frames it. */
-function layerInputKey({ params, paramBag }: Edit): string {
-  const { crop, straighten, transform, uprightMode, guidedLines } = DEFAULT_DEVELOP_PARAMS;
-  return editFingerprint({ ...params, crop, straighten, transform, uprightMode, guidedLines }, withoutLayers(paramBag));
 }
 
 /** The matrix from a place in the whole photo to one in the frame its crop and
@@ -84,20 +70,22 @@ function framePlace(photo: CatalogPhoto, params: DevelopParams): number[] | unde
 
 /** Change photo `photoId`'s layers to what `next` makes of them, as one step
  *  labelled `label` in extension `by`'s name; `live`, without a step, until
- *  commitLayers. `next` gives null to change nothing. */
+ *  commitLayers. `next` gives null to change nothing. `also` gives the other
+ *  values the step sets, of those the photo holds as it is made. */
 async function change(
   photoId: string,
   by: string,
   label: string,
   next: (layers: readonly PixelLayer[]) => readonly PixelLayer[] | null,
-  { live = false, detail }: { live?: boolean; detail?: string } = {},
+  { live = false, detail, also }: { live?: boolean; detail?: string } & Pick<LayerAddition, "also"> = {},
 ): Promise<void> {
+  const changed = (bag: Record<string, unknown>, layers: readonly PixelLayer[]) => withLayers({ ...bag, ...also?.(bag) }, layers);
   if (isOpen(photoId)) {
     const develop = useDevelopStore.getState();
     if (develop.editError !== null) throw new Error(develop.editError);
     const layers = next(layersIn(develop.paramBag));
     if (!layers) return;
-    useDevelopStore.setState((s) => ({ paramBag: withLayers(s.paramBag, layers) }));
+    useDevelopStore.setState((s) => ({ paramBag: changed(s.paramBag, layers) }));
     if (!live) await commitsAs(by, () => useDevelopStore.getState().commitEdit(label, { detail }));
   } else {
     await appendStoredSnapshots(
@@ -105,7 +93,7 @@ async function change(
       label,
       (base) => {
         const layers = next(layersIn(base.paramBag));
-        return layers && { params: base.params, paramBag: withLayers(base.paramBag, layers) };
+        return layers && { params: base.params, paramBag: changed(base.paramBag, layers) };
       },
       { source: by },
     );
@@ -117,6 +105,12 @@ function found(layers: readonly PixelLayer[], id: string): PixelLayer {
   const layer = layers.find((l) => l.id === id);
   if (!layer) throw new Error(`the photo has no layer ${id}`);
   return layer;
+}
+
+/** Layer `id` of photo `photoId` (the one open in Develop when left out). */
+export async function layerOf(id: string, photoId?: string): Promise<{ photo: CatalogPhoto; layer: PixelLayer }> {
+  const photo = photoOf(photoId);
+  return { photo, layer: found(await listLayers(photo.id), id) };
 }
 
 /** `layer` with `settings` over it, each held to what can be drawn. */
@@ -139,7 +133,8 @@ async function made(photo: CatalogPhoto, picture: LayerPicture, { from }: Pick<L
   const edit = await editOf(photo);
   const place = from ? undefined : framePlace(photo, edit.params);
   const pixels = await storePixels(catalogStorage(), layerOwner(photo), picture);
-  return { pixels, turn: photo.rotation ?? 0, madeFrom: from?.key ?? layerInputKey(edit), ...(place ? { place } : {}) };
+  const madeFrom = from ? from.key : layerInputKey(edit);
+  return { pixels, turn: from?.turn ?? photo.rotation ?? 0, ...(madeFrom === null ? {} : { madeFrom }), ...(place ? { place } : {}) };
 }
 
 /** The layers of photo `photoId` (the one open in Develop when left out), bottom
@@ -155,7 +150,7 @@ export const useLayers = (): readonly PixelLayer[] => useDevelopStore((s) => lay
 export async function addLayer(
   by: string,
   picture: LayerPicture,
-  { photoId, from, ...settings }: LayerSettings & LayerSource = {},
+  { photoId, from, also, ...settings }: LayerAddition = {},
 ): Promise<string> {
   const photo = photoOf(photoId ?? from?.photoId);
   const full = (layers: readonly PixelLayer[]): boolean => layers.length >= MAX_PIXEL_LAYERS;
@@ -172,18 +167,18 @@ export async function addLayer(
       if (full(layers)) throw tooMany();
       return [...layers, layer];
     },
-    { detail: layer.name },
+    { detail: layer.name, also },
   );
   return id;
 }
 
-/** Give layer `id` other pixels; its mask, blend mode, opacity and place in the
- *  order stay. */
+/** Give layer `id` other pixels, as a step named `label`; its mask, blend mode,
+ *  opacity and place in the order stay. */
 export async function replaceLayer(
   by: string,
   id: string,
   picture: LayerPicture,
-  { photoId, from, recipe }: LayerSource & { recipe?: unknown } = {},
+  { photoId, from, recipe, label = "Replace layer" }: LayerSource & { recipe?: unknown; label?: string } = {},
 ): Promise<void> {
   const photo = photoOf(photoId ?? from?.photoId);
   const { name } = found(await listLayers(photo.id), id);
@@ -192,9 +187,9 @@ export async function replaceLayer(
   await change(
     photo.id,
     by,
-    "Replace layer",
+    label,
     (layers) => {
-      const { place: _place, ...kept } = found(layers, id);
+      const { place: _place, madeFrom: _madeFrom, ...kept } = found(layers, id);
       const next = withSettings({ ...kept, ...source }, settings);
       return layers.map((l) => (l.id === id ? next : l));
     },
@@ -271,13 +266,10 @@ export async function layerPicture(id: string, { photoId }: LayerPhoto = {}): Pr
   return readPixels(layerOwner(photo), found(await listLayers(photo.id), id).pixels.id);
 }
 
-const drawingStage = (stages: Readonly<Record<string, RegisteredProcessingStage>>): RegisteredProcessingStage | undefined =>
-  Object.values(stages).find((s) => layersTexture(s) !== undefined);
-
 /** The extension that draws the photos' layers, or null when none does: layers
  *  are kept then, and show once one is installed and on. */
 export function layersDrawnBy(): { id: string; name: string } | null {
-  const stage = drawingStage(useRegistry.getState().processingStages);
+  const stage = drawingStage();
   return stage ? { id: stage.extensionId, name: getExtensionName(stage.extensionId) } : null;
 }
 
@@ -290,16 +282,17 @@ const DEFAULT_INPUT_EDGE = 4096;
  *  Rejects when no extension draws layers. */
 export async function layerInput({ photoId, maxEdge }: LayerPhoto & { maxEdge?: number } = {}): Promise<LayerInput | null> {
   const photo = photoOf(photoId);
-  const stage = drawingStage(useRegistry.getState().processingStages);
+  const stage = drawingStage();
   if (!stage) throw new MessageError("develop.layers.notDrawn");
   const edit = await editOf(photo);
+  const key = layerInputKey(edit);
   const [long, short] = photo.width > photo.height ? [photo.width, photo.height] : [photo.height, photo.width];
   const edge = Math.floor(Math.min(maxEdge ?? DEFAULT_INPUT_EDGE, Math.sqrt(MAX_LAYER_PIXELS * (short > 0 ? long / short : 1))));
   const live = await liveStageSource(photo.id, edit, stage.id, edge);
   const enough = live && (maxEdge === undefined || Math.max(live.width, live.height) >= Math.min(edge, long));
   const source = enough ? live : await renderPhotoStageSource(photo.id, edit.params, withoutLayers(edit.paramBag), stage.id, edge);
-  if (!source) return null;
-  return { photoId: photo.id, key: layerInputKey(edit), image: new ImageData(source.data, source.width, source.height) };
+  if (!source || key === null) return null;
+  return { photoId: photo.id, key, turn: photo.rotation ?? 0, image: new ImageData(source.data, source.width, source.height) };
 }
 
 const OWN_SOURCE_MS = 3_000;
@@ -307,7 +300,7 @@ const OWN_SOURCE_MS = 3_000;
 /** The open photo's from the source the view holds, no larger than that is, once
  *  it is the photo's own: one just opened is still waiting for it. Null when that
  *  doesn't come, or the view draws something other than the edit as it is stored. */
-async function liveStageSource(photoId: string, { params }: Edit, stage: string, edge: number): Promise<StageSource | null> {
+async function liveStageSource(photoId: string, { params }: LayeredEdit, stage: string, edge: number): Promise<StageSource | null> {
   const until = performance.now() + OWN_SOURCE_MS;
   const ours = (): boolean => isOpen(photoId) && hasLiveView();
   while (ours() && !liveSourceIsFinal() && performance.now() < until) await new Promise((resolve) => setTimeout(resolve, 50));

@@ -7762,6 +7762,8 @@ export interface LayerInput {
     image: ImageData;
     /** Names the edit it was made from: what the layer's `madeFrom` holds. */
     key: string;
+    /** The photo's rotation in degrees as it was read. */
+    turn: number;
 }
 
 /** What a layer may be given when it is made and changed to afterwards. */
@@ -7793,6 +7795,37 @@ export interface LayerSource extends LayerPhoto {
     from?: LayerInput;
 }
 
+export interface LayerAddition extends LayerSettings, LayerSource {
+    /** Other values of yours to set in the step that adds the layer, of those the
+     *  photo holds then: switch off a panel the layer stands in for here, so its
+     *  work is never done twice and one undo brings it back. */
+    also?(paramBag: Readonly<Record<string, unknown>>): Record<string, unknown>;
+}
+
+/** How your extension makes a layer again, for a person who asks for one that
+ *  was made before the photo's latest edits (api.layers.remake). */
+export interface LayerMaker {
+    /** Why this layer of yours can't be made again now, in the person's language
+     *  (a recipe you can't read, a program that is gone), or null when it can.
+     *  Left out, every layer of yours can. Register the maker again when the
+     *  answer changes. */
+    blocked?(layer: PixelLayer): string | null;
+    /** The layer's picture again, by its `recipe`, from the whole photo as it is
+     *  now, at the size the layer has. Core lays it over the photo and keeps the
+     *  layer's settings. Reject to leave the layer as it is, and stop when `signal`
+     *  aborts. */
+    make(input: LayerInput, layer: PixelLayer, signal: AbortSignal): Promise<LayerPicture>;
+}
+
+/** A layer of the open photo made before what is under it was last changed. */
+export interface OutdatedLayer {
+    id: string;
+    /** Its maker is making it again. */
+    updating: boolean;
+    /** Why it can't be made again, for a tooltip, or null when it can. */
+    blocked: string | null;
+}
+
 /** Every change is one history step in your extension's name, on a photo that
  *  isn't open in Develop too, and virtual copies share the pixels. Layers stay
  *  with their photo: Copy Settings, Paste and presets leave them out. Needs the
@@ -7819,11 +7852,24 @@ export interface LayersAPI {
     }): Promise<LayerInput | null>;
     /** Lay `picture` over the photo as its top layer. Resolves with the layer's id,
      *  and rejects when the photo has `max` already or the pixels can't be stored. */
-    add(picture: LayerPicture, options?: LayerSettings & LayerSource): Promise<string>;
+    add(picture: LayerPicture, options?: LayerAddition): Promise<string>;
     /** Give a layer, whoever made it, other pixels. Its name, blend mode, opacity,
      *  mask and place in the order stay. */
     replace(id: string, picture: LayerPicture, options?: LayerSource & {
         recipe?: unknown;
+    }): Promise<void>;
+    /** Say how your extension makes a layer of its own again. One maker per
+     *  extension: registering another takes its place. */
+    registerMaker(maker: LayerMaker): void;
+    /** React hook: the open photo's layers made before what is under them was last
+     *  changed: a setting, a mask's adjustment or an effect ahead of the layers, not
+     *  the crop or what is laid over them. */
+    useOutdated(): readonly OutdatedLayer[];
+    /** Have a layer, whoever's it is, made again by its maker from the photo as it is
+     *  now, as one step in the maker's name that keeps its settings. Rejects when it
+     *  can't be made (OutdatedLayer.blocked) or `signal` aborts. */
+    remake(id: string, options?: LayerPhoto & {
+        signal?: AbortSignal;
     }): Promise<void>;
     /** Change a layer's settings. With `live` the change is drawn without a history
      *  step, as a slider does while it is dragged: call once more without it at the
@@ -10734,6 +10780,10 @@ export interface RegisteredThumbnailFinisher extends ThumbnailFinisherContributi
     extensionId: string;
 }
 
+export interface RegisteredLayerMaker extends LayerMaker {
+    extensionId: string;
+}
+
 export interface RegisteredStylesheet extends StylesheetContribution {
     extensionId: string;
 }
@@ -10792,6 +10842,8 @@ export interface RegistryState {
     /** Keyed by contribution id, in registration order. Steps run on the
      *  thumbnails of the photos they name. */
     thumbnailFinishers: Record<string, RegisteredThumbnailFinisher>;
+    /** Keyed by extension. How each makes its pixel layers again. */
+    layerMakers: Record<string, RegisteredLayerMaker>;
     /** Keyed by contribution id, in registration order. CSS applied to every
      *  window after the core styles. */
     stylesheets: Record<string, RegisteredStylesheet>;

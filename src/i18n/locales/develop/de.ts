@@ -29,6 +29,8 @@ export default {
   "develop.tooManyEffects": "{effects} kann nicht angewendet werden. Für diese Grafikkarte sind zu viele Effekte eingeschaltet.",
   "develop.layers.full": "Ein Foto kann bis zu {count} Ebenen haben. Entferne eine, um eine andere hinzuzufügen.",
   "develop.layers.notDrawn": "Keine Erweiterung, die Ebenen anzeigt, ist aktiv. Aktiviere eine unter Erweiterungen.",
+  "develop.layers.noMaker": "Nur {name}, womit diese Ebene erstellt wurde, kann sie neu erstellen. Aktiviere es unter Erweiterungen.",
+  "develop.layers.noInput": "Das Foto konnte nicht gezeichnet werden, um die Ebene daraus zu erstellen.",
   "develop.layers.pixelsMissing": "die Pixel der Ebene „{name}“ sind nicht auf diesem Computer. Entferne die Ebene oder blende sie aus, um ohne sie zu exportieren.",
   "develop.missing.off": "Dieses Foto verwendet Anpassungen von {name}; diese Erweiterung ist ausgeschaltet.",
   "develop.missing.notInstalled": "Dieses Foto verwendet Anpassungen von {name}; diese Erweiterung ist nicht installiert.",

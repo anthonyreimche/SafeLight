@@ -29,6 +29,8 @@ export default {
   "develop.tooManyEffects": "Impossible d'appliquer {effects}. Trop d'effets sont activés pour cette carte graphique.",
   "develop.layers.full": "Une photo peut avoir {count} calques au plus. Supprimez-en un pour en ajouter un autre.",
   "develop.layers.notDrawn": "Aucune extension qui affiche les calques n'est activée. Activez-en une dans Extensions.",
+  "develop.layers.noMaker": "Seule l'extension {name}, qui a créé ce calque, peut le refaire. Activez-la dans Extensions.",
+  "develop.layers.noInput": "La photo n'a pas pu être affichée pour en faire le calque.",
   "develop.layers.pixelsMissing": "les pixels du calque « {name} » ne sont pas sur cet ordinateur. Supprimez ou masquez le calque pour exporter sans lui.",
   "develop.missing.off": "Cette photo utilise des réglages de {name}, qui est désactivée.",
   "develop.missing.notInstalled": "Cette photo utilise des réglages de {name}, qui n'est pas installée.",

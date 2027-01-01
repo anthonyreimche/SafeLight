@@ -41,7 +41,7 @@ const s = () => useDevelopStore.getState();
 const open = () => layersIn(s().paramBag);
 const labels = () => s().history.map((h) => h.label);
 const picture = new Blob(["png"]);
-const from: LayerInput = { photoId: "open", image: {} as ImageData, key: "k" };
+const from: LayerInput = { photoId: "open", image: {} as ImageData, key: "k", turn: 0 };
 
 beforeEach(async () => {
   stored = 0;

@@ -29,6 +29,8 @@ export default {
   "develop.tooManyEffects": "无法应用 {effects}。开启的效果过多，此显卡无法承受。",
   "develop.layers.full": "一张照片最多可以有 {count} 个图层。请先移除一个再添加。",
   "develop.layers.notDrawn": "没有启用可显示图层的扩展。请在“扩展”中启用一个。",
+  "develop.layers.noMaker": "只有创建此图层的 {name} 才能重新生成它。请在“扩展”中启用。",
+  "develop.layers.noInput": "无法绘制照片来生成图层。",
   "develop.layers.pixelsMissing": "图层“{name}”的像素不在这台电脑上。移除或隐藏该图层即可在没有它的情况下导出。",
   "develop.missing.off": "这张照片使用了 {name} 的调整，但它已关闭。",
   "develop.missing.notInstalled": "这张照片使用了 {name} 的调整，但它未安装。",
