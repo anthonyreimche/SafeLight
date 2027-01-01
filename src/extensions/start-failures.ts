@@ -9,25 +9,28 @@
 // extension starts, is stopped or is swept.
 
 import { create } from "zustand";
+import type { Translate } from "@/i18n";
+import { MessageError } from "@/i18n/message-error";
 import { ExtensionTimeoutError } from "./guard";
 
-export interface StartFailure {
-  reason: "threw" | "timed out" | "needs app";
-  message: string;
-}
+/** `message` is as the extension or the log words it. */
+export type StartFailure =
+  | { reason: "threw" | "timed out"; message: string }
+  /** `version`: the Safelight it needs. */
+  | { reason: "needs app"; message: string; version: string };
 
 /** The extensions that failed to start, by extension id. */
 export const useStartFailures = create<Record<string, StartFailure>>(() => ({}));
 
 /** What the extension's row, and an issue report, say of a start that failed. */
-export const startFailureText = (failure: StartFailure): string => {
+export const startFailureText = (t: Translate, failure: StartFailure): string => {
   switch (failure.reason) {
     case "timed out":
-      return "Didn't start: it took too long to start.";
+      return t("extensions.failure.slow");
     case "needs app":
-      return failure.message;
+      return t("store.versions.needsApp", { version: failure.version });
     case "threw":
-      return `Didn't start: ${failure.message}`;
+      return t("extensions.failure.threw", { error: failure.message });
   }
 };
 
@@ -40,10 +43,12 @@ export function recordStartFailure(extensionId: string, error: unknown): void {
   });
 }
 
-/** Record an extension left unstarted because its manifest's minAppVersion is
- *  above this build; `block` is appBlock's wording of why. */
-export function recordAppBlock(extensionId: string, block: string): void {
-  useStartFailures.setState({ [extensionId]: { reason: "needs app", message: block } });
+/** Record an extension left unstarted because it needs Safelight `version`,
+ *  newer than this build. Returns the error that says so. */
+export function recordAppBlock(extensionId: string, version: string): MessageError {
+  const error = new MessageError("store.versions.needsApp", { version });
+  useStartFailures.setState({ [extensionId]: { reason: "needs app", message: error.message, version } });
+  return error;
 }
 
 export function forgetStartFailure(extensionId: string): void {

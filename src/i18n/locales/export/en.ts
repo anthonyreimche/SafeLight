@@ -34,7 +34,6 @@ export default {
   "export.standIn.decoder": "Exported with a backup decoder (the usual one failed, so colours and detail may differ): {photos}.",
   "export.standIn.incomplete": "Exported from what could be read (the file is cut short on disk, so part of the photo may be missing): {photos}.",
   "export.starting": "Safelight's extensions are still starting. Try again in a moment.",
-  "export.noGraphics": "This computer can't run Safelight's image engine.",
   "export.reason.graphicsReset": "the graphics driver reset",
   "export.reason.memory": "There isn't enough memory to export it at this size. Close other apps, or export it smaller.",
   "export.reason.timedOut": "It took too long to read. Close other apps and try again.",

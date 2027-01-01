@@ -94,7 +94,7 @@ describe("in French", () => {
   it("the histogram's channels and clipping toggle", () => {
     render(<Histogram data={data} onToggleClipping={noop} showClipping={0} />);
     expect(screen.getByRole("radiogroup", { name: textIn("fr", "histogram.channels") })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Clip" }).getAttribute("title")).toBe(textIn("fr", "histogram.clipping", { key: "J" }));
+    expect(screen.getByRole("button", { name: textIn("fr", "develop.clip") }).getAttribute("title")).toBe(textIn("fr", "histogram.clipping", { key: "J" }));
   });
 
   it("switches back to English at once", () => {

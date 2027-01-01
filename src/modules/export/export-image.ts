@@ -1344,7 +1344,7 @@ async function makeBatchRenderer(
     const graphics = renderer ? null : probeGraphics();
     return {
       unavailable:
-        graphics?.webgl2 === "no" ? t("export.noGraphics") : errorReason(err),
+        graphics?.webgl2 === "no" ? t("graphics.unavailable") : errorReason(err),
     };
   }
   return { renderer, canvas };

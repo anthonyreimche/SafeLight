@@ -215,7 +215,8 @@ function ThumbnailImpl({
           {badges.map(({ id, component: Badge }) => (
             <div key={boundaryKey(id, Badge)} className="flex min-w-0 shrink">
               <ErrorBoundary
-                what={`Thumbnail badge "${id}"`}
+                part="thumbnailBadge"
+                id={id}
                 compact
                 className="rounded bg-black/50 px-1 text-[10px] leading-tight text-danger"
               >

@@ -7,6 +7,7 @@
 // spans, what a chosen release is blocked by, and when a choice is kept.
 
 import { describe, expect, it } from "vitest";
+import { tEnglish } from "@/i18n";
 import type { ExtensionRelease, RegistryVersions } from "./types";
 import {
   installBlock,
@@ -48,7 +49,7 @@ describe("latestFull", () => {
 
 describe("versionChoices", () => {
   it("lists newer pre-releases, then Latest, then older versions", () => {
-    expect(versionChoices(list, "1.2.0")).toEqual([
+    expect(versionChoices(tEnglish, list, "1.2.0")).toEqual([
       { value: "1.4.0-beta.2", label: "1.4.0-beta.2 (pre-release)" },
       { value: "1.4.0-beta.1", label: "1.4.0-beta.1 (pre-release)" },
       { value: "latest", label: "Latest (1.3.0)" },
@@ -59,7 +60,7 @@ describe("versionChoices", () => {
   });
 
   it("marks Latest when it is installed", () => {
-    expect(versionChoices([r("1.3.0"), r("1.2.0")], "1.3.0")[0]).toEqual({
+    expect(versionChoices(tEnglish, [r("1.3.0"), r("1.2.0")], "1.3.0")[0]).toEqual({
       value: "latest",
       label: "Latest (1.3.0) · installed",
     });
@@ -96,20 +97,20 @@ describe("releasesBetween", () => {
 
 describe("releaseBlock", () => {
   it("explains a release this build can't run", () => {
-    expect(releaseBlock("2.0.0", { version: "2.0.0", minAppVersion: "99.0.0" }, "3.0.0")).toBe(
+    expect(releaseBlock(tEnglish, "2.0.0", { version: "2.0.0", minAppVersion: "99.0.0" }, "3.0.0")).toBe(
       "Needs Safelight 99.0.0 or newer",
     );
   });
 
   it("explains a release whose manifest disagrees with its tag", () => {
-    expect(releaseBlock("2.0.0", { version: "1.9.0" }, "3.0.0")).toBe(
+    expect(releaseBlock(tEnglish, "2.0.0", { version: "1.9.0" }, "3.0.0")).toBe(
       "This release's safelight.json says 1.9.0",
     );
   });
 
   it("lets a good or unknown release through", () => {
-    expect(releaseBlock("2.0.0", { version: "2.0.0", minAppVersion: "2.0.0" }, "3.0.0")).toBeNull();
-    expect(releaseBlock("2.0.0", null, "3.0.0")).toBeNull();
+    expect(releaseBlock(tEnglish, "2.0.0", { version: "2.0.0", minAppVersion: "2.0.0" }, "3.0.0")).toBeNull();
+    expect(releaseBlock(tEnglish, "2.0.0", null, "3.0.0")).toBeNull();
   });
 });
 
@@ -119,26 +120,26 @@ describe("installBlock", () => {
   });
 
   it("blocks a latest version that needs a newer Safelight", () => {
-    expect(installBlock(latest("99.0.0"), "3.0.0")).toBe("Needs Safelight 99.0.0 or newer");
+    expect(installBlock(tEnglish, latest("99.0.0"), "3.0.0")).toBe("Needs Safelight 99.0.0 or newer");
   });
 
   it("blocks a branch version that needs a newer Safelight", () => {
-    expect(installBlock({ latest: { version: "1.0.0", from: "branch", minAppVersion: "3.1.0" } }, "3.0.0")).toBe(
+    expect(installBlock(tEnglish, { latest: { version: "1.0.0", from: "branch", minAppVersion: "3.1.0" } }, "3.0.0")).toBe(
       "Needs Safelight 3.1.0 or newer",
     );
   });
 
   it("blocks a repo whose releases the registry couldn't read", () => {
-    expect(installBlock({ releaseError: "v1.3.0: safelight.json says 1.2.0" }, "3.0.0")).toBe(
+    expect(installBlock(tEnglish, { releaseError: "v1.3.0: safelight.json says 1.2.0" }, "3.0.0")).toBe(
       "Can't be installed: v1.3.0: safelight.json says 1.2.0",
     );
   });
 
   it("lets a version this build runs, or an unknown one, through", () => {
-    expect(installBlock(latest("3.0.0"), "3.0.0")).toBeNull();
-    expect(installBlock(latest(), "3.0.0")).toBeNull();
-    expect(installBlock(null, "3.0.0")).toBeNull();
-    expect(installBlock(undefined, "3.0.0")).toBeNull();
+    expect(installBlock(tEnglish, latest("3.0.0"), "3.0.0")).toBeNull();
+    expect(installBlock(tEnglish, latest(), "3.0.0")).toBeNull();
+    expect(installBlock(tEnglish, null, "3.0.0")).toBeNull();
+    expect(installBlock(tEnglish, undefined, "3.0.0")).toBeNull();
   });
 });
 
@@ -148,18 +149,18 @@ describe("noVersionHere", () => {
   const reason = "Needs Safelight 3.3.1 or newer";
 
   it("names what the only version needs", () => {
-    expect(noVersionHere(listed, { version: "2.0.0", minAppVersion: "3.3.1", compatible: null }, "3.3.0")).toBe(reason);
+    expect(noVersionHere(tEnglish, listed, { version: "2.0.0", minAppVersion: "3.3.1", compatible: null }, "3.3.0")).toBe(reason);
   });
 
   it("goes by the registry until the repo has answered, and by the repo when the registry says nothing", () => {
-    expect(noVersionHere(listed, undefined, "3.3.0")).toBe(reason);
-    expect(noVersionHere(undefined, { version: "2.0.0", minAppVersion: "3.3.1", compatible: null }, "3.3.0")).toBe(reason);
+    expect(noVersionHere(tEnglish, listed, undefined, "3.3.0")).toBe(reason);
+    expect(noVersionHere(tEnglish, undefined, { version: "2.0.0", minAppVersion: "3.3.1", compatible: null }, "3.3.0")).toBe(reason);
   });
 
   it("is null when the latest or an older version runs here, or nothing is known", () => {
-    expect(noVersionHere(listed, { version: "2.0.0", minAppVersion: "3.3.1", compatible: "1.4.0" }, "3.3.0")).toBeNull();
-    expect(noVersionHere(listed, undefined, "3.3.1")).toBeNull();
-    expect(noVersionHere(undefined, undefined, "3.3.0")).toBeNull();
+    expect(noVersionHere(tEnglish, listed, { version: "2.0.0", minAppVersion: "3.3.1", compatible: "1.4.0" }, "3.3.0")).toBeNull();
+    expect(noVersionHere(tEnglish, listed, undefined, "3.3.1")).toBeNull();
+    expect(noVersionHere(tEnglish, undefined, undefined, "3.3.0")).toBeNull();
   });
 });
 

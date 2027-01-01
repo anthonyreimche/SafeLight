@@ -9,6 +9,7 @@
 import { useEffect } from "react";
 import { Markdown } from "@/extensions/Markdown";
 import { Button } from "@/extensions/ui-kit";
+import { useLanguage, useT, type LanguageCode } from "@/i18n";
 import { ModalWindow } from "@/ui/components/ModalWindow";
 import { pushEscapeHandler } from "@/ui/escape-stack";
 import { openUrl } from "@/update/update-checker";
@@ -18,10 +19,10 @@ import { CHANGELOG_URL, closeWhatsNew, useWhatsNew } from "./whats-new-store";
 const BOX =
   "flex max-h-[90%] w-[680px] max-w-[94%] flex-col overflow-hidden rounded-lg border border-border bg-surface-1 shadow-2xl";
 
-const dateOf = (iso: string): string => {
-  const t = Date.parse(`${iso}T12:00:00`);
-  return Number.isFinite(t)
-    ? new Date(t).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })
+const dateOf = (iso: string, language: LanguageCode): string => {
+  const ms = Date.parse(`${iso}T12:00:00`);
+  return Number.isFinite(ms)
+    ? new Date(ms).toLocaleDateString(language === "en" ? "en-CA" : language, { year: "numeric", month: "short", day: "numeric" })
     : "";
 };
 
@@ -31,8 +32,13 @@ export function WhatsNewDialog() {
 }
 
 function WhatsNewWindow({ releases }: { releases: ChangelogRelease[] }) {
+  const t = useT();
+  const language = useLanguage();
   useEffect(() => pushEscapeHandler(closeWhatsNew), []);
-  const title = releases.length === 1 ? `What's new in Safelight ${releases[0].version}` : "What's new in Safelight";
+  const title =
+    releases.length === 1
+      ? t("whatsNew.titleVersion", { version: releases[0].version })
+      : t("whatsNew.title");
   return (
     <ModalWindow title={title} sizeKey="whats-new" onClose={closeWhatsNew} boxClassName={BOX}>
       <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4">
@@ -40,7 +46,7 @@ function WhatsNewWindow({ releases }: { releases: ChangelogRelease[] }) {
           <section key={release.version} className="space-y-3">
             <h2 className="flex items-baseline gap-2 text-[13px] font-semibold text-text-primary">
               {release.version}
-              {release.date && <span className="text-[11px] font-normal text-text-muted">{dateOf(release.date)}</span>}
+              {release.date && <span className="text-[11px] font-normal text-text-muted">{dateOf(release.date, language)}</span>}
             </h2>
             {release.groups.map((group) => (
               <div key={group.title} className="space-y-1">
@@ -53,7 +59,7 @@ function WhatsNewWindow({ releases }: { releases: ChangelogRelease[] }) {
       </div>
 
       <div className="flex shrink-0 items-center justify-end gap-2 border-t border-border bg-surface-2 px-4 py-3">
-        <Button onClick={() => openUrl(CHANGELOG_URL)}>All changes</Button>
+        <Button onClick={() => openUrl(CHANGELOG_URL)}>{t("whatsNew.all")}</Button>
       </div>
     </ModalWindow>
   );

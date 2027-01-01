@@ -8,6 +8,7 @@
 // what the search shows.
 
 import { useEffect, useId, useState } from "react";
+import { useT, type CoreKey } from "@/i18n";
 import type { ExtensionManifest } from "@/extensions/types";
 import { moduleEntry } from "@/extensions/registry";
 import { Checkbox } from "@/extensions/ui-kit";
@@ -24,10 +25,10 @@ import {
 } from "@/extensions/dock";
 import { Switch } from "./Switch";
 
-const HOLD_REASON: Record<LayoutExtensionHold, string> = {
-  pixels: "Changes how photos look",
-  unseen: "Hasn't run yet",
-  kept: "Kept in every layout",
+const HOLD_REASON: Record<LayoutExtensionHold, CoreKey> = {
+  pixels: "workspace.layout.held.pixels",
+  unseen: "workspace.layout.held.unseen",
+  kept: "workspace.layout.held.kept",
 };
 
 type HeldChoice = LayoutExtensionChoice & { hold: LayoutExtensionHold };
@@ -38,6 +39,7 @@ const smallBtnCls =
   "rounded bg-surface-3 px-2 py-0.5 text-[10px] text-text-secondary hover:bg-surface-4 hover:text-text-primary disabled:opacity-40";
 
 export function LayoutExtensionsEditor({ layoutId }: { layoutId: string }) {
+  const t = useT();
   const layout = useUserLayouts((s) => moduleEntry(s.layouts, layoutId));
   const disabledIds = useDisabledExtensions((s) => s.ids);
   const [installed, setInstalled] = useState<ExtensionManifest[]>([]);
@@ -80,12 +82,12 @@ export function LayoutExtensionsEditor({ layoutId }: { layoutId: string }) {
         className="w-full justify-between gap-3 text-left"
       >
         <span className="text-[11px] text-text-primary">
-          Switch extensions with this layout
+          {t("workspace.layout.switch")}
         </span>
       </Switch>
       {!layout.switchesExtensions ? (
         <p className="text-[10px] leading-relaxed text-text-muted">
-          Picking this layout leaves extensions as they are.
+          {t("workspace.layout.leaves")}
         </p>
       ) : (
         <>
@@ -94,8 +96,8 @@ export function LayoutExtensionsEditor({ layoutId }: { layoutId: string }) {
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search extensions…"
-              aria-label="Search extensions"
+              placeholder={t("workspace.layout.search.placeholder")}
+              aria-label={t("workspace.layout.search")}
               spellCheck={false}
               className="min-w-0 flex-1 rounded bg-surface-2 px-1.5 py-0.5 text-[11px] text-text-primary outline-none placeholder:text-text-muted focus:bg-surface-3"
             />
@@ -104,19 +106,19 @@ export function LayoutExtensionsEditor({ layoutId }: { layoutId: string }) {
               disabled={tickable.length === 0}
               className={smallBtnCls}
             >
-              All
+              {t("workspace.layout.all")}
             </button>
             <button
               onClick={() => tickShown(false)}
               disabled={tickable.length === 0}
               className={smallBtnCls}
             >
-              None
+              {t("workspace.layout.none")}
             </button>
           </div>
           <div className="max-h-56 overflow-y-auto">
             {shown.length === 0 && (
-              <div className="px-1 py-1 text-[11px] text-text-muted">No matches.</div>
+              <div className="px-1 py-1 text-[11px] text-text-muted">{t("workspace.layout.noMatches")}</div>
             )}
             {tickable.map((c) => (
               <div key={c.id} className="rounded px-1 py-1 hover:bg-surface-2">
@@ -133,7 +135,7 @@ export function LayoutExtensionsEditor({ layoutId }: { layoutId: string }) {
                   id={heldLabelId}
                   className="mt-1 px-1 py-1 text-[9px] uppercase tracking-widest text-text-muted"
                 >
-                  Not switched by layouts
+                  {t("workspace.layout.held")}
                 </div>
                 {held.map((c) => (
                   <div
@@ -141,7 +143,7 @@ export function LayoutExtensionsEditor({ layoutId }: { layoutId: string }) {
                     className="flex items-center gap-2 px-1 py-1 text-[11px] text-text-muted"
                   >
                     <span className="min-w-0 flex-1 truncate">{c.name}</span>
-                    <span className="shrink-0 text-[10px]">{HOLD_REASON[c.hold]}</span>
+                    <span className="shrink-0 text-[10px]">{t(HOLD_REASON[c.hold])}</span>
                   </div>
                 ))}
               </div>

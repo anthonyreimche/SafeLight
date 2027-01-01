@@ -12,6 +12,7 @@
 // for a different screenshot; if the enlarged image itself fails, it closes.
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useT } from "@/i18n";
 import { suspendShortcuts } from "@/state/keybindings-store";
 import { trapTab } from "@/ui/focus-trap";
 import { Skeleton } from "@/ui/components/Skeleton";
@@ -30,18 +31,19 @@ function Thumb({
   onOpen: () => void;
   onFail: () => void;
 }) {
+  const t = useT();
   const [loaded, setLoaded] = useState(false);
   return (
     <button
       data-shot={url}
       onClick={onOpen}
-      aria-label={`Enlarge screenshot ${index + 1}`}
+      aria-label={t("store.detail.enlargeScreenshot", { n: index + 1 })}
       className={`relative h-[120px] shrink-0 overflow-hidden rounded bg-surface-2 ${loaded ? "" : "w-[214px]"}`}
     >
       {!loaded && <Skeleton className="absolute inset-0 rounded-none" />}
       <img
         src={url}
-        alt={`Screenshot ${index + 1}`}
+        alt={t("store.detail.screenshot", { n: index + 1 })}
         referrerPolicy="no-referrer"
         className="h-full w-auto object-contain"
         style={{ opacity: loaded ? 1 : 0, transition: `opacity ${MOTION_MS}ms ${EASE_OUT}` }}
@@ -53,6 +55,7 @@ function Thumb({
 }
 
 export function Screenshots({ urls }: { urls: string[] }) {
+  const t = useT();
   const [failed, setFailed] = useState<ReadonlySet<string>>(() => new Set());
   const [openUrl, setOpenUrl] = useState<string | null>(null);
   const key = urls.join("\n");
@@ -114,7 +117,7 @@ export function Screenshots({ urls }: { urls: string[] }) {
         <div
           role="dialog"
           aria-modal="true"
-          aria-label={`Screenshot ${openIndex + 1} of ${shown.length}`}
+          aria-label={t("store.detail.screenshotOf", { n: openIndex + 1, count: shown.length })}
           ref={dialogRef}
           tabIndex={-1}
           onKeyDown={onDialogKeyDown}
@@ -123,7 +126,7 @@ export function Screenshots({ urls }: { urls: string[] }) {
         >
           <img
             src={openShot}
-            alt={`Screenshot ${openIndex + 1}`}
+            alt={t("store.detail.screenshot", { n: openIndex + 1 })}
             referrerPolicy="no-referrer"
             className="max-h-full max-w-full object-contain"
           />

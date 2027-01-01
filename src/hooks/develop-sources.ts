@@ -13,6 +13,7 @@ import { onCacheEntryFilled } from "@/catalog/cache-events";
 import { convertedTargetEdge } from "@/catalog/input-profiles";
 import { loadPhotoImage, photoSourceKey, refreshStaleSource } from "@/catalog/load-image";
 import type { DecodedImage, Fallback } from "@/catalog/load-image";
+import type { CoreKey } from "@/i18n";
 import type { RenderBridge } from "@/rendering/render-bridge";
 import type { StoredSample } from "@/rendering/source-sample";
 import { standsForPhoto } from "@/state/fallback-rules";
@@ -26,15 +27,12 @@ export function isPreview(image: DecodedImage): boolean {
   return image.kind === "bitmap" && image.fallback !== undefined;
 }
 
-/** The corner's word for a photo whose original can't be read. */
-export const ORIGINAL_UNAVAILABLE = "the original isn't available";
-
 /** Why the canvas shows a preview of the photo for good, in the words of its corner. */
-export function previewReason(fallback: Fallback | null | undefined): string | null {
-  if (fallback?.unsupported) return "Safelight can't open this RAW yet";
-  if (fallback?.timedOut) return "this RAW took too long to open";
-  if (fallback?.outOfMemory) return "there isn't enough memory to open it";
-  if (fallback?.offline) return ORIGINAL_UNAVAILABLE;
+export function previewReason(fallback: Fallback | null | undefined): CoreKey | null {
+  if (fallback?.unsupported) return "develop.reason.rawUnsupported";
+  if (fallback?.timedOut) return "develop.reason.rawSlow";
+  if (fallback?.outOfMemory) return "develop.reason.memory";
+  if (fallback?.offline) return "develop.reason.originalUnavailable";
   return null;
 }
 
