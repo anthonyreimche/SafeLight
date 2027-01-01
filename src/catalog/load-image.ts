@@ -71,7 +71,7 @@ import type { HalfFrame } from "@/raw/profile-frame";
 import { isOutOfMemory } from "@/raw/out-of-memory";
 
 /** Why a load's first choice gave nothing. */
-interface Shortfall {
+export interface Shortfall {
   /** The RAW is marked unsupported: decoding it again won't help until the decoder
    *  changes. */
   unsupported: boolean;
@@ -203,6 +203,9 @@ export interface LoadImageOptions {
   // served, and a background load waits for a decode of the file under way
   // instead of resolving null.
   repeatable?: boolean;
+  // Told why when the load resolves null with nothing to show for the photo,
+  // not even its stored preview. An abandoned load tells nothing.
+  onUnread?: (why: Shortfall) => void;
 }
 
 /** Whether the RAW cache keeps photos large enough for a load that asks for `minEdge`. */
@@ -709,7 +712,10 @@ export async function loadPhotoImage(
   // The bitmap path reads a RAW's original again and decodes it outside the
   // pool; for any other photo it is left with the stored preview.
   const loaded = await loadBitmap(photo, opts, original);
-  if (!loaded) return null;
+  if (!loaded) {
+    if (!signal?.aborted) opts?.onUnread?.(shortfall);
+    return null;
+  }
   const { bitmap, fallback } = loaded;
   // A RAW's bitmap may be a reduced decode: it says nothing of the frame's size.
   if (!fallback && !isRaw) rememberSourceFrame(photo, bitmap.width, bitmap.height);
