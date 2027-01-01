@@ -19,6 +19,7 @@ import { currentDisplaySpace } from "@/rendering/display-space";
 import {
   getRenderBridge,
   liveMaskRasterBag,
+  awaitsFirstLayers,
   liveLayersBag,
   maskRastersRevision,
   pixelLayersRevision,
@@ -441,7 +442,7 @@ export function useDevelopRenderer(
     const offFilled = watchCacheFills(bridge, openPhotoIdRef);
 
     bridge.setOnFrame((frame: FrameResult) => {
-      if (awaitingSourceRef.current) {
+      if (awaitingSourceRef.current || awaitsFirstLayers()) {
         frame.bitmap.close();
         return;
       }

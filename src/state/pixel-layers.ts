@@ -29,6 +29,7 @@ import { getExtensionName } from "@/extensions/param-registry";
 import { useRegistry, type RegisteredProcessingStage } from "@/extensions/registry";
 import { MessageError } from "@/i18n/message-error";
 import type { StageSource } from "@/rendering/float-frame";
+import { BLEND_MODES } from "@/rendering/blend-modes";
 import { WHOLE_IMAGE } from "@/rendering/geometry";
 import { geometryOf } from "@/rendering/photo-geometry";
 import { getRenderBridge } from "@/rendering/render-bridge";
@@ -210,6 +211,13 @@ const CHANGED: readonly (readonly [keyof LayerSettings, string])[] = [
   ["name", "Rename layer"],
 ];
 
+/** What `settings` set, as History tells it beside the layer's name. */
+function valueText(layer: PixelLayer, settings: LayerSettings): string {
+  if (settings.opacity !== undefined) return `${Math.round(layer.opacity * 100)}%`;
+  if (settings.blend !== undefined) return BLEND_MODES[layer.blend]?.label ?? "";
+  return "";
+}
+
 /** Change layer `id`'s settings. `live` draws the change without a history step,
  *  as a slider does while it is dragged; the next one without it takes them all. */
 export async function updateLayer(
@@ -228,7 +236,7 @@ export async function updateLayer(
     by,
     label,
     (layers) => layers.map((l) => (l.id === id ? withSettings(l, settings) : l)),
-    { live, detail: next.name },
+    { live, detail: [next.name, valueText(next, settings)].filter(Boolean).join(" · ") },
   );
 }
 
@@ -273,19 +281,29 @@ export function layersDrawnBy(): { id: string; name: string } | null {
   return stage ? { id: stage.extensionId, name: getExtensionName(stage.extensionId) } : null;
 }
 
-/** The long edge of a 3:2 picture at the most pixels a layer may have. */
+/** As large as Develop holds a layer (SHARED_LAYERS_EDGE). */
 const DEFAULT_INPUT_EDGE = 4096;
 
+/** The long edge of the photo's own source the live view holds, or null while it
+ *  holds none of photo `photoId`. */
+function heldEdge(photoId: string): number | null {
+  if (!isOpen(photoId) || !liveSourceIsFinal()) return null;
+  const { width, height } = useDevelopStore.getState().sourceSize;
+  return Math.max(width, height) || null;
+}
+
 /** The photo as it reaches its layers, whole, at most `maxEdge` px on its long
- *  edge and never more than a layer may hold: what to make a layer from. Null when
- *  the photo can't be drawn. Rejects when no extension draws layers. */
-export async function layerInput({ photoId, maxEdge = DEFAULT_INPUT_EDGE }: LayerPhoto & { maxEdge?: number } = {}): Promise<LayerInput | null> {
+ *  edge (left out: as large as Develop holds the open photo) and never more than a
+ *  layer may hold: what to make a layer from. Null when the photo can't be drawn.
+ *  Rejects when no extension draws layers. */
+export async function layerInput({ photoId, maxEdge }: LayerPhoto & { maxEdge?: number } = {}): Promise<LayerInput | null> {
   const photo = photoOf(photoId);
   const stage = drawingStage(useRegistry.getState().processingStages);
   if (!stage) throw new MessageError("develop.layers.notDrawn");
   const edit = await editOf(photo);
   const aspect = photo.width > 0 && photo.height > 0 ? Math.max(photo.width, photo.height) / Math.min(photo.width, photo.height) : 1;
-  const edge = Math.floor(Math.min(maxEdge, Math.sqrt(MAX_LAYER_PIXELS * aspect)));
+  const asked = maxEdge ?? Math.min(DEFAULT_INPUT_EDGE, heldEdge(photo.id) ?? DEFAULT_INPUT_EDGE);
+  const edge = Math.floor(Math.min(asked, Math.sqrt(MAX_LAYER_PIXELS * aspect)));
   const source = (await liveStageSource(photo, edit, stage.id, edge)) ?? (await renderPhotoStageSource(photo.id, edit.params, withoutLayers(edit.paramBag), stage.id, edge));
   if (!source) return null;
   return { photoId: photo.id, key: layerInputKey(edit), image: new ImageData(source.data, source.width, source.height) };
@@ -294,9 +312,9 @@ export async function layerInput({ photoId, maxEdge = DEFAULT_INPUT_EDGE }: Laye
 /** The open photo's from the source the view holds, when that is the photo's own,
  *  as large as asked, and the view draws the edit as it is stored. */
 async function liveStageSource(photo: CatalogPhoto, { params }: Edit, stage: string, edge: number): Promise<StageSource | null> {
-  if (!isOpen(photo.id) || !liveSourceIsFinal()) return null;
+  const held = heldEdge(photo.id);
+  if (held === null) return null;
   const { sourceSize, bypassedPanels, previewParams } = useDevelopStore.getState();
-  const held = Math.max(sourceSize.width, sourceSize.height);
   const own = Math.max(sourceSize.fullWidth, sourceSize.fullHeight);
   if (held < Math.min(edge, own) || previewParams !== null || Object.values(bypassedPanels).some(Boolean)) return null;
   const source = await getRenderBridge().captureStageSource(params, stage, edge);

@@ -82,6 +82,7 @@ export {
   withoutMaskRasters,
 } from "./render-bridge/mask-rasters";
 export {
+  awaitsFirstLayers,
   liveLayersBag,
   pixelLayersRevision,
   subscribePixelLayers,

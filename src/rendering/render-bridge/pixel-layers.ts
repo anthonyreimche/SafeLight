@@ -8,9 +8,9 @@
 // (stage-texture-providers.ts), each the pixels of one photo's layers, packed at
 // one size. The live view, thumbnails and headless frames share a copy held to
 // what every graphics card can take with its mip levels; an export gets its own,
-// at the layers' own size. Once a photo's new variant is held the older ones go,
-// bar the last, which an undo comes back to. The live view keeps drawing the last
-// layers it had while the next are read, so adding one doesn't blink the others off.
+// at the layers' own size. One goes once no frame draws with it. The live
+// view keeps drawing the last layers it had while the next are read, so adding one
+// doesn't blink the others off.
 
 import { create } from "zustand";
 import type { StageTextureData } from "@/extensions/types";
@@ -94,10 +94,6 @@ function noteMissing(id: string, missing: boolean): void {
   useMissingLayerPixels.setState(next, true);
 }
 
-/** The variants made without some of their pixels, which are looked for again
- *  once nothing draws with them. */
-const incomplete = new Set<string>();
-
 let version = 0;
 
 async function provide(
@@ -121,7 +117,6 @@ async function provide(
       // A view draws the others; a file mustn't be written without one that shows.
       const layer = layersIn(bag).find((l) => l.pixels.id === id);
       if (forExport && layer?.visible) throw new MessageError("develop.layers.pixelsMissing", { name: layer.name });
-      incomplete.add(variant);
       continue;
     }
     try {
@@ -134,21 +129,26 @@ async function provide(
   return packed;
 }
 
-/** The variants held besides what frames draw with now: the last one alone. */
-const KEPT = 1;
-/** The variants made for each layers texture, oldest first. */
-const made = new Map<string, string[]>();
+/** The shared variants made for each layers texture. */
+const made = new Map<string, Set<string>>();
+let lettingGo: ReturnType<typeof setTimeout> | null = null;
 
-function letGoOfOlder(key: string): void {
-  const names = made.get(key) ?? [];
-  const idle = names.filter((name) => !stageVariantInUse(key, name));
-  const whole = idle.filter((name) => !incomplete.has(name));
-  for (const name of idle) {
-    if (whole.slice(-KEPT).includes(name)) continue;
-    names.splice(names.indexOf(name), 1);
-    incomplete.delete(name);
-    dropStageTextureVariants(key, name);
-  }
+/** Let go of every variant no frame draws with, once the live view has been told
+ *  what it draws now, bar the one it last showed of the photo open: hiding its
+ *  layers and showing them again must not read them anew. Each takes up to 128 MB
+ *  on the graphics card for the view and again for thumbnails, and is read again
+ *  in a fraction of a second. */
+function letGoOfUnused(): void {
+  lettingGo ??= setTimeout(() => {
+    lettingGo = null;
+    for (const [key, names] of made) {
+      for (const name of names) {
+        if (stageVariantInUse(key, name) || shown.get(key)?.name === name) continue;
+        names.delete(name);
+        dropStageTextureVariants(key, name);
+      }
+    }
+  }, 0);
 }
 
 // The layers the live view last drew for each photo, by texture: its bag entries.
@@ -177,6 +177,29 @@ function changed(): void {
   for (const listener of listeners) listener();
 }
 
+// The variant the live view's first picture of a photo's layers waits for.
+const FIRST_PICTURE_MS = 1_000;
+let awaited: { asked: string; timer: ReturnType<typeof setTimeout> } | null = null;
+
+function awaitFirst(asked: string): void {
+  if (awaited?.asked === asked) return;
+  stopAwaiting();
+  awaited = { asked, timer: setTimeout(() => (stopAwaiting(asked), changed()), FIRST_PICTURE_MS) };
+}
+
+function stopAwaiting(asked = awaited?.asked): void {
+  if (!awaited || awaited.asked !== asked) return;
+  clearTimeout(awaited.timer);
+  awaited = null;
+}
+
+/** Whether the live view should leave the picture it shows a moment longer: the
+ *  layers of the photo it draws are being read, and it has none of them to draw
+ *  yet. A photo opened from memory would otherwise flash without its layers. False
+ *  again once they land, can't be had or take too long, each of which has the view
+ *  draw again (subscribePixelLayers). */
+export const awaitsFirstLayers = (): boolean => awaited !== null;
+
 function want(key: string, name: string): void {
   const asked = `${key}#${name}`;
   if (pending.has(asked)) return;
@@ -188,6 +211,7 @@ function want(key: string, name: string): void {
     })
     .finally(() => {
       pending.delete(asked);
+      stopAwaiting(asked);
       changed();
     });
 }
@@ -202,8 +226,11 @@ const layersKeys = (): string[] =>
  *  of those it names while their pixels are read. */
 export function liveLayersBag(bag: Record<string, unknown>): Record<string, unknown> {
   let out = bag;
+  let first: string | null = null;
+  letGoOfUnused();
   for (const key of layersKeys()) {
     const name = bag[key];
+    if (layersIn(bag).length === 0) shown.delete(key);
     const owner = typeof name === "string" ? layersVariant(name)?.owner : undefined;
     if (typeof name !== "string" || owner === undefined || stageTextureProviderOwner(key) === undefined) continue;
     if (failed.has(`${key}#${name}`)) continue;
@@ -215,7 +242,10 @@ export function liveLayersBag(bag: Record<string, unknown>): Record<string, unkn
     want(key, name);
     const last = shown.get(key);
     if (last?.owner === owner && holdsStageVariant(key, last.name)) out = { ...out, ...last.entries };
+    else first = `${key}#${name}`;
   }
+  if (first) awaitFirst(first);
+  else stopAwaiting();
   return out;
 }
 
@@ -235,7 +265,7 @@ function syncProviders(): void {
   for (const key of now) {
     const owner = Object.values(stages).find((s) => key === `${s.id}.${layersTexture(s)?.key}`)?.extensionId ?? "";
     if (made.has(key) && stageTextureProviderOwner(key) === owner) continue;
-    made.set(key, []);
+    made.set(key, new Set());
     shown.delete(key);
     moved = true;
     setStageTextureProvider(
@@ -244,9 +274,8 @@ function syncProviders(): void {
       async (variant, signal, bag, use) => {
         const packed = await provide(variant, signal, bag, use.export);
         if (packed && !use.export) {
-          const names = made.get(key);
-          if (names && !names.includes(variant)) names.push(variant);
-          setTimeout(() => letGoOfOlder(key), 0);
+          made.get(key)?.add(variant);
+          letGoOfUnused();
         }
         return packed;
       },

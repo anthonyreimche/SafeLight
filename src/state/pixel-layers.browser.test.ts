@@ -11,7 +11,7 @@ import { LAYERS_KEY, layersIn, type PixelLayer } from "@/catalog/pixel-layers";
 import { catalogStorage, setCatalogStorage } from "@/catalog/storage";
 import { installMemoryStorage, photo } from "@/catalog/stored-edit.fixtures";
 import { registerProcessingStage, unregisterExtension } from "@/extensions/registry";
-import { exportStageVariants, getStageTextures, liveLayersBag, needStageVariants, useMissingLayerPixels } from "@/rendering/render-bridge";
+import { awaitsFirstLayers, exportStageVariants, getStageTextures, liveLayersBag, needStageVariants, noteLiveStageBag, subscribePixelLayers, useMissingLayerPixels } from "@/rendering/render-bridge";
 import { packedLayersSize, SHARED_LAYERS_BYTES } from "@/rendering/render-bridge/pixel-layers";
 import { frameStageBag } from "@/rendering/stage-bag";
 import { LAYERS_STAGE, LAYERS_TEXTURE } from "@/rendering/webgl/stage-layers.fixtures";
@@ -96,7 +96,9 @@ describe("what a frame waits for", () => {
   it("is nothing without layers, with none showing, or with nothing to draw them", async () => {
     expect(needStageVariants(bag())).toBeNull();
     const id = await addLayer("acme", solid(2, 2, [1, 2, 3, 255]), { from });
-    expect(needStageVariants(bag())).not.toBeNull();
+    const lease = await needStageVariants(bag());
+    expect(lease).not.toBeNull();
+    lease?.release();
     await updateLayer("acme", id, { visible: false });
     expect(needStageVariants(bag())).toBeNull();
     await updateLayer("acme", id, { visible: true });
@@ -145,7 +147,42 @@ it("the live view keeps the layers it had until the next are read", async () => 
   await vi.waitFor(() => expect(liveLayersBag(next)[LAYERS_TEXTURE]).toBe(next[LAYERS_TEXTURE]));
   expect(liveLayersBag(next)[`${LAYERS_TEXTURE}.count`]).toBe(2);
   await removeLayer("acme", second);
-  expect(liveLayersBag(bag())[LAYERS_TEXTURE]).toBe(first[LAYERS_TEXTURE]);
+  await vi.waitFor(() => expect(liveLayersBag(bag())[LAYERS_TEXTURE]).toBe(first[LAYERS_TEXTURE]));
+});
+
+it("has the live view wait for a photo's first layers alone, and not for long", async () => {
+  // As the view does: what it draws is told again once layers land.
+  const show = () => noteLiveStageBag(liveLayersBag(bag()));
+  const stop = subscribePixelLayers(show);
+  await addLayer("acme", solid(2, 2, [7, 7, 7, 255]), { from });
+  show();
+  expect(awaitsFirstLayers()).toBe(true);
+  await vi.waitFor(() => expect(awaitsFirstLayers()).toBe(false));
+  stop();
+  await addLayer("acme", solid(2, 2, [8, 8, 8, 255]), { from });
+  liveLayersBag(bag());
+  expect(awaitsFirstLayers()).toBe(false);
+  liveLayersBag({});
+  setCatalogStorage({ ...catalogStorage(), getPhotoBlob: () => new Promise(() => {}) });
+  s().setDynParam(LAYERS_KEY, [{ ...open()[0], pixels: { id: "d".repeat(32), width: 2, height: 2 } }]);
+  liveLayersBag(bag());
+  expect(awaitsFirstLayers()).toBe(true);
+  await vi.waitFor(() => expect(awaitsFirstLayers()).toBe(false), { timeout: 2_000 });
+});
+
+it("holds the live view's layers while they are hidden, and lets them go with the photo", async () => {
+  const id = await addLayer("acme", solid(2, 2, [1, 2, 3, 255]), { from });
+  const show = () => noteLiveStageBag(liveLayersBag(bag()));
+  show();
+  const name = bag()[LAYERS_TEXTURE];
+  await vi.waitFor(() => expect(held(name)).toBeDefined());
+  show();
+  await updateLayer("acme", id, { visible: false });
+  show();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(held(name)).toBeDefined();
+  noteLiveStageBag(liveLayersBag({}));
+  await vi.waitFor(() => expect(held(name)).toBeUndefined());
 });
 
 describe("packedLayersSize", () => {

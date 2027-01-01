@@ -7798,8 +7798,11 @@ export interface LayersAPI {
      *  computer. An edit that came in a sidecar names its layers without them. */
     useMissing(): readonly string[];
     /** The photo as it reaches its layers, whole, at most `maxEdge` px on its long
-     *  edge (4096 by default) and 16.7 million pixels. Null when it can't be drawn;
-     *  rejects while no extension that draws layers is on (drawnBy). */
+     *  edge and 16.7 million pixels. Without `maxEdge` it is as large as Develop
+     *  holds the open photo, at most 4096 px, which comes at once; a larger one, or
+     *  one of another photo, is decoded first, which takes seconds for a RAW. Null
+     *  when it can't be drawn; rejects while no extension that draws layers is on
+     *  (drawnBy). */
     input(options?: LayerPhoto & {
         maxEdge?: number;
     }): Promise<LayerInput | null>;

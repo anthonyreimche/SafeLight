@@ -91,6 +91,7 @@ describe("a change to the open photo's layers", () => {
     expect(labels()).toEqual(["Original", "Add layer"]);
     await updateLayer(MAKER, id, { opacity: 0.3 });
     expect(labels()).toEqual(["Original", "Add layer", "Layer opacity"]);
+    expect(s().history[2].detail).toBe("acme.maker · 30%");
     s().undo();
     expect(open()[0].opacity).toBe(1);
   });
