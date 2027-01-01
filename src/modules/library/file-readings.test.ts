@@ -11,11 +11,13 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CURRENT_FILE_READING, LEGACY_FILE_READING } from "@/catalog/file-reading";
+import { hasCameraMatch } from "@/catalog/decode-learned";
 import { installMemoryStorage, photo as fixture, snapshot } from "@/catalog/stored-edit.fixtures";
 import { catalogStorage, setCatalogStorage } from "@/catalog/storage";
 import type { CatalogPhoto } from "@/catalog/types";
 import { encodePng16 } from "@/modules/export/png16";
 import { encodeTiff } from "@/modules/export/tiff";
+import { CAMERA_MATCH_VERSION } from "@/raw/camera-match";
 import { isRawFile } from "@/raw/raw-preview";
 import { buildIccProfile } from "@/rendering/color-space";
 import { useCatalogStore, type RebuiltChange } from "@/state/catalog-store";
@@ -227,5 +229,18 @@ describe("settleFileReadings on a RAW read otherwise now", () => {
 
     expect(edited.get(name)).toEqual({ fileReading: LEGACY_FILE_READING });
     expect(unedited.get(name)).toMatchObject({ fileReading: CURRENT_FILE_READING, thumbnailBlob: expect.any(Blob) });
+  });
+
+  it("has the camera match follow the reading it was learned on", async () => {
+    const exif = { cameraModel: "DSC-F828", baselineExposure: 0.57, baselineShadows: 88, cameraMatchVersion: CAMERA_MATCH_VERSION };
+    const raw = () => photo("DSC00001.SRF", "raw", { exif });
+    const edited = (await settle([raw()], "DSC00001.SRF")).get("DSC00001.SRF")!;
+    const unedited = (await settle([raw()])).get("DSC00001.SRF")!;
+
+    const kept = { ...raw(), ...edited };
+    expect(kept.exif).toMatchObject({ baselineExposure: 0.57, baselineShadows: 88 });
+    expect(hasCameraMatch(kept, "")).toBe(true);
+    expect(hasCameraMatch({ ...kept, fileReading: CURRENT_FILE_READING }, "")).toBe(false);
+    expect(unedited.exif).toEqual({ cameraModel: "DSC-F828" });
   });
 });

@@ -43,7 +43,7 @@ import { getSettings } from "@/state/settings-store";
 import { convertInputFrame, readFilePicture } from "@/raw/frame-bridge";
 import { mayHoldOwnCodes } from "@/raw/file-probe";
 import type { CodeDecoder } from "@/raw/profile-frame";
-import { catchUpOnLearned, fileReadAgainSince, hasCameraMatch, learnedMatch, rememberLearned, rememberSourceFrame, type DecodeLearned } from "./decode-learned";
+import { catchUpOnLearned, fileReadAgainSince, hasCameraMatch, learnedMatch, matchDecoders, rememberLearned, rememberSourceFrame, type DecodeLearned } from "./decode-learned";
 import { readsOwnCodes, readsRawAsBefore, usesOlderFileReading } from "./file-reading";
 import { keepsOlderReading } from "./raw-reading";
 import { inputProfileKey, resolveInputTransform } from "./input-profiles";
@@ -321,7 +321,7 @@ function cameraBaseline(
   photo: CatalogPhoto,
   signature: string,
 ): { baselineExposure?: number; baselineShadows?: number } {
-  const learned = (photo.exif?.cameraMatchDecoders ?? "") === signature;
+  const learned = (photo.exif?.cameraMatchDecoders ?? "") === matchDecoders(photo, signature);
   const matched = learned ? photo.exif?.baselineExposure : undefined;
   const ev =
     typeof matched === "number" ? matched : baselineExposureFor(photo.exif?.cameraMake, photo.exif?.cameraModel);

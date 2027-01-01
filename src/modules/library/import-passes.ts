@@ -24,6 +24,7 @@ import {
   rawReadsAnew,
   readsOwnCodes,
 } from "@/catalog/file-reading";
+import { exifOnReading } from "@/catalog/decode-learned";
 import { writeInTurn } from "@/catalog/edit-writes";
 import { losesAt8Bits } from "@/raw/file-probe";
 import { isRawFile } from "@/raw/raw-preview";
@@ -299,6 +300,7 @@ export async function settleFileReadings(
         let change: RebuiltChange = { fileReading: CURRENT_FILE_READING, ...preview };
         if (frame) change = { ...change, ...uprightChange(current, isEdited, frame) };
         else if (isEdited) change = { fileReading: LEGACY_FILE_READING };
+        if (raw && !frame) change.exif = exifOnReading(current.exif, isEdited);
         const stored = await storeOnCurrent(photo, change, DERIVED_AGAIN);
         // What was kept of the older reading, under keys the photo may come to have.
         if (stored && raw) await Promise.all([photo, stored.photo].map((p) => deletePhotoDecodes(p)));
