@@ -216,7 +216,7 @@ Export options: `--format jpg\|png\|tiff\|webp`, `--quality 1-100` (JPEG and Web
 | `safelight install <name>… [--version X] [--yes]` | Installs from the extension's release. For an extension that isn't verified, `safelight` shows what it may reach and asks. When nothing can answer (a script), it refuses unless you add `--yes`. A banned extension is refused. |
 | `safelight uninstall <name>…` | Removes it. Photos keep its values. |
 | `safelight update [name…]` | Updates the named extensions, or all with a newer release, from the repository `safelight` or Safelight installed each one from. An extension that isn't verified and asks for new permissions is asked about again, and refused when nothing can answer unless you add `--yes`. When `safelight` and Safelight installed one id from two different repositories, `safelight` can't tell which is current and leaves it alone: update it in Safelight. |
-| `safelight extensions` | Installed extensions: name, id, version, on or off, trust, update available. |
+| `safelight extensions` | Installed extensions, and those that come with Safelight (marked `included`): name, id, version, on or off, trust, update available. |
 | `safelight enable <name>…`, `safelight disable <name>…` | The same on/off switch as Safelight's. Until Safelight has been opened once, `safelight` can't see which extensions are on, so these refuse (exit code 5). |
 
 A name can be an id (`local-contrast`, `safelight.basic`), the id without `safelight.`, the repository name, `owner/repo`, or the display name with dashes (`contrast-and-texture`). `safelight install essentials` installs a kit. A name that matches several extensions lists them and installs none. Installs, updates and removals take effect the next time Safelight starts.

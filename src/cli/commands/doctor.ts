@@ -61,9 +61,9 @@ async function extensionItems(ctx: CommandContext): Promise<DoctorItem[]> {
     return [{ label: "Extensions", value: `can't list them: ${reason}`, status: "warn", hint: "Check the network; HTTPS_PROXY sets a proxy." }];
   }
   const descriptors = readDescriptors(ctx.env.userData, installed);
-  const missing = installed.filter((e) => !descriptors.has(e.id));
+  const missing = installed.filter((e) => !e.included && !descriptors.has(e.id));
   const hooks = installed.filter((e) => e.enabled && descriptors.get(e.id)?.hasCatalogHooks);
-  const items: DoctorItem[] = [{ label: "Extensions", value: `${installed.length} installed`, status: "info" }];
+  const items: DoctorItem[] = [{ label: "Extensions", value: `${installed.filter((e) => !e.included).length} installed`, status: "info" }];
   if (missing.length > 0) {
     items.push({
       label: "Extension ranges",

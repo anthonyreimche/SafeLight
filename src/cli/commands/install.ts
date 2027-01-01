@@ -59,7 +59,7 @@ export const installCommand: CommandSpec = {
     const version = typeof args.options.version === "string" ? args.options.version : undefined;
     const confirm = confirmFor(ctx);
     const installed = await ctx.extensions.installed();
-    const have = (repo: string): boolean => installed.some((e) => e.repo?.toLowerCase() === repo.toLowerCase());
+    const have = (repo: string): boolean => installed.some((e) => !e.included && e.repo?.toLowerCase() === repo.toLowerCase());
 
     const installRepo = async (repo: string): Promise<string> => {
       const ext = await ctx.extensions.install(repo, { version, confirm });
