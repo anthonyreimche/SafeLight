@@ -33,7 +33,7 @@ export default {
   "develop.updateProcessing.both": "This photo uses the older processing, which clips bright, very saturated colours early, and was edited with its file read at 8 bits a channel, without the file's colour profile. Update it to keep those colours and use all of the file. Its look can change. Undo twice puts it back.",
   "develop.updateProcessing.decoder": "This photo was edited on an earlier version of its RAW decoder. Update it to use the version you have now. Its look can change. Undo puts it back.",
   "develop.updateProcessing.olderDecoder": "This photo uses the older processing, which clips bright, very saturated colours early, and was edited on an earlier version of its RAW decoder. Update it to keep those colours and use the version you have now. Its look can change. Undo twice puts it back.",
-  "develop.earlierDecoder": "This photo was edited on another version of {name}, so it can look a little different here. Its edits are kept.",
+  "develop.earlierDecoder": "This photo was edited with version {edited} of {name}. You have version {running}, so it can look a little different here. Its edits are kept.",
   "develop.earlierDecoder.versions": "Choose the version of the decoder to use",
   "develop.assess": "Assess",
   "develop.assess.tooltip": "Colour assessment (ISO 12646): white frame + middle-grey surround",

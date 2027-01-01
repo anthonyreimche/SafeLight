@@ -7,6 +7,7 @@
 // place in the format's order (official-decoders.ts), so it is asked where core's
 // own decoder would be.
 
+import { parseExif } from "@/catalog/exif";
 import { officialDecoder } from "@/catalog/official-decoders";
 import type { DecodeFailure, RawFloatImage } from "./decode-result";
 import { decodeWithExtension, type RawDecodeRequest } from "./extension-decode";
@@ -21,10 +22,7 @@ export async function decodeByLibRaw(
 ): Promise<RawFloatImage | DecodeFailure> {
   const decoder = officialDecoder("libraw");
   if (!decoder) return { failure: "transient", reason: "the RAW decoder isn't running", noDecoder: true };
-  const decoded = await decodeWithExtension(decoder, file, name, request, read);
-  if (request?.readAs === undefined || !("failure" in decoded) || decoded.failure !== "unsupported") return decoded;
-  // The version the photo's edits name can't read the file, so they were made on the
-  // camera's preview: the one that runs may know the camera.
-  const { readAs: _readAs, ...asItRuns } = request;
-  return decodeWithExtension(decoder, file, name, asItRuns, read);
+  // What the decoder needs to tell a file that leaves its turn unsaid.
+  const orientation = request?.orientation ?? (await parseExif(file)).orientation;
+  return decodeWithExtension(decoder, file, name, { ...request, ...(orientation !== undefined ? { orientation } : {}) }, read);
 }

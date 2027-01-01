@@ -63,6 +63,23 @@ export function decodedVersion(photo: DecodedPhoto): string | undefined {
   return earlierVersion(id, wanted) ?? versionOf(id);
 }
 
+/** decodedVersion, where it is an earlier one than the one that runs. */
+export function olderVersion(photo: DecodedPhoto): string | undefined {
+  const id = decoderOf(photo);
+  const version = decodedVersion(photo);
+  return id && version !== versionOf(id) ? version : undefined;
+}
+
+/** Whether the photo's edits were made on the version of its decoder that core last
+ *  held, as 3.3 and earlier read it. */
+export function editedOnFirst(photo: DecodedPhoto): boolean {
+  const id = decoderOf(photo);
+  return id !== null && editedOn(photo, id) === unnamedVersionOf(id);
+}
+
+/** Whether the RAW decoder that runs reads files otherwise than core's did. */
+export const decoderReadsAnew = (): boolean => versionOf("libraw") !== unnamedVersionOf("libraw");
+
 /** What a decode of the photo's file asks for: the version its edits were made on,
  *  which the decode drops when that is the one that runs, or that one can't read as
  *  it. The decoder may still be starting here, so nothing is settled yet. */

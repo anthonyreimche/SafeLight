@@ -32,7 +32,9 @@ const h = vi.hoisted(() => ({
   decodeResult: (_signal?: AbortSignal): RawFloatImage | DecodeFailure => ({
     failure: "unsupported",
   }),
-  verdict: { use: true, cache: true },
+  verdict: { use: true, cache: true } as { use: boolean; cache: boolean; newly?: true },
+  /** Whether the photo has an edit. */
+  edited: false,
   preview: null as Blob | null,
   /** Each blob handed to the image decoder. */
   imageDecodes: [] as Blob[],
@@ -43,7 +45,7 @@ const h = vi.hoisted(() => ({
 vi.mock("./permissions", () => ({ verifyPermission: async () => true }));
 
 vi.mock("@/raw/raw-cache", () => ({
-  rawCacheKey: (rel: string, size: number, rot: number) => `${rel}:${size}:${rot}`,
+  rawCacheKey: (rel: string, size: number, rot: number, signature = "") => `${rel}:${size}:${rot}${signature && `:${signature}`}`,
   rawCacheGeneration: () => h.generation,
   readCachedPreview: async () => {
     await h.readGate;
@@ -71,6 +73,7 @@ vi.mock("@/raw/accept-decode", () => ({
   acceptDecode: async (decode: { suspicious?: boolean }) => ({
     use: h.verdict.use,
     cache: h.verdict.cache && !decode.suspicious,
+    newly: h.verdict.newly,
   }),
 }));
 
@@ -84,11 +87,14 @@ vi.mock("@/state/settings-store", () => ({
 }));
 
 vi.mock("./storage", () => ({
-  catalogStorage: () => ({ putPhoto: async () => {} }),
+  catalogStorage: () => ({
+    putPhoto: async () => {},
+    heldEditState: () => (h.edited ? { stack: [{ label: "Exposure" }] } : undefined),
+  }),
 }));
 
 vi.mock("@/state/catalog-store", () => ({
-  useCatalogStore: { getState: () => ({ photos: [] }) },
+  useCatalogStore: { getState: () => ({ photos: [{ id: "p1", exif: {} }], mergeRebuiltPhoto: () => {} }) },
 }));
 
 import { loadPhotoImage } from "./load-image";
@@ -141,6 +147,7 @@ beforeEach(() => {
   h.decodes = 0;
   h.decodeResult = () => ({ failure: "unsupported" });
   h.verdict = { use: true, cache: true };
+  h.edited = false;
   h.preview = null;
   h.imageDecodes = [];
   h.readGate = Promise.resolve();
@@ -380,5 +387,41 @@ describe("loadPhotoImage telling what it fell back on", () => {
 
     expect(image).toMatchObject({ kind: "float" });
     expect(image).not.toHaveProperty("fallback");
+  });
+});
+
+// Earlier versions showed the camera's preview in place of such a decode.
+describe("loadPhotoImage for a RAW in black and white that is taken now", () => {
+  beforeEach(() => {
+    h.decodeResult = () => floatDecode();
+    h.verdict = { use: true, cache: true, newly: true };
+    h.preview = embeddedJpeg;
+  });
+
+  it("shows the decode of a photo that wasn't edited, now and once it is", async () => {
+    const shown = photo();
+    expect(await loadPhotoImage(shown)).toMatchObject({ kind: "float" });
+    // The first edit notes the version it is made on.
+    h.edited = true;
+    expect(await loadPhotoImage({ ...shown, decodedAs: "libraw@0.22.1+5" })).toMatchObject({ kind: "float" });
+
+    expect(h.marks).toEqual([]);
+  });
+
+  it("stays on the preview for one that was edited on it, until it is updated", async () => {
+    h.edited = true;
+    const shown = photo();
+    expect(await loadPhotoImage(shown)).toMatchObject({ kind: "bitmap", fallback: { from: "embedded" } });
+    expect(h.marks).toHaveLength(1);
+    expect(h.marks[0][1]).toBe("unsupported");
+
+    expect(await loadPhotoImage({ ...shown, decodedAs: "libraw@0.22.1+5" })).toMatchObject({ kind: "float" });
+  });
+
+  it("goes on with the decode for one edited on it, of which the cache keeps a smaller copy", async () => {
+    h.edited = true;
+    h.cached = { data: new Uint16Array(2 * 1 * 4), width: 2, height: 1 };
+
+    expect(await loadPhotoImage(photo(), { minEdge: Infinity })).toMatchObject({ kind: "float" });
   });
 });

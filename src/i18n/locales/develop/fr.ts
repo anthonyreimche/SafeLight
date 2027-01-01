@@ -36,7 +36,7 @@ export default {
   "develop.updateProcessing.both": "Cette photo utilise l'ancien traitement, qui écrête tôt les couleurs vives et très saturées, et a été retouchée avec un fichier lu en 8 bits par canal, sans son profil de couleur. Mettez-la à jour pour conserver ces couleurs et utiliser tout le fichier. Son apparence peut changer. Annuler deux fois rétablit l'état d'avant.",
   "develop.updateProcessing.decoder": "Cette photo a été retouchée avec une version antérieure de son décodeur RAW. Mettez-la à jour pour utiliser la version actuelle. Son apparence peut changer. Annuler rétablit l'état d'avant.",
   "develop.updateProcessing.olderDecoder": "Cette photo utilise l'ancien traitement, qui écrête tôt les couleurs vives et très saturées, et a été retouchée avec une version antérieure de son décodeur RAW. Mettez-la à jour pour conserver ces couleurs et utiliser la version actuelle. Son apparence peut changer. Annuler deux fois rétablit l'état d'avant.",
-  "develop.earlierDecoder": "Cette photo a été retouchée avec une autre version de {name} : elle peut paraître un peu différente ici. Ses retouches sont conservées.",
+  "develop.earlierDecoder": "Cette photo a été retouchée avec la version {edited} de {name}. Vous avez la version {running} : elle peut paraître un peu différente ici. Ses retouches sont conservées.",
   "develop.earlierDecoder.versions": "Choisir la version du décodeur à utiliser",
   "develop.assess": "Évaluer",
   "develop.assess.tooltip": "Évaluation des couleurs (ISO 12646) : cadre blanc et fond gris moyen",

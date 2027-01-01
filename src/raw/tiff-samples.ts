@@ -4,9 +4,9 @@
 // be preserved in derived versions.
 
 // A TIFF page's samples as the file holds them, interleaved, for the pages UTIF
-// can't give whole: 16-bit integers and 16- or 32-bit floating point, each colour
-// stored as a plane of its own, floating point stored through a predictor, and
-// CMYK and Lab at any of these depths. UTIF unpacks the strips and tiles.
+// can't give whole: integers of 9 to 16 bits and 16- or 32-bit floating point, each
+// colour stored as a plane of its own, floating point stored through a predictor,
+// and CMYK and Lab at 8 bits and more. UTIF unpacks the strips and tiles.
 
 import "./utif-inflate";
 import * as UTIF from "utif2";
@@ -52,6 +52,9 @@ const COMPRESSION = { none: 1, jpeg: 7 } as const;
  *  (both numbers) and PackBits. */
 const WHOLE_SAMPLES: ReadonlySet<number> = new Set([COMPRESSION.none, 5, 8, 32946, 32773]);
 
+/** Whether samples of `depth` bits lie across the bytes of a row, end to end. */
+const isPacked = (depth: number): boolean => depth > 8 && depth < 16;
+
 /** How a page lays its samples out. */
 export interface SampleLayout {
   width: number;
@@ -59,6 +62,9 @@ export interface SampleLayout {
   channels: number;
   /** How many of the channels are the colour; the others are alpha, masks and such. */
   colours: number;
+  /** Bits a sample takes in the file. */
+  depth: number;
+  /** Bytes it takes once read: one of 9 to 15 bits comes on the scale of 16. */
   bytesEach: 1 | 2 | 4;
   float: boolean;
   littleEndian: boolean;
@@ -88,29 +94,33 @@ export function sampleLayout(buffer: ArrayBuffer, page: UTIF.IFD): SampleLayout 
   const planar = channels > 1 && tagValue(page, "t284") === SEPARATE_PLANES;
   const lab = photometric === PHOTOMETRIC.cieLab || photometric === PHOTOMETRIC.iccLab;
   const eightBits = depth === 8 && (planar || NOT_RGB.has(photometric));
+  const predictor = tagValue(page, "t317") || PREDICTOR.none;
+  // No writer puts packed samples through a predictor, nor has Lab of such depths.
+  const packed = isPacked(depth) && predictor === PREDICTOR.none && !lab;
   if (
     width === 0 ||
     colours === undefined ||
     channels < colours ||
     !bits.every((b) => b === depth) ||
-    !(float ? depth === 16 || depth === 32 : depth === 16 || eightBits) ||
+    !(float ? depth === 16 || depth === 32 : depth === 16 || eightBits || packed) ||
     // Some writers call Lab's two signed channels, or all three, signed.
     !(float || format === SAMPLE_FORMAT.unsignedInteger || (lab && format === SAMPLE_FORMAT.signedInteger)) ||
     (photometric === PHOTOMETRIC.separated && (tagValue(page, "t332") || CMYK_INKS) !== CMYK_INKS)
   ) {
     return null;
   }
-  const inkJpeg = compression === COMPRESSION.jpeg && photometric === PHOTOMETRIC.separated && depth === 8 && channels === 4;
-  if (!WHOLE_SAMPLES.has(compression) && !(inkJpeg && !planar)) return null;
+  const jpeg = compression === COMPRESSION.jpeg && depth === 8 && channels === colours && !planar;
+  if (!WHOLE_SAMPLES.has(compression) && !jpeg) return null;
   return {
     width,
     height,
     channels,
     colours,
-    bytesEach: depth === 32 ? 4 : depth === 16 ? 2 : 1,
+    depth,
+    bytesEach: depth === 32 ? 4 : depth > 8 ? 2 : 1,
     float,
     littleEndian: new DataView(buffer).getUint8(0) === 0x49,
-    predictor: tagValue(page, "t317") || PREDICTOR.none,
+    predictor,
     compression,
     tiled: page["t322"] !== undefined,
     planar,
@@ -187,6 +197,28 @@ const samplesIn = (bytes: Uint8Array, bytesEach: 1 | 2 | 4, count: number): Samp
   return new Uint8Array(bytes.buffer, bytes.byteOffset, count);
 };
 
+/** Rows of `perRow` packed samples, the highest bit first and each row begun on a
+ *  byte, on the scale of 16 bits. */
+function unpack(bytes: Uint8Array, depth: number, perRow: number, rows: number): Uint16Array {
+  const out = new Uint16Array(perRow * rows);
+  const rowBytes = Math.ceil((perRow * depth) / 8);
+  const top = 2 ** depth - 1;
+  for (let row = 0, o = 0; row < rows; row++) {
+    let at = row * rowBytes;
+    let held = 0;
+    let bits = 0;
+    for (let i = 0; i < perRow; i++) {
+      while (bits < depth) {
+        held = ((held << 8) | bytes[at++]) & 0xffffff;
+        bits += 8;
+      }
+      bits -= depth;
+      out[o++] = Math.round((((held >> bits) & top) * 0xffff) / top);
+    }
+  }
+  return out;
+}
+
 interface JpegDecoder {
   width: number;
   height: number;
@@ -194,16 +226,21 @@ interface JpegDecoder {
   getData(options: { width: number; height: number; forceRGB: boolean; isSourcePDF: boolean }): Uint8Array;
 }
 
+const START_OF_IMAGE = [0xff, 0xd8];
 const END_OF_IMAGE = [0xff, 0xd9];
+/** Adobe's marker, saying that the channels are stored as they are: the decoder
+ *  takes any three that don't say so for YCbCr. */
+const NO_TRANSFORM = [0xff, 0xee, 0, 14, 0x41, 0x64, 0x6f, 0x62, 0x65, 0, 100, 0, 0, 0, 0, 0];
 
-/** A JPEG strip's or tile's inks, which UTIF would turn into RGB. The tables its
+/** A JPEG strip's or tile's inks or Lab, which UTIF would turn into RGB. The tables its
  *  page's strips share go ahead of it, each a JPEG file cut open where they meet. */
-function jpegInks(jpeg: Uint8Array, tables: ArrayLike<number> | undefined): Uint8Array {
+function jpegSamples(jpeg: Uint8Array, tables: ArrayLike<number> | undefined, channels: number): Uint8Array {
   const { JpegDecoder } = UTIF as unknown as { JpegDecoder: new () => JpegDecoder };
   const decoder = new JpegDecoder();
   const shared = Uint8Array.from(tables ?? []);
   const cut = shared.length >= 4 && shared.at(-2) === END_OF_IMAGE[0] && shared.at(-1) === END_OF_IMAGE[1] ? -2 : undefined;
-  decoder.parse(shared.length ? Uint8Array.from([...shared.subarray(0, cut), ...jpeg.subarray(2)]) : jpeg);
+  const ahead = [...(channels === 3 ? NO_TRANSFORM : []), ...shared.subarray(2, cut)];
+  decoder.parse(ahead.length ? Uint8Array.from([...START_OF_IMAGE, ...ahead, ...jpeg.subarray(2)]) : jpeg);
   const { width, height } = decoder;
   // As a PDF's: the inks as they are, not inverted as a JPEG file has them.
   return decoder.getData({ width, height, forceRGB: false, isSourcePDF: true });
@@ -212,7 +249,7 @@ function jpegInks(jpeg: Uint8Array, tables: ArrayLike<number> | undefined): Uint
 /** The page's samples put together from its strips or tiles one by one, each
  *  perhaps of a single channel; null when some of them aren't there. */
 function gatherSamples(buffer: ArrayBuffer, page: UTIF.IFD, layout: SampleLayout): Samples | null {
-  const { width, height, channels, bytesEach, float, littleEndian, tiled, planar, compression } = layout;
+  const { width, height, channels, bytesEach, float, littleEndian, tiled, planar, compression, depth } = layout;
   const partWidth = tiled ? tagValue(page, "t322") : width;
   const partHeight = tiled ? tagValue(page, "t323") : Math.min(tagValue(page, "t278") || height, height);
   const offsets = (page[tiled ? "t324" : "t273"] ?? page["t273"]) as number[] | undefined;
@@ -226,7 +263,8 @@ function gatherSamples(buffer: ArrayBuffer, page: UTIF.IFD, layout: SampleLayout
 
   const predicted = layout.predictor !== PREDICTOR.none;
   const undo = float && predicted;
-  const rowBytes = partWidth * each * bytesEach;
+  const packed = isPacked(depth);
+  const rowBytes = packed ? Math.ceil((partWidth * each * depth) / 8) : partWidth * each * bytesEach;
   const out = samplesIn(new Uint8Array(width * height * channels * bytesEach), bytesEach, width * height * channels);
   for (let part = 0; part < across * down * planes; part++) {
     const inPlane = part % (across * down);
@@ -239,18 +277,19 @@ function gatherSamples(buffer: ArrayBuffer, page: UTIF.IFD, layout: SampleLayout
     if (length === 0) continue;
     let bytes: Uint8Array;
     if (compression === COMPRESSION.jpeg) {
-      bytes = jpegInks(new Uint8Array(buffer, offsets[part], length), page["t347"] as number[] | undefined);
+      bytes = jpegSamples(new Uint8Array(buffer, offsets[part], length), page["t347"] as number[] | undefined, channels);
     } else {
-      // The part as a page of its own, which UTIF turns little-endian at 16 bits.
+      // The part as a page of its own, which UTIF turns little-endian at 16 bits;
+      // packed samples as the bytes they lie in.
       const alone = {
-        t256: [partWidth],
+        t256: [packed ? rowBytes : partWidth],
         t257: [rows],
-        t258: [bytesEach * 8],
+        t258: [packed ? 8 : bytesEach * 8],
         t259: [compression],
         t262: [PHOTOMETRIC.blackIsZero],
         ...(page["t266"] ? { t266: page["t266"] } : {}),
         t273: [offsets[part]],
-        t277: [each],
+        t277: [packed ? 1 : each],
         t278: [rows],
         t279: [length],
         // UTIF would take a floating-point predictor for one on integers.
@@ -264,7 +303,7 @@ function gatherSamples(buffer: ArrayBuffer, page: UTIF.IFD, layout: SampleLayout
       } else if (bytesEach === 4 && !littleEndian) swapBytes(bytes, bytesEach);
     }
     if (bytes.byteLength < rowBytes * rows) return null;
-    const samples = samplesIn(bytes, bytesEach, partWidth * each * rows);
+    const samples = packed ? unpack(bytes, depth, partWidth * each, rows) : samplesIn(bytes, bytesEach, partWidth * each * rows);
     const w = Math.min(partWidth, width - left) * each;
     const step = channels / each;
     for (let y = 0; y < Math.min(rows, height - top); y++) {
@@ -280,8 +319,8 @@ function gatherSamples(buffer: ArrayBuffer, page: UTIF.IFD, layout: SampleLayout
 /** The page's samples, interleaved, floating-point ones as the bits that hold
  *  them; null when they don't fill it. */
 export function readSamples(buffer: ArrayBuffer, page: UTIF.IFD, layout: SampleLayout): Samples | null {
-  const { width, height, channels, bytesEach, float, littleEndian, predictor, planar, compression } = layout;
-  if (planar || compression === COMPRESSION.jpeg || (float && predictor !== PREDICTOR.none)) {
+  const { width, height, channels, bytesEach, float, littleEndian, predictor, planar, compression, depth } = layout;
+  if (planar || isPacked(depth) || compression === COMPRESSION.jpeg || (float && predictor !== PREDICTOR.none)) {
     return gatherSamples(buffer, page, layout);
   }
   let bytes = predictor === PREDICTOR.none ? storedBytes(buffer, page, layout, width * channels * bytesEach) : null;

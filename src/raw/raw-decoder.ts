@@ -6,6 +6,7 @@
 // What core asks of the RAW decoders besides a decode: what a file's headers tell,
 // to be ready before the first photo, and how many decodes run at once.
 
+import { parseExif } from "@/catalog/exif";
 import { answeringChain, decodesAtOnce, formatOf, isExtensionEntry, readExtensionInfo } from "@/catalog/image-decoders";
 import { officialDecoder, officialDecoderComing } from "@/catalog/official-decoders";
 import type { DecodeRequest } from "./decode-request";
@@ -35,11 +36,13 @@ export async function readRawInfo(
 ): Promise<RawMetadata | undefined> {
   await officialDecoderComing("libraw");
   const format = formatOf(file.name);
+  const { orientation } = await parseExif(file);
   for (const listed of format?.raw ? answeringChain(format.id, file.name, file.size) : []) {
     const entry = isExtensionEntry(listed) ? listed : officialDecoder("libraw");
     if (!entry) continue;
     const info = await readExtensionInfo(entry, file, {
       name: file.name,
+      ...(orientation !== undefined ? { orientation } : {}),
       fullSize: true,
       background: request?.background ?? false,
       ...(bytes ? { read: () => Promise.resolve(bytes.slice(0)) } : {}),

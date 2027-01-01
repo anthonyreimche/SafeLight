@@ -10,6 +10,7 @@
 
 import type { CatalogPhoto, ExifData } from "./types";
 import { CAMERA_MATCH_VERSION, type CameraMatch } from "@/raw/camera-match";
+import { UNSTATED_EXPOSURE_SHIFT } from "@/raw/decode-result";
 import { catalogStorage } from "./storage";
 import { useCatalogStore } from "@/state/catalog-store";
 import { sourceItemOf } from "@/project/library-sources";
@@ -27,6 +28,9 @@ export type DecodeLearned = Partial<
   >
 >;
 
+const holdsMatch = ({ exif }: CatalogPhoto, decoders: string): boolean =>
+  exif?.cameraMatchVersion === CAMERA_MATCH_VERSION && (exif.cameraMatchDecoders ?? "") === decoders;
+
 /** Whether the photo has its camera match from the current version, learned
  *  from the decoders that read it now (`signature`: image-decoders.ts
  *  chainSignature). An older one is learned again: the first held only an
@@ -34,7 +38,7 @@ export type DecodeLearned = Partial<
  *  and read the scene down a few columns of some frame widths. So is one
  *  learned from other decoders, whose frames differ from these. */
 export function hasCameraMatch(photo: CatalogPhoto, signature: string): boolean {
-  return photo.exif?.cameraMatchVersion === CAMERA_MATCH_VERSION && (photo.exif.cameraMatchDecoders ?? "") === signature;
+  return holdsMatch(photo, signature);
 }
 
 /** A camera match as the photo keeps it, learned from the decoders
@@ -58,6 +62,12 @@ const cameraMatchOf = ({ baselineExposure, baselineShadows, cameraMatchVersion, 
   ...(cameraMatchDecoders !== undefined ? { cameraMatchDecoders } : {}),
 });
 
+/** `exif` without LibRaw's stand-in for an exposure shift, which says nothing. */
+export function withoutStandIn(exif: ExifData): ExifData {
+  const { rawExposureBias, ...others } = exif;
+  return rawExposureBias === UNSTATED_EXPOSURE_SHIFT ? others : exif;
+}
+
 /** The catalogue's record of `photo` as it is now, unless its file was read
  *  again since: what is known of the one then says nothing of the other. */
 function currentRecord(photo: CatalogPhoto): CatalogPhoto | undefined {
@@ -76,7 +86,7 @@ export function catchUpOnLearned(photo: CatalogPhoto): void {
   if (had?.colorTemperature === undefined && now.colorTemperature !== undefined) since.colorTemperature = now.colorTemperature;
   if (had?.asShotMultipliers === undefined && now.asShotMultipliers !== undefined) since.asShotMultipliers = now.asShotMultipliers;
   if (had?.rawExposureBias === undefined && now.rawExposureBias !== undefined) since.rawExposureBias = now.rawExposureBias;
-  if (now.cameraMatchVersion === CAMERA_MATCH_VERSION && !hasCameraMatch(photo, now.cameraMatchDecoders ?? "")) {
+  if (now.cameraMatchVersion === CAMERA_MATCH_VERSION && !holdsMatch(photo, now.cameraMatchDecoders ?? "")) {
     Object.assign(since, cameraMatchOf(now));
   }
   if (Object.keys(since).length > 0) photo.exif = { ...had, ...since };
@@ -98,7 +108,7 @@ export function rememberLearned(photo: CatalogPhoto, decoded: DecodeLearned): vo
   if (Object.keys(decoded).length === 0) return;
   const current = currentRecord(photo);
   const matchedFirst =
-    decoded.cameraMatchVersion !== undefined && current !== undefined && hasCameraMatch(current, decoded.cameraMatchDecoders ?? "");
+    decoded.cameraMatchVersion !== undefined && current !== undefined && holdsMatch(current, decoded.cameraMatchDecoders ?? "");
   const learned = matchedFirst ? { ...decoded, ...cameraMatchOf(current.exif) } : decoded;
   if (current) {
     const exif = { ...current.exif, ...learned };

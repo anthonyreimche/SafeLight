@@ -136,7 +136,7 @@ describe("a decode", () => {
     expect(cannot).toEqual([undefined]);
   });
 
-  it("is made by the version that runs when the earlier one can't read the file", async () => {
+  it("is none when the earlier version can't read the file, whose photo was edited on the camera's preview", async () => {
     const asked: (string | undefined)[] = [];
     startFakeLibRaw(
       async (request) => {
@@ -145,8 +145,8 @@ describe("a decode", () => {
       },
       { version: NEW, readsAs: [OLD] },
     );
-    expect(await decodeRawToFloat(file(), { readAs: OLD }, "a.nef")).toHaveProperty("data");
-    expect(asked).toEqual([OLD, undefined]);
+    expect(await decodeRawToFloat(file(), { readAs: OLD }, "a.nef")).toMatchObject({ failure: "unsupported" });
+    expect(asked).toEqual([OLD]);
   });
 
   it("is dropped under both versions with the photo", () => {

@@ -18,8 +18,10 @@ import { useCatalogStore } from "@/state/catalog-store";
 import { useDevelopStore } from "@/state/develop-store";
 import { EarlierDecoderNotice } from "./EarlierDecoderNotice";
 
-const MESSAGE = "This photo was edited on another version of LibRaw, so it can look a little different here. Its edits are kept.";
-const runs = (version: string, readsAs: string[] = []) => startFakeLibRaw(async () => null, { version, readsAs });
+const message = (edited: string, running: string) =>
+  `This photo was edited with version ${edited} of LibRaw. You have version ${running}, so it can look a little different here. Its edits are kept.`;
+const MESSAGE = message("0.22.3", "0.22.1");
+const runs = (version: string, readsAs: string[] = []) => startFakeLibRaw(async () => null, { version, readsAs, label: `LibRaw ${version.split("+")[0]}` });
 
 beforeEach(() => {
   localStorage.clear();
@@ -52,5 +54,11 @@ it("says nothing on the photo's own version, or on one that can read as it", () 
   act(() => runs("0.23.0+1", ["0.22.3+1"]));
   expect(screen.queryByText(MESSAGE)).toBeNull();
   act(() => runs("0.23.0+1"));
-  screen.getByText(MESSAGE);
+  screen.getByText(message("0.22.3", "0.23.0"));
+});
+
+it("tells two versions of one LibRaw apart", () => {
+  runs("0.22.3+2");
+  render(<EarlierDecoderNotice />);
+  screen.getByText(message("0.22.3+1", "0.22.3+2"));
 });

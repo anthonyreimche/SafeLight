@@ -36,7 +36,7 @@ export default {
   "develop.updateProcessing.both": "这张照片使用旧版处理，会过早剪切明亮且高饱和的颜色；编辑时文件还是以每通道 8 位读取的，且未使用文件的颜色配置文件。更新即可保留这些颜色并使用文件的全部数据。外观可能会改变。撤销两次可恢复原状。",
   "develop.updateProcessing.decoder": "编辑这张照片时使用的是其 RAW 解码器的早期版本。更新即可使用你现在的版本。外观可能会改变。撤销可恢复原状。",
   "develop.updateProcessing.olderDecoder": "这张照片使用旧版处理，会过早剪切明亮且高饱和的颜色；编辑时使用的还是其 RAW 解码器的早期版本。更新即可保留这些颜色并使用你现在的版本。外观可能会改变。撤销两次可恢复原状。",
-  "develop.earlierDecoder": "编辑这张照片时使用的是另一版本的 {name}，因此在这里看起来可能略有不同。编辑内容会保留。",
+  "develop.earlierDecoder": "编辑这张照片时使用的是 {name} {edited} 版。你现在的版本是 {running}，因此在这里看起来可能略有不同。编辑内容会保留。",
   "develop.earlierDecoder.versions": "选择要使用的解码器版本",
   "develop.assess": "评估",
   "develop.assess.tooltip": "颜色评估 (ISO 12646)：白色边框 + 中灰背景",
