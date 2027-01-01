@@ -41,7 +41,8 @@ const { bundled } = vi.hoisted(() => ({
   },
 }));
 vi.mock("./bundled-extensions.json", () => ({
-  default: { extensions: [{ manifest: bundled, release: { tag: "v1.0.0", asset: "reader.zip", sha256: "ab" } }] },
+  // One that comes with Safelight fits it, whatever version it says it needs.
+  default: { extensions: [{ manifest: { ...bundled, minAppVersion: "99.0.0" }, release: { tag: "v1.0.0", asset: "reader.zip", sha256: "ab" } }] },
 }));
 vi.mock("./plugin-module", () => ({ importPluginModule: vi.fn() }));
 

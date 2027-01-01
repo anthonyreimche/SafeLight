@@ -497,9 +497,10 @@ export function loadBuiltins(): void {
   }
 }
 
-/** The newer Safelight `manifest` needs to start, or null. */
+/** The newer Safelight `manifest` needs to start, or null. The copy that comes with
+ *  Safelight fits it, also in a build from before its version was raised. */
 const appRefusal = (manifest: ExtensionManifest): string | null =>
-  neededApp(manifest.minAppVersion, __APP_VERSION__);
+  isBundledCopy(manifest) ? null : neededApp(manifest.minAppVersion, __APP_VERSION__);
 
 /** Import and activate an installed extension. Every caller goes through here, so
  *  the refusal of a reserved or unofficial official-only id

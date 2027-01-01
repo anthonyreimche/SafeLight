@@ -1,0 +1,35 @@
+{
+  "id": "safelight.tiff",
+  "name": "TIFF Decoder",
+  "version": "1.0.0",
+  "description": "Opens TIFF photos at their full bit depth: scans, exports, CMYK and Lab, 8 to 16 bits and floating point. It comes with Safelight; install another version here to go back to an earlier one or to try a newer one.",
+  "author": "Anthony Reimche",
+  "main": "dist/index.js",
+  "license": "GPL-3.0-only",
+  "categories": [
+    "library"
+  ],
+  "keywords": [
+    "TIFF",
+    "TIF",
+    "scan",
+    "CMYK",
+    "Lab",
+    "16-bit",
+    "decoder"
+  ],
+  "decodes": [
+    ".tif",
+    ".tiff"
+  ],
+  "repository": "anthonyreimche/tiff-decoder",
+  "minAppVersion": "3.4.0",
+  "languages": {
+    "available": [
+      "fr",
+      "de",
+      "zh-Hans",
+      "zh-Hant"
+    ]
+  }
+}

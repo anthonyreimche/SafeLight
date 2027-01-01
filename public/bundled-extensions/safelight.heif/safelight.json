@@ -1,0 +1,36 @@
+{
+  "id": "safelight.heif",
+  "name": "HEIC Decoder",
+  "version": "1.0.0",
+  "description": "Opens HEIC and HEIF photos, such as an iPhone's and Sony's and Canon's HIF files, with libheif 1.23.5. It comes with Safelight; install another version here to go back to an earlier one or to try a newer one.",
+  "author": "Anthony Reimche",
+  "main": "dist/index.js",
+  "license": "GPL-3.0-only",
+  "categories": [
+    "library"
+  ],
+  "keywords": [
+    "HEIC",
+    "HEIF",
+    "HIF",
+    "HEVC",
+    "iPhone",
+    "decoder",
+    "libheif"
+  ],
+  "decodes": [
+    ".heic",
+    ".heif",
+    ".hif"
+  ],
+  "repository": "anthonyreimche/heic-decoder",
+  "minAppVersion": "3.4.0",
+  "languages": {
+    "available": [
+      "fr",
+      "de",
+      "zh-Hans",
+      "zh-Hant"
+    ]
+  }
+}
