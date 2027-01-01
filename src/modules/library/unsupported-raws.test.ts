@@ -49,7 +49,6 @@ vi.mock("@/raw/cache-bridge", () => ({
 }));
 
 vi.mock("@/raw/decode", () => ({
-  decodeRawToBitmap: async () => null,
   decodeRawToFloat: async (
     _file: Blob,
     request?: { background?: boolean; signal?: AbortSignal },

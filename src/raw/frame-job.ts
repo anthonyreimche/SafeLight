@@ -17,7 +17,6 @@ import { averageFrame, type AverageJob, type AveragedFrame } from "./area-averag
 import { encodeCacheEntry, type EncodedEntry } from "./cache-encode";
 import { halfBits } from "./half-float";
 import { isOutOfMemory } from "./out-of-memory";
-import type { LinearDngJob, LinearDngResult } from "./linear-dng";
 import type { FilePicture, FilePreview } from "./file-codes";
 import type { FileJob, HalfFrame, PreviewJob, ProfileJob } from "./profile-frame";
 
@@ -77,8 +76,7 @@ export type FrameRequest =
   | SyncFrameRequest
   | { id: number; op: "profile"; job: ProfileJob }
   | { id: number; op: "file"; job: FileJob }
-  | { id: number; op: "preview"; job: PreviewJob }
-  | { id: number; op: "dng"; job: LinearDngJob };
+  | { id: number; op: "preview"; job: PreviewJob };
 
 export type FrameReply =
   | { id: number; op: "build"; result: FrameResult }
@@ -90,7 +88,6 @@ export type FrameReply =
   | { id: number; op: "profile"; frame: HalfFrame }
   | { id: number; op: "file"; picture: FilePicture | null }
   | { id: number; op: "preview"; preview: FilePreview | null }
-  | { id: number; op: "dng"; result: LinearDngResult }
   | { id: number; op: "error"; message: string; outOfMemory?: boolean };
 
 // dcraw's gamma_curve() for a power and toe slope, inverted and tabulated per

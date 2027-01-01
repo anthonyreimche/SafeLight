@@ -13,6 +13,9 @@
 // decoder by that id, as they did while core held the decoder itself. The version
 // core last held is the one that adds nothing to a key, so what it decoded stays
 // good, for its extension and for an earlier Safelight; any other version is named.
+//
+// The DNG Decoder extension's two hold no place in a format's list: they stand on
+// either side of LibRaw (raw/dng-decode.ts), and what they make is kept as its.
 
 import type { ExtensionChainEntry } from "./image-decoders";
 import { extensionsStarting } from "@/extensions/startup";
@@ -22,6 +25,8 @@ const OFFICIAL = {
   heif: { extension: "safelight.heif", unnamedVersion: "1.23.5+1" },
   tiff: { extension: "safelight.tiff", unnamedVersion: "1" },
   netpbm: { extension: "safelight.netpbm", unnamedVersion: "1" },
+  "dng-float": { extension: "safelight.dng", unnamedVersion: "1" },
+  dng: { extension: "safelight.dng", unnamedVersion: "1" },
 } as const;
 
 export type OfficialDecoderId = keyof typeof OFFICIAL;

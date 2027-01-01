@@ -62,7 +62,6 @@ vi.mock("@/raw/raw-cache", () => ({
 }));
 
 vi.mock("@/raw/decode", () => ({
-  decodeRawToBitmap: async () => null,
   decodeRawToFloat: async (_file: Blob, request?: { signal?: AbortSignal }) => {
     h.decodes++;
     return h.decodeResult(request?.signal);

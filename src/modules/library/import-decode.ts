@@ -6,7 +6,7 @@
 // The decode stage of an import: a file to a bitmap for thumbnailing, through
 // the fallback chain, and the size and metadata reads that share its bytes.
 
-import { decodeRawToFloat, decodeRawToBitmap, type DecodeFailure } from "@/raw/decode";
+import { decodeRawToFloat, type DecodeFailure } from "@/raw/decode";
 import { readRawInfo, type RawMetadata } from "@/raw/raw-decoder";
 import type { DecodeRequest } from "@/raw/decode-request";
 import { encodeSrgb8, readFileThumb } from "@/raw/frame-bridge";
@@ -36,11 +36,8 @@ import { getSettings, type PreviewSource } from "@/state/settings-store";
 import type { ThumbTaskResult } from "./import-thumb-task";
 import { processThumb } from "./import-thumb-pool";
 
-// Bake a linear Float32 RGBA buffer down to an 8-bit sRGB ImageBitmap. The
-// thumbnail fallback when a RAW has no embedded preview AND decodeRawToBitmap
-// can't handle its compression (it reads uncompressed CFA only): the float path
-// (the person's RAW decoders, libraw by default) still decodes it, so we sRGB-encode that here rather than drop
-// the file. HDR values above 1.0 are clamped. The encode runs in the frame
+// Bake a linear Float32 RGBA buffer down to an 8-bit sRGB ImageBitmap: the
+// thumbnail of a RAW without a camera preview that will do. HDR values above 1.0 are clamped. The encode runs in the frame
 // worker, which takes the buffer.
 async function floatToBitmap(
   data: Float32Array,
@@ -93,10 +90,8 @@ function looksDegenerate(data: Float32Array, width: number, height: number): boo
 //  - "auto" (default): use the embedded JPEG when it's already at least the
 //    thumbnail resolution, otherwise render the sensor for a sharper preview.
 //
-// The decode chain is decodeRawToBitmap (in-house uncompressed CFA, while
-// libraw leads the format's decoders) then the float decode (the format's
-// decoders in the person's order, libraw for every compression) baked
-// to sRGB. `oriented` is true when the returned pixels are already EXIF-upright,
+// A render is the float decode (the format's decoders in the person's order)
+// baked to sRGB. `oriented` is true when the returned pixels are already EXIF-upright,
 // so the caller must NOT rotate again. Camera embedded previews are oriented HERE
 // from the master RAW's EXIF Orientation (decoded sensor-native, then rotated via
 // previewUprightRotation) rather than trusting the preview's own EXIF tag — many
@@ -282,16 +277,8 @@ export async function decodeImportBitmap(
       }
     }
 
-    const bitmapResult = await decodeRawToBitmap(file, whole);
-    if (bitmapResult) {
-      embedded?.bitmap.close();
-      return { bitmap: bitmapResult.bitmap, oriented: bitmapResult.oriented };
-    }
-
-    // The bitmap decoder couldn't handle this RAW's compression. The float decode
-    // (libraw) handles every compression, so generate the thumbnail from it —
-    // unless the render looks degenerate (near-black/flat) and we still hold a
-    // camera preview, in which case that trustworthy preview wins.
+    // Render it, unless the render looks degenerate (near-black or flat) and we still
+    // hold a camera preview, in which case that trustworthy preview wins.
     // The thumbnail needs no more than its own edge, so the decode may stop at
     // half size.
     const f = await decodeRawToFloat(file, { ...request, targetEdge: getSettings().thumbMaxEdge }, relPath, whole);

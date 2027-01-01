@@ -5,18 +5,17 @@
 
 // A float decode the user abandoned does no more work than it has to: it
 // doesn't read the file once the request is gone, and it doesn't fall back to
-// the in-house decoder when libraw dropped it. libraw is faked; the in-house
-// path is the real one, counted where it starts parsing the file.
+// the DNG Decoder when libraw dropped it. Both are faked.
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({
   /** Each request handed to libraw, in order. */
   requests: [] as ({ background?: boolean; signal?: AbortSignal } | undefined)[],
   /** Runs while libraw "waits" for an instance, before it answers null. */
   whileWaiting: (): void => {},
-  /** How many times the in-house decoder looked for a file's sensor data. */
-  inHouse: 0,
+  /** How many times the DNG Decoder was asked. */
+  standIn: 0,
   /** What libraw answers for a request abandoned while it was out. */
   answerOnceAbandoned: "aborted" as "aborted" | "unsupported",
 }));
@@ -33,29 +32,25 @@ vi.mock("./libraw-decode", () => ({
   },
 }));
 
-vi.mock("./tiff", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("./tiff")>();
-  return {
-    ...actual,
-    findRawIfd: (reader: InstanceType<typeof actual.TiffReader>) => {
-      h.inHouse++;
-      return actual.findRawIfd(reader);
-    },
-  };
-});
-
+import { dropImageDecoders, registerImageDecoder } from "@/catalog/image-decoders";
 import { decodeRawToFloat } from "./decode";
 
-/** A TIFF stream's header and nothing more: a file the in-house decoder
- *  starts parsing once libraw has no image for it. */
-const tiffHeader = () => new Blob([new Uint8Array([0x49, 0x49, 42, 0, 8, 0, 0, 0])]);
+/** A TIFF stream's header and nothing more: a file the DNG Decoder is asked for
+ *  once libraw has no image for it. */
+const tiffHeader = () => new File([new Uint8Array([0x49, 0x49, 42, 0, 8, 0, 0, 0])], "a.dng");
 
 beforeEach(() => {
   h.requests = [];
   h.whileWaiting = () => {};
-  h.inHouse = 0;
+  h.standIn = 0;
   h.answerOnceAbandoned = "aborted";
+  const decode = async () => {
+    h.standIn++;
+    return null;
+  };
+  registerImageDecoder("safelight.dng", { id: "dng", label: "DNG Decoder", extensions: [".dng"], decode });
 });
+afterEach(() => dropImageDecoders("safelight.dng"));
 
 describe("decodeRawToFloat for a request the user abandoned", () => {
   it("reads nothing from a file whose request was already abandoned", async () => {
@@ -86,18 +81,18 @@ describe("decodeRawToFloat for a request the user abandoned", () => {
     ["dropped it", "aborted"],
     ["failed on it", "unsupported"],
   ] as const)(
-    "answers aborted, skipping the in-house decoder, once libraw %s as it was abandoned",
+    "answers aborted, skipping the DNG Decoder, once libraw %s as it was abandoned",
     async (_, answer) => {
       h.answerOnceAbandoned = answer;
       await decodeRawToFloat(tiffHeader());
-      expect(h.inHouse).toBe(1);
+      expect(h.standIn).toBe(1);
 
       const opened = new AbortController();
       h.whileWaiting = () => opened.abort();
       const image = await decodeRawToFloat(tiffHeader(), { signal: opened.signal });
 
       expect(image).toEqual({ failure: "aborted" });
-      expect(h.inHouse).toBe(1);
+      expect(h.standIn).toBe(1);
     },
   );
 });

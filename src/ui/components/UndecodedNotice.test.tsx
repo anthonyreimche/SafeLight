@@ -84,6 +84,19 @@ describe("the decoder that is turned off", () => {
   });
 });
 
+describe("the DNG Decoder turned off, while LibRaw runs", () => {
+  it("is the one named and turned on, for the DNG it would read", async () => {
+    h.extensions = [LIBRAW, manifest("safelight.dng", "DNG Decoder", { decodes: [".dng"] })];
+    useDisabledExtensions.setState({ ids: ["safelight.dng"] });
+    startFakeLibRaw(async () => null);
+    noteUndecoded("merge.dng", "off");
+    render(<UndecodedNotice />);
+    await screen.findByText("DNG Decoder is turned off, so 1 RAW photo can't be read.");
+    await userEvent.setup().click(screen.getByRole("button", { name: "Turn on DNG Decoder" }));
+    expect(h.enabled).toEqual([["safelight.dng", true]]);
+  });
+});
+
 describe("photos every decoder failed on", () => {
   beforeEach(() => {
     startFakeLibRaw(async () => null);

@@ -20,7 +20,6 @@ import { transformTable } from "./code-plane";
 import { codesFrame, codesPicture, readFileCodes, readFilePreview, rgbaBitmap, type CodesFrom } from "./file-codes";
 import {
   errorReply,
-  frameBuffers,
   handleFrameRequest,
   placement,
   type FrameReply,
@@ -28,7 +27,6 @@ import {
   type SyncFrameRequest,
 } from "./frame-job";
 import { halfBits } from "./half-float";
-import { decodeLinearDng } from "./linear-dng";
 
 export interface ProfileJob {
   /** The file's codes: a JPEG's from a copy with its Exif segment left out
@@ -170,7 +168,7 @@ export async function buildProfileFrame(job: ProfileJob): Promise<HalfFrame> {
 
 /** Whether `req` decodes its file first, so only answerFrameRequest answers it. */
 export function decodesFile(req: FrameRequest): req is Exclude<FrameRequest, SyncFrameRequest> {
-  return req.op === "profile" || req.op === "file" || req.op === "preview" || req.op === "dng";
+  return req.op === "profile" || req.op === "file" || req.op === "preview";
 }
 
 /** One message of the frame worker, whatever its op: the reply, and the
@@ -189,11 +187,6 @@ export async function answerFrameRequest(
     if (req.op === "preview") {
       const preview = await readFilePreview(req.job.from, req.job.maxEdge);
       return { reply: { id: req.id, op: "preview", preview }, transfer: preview ? [preview.bitmap] : [] };
-    }
-    if (req.op === "dng") {
-      const result = await decodeLinearDng(req.job);
-      const transfer = "rejected" in result ? [] : frameBuffers(result);
-      return { reply: { id: req.id, op: "dng", result }, transfer };
     }
     const frame = await buildProfileFrame(req.job);
     return { reply: { id: req.id, op: "profile", frame }, transfer: [frame.data.buffer] };

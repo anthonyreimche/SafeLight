@@ -34,7 +34,6 @@ vi.mock("@/raw/raw-decoder", () => ({
 }));
 
 vi.mock("@/raw/decode", () => ({
-  decodeRawToBitmap: async () => null,
   decodeRawToFloat: async (file: File) => {
     h.decoded++;
     h.order.push(file.name);

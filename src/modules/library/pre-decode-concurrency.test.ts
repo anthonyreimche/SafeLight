@@ -30,7 +30,6 @@ vi.mock("@/raw/raw-decoder", () => ({
 }));
 
 vi.mock("@/raw/decode", () => ({
-  decodeRawToBitmap: async () => null,
   decodeRawToFloat: async () => {
     h.running++;
     h.peak = Math.max(h.peak, h.running);

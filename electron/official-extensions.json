@@ -27,6 +27,7 @@
     { "id": "safelight.libraw", "repo": "anthonyreimche/libraw-decoder", "replaces": null, "essential": false, "keepAcrossLayouts": true, "bundled": true },
     { "id": "safelight.heif", "repo": "anthonyreimche/heic-decoder", "replaces": null, "essential": false, "keepAcrossLayouts": true, "bundled": true },
     { "id": "safelight.tiff", "repo": "anthonyreimche/tiff-decoder", "replaces": null, "essential": false, "keepAcrossLayouts": true, "bundled": true },
-    { "id": "safelight.netpbm", "repo": "anthonyreimche/netpbm-decoder", "replaces": null, "essential": false, "keepAcrossLayouts": true, "bundled": true }
+    { "id": "safelight.netpbm", "repo": "anthonyreimche/netpbm-decoder", "replaces": null, "essential": false, "keepAcrossLayouts": true, "bundled": true },
+    { "id": "safelight.dng", "repo": "anthonyreimche/dng-decoder", "replaces": null, "essential": false, "keepAcrossLayouts": true, "bundled": true }
   ]
 }
