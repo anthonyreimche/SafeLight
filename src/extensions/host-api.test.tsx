@@ -57,6 +57,7 @@ import { useSettings } from "@/state/settings-store";
 import { useDevelopStore } from "@/state/develop-store";
 import { broadcast } from "@/state/broadcast";
 import { settleSelectedPhoto } from "@/modules/library/import-photos";
+import { useWelcomeStage } from "@/modules/welcome/stage-context";
 import { exportStatus, proPhotoAt8Bit } from "@/modules/export/export-image";
 import { shownModule, useShownModule, detachedModule } from "@/state/detach";
 import { targetPhotoIds, useTargetPhotos } from "@/state/target-photos";
@@ -197,6 +198,11 @@ describe("core components and stores for the panels", () => {
 
   it("hands over the title bar overlay", () => {
     expect(api().titleBar.useOverlay).toBe(useTitleBarOverlay);
+  });
+
+  it("hands over the welcome screen's stage, which is null anywhere else", () => {
+    expect(api().welcome.useStage).toBe(useWelcomeStage);
+    expect(renderHook(() => api().welcome.useStage()).result.current).toBeNull();
   });
 });
 

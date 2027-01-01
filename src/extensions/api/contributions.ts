@@ -1838,6 +1838,13 @@ export interface GridMenuItemContribution {
  *  stacks them in a column instead, the contribution on top. Size the root
  *  with a flex basis, such as `flex: "0 0 50%"`. Needs Safelight 3.2.8. */
 export type SlotName =
+  // Behind the header and the cards of the welcome screen, as large as it is.
+  // Clicks go through it and screen readers pass it over, so draw decoration
+  // only. `api.welcome.useStage` says where the cards are. Needs Safelight 3.4.0.
+  | "welcome-background"
+  // The welcome screen's header, before Report an issue. One button-sized
+  // control. Needs Safelight 3.4.0.
+  | "welcome-toolbar"
   | "library-toolbar"
   | "library-subbar"
   | "develop-toolbar"
