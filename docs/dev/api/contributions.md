@@ -798,8 +798,10 @@ Adds an entry to the Library toolbar's sort menu. Set `reads` and `readsEdits` a
 ```typescript
 interface LibraryGroupingContribution {  // 3.3.1
   id: string; label: string;          // id is also the saved choice
-  groupOf(photo: CatalogPhoto): { id: string; label: string } | null; // null: Unknown
+  groupOf(photo: CatalogPhoto, stacked: boolean): { id: string; label: string } | null; // null: Unknown; stacked: 3.4.0
   alwaysAscending?: boolean;          // keep A to Z whichever way the photos are sorted
+  inPhotoOrder?: boolean;             // 3.4.0: the groups in the order of their first photos
+  ungroupedLabel?: string;            // 3.4.0: the heading over the null photos, in place of Unknown
 }
 ```
 
@@ -822,8 +824,10 @@ api.registerLibraryGrouping({
 api.stores.useUIStore.getState().setGroupBy("my-ext.day");
 ```
 
-- Groups come in the order of their `id`, with the numbers in it read as numbers, and the toolbar's direction turns them unless you set `alwaysAscending`. Photos keep the sort's order inside a group. Photos you return `null` for come last, under Unknown.
-- Core asks for a photo's group once and keeps the answer until the photo's record changes, so read nothing but the photo. Register the same `id` again when something else changes, such as the language of your labels (`api.i18n.onChange`).
+- Groups come in the order of their `id`, with the numbers in it read as numbers, and the toolbar's direction turns them unless you set `alwaysAscending`. Photos keep the sort's order inside a group. Photos you return `null` for come last, under Unknown, or under `ungroupedLabel` when you give one (3.4.0).
+- With `inPhotoOrder` (3.4.0), the groups stand in the order of their first photos instead, so the sort orders them too. Use it when your ids have no order of their own, such as a stack's.
+- `stacked` (3.4.0) says whether the photo shows as part of a stack. Its `stackId` alone doesn't: a filter can leave a stack one photo, which is then no stack.
+- Core asks for a photo's group once, and once more when it joins or leaves a stack, and keeps the answer until the photo's record changes, so read nothing but the photo and `stacked`. Register the same `id` again when something else changes, such as the language of your labels (`api.i18n.onChange`).
 - A stack is one photo to a group while it is collapsed. Expanded, it stays whole in its cover's group.
 - `api.catalog.useVisiblePhotos` returns every photo in the groups' order, those of closed groups included: the filmstrip and other surfaces show them all. In the Library, the arrow keys, Select all and a Shift-range pass over closed groups.
 - The Recent scope keeps its own order, newest edit first, and has no headings.

@@ -2173,6 +2173,10 @@ export interface SafelightAPI {
      *  sensor data, and shows its camera preview until that decode lands.
      *  Needs Safelight 3.2.9. */
     isRawName(name: string): boolean;
+    /** The format of a file of this name, by its extension: one for JPG and JPEG,
+     *  one for each kind of RAW. Null for a file Safelight doesn't open itself,
+     *  such as one an extension's registerFileType covers. Needs Safelight 3.4.0. */
+    fileFormat(name: string): import("@/catalog/decoder-formats").FileFormat | null;
     /** When a photo was taken, from its EXIF: the camera's clock reading with its
      *  sub-seconds, in milliseconds on one fixed clock (read as UTC, so only
      *  differences mean anything and a daylight-saving change can't reorder a

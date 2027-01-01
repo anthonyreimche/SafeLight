@@ -1787,13 +1787,22 @@ export interface LibraryGroupingContribution {
   /** Names the grouping where it is picked, e.g. "Month". */
   label: string;
   /** The photo's group, or null when the photo doesn't have the information:
-   *  those come last, under Unknown. Core keeps the answer until the photo's
-   *  record changes, so read nothing but the photo; register again when
-   *  something else you use changes, such as the language of the labels. */
-  groupOf(photo: import("@/catalog/types").CatalogPhoto): LibraryPhotoGroup | null;
+   *  those come last, under Unknown. `stacked` (3.4.0) says whether the photo
+   *  shows as part of a stack, collapsed or expanded; its `stackId` alone
+   *  doesn't, since a filter can leave a stack one photo. A stack is asked for
+   *  once, by its cover. Core keeps the answers until the photo's record changes,
+   *  so read nothing but the photo and `stacked`; register again when something
+   *  else you use changes, such as the language of the labels. */
+  groupOf(photo: import("@/catalog/types").CatalogPhoto, stacked: boolean): LibraryPhotoGroup | null;
   /** Keep the groups ascending whichever way the photos are sorted, as names
    *  read A to Z. Left out, the toolbar's direction turns the groups too. */
   alwaysAscending?: boolean;
+  /** Keep the groups in the order of their first photos, so that the sort orders
+   *  them too, in place of the order of their ids. Needs Safelight 3.4.0. */
+  inPhotoOrder?: boolean;
+  /** The heading over the photos groupOf gives null for, in place of Unknown,
+   *  e.g. "Not stacked". Needs Safelight 3.4.0. */
+  ungroupedLabel?: string;
 }
 
 // ---------------------------------------------------------------------------

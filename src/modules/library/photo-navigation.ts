@@ -459,26 +459,34 @@ function visibleBefore(id: string): number {
   if (!photo) return -1;
   const { librarySorts, libraryGroupings } = useRegistry.getState();
   const sort = librarySorts[ui.sortField];
-  let shown = visibleList();
+  const placeAmong = (shown: readonly CatalogPhoto[]) =>
+    placeAmongShown(
+      photos,
+      photo,
+      shown,
+      ui.sortField,
+      ui.sortDirection,
+      ui.activeFolder,
+      sort && guardCallback(sort.extensionId, "library sort", sort.compare, 0, sort),
+    );
+  const { list, stacks } = currentVisible();
+  let shown = list;
   let before = 0;
   const groups = groupsOf(shown);
   const grouping = groupingFor(ui.groupBy === null ? undefined : libraryGroupings[ui.groupBy], ui.sortDirection);
   if (groups && grouping) {
-    const own = grouping.groupOf(photo)?.id ?? null;
-    const next = groups.findIndex((g) => grouping.compare(g.id, own) >= 0);
-    const group = next === -1 ? undefined : groups[next];
+    const stacked = [...stacks.values()].some((view) => view.stackId === photo.stackId);
+    const own = grouping.groupOf(photo, stacked)?.id ?? null;
+    let group = groups.find((g) => g.id === own);
+    if (!group && own !== null && grouping.registered.inPhotoOrder) {
+      const leads = groups.filter((g) => g.id !== null).map((g) => shown[g.start]);
+      group = groups[Math.max(placeAmong(leads), 0)];
+    }
+    group ??= groups.find((g) => grouping.compare(g.id, own) > 0);
     before = group ? group.start : shown.length;
     shown = group?.id === own ? shown.slice(group.start, group.start + group.count) : [];
   }
-  const place = placeAmongShown(
-    photos,
-    photo,
-    shown,
-    ui.sortField,
-    ui.sortDirection,
-    ui.activeFolder,
-    sort && guardCallback(sort.extensionId, "library sort", sort.compare, 0, sort),
-  );
+  const place = placeAmong(shown);
   return place === -1 ? -1 : before + place;
 }
 
