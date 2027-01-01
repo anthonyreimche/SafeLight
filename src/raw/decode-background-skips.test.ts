@@ -20,8 +20,9 @@ const h = vi.hoisted(() => ({
   answer: null as (() => Promise<RawFloatImage | DecodeFailure>) | null,
 }));
 
-vi.mock("./libraw-wasm-adapter", () => ({
-  decodeRawFloatViaLibRaw: async (buffer: ArrayBuffer) => {
+vi.mock("./libraw-decode", () => ({
+  decodeByLibRaw: async (_file: Blob, _name: string, _request: unknown, read: () => Promise<ArrayBuffer>) => {
+    const buffer = await read();
     h.asked.push(new TextDecoder().decode(buffer));
     if (!h.answer) throw new Error("no answer set");
     return h.answer();

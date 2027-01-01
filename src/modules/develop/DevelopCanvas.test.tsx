@@ -30,7 +30,6 @@ import { switchPanelsOff } from "./panel-bypass";
 import { setPickDrag, usePickDragStore } from "./pick-drag";
 import { shownColour } from "./canvas-probe";
 
-vi.mock("libraw-wasm", () => ({ default: class {} }));
 
 const probe = vi.hoisted(() => vi.fn<RenderBridge["probe"]>());
 vi.mock("@/rendering/render-bridge", async (importOriginal) => {

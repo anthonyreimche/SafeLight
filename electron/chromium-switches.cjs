@@ -29,7 +29,7 @@ function chromiumSwitches(backend, platform, vulkan = true) {
       : []),
     // SharedArrayBuffer: Chromium only grants crossOriginIsolated on http(s)
     // origins, so the COOP/COEP headers on app:// are not honoured and
-    // libraw-wasm would fall back to the slow CPU decoder / embedded JPEG
+    // the RAW decoder would fall back to the slow in-house one / embedded JPEG
     // preview. This re-enables SAB unconditionally (safe here — we only load
     // our own bundle).
     ["enable-features", "CanvasOopRasterization,SharedArrayBuffer"],

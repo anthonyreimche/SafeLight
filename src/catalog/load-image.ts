@@ -173,7 +173,7 @@ export interface LoadImageOptions {
   minEdge?: number;
   // Work the user is not waiting on (Develop's neighbour prefetch, edited-
   // thumbnail regeneration): its libraw decode queues behind any photo being
-  // opened instead of ahead of it (see decode-pool.ts). A RAW the decoder passes
+  // opened instead of ahead of it (see image-decoders.ts). A RAW the decoder passes
   // over for it resolves null, not the camera's preview.
   background?: boolean;
   // Abandons the load (the user moved on): it resolves null without reading

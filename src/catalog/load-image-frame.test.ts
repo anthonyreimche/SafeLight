@@ -11,7 +11,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CatalogPhoto } from "./types";
 import type { RawFloatImage } from "@/raw/decode";
-import type { DecodeRequest } from "@/raw/decode-pool";
+import type { DecodeRequest } from "@/raw/decode-request";
 import type { CachedPreview, EncodedEntry } from "@/raw/cache-encode";
 import { encodeCacheEntry } from "@/raw/cache-encode";
 

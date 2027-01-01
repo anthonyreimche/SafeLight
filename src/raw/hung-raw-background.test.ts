@@ -7,7 +7,7 @@
 // limit. Background work (Develop's neighbour prefetch here) pays that once a
 // session: it passes over a file that is being decoded already, and one libraw
 // gave no answer for. A photo the user opens is still tried. The chain is real
-// from load-image.ts down to the libraw pool; libraw's instances are faked (a
+// from load-image.ts down to libraw's decoder, which is faked (a
 // file whose first byte is 1 hangs), and time is fake. Each test names its own
 // files: what the decoder remembers lasts the session, which is this file's run.
 
@@ -21,22 +21,6 @@ const SIZE = 128 * 1024;
 const h = vi.hoisted(() => ({
   /** The first byte of each file libraw was handed. */
   opened: [] as number[],
-}));
-
-vi.mock("libraw-wasm", () => ({
-  default: class {
-    worker = { terminate: () => {} };
-    open(data: Uint8Array): Promise<void> {
-      h.opened.push(data[0]);
-      return data[0] === 1 ? new Promise<void>(() => {}) : Promise.resolve();
-    }
-    async metadata(): Promise<Record<string, unknown>> {
-      return { width: 2, height: 2, color_data: { cam_mul: [1, 1, 1, 1] } };
-    }
-    async imageData(): Promise<unknown> {
-      return new Uint16Array(2 * 2 * 3).fill(12000);
-    }
-  },
 }));
 
 vi.mock("@/raw/raw-cache", () => ({
@@ -60,8 +44,8 @@ vi.mock("@/catalog/storage", () => ({ catalogStorage: () => ({ putPhoto: async (
 vi.mock("@/state/catalog-store", () => ({ useCatalogStore: { getState: () => ({ photos: [] }) } }));
 
 import { loadPhotoImage } from "@/catalog/load-image";
-import { decodeTimeLimit } from "./libraw-wasm-adapter";
-import { disposeDecodePool } from "./decode-pool";
+import { decodeTimeLimit } from "@/catalog/image-decoders";
+import { firstByte, never, smallFrame, startFakeLibRaw, stopFakeLibRaw } from "./fake-libraw.test-support";
 
 function raw(name: string, firstByte: number): CatalogPhoto {
   const bytes = new Uint8Array(SIZE);
@@ -80,18 +64,21 @@ async function prefetchFromALeftNeighbour(photo: CatalogPhoto): Promise<void> {
 beforeEach(() => {
   h.opened = [];
   vi.useFakeTimers();
-  vi.stubGlobal("Worker", class {});
   vi.stubGlobal(
     "createImageBitmap",
     async (): Promise<ImageBitmap> => ({ width: 6000, height: 4000, close() {} }) as ImageBitmap,
   );
   vi.spyOn(console, "log").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
-  disposeDecodePool();
+  startFakeLibRaw(async (request) => {
+    const kind = await firstByte(request);
+    h.opened.push(kind);
+    return kind === HANG ? never() : smallFrame();
+  });
 });
 
 afterEach(() => {
-  disposeDecodePool();
+  stopFakeLibRaw();
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();

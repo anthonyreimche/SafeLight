@@ -5,7 +5,7 @@
 //
 // SafeLight — Electron main process
 //
-// libraw-wasm decodes RAW files on shared memory in a Web Worker, which only
+// The RAW decoder reads files on shared memory in a Web Worker, which only
 // works when the page is *cross-origin isolated* (COOP/COEP) and served from a
 // secure origin. file:// can do neither, so we register a privileged custom
 // scheme `app://` and serve the built `dist/` through it, attaching the

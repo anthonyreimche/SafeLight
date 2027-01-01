@@ -55,7 +55,7 @@ export interface LinearDngFrame extends BuiltFrame {
  *  same; `transient` when memory ran short under the budget, which may pass. */
 export type LinearDngResult = { rejected: string; tooLarge?: boolean; transient?: boolean } | LinearDngFrame;
 
-// The heap libraw's decode is held to (libraw-wasm-adapter.ts HEAP_BUDGET):
+// The heap libraw's decode is held to (the LibRaw Decoder extension's HEAP_BUDGET):
 // past it at full size the decode goes to half size, as libraw's does.
 const MEMORY_BUDGET = 1_950_000_000;
 // Four float channels a pixel.

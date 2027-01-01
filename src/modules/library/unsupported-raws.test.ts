@@ -79,11 +79,11 @@ vi.mock("@/catalog/exif", () => ({
 vi.mock("./import-thumb-task", () => ({ createThumbnail: async () => new Blob(["thumb"]) }));
 vi.mock("./import-thumb-pool", () => ({ processThumb: async () => ({ ok: false }) }));
 
-vi.mock("@/raw/libraw-wasm-adapter", () => ({
-  extractRawMetadata: async () => undefined,
+vi.mock("@/raw/raw-decoder", () => ({
+  readRawInfo: async () => undefined,
+  rawDecodesAtOnce: () => 3,
+  warmRawDecoder: async () => {},
 }));
-
-vi.mock("@/raw/decode-pool", () => ({ decodePoolSize: () => 3, warmDecodePool: async () => {} }));
 
 vi.mock("@/state/settings-store", () => ({
   getSettings: () => ({

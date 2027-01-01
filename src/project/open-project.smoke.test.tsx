@@ -25,11 +25,10 @@ import {
 } from "@/test/essential-modules.test-support";
 import { FsError, MemoryFs, fsaDirectoryHandle } from "./memory-fs.test-support";
 
-vi.mock("libraw-wasm", () => ({ default: class {} }));
 
-vi.mock("@/raw/decode-pool", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/raw/decode-pool")>()),
-  warmDecodePool: async () => {},
+vi.mock("@/raw/raw-decoder", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/raw/raw-decoder")>()),
+  warmRawDecoder: async () => {},
 }));
 
 // The RAW cache lives in its own worker, which jsdom can't start.

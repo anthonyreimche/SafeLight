@@ -14,9 +14,8 @@ const pkg = JSON.parse(
   readFileSync(path.resolve(__dirname, "package.json"), "utf-8"),
 ) as { version: string };
 
-// libraw-wasm runs in a Web Worker on shared memory, which needs the page to be
-// cross-origin isolated (COOP/COEP). It also ships its own worker + .wasm using
-// import.meta.url, so it must be excluded from Vite's dep pre-bundling.
+// The RAW decoder (public/bundled-extensions/safelight.libraw) runs in Web Workers on
+// shared memory, which needs the page to be cross-origin isolated (COOP/COEP).
 const crossOriginIsolation = {
   "Cross-Origin-Opener-Policy": "same-origin",
   // `credentialless` keeps the page cross-origin-isolated (SharedArrayBuffer
@@ -25,11 +24,6 @@ const crossOriginIsolation = {
   // README images. Kept in sync with electron/app-protocol.cjs ISOLATION_HEADERS.
   "Cross-Origin-Embedder-Policy": "credentialless",
 };
-
-// Vendored LibRaw WASM built from ybouane/LibRaw-Wasm @ libraw 0.22.1.
-// Replaces the pre-built binary in the npm package (which ships 0.20.x and
-// misses Canon EOS R ISOBMFF / CR3 color-matrix support added in 0.21).
-const LIBRAW_VENDOR = path.resolve(__dirname, "src/raw/vendor/libraw-wasm/index.js");
 
 export default defineConfig({
   cacheDir: "node_modules/.vite-cache",
@@ -40,13 +34,7 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": "/src",
-      "libraw-wasm": LIBRAW_VENDOR,
     },
-  },
-  optimizeDeps: {
-    // Must stay excluded: libraw-wasm spawns a pthread Worker and references
-    // libraw.wasm via import.meta.url — both break inside Vite's pre-bundler.
-    exclude: ["libraw-wasm"],
   },
   server: { headers: crossOriginIsolation },
   preview: { headers: crossOriginIsolation },
@@ -113,8 +101,7 @@ export default defineConfig({
       },
       output: {
         // Split heavy vendors into long-lived, separately-cached chunks so the
-        // entry bundle stays under Vite's 500 kB warning threshold. libraw-wasm
-        // is intentionally not matched here — it ships its own worker/.wasm.
+        // entry bundle stays under Vite's 500 kB warning threshold.
         manualChunks(id) {
           if (!id.includes("node_modules")) return;
           // Reached only through a dynamic import (the HEIF workers carry their

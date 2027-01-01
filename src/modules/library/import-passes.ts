@@ -20,7 +20,7 @@ import { CURRENT_FILE_READING, hasFileReading, LEGACY_FILE_READING, readsOwnCode
 import { writeInTurn } from "@/catalog/edit-writes";
 import { losesAt8Bits } from "@/raw/file-probe";
 import { isRawFile } from "@/raw/raw-preview";
-import type { DecodeRequest } from "@/raw/decode-pool";
+import type { DecodeRequest } from "@/raw/decode-request";
 import { deletePhotoDecodes, unsupportedByEvery } from "@/raw/photo-cache-key";
 import { getSettings } from "@/state/settings-store";
 import { photoById, useCatalogStore, type RebuiltChange } from "@/state/catalog-store";

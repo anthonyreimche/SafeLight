@@ -21,7 +21,6 @@ import { useDevelopStore } from "@/state/develop-store";
 import { useSettings } from "@/state/settings-store";
 import { nativeDetailCapable, useNativeFrame, type NativeFrameBridge } from "./use-native-frame";
 
-vi.mock("libraw-wasm", () => ({ default: class {} }));
 
 interface Pending {
   signal: AbortSignal;

@@ -61,11 +61,6 @@ export type PreviewSource = "auto" | "embedded" | "rendered";
 export const THUMBNAIL_CROPS = ["result", "frame"] as const;
 export type ThumbnailCrop = (typeof THUMBNAIL_CROPS)[number];
 
-/** How Fujifilm RAWs are decoded: LibRaw's three-pass X-Trans interpolation,
- *  or its one pass, which takes about half the time (#355). */
-export const FUJIFILM_RAW_DECODES = ["best", "faster"] as const;
-export type FujifilmRawDecode = (typeof FUJIFILM_RAW_DECODES)[number];
-
 /** Whether switching to a workspace that keeps other extension versions uses
  *  them: ask each time, always, or never. */
 export const WORKSPACE_LOCK_SWAPS = ["ask", "always", "never"] as const;
@@ -321,9 +316,6 @@ export interface AppSettings {
   /** Each format's decoders in the order they're tried, by format id (see
    *  image-decoders.ts). A format left out tries core's own decoder first. */
   decoderOrder: Record<string, string[]>;
-  /** How Fujifilm RAWs are decoded (see FUJIFILM_RAW_DECODES). A photo
-   *  already in the develop cache keeps the decode it was cached from. */
-  fujifilmRawDecode: FujifilmRawDecode;
   /** Where a project's .safelight working dir (catalog/previews/cache) lives:
    *  - "in-folder": beside the photos, in <project>/.safelight. A read-only
    *    source (e.g. a memory card) that can't host one falls back to the separate
@@ -548,7 +540,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   thumbMaxEdge: 640,
   persistPreviews: true,
   decoderOrder: {},
-  fujifilmRawDecode: "best",
   catalogLocation: "in-folder",
   externalCatalogDir: "",
   personName: "",
@@ -652,7 +643,6 @@ function validSetting(key: keyof AppSettings, value: unknown): unknown {
   if (key === "windowSizes") return isPlainObject(value) ? validWindowSizes(value) : undefined;
   if (key === "developMaxZoom") return DEVELOP_MAX_ZOOMS.find((z) => z === value);
   if (key === "thumbnailCrop") return THUMBNAIL_CROPS.find((c) => c === value);
-  if (key === "fujifilmRawDecode") return FUJIFILM_RAW_DECODES.find((d) => d === value);
   if (key === "language") return value === "system" || isLanguageCode(value) ? value : undefined;
   if (key === "chipStyle") return CHIP_STYLES.find((c) => c === value);
   if (key === "workspaceLockSwap") return WORKSPACE_LOCK_SWAPS.find((c) => c === value);

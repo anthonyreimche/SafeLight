@@ -4,7 +4,7 @@
 // be preserved in derived versions.
 
 // The "Cache all" pre-decode runs one decode fewer than the libraw pool holds:
-// the pool never gives background work its last instance (decode-pool.ts), so
+// background work never gets the last place (image-decoders.ts), so
 // a further decode would only sit on its file's bytes while it waited. The
 // decoder is faked; only how many decodes run at once is under test.
 
@@ -21,9 +21,9 @@ const h = vi.hoisted(() => ({
   decoded: 0,
 }));
 
-vi.mock("@/raw/decode-pool", () => ({
-  decodePoolSize: () => h.poolSize,
-  warmDecodePool: async () => {
+vi.mock("@/raw/raw-decoder", () => ({
+  rawDecodesAtOnce: () => h.poolSize,
+  warmRawDecoder: async () => {
     await Promise.resolve();
     h.poolSize = h.warmSize;
   },

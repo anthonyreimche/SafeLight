@@ -28,9 +28,9 @@ const h = vi.hoisted(() => ({
   takes: (_n: number): boolean => true,
 }));
 
-vi.mock("@/raw/decode-pool", () => ({
-  decodePoolSize: () => 3,
-  warmDecodePool: async () => {},
+vi.mock("@/raw/raw-decoder", () => ({
+  rawDecodesAtOnce: () => 3,
+  warmRawDecoder: async () => {},
 }));
 
 vi.mock("@/raw/decode", () => ({

@@ -8,11 +8,22 @@
 
 import { answeringChain, decodesAtOnce, formatOf, isExtensionEntry, readExtensionInfo } from "@/catalog/image-decoders";
 import { officialDecoder, officialDecoderComing } from "@/catalog/official-decoders";
-import { decodePoolSize, warmDecodePool, type DecodeRequest } from "./decode-pool";
+import type { DecodeRequest } from "./decode-request";
 import { positive, reportedOf } from "./decoder-report";
-import { extractRawMetadata, type RawMetadata } from "./libraw-wasm-adapter";
 
-export type { RawMetadata };
+/** What a RAW's headers tell of it. */
+export interface RawMetadata {
+  /** As-shot Kelvin, from the camera's multipliers. */
+  colorTemperature?: number;
+  /** Those multipliers, green at 1. */
+  asShotMultipliers?: [number, number, number];
+  /** EV the sensor sat below the tagged ISO (Fujifilm DR modes); the float
+   *  decode compensates it, so this is informational. */
+  rawExposureBias?: number;
+  /** The frame this RAW decodes to, without the masked sensor borders and
+   *  already EXIF-upright. */
+  frame?: { width: number; height: number };
+}
 
 /** What the RAW's headers tell, from the first of its decoders that reads them:
  *  the size of its frame, upright, and its as-shot white balance. `bytes`: the
@@ -26,8 +37,7 @@ export async function readRawInfo(
   const format = formatOf(file.name);
   for (const listed of format?.raw ? answeringChain(format.id, file.name, file.size) : []) {
     const entry = isExtensionEntry(listed) ? listed : officialDecoder("libraw");
-    // Read for libraw alone, so it takes them without a copy.
-    if (!entry) return extractRawMetadata(bytes ?? (await file.arrayBuffer()), request, !bytes);
+    if (!entry) continue;
     const info = await readExtensionInfo(entry, file, {
       name: file.name,
       fullSize: true,
@@ -46,12 +56,11 @@ export async function readRawInfo(
 export async function warmRawDecoder(): Promise<void> {
   const coming = officialDecoderComing("libraw");
   if (coming) await coming;
-  const own = officialDecoder("libraw");
-  await (own ? own.decoder.warm?.() : warmDecodePool());
+  await officialDecoder("libraw")?.decoder.warm?.();
 }
 
 /** How many RAWs may decode at once, the last of them never for background work. */
 export function rawDecodesAtOnce(): number {
   const own = officialDecoder("libraw");
-  return own ? decodesAtOnce(own) : decodePoolSize();
+  return own ? decodesAtOnce(own) : 1;
 }

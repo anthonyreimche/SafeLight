@@ -8,7 +8,7 @@
 // abandons the decode: libraw can't be stopped, so it ran to its end for nobody
 // while the photo now open began the same decode again. The opened photo takes
 // the running decode over instead. The chain is real from load-image.ts down to
-// the libraw pool; libraw's instances are faked and answer when the test says.
+// libraw's decoder, which is faked and answers when the test says.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CatalogPhoto } from "./types";
@@ -19,23 +19,6 @@ const h = vi.hoisted(() => ({
   /** One per decode libraw began, in order: call it to let that decode answer,
    *  with pixels unless told libraw failed. */
   answers: [] as ((failed?: "failed") => void)[],
-}));
-
-vi.mock("libraw-wasm", () => ({
-  default: class {
-    worker = { terminate: () => {} };
-    async open(): Promise<void> {}
-    async metadata(): Promise<Record<string, unknown>> {
-      return { width: 2, height: 2, color_data: { cam_mul: [1, 1, 1, 1] } };
-    }
-    imageData(): Promise<unknown> {
-      return new Promise((resolve) => {
-        h.answers.push((failed) =>
-          resolve(failed ? undefined : new Uint16Array(2 * 2 * 3).fill(12000)),
-        );
-      });
-    }
-  },
 }));
 
 vi.mock("@/raw/raw-cache", () => ({
@@ -68,7 +51,7 @@ vi.mock("@/state/catalog-store", () => ({
 }));
 
 import { loadPhotoImage, type DecodedImage } from "./load-image";
-import { disposeDecodePool } from "@/raw/decode-pool";
+import { smallFrame, startFakeLibRaw, stopFakeLibRaw } from "@/raw/fake-libraw.test-support";
 
 function rawPhoto(name: string): CatalogPhoto {
   const file = new File([new Uint8Array(SIZE)], name);
@@ -113,13 +96,12 @@ const kindOf = (image: DecodedImage | null) => image?.kind ?? null;
 
 beforeEach(() => {
   h.answers = [];
-  vi.stubGlobal("Worker", class {});
   vi.spyOn(console, "log").mockImplementation(() => {});
-  disposeDecodePool();
+  startFakeLibRaw(() => new Promise((resolve) => h.answers.push((failed) => resolve(failed ? null : smallFrame()))));
 });
 
 afterEach(() => {
-  disposeDecodePool();
+  stopFakeLibRaw();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });

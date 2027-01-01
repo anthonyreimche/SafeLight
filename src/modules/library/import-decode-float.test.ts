@@ -9,7 +9,7 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { RawFloatImage } from "@/raw/decode";
-import type { DecodeRequest } from "@/raw/decode-pool";
+import type { DecodeRequest } from "@/raw/decode-request";
 
 const h = vi.hoisted(() => ({
   requests: [] as (DecodeRequest | undefined)[],

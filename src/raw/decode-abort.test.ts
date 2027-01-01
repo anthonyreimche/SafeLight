@@ -21,9 +21,10 @@ const h = vi.hoisted(() => ({
   answerOnceAbandoned: "aborted" as "aborted" | "unsupported",
 }));
 
-vi.mock("./libraw-wasm-adapter", () => ({
-  decodeRawFloatViaLibRaw: async (
-    _buffer: ArrayBuffer,
+vi.mock("./libraw-decode", () => ({
+  decodeByLibRaw: async (
+    _file: Blob,
+    _name: string,
     request?: { background?: boolean; signal?: AbortSignal },
   ) => {
     h.requests.push(request);

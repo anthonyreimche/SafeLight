@@ -4,7 +4,7 @@
 // be preserved in derived versions.
 
 // The app:// scheme that serves the built dist/ and the installed extensions.
-// libraw-wasm decodes RAW files on shared memory in a Web Worker, which only
+// The RAW decoder reads files on shared memory in a Web Worker, which only
 // works when the page is cross-origin isolated (COOP/COEP) and served from a
 // secure origin, so every response carries the isolation headers and the app
 // shell carries its CSP. main.cjs supplies protocol, net and the paths.
@@ -38,7 +38,7 @@ const MIME = {
 const ISOLATION_HEADERS = {
   "Cross-Origin-Opener-Policy": "same-origin",
   // `credentialless` (not `require-corp`) keeps the app cross-origin-isolated —
-  // crossOriginIsolated stays true, so SharedArrayBuffer / libraw-wasm threads
+  // crossOriginIsolated stays true, so SharedArrayBuffer / the RAW decoder
   // still work — while letting no-cors cross-origin images load without a CORP
   // header. That's what the Extensions store needs: GitHub OG thumbnails, owner
   // avatars, and remote README screenshots/badges are served without
@@ -50,7 +50,7 @@ const ISOLATION_HEADERS = {
 
 // CSP for the app shell. Everything is same-origin (app://bundle), including
 // installed extensions (/__plugins__/...). 'wasm-unsafe-eval' is required for
-// libraw-wasm; blob: workers/scripts cover Vite's worker bootstrap; inline
+// the RAW decoder; blob: workers/scripts cover Vite's worker bootstrap; inline
 // styles cover React style props + Tailwind.
 const CSP_STATIC = [
   "default-src 'self'",
