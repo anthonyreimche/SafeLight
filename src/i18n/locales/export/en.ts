@@ -43,5 +43,7 @@ export default {
   "export.cut.one": "The export stopped at {name}, because Safelight had to reload.",
   "export.cut.many": "The export stopped at {name}, photo {at} of {total}, because Safelight had to reload.",
   "export.cut.why": "The computer may have run out of memory: close other apps, or export smaller, and try again.",
+  "export.reason.extension": "{extension} failed: {reason}",
+  "export.reason.extensionPicture": "the picture it gave back can't be saved",
   "export.reason.render": "render failed",
 } as const;

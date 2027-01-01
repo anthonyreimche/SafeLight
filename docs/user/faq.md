@@ -159,6 +159,8 @@ Ensure you have write permission to the destination and that photos finished dec
 
 The Export panel lists each photo it couldn't export with the reason, where it knows one. "The original isn't available." means the photo is edited, its original can't be reached (a drive unplugged, or access not granted in the browser), and all Safelight has of it is its stored preview. That preview already shows the edit, so Safelight doesn't export it in the original's place. Reconnect the original and export again.
 
+A reason such as "G'MIC failed: …" names an extension that takes part in the export and couldn't do its part. Safelight writes no file rather than one without that extension's work. Fix what the reason says, or turn the extension off, and export again.
+
 ## Contributing
 
 ### How can I request a feature or report a bug?
