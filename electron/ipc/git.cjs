@@ -272,6 +272,13 @@ function gitChannels({ BrowserWindow, dialog, net, safeStorage, userData, fileWr
         done();
       }
     }),
+    channel("countData", (e, dir, names) => open().countData(gitdirOf(e, dir), Array.isArray(names) ? names.map(String) : [])),
+    channel("dropData", async (e, dir, names) => {
+      const gitdir = gitdirOf(e, dir);
+      const versions = await open().dropData(gitdir, Array.isArray(names) ? names.map(String) : []);
+      notify(gitdir);
+      return versions;
+    }),
     channel("cancel", (_e, requestId) => {
       requests.get(String(requestId))?.abort();
     }),

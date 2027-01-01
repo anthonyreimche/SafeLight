@@ -15,7 +15,7 @@
   "consent.refuse": "Don't allow",
   "consent.history.title": "Send a project's history",
   "consent.history": "Allow “{extension}” to send the history of “{project}” to {host}?",
-  "consent.history.detail": "The history holds this project's ratings, labels, keywords and edits, not the photos. It goes to {url}, and comes back from there when the extension fetches. You'll be asked again for another extension or address.",
+  "consent.history.detail": "The history holds this project's ratings, labels, keywords and edits, and data extensions keep with the photos, but not the photos themselves. It goes to {url}, and comes back from there when the extension fetches. You'll be asked again for another extension or address.",
   "consent.connect.title": "Connect to a server",
   "consent.connect": "Allow “{extension}” to connect to {address}?",
   "consent.connect.detail": "“{extension}” asked to connect to this address. It can send and receive data there until you disconnect it in its settings.",

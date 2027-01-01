@@ -93,6 +93,7 @@
       "electron/git-fs.cjs",
       "electron/git-paths.cjs",
       "electron/git-remotes.cjs",
+      "electron/git-rewrite.cjs",
       "electron/git-store.cjs",
       "electron/gpu-backend.cjs",
       "electron/ipc/diagnostics.cjs",

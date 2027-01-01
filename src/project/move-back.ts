@@ -103,7 +103,7 @@ export async function planMoveBack(fs: SwapBridge, rootPath: string, keptDir: st
   return { merge, folderBytes, folderDamaged };
 }
 
-const BLOB = /^blobs\//;
+const BLOB = /^(local-)?blobs\//;
 const PREVIEW = /^previews\/(.+)\.jpg$/;
 
 /** The per-photo files, and any other but the catalogue and the history, that the

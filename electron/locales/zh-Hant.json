@@ -15,7 +15,7 @@
   "consent.refuse": "不允許",
   "consent.history.title": "傳送專案歷史",
   "consent.history": "允許「{extension}」將「{project}」的歷史傳送到 {host} 嗎？",
-  "consent.history.detail": "歷史包含此專案的星等、色標、關鍵字和編輯，不包含照片。它會傳送到 {url}，並在擴充功能擷取時從那裡取回。換用其他擴充功能或位址時會再次詢問你。",
+  "consent.history.detail": "歷史包含此專案的星等、色標、關鍵字和編輯，以及擴充功能隨相片保存的資料，但不包含照片本身。它會傳送到 {url}，並在擴充功能擷取時從那裡取回。換用其他擴充功能或位址時會再次詢問你。",
   "consent.connect.title": "連線到伺服器",
   "consent.connect": "允許「{extension}」連線到 {address} 嗎？",
   "consent.connect.detail": "「{extension}」要求連線到此位址。在你於其設定中中斷連線之前，它可以在那裡收發資料。",

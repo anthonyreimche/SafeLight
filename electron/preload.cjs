@@ -332,6 +332,8 @@ const privileged = {
     cancel: (...args) => ipcRenderer.invoke("git:cancel", ...args),
     pack: (...args) => ipcRenderer.invoke("git:pack", ...args),
     unpack: (...args) => ipcRenderer.invoke("git:unpack", ...args),
+    countData: (...args) => ipcRenderer.invoke("git:countData", ...args),
+    dropData: (...args) => ipcRenderer.invoke("git:dropData", ...args),
     onChanged: (cb) => {
       const handler = (_e, payload) => cb(payload);
       ipcRenderer.on("git:changed", handler);
