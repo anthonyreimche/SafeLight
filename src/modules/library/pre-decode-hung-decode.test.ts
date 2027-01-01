@@ -6,7 +6,7 @@
 // The "Cache all" pass over RAWs whose libraw decode never answers: it gives
 // up on them once they have had their time, strikes nothing against them, and
 // caches the rest. The decode chain is real from import-photos.ts down to the
-// libraw pool; libraw's instances are faked (a file whose first byte is 1
+// libraw's decoder, which is faked (a file whose first byte is 1
 // hangs), and time is fake.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -21,22 +21,6 @@ const h = vi.hoisted(() => ({
   strikes: [] as string[],
   /** How many files libraw was handed. */
   opens: 0,
-}));
-
-vi.mock("libraw-wasm", () => ({
-  default: class {
-    worker = { terminate: () => {} };
-    open(data: Uint8Array): Promise<void> {
-      h.opens++;
-      return data[0] === 1 ? new Promise<void>(() => {}) : Promise.resolve();
-    }
-    async metadata(): Promise<Record<string, unknown>> {
-      return { width: 2, height: 2, color_data: { cam_mul: [1, 1, 1, 1] } };
-    }
-    async imageData(): Promise<unknown> {
-      return new Uint16Array(2 * 2 * 3).fill(12000);
-    }
-  },
 }));
 
 vi.mock("@/catalog/exif", () => ({
@@ -72,8 +56,8 @@ vi.mock("@/catalog/storage", () => ({ catalogStorage: () => ({ putPhoto: async (
 vi.mock("@/state/catalog-store", () => ({ useCatalogStore: { getState: () => ({ photos: [] }) } }));
 
 import { preDecodeRawsForCache } from "./import-photos";
-import { decodeTimeLimit } from "@/raw/libraw-wasm-adapter";
-import { disposeDecodePool } from "@/raw/decode-pool";
+import { decodeTimeLimit } from "@/catalog/image-decoders";
+import { firstByte, never, smallFrame, startFakeLibRaw, stopFakeLibRaw } from "@/raw/fake-libraw.test-support";
 import { rawPhoto } from "@/raw/raw-photo.test-support";
 
 function raw(name: string, firstByte: number): CatalogPhoto {
@@ -87,14 +71,17 @@ beforeEach(() => {
   h.strikes = [];
   h.opens = 0;
   vi.useFakeTimers();
-  vi.stubGlobal("Worker", class {});
   vi.spyOn(console, "log").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
-  disposeDecodePool();
+  startFakeLibRaw(async (request) => {
+    const kind = await firstByte(request);
+    h.opens++;
+    return kind === 1 ? never() : smallFrame();
+  });
 });
 
 afterEach(() => {
-  disposeDecodePool();
+  stopFakeLibRaw();
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();

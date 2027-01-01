@@ -24,12 +24,14 @@ import {
   rawReadsAnew,
   readsOwnCodes,
 } from "@/catalog/file-reading";
-import { exifOnReading } from "@/catalog/decode-learned";
+import { withoutStandIn } from "@/catalog/decode-learned";
+import { decodedByCurrent, decoderReadsAnew } from "@/catalog/decoded-as";
+import { officialDecoderComing } from "@/catalog/official-decoders";
 import { factsOf, readPicture } from "@/catalog/file-types";
 import { writeInTurn } from "@/catalog/edit-writes";
 import { losesAt8Bits } from "@/raw/file-probe";
 import { isRawFile } from "@/raw/raw-preview";
-import type { DecodeRequest } from "@/raw/decode-pool";
+import type { DecodeRequest } from "@/raw/decode-request";
 import { deletePhotoDecodes, unsupportedByEvery } from "@/raw/photo-cache-key";
 import { getSettings } from "@/state/settings-store";
 import { photoById, useCatalogStore, type RebuiltChange } from "@/state/catalog-store";
@@ -121,12 +123,14 @@ export async function repairMissingPreviews(
     try {
       const raw = isRawFile({ name: photo.filename } as File);
       if (raw && (await unsupportedByEvery(photo))) continue;
+      // Never shown, so it has no older reading whose look it must keep.
+      const unread = photo.fileReading === undefined && hasFileReading(photo.filename);
       const file = await readPicture(photo.fileHandle!, signal);
       if (signal?.aborted) return;
       const bytes = await rawBytesOf(file);
       const decoded = storable(
         await decodeImportBitmap(
-          file, photo.exif.orientation, request, undefined, photo.relPath, bytes, readsOwnCodes(photo),
+          file, photo.exif.orientation, request, undefined, photo.relPath, bytes, unread || readsOwnCodes(photo),
         ),
       );
       if (!decoded) continue; // still can't — try again next open
@@ -159,6 +163,7 @@ export async function repairMissingPreviews(
         height,
         rotation,
         decodeError: undefined, // a preview built this time — clear the marker
+        ...(unread ? { fileReading: CURRENT_FILE_READING } : {}),
       }, DERIVED_AGAIN);
       if (updated) onRepaired?.(updated.photo, updated.change);
 
@@ -258,7 +263,9 @@ async function currentThumb(photo: CatalogPhoto, request: DecodeRequest): Promis
 
 /**
  * Settle how each TIFF, PNG and netpbm file from before 3.3.1, and each RAW from before
- * 3.4.0 whose record tells that it reads otherwise now, is read (file-reading.ts). One
+ * 3.4.0 whose record tells that it reads otherwise now, is read (file-reading.ts). An
+ * edited RAW stays on the decoder version it was edited on (decoded-as.ts), but for one
+ * whose turn its file leaves unsaid, which takes the turn it was shown at as its own. One
  * that was edited keeps the reading its edits were made on, unless its file reads
  * the same either way; any other is read at its own bit depth and through its
  * profile from now on, and gets a new grid preview where that shows. A file that
@@ -273,7 +280,9 @@ export async function settleFileReadings(
   signal?: AbortSignal,
 ): Promise<void> {
   const request: DecodeRequest = { background: true, signal };
-  const unsettled = (p: CatalogPhoto) => p.fileReading === undefined && (hasFileReading(p.filename) || rawReadsAnew(p));
+  await officialDecoderComing("libraw");
+  const unsettled = (p: CatalogPhoto) =>
+    p.fileReading === undefined && (hasFileReading(p.filename) || (rawReadsAnew(p) && decoderReadsAnew()));
   const edited = async (id: string) => ((await catalogStorage().getEditState(id))?.stack.length ?? 0) > 0;
   for (const photo of photos.filter((p) => unsettled(p) && p.fileHandle)) {
     if (signal?.aborted) return;
@@ -299,13 +308,12 @@ export async function settleFileReadings(
         const isEdited = differs && (await edited(photo.id));
         const preview = thumbnailBlob && !isEdited ? { thumbnailBlob } : {};
         let change: RebuiltChange = { fileReading: CURRENT_FILE_READING, ...preview };
-        if (frame) change = { ...change, ...uprightChange(current, isEdited, frame) };
-        else if (isEdited) change = { fileReading: LEGACY_FILE_READING };
-        if (raw && !frame) change.exif = exifOnReading(current.exif, isEdited);
-        const stored = await storeOnCurrent(photo, change, DERIVED_AGAIN);
-        // What was kept of the older reading, under keys the photo may come to have.
-        if (stored && raw) await Promise.all([photo, stored.photo].map((p) => deletePhotoDecodes(p)));
-        return stored;
+        if (frame) {
+          const decodedAs = isEdited ? decodedByCurrent(current) : undefined;
+          change = { ...change, ...uprightChange(current, isEdited, frame), ...(decodedAs ? { decodedAs } : {}) };
+        } else if (isEdited && !raw) change = { fileReading: LEGACY_FILE_READING };
+        if (raw) change.exif = withoutStandIn(current.exif);
+        return storeOnCurrent(photo, change, DERIVED_AGAIN);
       });
       if (updated) onSettled?.(updated.photo, updated.change);
 

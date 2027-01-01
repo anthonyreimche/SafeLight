@@ -8,7 +8,8 @@
 // its source key, so it never takes the decode of another photo that had its
 // path and size, and keeps its own through an album move or a rename.
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished } from "vitest";
+import { startFakeLibRaw, stopFakeLibRaw } from "./fake-libraw.test-support";
 import { decoderChain, dropImageDecoders, isExtensionEntry, registerImageDecoder, rememberAccepts } from "@/catalog/image-decoders";
 import { useSettings } from "@/state/settings-store";
 import { isEarlierDecode, photoCacheKey, photoDecodeKeys, photoMarkerKey, rawDecoders, rawSignature } from "./photo-cache-key";
@@ -54,11 +55,16 @@ describe("photoCacheKey", () => {
 
 describe("the keys of a RAW read as an earlier version read it", () => {
   it("are its own, so neither reading serves the other's decode or marker", () => {
-    const older = { ...local, fileReading: 1 };
-    expect(photoCacheKey(older)).toBe("v6:2026/DSCF2946.RAF:31457280:90:older");
+    startFakeLibRaw(async () => null, { version: "0.22.1+5", readsAs: ["0.22.1+4"] });
+    onTestFinished(stopFakeLibRaw);
+    const older = { ...local, decodedAs: "libraw@0.22.1+4" };
+    // As every version kept them while core held the decoder.
+    expect(photoCacheKey(older)).toBe("v6:2026/DSCF2946.RAF:31457280:90");
+    expect(photoCacheKey(local)).toBe("v6:2026/DSCF2946.RAF:31457280:90:libraw@0.22.1+5");
     expect(photoMarkerKey(older)).not.toBe(photoMarkerKey(local));
-    expect(photoCacheKey({ ...local, fileReading: 2 })).toBe(photoCacheKey(local));
-    expect(photoDecodeKeys(older).entries).toContain(photoCacheKey(older));
+    for (const key of [photoCacheKey(older), photoCacheKey(local), photoMarkerKey(older), photoMarkerKey(local)]) {
+      expect(photoDecodeKeys(older).entries).toContain(key);
+    }
   });
 });
 
@@ -105,12 +111,12 @@ describe("photoCacheKey with an extension's RAW decoder", () => {
 
   it("names every cache entry and decoder a reimport must drop", () => {
     register();
-    expect(photoDecodeKeys(nef)).toEqual({ entries: ["v6:a.NEF:7:0"], decoders: ["libraw-0.22.1+5", "ext.raw/fast@1.2.0"] });
+    expect(photoDecodeKeys(nef)).toEqual({ entries: ["v6:a.NEF:7:0"], decoders: ["libraw-0.22.1+4", "ext.raw/fast@1.2.0"] });
 
     useSettings.setState({ decoderOrder: { nef: ["ext.raw/fast", "libraw"] } });
     expect(photoDecodeKeys(nef)).toEqual({
       entries: ["v6:a.NEF:7:0:ext.raw/fast@1.2.0>libraw", "v6:a.NEF:7:0"],
-      decoders: ["ext.raw/fast@1.2.0", "libraw-0.22.1+5"],
+      decoders: ["ext.raw/fast@1.2.0", "libraw-0.22.1+4"],
     });
   });
 

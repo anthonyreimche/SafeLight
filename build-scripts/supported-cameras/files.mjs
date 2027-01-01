@@ -3,25 +3,23 @@
 // attribution-preservation term (GPL v3 §7b) — see LICENSE. This notice must
 // be preserved in derived versions.
 
+import { readdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, "../..");
 
-export const WASM = path.join(REPO, "src/raw/vendor/libraw-wasm/libraw.wasm");
+const DECODER = path.join(REPO, "public/bundled-extensions/safelight.libraw/dist");
+/** The LibRaw in the decoder that comes with Safelight, in a folder named by its version. */
+const LIBRAW = path.join(DECODER, readdirSync(DECODER).find((name) => name.startsWith("libraw-")) ?? "libraw");
+export const WASM = path.join(LIBRAW, "libraw.wasm");
 export const CAMERAS = path.join(HERE, "cameras.json");
 export const TRIED = path.join(HERE, "tried.json");
 export const DOCS_PAGE = path.join(REPO, "docs/user/supported-cameras.md");
 export const SITE_PAGE = path.join(REPO, "site/cameras.html");
-/** The other places the bundled LibRaw's version is written, and how. */
-export const versionNotes = (libraw) =>
-  [
-    ["docs/dev/architecture.md", `LibRaw ${libraw}`],
-    ["src/raw/vendor/libraw-wasm/PATCHES.md", `LibRaw ${libraw}`],
-    ["src/raw/raw-cache.ts", `DECODER_ID = "libraw-${libraw}+`],
-    ["vite.config.ts", `libraw ${libraw}`],
-  ].map(([file, note]) => ({ file: path.join(REPO, file), note }));
+/** Where the LibRaw that comes with Safelight says its version. */
+export const BUILD = path.join(LIBRAW, "build.json");
 
 export async function download(url) {
   const response = await fetch(url, { signal: AbortSignal.timeout(30_000) });

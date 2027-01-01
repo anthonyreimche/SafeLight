@@ -1,6 +1,6 @@
 # Updating LibRaw
 
-Safelight opens a new camera's RAW files once it has a LibRaw that knows the camera. LibRaw is bundled as WebAssembly in `src/raw/vendor/libraw-wasm/`, a build of [LibRaw-Wasm](https://github.com/ybouane/LibRaw-Wasm) with a few [local patches](../../src/raw/vendor/libraw-wasm/PATCHES.md). This page is the routine for taking in a newer one.
+Safelight opens a new camera's RAW files once it has a LibRaw that knows the camera. LibRaw is in the [LibRaw Decoder](https://github.com/anthonyreimche/libraw-decoder) extension, as a WebAssembly build made with the scripts in its [`libraw-build/`](https://github.com/anthonyreimche/libraw-decoder/tree/main/libraw-build) folder. The extension also holds the LibRaw before it, for the photos people edited on that one. Safelight carries a copy of one of its releases (see [Extensions that come with Safelight](architecture.md#extensions-that-come-with-safelight)). This page is the routine for taking in a newer LibRaw: a release of the extension first, which people can install and go back from, then the copy in Safelight.
 
 ## Look for a release every week
 
@@ -23,38 +23,41 @@ LibRaw's snapshots know some cameras months before a release does. Take only rel
 
 ### 1. Get the build
 
-- If `check.mjs` says that LibRaw-Wasm builds the release you want, take the files from its `dist/` folder at its latest release tag.
-- If it doesn't, build it. Clone LibRaw-Wasm, change the release in `compileLibraw.sh` (`git clone --branch …`), and run the script with `FORCE_LIBS=1`. Its readme names the Emscripten version and what else to install. It needs Linux, macOS or WSL.
+In the extension's `libraw-build/`, add the release's address and SHA-256 to `versions.json` and run `node build.mjs --libraw 0.23.0`. It downloads what it needs, the compiler included, and runs on Windows, Linux and macOS. Its readme says how to compare the result with the build in use, file by file: do that before anything else, and keep the list of cameras that differ for the release notes.
 
 Keep the build options as they are, JPEG support included. Another option, such as `USE_X3FTOOLS` for Sigma's X3F files, is a change of its own: it needs a look at its licence and its own tests.
 
-### 2. Replace the files
+### 2. Release the extension
 
-1. Copy `index.js`, `index.d.ts`, `libraw.js`, `libraw.wasm` and `worker.js` into `src/raw/vendor/libraw-wasm/`.
-2. Apply the patches in `PATCHES.md` again, except any that LibRaw-Wasm has fixed itself. Take those out of `PATCHES.md`.
-3. Write the new version in `PATCHES.md`, `docs/dev/architecture.md`, the comment in `vite.config.ts`, and `DECODER_ID` in `src/raw/raw-cache.ts`. A new `DECODER_ID` makes Safelight try again every photo that the old decoder couldn't open.
-4. Write the camera list and its pages again, with the release you built from:
+In the extension's repository:
 
-   ```
-   node build-scripts/supported-cameras/update.mjs 0.23.0
-   ```
+1. Move the present `libraw.js`, `libraw.wasm`, `worker.js` and `build.json` from `libraw/` to `earlier/<version>/`, and put the new ones in their place. Write the new version in `libraw/build.json`, `PATCHES.md`, `NOTICE.md`, `README.md` and `safelight.json`'s description.
+2. In `src/version.ts`, add the earlier build to `EARLIER` with the revision it had, and start `CURRENT`'s again at 1 (`0.23.0+1`). The decoder then answers for both (`readsAs`): photos edited on the earlier one keep their look until **Update processing**. Keep every version photos may have been edited on, unless you can show that the next one gives the same pixels. Safelight files decodes and failures under it, so every photo is decoded afresh with the new version, a file the old one couldn't open is tried again, and going back finds the old decodes.
+3. Test it as below, then release it. People who want it install it from the Extensions window; everyone else keeps the copy in Safelight.
 
-   It stops if `libraw.wasm` doesn't know the models in that release's source, so it catches a wrong version number when the colour tables differ. Two releases with the same table look alike to it.
+### 3. Move Safelight's copy
 
-`npm test` fails until all of this agrees.
+Only once the release has proved itself, and only if it lists the version before it in `readsAs`, so photos already edited keep their look. Say in the changelog what looks different.
 
-### 3. Test it
+```
+node build-scripts/bundled-extensions/update.mjs anthonyreimche/libraw-decoder 1.1.0
+node build-scripts/supported-cameras/update.mjs 0.23.0
+```
 
-- [ ] `npm test`, `npm run test:webgl` and `npm run build` pass.
-- [ ] The adapter still gets what it expects: `width` and `height` turned upright, Rec.709 samples, and the errors in `libraw-wasm-adapter.ts`. Compare `libraw_wrapper.cpp` with the version before.
-- [ ] If LibRaw changed its X-Trans interpolation, compare a Fujifilm X-Trans photo decoded whole and in bands (`src/raw/xtrans-bands.ts`).
+The second writes the camera list and its pages again, with the LibRaw release the decoder holds. It stops if `libraw.wasm` doesn't know the models in that release's source, so it catches a wrong version number when the colour tables differ. Two releases with the same table look alike to it. `npm test` fails until all of this agrees.
+
+### 4. Test it
+
+- [ ] `npm run check` passes in the extension; `npm test` and `npm run build` in Safelight.
+- [ ] The extension still gets what it expects: `width` and `height` turned upright, Rec.709 samples, and the errors in `src/decode.ts`. Compare `libraw_wrapper.cpp` with the version before.
+- [ ] If LibRaw changed its X-Trans interpolation, compare a Fujifilm X-Trans photo decoded whole and in bands (the extension's `src/bands.ts`).
 - [ ] In the desktop app, a file from each maker under "Tried in Safelight" on the [supported cameras page](../user/supported-cameras.md) still opens from its RAW data, exports at full size, and looks as it did with the old version. Include a portrait photo, a compressed file and an uncompressed one.
 - [ ] A file from each new camera opens, if you can get one.
 - [ ] Opening takes no longer than before.
 
 [raw.pixls.us](https://raw.pixls.us) and [rawsamples.ch](https://rawsamples.ch) have a RAW file from most cameras. Check each one's licence, and don't commit the files. [`safelight export`](../user/unplugged.md) goes through a folder of them in one go and says which photos were made from the camera's preview.
 
-### 4. Write it down
+### 5. Write it down
 
 - [ ] Add what you tried to `build-scripts/supported-cameras/tried.json`, with the Safelight version, and run `update.mjs` without a version. List a new camera there only once its file was opened.
 - [ ] Add a line to `docs/user/changelog.md` that names the new cameras, and tell people to use **Re-import** on photos of theirs that opened as a preview.

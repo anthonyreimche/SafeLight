@@ -51,6 +51,7 @@ import {
 } from "@/catalog/types";
 import { t } from "@/i18n";
 import { MessageError } from "@/i18n/message-error";
+import { noteForEdit } from "@/catalog/decoded-as";
 import { resizedRevision } from "@/catalog/file-revision";
 import { historyCursor } from "@/catalog/history-cursor";
 import { heldEditsChanged, type CatalogStorage } from "@/catalog/storage";
@@ -169,6 +170,19 @@ const remoteRecordsListeners = new Set<RemoteRecordsListener>();
 export function onRemoteRecords(listener: RemoteRecordsListener): () => void {
   remoteRecordsListeners.add(listener);
   return () => void remoteRecordsListeners.delete(listener);
+}
+
+/** Hears which photos a storage noted a decoder version on, by id. */
+type DecodedAsListener = (notes: ReadonlyMap<string, string>, storage: ProjectStorage) => void;
+
+const decodedAsListeners = new Set<DecodedAsListener>();
+
+/** Hear which version of its decoder a photo's first edits were made on
+ *  (CatalogPhoto.decodedAs), noted by any ProjectStorage in this window as it
+ *  stores them. Returns the unsubscribe. */
+export function onDecodedAsNoted(listener: DecodedAsListener): () => void {
+  decodedAsListeners.add(listener);
+  return () => void decodedAsListeners.delete(listener);
 }
 
 /** How a catalog.json write ended: it landed, or it failed for `reason`, worded
@@ -1809,6 +1823,7 @@ export class ProjectStorage implements CatalogStorage {
     const stored = editStates.filter((editState) => !this.removedIds.has(editState.photoId));
     if (stored.length === 0) return;
     const stamp = this.clock.next();
+    const noted = this.noteDecodedAs(stored, stamp);
     for (const editState of stored) {
       this.edits.set(editState.photoId, editState);
       this.editStamps.set(editState.photoId, stamp);
@@ -1817,11 +1832,40 @@ export class ProjectStorage implements CatalogStorage {
     heldEditsChanged(this);
     this.dirty = true;
     // Sent before the save lands, so the other windows hear of it at once.
-    this.send({ edits: stored }, since);
+    this.send({ edits: stored, ...(noted.length > 0 ? { photos: noted } : {}) }, since);
     // Persist edits immediately rather than on the debounce: develop commits are
     // discrete, user-paced actions, and the beforeunload flush can be cut short
     // on app quit — so a debounced edit made just before closing was being lost.
     await this.save();
+  }
+
+  /** Note on each photo whose first edit is among `edits` which version of its
+   *  decoder that edit was made on (decoded-as.ts). The records it changed. */
+  private noteDecodedAs(edits: readonly EditState[], stamp: ChangeStamp): StoredPhoto[] {
+    const notes = new Map<string, string>();
+    const records: StoredPhoto[] = [];
+    for (const edit of edits) {
+      const { photoId: id } = edit;
+      const record = this.heldRecord(id);
+      if (!record) continue;
+      const master = record.copyOf === undefined ? undefined : this.heldRecord(record.copyOf);
+      const decodedAs = noteForEdit(
+        record,
+        this.edits.get(id),
+        edit,
+        master && { photo: master, edit: this.edits.get(master.id) },
+      );
+      if (decodedAs === undefined) continue;
+      const shown = this.photos.get(id);
+      if (shown) this.show({ ...shown, decodedAs });
+      else this.keep({ ...record, decodedAs });
+      this.photoStamps.set(id, { ...this.photoStamps.get(id), decodedAs: stamp });
+      this.changedPhotos.add(id);
+      notes.set(id, decodedAs);
+      records.push({ ...record, decodedAs });
+    }
+    if (notes.size > 0) for (const listener of [...decodedAsListeners]) listener(notes, this);
+    return records;
   }
 
   // ── other windows ──────────────────────────────────────────────────────────

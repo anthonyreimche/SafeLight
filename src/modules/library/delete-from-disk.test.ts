@@ -31,7 +31,7 @@ vi.mock("@/project/native-fs", () => ({
 
 vi.mock("@/raw/raw-cache", () => ({
   deleteCachedPreview: h.deleteCachedPreview,
-  DECODER_ID: "libraw",
+  librawMarkerId: () => "libraw",
   decoderMarkerId: () => "libraw",
   rawCacheKey: (relPath: string, fileSize: number, rotation = 0) =>
     `${relPath}|${fileSize}|${rotation}`,

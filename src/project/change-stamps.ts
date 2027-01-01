@@ -31,6 +31,7 @@ export type PhotoGroup =
   | "stack"
   | "inputProfile"
   | "fileReading"
+  | "decodedAs"
   | "created";
 
 /** The fields of a photo record a stamp covers: all but its id and the
@@ -70,6 +71,7 @@ const GROUP_OF: Record<StampedField, PhotoGroup> = {
   stackCover: "stack",
   inputProfile: "inputProfile",
   fileReading: "fileReading",
+  decodedAs: "decodedAs",
   copyOf: "created",
   sourceKey: "created",
   dateImported: "created",

@@ -60,6 +60,8 @@ export interface DetailTarget {
   description?: string;
   author?: string;
   installed: boolean;
+  /** It is the copy that comes with Safelight, with nothing to uninstall. */
+  bundled?: boolean;
   /** Present iff installed. */
   manifest?: ExtensionManifest;
   enabled: boolean;
@@ -441,6 +443,14 @@ export function ExtensionDetail({
                 v{target.manifest.version}
               </span>
             )}
+            {target.bundled && (
+              <span
+                title={t("store.included.tooltip")}
+                className="rounded bg-surface-3 px-1 py-px text-[9px] text-text-muted"
+              >
+                {t("store.included")}
+              </span>
+            )}
             {target.installed && target.manifest && workspaceVersion && (
               <span
                 title={t("store.workspaceVersion.tooltip", { version: workspaceVersion, installed: target.manifest.version })}
@@ -505,7 +515,7 @@ export function ExtensionDetail({
             discontinued={target.discontinued}
             busy={busy !== null}
             onInstallReplacement={onInstallReplacement}
-            onUninstall={target.installed && id && !target.locked ? () => onUninstall(id) : undefined}
+            onUninstall={target.installed && id && !target.locked && !target.bundled ? () => onUninstall(id) : undefined}
           />
         </div>
       )}
@@ -626,7 +636,7 @@ export function ExtensionDetail({
           <LinkBtn label={t("store.detail.link.discussions")} url={`${repoMeta.htmlUrl}/discussions`} />
         )}
         {homepage && <LinkBtn label={t("store.detail.link.homepage")} url={homepage} />}
-        {target.installed && id && !target.locked && !target.discontinued && (
+        {target.installed && id && !target.locked && !target.bundled && !target.discontinued && (
           <button
             disabled={busy !== null}
             onClick={() => onUninstall(id)}

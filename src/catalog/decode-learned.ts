@@ -9,14 +9,11 @@
 // size of a library source's photo its source listed none for.
 
 import type { CatalogPhoto, ExifData } from "./types";
-import { usesOlderFileReading } from "./file-reading";
 import { CAMERA_MATCH_VERSION, type CameraMatch } from "@/raw/camera-match";
 import { UNSTATED_EXPOSURE_SHIFT } from "@/raw/decode-result";
 import { catalogStorage } from "./storage";
 import { useCatalogStore } from "@/state/catalog-store";
 import { sourceItemOf } from "@/project/library-sources";
-
-const OLDER_MATCH = "older";
 
 export type DecodeLearned = Partial<
   Pick<
@@ -31,14 +28,6 @@ export type DecodeLearned = Partial<
   >
 >;
 
-/** What a camera match names as its decoders: `signature` (image-decoders.ts
- *  chainSignature), and that the photo is read as an earlier version read it, as
- *  that is another frame too. */
-export function matchDecoders(photo: CatalogPhoto, signature: string): string {
-  if (!usesOlderFileReading(photo)) return signature;
-  return signature ? `${signature}:${OLDER_MATCH}` : OLDER_MATCH;
-}
-
 const holdsMatch = ({ exif }: CatalogPhoto, decoders: string): boolean =>
   exif?.cameraMatchVersion === CAMERA_MATCH_VERSION && (exif.cameraMatchDecoders ?? "") === decoders;
 
@@ -49,19 +38,18 @@ const holdsMatch = ({ exif }: CatalogPhoto, decoders: string): boolean =>
  *  and read the scene down a few columns of some frame widths. So is one
  *  learned from other decoders, whose frames differ from these. */
 export function hasCameraMatch(photo: CatalogPhoto, signature: string): boolean {
-  return holdsMatch(photo, matchDecoders(photo, signature));
+  return holdsMatch(photo, signature);
 }
 
 /** A camera match as the photo keeps it, learned from the decoders
  *  `signature` names: null for both when the decode found no usable match, so
  *  the maker table applies and it isn't sought again. */
 export function learnedMatch(match: CameraMatch | undefined, photo: CatalogPhoto, signature: string): DecodeLearned {
-  const decoders = matchDecoders(photo, signature);
   return {
     baselineExposure: match?.exposure ?? null,
     baselineShadows: match?.shadows ?? null,
     cameraMatchVersion: CAMERA_MATCH_VERSION,
-    ...(decoders || photo.exif?.cameraMatchDecoders !== undefined ? { cameraMatchDecoders: decoders || undefined } : {}),
+    ...(signature || photo.exif?.cameraMatchDecoders !== undefined ? { cameraMatchDecoders: signature || undefined } : {}),
   };
 }
 
@@ -74,16 +62,10 @@ const cameraMatchOf = ({ baselineExposure, baselineShadows, cameraMatchVersion, 
   ...(cameraMatchDecoders !== undefined ? { cameraMatchDecoders } : {}),
 });
 
-/** The photo's exif once it is settled how its RAW is read: its camera match is the
- *  older reading's, which a photo that stays on that keeps and any other learns
- *  anew. LibRaw's stand-in for an exposure shift goes either way: it says nothing. */
-export function exifOnReading(known: ExifData, keepsOlder: boolean): ExifData {
-  const { rawExposureBias, ...others } = known;
-  const exif = rawExposureBias === UNSTATED_EXPOSURE_SHIFT ? others : known;
-  if (exif.cameraMatchVersion === undefined) return exif;
-  if (keepsOlder) return { ...exif, cameraMatchDecoders: OLDER_MATCH };
-  const { baselineExposure: _e, baselineShadows: _s, cameraMatchVersion: _v, cameraMatchDecoders: _d, ...rest } = exif;
-  return rest;
+/** `exif` without LibRaw's stand-in for an exposure shift, which says nothing. */
+export function withoutStandIn(exif: ExifData): ExifData {
+  const { rawExposureBias, ...others } = exif;
+  return rawExposureBias === UNSTATED_EXPOSURE_SHIFT ? others : exif;
 }
 
 /** The catalogue's record of `photo` as it is now, unless its file was read

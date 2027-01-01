@@ -9,6 +9,7 @@
 
 import { create } from "zustand";
 import type { CatalogPhoto } from "@/catalog/types";
+import { settleDecodedAs } from "@/catalog/settle-decoded-as";
 import { catalogStorage, setCatalogStorage } from "@/catalog/storage";
 import { closeOpenPhoto } from "@/state/develop-store";
 import { developView, holdDevelopView, type DevelopView } from "@/modules/develop/develop-view";
@@ -27,7 +28,7 @@ import {
 } from "@/modules/library/import-photos";
 import { changesWhileClosed, refreshChangedFiles } from "@/modules/library/changed-files";
 import { setRawCacheDir } from "@/raw/raw-cache";
-import { warmDecodePool } from "@/raw/decode-pool";
+import { warmRawDecoder } from "@/raw/raw-decoder";
 import { detachedModule } from "@/state/detach";
 import {
   ProjectStorage,
@@ -189,7 +190,7 @@ function onIdle(fn: () => void): void {
 function warmDecoding(): Promise<void> {
   if (!shouldWarmDecodePool(detachedModule())) return Promise.resolve();
   return new Promise((resolve) => {
-    onIdle(() => void warmDecodePool().then(resolve, resolve));
+    onIdle(() => void warmRawDecoder().then(resolve, resolve));
   });
 }
 
@@ -1212,6 +1213,10 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
           rest,
           (p, change) => useCatalogStore.getState().mergeRebuiltPhoto(p.id, change),
           passes,
+        );
+        // Background: note the decoder version the edits of an earlier Safelight were made on.
+        void settleDecodedAs(passes).catch((error: unknown) =>
+          console.warn("[project] the decoder versions of edited photos couldn't be noted:", error),
         );
         // Background: settle how the TIFFs, PNGs, netpbm files and some RAWs of an earlier version are read.
         void settleFileReadings(

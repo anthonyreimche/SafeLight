@@ -15,7 +15,7 @@ import { readPendingMetadata, repairMissingPreviews } from "@/modules/library/im
 import { fsaDirectoryHandle, MemoryFs } from "@/project/memory-fs.test-support";
 import { ProjectStorage } from "@/project/project-storage";
 import { storageDeps } from "@/project/storage-deps";
-import { TIFF_TAG } from "@/raw/tiff";
+import { TIFF_TAG } from "@/raw/tiff.test-support";
 import { TYPE, asciiField, buildTiffWithTrailer, field } from "@/raw/tiff.test-support";
 import { taggedJpeg } from "@/raw/tagged-jpeg.test-support";
 import { useCatalogStore, type RebuiltChange } from "@/state/catalog-store";

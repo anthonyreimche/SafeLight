@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { InputTransform } from "@/extensions/api/develop";
 import { encodePng16 } from "@/modules/export/png16";
 import { encodeTiff } from "@/modules/export/tiff";
+import { startCarriedDecoders, stopCarriedDecoders } from "@/raw/carried-decoders.test-support";
 import { halfToFloat32 } from "@/raw/half-float";
 import { buildIccProfile } from "@/rendering/color-space";
 import { CURRENT_FILE_READING, LEGACY_FILE_READING } from "./file-reading";
@@ -65,7 +66,8 @@ const PROPHOTO = buildIccProfile("prophoto-rgb");
 
 let colourSpaceConversions: (string | undefined)[] = [];
 
-beforeEach(() => {
+beforeEach(async () => {
+  await startCarriedDecoders();
   colourSpaceConversions = [];
   vi.stubGlobal("createImageBitmap", async (source: ImageData | Blob, options?: ImageBitmapOptions) => {
     colourSpaceConversions.push(options?.colorSpaceConversion);
@@ -86,6 +88,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  stopCarriedDecoders();
   dropInputProfiles("ext.profiles");
   vi.unstubAllGlobals();
   vi.restoreAllMocks();

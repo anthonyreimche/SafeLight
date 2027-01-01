@@ -89,3 +89,7 @@ public/camera-profiles/
 
 # Local scripts folder
 /scripts
+
+# The extensions that come with Safelight are their releases' files, dist/ and
+# pictures included (build-scripts/bundled-extensions).
+!/public/bundled-extensions/**

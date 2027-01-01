@@ -12,7 +12,6 @@ import { rotateFloatRGBA } from "@/catalog/orient";
 import { encodeCacheEntry } from "./cache-encode";
 import { halfBits, halfToFloatTable } from "./half-float";
 import {
-  SRGB_FROM_ACES,
   buildFrame,
   buildLinearFrame,
   handleFrameRequest,
@@ -24,13 +23,18 @@ import {
   type LinearFrameJob,
 } from "./frame-job";
 
+// A curve and matrix a RAW decoder's samples may come with: Rec. 709's, and one that
+// rotates a wider space to sRGB.
+const CURVE = { power: 0.45, toeSlope: 4.5 };
+const MATRIX = [2.52, -1.13, -0.39, -0.28, 1.37, -0.1, -0.02, -0.15, 1.17];
+
 /** The conversion as the adapter ran it inline, before it moved off the main thread. */
 function inlineFrame(job: FrameJob): Float32Array {
   const { pixels, width, height, stride, gain } = job;
   const n = width * height;
-  const table = linearOfCode();
+  const table = linearOfCode(CURVE);
   const step = pixels instanceof Uint16Array ? 1 : 257;
-  const [m0, m1, m2, m3, m4, m5, m6, m7, m8] = SRGB_FROM_ACES;
+  const [m0, m1, m2, m3, m4, m5, m6, m7, m8] = MATRIX;
   const data = new Float32Array(n * 4);
   for (let i = 0, o = 0, s = 0; i < n; i++, o += 4, s += stride) {
     const r = table[pixels[s] * step];
@@ -60,7 +64,7 @@ function job(over: Partial<FrameJob> = {}): FrameJob {
   const { width = 5, height = 3, stride = 3 } = over;
   const bits16 = !(over.pixels instanceof Uint8Array);
   const pixels = over.pixels ?? Uint16Array.from(noise(width * height * stride, bits16 ? 65535 : 255));
-  return { pixels, width, height, stride, gain: 1.3, turn: 0, foveon: false, ...over };
+  return { pixels, width, height, stride, curve: CURVE, matrix: MATRIX, gain: 1.3, turn: 0, checkColour: true, ...over };
 }
 
 function built(j: FrameJob) {
@@ -138,7 +142,7 @@ describe("buildFrame", () => {
   }
 
   it("lets a Foveon frame through the colour-balance check", () => {
-    expect(buildFrame({ ...brightImbalanced(0), foveon: true })).toHaveProperty("data");
+    expect(buildFrame({ ...brightImbalanced(0), checkColour: false })).toHaveProperty("data");
   });
 
   it("builds no entry for a rejected frame", () => {

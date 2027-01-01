@@ -52,9 +52,9 @@ vi.mock("@/raw/raw-cache", async (importOriginal) => {
     rawCacheKey: actual.rawCacheKey,
     decoderMarkerId: actual.decoderMarkerId,
     rawCacheGeneration: () => 0,
-    hasDecodeMarker: async (key: string, kind: string, decoder = actual.DECODER_ID) =>
+    hasDecodeMarker: async (key: string, kind: string, decoder = actual.librawMarkerId()) =>
       kind === "unsupported" && h.marked.has(`${decoder} ${key}`),
-    markDecode: async (key: string, kind: string, _begunIn: number, decoder = actual.DECODER_ID) => {
+    markDecode: async (key: string, kind: string, _begunIn: number, decoder = actual.librawMarkerId()) => {
       h.marks.push(`${kind} ${decoder} ${key}`);
     },
     readDecoderVerdict: async () => undefined,
@@ -86,7 +86,7 @@ vi.mock("@/state/catalog-store", () => ({
 import { fillCacheEntry } from "./cache-fill";
 
 const EXTENSION = "ext.raw/fast@1.2.0";
-const LIBRAW = "libraw-0.22.1+5";
+const LIBRAW = "libraw-0.22.1+4";
 const SIGNATURE = `${EXTENSION}>libraw`;
 const KEY = "v6:a.NEF:64:0";
 

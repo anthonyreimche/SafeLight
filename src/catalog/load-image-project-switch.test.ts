@@ -41,7 +41,6 @@ vi.mock("@/raw/raw-cache", () => ({
 }));
 
 vi.mock("@/raw/decode", () => ({
-  decodeRawToBitmap: async () => null,
   decodeRawToFloat: () => h.decodeResult(),
 }));
 

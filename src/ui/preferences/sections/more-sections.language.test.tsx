@@ -44,7 +44,6 @@ describe("the remaining Preferences sections in another language", () => {
       "prefs.performance.integrated",
       "prefs.performance.integrated.hint",
       "prefs.performance.renderResolution.dynamic",
-      "prefs.performance.fujifilm.faster",
     ]);
   });
 

@@ -33,7 +33,6 @@ import { getExtensionName } from "@/extensions/param-registry";
 import { extensionsStarting } from "@/extensions/startup";
 import { isRawName } from "@/catalog/photo-names";
 import { CUT_SHORT_HEAD_BYTES, isCutShort } from "@/raw/cut-short";
-import { endHeavyInstances } from "@/raw/decode-pool";
 import { averageFrameDown } from "@/raw/frame-bridge";
 import { freeBuffer } from "@/raw/free-buffer";
 import { OutOfMemoryError, isOutOfMemory } from "@/raw/out-of-memory";
@@ -1218,7 +1217,7 @@ async function drawOne(
   const sourceEdge = Math.min(sourceEdgeFor(w, h, region, settings.longEdge ?? null), renderer.maxTextureEdge);
   let standIn: StandInKind | undefined;
   if (hasRunningFileType(photo.filename)) standIn = "still";
-  else if (prepared.cutShort) standIn = "incomplete";
+  else if (prepared.cutShort || image.incomplete) standIn = "incomplete";
   else if (image.kind === "bitmap" && image.fallback) standIn = "preview";
   else if (image.standIn) standIn = "decoder";
   else if (drawnSmaller(image, region, settings.longEdge ?? null, sourceEdge)) standIn = "smaller";
@@ -1227,8 +1226,6 @@ async function drawOne(
   renderer.setAsShotTemperature(photo.exif.colorTemperature ?? 6500);
   renderer.setExportImage(source.kind === "bitmap" ? source.bitmap : source, sourceEdge, requestEdge, isFallback);
   if (last) discardImage(image);
-  // The frame needs the gigabytes a large RAW's decode left the decoder holding.
-  endHeavyInstances();
   const bag = bagPatch ? { ...saved.paramBag, ...bagPatch } : saved.paramBag;
   renderer.setContributedParams(windowFrameBag(saved.params, bag, photo.id));
   setPhotoParams(renderer, saved.params);

@@ -7,9 +7,6 @@
 // on structured clones, so a buffer handed over is detached here as it is in a
 // browser.
 
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { averageFrame, type AverageJob } from "./area-average";
 import {
@@ -23,7 +20,7 @@ import {
   type FrameRequest,
   type LinearFrameJob,
 } from "./frame-job";
-import { encodeTiff } from "@/modules/export/tiff";
+import type { DecodedCodes } from "./file-codes";
 import { answerFrameRequest, decodesFile, linearizeCodes, type ProfileJob } from "./profile-frame";
 
 class FakeWorker {
@@ -70,7 +67,7 @@ async function load() {
 
 function job(): FrameJob {
   const pixels = Uint16Array.from({ length: 5 * 3 * 3 }, (_, i) => (i * 4099) % 65536);
-  return { pixels, width: 5, height: 3, stride: 3, gain: 1.5, turn: 90, foveon: false, cacheEdge: 4 };
+  return { pixels, width: 5, height: 3, stride: 3, gain: 1.5, turn: 90, checkColour: true, cacheEdge: 4 };
 }
 
 const settle = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
@@ -265,8 +262,7 @@ function stubCodeDecoder(): ImageBitmapOptions[] {
 
 function profileJob(over: Partial<ProfileJob> = {}): ProfileJob {
   return {
-    source: new Blob(["png"]),
-    decoder: "browser",
+    from: { file: new Blob(["png"]) },
     transform: {
       trc: [Float32Array.from([0, 1]), Float32Array.from([0, 0.25, 1]), Float32Array.from([-0.5, 2])],
       toRec709: [1.2, -0.2, 0, 0, 1, 0, 0, -0.1, 1.1],
@@ -340,13 +336,20 @@ describe("convertInputFrame", () => {
 });
 
 describe("readFilePicture", () => {
-  const deepTiff = () =>
-    new Blob([encodeTiff(Uint16Array.from({ length: 3 * 2 * 4 }, (_, i) => i * 999), 3, 2, { bitDepth: 16 }).slice()]);
+  const deep = (): DecodedCodes => ({
+    kind: "codes",
+    data: Uint16Array.from({ length: 3 * 2 * 3 }, (_, i) => i * 999),
+    width: 3,
+    height: 2,
+    channels: 3,
+    bitDepth: 16,
+    oriented: false,
+  });
 
-  it("reads a 16-bit TIFF in the worker, averaged down and turned", async () => {
+  it("makes a frame of 16-bit codes in the worker, averaged down and turned", async () => {
     const { readFilePicture } = await load();
 
-    const picture = await readFilePicture({ source: deepTiff(), decoder: "tiff", turn: 90, targetEdge: 2 });
+    const picture = await readFilePicture({ from: { codes: deep() }, turn: 90, targetEdge: 2 });
 
     expect(FakeWorker.all).toHaveLength(1);
     expect(picture?.frame).toMatchObject({ width: 1, height: 2, fullWidth: 2, fullHeight: 3 });
@@ -354,10 +357,10 @@ describe("readFilePicture", () => {
 
   it("answers null for a file it has no codes of", async () => {
     const { readFilePicture, readFileThumb } = await load();
-    const source = new Blob([new Uint8Array(40)]);
+    const from = { file: new Blob([new Uint8Array(40)]) };
 
-    expect(await readFilePicture({ source, decoder: "tiff", turn: 0 })).toBeNull();
-    expect(await readFileThumb({ source, decoder: "browser", maxEdge: 9 })).toBeNull();
+    expect(await readFilePicture({ from, turn: 0 })).toBeNull();
+    expect(await readFileThumb({ from, maxEdge: 9 })).toBeNull();
   });
 });
 
@@ -491,32 +494,6 @@ describe("finishLinearFrame", () => {
     controller.abort();
 
     await expect(finishLinearFrame(linear(), { signal: controller.signal })).rejects.toSatisfy(isAbandoned);
-  });
-});
-
-describe("decodeLinearDngFrame through the worker", () => {
-  const fixture = (): ArrayBuffer => {
-    const bytes = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "fixtures", "linear-dng", "f16-tiled-deflate.dng"));
-    return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-  };
-
-  it("decodes the file in the worker, handing its bytes over without a copy", async () => {
-    const { decodeLinearDngFrame } = await load();
-    const buffer = fixture();
-
-    const out = await decodeLinearDngFrame({ buffer, turn: 0, cacheEdge: 8 });
-
-    expect(FakeWorker.all).toHaveLength(1);
-    expect(buffer.byteLength).toBe(0);
-    expect(out).toMatchObject({ width: 20, height: 12, entry: expect.anything() });
-  });
-
-  it("passes a file it can't read through as rejected", async () => {
-    const { decodeLinearDngFrame } = await load();
-
-    const out = await decodeLinearDngFrame({ buffer: new ArrayBuffer(64), turn: 0 });
-
-    expect(out).toEqual({ rejected: expect.any(String) });
   });
 });
 

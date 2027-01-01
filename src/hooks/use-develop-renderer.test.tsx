@@ -46,13 +46,7 @@ import {
   type DecodedImage,
   type Fallback,
 } from "@/catalog/load-image";
-import {
-  acquireInstance,
-  decodePoolSize,
-  disposeDecodePool,
-  releaseInstance,
-  warmDecodePool,
-} from "@/raw/decode-pool";
+import { LIBRAW_PLACES, startLibRawPlaces, stopFakeLibRaw, type HeldPlace } from "@/raw/fake-libraw.test-support";
 import { whiteBalanceStepFromLinear } from "@/rendering/auto-adjust";
 import { encodePerceptual } from "@/rendering/stage-space";
 import { setCanvasTool } from "@/modules/develop/canvas-tool";
@@ -92,7 +86,6 @@ vi.mock("@/catalog/load-image", async (importOriginal) => {
 });
 
 // The decode pool's instances are only tokens handed round here.
-vi.mock("libraw-wasm", () => ({ default: class {} }));
 // The live bag the providers of stage texture variants are told, watched as it goes.
 vi.mock("@/rendering/render-bridge", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/rendering/render-bridge")>();
@@ -2536,18 +2529,17 @@ describe("useDevelopRenderer during an edit", () => {
 // passed. Each waits for one of a few decoders, so the photo stopped on would wait
 // behind all of them. A photo left gives up its place in the queue.
 describe("useDevelopRenderer leaving a photo before its decode starts", () => {
-  type Instance = NonNullable<Awaited<ReturnType<typeof acquireInstance>>>;
   const raw = (id: string) => photo({ id, filename: `${id}.nef`, relPath: `${id}.nef` });
   let order: string[];
+  let libraw: ReturnType<typeof startLibRawPlaces>;
 
   /** Takes every decoder, as decodes of other photos would. */
-  async function busyDecoders(): Promise<Instance[]> {
-    await warmDecodePool();
-    const held: Instance[] = [];
-    for (let i = 0; i < decodePoolSize(); i++) {
-      const inst = await acquireInstance();
-      if (!inst) throw new Error("decode pool unavailable");
-      held.push(inst);
+  async function busyDecoders(): Promise<HeldPlace[]> {
+    const held: HeldPlace[] = [];
+    for (let i = 0; i < LIBRAW_PLACES; i++) {
+      const place = await libraw.take();
+      if (!place) throw new Error("no decoder to take");
+      held.push(place);
     }
     return held;
   }
@@ -2570,24 +2562,24 @@ describe("useDevelopRenderer leaving a photo before its decode starts", () => {
   }
 
   beforeEach(() => {
-    disposeDecodePool();
+    libraw = startLibRawPlaces();
     order = [];
     // A load waits for a decoder as libraw's does, and gives it back once done.
     vi.mocked(loadPhotoImage).mockImplementation(async (p, opts) => {
-      const inst = await acquireInstance({ background: opts?.background, signal: opts?.signal });
-      if (!inst) {
+      const place = await libraw.take({ background: opts?.background, signal: opts?.signal });
+      if (!place) {
         order.push(`${p.id} dropped`);
         return null;
       }
       order.push(p.id);
-      releaseInstance(inst);
+      place.release();
       return { kind: "float", data: new Float32Array(24), width: 3, height: 2 };
     });
   });
 
   afterEach(() => {
     vi.mocked(loadPhotoImage).mockReset();
-    disposeDecodePool();
+    stopFakeLibRaw();
     status = null;
   });
 
@@ -2599,7 +2591,7 @@ describe("useDevelopRenderer leaving a photo before its decode starts", () => {
 
     await moveTo(view, raw("b"));
     await act(async () => {
-      releaseInstance(busy[0]);
+      busy[0].release();
       await settle();
     });
 
@@ -2613,7 +2605,7 @@ describe("useDevelopRenderer leaving a photo before its decode starts", () => {
 
     cleanup();
     await act(async () => {
-      releaseInstance(busy[0]);
+      busy[0].release();
       await settle();
     });
 
@@ -2646,7 +2638,7 @@ describe("useDevelopRenderer leaving a photo before its decode starts", () => {
 
     await moveTo(view, raw("a"));
     await act(async () => {
-      for (const inst of busy) releaseInstance(inst);
+      for (const place of busy) place.release();
       await settle();
     });
 

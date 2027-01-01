@@ -88,13 +88,13 @@ afterEach(() => {
 
 describe("decodeMarkerKey", () => {
   it("names the photo's cache entry, the kind of failure and the decoder", async () => {
-    const { DECODER_ID, decodeMarkerKey } = await session();
+    const { librawMarkerId, decodeMarkerKey } = await session();
     const unsupported = decodeMarkerKey(KEY, "unsupported");
     const suspicious = decodeMarkerKey(KEY, "suspicious");
 
     expect(unsupported).toContain(KEY);
-    expect(unsupported).toContain(DECODER_ID);
-    expect(suspicious).toContain(DECODER_ID);
+    expect(unsupported).toContain(librawMarkerId());
+    expect(suspicious).toContain(librawMarkerId());
     expect(new Set([KEY, unsupported, suspicious]).size).toBe(3);
   });
 });
@@ -251,7 +251,7 @@ describe("markers and the photo's preview", () => {
     await cache.markDecode(KEY, "unsupported", cache.rawCacheGeneration(), "ext.raw/fast@1");
     await cache.markDecode(KEY, "suspicious", cache.rawCacheGeneration(), "ext.raw/fast@1");
 
-    await cache.deleteCachedPreview(KEY, [cache.DECODER_ID, "ext.raw/fast@1"]);
+    await cache.deleteCachedPreview(KEY, [cache.librawMarkerId(), "ext.raw/fast@1"]);
 
     expect(h.store.size).toBe(0);
   });
@@ -270,7 +270,7 @@ describe("hasDecodeMarker and cachedKeys", () => {
   it("ignore a final marker another decoder left", async () => {
     const cache = await session();
     const final = cache.decodeMarkerKey(KEY, "unsupported");
-    h.store.set(final.replace(cache.DECODER_ID, "libraw-0.21.3+1"), "an older session");
+    h.store.set(final.replace(cache.librawMarkerId(), "libraw-0.21.3+1"), "an older session");
 
     expect(await cache.hasDecodeMarker(KEY, "unsupported")).toBe(false);
     expect((await cache.cachedKeys()).has(KEY)).toBe(false);
@@ -287,13 +287,13 @@ describe("hasDecodeMarker and cachedKeys", () => {
 describe("markers of each decoder", () => {
   const EXTENSION = "ext.raw/fast@1.2.0";
 
-  it("keeps libraw's under DECODER_ID and an extension decoder's under its id and version", async () => {
-    const { DECODER_ID, decoderMarkerId } = await session();
+  it("keeps libraw's under its own id and an extension decoder's under its id and version", async () => {
+    const { librawMarkerId, decoderMarkerId } = await session();
     const decoder = { id: "fast", label: "Fast", extensions: [".nef"], decode: async () => null };
     const extension = { id: "ext.raw/fast", owner: "ext.raw", label: "Fast", version: "1.2.0", formats: ["nef"], decoder };
 
-    expect(DECODER_ID).toBe("libraw-0.22.1+5");
-    expect(decoderMarkerId({ id: "libraw", owner: "core", label: "Built-in" })).toBe(DECODER_ID);
+    expect(librawMarkerId()).toBe("libraw-0.22.1+4");
+    expect(decoderMarkerId({ id: "libraw", owner: "core", label: "Built-in" })).toBe(librawMarkerId());
     expect(decoderMarkerId(extension)).toBe(EXTENSION);
   });
 
@@ -305,7 +305,7 @@ describe("markers of each decoder", () => {
 
     expect(await cache.hasDecodeMarker(KEY, "unsupported", EXTENSION)).toBe(true);
     expect(await cache.hasDecodeMarker(KEY, "unsupported")).toBe(false);
-    expect(await cache.hasDecodeMarker(KEY, "unsupported", cache.DECODER_ID)).toBe(false);
+    expect(await cache.hasDecodeMarker(KEY, "unsupported", cache.librawMarkerId())).toBe(false);
   });
 
   it("names the decoder in the marker's key", async () => {
@@ -346,7 +346,7 @@ describe("decoder verdicts", () => {
   it("is dropped with the photo's other kept decodes", async () => {
     const cache = await session();
     await cache.writeDecoderVerdict(KEY, PICKY, false, cache.rawCacheGeneration());
-    await cache.deleteCachedPreview(KEY, [cache.DECODER_ID, PICKY]);
+    await cache.deleteCachedPreview(KEY, [cache.librawMarkerId(), PICKY]);
 
     expect(await cache.readDecoderVerdict(KEY, PICKY)).toBeUndefined();
   });

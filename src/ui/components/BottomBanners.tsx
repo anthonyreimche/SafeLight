@@ -16,6 +16,7 @@ import { GraphicsNotice } from "./GraphicsNotice";
 import { GraphicsRevertNotice } from "./GraphicsRevertNotice";
 import { SoftwareRenderingNotice } from "./SoftwareRenderingNotice";
 import { StorageBanner } from "./StorageBanner";
+import { UndecodedNotice } from "./UndecodedNotice";
 import { UnfinishedExportNotice } from "./UnfinishedExportNotice";
 import { WorkspaceLockBar } from "./WorkspaceLockBar";
 
@@ -31,6 +32,7 @@ export function BottomBanners() {
       <SoftwareRenderingNotice />
       <GraphicsRevertNotice />
       <UnfinishedExportNotice />
+      <UndecodedNotice />
       <ExtensionSecurityBanner />
       <WorkspaceLockBar />
       <ExtensionNotices />

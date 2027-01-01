@@ -52,7 +52,7 @@ vi.mock("@/raw/raw-cache", async (importOriginal) => {
   return {
     rawCacheKey: actual.rawCacheKey,
     decoderMarkerId: actual.decoderMarkerId,
-    DECODER_ID: actual.DECODER_ID,
+    librawMarkerId: actual.librawMarkerId,
     rawCacheGeneration: () => 1,
     readCachedPreview: async (key: string) => {
       h.reads.push(key);
@@ -75,18 +75,17 @@ vi.mock("@/raw/raw-cache", async (importOriginal) => {
       h.writes.push({ key, verdicts });
       return true;
     },
-    hasDecodeMarker: async (key: string, kind: string, decoder = actual.DECODER_ID) => {
+    hasDecodeMarker: async (key: string, kind: string, decoder = actual.librawMarkerId()) => {
       h.lookups.push(`${kind} ${decoder} ${key}`);
       return kind === "unsupported" && h.marked.has(`${decoder} ${key}`);
     },
-    markDecode: async (key: string, kind: string, _begunIn: number, decoder = actual.DECODER_ID) => {
+    markDecode: async (key: string, kind: string, _begunIn: number, decoder = actual.librawMarkerId()) => {
       h.marks.push(`${kind} ${decoder} ${key}`);
     },
   };
 });
 
 vi.mock("@/raw/decode", () => ({
-  decodeRawToBitmap: async () => null,
   decodeRawToFloat: async (_file: Blob, request?: RawDecodeRequest, path?: string) => {
     h.decodes.push({ request, path });
     return h.decodeResult();
@@ -112,7 +111,7 @@ vi.mock("@/state/catalog-store", () => ({
 import { loadPhotoImage, photoSourceKey } from "./load-image";
 
 const EXTENSION = "ext.raw/fast@1.2.0";
-const LIBRAW = "libraw-0.22.1+5";
+const LIBRAW = "libraw-0.22.1+4";
 const SIGNATURE = `${EXTENSION}>libraw`;
 const KEY = "v6:DSC00001.NEF:8:0";
 const SIGNED_KEY = `${KEY}:${SIGNATURE}`;

@@ -9,7 +9,7 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { RawFloatImage } from "@/raw/decode";
-import type { DecodeRequest } from "@/raw/decode-pool";
+import type { DecodeRequest } from "@/raw/decode-request";
 
 const h = vi.hoisted(() => ({
   requests: [] as (DecodeRequest | undefined)[],
@@ -21,7 +21,6 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock("@/raw/decode", () => ({
-  decodeRawToBitmap: async () => null,
   decodeRawToFloat: async (_file: Blob, request?: DecodeRequest) => {
     h.requests.push(request);
     return h.decode;

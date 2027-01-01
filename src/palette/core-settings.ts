@@ -75,7 +75,6 @@ export const CORE_SETTINGS: Readonly<Record<string, readonly CoreKey[]>> = {
     "prefs.performance.zoomButtons",
     "prefs.performance.gpuCache",
     "prefs.performance.prefetch",
-    "prefs.performance.fujifilm",
     "prefs.performance.highBitDepth",
     "prefs.performance.liveHistogram",
   ],

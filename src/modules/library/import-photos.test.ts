@@ -5,7 +5,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { CatalogPhoto, ExifData } from "@/catalog/types";
-import type { RawMetadata } from "@/raw/libraw-wasm-adapter";
+import type { RawMetadata } from "@/raw/raw-decoder";
 import type { RebuiltChange } from "@/state/catalog-store";
 import type { NativeFsBridge } from "@/extensions/types";
 import { MemoryFs } from "@/project/memory-fs.test-support";
@@ -31,7 +31,6 @@ const h = vi.hoisted(() => ({
   embedded: null as Blob | null,
   /** Pixel dimensions createImageBitmap reports for a decoded blob. */
   blobSize: { width: 4000, height: 3000 },
-  rawBitmap: null as { width: number; height: number; oriented: boolean } | null,
   rawFloat: null as {
     width: number;
     height: number;
@@ -129,21 +128,9 @@ vi.mock("@/raw/raw-preview", async (importOriginal) => ({
 
 vi.mock("@/raw/netpbm", () => ({
   isNetpbmName: (name: string) => /\.(ppm|pgm|pbm|pnm)$/i.test(name),
-  decodeNetpbm: async () => null,
-}));
-
-vi.mock("@/raw/tiff-image", () => ({
-  isTiffName: (name: string) => /\.tiff?$/i.test(name),
-  decodeTiff: async () => null,
 }));
 
 vi.mock("@/raw/decode", () => ({
-  decodeRawToBitmap: async (f: Blob, bytes?: ArrayBuffer) => {
-    if (!bytes) await f.arrayBuffer();
-    return h.rawBitmap
-      ? { bitmap: bitmapOf(h.rawBitmap.width, h.rawBitmap.height), oriented: h.rawBitmap.oriented }
-      : null;
-  },
   decodeRawToFloat: async (
     f: Blob,
     priority?: { background?: boolean; signal?: AbortSignal },
@@ -184,18 +171,19 @@ vi.mock("@/raw/accept-decode", () => ({
   },
 }));
 
-vi.mock("@/raw/libraw-wasm-adapter", () => ({
-  extractRawMetadata: async (_buffer: ArrayBuffer, request?: unknown) => {
+vi.mock("@/raw/raw-decoder", () => ({
+  readRawInfo: async (file: File, request?: unknown, bytes?: ArrayBuffer) => {
+    if (!bytes) await file.arrayBuffer();
     h.libRawReads++;
     h.metaRequests.push(request);
     return h.rawMeta;
   },
+  rawDecodesAtOnce: () => 2,
+  warmRawDecoder: async () => {},
 }));
 
-vi.mock("@/raw/decode-pool", () => ({ decodePoolSize: () => 2, warmDecodePool: async () => {} }));
-
 vi.mock("@/raw/raw-cache", () => ({
-  DECODER_ID: "libraw",
+  librawMarkerId: () => "libraw",
   decoderMarkerId: () => "libraw",
   cachedKeys: async () => new Set<string>(),
   cacheListing: async () => ({ done: new Set<string>(), stale: new Set<string>() }),
@@ -385,7 +373,6 @@ beforeEach(() => {
   h.thumbMaxEdge = 768;
   h.embedded = null;
   h.blobSize = { width: 4000, height: 3000 };
-  h.rawBitmap = null;
   h.rawFloat = null;
   h.verdict = { use: true, cache: true };
   h.judged = [];
@@ -480,12 +467,12 @@ describe("buildPhoto", () => {
     // load-image subtracts this EXIF portion, so storing 0 here would make the
     // develop view over-rotate relative to the grid thumbnail.
     h.exif = { orientation: 6 };
-    h.rawBitmap = { width: 3000, height: 4000, oriented: true };
+    h.rawFloat = { width: 900, height: 1200, oriented: true };
 
     const photo = (await buildPhoto(file("a.NEF"), null, null))!;
 
     expect(photo.rotation).toBe(90);
-    expect(photo).toMatchObject({ width: 3000, height: 4000 });
+    expect(photo).toMatchObject({ width: 900, height: 1200 });
     expect(await thumbText(photo)).toBe("jpeg:576x768"); // nothing baked on top
   });
 
@@ -532,8 +519,7 @@ describe("buildPhoto", () => {
     );
   });
 
-  it("falls back to the float decode when the bitmap decoder can't handle the RAW", async () => {
-    h.rawBitmap = null;
+  it("renders a RAW without a camera preview, and keeps the white balance its decode found", async () => {
     h.rawFloat = { width: 2000, height: 1000, colorTemperature: 5200, asShotMultipliers: [2.1, 1, 1.6] };
 
     const photo = (await buildPhoto(file("a.rw2"), null, null))!;
@@ -605,7 +591,7 @@ describe("buildPhoto", () => {
 
   it("pulls the as-shot white balance from libraw for RAW files that lack it", async () => {
     h.rawMeta = { colorTemperature: 4800, asShotMultipliers: [2.1, 1, 1.6] };
-    h.rawBitmap = { width: 100, height: 100, oriented: false };
+    h.rawFloat = { width: 100, height: 100 };
 
     const photo = (await buildPhoto(file("a.NEF"), null, null))!;
 
@@ -615,7 +601,7 @@ describe("buildPhoto", () => {
 
   it("records the exposure bias libraw reports for a Fujifilm DR-mode raw", async () => {
     h.rawMeta = { rawExposureBias: -2.72 };
-    h.rawBitmap = { width: 100, height: 100, oriented: false };
+    h.rawFloat = { width: 100, height: 100 };
 
     const photo = (await buildPhoto(file("a.RAF"), null, null))!;
 
@@ -625,7 +611,7 @@ describe("buildPhoto", () => {
   it("keeps a white balance the file already declared", async () => {
     h.exif = { colorTemperature: 6100 };
     h.rawMeta = { colorTemperature: 4800 };
-    h.rawBitmap = { width: 100, height: 100, oriented: false };
+    h.rawFloat = { width: 100, height: 100 };
 
     const photo = (await buildPhoto(file("a.dng"), null, null))!;
 
@@ -901,7 +887,7 @@ describe("buildPreviewBlob", () => {
 
   it("does not rotate twice when the decoder already oriented the pixels", async () => {
     h.exif = { orientation: 6 };
-    h.rawBitmap = { width: 3000, height: 4000, oriented: true };
+    h.rawFloat = { width: 900, height: 1200, oriented: true };
 
     const blob = await buildPreviewBlob(
       record("a.NEF", { rotation: 90, exif: { orientation: 6 } }),

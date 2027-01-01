@@ -9,15 +9,17 @@
 // its person updates it (Update processing); every other photo is read at the
 // file's own bit depth and through its profile. The catalogue holds which
 // (CatalogPhoto.fileReading), as the source is decoded before any edit is known.
-// The RAWs 3.4.0 reads otherwise (rawReadsAnew) are kept or moved the same way.
+// On a RAW it only says that the record has been put right for 3.4.0 (rawReadsAnew):
+// which version of its decoder an edited one is read as is another matter
+// (decoded-as.ts).
 
 import { formatOf } from "./image-decoders";
 import { UNSTATED_EXPOSURE_SHIFT } from "@/raw/decode-result";
 import type { CatalogPhoto } from "./types";
 
-/** At 8 bits a channel, a TIFF's profile unread; a RAW as 3.3.0 read it. */
+/** At 8 bits a channel, a TIFF's profile unread. */
 export const LEGACY_FILE_READING = 1;
-/** At the file's bit depth, through its profile; a RAW as it is read now. */
+/** At the file's bit depth, through its profile. */
 export const CURRENT_FILE_READING = 2;
 
 type ReadPhoto = Pick<CatalogPhoto, "filename" | "fileReading">;
@@ -50,13 +52,6 @@ export function rawReadsAnew(photo: Pick<CatalogPhoto, "filename" | "exif">): bo
   if (!formatOf(photo.filename)?.raw) return false;
   const { exif } = photo;
   return leavesTurnUnsaid(photo) || exif?.cameraModel === EMERALD_SENSOR || exif?.rawExposureBias === UNSTATED_EXPOSURE_SHIFT;
-}
-
-/** Whether the photo's RAW is read as 3.3.0 read it: it was edited on that, or
- *  hasn't been looked at yet. */
-export function readsRawAsBefore(photo: Pick<CatalogPhoto, "filename" | "exif" | "fileReading">): boolean {
-  if (photo.fileReading === undefined) return rawReadsAnew(photo);
-  return photo.fileReading < CURRENT_FILE_READING && (formatOf(photo.filename)?.raw ?? false);
 }
 
 /** Whether the photo was edited on the older reading of a file the current one

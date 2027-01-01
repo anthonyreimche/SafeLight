@@ -14,15 +14,21 @@
 // but never lose photos.
 
 import {
+  runCodesTask,
   runThumbTask,
+  type CodesTaskInput,
+  type CodesTaskResult,
   type ThumbTaskInput,
   type ThumbTaskResult,
 } from "./import-thumb-task";
 
+type Input = ThumbTaskInput | CodesTaskInput;
+type Result = ThumbTaskResult | CodesTaskResult;
+
 interface WorkerSlot {
   worker: Worker;
   busy: boolean;
-  currentResolve: ((r: ThumbTaskResult) => void) | null;
+  currentResolve: ((r: Result) => void) | null;
   timer: ReturnType<typeof setTimeout> | null;
 }
 
@@ -39,7 +45,7 @@ const IDLE_MS = 60_000;
 
 const slots: WorkerSlot[] = [];
 let idleTimer: ReturnType<typeof setTimeout> | undefined;
-const queue: { input: ThumbTaskInput; resolve: (r: ThumbTaskResult) => void }[] = [];
+const queue: { input: Input; resolve: (r: Result) => void }[] = [];
 let broken = false;
 let failures = 0;
 
@@ -50,8 +56,8 @@ export function importPoolSize(): number {
   return Math.min(6, Math.max(2, hc - 4));
 }
 
-const inline = (input: ThumbTaskInput): Promise<ThumbTaskResult> =>
-  runThumbTask(input).catch((): ThumbTaskResult => ({ ok: false }));
+const inline = (input: Input): Promise<Result> =>
+  ("codes" in input ? runCodesTask(input) : runThumbTask(input)).catch((): Result => ({ ok: false }));
 
 // Imports come in bursts; between them the workers (each with a decoder's heap)
 // are only held memory. The next job spawns them again.
@@ -72,7 +78,7 @@ function spawnSlot(): WorkerSlot | null {
       type: "module",
     });
     const slot: WorkerSlot = { worker, busy: false, currentResolve: null, timer: null };
-    worker.onmessage = (e: MessageEvent<ThumbTaskResult>) => {
+    worker.onmessage = (e: MessageEvent<Result>) => {
       if (!slots.includes(slot)) return;
       const resolve = slot.currentResolve;
       clearTimeout(slot.timer ?? undefined);
@@ -141,15 +147,15 @@ function timeOut(slot: WorkerSlot): void {
 
 function dispatch(
   slot: WorkerSlot,
-  input: ThumbTaskInput,
-  resolve: (r: ThumbTaskResult) => void,
+  input: Input,
+  resolve: (r: Result) => void,
 ): void {
   clearTimeout(idleTimer);
   idleTimer = undefined;
   slot.busy = true;
   slot.currentResolve = resolve;
   slot.timer = setTimeout(() => timeOut(slot), TASK_TIMEOUT_MS);
-  slot.worker.postMessage(input, [input.buffer]);
+  slot.worker.postMessage(input, ["codes" in input ? input.codes.data.buffer : input.buffer]);
 }
 
 function drain(slot: WorkerSlot): void {
@@ -158,7 +164,13 @@ function drain(slot: WorkerSlot): void {
   if (next) dispatch(slot, next.input, next.resolve);
 }
 
-export function processThumb(input: ThumbTaskInput): Promise<ThumbTaskResult> {
+/** The grid preview of a file, from its bytes. */
+export const processThumb = (input: ThumbTaskInput): Promise<ThumbTaskResult> => process(input) as Promise<ThumbTaskResult>;
+
+/** A bitmap at the thumbnail size of what a file's decoder read. */
+export const processCodes = (input: CodesTaskInput): Promise<CodesTaskResult> => process(input) as Promise<CodesTaskResult>;
+
+function process(input: Input): Promise<Result> {
   if (broken || typeof Worker === "undefined") return inline(input);
   return new Promise((resolve) => {
     const free = slots.find((s) => !s.busy);

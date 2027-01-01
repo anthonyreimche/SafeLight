@@ -7,7 +7,7 @@
 // had its time, each open settles on the camera's embedded preview, and the
 // next photo decodes on the instances the hung ones were replaced with. The
 // decode chain is real from load-image.ts down to the libraw pool; libraw's
-// instances are faked (a file whose first byte is 1 hangs), and time is fake.
+// decoder is faked (a file whose first byte is 1 hangs), and time is fake.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CatalogPhoto } from "./types";
@@ -18,22 +18,6 @@ const SIZE = 128 * 1024;
 const h = vi.hoisted(() => ({
   /** The first byte of each file libraw was handed. */
   opened: [] as number[],
-}));
-
-vi.mock("libraw-wasm", () => ({
-  default: class {
-    worker = { terminate: () => {} };
-    open(data: Uint8Array): Promise<void> {
-      h.opened.push(data[0]);
-      return data[0] === 1 ? new Promise<void>(() => {}) : Promise.resolve();
-    }
-    async metadata(): Promise<Record<string, unknown>> {
-      return { width: 2, height: 2, color_data: { cam_mul: [1, 1, 1, 1] } };
-    }
-    async imageData(): Promise<unknown> {
-      return new Uint16Array(2 * 2 * 3).fill(12000);
-    }
-  },
 }));
 
 vi.mock("@/raw/raw-cache", () => ({
@@ -69,8 +53,8 @@ vi.mock("@/state/catalog-store", () => ({
 }));
 
 import { loadPhotoImage, type DecodedImage } from "./load-image";
-import { decodeTimeLimit } from "@/raw/libraw-wasm-adapter";
-import { disposeDecodePool } from "@/raw/decode-pool";
+import { decodeTimeLimit } from "./image-decoders";
+import { firstByte, never, smallFrame, startFakeLibRaw, stopFakeLibRaw } from "@/raw/fake-libraw.test-support";
 
 function rawPhoto(name: string, firstByte: number): CatalogPhoto {
   const bytes = new Uint8Array(SIZE);
@@ -118,18 +102,21 @@ function track(load: Promise<DecodedImage | null>): Tracked {
 beforeEach(() => {
   h.opened = [];
   vi.useFakeTimers();
-  vi.stubGlobal("Worker", class {});
   vi.stubGlobal(
     "createImageBitmap",
     async (): Promise<ImageBitmap> => ({ width: 6000, height: 4000, close() {} }) as ImageBitmap,
   );
   vi.spyOn(console, "log").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
-  disposeDecodePool();
+  startFakeLibRaw(async (request) => {
+    const kind = await firstByte(request);
+    h.opened.push(kind);
+    return kind === HANG ? never() : smallFrame();
+  });
 });
 
 afterEach(() => {
-  disposeDecodePool();
+  stopFakeLibRaw();
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();

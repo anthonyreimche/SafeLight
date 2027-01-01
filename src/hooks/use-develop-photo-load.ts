@@ -7,12 +7,14 @@
 // loads, then the GPU source cache if it still holds the photo, else the decode (its
 // camera preview first), and the neighbours decoded ahead afterwards.
 
+import { usesOlderDecoder } from "@/catalog/decoded-as";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Dispatch, RefObject, SetStateAction } from "react";
 import type { CatalogPhoto } from "@/catalog/types";
 import { shownReason } from "@/catalog/decode-reason";
+import { noteOpenUndecoded, useUndecoded } from "@/catalog/undecoded";
 import { formatOf, missingLeadOwners, onDecodersChanged, useDecoders } from "@/catalog/image-decoders";
-import { loadPhotoImage, photoSourceKey } from "@/catalog/load-image";
+import { loadPhotoImage, photoSourceKey, type Fallback } from "@/catalog/load-image";
 import {
   convertedTargetEdge,
   expectedInputProfileOwner,
@@ -86,6 +88,17 @@ export interface PhotoLoadArgs {
   drawSourceRef: RefObject<(bridge: RenderBridge, photo: CatalogPhoto) => void>;
 }
 
+/** previewReason, for a photo that stays on the preview its edits were made on though
+ *  the decoder that runs now may read its file. */
+const settledReason = (photo: CatalogPhoto, fallback: Fallback | null | undefined): CoreKey | null =>
+  fallback?.unsupported && usesOlderDecoder(photo) ? "develop.reason.editedOnPreview" : previewReason(fallback);
+
+/** What Develop's notice says of a photo whose load settled on `fallback`. */
+const undecodedOpen = (filename: string, fallback: Fallback | null | undefined): ReturnType<typeof useUndecoded.getState>["open"] => {
+  if (fallback?.noDecoder) return { filename, cause: "off" };
+  return fallback?.unsupported ? { filename, cause: "failed" } : null;
+};
+
 const HDR_SHOWN_AS_SDR: CoreKey = "develop.hdrAsSdr";
 /** A photo whose original is missing (CatalogPhoto.missing) drawn from its cached
  *  decode. */
@@ -117,6 +130,14 @@ export function useDevelopPhotoLoad({
   useSyncExternalStore(onInputProfilesChanged, inputProfileRevision);
   useDecoders();
   const sourceKey = photo ? photoSourceKey(photo) : undefined;
+  // A photo opened while its decoder was off loads again once that is turned on,
+  // which changes no key.
+  const wantsDecoder = useUndecoded((s) => s.open?.cause === "off" && s.open.filename === photo?.filename);
+  const [decoderArrived, setDecoderArrived] = useState(0);
+  const awaited = photo && wantsDecoder ? missingLeadOwners(formatOf(photo.filename)?.id ?? "").length === 0 : false;
+  useEffect(() => {
+    if (awaited) setDecoderArrived((n) => n + 1);
+  }, [awaited]);
 
   // A library source's photo keeps its kept original while it is open here.
   const fileHandle = photo?.fileHandle;
@@ -322,6 +343,7 @@ export function useDevelopPhotoLoad({
     const prefetch = () => prefetchNeighbors(bridge, photo, () => cancelled, abort.signal);
 
     const run = async () => {
+      noteOpenUndecoded(null);
       void showStoredPreview();
       await bridge.ready;
       await editLoaded;
@@ -347,7 +369,8 @@ export function useDevelopPhotoLoad({
         if (cancelled) return;
         const kept = keptPreview(bridge, key);
         finalGenRef.current = kept === undefined ? bridge.sourceGen : null;
-        setSettledReason(previewReason(kept));
+        setSettledReason(settledReason(photo, kept));
+        noteOpenUndecoded(undecodedOpen(photo.filename, kept));
         setSourceNotice(photo.missing ? MISSING_ORIGINAL : shownAsSdr(key) ? HDR_SHOWN_AS_SDR : null);
         syncAsShotTemp();
         drawSourceRef.current(bridge, photo);
@@ -396,7 +419,8 @@ export function useDevelopPhotoLoad({
       syncAsShotTemp();
 
       const fallback = image.kind === "bitmap" ? image.fallback : undefined;
-      setSettledReason(previewReason(fallback));
+      setSettledReason(settledReason(photo, fallback));
+      noteOpenUndecoded(undecodedOpen(photo.filename, fallback));
       if (image.kind === "bitmap" && fallback && showsEdit(image)) {
         editedPreviewRef.current = { photo, offline: fallback.offline };
         holdEditedPreview(image.bitmap);
@@ -442,7 +466,7 @@ export function useDevelopPhotoLoad({
     // A turn moves the key too, so it loads once. A missing photo relinked
     // (Locate…) loads again: its file can be read now, and the corner's word goes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [photo?.id, sourceKey, fileAccessNonce, photo?.missing, lateFiles]);
+  }, [photo?.id, sourceKey, fileAccessNonce, photo?.missing, lateFiles, decoderArrived]);
 
   // After the load above, which already has the file when something else of the photo
   // changed with it.

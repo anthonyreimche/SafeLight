@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { buildOptions, cameraNames, modelsMissing, sha256 } from "./camera-list.mjs";
-import { CAMERAS, DOCS_PAGE, SITE_PAGE, TRIED, WASM, versionNotes } from "./files.mjs";
+import { BUILD, CAMERAS, DOCS_PAGE, SITE_PAGE, TRIED, WASM } from "./files.mjs";
 import { byMaker, docsPage, sitePage } from "./pages.mjs";
 import { newerReleases, report, wrapperRelease } from "./releases.mjs";
 
@@ -36,8 +36,8 @@ describe("the supported cameras pages", () => {
     expect(text(SITE_PAGE) === sitePage(text(SITE_PAGE), bundled, tried), run).toBe(true);
   });
 
-  it("name the same LibRaw as the rest of the repository", () => {
-    for (const { file, note } of versionNotes(bundled.libraw)) expect(text(file), file).toContain(note);
+  it("name the LibRaw the decoder says it holds", () => {
+    expect(JSON.parse(text(BUILD))).toEqual({ libraw: bundled.libraw });
   });
 
   it("call a tried camera what LibRaw calls it, or say that LibRaw doesn't list it", () => {

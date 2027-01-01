@@ -21,8 +21,7 @@ import {
   type LinearFrameJob,
 } from "./frame-job";
 import type { AverageJob, AveragedFrame } from "./area-average";
-import type { LinearDngJob, LinearDngResult } from "./linear-dng";
-import type { FilePicture, FilePreview } from "./file-codes";
+import type { CodesFrom, FilePicture, FilePreview } from "./file-codes";
 import { OutOfMemoryError } from "./out-of-memory";
 import {
   answerFrameRequest,
@@ -231,17 +230,6 @@ export async function finishLinearFrame(job: LinearFrameJob, priority?: FramePri
   return reply.result;
 }
 
-/** A linear DNG decoded whole (linear-dng.ts): its frame turned upright, with
- *  its cache entry when asked for, or why it can't be read. The file's bytes
- *  are handed to the worker, not copied. */
-export async function decodeLinearDngFrame(job: LinearDngJob, priority?: FramePriority): Promise<LinearDngResult> {
-  const reply = await submit((id) => ({ id, op: "dng", job }), [job.buffer], priority);
-  const error = failure(reply);
-  if (error) throw error;
-  if (reply.op !== "dng") throw new Error("the frame worker answered another request");
-  return reply.result;
-}
-
 /** `data` as 8-bit sRGB RGBA, for a thumbnail; `data` is handed to the worker. */
 export async function encodeSrgb8(
   data: Float32Array,
@@ -256,13 +244,16 @@ export async function encodeSrgb8(
   return reply.bytes;
 }
 
+/** A decoder's codes go to the worker whole, and can't be used here after. */
+const handedOver = ({ codes }: CodesFrom): Transferable[] => (codes?.data.buffer instanceof ArrayBuffer ? [codes.data.buffer] : []);
+
 /** A non-RAW photo read through its input profile (profile-frame.ts): its
  *  file decoded without colour management, its codes through the transform,
  *  averaged down to `job.targetEdge` and turned, as halves, off the main
  *  thread. The file and transform are copied to the worker, not handed over:
  *  the resolver may keep the transform. */
 export async function convertInputFrame(job: ProfileJob, priority?: FramePriority): Promise<HalfFrame> {
-  const reply = await submit((id) => ({ id, op: "profile", job }), [], priority);
+  const reply = await submit((id) => ({ id, op: "profile", job }), handedOver(job.from), priority);
   const error = failure(reply);
   if (error) throw error;
   if (reply.op !== "profile") throw new Error("the frame worker answered another request");
@@ -274,7 +265,7 @@ export async function convertInputFrame(job: ProfileJob, priority?: FramePriorit
  *  thread; a bitmap, neither averaged nor turned, where 8-bit sRGB holds all of
  *  it, and null for a file to decode another way. */
 export async function readFilePicture(job: FileJob, priority?: FramePriority): Promise<FilePicture | null> {
-  const reply = await submit((id) => ({ id, op: "file", job }), [], priority);
+  const reply = await submit((id) => ({ id, op: "file", job }), handedOver(job.from), priority);
   const error = failure(reply);
   if (error) throw error;
   if (reply.op !== "file") throw new Error("the frame worker answered another request");
@@ -283,7 +274,7 @@ export async function readFilePicture(job: FileJob, priority?: FramePriority): P
 
 /** The same file's thumbnail (file-codes.ts readFilePreview), or null. */
 export async function readFileThumb(job: PreviewJob, priority?: FramePriority): Promise<FilePreview | null> {
-  const reply = await submit((id) => ({ id, op: "preview", job }), [], priority);
+  const reply = await submit((id) => ({ id, op: "preview", job }), handedOver(job.from), priority);
   const error = failure(reply);
   if (error) throw error;
   if (reply.op !== "preview") throw new Error("the frame worker answered another request");

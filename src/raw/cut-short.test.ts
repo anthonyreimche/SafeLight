@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from "vitest";
 import { CUT_SHORT_HEAD_BYTES, isCutShort } from "./cut-short";
-import { TIFF_TAG } from "./tiff";
+import { TIFF_TAG } from "./tiff.test-support";
 import { buildTiff, field, TYPE, type IfdSpec } from "./tiff.test-support";
 
 /** Whether the first `size` bytes of `file` read as cut short. */

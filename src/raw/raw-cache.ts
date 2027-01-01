@@ -34,6 +34,7 @@
 
 import { getSettings } from "@/state/settings-store";
 import type { ChainEntry } from "@/catalog/image-decoders";
+import { isOfficialDecoder, officialMarkerId } from "@/catalog/official-decoders";
 import type { CachedPreview, EncodedEntry } from "./cache-encode";
 import {
   setCacheDirOnWorker,
@@ -69,16 +70,18 @@ export const rawCacheKeyStart = (relPath: string): string => `v6:${relPath}`;
 
 // ─── Decode markers ──────────────────────────────────────────────────────────
 
-// The decoder a marker speaks for: the vendored LibRaw release and the revision
-// of what libraw-wasm-adapter.ts and decode.ts call unsupported. A new ID
-// leaves every older marker unread, so each marked photo is tried once more.
-export const DECODER_ID = "libraw-0.22.1+5";
+/** The id libraw's markers are kept under: "libraw-" and the version of its
+ *  decoder, the LibRaw release and the revision of what it calls unsupported.
+ *  Another version leaves every older marker unread, so each marked photo is
+ *  tried once more. */
+export const librawMarkerId = (): string => officialMarkerId("libraw");
 
-/** The id `entry`'s markers are kept under: DECODER_ID for libraw, an
+/** The id `entry`'s markers are kept under: librawMarkerId for libraw, an
  *  extension's decoder's id and version for one of an extension's, so its next
  *  version tries each marked photo again. */
 export function decoderMarkerId(entry: ChainEntry): string {
-  return "decoder" in entry ? `${entry.id}@${entry.version}` : DECODER_ID;
+  if ("decoder" in entry) return `${entry.id}@${entry.version}`;
+  return isOfficialDecoder(entry.id) ? officialMarkerId(entry.id) : librawMarkerId();
 }
 
 // A RAW the decoder can't use would be decoded again on every Develop open and
@@ -116,16 +119,16 @@ function confirms(text: string): boolean {
   return session !== SESSION && !(Number(at) >= LOADED_AT);
 }
 
-function markerKey(cacheKey: string, marker: DecodeMarker, strikes: Strikes, decoder = DECODER_ID): string {
+function markerKey(cacheKey: string, marker: DecodeMarker, strikes: Strikes, decoder = librawMarkerId()): string {
   return `${marker}@${decoder}#${strikes}:${cacheKey}`;
 }
 
 /** The key of the photo's final marker of that kind, the one lookups honour. */
-export function decodeMarkerKey(cacheKey: string, marker: DecodeMarker, decoder = DECODER_ID): string {
+export function decodeMarkerKey(cacheKey: string, marker: DecodeMarker, decoder = librawMarkerId()): string {
   return markerKey(cacheKey, marker, 2, decoder);
 }
 
-function markerKeysOf(cacheKey: string, decoders: readonly string[] = [DECODER_ID]): string[] {
+function markerKeysOf(cacheKey: string, decoders: readonly string[] = [librawMarkerId()]): string[] {
   return decoders.flatMap((decoder) =>
     MARKERS.flatMap((marker) => [markerKey(cacheKey, marker, 1, decoder), markerKey(cacheKey, marker, 2, decoder)]),
   );
@@ -231,7 +234,7 @@ export async function writeCachedPreview(
   // change made after the check is queued, and reaches the worker, after it.
   if (begunIn !== generation) return true;
   const cleared = verdicts
-    ? markerKeysOf(verdicts.markerKey, [verdicts.decoder ?? DECODER_ID])
+    ? markerKeysOf(verdicts.markerKey, [verdicts.decoder ?? librawMarkerId()])
     : markerKeysOf(key);
   try {
     // An accepted decode outranks any verdict struck against the photo before.
@@ -251,7 +254,7 @@ export async function markDecode(
   cacheKey: string,
   marker: DecodeMarker,
   begunIn: number,
-  decoder = DECODER_ID,
+  decoder = librawMarkerId(),
 ): Promise<void> {
   if (!getSettings().rawCacheEnabled) return;
   // As for writeCachedPreview: a decode begun in another project marks nothing.
@@ -282,7 +285,7 @@ export async function markDecode(
 export async function hasDecodeMarker(
   cacheKey: string,
   marker: DecodeMarker,
-  decoder = DECODER_ID,
+  decoder = librawMarkerId(),
 ): Promise<boolean> {
   if (!getSettings().rawCacheEnabled) return false;
   try {
