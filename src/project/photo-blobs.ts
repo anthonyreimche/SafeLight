@@ -9,21 +9,24 @@
 
 import { listNames, readBlob, removeEntry, safeName, writeBlob } from "./fs";
 
-function blobName(photoId: string, key: string): string {
-  return `${safeName(photoId)}.${safeName(key)}.bin`;
-}
+/** What a file of `key`'s data is called after its photo's name. */
+export const dataFileRest = (key: string): string => `${safeName(key)}.bin`;
+
+export const dataFileName = (photoId: string, key: string): string => `${safeName(photoId)}.${dataFileRest(key)}`;
 
 export class PhotoBlobs {
   private readonly sl: FileSystemDirectoryHandle;
-  /** .safelight/blobs/, once opened; created only by the first put. */
+  private readonly folder: string;
+  /** The folder in .safelight/, once opened; created only by the first put. */
   private dir: FileSystemDirectoryHandle | null = null;
 
-  constructor(sl: FileSystemDirectoryHandle) {
+  constructor(sl: FileSystemDirectoryHandle, folder = "blobs") {
     this.sl = sl;
+    this.folder = folder;
   }
 
   private async created(): Promise<FileSystemDirectoryHandle> {
-    if (!this.dir) this.dir = await this.sl.getDirectoryHandle("blobs", { create: true });
+    if (!this.dir) this.dir = await this.sl.getDirectoryHandle(this.folder, { create: true });
     return this.dir;
   }
 
@@ -31,7 +34,7 @@ export class PhotoBlobs {
   private async existing(): Promise<FileSystemDirectoryHandle | null> {
     if (!this.dir) {
       try {
-        this.dir = await this.sl.getDirectoryHandle("blobs");
+        this.dir = await this.sl.getDirectoryHandle(this.folder);
       } catch {
         return null;
       }
@@ -39,10 +42,14 @@ export class PhotoBlobs {
     return this.dir;
   }
 
-  async get(photoId: string, key: string): Promise<Uint8Array | null> {
+  get(photoId: string, key: string): Promise<Uint8Array | null> {
+    return this.getNamed(dataFileName(photoId, key));
+  }
+
+  async getNamed(name: string): Promise<Uint8Array | null> {
     const dir = await this.existing();
     if (!dir) return null;
-    const blob = await readBlob(dir, blobName(photoId, key));
+    const blob = await readBlob(dir, name);
     if (!blob) return null;
     try {
       return new Uint8Array(await blob.arrayBuffer());
@@ -52,15 +59,7 @@ export class PhotoBlobs {
   }
 
   async put(photoId: string, key: string, data: Uint8Array | null): Promise<void> {
-    const dir = await this.created();
-    const name = blobName(photoId, key);
-    if (data == null) {
-      await removeEntry(dir, name);
-      return;
-    }
-    // Copy into a fresh ArrayBuffer-backed Blob so a view over a larger buffer
-    // (or a SharedArrayBuffer) is written as exactly its `data` bytes.
-    await writeBlob(dir, name, new Blob([data.slice()]));
+    await this.putNamed(dataFileName(photoId, key), data);
   }
 
   /** Every blob file's name, or none when the project never stored one. */
@@ -76,11 +75,14 @@ export class PhotoBlobs {
    *  from the project's history. The name is checked as a file name of this folder. */
   async putNamed(name: string, data: Uint8Array | null): Promise<void> {
     if (!/^[A-Za-z0-9_-][A-Za-z0-9._-]*\.bin$/.test(name)) throw new Error(`${name} is not a photo data file's name`);
-    const dir = await this.created();
     if (data == null) {
-      await removeEntry(dir, name);
+      const dir = await this.existing();
+      if (dir) await removeEntry(dir, name);
       return;
     }
+    const dir = await this.created();
+    // Copy into a fresh ArrayBuffer-backed Blob so a view over a larger buffer
+    // (or a SharedArrayBuffer) is written as exactly its `data` bytes.
     await writeBlob(dir, name, new Blob([data.slice()]));
   }
 

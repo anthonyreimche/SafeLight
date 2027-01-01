@@ -15,7 +15,7 @@
   "consent.refuse": "Ne pas autoriser",
   "consent.history.title": "Envoyer l'historique d'un projet",
   "consent.history": "Autoriser « {extension} » à envoyer l'historique de « {project} » à {host} ?",
-  "consent.history.detail": "L'historique contient les notes, étiquettes, mots-clés et retouches de ce projet, pas les photos. Il est envoyé à {url} et en revient quand l'extension le récupère. Votre accord sera redemandé pour une autre extension ou une autre adresse.",
+  "consent.history.detail": "L'historique contient les notes, étiquettes, mots-clés et retouches de ce projet, et des données que les extensions conservent avec les photos, mais pas les photos elles-mêmes. Il est envoyé à {url} et en revient quand l'extension le récupère. Votre accord sera redemandé pour une autre extension ou une autre adresse.",
   "consent.connect.title": "Se connecter à un serveur",
   "consent.connect": "Autoriser « {extension} » à se connecter à {address} ?",
   "consent.connect.detail": "« {extension} » a demandé à se connecter à cette adresse. Elle peut y envoyer et en recevoir des données jusqu'à ce que vous la déconnectiez dans ses réglages.",

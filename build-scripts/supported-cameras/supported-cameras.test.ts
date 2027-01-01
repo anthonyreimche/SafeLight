@@ -6,8 +6,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { buildOptions, cameraNames, modelsMissing, sha256 } from "./camera-list.mjs";
-import { BUILD, CAMERAS, DOCS_PAGE, SITE_PAGE, TRIED, WASM } from "./files.mjs";
-import { byMaker, docsPage, sitePage } from "./pages.mjs";
+import { BUILD, CAMERAS, DOCS_PAGE, SITE_DATA, SITE_PAGE, TRIED, WASM } from "./files.mjs";
+import { byMaker, docsPage, siteData, sitePage } from "./pages.mjs";
 import { newerReleases, report, wrapperRelease } from "./releases.mjs";
 
 interface Tried {
@@ -34,6 +34,7 @@ describe("the supported cameras pages", () => {
     const run = `Run node build-scripts/supported-cameras/update.mjs. ${FIX}`;
     expect(text(DOCS_PAGE) === docsPage(bundled, tried), run).toBe(true);
     expect(text(SITE_PAGE) === sitePage(text(SITE_PAGE), bundled, tried), run).toBe(true);
+    expect(text(SITE_DATA) === siteData(bundled, tried), run).toBe(true);
   });
 
   it("name the LibRaw the decoder says it holds", () => {

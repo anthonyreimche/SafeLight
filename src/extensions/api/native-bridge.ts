@@ -510,7 +510,7 @@ export type NativeGitBridge = {
     | "open" | "close" | "info" | "tree" | "putTexts" | "putFiles" | "commit" | "read" | "readBytes" | "log"
     | "mergeBase" | "resolve" | "isAncestor" | "branches" | "branchNameProblem" | "createBranch" | "switchBranch"
     | "moveBranch" | "renameBranch" | "deleteBranch" | "tags" | "createTag" | "deleteTag" | "remotes" | "addRemote"
-    | "removeRemote" | "fetch" | "push" | "cancel" | "pack" | "unpack"]: (...args: unknown[]) => Promise<NativeGitAnswer>;
+    | "removeRemote" | "fetch" | "push" | "cancel" | "pack" | "unpack" | "countData" | "dropData"]: (...args: unknown[]) => Promise<NativeGitAnswer>;
 } & {
   onChanged(cb: (event: { gitdir: unknown }) => void): () => void;
   onProgress(cb: (event: { requestId: unknown; phase: unknown; loaded: unknown; total: unknown }) => void): () => void;

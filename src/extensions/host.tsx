@@ -168,7 +168,7 @@ import {
   proPhotoAt8Bit,
   renderPhotosToBlobs,
 } from "@/modules/export/export-image";
-import { getPhotoData, putPhotoData } from "@/state/photo-blob-store";
+import { getLocalPhotoData, getPhotoData, putLocalPhotoData, putPhotoData } from "@/state/photo-blob-store";
 import { readEmbeddedPreview } from "@/catalog/embedded-preview";
 import { applyBagPatch } from "@/catalog/stored-edit";
 import { applyParamPatches, settledLook } from "@/catalog/param-patches";
@@ -214,6 +214,7 @@ import { gitAPI } from "./git";
 import { mayUseGit } from "./git-permission";
 import { registerHistorySection } from "@/git/sections";
 import { historyHooks } from "@/git/hooks";
+import { removeLocalPhotoDataFromHistory } from "@/git/local-data";
 import { exportPreset, importPresetFile, pickPresetFile, presetPickerAccept } from "@/modules/develop/preset-io";
 import { readRange, saveBytes, saveText } from "./api/files";
 import { presetFields, summarizePreset } from "@/modules/develop/preset-summary";
@@ -695,6 +696,8 @@ export function makeScopedAPI(
           opts,
         ),
       putPhotoData: (key, data, photoId) => putPhotoData(`${extensionId}.${key}`, data, photoId),
+      putLocalPhotoData: (key, data, photoId) => putLocalPhotoData(`${extensionId}.${key}`, data, photoId),
+      removeLocalPhotoDataFromHistory: (key) => removeLocalPhotoDataFromHistory(extensionId, key),
       setPickDrag: (tool) => setPickDrag(extensionId, tool),
       usePickDragHeld: () => usePickDragStore((s) => s.held?.owner === extensionId),
       setCanvasTool: (tool) => setCanvasTool(extensionId, tool),
@@ -761,6 +764,7 @@ export function makeScopedAPI(
         forPhoto: (photoId, options) => autoAdjustPhoto(photoId, { ...options, startedBy: extensionId }),
       },
       getPhotoData: (key, photoId) => getPhotoData(`${extensionId}.${key}`, photoId),
+      getLocalPhotoData: (key, photoId) => getLocalPhotoData(`${extensionId}.${key}`, photoId),
       adjustments: {
         list: () => listAdjustments(),
         get: getAdjustment,

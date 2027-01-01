@@ -370,6 +370,22 @@ describe("moving the catalogue back into the folder", () => {
     expect(fs.existsSync(path.join(slOf("D"), MOVE_JOURNAL))).toBe(false);
   });
 
+  it("takes the data that stays out of the history along, both ways", async () => {
+    const faces = (data: string) => (storage: ProjectStorage) => storage.putLocalPhotoBlob("a", "people.faces", new TextEncoder().encode(data));
+    await session(shoot("D"), faces("faces before"));
+    const dir = await keep();
+    await session(shoot("D"), async (storage) => {
+      expect(new TextDecoder().decode((await storage.getLocalPhotoBlob("a", "people.faces"))!)).toBe("faces before");
+      await faces("faces from here")(storage);
+    });
+    fs.rmSync(path.join(slOf("D"), "local-keys"), { recursive: true });
+
+    await move(dir);
+
+    expect(text("D", "shoot", ".safelight", "local-blobs", "a.people.faces.bin")).toBe("faces from here");
+    expect(fs.readdirSync(path.join(slOf("D"), "local-keys"))).toEqual(["people.faces"]);
+  });
+
   it("works after the drive changed letter", async () => {
     const dir = await keep();
     await session(shoot("D"), rate("b", 4));

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="no-script">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8,90 +8,58 @@
 <meta property="og:title" content="Registry requests · Safelight">
 <meta property="og:description" content="Ask for an extension to be verified, replaced, discontinued or categorized, or report a harmful one privately.">
 <meta property="og:type" content="website">
-<meta property="og:image" content="shots/og-cover.jpg">
-<meta name="theme-color" content="#111111">
+<meta property="og:url" content="https://anthonyreimche.github.io/SafeLight/site/registry.html">
+<meta property="og:image" content="https://anthonyreimche.github.io/SafeLight/site/shots/og-theirs.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#131922">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="fonts/afacad.css">
+<link rel="stylesheet" href="look.css">
 <style>
-body{margin:0;background:#08090A}
-a{color:#F7F8F8}a:hover{color:#FFFFFF}
-[hidden]{display:none!important}
-@media (max-width: 720px){.sl-nav{height:auto!important;flex-wrap:wrap;padding-top:8px!important;padding-bottom:8px!important}.sl-nav-links{order:3;width:100%;justify-content:center}}
-
-.rq-page{background:#08090A;color:#F7F8F8;font-family: 'Afacad', system-ui, sans-serif;font-size:16px;line-height:25px}
-.rq-wrap{max-width:1280px;margin:0 auto;padding:0 clamp(20px,4.5vw,64px);box-sizing:border-box}
-.rq-mono{font-family: 'Afacad', system-ui, sans-serif;font-size:12px;letter-spacing:0.04em}
-.rq-hero h1{margin:16px 0 0;max-width:900px;font-weight:600;font-size:clamp(40px,5.4vw,76px);line-height:1.04;letter-spacing:-0.032em}
-.rq-hero p{margin:24px 0 0;max-width:680px;font-size:20px;line-height:30px;color:#8A8F98}
-.rq-jump{display:flex;flex-wrap:wrap;gap:8px;margin-top:32px}
-.rq-jump a{display:inline-flex;align-items:center;height:36px;padding:0 14px;border:1px solid rgba(255,255,255,0.12);border-radius:8px;background:#0F1012;font-size:14px;text-decoration:none}
-.rq-jump a:hover{border-color:rgba(255,255,255,0.3)}
-
-.rq-req{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:32px 64px;margin-top:0;padding:72px 0;border-top:1px solid rgba(255,255,255,0.08);scroll-margin-top:16px}
-.rq-req:first-child{margin-top:96px}
-.rq-req h2{margin:12px 0 14px;font-weight:600;font-size:28px;line-height:34px;letter-spacing:-0.02em}
-.rq-req .rq-mono{color:#F2304A}
-.rq-req p{margin:0 0 14px;color:#8A8F98}
-.rq-req code{font-family: 'Afacad', system-ui, sans-serif;font-size:13px;padding:1px 6px;border-radius:5px;background:#16171A;color:#C9CDD4}
-
-.rq-form{padding:24px;border-radius:14px;background:#0F1012;border:1px solid rgba(255,255,255,0.1)}
+/* One request at a time: what it does on the left, and its form beside it. */
+.request{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:28px 56px;align-content:start;min-height:calc(100svh - 300px);padding:34px var(--pad) 56px;scroll-margin-top:280px}
+.request h2{font-weight:700;font-size:44px;line-height:1;letter-spacing:-.035em;text-wrap:balance}
+.request p{margin-top:14px;text-wrap:pretty}
+.request code{padding:1px 6px;border-radius:4px;background:var(--raised);font:16px/1.3 ui-monospace,"Cascadia Code",Consolas,Menlo,monospace;overflow-wrap:anywhere}
 .field+.field{margin-top:18px}
-.field label{display:block;margin-bottom:6px;font-weight:500;font-size:14px}
-.field .opt{font-weight:400;color:#8A8F98}
-.field input,.field textarea{display:block;width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid rgba(255,255,255,0.14);border-radius:8px;background:#08090A;color:#F7F8F8;font:inherit;font-size:15px}
-.field input{height:44px}
-.field textarea{min-height:110px;resize:vertical}
-.field input::placeholder,.field textarea::placeholder{color:#5C6068}
-.field input:focus,.field textarea:focus{outline:none;border-color:#F7F8F8;box-shadow:0 0 0 3px rgba(247,248,248,0.15)}
-.field .hint{margin:6px 0 0;font-size:13px;line-height:19px;color:#8A8F98}
-.field.bad input,.field.bad textarea{border-color:#F2304A}
-.field .err{margin:6px 0 0;font-size:13px;line-height:19px;color:#FF6B7D}
-.send{display:flex;flex-wrap:wrap;align-items:center;gap:12px 18px;margin-top:22px}
-.send p{flex:1 1 220px;margin:0;font-size:13px;line-height:19px;color:#8A8F98}
-.rq-button{display:inline-flex;align-items:center;height:44px;padding:0 20px;border:0;border-radius:10px;background:#F7F8F8;color:#08090A!important;font:inherit;font-weight:500;font-size:15px;text-decoration:none;cursor:pointer}
-.rq-button:hover{background:#FFFFFF}
-.rq-button:focus-visible,.rq-jump a:focus-visible{outline:2px solid #F7F8F8;outline-offset:2px}
-.rq-report{background:#0B0C0E;border-color:rgba(242,48,74,0.35)}
+.field label{display:block;margin-bottom:5px;font-weight:700}
+.field .opt{color:var(--quiet);font-weight:400}
+.field input,.field textarea{display:block;width:100%;padding:8px 14px;border:1px solid var(--line);border-radius:min(var(--round),8px);background:var(--deep);color:var(--text);font:inherit;font-size:19px}
+.field input{height:48px}
+.field textarea{min-height:120px;resize:vertical}
+.field ::placeholder{color:var(--quiet);opacity:1}
+.field .hint,.send p{margin-top:6px;color:var(--quiet);font-size:17px;line-height:1.3}
+.field.bad input,.field.bad textarea{border-color:#ff8a8a}
+.field .err{margin-top:6px;color:#ff9c9c;font-size:17px}
+.send{display:grid;justify-items:start;gap:4px;margin-top:22px}
+@media (max-width:1060px){.request{display:block;min-height:0;padding-top:24px}.request h2{font-size:36px}.request form,.request .private{margin-top:24px}}
 </style>
 </head>
-<body>
-<div class="rq-page">
-
-<nav style="border-bottom: 1px solid rgba(255,255,255,0.08)">
-<div class="sl-nav" style="max-width: 1280px; margin: 0 auto; padding: 0 clamp(20px, 4.5vw, 64px); height: 56px; display: flex; align-items: center; justify-content: space-between; gap: 16px; box-sizing: border-box">
-<a href="index.html" aria-label="Safelight home" style="display: inline-flex; align-items: center; gap: 10px; min-height: 44px; text-decoration: none; font-weight: 500; font-size: 16px"><img src="img/logo-icon.png" alt="" style="display: block; width: auto; height: 38px">Safelight</a>
-<div class="sl-nav-links" style="display: flex; flex-wrap: wrap; gap: 4px 28px; font-size: 15px">
-<a href="index.html" style="min-height: 44px; display: inline-flex; align-items: center; text-decoration: none; color: #8A8F98">Photographers</a>
-<a href="developers.html" style="min-height: 44px; display: inline-flex; align-items: center; text-decoration: none; color: #8A8F98">Developers</a>
-<a href="labs.html" style="min-height: 44px; display: inline-flex; align-items: center; text-decoration: none; color: #8A8F98">Labs</a>
+<body data-skin="slate" data-controls="stock">
+<nav class="nav" aria-label="Main">
+<a class="brand" href="index.html" aria-label="Safelight home"><img src="img/logo-icon.png" alt="" width="57" height="34">Safelight</a>
+<div class="nav-links">
+<a href="extensions.html">Extensions</a>
+<a href="https://github.com/anthonyreimche/SafeLight/blob/main/docs/user/README.md" target="_blank" rel="noopener">Manual</a>
+<a href="developers.html" aria-current="true">Developers</a>
 </div>
-<a href="download.html" style="display: inline-flex; align-items: center; height: 40px; padding: 0 16px; border: 1px solid rgba(255,255,255,0.16); border-radius: 8px; font-weight: 500; font-size: 15px; text-decoration: none">Download</a>
-</div>
+<a class="cta" href="download.html">Download</a>
 </nav>
 
-<header class="rq-wrap rq-hero" style="padding-top: 104px">
-<div class="rq-mono" style="color: #8A8F98">EXTENSION REGISTRY</div>
-<h1>Registry requests</h1>
-<p>The registry decides which extensions in the open source extension library are verified, replaced, discontinued or banned. Fill in a form and GitHub opens with your request ready to submit. Each one becomes a pull request that a maintainer reviews.</p>
-<nav class="rq-jump" aria-label="Requests">
-<a href="#verify">Verify</a>
-<a href="#replace">Replace</a>
-<a href="#discontinue">Discontinue</a>
-<a href="#category">Category</a>
-<a href="#report">Report</a>
-</nav>
+<header class="top">
+<h1><span class="half-title">More <em>request</em>,</span> <span class="half-title">less <em>quest</em>.</span></h1>
+<p>The registry decides what the library shows as verified, replaced, discontinued or banned. Each request is a pull request a maintainer reviews.</p>
 </header>
 
-<main class="rq-wrap">
-
-<section class="rq-req" id="verify" aria-labelledby="verify-title">
+<div class="split">
+<main class="main">
+<section class="request" id="verify" aria-labelledby="verify-title">
 <div>
-<p class="rq-mono">FOR DEVELOPERS</p>
 <h2 id="verify-title">Get an extension verified</h2>
 <p>A maintainer reads the code of the release you name. Once verified, Safelight shows the extension with a Verified badge and installs it without the unreviewed warning.</p>
 <p>Verification covers that version only, so ask again for each release you want covered. The repository must be public, have the <code>safelight-extension</code> topic, and publish the version as a GitHub Release.</p>
 </div>
-<form class="rq-form" data-form="verify" novalidate>
+<form data-form="verify" novalidate>
 <div class="field">
 <label for="verify-repo">Repository</label>
 <input type="text" id="verify-repo" name="repo" required placeholder="owner/repo" autocomplete="off" spellcheck="false" aria-describedby="verify-repo-hint">
@@ -108,20 +76,18 @@ a{color:#F7F8F8}a:hover{color:#FFFFFF}
 <p class="hint" id="verify-notes-hint">What changed since the last verified version, the permissions it asks for and why.</p>
 </div>
 <div class="send">
-<button class="rq-button" type="submit">Continue on GitHub</button>
+<button class="cta" type="submit">Continue on GitHub</button>
 <p>GitHub opens with this filled in. Check it and submit there. You need a GitHub account.</p>
 </div>
 </form>
 </section>
-
-<section class="rq-req" id="replace" aria-labelledby="replace-title">
+<section class="request" id="replace" aria-labelledby="replace-title">
 <div>
-<p class="rq-mono">FOR DEVELOPERS</p>
 <h2 id="replace-title">Replace an extension</h2>
 <p>For an extension that moved to a new repository, or one another extension takes over from. Wherever the old one is installed, Safelight shows a Discontinued bar with Install replacement and Uninstall, and Browse stops offering it.</p>
 <p>To also turn the old extension off for people who install the new one, add <code>"supersedes": ["old-extension-id"]</code> to the new extension's safelight.json.</p>
 </div>
-<form class="rq-form" data-form="replace" novalidate>
+<form data-form="replace" novalidate>
 <div class="field">
 <label for="replace-repo">Old repository</label>
 <input type="text" id="replace-repo" name="repo" required placeholder="owner/repo" autocomplete="off" spellcheck="false" aria-describedby="replace-repo-hint">
@@ -138,19 +104,17 @@ a{color:#F7F8F8}a:hover{color:#FFFFFF}
 <p class="hint" id="replace-message-hint">Shown on the Discontinued bar, at most 140 characters. Leave it empty for “No longer maintained.”</p>
 </div>
 <div class="send">
-<button class="rq-button" type="submit">Continue on GitHub</button>
+<button class="cta" type="submit">Continue on GitHub</button>
 <p>GitHub opens with this filled in. Tick “I maintain this repository” there and submit. You need a GitHub account.</p>
 </div>
 </form>
 </section>
-
-<section class="rq-req" id="discontinue" aria-labelledby="discontinue-title">
+<section class="request" id="discontinue" aria-labelledby="discontinue-title">
 <div>
-<p class="rq-mono">FOR DEVELOPERS</p>
 <h2 id="discontinue-title">Discontinue an extension</h2>
 <p>For an extension you no longer maintain and nothing replaces. Safelight shows a Discontinued bar with your message and Uninstall wherever it is installed, and Browse stops offering it. Nothing is removed from anyone's computer.</p>
 </div>
-<form class="rq-form" data-form="discontinue" novalidate>
+<form data-form="discontinue" novalidate>
 <div class="field">
 <label for="discontinue-repo">Repository</label>
 <input type="text" id="discontinue-repo" name="repo" required placeholder="owner/repo" autocomplete="off" spellcheck="false" aria-describedby="discontinue-repo-hint">
@@ -162,19 +126,17 @@ a{color:#F7F8F8}a:hover{color:#FFFFFF}
 <p class="hint" id="discontinue-message-hint">Shown on the Discontinued bar, at most 140 characters. Leave it empty for “No longer maintained.”</p>
 </div>
 <div class="send">
-<button class="rq-button" type="submit">Continue on GitHub</button>
+<button class="cta" type="submit">Continue on GitHub</button>
 <p>GitHub opens with this filled in. Tick “I maintain this repository” there and submit. You need a GitHub account.</p>
 </div>
 </form>
 </section>
-
-<section class="rq-req" id="category" aria-labelledby="category-title">
+<section class="request" id="category" aria-labelledby="category-title">
 <div>
-<p class="rq-mono">FOR DEVELOPERS</p>
 <h2 id="category-title">Set an extension's category</h2>
 <p>The library groups extensions by purpose. An extension normally names its own category, with a <code>safelight-&lt;category&gt;</code> topic or <code>categories</code> in its safelight.json, and those always win. This is for one whose author left it untagged.</p>
 </div>
-<form class="rq-form" data-form="category" novalidate>
+<form data-form="category" novalidate>
 <div class="field">
 <label for="category-repo">Repository</label>
 <input type="text" id="category-repo" name="repo" required placeholder="owner/repo" autocomplete="off" spellcheck="false" aria-describedby="category-repo-hint">
@@ -186,50 +148,77 @@ a{color:#F7F8F8}a:hover{color:#FFFFFF}
 <p class="hint" id="category-categories-hint">One to three, separated by commas: Library, Metadata, Tone, Colour, Looks, Detail and repair, Workflow, Export and sharing, Presets, Themes and interface.</p>
 </div>
 <div class="send">
-<button class="rq-button" type="submit">Continue on GitHub</button>
+<button class="cta" type="submit">Continue on GitHub</button>
 <p>GitHub opens with this filled in. Check it and submit there. You need a GitHub account.</p>
 </div>
 </form>
 </section>
-
-<section class="rq-req" id="report" aria-labelledby="report-title">
+<section class="request" id="report" aria-labelledby="report-title">
 <div>
-<p class="rq-mono">FOR EVERYONE</p>
 <h2 id="report-title">Report an extension</h2>
 <p>Report an extension that harms people's photos, files or privacy. A banned extension can't be installed, and Safelight turns it off where it is installed. A maintainer checks every report before anything is banned.</p>
 </div>
-<div class="rq-form rq-report">
-<p style="margin: 0; color: #C9CDD4">Reports are private, so nobody is accused in public before a report is checked. Include the repository, what the extension does, the version where you saw it, and how to see it: files and lines, network requests, steps.</p>
+<div class="private">
+<p>Reports are private, so nobody is accused in public before a report is checked. Include the repository, what the extension does, the version where you saw it, and how to see it: files and lines, network requests, steps.</p>
 <div class="send">
-<a class="rq-button" href="https://github.com/anthonyreimche/safelight-registry/security/advisories/new" target="_blank" rel="noopener">Report privately on GitHub</a>
+<a class="cta" href="https://github.com/anthonyreimche/safelight-registry/security/advisories/new" target="_blank" rel="noopener">Report privately on GitHub</a>
 <p>Or email <a href="mailto:anthonyreimche@gmail.com">anthonyreimche@gmail.com</a>. Please don't open a public issue.</p>
 </div>
 </div>
 </section>
-
 </main>
 
-<footer style="border-top: 1px solid rgba(255,255,255,0.08)">
-<div style="max-width: 1280px; margin: 0 auto; padding: 40px clamp(20px, 4.5vw, 64px) 56px; box-sizing: border-box; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 32px">
-<div style="display: flex; align-items: center; gap: 16px">
-<img src="img/logo-icon.png" alt="Safelight" style="display: block; width: auto; height: 64px">
-<span style="font-size: 14px; line-height: 22px; color: #8A8F98">A lean core plus the open source extension library.<br>Named for the red lamp photographers print by.</span>
+<div class="side">
+<nav class="reach" aria-label="Requests">
+<ul class="picks">
+<li><a href="#verify">Get one verified</a></li>
+<li><a href="#replace">Replace one</a></li>
+<li><a href="#discontinue">Discontinue one</a></li>
+<li><a href="#category">Set a category</a></li>
+<li><a href="#report">Report a harmful one</a></li>
+</ul>
+<p class="with">Fill in a form and GitHub opens with your request ready to submit.</p>
+</nav>
+<div class="get">
+<a class="cta" href="developers.html">Back to developers</a>
+<small>Or <a href="extensions.html">browse the library</a>.</small>
 </div>
-<div style="display: flex; flex-wrap: wrap; gap: 4px 24px; font-size: 14px">
-<a href="index.html" style="min-height: 32px; display: inline-flex; align-items: center; text-decoration: none; color: #8A8F98">Photographers</a>
-<a href="developers.html" style="min-height: 32px; display: inline-flex; align-items: center; text-decoration: none; color: #8A8F98">Developers</a>
-<a href="labs.html" style="min-height: 32px; display: inline-flex; align-items: center; text-decoration: none; color: #8A8F98">Labs</a>
-<a href="press.html" style="min-height: 32px; display: inline-flex; align-items: center; text-decoration: none; color: #8A8F98">Press kit</a>
-<a href="https://github.com/anthonyreimche/SafeLight/blob/main/docs/user/README.md" target="_blank" rel="noopener" style="min-height: 32px; display: inline-flex; align-items: center; text-decoration: none; color: #8A8F98">Manual</a>
-<a href="https://github.com/anthonyreimche/SafeLight" target="_blank" rel="noopener" style="min-height: 32px; display: inline-flex; align-items: center; text-decoration: none; color: #8A8F98">GitHub</a>
-<a href="registry.html" aria-current="page" style="min-height: 32px; display: inline-flex; align-items: center; text-decoration: none; color: #8A8F98">Registry requests</a>
-<a href="https://github.com/anthonyreimche/SafeLight/blob/main/PRIVACY.md" target="_blank" rel="noopener" style="min-height: 32px; display: inline-flex; align-items: center; text-decoration: none; color: #8A8F98">Privacy</a>
 </div>
-</div>
-</footer>
 </div>
 
+<footer class="foot">
+<p>Tools come and go. The safelight stays on.</p>
+<ul>
+<li class="small-only"><a href="extensions.html">Extensions</a></li>
+<li class="small-only"><a href="https://github.com/anthonyreimche/SafeLight/blob/main/docs/user/README.md" target="_blank" rel="noopener">Manual</a></li>
+<li class="small-only"><a href="developers.html">Developers</a></li>
+<li><a href="press.html">Press</a></li>
+<li><a href="registry.html" aria-current="page">Registry</a></li>
+<li><a href="https://github.com/anthonyreimche/SafeLight" target="_blank" rel="noopener">GitHub</a></li>
+<li><a href="https://github.com/anthonyreimche/SafeLight/blob/main/PRIVACY.md" target="_blank" rel="noopener">Privacy</a></li>
+</ul>
+</footer>
+
+<script src="look.js"></script>
 <script>
+// One request shows at a time, the one in the address.
+(function () {
+  "use strict";
+  const requests = Array.from(document.querySelectorAll(".request"));
+  const links = Array.from(document.querySelectorAll(".picks a"));
+  function show() {
+    const asked = location.hash.slice(1);
+    const id = requests.some((request) => request.id === asked) ? asked : requests[0].id;
+    for (const request of requests) request.hidden = request.id !== id;
+    for (const link of links) {
+      if (link.hash === "#" + id) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+  }
+  window.addEventListener("hashchange", show);
+  show();
+})();
+
 // Request forms: open the registry's issue form, filled in.
 (function () {
   "use strict";

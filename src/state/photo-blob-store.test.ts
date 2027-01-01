@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { setCatalogStorage, type CatalogStorage } from "@/catalog/storage";
 import { useCatalogStore } from "./catalog-store";
 import { useDevelopStore } from "./develop-store";
-import { getPhotoData, putPhotoData } from "./photo-blob-store";
+import { getLocalPhotoData, getPhotoData, putLocalPhotoData, putPhotoData } from "./photo-blob-store";
 
 const blobs = new Map([
   ["open:acme.lut", new Uint8Array([1])],
@@ -49,6 +49,27 @@ describe("getPhotoData", () => {
     inCatalogue("open", "other.x");
     expect(await getPhotoData("acme.lut", "other")).toBeNull();
     expect(await getPhotoData("acme.lut", "other.x")).toBeNull();
+  });
+});
+
+describe("data kept on this computer", () => {
+  it("goes to a store of its own, apart from putPhotoData's under the same key", async () => {
+    const stored: [string, string, Uint8Array | null][] = [];
+    setCatalogStorage({
+      getPhotoBlob: async () => new Uint8Array([1]),
+      putPhotoBlob: async () => {
+        throw new Error("the shared store was written");
+      },
+      getLocalPhotoBlob: async () => new Uint8Array([2]),
+      putLocalPhotoBlob: async (photoId: string, key: string, data: Uint8Array | null) => void stored.push([photoId, key, data]),
+    } as unknown as CatalogStorage);
+    inCatalogue("other");
+    expect(await getLocalPhotoData("acme.faces", "other")).toEqual(new Uint8Array([2]));
+    putLocalPhotoData("acme.faces", new Uint8Array([5]), "other");
+    expect(await getLocalPhotoData("acme.faces", "other")).toEqual(new Uint8Array([5]));
+    expect(await getPhotoData("acme.faces", "other")).toEqual(new Uint8Array([1]));
+    putLocalPhotoData("acme.faces", new Uint8Array([6]), "gone");
+    expect(stored).toEqual([["other", "acme.faces", new Uint8Array([5])]]);
   });
 });
 

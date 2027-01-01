@@ -65,7 +65,7 @@ The second writes the camera list and its pages again, with the LibRaw release t
 
 ## The supported cameras page
 
-`docs/user/supported-cameras.md` and the list in `site/cameras.html` are written by `update.mjs`. Don't edit them by hand.
+`docs/user/supported-cameras.md`, the list in `site/cameras.html` and `site/cameras.js` are written by `update.mjs`. Don't edit them by hand.
 
 | File in `build-scripts/supported-cameras/` | What it holds |
 |---|---|

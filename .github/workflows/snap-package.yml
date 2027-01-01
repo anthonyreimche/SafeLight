@@ -1,0 +1,87 @@
+name: Snap package
+
+# Builds a release's snap and puts it on the Snap Store's stable channel once the release stops
+# being a pre-release, as arch-package.yml does for Arch. Does nothing until the
+# SNAPCRAFT_STORE_CREDENTIALS secret exists (AUTOMATION.md, "Snap Store").
+#
+# A release GitHub Actions publishes itself starts no workflow. For one of those, use Actions ▸
+# Snap package ▸ Run workflow with the release's tag. Releases before v3.4.0 can't be built as a
+# snap.
+
+on:
+  release:
+    types: [released]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag, such as v3.4.0
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: snap-package
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ inputs.tag || github.event.release.tag_name }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      ready: ${{ steps.store.outputs.ready }}
+    steps:
+      - name: See whether the store is set up
+        id: store
+        env:
+          CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
+        run: |
+          if [ -z "$CREDENTIALS" ]; then
+            echo "No SNAPCRAFT_STORE_CREDENTIALS: no snap is sent."
+          elif [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::$TAG isn't a full release's tag."
+            exit 1
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  publish:
+    needs: check
+    if: needs.check.outputs.ready == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.TAG }}
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build renderer + main
+        run: npm run build
+
+      - name: Generate icons
+        run: npm run icon
+
+      # snapcraft builds inside LXD, which Docker's firewall rules on the runner would cut off.
+      - uses: canonical/setup-lxd@8c6a87bfb56aa48f3fb9b830baa18562d8bfd4ee # v1
+        with:
+          channel: 6/stable
+
+      - name: Build the snap
+        run: |
+          sudo snap install snapcraft --classic
+          npx --no-install electron-builder --linux snap --publish never
+
+      - name: Send it to the Snap Store
+        run: snapcraft upload --release=stable release/*.snap
+        env:
+          SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
