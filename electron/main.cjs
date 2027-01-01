@@ -136,7 +136,10 @@ const isDev = !app.isPackaged && process.env.SAFELIGHT_PACKAGED !== "1";
 const DIST = path.join(__dirname, "..", "dist");
 
 const snapData = snapUserData(process.execPath, process.env);
-if (snapData) app.setPath("userData", snapData);
+if (snapData) {
+  fs.mkdirSync(snapData, { recursive: true });
+  app.setPath("userData", snapData);
+}
 
 // Processes that died this launch, for Report an issue.
 const crashLog = createCrashLog();
