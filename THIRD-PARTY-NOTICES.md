@@ -40,12 +40,12 @@ produce the bundled `.wasm`, is available on request from
 
 ## HEIF/HEIC decoding — libheif and libde265 (via `libheif-js`)
 
-HEIF and HEIC photos are decoded by a WebAssembly build of **libheif**, the npm
-package **libheif-js** (`libheif-js/libheif-wasm/`, bundled into `dist/` in the
-HEIF decoder worker and a separate chunk). The WebAssembly module statically
+HEIF and HEIC photos are decoded by a WebAssembly build of **libheif** in the
+HEIC Decoder extension, a copy of which comes with Safelight
+(`dist/bundled-extensions/safelight.heif/`, with the licences and notice in
+`dist/libheif-*/`). It is the npm package **libheif-js**, whose module statically
 includes **libde265**, the HEVC decoder libheif uses. All three are licensed
-under the **GNU LGPL v3**; the license text ships with the package
-(`node_modules/libheif-js/LICENSE`, `libheif-wasm/LICENSE`).
+under the **GNU LGPL v3**.
 
 - libheif: Copyright (C) 2017-2024 Dirk Farin, struktur AG (https://github.com/strukturag/libheif). LGPL-3.0.
 - libde265: Copyright (C) 2013-2024 struktur AG, Dirk Farin (https://github.com/strukturag/libde265). LGPL-3.0.
@@ -77,8 +77,11 @@ and require their copyright notice be preserved:
 - **React**, **react-dom**, **react-router-dom** — Copyright (C) Meta Platforms, Inc. MIT License.
 - **Zustand** — Copyright (C) Paul Henschel / Poimandres. MIT License.
 - **dockview / dockview-core** — Copyright (C) mathuo. MIT License.
-- **utif2** — Copyright (C) Ivan Kuckir (Photopea). MIT License.
-- **pako** — Copyright (C) Vitaly Puzrin, Andrei Tuputcyn. MIT License AND Zlib License.
+
+**utif2** (Copyright (C) Ivan Kuckir, Photopea, MIT License) and **pako** (Copyright (C)
+Vitaly Puzrin, Andrei Tuputcyn, MIT License AND Zlib License) read TIFFs in the TIFF
+Decoder extension, a copy of which comes with Safelight
+(`dist/bundled-extensions/safelight.tiff/`, with their licences in `THIRD-PARTY-NOTICES.md`).
 
 **Project history (main process).** `isomorphic-git` ships in `node_modules`
 inside the app and runs in the main process, with the packages it uses:

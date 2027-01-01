@@ -23,7 +23,7 @@ import {
   previewLongEdge,
 } from "@/raw/raw-preview";
 import photoTypes from "../../../electron/photo-types.json";
-import { isTiffName } from "@/raw/tiff-image";
+import { isTiffName } from "@/raw/file-probe";
 import type { DecodeFailure } from "@/raw/decode";
 import { getSettings } from "@/state/settings-store";
 import { nativePathOf, partsOf, readFileSlice, type FileSlice } from "@/project/native-fs";

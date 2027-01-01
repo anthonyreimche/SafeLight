@@ -17,7 +17,7 @@
 import { normalizeRotation } from "@/catalog/orient";
 import type { InputTransform } from "@/extensions/api/develop";
 import { transformTable } from "./code-plane";
-import { codesFrame, codesPicture, readFileCodes, readFilePreview } from "./file-codes";
+import { codesFrame, codesPicture, readFileCodes, readFilePreview, rgbaBitmap, type CodesFrom } from "./file-codes";
 import {
   errorReply,
   frameBuffers,
@@ -29,18 +29,11 @@ import {
 } from "./frame-job";
 import { halfBits } from "./half-float";
 import { decodeLinearDng } from "./linear-dng";
-import { decodeNetpbm } from "./netpbm";
-import { decodeTiff } from "./tiff-image";
-
-/** Which decoder yields the file's codes: the browser's (JPEG, PNG, WebP, AVIF)
- *  or Safelight's own, which never convert. */
-export type CodeDecoder = "browser" | "tiff" | "netpbm";
 
 export interface ProfileJob {
-  /** The original; a JPEG with its Exif segment left out (sensorNativeImage),
-   *  so its orientation stays the catalogue's to apply. */
-  source: Blob;
-  decoder: CodeDecoder;
+  /** The file's codes: a JPEG's from a copy with its Exif segment left out
+   *  (sensorNativeImage), so its orientation stays the catalogue's to apply. */
+  from: CodesFrom;
   transform: InputTransform;
   /** Clockwise degrees (a quarter-turn step) to bake into the frame. */
   turn: number;
@@ -51,10 +44,10 @@ export interface ProfileJob {
 }
 
 /** A file to read at its own bit depth and through its own profile. */
-export type FileJob = Pick<ProfileJob, "source" | "decoder" | "turn" | "targetEdge">;
+export type FileJob = Pick<ProfileJob, "from" | "turn" | "targetEdge">;
 
 /** The same, for a thumbnail no longer than `maxEdge`. */
-export type PreviewJob = Pick<ProfileJob, "source" | "decoder"> & { maxEdge: number };
+export type PreviewJob = Pick<ProfileJob, "from"> & { maxEdge: number };
 
 /** RGBA half floats, rows top-down. */
 export interface HalfFrame {
@@ -140,22 +133,17 @@ export function linearizeCodes(
   };
 }
 
-function decodeBitmap(source: Blob, decoder: CodeDecoder): Promise<ImageBitmap | null> {
-  if (decoder === "tiff") return decodeTiff(source);
-  if (decoder === "netpbm") return decodeNetpbm(source);
+function decodeBitmap({ file, codes }: CodesFrom): Promise<ImageBitmap> {
+  if (codes) return rgbaBitmap(codes);
   // "none" leaves the codes as the file holds them: the transform is the
   // profile, so the browser's own conversion to sRGB would apply it twice.
-  return createImageBitmap(source, { colorSpaceConversion: "none", imageOrientation: "none" });
+  return createImageBitmap(file, { colorSpaceConversion: "none", imageOrientation: "none" });
 }
 
 /** The file's 8-bit RGBA codes, unconverted: drawn into an sRGB canvas, which
  *  takes an unmanaged bitmap's codes as they are. */
-export async function readCodes(
-  source: Blob,
-  decoder: CodeDecoder,
-): Promise<{ codes: Uint8ClampedArray; width: number; height: number }> {
-  const bitmap = await decodeBitmap(source, decoder);
-  if (!bitmap) throw new Error("the file could not be decoded");
+export async function readCodes(from: CodesFrom): Promise<{ codes: Uint8ClampedArray; width: number; height: number }> {
+  const bitmap = await decodeBitmap(from);
   const { width, height } = bitmap;
   let ctx: OffscreenCanvasRenderingContext2D | null;
   // Closed once drawn, before the codes are copied out: a full-size export
@@ -174,9 +162,9 @@ export async function readCodes(
 }
 
 export async function buildProfileFrame(job: ProfileJob): Promise<HalfFrame> {
-  const own = job.ownDepth ? await readFileCodes(job.source, job.decoder) : null;
+  const own = job.ownDepth ? await readFileCodes(job.from) : null;
   if (own) return codesFrame(own, job, job.transform);
-  const { codes, width, height } = await readCodes(job.source, job.decoder);
+  const { codes, width, height } = await readCodes(job.from);
   return linearizeCodes(codes, width, height, job.transform, job.turn, job.targetEdge);
 }
 
@@ -193,14 +181,13 @@ export async function answerFrameRequest(
   if (!decodesFile(req)) return handleFrameRequest(req);
   try {
     if (req.op === "file") {
-      const codes = await readFileCodes(req.job.source, req.job.decoder);
+      const codes = await readFileCodes(req.job.from);
       const picture = codes && (await codesPicture(codes, req.job));
       const transfer = picture ? [picture.bitmap ?? picture.frame.data.buffer] : [];
       return { reply: { id: req.id, op: "file", picture }, transfer };
     }
     if (req.op === "preview") {
-      const { source, decoder, maxEdge } = req.job;
-      const preview = await readFilePreview(source, decoder, maxEdge);
+      const preview = await readFilePreview(req.job.from, req.job.maxEdge);
       return { reply: { id: req.id, op: "preview", preview }, transfer: preview ? [preview.bitmap] : [] };
     }
     if (req.op === "dng") {

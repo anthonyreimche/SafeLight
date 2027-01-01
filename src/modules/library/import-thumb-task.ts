@@ -28,8 +28,6 @@ import {
   previewUprightRotation,
   rotateBitmap,
 } from "@/catalog/orient";
-import { decodeNetpbm, isDeepNetpbmHead, isNetpbmName, NETPBM_HEADER_BYTES } from "@/raw/netpbm";
-import { isTiffName } from "@/raw/tiff-image";
 import { readFilePreview } from "@/raw/file-codes";
 import { isDeepPngHead } from "@/raw/png-codes";
 import type { PreviewSource } from "@/state/settings-store";
@@ -143,18 +141,9 @@ export async function runThumbTask(input: ThumbTaskInput): Promise<ThumbTaskResu
   }
 
   const u8 = new Uint8Array(buffer);
-  const tiff = isTiffName(name);
-  const netpbm = isNetpbmName(name) && isDeepNetpbmHead(u8.subarray(0, NETPBM_HEADER_BYTES));
-  if (tiff || netpbm || isDeepPngHead(u8)) {
-    const decoder = tiff ? "tiff" : netpbm ? "netpbm" : "browser";
-    const preview = await readFilePreview(buffer, decoder, thumbMaxEdge);
+  if (isDeepPngHead(u8)) {
+    const preview = await readFilePreview({ file }, thumbMaxEdge);
     if (preview) return bakedThumb(preview.bitmap, preview.width, preview.height, orientation, thumbMaxEdge);
-    if (tiff) return { ok: false };
-  }
-  if (isNetpbmName(name)) {
-    const bitmap = await decodeNetpbm(file);
-    if (!bitmap) return { ok: false };
-    return bakedThumb(bitmap, bitmap.width, bitmap.height, orientation, thumbMaxEdge);
   }
 
   // Plain browser-decodable image. JPEG bytes get the same decode-at-thumbnail-

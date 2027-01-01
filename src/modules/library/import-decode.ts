@@ -10,8 +10,8 @@ import { decodeRawToFloat, decodeRawToBitmap, type DecodeFailure } from "@/raw/d
 import { readRawInfo, type RawMetadata } from "@/raw/raw-decoder";
 import type { DecodeRequest } from "@/raw/decode-request";
 import { encodeSrgb8, readFileThumb } from "@/raw/frame-bridge";
+import { rgbaBitmap, type CodesFrom } from "@/raw/file-codes";
 import { mayHoldOwnCodes } from "@/raw/file-probe";
-import type { CodeDecoder } from "@/raw/profile-frame";
 import {
   distrustsEmbeddedPreview,
   extractRawPreviewDecoded,
@@ -19,17 +19,17 @@ import {
   prefersEmbeddedPreview,
   sensorNativeImage,
 } from "@/raw/raw-preview";
-import { decodeNetpbm } from "@/raw/netpbm";
-import { decodeTiff } from "@/raw/tiff-image";
-import { convertPixelsThumb, decodeHeifThumb } from "@/raw/heif-bridge";
+import { convertCodesThumb, convertPixelsThumb } from "@/raw/pixel-bridge";
 import {
   decoderChain,
   formatOf,
-  isExtensionEntry,
   runExtensionDecoder,
+  runningDecoder,
   UNNAMED_FORMAT_DECODER,
   type ChainEntry,
+  type ExtensionChainEntry,
 } from "@/catalog/image-decoders";
+import { isOfficialDecoder, officialDecoder, officialDecoderComing } from "@/catalog/official-decoders";
 import { orientationToRotation, previewUprightRotation, rotateBitmap } from "@/catalog/orient";
 import { noteUndecoded } from "@/catalog/undecoded";
 import { getSettings, type PreviewSource } from "@/state/settings-store";
@@ -345,7 +345,7 @@ export async function decodeImportBitmap(
 }
 
 /** The core decoders the import worker pool runs itself (import-thumb-task.ts). */
-const POOLED_DECODERS: ReadonlySet<string> = new Set(["browser", "tiff", "netpbm"]);
+const POOLED_DECODERS: ReadonlySet<string> = new Set(["browser"]);
 
 /** Whether the worker pool may build `file`'s grid preview: a RAW's comes from
  *  its embedded preview, any other file's only while the decoder leading its
@@ -357,45 +357,39 @@ function pooled(file: File): boolean {
 }
 
 /** A non-RAW file through its format's decoders in the person's order, the
- *  first image any of them gives. Core's own decode sensor-native (the caller
- *  bakes EXIF orientation); the HEIF decoder and extension decoders answer at
- *  the thumbnail size, with the full size they stand for. */
+ *  first image any of them gives: sensor-native where the decoder says so (the
+ *  caller bakes EXIF orientation), and at the thumbnail size where it can be, with
+ *  the full size it stands for. */
 async function decodeImageBitmap(
   file: File,
   ownCodes: boolean,
   request?: DecodeRequest,
 ): Promise<DecodedImport | null> {
   const format = formatOf(file.name);
+  let off = false;
   for (const entry of format ? decoderChain(format.id) : [UNNAMED_FORMAT_DECODER]) {
+    if (isOfficialDecoder(entry.id)) {
+      await officialDecoderComing(entry.id);
+      off = officialDecoder(entry.id) === null;
+    }
     if (request?.signal?.aborted) return null;
     const decoded = await decodeWith(entry, file, ownCodes, request);
     if (decoded) return decoded;
   }
-  if (!request?.signal?.aborted) noteUndecoded(file.name, "failed");
+  if (!request?.signal?.aborted) noteUndecoded(file.name, off ? "off" : "failed");
   return null;
 }
 
-/** A TIFF, 16-bit PNG or 16-bit netpbm file at the thumbnail size, read at its own bit depth and
- *  through its profile; null for a file to decode at 8 bits. */
-async function ownPreview(
-  file: File,
-  decoder: CodeDecoder,
-  request: DecodeRequest | undefined,
-): Promise<DecodedImport | null> {
+/** A file's own codes as a bitmap at the thumbnail size, through the file's profile;
+ *  null where that fails, for a file to decode at 8 bits. */
+async function ownPreview(from: CodesFrom, request: DecodeRequest | undefined): Promise<DecodedImport | null> {
   try {
-    if (!(await mayHoldOwnCodes(file, decoder))) return null;
-    const maxEdge = getSettings().thumbMaxEdge;
     const preview = await readFileThumb(
-      { source: file, decoder, maxEdge },
+      { from, maxEdge: getSettings().thumbMaxEdge },
       { background: request?.background, signal: request?.signal },
     );
     return (
-      preview && {
-        bitmap: preview.bitmap,
-        oriented: false,
-        sourceWidth: preview.width,
-        sourceHeight: preview.height,
-      }
+      preview && { bitmap: preview.bitmap, oriented: false, sourceWidth: preview.width, sourceHeight: preview.height }
     );
   } catch {
     return null;
@@ -408,61 +402,66 @@ async function decodeWith(
   ownCodes: boolean,
   request: DecodeRequest | undefined,
 ): Promise<DecodedImport | null> {
-  const background = request?.background ?? false;
+  const decoder = runningDecoder(entry);
+  if (decoder) return decodeByExtension(decoder, file, ownCodes, request);
+  if (entry.id !== "browser") return null;
+  if (ownCodes && (await mayHoldOwnCodes(file, "browser").catch(() => false))) {
+    const own = await ownPreview({ file }, request);
+    if (own || request?.signal?.aborted) return own;
+  }
+  try {
+    const bitmap = await createImageBitmap(await sensorNativeImage(file), {
+      imageOrientation: "none",
+    });
+    return { bitmap, oriented: false };
+  } catch {
+    return null;
+  }
+}
+
+async function decodeByExtension(
+  decoder: ExtensionChainEntry,
+  file: File,
+  ownCodes: boolean,
+  request: DecodeRequest | undefined,
+): Promise<DecodedImport | null> {
   const signal = request?.signal;
   const maxEdge = getSettings().thumbMaxEdge;
-  if (isExtensionEntry(entry)) {
-    const outcome = await runExtensionDecoder(entry, file, {
+  const size = { maxEdge, background: request?.background ?? false, ...(signal ? { signal } : {}) };
+  const format = formatOf(file.name)?.id;
+  const readsCodes = format === "tiff" || format === "netpbm";
+  const ask = (eightBit: boolean) =>
+    runExtensionDecoder(decoder, file, {
       name: file.name,
-      targetEdge: maxEdge,
+      // A TIFF of 8 bits is read whole, as it was when its photo was edited.
+      ...(eightBit ? { eightBit } : { targetEdge: maxEdge }),
       fullSize: false,
-      background,
+      background: size.background,
       ...(signal ? { signal } : {}),
     });
-    if (!outcome.ok || outcome.image.kind === "samples") return null;
-    const { width, height, oriented, sourceWidth, sourceHeight } = outcome.image;
-    const full = (sourceWidth ?? 0) > width || (sourceHeight ?? 0) > height;
-    const thumb = await convertPixelsThumb(outcome.image, { maxEdge, background, ...(signal ? { signal } : {}) });
-    if (!thumb.ok) return null;
-    return {
-      bitmap: thumb.bitmap,
-      oriented,
-      sourceWidth: full ? (sourceWidth ?? width) : width,
-      sourceHeight: full ? (sourceHeight ?? height) : height,
-    };
+  const own = readsCodes && ownCodes && (await mayHoldOwnCodes(file, format).catch(() => false));
+  let outcome = await ask(readsCodes && !own);
+  if (own) {
+    const preview = outcome.ok && outcome.image.kind === "codes" ? await ownPreview({ codes: outcome.image }, request) : null;
+    if (preview || signal?.aborted) return preview;
+    if (!outcome.ok || outcome.image.kind === "codes") outcome = await ask(true);
   }
-  if (ownCodes && (entry.id === "tiff" || entry.id === "browser" || entry.id === "netpbm")) {
-    const own = await ownPreview(file, entry.id, request);
-    if (own || signal?.aborted) return own;
+  if (!outcome.ok || outcome.image.kind === "samples") return null;
+  const { image } = outcome;
+  if (readsCodes && image.kind === "codes") {
+    const bitmap = await rgbaBitmap(image).catch(() => null);
+    return bitmap && { bitmap, oriented: image.oriented };
   }
-  switch (entry.id) {
-    case "heif": {
-      const thumb = await decodeHeifThumb(file, { maxEdge, background, ...(signal ? { signal } : {}) });
-      return thumb.ok
-        ? { bitmap: thumb.bitmap, oriented: true, sourceWidth: thumb.sourceWidth, sourceHeight: thumb.sourceHeight }
-        : null;
-    }
-    case "netpbm": {
-      const bitmap = await decodeNetpbm(file);
-      return bitmap ? { bitmap, oriented: false } : null;
-    }
-    case "tiff": {
-      // createImageBitmap can't decode TIFF, so UTIF does.
-      const bitmap = await decodeTiff(file).catch(() => null);
-      return bitmap ? { bitmap, oriented: false } : null;
-    }
-    case "browser":
-      try {
-        const bitmap = await createImageBitmap(await sensorNativeImage(file), {
-          imageOrientation: "none",
-        });
-        return { bitmap, oriented: false };
-      } catch {
-        return null;
-      }
-    case "libraw":
-      return null;
-  }
+  const { width, height, oriented, sourceWidth, sourceHeight } = image;
+  const full = (sourceWidth ?? 0) > width || (sourceHeight ?? 0) > height;
+  const thumb = image.kind === "codes" ? await convertCodesThumb(image, file, size) : await convertPixelsThumb(image, size);
+  if (!thumb.ok) return null;
+  return {
+    bitmap: thumb.bitmap,
+    oriented,
+    sourceWidth: full ? (sourceWidth ?? width) : width,
+    sourceHeight: full ? (sourceHeight ?? height) : height,
+  };
 }
 
 /** What a pass that stores previews keeps of a decode: nothing for a camera

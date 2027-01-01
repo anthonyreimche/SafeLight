@@ -19,9 +19,14 @@ import { extensionsStarting } from "@/extensions/startup";
 
 const OFFICIAL = {
   libraw: { extension: "safelight.libraw", unnamedVersion: "0.22.1+4" },
+  heif: { extension: "safelight.heif", unnamedVersion: "1.23.5+1" },
+  tiff: { extension: "safelight.tiff", unnamedVersion: "1" },
+  netpbm: { extension: "safelight.netpbm", unnamedVersion: "1" },
 } as const;
 
 export type OfficialDecoderId = keyof typeof OFFICIAL;
+
+export const OFFICIAL_DECODERS = Object.keys(OFFICIAL) as OfficialDecoderId[];
 
 export const isOfficialDecoder = (id: string): id is OfficialDecoderId => Object.hasOwn(OFFICIAL, id);
 

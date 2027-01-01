@@ -2,6 +2,66 @@
   "extensions": [
     {
       "manifest": {
+        "id": "safelight.heif",
+        "name": "HEIC Decoder",
+        "version": "1.0.0",
+        "description": "Opens HEIC and HEIF photos, such as an iPhone's and Sony's and Canon's HIF files, with libheif 1.23.5. It comes with Safelight; install another version here to go back to an earlier one or to try a newer one.",
+        "author": "Anthony Reimche",
+        "main": "dist/index.js",
+        "license": "GPL-3.0-only",
+        "categories": [
+          "library"
+        ],
+        "keywords": [
+          "HEIC",
+          "HEIF",
+          "HIF",
+          "HEVC",
+          "iPhone",
+          "decoder",
+          "libheif"
+        ],
+        "decodes": [
+          ".heic",
+          ".heif",
+          ".hif"
+        ],
+        "repository": "anthonyreimche/heic-decoder",
+        "minAppVersion": "3.4.0",
+        "languages": {
+          "available": [
+            "fr",
+            "de",
+            "zh-Hans",
+            "zh-Hant"
+          ]
+        }
+      },
+      "release": {
+        "tag": "v1.0.0",
+        "asset": "HEIC-Decoder-1.0.0.zip",
+        "sha256": "f8592e03656268f2bf180d25b8c31ad0401bee2d4963519caf030f84a4549da9"
+      },
+      "files": {
+        "LICENSE": "126532654cf9a4af3a57a4af91901c093c583cf5c5e00dd961ca5b820d55c6a4",
+        "README.md": "8365bb834b544e07dfcba915623622e2a8c3e0abd787db3dfc96341c96708ebb",
+        "dist/index.js": "f6120fae1c6f5bfcf9ad5a8505e5352669f23079acdd79b5ebb7aa5e2cdff44d",
+        "dist/index.js.map": "13d5a046e2cb94071540f937db188c1b702317c75f96181f3dcbfb1ade3f425c",
+        "dist/libheif-1.23.5/NOTICE.md": "123a646838c9ba313af4f8e19ab58d984ed4e4c58dffaf34c14e25b7307fe251",
+        "dist/libheif-1.23.5/build.json": "dd27a2e67a82a844a2a24fb1e1eaa3d40482aa731312dcda253428bca4772697",
+        "dist/libheif-1.23.5/libheif-LICENSE": "fa81ce652315b013359d6e8e4744335f31a50c7c192907176d3632f78a3b4596",
+        "dist/libheif-1.23.5/libheif-bundle.mjs": "095194187be00d3e36335b8ad7f5552d70655e5e2159486d7d36cd4daa47bba9",
+        "dist/libheif-1.23.5/libheif-js-LICENSE": "e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118",
+        "dist/libheif-1.23.5/worker.js": "5ddc42556902395f9d771da413e643e5b2974d61680fbe246a1d79335f756b4d",
+        "locales/de.json": "0700400d20eab11f3dd9b5a980414e706a00e53795bef011ef935d03da7ff69d",
+        "locales/fr.json": "c65616ecd6a10fe614f79a092c351fb473979c5fe48c45be415136b4fa60e57d",
+        "locales/zh-Hans.json": "1825d7fd24ddb609f7baf8251300ec9b7865007d14bd2bd6e7cdae37006a9a86",
+        "locales/zh-Hant.json": "f2fe764752e74e1ae902b9f99ee3012da80835bb221f9fb3a37370477f69d972",
+        "safelight.json": "1da11e1788d8be049c48db5813b7f2cc165363960213416725d951ee78698c0b"
+      }
+    },
+    {
+      "manifest": {
         "id": "safelight.libraw",
         "name": "LibRaw Decoder",
         "version": "1.1.0",
@@ -102,6 +162,116 @@
         "locales/zh-Hans.json": "d31d6d34481e54866d23367f6437494ec23b980fc158da5d6aeac4d5e646a892",
         "locales/zh-Hant.json": "2118bf8981c66f15d86e08b2f989874c9922bfcbc82dad0f3f6e933147001845",
         "safelight.json": "1bc6618fbf54bbfcfd55a879b32b5fbaed52d179d9d30744cece0a6371a29743"
+      }
+    },
+    {
+      "manifest": {
+        "id": "safelight.netpbm",
+        "name": "Netpbm Decoder",
+        "version": "1.0.0",
+        "description": "Opens PPM, PGM, PBM and PNM images, up to 16 bits. It comes with Safelight; install another version here to go back to an earlier one or to try a newer one.",
+        "author": "Anthony Reimche",
+        "main": "dist/index.js",
+        "license": "GPL-3.0-only",
+        "categories": [
+          "library"
+        ],
+        "keywords": [
+          "Netpbm",
+          "PPM",
+          "PGM",
+          "PBM",
+          "PNM",
+          "decoder"
+        ],
+        "decodes": [
+          ".ppm",
+          ".pgm",
+          ".pbm",
+          ".pnm"
+        ],
+        "repository": "anthonyreimche/netpbm-decoder",
+        "minAppVersion": "3.4.0",
+        "languages": {
+          "available": [
+            "fr",
+            "de",
+            "zh-Hans",
+            "zh-Hant"
+          ]
+        }
+      },
+      "release": {
+        "tag": "v1.0.0",
+        "asset": "Netpbm-Decoder-1.0.0.zip",
+        "sha256": "0d9a7be962d5dd862de67ce7d132c221aaf980ab53602d985b33761a573aa4bb"
+      },
+      "files": {
+        "LICENSE": "126532654cf9a4af3a57a4af91901c093c583cf5c5e00dd961ca5b820d55c6a4",
+        "README.md": "e3bf0aa8172dd225be2b998bf379b745db15a5fb505725f32d73ff1e1f24b860",
+        "dist/index.js": "65bbe282248bc6ebe6cd639e559c2002dcae8a69820599ef4bf39451209c8d8e",
+        "dist/index.js.map": "6881982b74e7ded23f9f3f4862adabee297bf7d670e560c0a869a5d2512d13e4",
+        "dist/worker-1.0.0.js": "5de72e8a113ae2042806932795c56649c5d60e1ca774268dc46d20a13d931254",
+        "locales/de.json": "5e636d4bc5af694c919b9555cb61c976e146fe202ef10250d9315ebf0dd2ea5c",
+        "locales/fr.json": "3cca0040b4db0fdafe17427717832f636828bfdb2773a276caf7298364fffe81",
+        "locales/zh-Hans.json": "9ba1b33540f4dfa8f5817572c6a3eb5e76bbd2a9ffdc54ebbcad32a4bb5e89cd",
+        "locales/zh-Hant.json": "b5d321f3dea2760f58aff2da2dc67475449d9f3973c49f762c9c66d6f223f65a",
+        "safelight.json": "49bf31ef8bfe6e25d82bc3772ac90340a08a0c7f9b5adcd7d9c85f183c367e88"
+      }
+    },
+    {
+      "manifest": {
+        "id": "safelight.tiff",
+        "name": "TIFF Decoder",
+        "version": "1.0.0",
+        "description": "Opens TIFF photos at their full bit depth: scans, exports, CMYK and Lab, 8 to 16 bits and floating point. It comes with Safelight; install another version here to go back to an earlier one or to try a newer one.",
+        "author": "Anthony Reimche",
+        "main": "dist/index.js",
+        "license": "GPL-3.0-only",
+        "categories": [
+          "library"
+        ],
+        "keywords": [
+          "TIFF",
+          "TIF",
+          "scan",
+          "CMYK",
+          "Lab",
+          "16-bit",
+          "decoder"
+        ],
+        "decodes": [
+          ".tif",
+          ".tiff"
+        ],
+        "repository": "anthonyreimche/tiff-decoder",
+        "minAppVersion": "3.4.0",
+        "languages": {
+          "available": [
+            "fr",
+            "de",
+            "zh-Hans",
+            "zh-Hant"
+          ]
+        }
+      },
+      "release": {
+        "tag": "v1.0.0",
+        "asset": "TIFF-Decoder-1.0.0.zip",
+        "sha256": "14d54e2009bc996e5ebc13ac6a4a36898385c1dc2cbb8172c83c007b42f6b614"
+      },
+      "files": {
+        "LICENSE": "126532654cf9a4af3a57a4af91901c093c583cf5c5e00dd961ca5b820d55c6a4",
+        "README.md": "2f9c26048d946e2f060345103f1bba39c0f1b25e2367f515ceb11252c583abd3",
+        "THIRD-PARTY-NOTICES.md": "39c14dda3216b518c6217dc855a3f99b0e89a5331780b631d630b6f9c0fae3c0",
+        "dist/index.js": "73e9f26c77a438d1e8735492f0fffba1db2be75d3f676696fea0b014a8d2a861",
+        "dist/index.js.map": "b0420100c019f3c1b90c575d95f226f78d993ef24eee7132b5aebe0a58185aa5",
+        "dist/worker-1.0.0.js": "bf1d229f05de762766f06cef3d64a903127c153e4d02bcec5a09e30a360a6d6a",
+        "locales/de.json": "e418407253c269cee3833b2bca50b464e13eea4baa2161ec15d30c93ad2f6be2",
+        "locales/fr.json": "9ab31f0d86cc7ba7080d4ec0eeaba848e0189a731f3ce6087b06ccbcb109172f",
+        "locales/zh-Hans.json": "78d6dc8a70f0c049530eea3c50ae3977d647fcf5d040ab4804a7dc3a19f90a39",
+        "locales/zh-Hant.json": "99f70b6bac9fcacad7b7f7396a2a16b06efb87c3176bd1959a050162cc071f52",
+        "safelight.json": "88b3988b4f138c86de813b81f24edeaf8b66115c05546dd855cb786f1ba39211"
       }
     }
   ]

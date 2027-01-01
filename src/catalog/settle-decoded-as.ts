@@ -9,13 +9,13 @@
 
 import { useCatalogStore } from "@/state/catalog-store";
 import { settledNote } from "./decoded-as";
-import { officialDecoderComing } from "./official-decoders";
+import { OFFICIAL_DECODERS, officialDecoderComing } from "./official-decoders";
 import { catalogStorage } from "./storage";
 
 export async function settleDecodedAs(signal?: AbortSignal): Promise<void> {
   const storage = catalogStorage();
   // A note that names no version takes the one that runs.
-  await officialDecoderComing("libraw");
+  await Promise.all(OFFICIAL_DECODERS.map(officialDecoderComing));
   if (signal?.aborted || catalogStorage() !== storage) return;
   const notes = new Map<string, string>();
   for (const photo of useCatalogStore.getState().photos) {

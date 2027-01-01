@@ -45,7 +45,7 @@ export const failedForNow = (reason: string, error: unknown): DecodeFailure => (
 export const describeError = (e: unknown): string =>
   e instanceof Error ? `${e.name}: ${e.message}` : String(e);
 
-type RawImage = Exclude<OwnedDecodedImage, { kind: "rgba8" }>;
+type RawImage = Exclude<OwnedDecodedImage, { kind: "rgba8" | "codes" }>;
 
 const frameSide = (v: unknown, decoded: number): number => (Number.isInteger(v) && positive(v) ? v : decoded);
 
@@ -107,7 +107,8 @@ export async function decodeWithExtension(
     return { failure: "transient", reason, ...(timedOut ? { timedOut } : {}), ...(outOfMemory ? { outOfMemory } : {}) };
   }
   const { image } = outcome;
-  if (image.kind === "rgba8") return { failure: "unsupported", reason: `${entry.label} answered 8-bit pixels` };
+  if (image.kind === "rgba8" || image.kind === "codes")
+    return { failure: "unsupported", reason: `${entry.label} answered pixels that aren't a RAW's` };
   const turn = request?.turn ? normalizeRotation(request.turn) : 0;
   // A frame left as the sensor lay is turned upright here, as libraw's is.
   const uprights = image.oriented !== true && request?.orientation !== undefined;

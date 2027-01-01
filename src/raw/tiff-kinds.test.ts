@@ -3,9 +3,9 @@
 // attribution-preservation term (GPL v3 §7b) — see LICENSE. This notice must
 // be preserved in derived versions.
 
-// TIFFs whose samples UTIF doesn't give whole: planes apart, floating point in
-// tiles through a predictor, 10 to 14 bits a sample, and CMYK and Lab, each written out here strip by
-// strip or tile by tile, or by another encoder (sharp).
+// TIFFs of every kind through their decoder and core's colour: planes apart, floating
+// point in tiles through a predictor, 10 to 14 bits a sample, and CMYK and Lab, each
+// written out here strip by strip or tile by tile, or by another encoder (sharp).
 
 import { deflateSync } from "node:zlib";
 import sharp from "sharp";
@@ -13,6 +13,7 @@ import { describe, expect, it } from "vitest";
 import { lutIccProfile, inkXyz } from "@/rendering/icc.test-support";
 import { buildIccProfile } from "@/rendering/color-space";
 import { PCS_TO_REC709 } from "@/rendering/input-colour";
+import { codesFrom } from "./carried-decoders.test-support";
 import { codesFrame, readFileCodes, type FileCodes } from "./file-codes";
 import { halfBits, halfToFloat32 } from "./half-float";
 import { buildTiffWithTrailer, field, TYPE, type Field } from "./tiff.test-support";
@@ -179,7 +180,10 @@ function jpegPage(width: number, height: number, pixel: readonly number[], photo
   return new Blob([buildTiffWithTrailer([{ fields: fields(trailerOffset) }], { littleEndian: true, trailer }).buffer]);
 }
 
-const read = (file: Blob) => readFileCodes(file, "tiff");
+const read = async (file: Blob) => {
+  const from = await codesFrom(file, "tiff");
+  return from && readFileCodes(from);
+};
 
 /** The frame's pixels, linear Rec.709, as one run of r, g, b. */
 function light(codes: FileCodes | null): number[] {

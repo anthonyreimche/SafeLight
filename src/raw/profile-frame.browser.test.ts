@@ -54,7 +54,7 @@ async function withProfile(file: Uint8Array<ArrayBuffer>, profile: Uint8Array): 
 
 describe("readCodes in Chromium", () => {
   it("reads a PNG's codes as it holds them", async () => {
-    const { codes, width, height } = await readCodes(new Blob([await png()]), "browser");
+    const { codes, width, height } = await readCodes({ file: new Blob([await png()]) });
 
     expect([width, height]).toEqual([W, H]);
     expect([...codes]).toEqual([...CODES]);
@@ -69,13 +69,13 @@ describe("readCodes in Chromium", () => {
     ctx?.drawImage(converted, 0, 0);
     expect([...(ctx?.getImageData(0, 0, W, H).data ?? [])]).not.toEqual([...CODES]);
 
-    expect([...(await readCodes(tagged, "browser")).codes]).toEqual([...CODES]);
+    expect([...(await readCodes({ file: tagged })).codes]).toEqual([...CODES]);
   });
 
-  it("reads a netpbm file's codes through its own decoder", async () => {
-    const header = new TextEncoder().encode(`P6\n${W} ${H}\n255\n`);
-    const rgb = CODES.filter((_, i) => i % 4 !== 3);
-    const { codes } = await readCodes(new Blob([header, rgb]), "netpbm");
+  it("takes a decoder's 8-bit codes as they are", async () => {
+    const data = new Uint8ClampedArray(CODES);
+    const answer = { kind: "codes" as const, data, width: W, height: H, channels: 4, bitDepth: 8, oriented: false };
+    const { codes } = await readCodes({ codes: answer });
 
     expect([...codes]).toEqual([...CODES]);
   });

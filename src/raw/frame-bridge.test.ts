@@ -23,7 +23,7 @@ import {
   type FrameRequest,
   type LinearFrameJob,
 } from "./frame-job";
-import { encodeTiff } from "@/modules/export/tiff";
+import type { DecodedCodes } from "./file-codes";
 import { answerFrameRequest, decodesFile, linearizeCodes, type ProfileJob } from "./profile-frame";
 
 class FakeWorker {
@@ -265,8 +265,7 @@ function stubCodeDecoder(): ImageBitmapOptions[] {
 
 function profileJob(over: Partial<ProfileJob> = {}): ProfileJob {
   return {
-    source: new Blob(["png"]),
-    decoder: "browser",
+    from: { file: new Blob(["png"]) },
     transform: {
       trc: [Float32Array.from([0, 1]), Float32Array.from([0, 0.25, 1]), Float32Array.from([-0.5, 2])],
       toRec709: [1.2, -0.2, 0, 0, 1, 0, 0, -0.1, 1.1],
@@ -340,13 +339,20 @@ describe("convertInputFrame", () => {
 });
 
 describe("readFilePicture", () => {
-  const deepTiff = () =>
-    new Blob([encodeTiff(Uint16Array.from({ length: 3 * 2 * 4 }, (_, i) => i * 999), 3, 2, { bitDepth: 16 }).slice()]);
+  const deep = (): DecodedCodes => ({
+    kind: "codes",
+    data: Uint16Array.from({ length: 3 * 2 * 3 }, (_, i) => i * 999),
+    width: 3,
+    height: 2,
+    channels: 3,
+    bitDepth: 16,
+    oriented: false,
+  });
 
-  it("reads a 16-bit TIFF in the worker, averaged down and turned", async () => {
+  it("makes a frame of 16-bit codes in the worker, averaged down and turned", async () => {
     const { readFilePicture } = await load();
 
-    const picture = await readFilePicture({ source: deepTiff(), decoder: "tiff", turn: 90, targetEdge: 2 });
+    const picture = await readFilePicture({ from: { codes: deep() }, turn: 90, targetEdge: 2 });
 
     expect(FakeWorker.all).toHaveLength(1);
     expect(picture?.frame).toMatchObject({ width: 1, height: 2, fullWidth: 2, fullHeight: 3 });
@@ -354,10 +360,10 @@ describe("readFilePicture", () => {
 
   it("answers null for a file it has no codes of", async () => {
     const { readFilePicture, readFileThumb } = await load();
-    const source = new Blob([new Uint8Array(40)]);
+    const from = { file: new Blob([new Uint8Array(40)]) };
 
-    expect(await readFilePicture({ source, decoder: "tiff", turn: 0 })).toBeNull();
-    expect(await readFileThumb({ source, decoder: "browser", maxEdge: 9 })).toBeNull();
+    expect(await readFilePicture({ from, turn: 0 })).toBeNull();
+    expect(await readFileThumb({ from, maxEdge: 9 })).toBeNull();
   });
 });
 

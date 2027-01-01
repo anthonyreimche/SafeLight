@@ -129,12 +129,6 @@ vi.mock("@/raw/raw-preview", async (importOriginal) => ({
 
 vi.mock("@/raw/netpbm", () => ({
   isNetpbmName: (name: string) => /\.(ppm|pgm|pbm|pnm)$/i.test(name),
-  decodeNetpbm: async () => null,
-}));
-
-vi.mock("@/raw/tiff-image", () => ({
-  isTiffName: (name: string) => /\.tiff?$/i.test(name),
-  decodeTiff: async () => null,
 }));
 
 vi.mock("@/raw/decode", () => ({
