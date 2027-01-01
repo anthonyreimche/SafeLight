@@ -8,6 +8,7 @@
 
 import type { CatalogPhoto, ExifData, LoadedPreview } from "@/catalog/types";
 import { hashContents } from "@/catalog/file-revision";
+import { decoderReadsAnew } from "@/catalog/decoded-as";
 import { CURRENT_FILE_READING, hasFileReading, readsOwnCodes } from "@/catalog/file-reading";
 import { savedReason } from "@/catalog/decode-reason";
 import { factsOf, readPicture } from "@/catalog/file-types";
@@ -175,7 +176,8 @@ function newRecord(
     dateImported: Date.now(),
     fileModified: file.lastModified,
     exif,
-    ...(hasFileReading(file.name) ? { fileReading: CURRENT_FILE_READING } : {}),
+    // A RAW that came in through an earlier decoder is put right once a later one runs.
+    ...((formatOf(file.name)?.raw && decoderReadsAnew()) || hasFileReading(file.name) ? { fileReading: CURRENT_FILE_READING } : {}),
   };
 }
 

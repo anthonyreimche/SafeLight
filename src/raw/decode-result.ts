@@ -5,6 +5,9 @@
 
 import type { EncodedEntry } from "./cache-encode";
 
+/** What LibRaw gives for a Fujifilm exposure shift the file doesn't name. */
+export const UNSTATED_EXPOSURE_SHIFT = -999;
+
 export interface RawFloatImage {
   data: Float32Array; // linear RGBA, row-major, top-left origin
   width: number;

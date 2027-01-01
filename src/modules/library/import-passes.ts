@@ -16,7 +16,17 @@ import {
   orientationToRotation,
 } from "@/catalog/orient";
 import { hashContents, nextFileRevision, resizedRevision, writtenSince } from "@/catalog/file-revision";
-import { CURRENT_FILE_READING, hasFileReading, LEGACY_FILE_READING, readsOwnCodes } from "@/catalog/file-reading";
+import {
+  CURRENT_FILE_READING,
+  hasFileReading,
+  leavesTurnUnsaid,
+  LEGACY_FILE_READING,
+  rawReadsAnew,
+  readsOwnCodes,
+} from "@/catalog/file-reading";
+import { withoutStandIn } from "@/catalog/decode-learned";
+import { decodedByCurrent, decoderReadsAnew } from "@/catalog/decoded-as";
+import { officialDecoderComing } from "@/catalog/official-decoders";
 import { factsOf, readPicture } from "@/catalog/file-types";
 import { writeInTurn } from "@/catalog/edit-writes";
 import { losesAt8Bits } from "@/raw/file-probe";
@@ -34,6 +44,7 @@ import {
   readRawMetadata,
   storable,
   turned,
+  type Size,
 } from "./import-decode";
 import { decodeFailureReason, mimeTypeFromName } from "./import-record";
 import { isSourceFile, sourceItemOf } from "@/project/library-sources";
@@ -220,9 +231,21 @@ export async function readMissingCaptureTimes(
   }
 }
 
-/** The photo's grid preview from its TIFF, PNG or netpbm file at the file's own bit depth and
- *  through its profile, or null when it can't be made now. */
-async function ownCodesThumb(photo: CatalogPhoto, request: DecodeRequest): Promise<Blob | null> {
+/** LibRaw's quarter turn to the left, clockwise. */
+const UNSAID_TURN = 270;
+
+/** What makes a RAW whose EXIF leaves its turn unsaid upright, its frame `frame`.
+ *  Up to 3.3.0 it was shown a quarter turn to the left. One edited or turned since
+ *  stays as its person saw it, the quarter turn now its own, so no crop or mask moves. */
+function uprightChange(photo: CatalogPhoto, edited: boolean, frame: Size): Pick<CatalogPhoto, "rotation" | "width" | "height"> {
+  const turn = photo.rotation ?? 0;
+  const rotation = edited || turn !== 0 ? normalizeRotation(turn + UNSAID_TURN) : 0;
+  return { rotation, ...turned(frame, rotation) };
+}
+
+/** The photo's grid preview from its file as it is read now, or null when it can't
+ *  be made now. */
+async function currentThumb(photo: CatalogPhoto, request: DecodeRequest): Promise<Blob | null> {
   const file = await photo.fileHandle!.getFile();
   const decoded = storable(
     await decodeImportBitmap(file, photo.exif.orientation, request, undefined, photo.relPath),
@@ -236,7 +259,10 @@ async function ownCodesThumb(photo: CatalogPhoto, request: DecodeRequest): Promi
 }
 
 /**
- * Settle how each TIFF, PNG and netpbm file from before 3.3.1 is read (file-reading.ts). One
+ * Settle how each TIFF, PNG and netpbm file from before 3.3.1, and each RAW from before
+ * 3.4.0 whose record tells that it reads otherwise now, is read (file-reading.ts). An
+ * edited RAW stays on the decoder version it was edited on (decoded-as.ts), but for one
+ * whose turn its file leaves unsaid, which takes the turn it was shown at as its own. One
  * that was edited keeps the reading its edits were made on, unless its file reads
  * the same either way; any other is read at its own bit depth and through its
  * profile from now on, and gets a new grid preview where that shows. A file that
@@ -251,27 +277,39 @@ export async function settleFileReadings(
   signal?: AbortSignal,
 ): Promise<void> {
   const request: DecodeRequest = { background: true, signal };
-  const unsettled = (p: CatalogPhoto) => p.fileReading === undefined && hasFileReading(p.filename);
+  await officialDecoderComing("libraw");
+  const unsettled = (p: CatalogPhoto) =>
+    p.fileReading === undefined && (hasFileReading(p.filename) || (rawReadsAnew(p) && decoderReadsAnew()));
   const edited = async (id: string) => ((await catalogStorage().getEditState(id))?.stack.length ?? 0) > 0;
   for (const photo of photos.filter((p) => unsettled(p) && p.fileHandle)) {
     if (signal?.aborted) return;
     try {
       const handle = photo.fileHandle!;
       const source = isSourceFile(handle);
+      const raw = rawReadsAnew(photo);
+      // A source gives its photos' sizes and turns itself.
+      const unturned = raw && !source && leavesTurnUnsaid(photo);
+      const frame = unturned ? (await readRawMetadata(await handle.getFile(), request))?.frame : undefined;
+      if (unturned && !frame) continue;
       const differs =
-        source || (await losesAt8Bits(photo.filename, async (a, b) => (await readFileSlice(handle, a, b)).data));
+        raw || source || (await losesAt8Bits(photo.filename, async (a, b) => (await readFileSlice(handle, a, b)).data));
       const redraw = differs && !source && !(await edited(photo.id));
-      const thumbnailBlob = redraw ? await ownCodesThumb(photo, request) : null;
+      const shown = frame ? { ...photo, ...uprightChange(photo, false, frame) } : photo;
+      const thumbnailBlob = redraw ? await currentThumb(shown, request) : null;
       if (signal?.aborted) return;
 
       // Between the edits' own writes, so one made meanwhile is seen.
       const updated = await writeInTurn(photo.id, async () => {
         const current = photoById(useCatalogStore.getState().photos, photo.id);
         if (!current || !unsettled(current)) return null;
-        const change =
-          differs && (await edited(photo.id))
-            ? { fileReading: LEGACY_FILE_READING }
-            : { fileReading: CURRENT_FILE_READING, ...(thumbnailBlob ? { thumbnailBlob } : {}) };
+        const isEdited = differs && (await edited(photo.id));
+        const preview = thumbnailBlob && !isEdited ? { thumbnailBlob } : {};
+        let change: RebuiltChange = { fileReading: CURRENT_FILE_READING, ...preview };
+        if (frame) {
+          const decodedAs = isEdited ? decodedByCurrent(current) : undefined;
+          change = { ...change, ...uprightChange(current, isEdited, frame), ...(decodedAs ? { decodedAs } : {}) };
+        } else if (isEdited && !raw) change = { fileReading: LEGACY_FILE_READING };
+        if (raw) change.exif = withoutStandIn(current.exif);
         return storeOnCurrent(photo, change, DERIVED_AGAIN);
       });
       if (updated) onSettled?.(updated.photo, updated.change);

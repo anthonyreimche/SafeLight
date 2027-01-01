@@ -30,6 +30,16 @@ function toldBefore(): string[] {
   }
 }
 
+/** A decoder's name without the version its label may end in: "LibRaw 0.22.1". */
+const nameOf = (label: string): string => label.replace(/\s+\d[\d.]*$/, "");
+
+/** The two versions as people know them, without the revision of ours after the "+"
+ *  unless that is all that tells them apart. */
+function versionsOf(edited: string, running: string): { edited: string; running: string } {
+  const [short, shortRunning] = [edited, running].map((v) => v.split("+")[0]);
+  return short === shortRunning ? { edited, running } : { edited: short, running: shortRunning };
+}
+
 export function EarlierDecoderNotice() {
   const t = useT();
   useDecoders();
@@ -57,7 +67,7 @@ export function EarlierDecoderNotice() {
     : [];
   return (
     <CanvasNotice actions={actions} onDismiss={dismiss}>
-      {t("develop.earlierDecoder", { name: running.label })}
+      {t("develop.earlierDecoder", { name: nameOf(running.label), ...versionsOf(version, running.version) })}
     </CanvasNotice>
   );
 }
