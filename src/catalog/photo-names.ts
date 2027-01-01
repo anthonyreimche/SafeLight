@@ -7,14 +7,16 @@
 // `safelight` CLI share one rule.
 
 import photoTypes from "../../electron/photo-types.json";
+import { hasFileType } from "./file-type-names";
 import { RAW_EXTENSIONS, getExtension } from "@/raw/raw-preview";
 
 export const STANDARD_EXTENSIONS: ReadonlySet<string> = new Set(Object.keys(photoTypes.standard));
 
-/** Whether `name` is a photo the app opens, by its extension alone. */
+/** Whether `name` is a photo the app opens, or a file an extension gives a
+ *  still of (file-types.ts), by its extension alone. */
 export function isSupportedName(name: string): boolean {
   const ext = getExtension(name);
-  return STANDARD_EXTENSIONS.has(ext) || RAW_EXTENSIONS.has(ext);
+  return STANDARD_EXTENSIONS.has(ext) || RAW_EXTENSIONS.has(ext) || hasFileType(ext);
 }
 
 /** Whether `name` is a RAW format the app opens, by its extension alone. */

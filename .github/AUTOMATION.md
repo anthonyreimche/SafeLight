@@ -12,6 +12,7 @@ These workflows sort new issues onto the project board and turn tags into instal
 | rerun-unassigned | `rerun-unassigned.yml` | build-safelight ends in failure | Runs a job again when GitHub had no computer for it, up to three times; never one that ran and failed |
 | Cost bars | `cost-bars.yml` | daily, or an edit to `costs.json` on main | Draws the cost bars in the README and `SPONSORS.md` |
 | Release | `release.yml` | push a `v*` tag | Builds Win/mac/Linux installers, attaches to a Release |
+| Arch package | `arch-package.yml` | a release stops being a pre-release, or by hand | Moves `safelight-bin` in the Arch User Repository to that release, once its secret exists |
 
 ## One-time setup
 
@@ -106,7 +107,9 @@ to 4 before the next release after it runs out.
 
 ### Windows
 
-The released installer is unsigned: the workflows have no Windows certificate.
+The released installer is unsigned: the workflows have no Windows certificate. The Microsoft Store
+signs what people install from there, for free. [Safelight in the Microsoft Store](MICROSOFT-STORE.md) has
+the setup, the steps for each release and the listing's text.
 
 ## Cost bars
 
@@ -123,6 +126,25 @@ The README and `SPONSORS.md` show what Safelight costs and what donations have c
   nowhere else.
 - **By hand:** list a donation that came another way under `received`, as `{ "amount": 20, "note": "apple" }`.
   Without the secret, only these count. The file is public, so leave names out.
+
+## Arch package
+
+`build-scripts/aur` holds `safelight-bin`, which installs the release's `.pacman` file on Arch and
+the distros based on it. Until the secret exists the workflow does nothing. To turn it on:
+
+1. Make an account at <https://aur.archlinux.org/register>.
+2. Make a key for it alone: `ssh-keygen -t ed25519 -N "" -f aur-key`. Paste `aur-key.pub` into
+   **My Account ▸ SSH Public Key** there.
+3. Add the whole of `aur-key` as the secret `AUR_SSH_KEY`, then delete both files.
+4. **Actions ▸ Arch package ▸ Run workflow** with the latest release's tag. The first run creates
+   the package.
+
+After that, each release is sent when it's marked Latest. The commits on the AUR carry the name and
+address of `author` in `package.json`, which anyone can read.
+
+To change the package, edit `PKGBUILD` and `.SRCINFO` together (a test compares them), and run the
+workflow by hand: it counts the package's own release number up. Changes made on the AUR itself are
+overwritten by the next run.
 
 ## Tuning the heuristics
 

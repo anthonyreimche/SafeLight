@@ -4,11 +4,11 @@
 #  Invoked by _build-linux.bat inside WSL2 with cwd = repo root.
 #  Sources are rsynced to a native ext4 dir so the Linux node_modules never
 #  collides with the Windows one on NTFS (and npm/vite run far faster there).
-#  Usage: linux-build.sh <deb|rpm|pacman|AppImage|flatpak>
+#  Usage: linux-build.sh <deb|rpm|pacman|AppImage|flatpak|snap>
 # ============================================================================
 set -euo pipefail
 
-TARGET="${1:?usage: linux-build.sh <deb|rpm|pacman|AppImage|flatpak>}"
+TARGET="${1:?usage: linux-build.sh <deb|rpm|pacman|AppImage|flatpak|snap>}"
 SRC="$(pwd)"
 BUILD="$HOME/.cache/safelight-linux-build"
 
@@ -59,6 +59,14 @@ if [ "$TARGET" = "flatpak" ] && ! command -v flatpak-builder >/dev/null 2>&1; th
   exit 1
 fi
 
+if [ "$TARGET" = "snap" ] && ! { command -v snapcraft && command -v lxc; } >/dev/null 2>&1; then
+  echo "ERROR: a snap is built by snapcraft inside LXD. One-time setup on Ubuntu:"
+  echo "  sudo snap install snapcraft --classic"
+  echo "  sudo snap install lxd && sudo lxd init --auto"
+  echo "  sudo usermod -aG lxd \$USER   # then sign out and in again"
+  exit 1
+fi
+
 echo "[1/4] Syncing sources to $BUILD ..."
 mkdir -p "$BUILD"
 rsync -a --delete \
@@ -90,5 +98,5 @@ OUT="$SRC/release/linux"
 mkdir -p "$OUT"
 find release -maxdepth 1 -type f \
   \( -name '*.deb' -o -name '*.rpm' -o -name '*.pacman' \
-     -o -name '*.AppImage' -o -name '*.flatpak' \) \
+     -o -name '*.AppImage' -o -name '*.flatpak' -o -name '*.snap' \) \
   -exec cp -v {} "$OUT/" \;

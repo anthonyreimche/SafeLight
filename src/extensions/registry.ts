@@ -69,6 +69,7 @@ import { dropBrushTips } from "@/rendering/brush-tip-registry";
 import { unregisterMaskComponentKindsOf } from "@/rendering/mask-component-kinds";
 import { dropInputProfiles } from "@/catalog/input-profiles";
 import { dropLibrarySources } from "@/project/library-sources";
+import { dropFileTypes } from "@/catalog/file-types";
 import { dropImageDecoders } from "@/catalog/image-decoders";
 import { dropExtensionVariables } from "./variables-host";
 import { hideWindow, showWindow, useOpenWindow } from "./window-store";
@@ -824,6 +825,16 @@ export function registeredPanelTitle(id: string): string {
   return source || panelTitle(useRegistry.getState().panels, id);
 }
 
+/** Contribution `id` of `kind` as its extension registered it, in English, for
+ *  a search that also takes the English name. */
+export function registeredSource<K extends keyof typeof TEXT_FIELDS>(kind: K, id: string): ContributionOf[K] | undefined {
+  return textSources[kind]?.get(id);
+}
+
+/** An extension's settings section as it registered it, in English. */
+export const registeredSettings = (extensionId: string): SettingsContribution | undefined =>
+  settingsSources.get(extensionId);
+
 export const usePanelTitle = (id: string): string =>
   useRegistry((s) => panelTitle(s.panels, id));
 
@@ -1478,6 +1489,7 @@ const OTHER_SWEEPS: readonly ((extensionId: string) => void)[] = [
   (id) => dropInputProfiles(id),
   (id) => dropLibrarySources(id),
   (id) => dropImageDecoders(id),
+  (id) => dropFileTypes(id),
   (id) => dropExtensionVariables(id),
   (id) => forgetCallbackFailures(id),
   (id) => dropSubscriptions(id),

@@ -255,6 +255,31 @@ describe("parseRegistryVersions", () => {
     ).toBeNull();
   });
 
+  it("reads the older versions, oldest Safelight last, and marks the pre-releases", () => {
+    const versions = parseRegistryVersions({
+      fullName: REPO,
+      latest: { version: "1.3.0", tag: "v1.3.0", from: "release", minAppVersion: "3.4.0" },
+      older: [
+        { version: "1.3.0-beta.1", tag: "v1.3.0-beta.1", prerelease: true, zips: [], minAppVersion: "3.3.0" },
+        { version: "1.2.0", tag: "v1.2.0", zips: [dl("v1.2.0"), "https://evil.example/x.zip"], minAppVersion: "3.2.0" },
+        { version: "1.0.0", tag: "v1.0.0", zips: [] },
+      ],
+    });
+    expect(versions?.older).toEqual([
+      { version: "1.3.0-beta.1", tag: "v1.3.0-beta.1", from: "release", zips: [], minAppVersion: "3.3.0", prerelease: true },
+      { version: "1.2.0", tag: "v1.2.0", from: "release", zips: [{ name: "widget.zip", url: dl("v1.2.0") }], minAppVersion: "3.2.0" },
+      { version: "1.0.0", tag: "v1.0.0", from: "release", zips: [] },
+    ]);
+  });
+
+  it("leaves the older versions out when the list is missing or has a bad row, so GitHub is asked", () => {
+    const row = { fullName: REPO, latest: { version: "1.3.0", tag: "v1.3.0", from: "release", minAppVersion: "3.4.0" } };
+    expect(parseRegistryVersions(row)).not.toHaveProperty("older");
+    for (const older of ["1.2.0", {}, [{ version: "1.2.0", tag: "v1.1.0" }], [null]])
+      expect(parseRegistryVersions({ ...row, older })).not.toHaveProperty("older");
+    expect(parseRegistryVersions({ ...row, older: [] })?.older).toEqual([]);
+  });
+
   it("names each zip from its URL path, and drops entries that aren't a plain .zip", () => {
     const zips = [
       `${dl("v1.3.0", "x.zip")}?a=%2F..%2Fevil`,
@@ -972,5 +997,81 @@ describe("withRunnable", () => {
     expect(
       await withRunnable({ remote: null, appVersion: "3.2.7", releaseList: async () => list, manifestAt: manifestsAt({}) }),
     ).toBeNull();
+  });
+});
+
+describe("the registry's older versions", () => {
+  const zips = [dl("v1.2.0")];
+  const registry = parseRegistryVersions({
+    fullName: REPO,
+    latest: { version: "2.0.0", tag: "v2.0.0", from: "release", minAppVersion: "3.4.0" },
+    prerelease: { version: "2.1.0-beta.2", tag: "v2.1.0-beta.2", minAppVersion: "3.5.0" },
+    older: [
+      { version: "2.1.0-beta.1", tag: "v2.1.0-beta.1", prerelease: true, minAppVersion: "3.3.1" },
+      { version: "1.2.0", tag: "v1.2.0", zips, minAppVersion: "3.2.0" },
+      { version: "1.0.0", tag: "v1.0.0", minAppVersion: "3.0.0" },
+    ],
+  });
+  const github = () => ({
+    releaseList: vi.fn(async () => [rel("2.0.0"), rel("1.1.0")]),
+    manifestAt: manifestsAt({}),
+  });
+  const compatible = async (appVersion: string, prerelease: boolean) => {
+    const ask = github();
+    const remote = remoteFromRegistry(registry, prerelease);
+    const answer = await withRunnable({ remote, registry, prerelease, appVersion, ...ask });
+    expect(ask.releaseList).not.toHaveBeenCalled();
+    expect(ask.manifestAt).not.toHaveBeenCalled();
+    return answer?.compatible;
+  };
+
+  it("name the newest that runs here without asking GitHub", async () => {
+    expect(await compatible("3.3.1", false)).toBe("1.2.0");
+    expect(await compatible("3.1.0", false)).toBe("1.0.0");
+  });
+
+  it("settle that none runs here without asking GitHub", async () => {
+    expect(await compatible("2.6.0", false)).toBeNull();
+  });
+
+  it("offer a pre-release only to those who asked for them", async () => {
+    expect(await compatible("3.3.1", true)).toBe("2.1.0-beta.1");
+    expect(await compatible("3.3.0", true)).toBe("1.2.0");
+  });
+
+  it("give way to the latest release when only the newest pre-release can't run", async () => {
+    const ask = github();
+    const noneOlder = registry && { ...registry, older: [] };
+    const remote = remoteFromRegistry(noneOlder, true);
+    expect(
+      await withRunnable({ remote, registry: noneOlder, prerelease: true, appVersion: "3.4.0", ...ask }),
+    ).toMatchObject({ version: "2.1.0-beta.2", compatible: "2.0.0" });
+    expect(ask.releaseList).not.toHaveBeenCalled();
+  });
+
+  const install = (appVersion: string, version?: string) => {
+    const ask = github();
+    return { ask, source: resolveInstallSource({ repo: REPO, version, registry, appVersion, ...ask }) };
+  };
+
+  it("install with their download from the registry", async () => {
+    const { ask, source } = install("3.3.1");
+    expect(await source).toEqual({
+      kind: "release",
+      release: expect.objectContaining({ version: "1.2.0", zips: [{ name: "widget.zip", url: zips[0] }] }),
+    });
+    expect(ask.releaseList).not.toHaveBeenCalled();
+  });
+
+  it("install by name without asking GitHub", async () => {
+    const { ask, source } = install("3.3.1", "1.0.0");
+    expect(await source).toMatchObject({ release: { tag: "v1.0.0" } });
+    expect(ask.releaseList).not.toHaveBeenCalled();
+  });
+
+  it("refuse an install none of them can serve without asking GitHub", async () => {
+    const { ask, source } = install("2.6.0");
+    await expect(source).rejects.toThrow("acme/widget has no release that runs on Safelight 2.6.0.");
+    expect(ask.releaseList).not.toHaveBeenCalled();
   });
 });

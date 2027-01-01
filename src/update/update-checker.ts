@@ -104,7 +104,7 @@ function notAListDetail(data: unknown): string {
   const message = (data as { message?: unknown } | null)?.message;
   return typeof message === "string" && message
     ? message
-    : "GitHub didn't send a list of releases";
+    : t("update.notAList");
 }
 
 function isRelease(v: unknown): v is GHRelease {
@@ -133,13 +133,13 @@ async function fetchReleases(fresh: boolean): Promise<FetchOutcome> {
         headers: { Accept: "application/vnd.github+json" },
         signal: AbortSignal.timeout(8000),
       });
-      if (!resp.ok) return { ok: false, reason: "network", detail: `GitHub answered HTTP ${resp.status}` };
+      if (!resp.ok) return { ok: false, reason: "network", detail: t("update.http", { status: resp.status }) };
       data = await resp.json();
     }
     if (!Array.isArray(data)) return { ok: false, reason: "parse", detail: notAListDetail(data) };
     const releases = data.filter(isRelease);
     if (data.length > 0 && releases.length === 0) {
-      return { ok: false, reason: "parse", detail: "GitHub's release list couldn't be read" };
+      return { ok: false, reason: "parse", detail: t("update.unreadableList") };
     }
     return { ok: true, releases };
   } catch (e) {
@@ -291,6 +291,11 @@ export async function updateSupportFor(info: Pick<UpdateInfo, "assetNames">): Pr
   }
 }
 
+/** Whether the Microsoft Store updates this copy, which then never looks for a release itself. */
+export async function updatedByMicrosoftStore(): Promise<boolean> {
+  return (await updateSupportFor({ assetNames: [] })) === "microsoft-store";
+}
+
 /**
  * Startup check: returns UpdateInfo only when a newer, un-dismissed release
  * exists. Returns null for every other outcome (silently).
@@ -298,6 +303,7 @@ export async function updateSupportFor(info: Pick<UpdateInfo, "assetNames">): Pr
 export async function checkForUpdate(
   channel: UpdateChannel = "stable",
 ): Promise<UpdateInfo | null> {
+  if (await updatedByMicrosoftStore()) return null;
   const result = await checkForUpdateFull(channel);
   if (result.kind !== "update-available") return null;
   const { info } = result;

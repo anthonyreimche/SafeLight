@@ -500,6 +500,8 @@ api.registerProcessingStage({
 - The copy develops with the place it was sent to: denoising, sharpening and every pass result are read there, so it looks as the photo does at any size. Masks measure it from where the pixel is, so a gradient carries on past the edge.
 - Any stage can read that place as `vec2 slPlaceUv`, with or without a filling stage installed. Use it instead of `srcUv` for an effect tied to a position in the photo, such as a graduated filter, a light or a picture laid over the photo. What the copy shows is still found at `srcUv`: a sky mask is read there, and the new sky at `slPlaceUv`. Where no stage fills the frame the two are equal, to the bit.
 - A [`paint`](#textures) texture needs nothing: read it at `srcUv` as ever, and Safelight reads each stroke where it was painted, past the edge too. Don't read it at `slPlaceUv`, which would move it twice.
+- `vec2 slPlaceShift` is how far the pixel lies from where it is copied from, `slPlaceUv - srcUv`, for a helper function that is given only one of the two: `place - slPlaceShift` is where the copy came from. It is zero in a photo's own pixels and where no stage fills the frame. Needs Safelight 3.4.0.
+- A stage that reads the photo's brush masks itself, as Masking does, calls `vec4 slBrushCoverage(vec2 place)` with the pixel's own place: the coverage of the first four brushes, one a channel, past the photo's edge too. Safelight only keeps the strokes past the edge while a stage that names it is in use and the frame is filled. Needs Safelight 3.4.0.
 - A filling stage that lights its copy ahead of the tone mapping sets `vec3 slFillGain` to the gain it used, so that a later stage's [`edgeResult`](#pass-results-past-the-edge-edgeresult) can give it to a colour made without it.
 - To change the copy's colour, hand a value on with [`produces`](#inter-stage-variables-produces--consumes) to a stage of your own at the [tone anchor](#ahead-of-the-tone-mapping-anchor-tone).
 - While the stage is at work, a zoomed-in view that reaches past an edge stays on the size Develop holds, so copy and photo are as sharp as each other. Exports draw both at full size.
@@ -594,6 +596,7 @@ interface KeyActionContribution {
   kind?: "press" | "hold" | "wheel"; // 3.2.9; "press" when left out
   handler(): void;
   onRelease?(): void;         // 3.2.9
+  enabled?(): boolean;        // 3.4.0
 }
 ```
 
@@ -606,6 +609,29 @@ When keys are already taken (Safelight 3.2.10; earlier, the first extension to r
 - Two extensions' defaults on the same keys go to an official or verified extension (installed from a repository on the verified list) before any other.
 - Between two of the same standing, the one whose extension id sorts first has them, whichever loaded first.
 - Once the extensions have loaded, one notice in the top bar names the extensions that clash and which one has the keys, and **Preferences ▸ Shortcuts** marks both rows so the person can choose other keys.
+
+### In the command palette
+
+Safelight 3.4.0. The command palette (**Ctrl+Shift+P**) finds what you register without any work from you:
+
+- every `"press"` action, with its live shortcut. Register one with `defaultCombo: ""` to put a command in the palette without taking keys. `"hold"` and `"wheel"` actions are left out, since they need their key or wheel.
+- your [photo menu items](#gridmenuitemcontribution), run on the selected photos. One with the same label as one of your actions is listed once, as the action.
+- your panels, layouts, themes, settings and top-bar buttons, your extension itself, and your [console commands](stores.md#apicommands-326).
+
+`enabled` says whether an action can run now. The palette asks each time it opens, and greys the action out on `false`. A press of the keys calls `handler` either way, so keep your own check there.
+
+```typescript
+api.registerKeybinding({
+  id: "acme.dust.find",
+  label: "Find dust spots",
+  category: "Library",
+  defaultCombo: "",
+  enabled: () => api.catalog.targetIds().length > 0,
+  handler: () => findSpots(api.catalog.targetIds()),
+});
+```
+
+Labels are searched in the person's language and in the English you registered, so name an action by what it does.
 
 ### Held keys and the wheel
 

@@ -56,6 +56,9 @@ export function getExtensionName(id: string, fallback = id): string {
   return name === undefined ? fallback : translateName(id, name);
 }
 
+/** Extension `id`'s name as its manifest gives it, untranslated. */
+export const manifestExtensionName = (id: string): string | undefined => extensionNames.get(id);
+
 export function registerStageParams(
   stageId: string,
   stageName: string,

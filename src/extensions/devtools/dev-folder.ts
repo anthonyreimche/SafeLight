@@ -26,10 +26,11 @@ import type { ExtensionManifest, ExtensionModule } from "../types";
 import { DEVTOOLS_EXTENSION_ID, manifestIdRefusal } from "../official-extensions";
 import { isBeingReplaced, startInstance, stopInstances } from "../instance";
 import { restoreDisplacedPlugins } from "../loader";
+import { MessageError } from "@/i18n/message-error";
 import { privilegedDevtools, privilegedFs } from "@/native/privileged";
 import { noteCommandPermission } from "../command-permissions";
 import { noteGitPermission } from "../git-permission";
-import { appBlock } from "../release-picks";
+import { neededApp } from "../release-picks";
 import {
   getExtSetting,
   onExtSettingChange,
@@ -126,8 +127,8 @@ async function loadOne(dir: string, manifestPath: string): Promise<DevExtItem> {
     console.warn(`[dev-folder] refused ${refusal}`);
     throw new Error(refusal);
   }
-  const tooOld = appBlock(manifest.minAppVersion, __APP_VERSION__);
-  if (tooOld) throw new Error(tooOld);
+  const version = neededApp(manifest.minAppVersion, __APP_VERSION__);
+  if (version) throw new MessageError("store.versions.needsApp", { version });
 
   const { id } = manifest;
   noteCommandPermission(manifest);

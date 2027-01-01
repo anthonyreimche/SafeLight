@@ -156,6 +156,18 @@ To edit and export from a terminal or a script instead, see [Safelight Unplugged
 <img width="3840" height="2067" alt="Floating and tabbed panels" src="https://github.com/user-attachments/assets/b5808eae-aa0b-4f2a-b1f4-08fd5c45e62b" />
 <img width="3840" height="2067" alt="Multi-window layout" src="https://github.com/user-attachments/assets/4b4fb272-2835-4c1c-9933-20e5e4408dc8" />
 
+### Command palette
+
+**Ctrl+Shift+P** (**Cmd+Shift+P** on macOS), or **View ▸ Command palette**, opens one box that finds everything by name: every action with a shortcut, the photo menu, panels, layouts, themes, settings, extensions, and what your extensions add. **Ctrl+P**, or **View ▸ Go to a folder or photo**, opens the same box with your folders and photos first.
+
+- Type part of a name, or the first letters of its words: `gtl` finds **Go to Library** and `dsc412` finds `DSC_0412`. The English name works in every language.
+- **↑ / ↓** pick a result, **Enter** runs it and **Esc** closes the box. Each result shows where it belongs and its shortcut, so you can use the keys next time.
+- What you used last is listed first. What can't be used right now is greyed out.
+- Actions on photos apply to the selection, as in the photo menu.
+- Picking a panel opens it, or brings it into view if it is already open. Picking a setting opens Preferences on it.
+- Picking a photo selects it in the Library, showing its folder and clearing the filters if they hide it. In Develop it opens the photo.
+- A command that takes words, such as G'MIC's, asks for them next. Quotes keep several words together.
+
 ### Docking
 
 Safelight uses collapsible edge rails with dockable panels. Every panel can be dragged to either rail, tabbed with other panels, resized, minimized, or floated as its own window. The **View** menu toggles any registered panel — an opened panel appears as a floating window in the middle of the workspace, ready to drag into a rail. Drag a floating window's right edge to widen it, as far as the whole workspace. With **Preferences ▸ Interface ▸ Resize floating panels' height** on, its bottom edge and corner set its height too; double-click either to fit the height to the panel again. **Ctrl+click** a floating window's header (**Cmd+click** on macOS), or right-click it and choose **Return to its place**, to send the panel back where you dragged it from. Raise **Preferences ▸ Interface ▸ Dim around an expanded panel** above 0% to dim the other panels and the bars around the panel you're working in; the photo is never dimmed. Right-click any panel's header and choose **View in Extensions** for the page of the extension it comes from, or **Open in Preferences** for that extension's settings. The same menu moves the panel without dragging it: up or down its column, to another side, or into a window of its own. From the keyboard, **Shift+F10** on a focused header opens the menu, and the edge of a side, of the bottom panels or of a floating window takes the focus too: the arrow keys resize it, in bigger steps with **Shift**. The **Layout** menu switches named layouts (the built-in **Classic** layout restores the default arrangement). Layouts persist per module. A layout you save in **Preferences ▸ Interface** also remembers which panel and tool extensions are on, and picking it switches them to match; extensions that change how photos look or export, Accessibility and Developer Tools are never switched by a layout.
@@ -200,6 +212,8 @@ The built-in **Accessibility** extension (under **Extensions**) adds opt-in acco
 
 | Action | Key | Scope |
 |---|---|---|
+| Command palette | **Ctrl+Shift+P** | General |
+| Go to a folder or photo | **Ctrl+P** | General |
 | Go to Library / Develop | **G / D** | General |
 | Open folder | **Ctrl+O** | General |
 | Hide/show all panels | **Tab** | General |

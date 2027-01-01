@@ -8,6 +8,7 @@
 
 import type { LockedExtension, WorkspaceLock } from "@/extensions/types";
 import type { WorkspaceLockScope } from "@/state/settings-store";
+import { sentences, t } from "@/i18n";
 import { compareSemver } from "@/update/semver";
 import { blockFor, inScope } from "./lock-status";
 
@@ -49,20 +50,20 @@ export function planLock(input: PlanInput): LockPlan {
     const running = Object.hasOwn(input.running, id) ? input.running[id] : undefined;
     const installed = Object.hasOwn(input.installed, id) ? input.installed[id] : null;
     const label = `${entry.name} ${entry.version}`;
-    const refuse = (why: string) => plan.refusals.push({ id, text: `${label}: ${why}` });
+    const refuse = (why: string) => plan.refusals.push({ id, text: t("workspace.refused", { extension: label, reason: why }) });
     if (running?.source === "dev") {
-      refuse("your developer copy is running.");
+      refuse(t("workspace.refused.dev"));
       continue;
     }
     if (running && compareSemver(running.version, entry.version) === 0) continue;
     const blocked = blockFor(entry, input.appVersion);
     if (blocked) {
-      refuse(installed ? `${blocked.reason} Your ${installed} stays in use.` : blocked.reason);
+      refuse(installed ? sentences([blocked.reason, t("workspace.refused.staysInUse", { installed })]) : blocked.reason);
       continue;
     }
     const banned = input.bannedReason(entry.repo);
     if (banned) {
-      plan.refusals.push({ id, text: `${label} is blocked by Safelight: ${banned}.` });
+      plan.refusals.push({ id, text: t("workspace.refused.banned", { extension: label, reason: banned }) });
       continue;
     }
     plan.swaps.push({ id, entry, installed });

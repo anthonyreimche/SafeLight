@@ -631,6 +631,37 @@ A library source is a set of photos kept somewhere other than a folder on disk, 
 - **Timeouts.** Core bounds `list` at 2 minutes and `readPreview` at 1 minute; bound `readOriginal` yourself by the file's size.
 - The last source project opened reopens at the next launch once its extension has registered the source (up to 15 seconds later; the launch doesn't wait for it), as a folder does, unless something else was opened meanwhile.
 
+### Files that aren't photos (3.4.0)
+
+```ts
+registerFileType(type: FileTypeContribution): void;
+unregisterFileType(id: string): void;
+
+interface FileTypeContribution {
+  id: string;                     // globally unique, e.g. "my-ext.clip"
+  label: string;                  // "Video"
+  extensions: readonly string[];  // [".mp4", ".mov"]: ones Safelight doesn't open itself
+  still(handle: FileSystemFileHandle, request: { signal: AbortSignal }): Promise<FileStill | null>;
+}
+
+interface FileStill {
+  image: Blob | null;             // PNG, JPEG, WebP or AVIF, sRGB, upright, at full size
+  mimeType: string;               // "video/mp4", kept as the photo's mimeType
+  taken?: number;                 // ms since the epoch; default the file's modification time
+  exif?: Partial<ExifData>;       // { cameraMake, cameraModel, … }
+}
+```
+
+Shows a kind of file Safelight doesn't open, such as video clips, in the Library. You give one still picture per file, and core does the rest with it: import, grid preview, Develop, edits, exports.
+
+- **The record is a photo's.** Ratings, labels, keywords, stacks, collections, moves and renames work on it, and `fileHandle` is the file itself. Read it with `api.files.readRange`, as `getFile()` takes the whole file into memory. Tell such photos apart by `mimeType` or the file's name.
+- **The still is what is edited.** Give the same frame each time: Develop opens it, and a mask or a crop is made on it. `still` runs when a file is imported, opened, exported or has its preview made again, up to eight files at a time, so queue decodes that need much memory.
+- **Without a still.** Answer `image: null` for a file you can't decode: it is in the Library without a picture. A throw leaves a new file out until the next open.
+- **An export writes the still** and says so (`standIn: "still"`). Export the file itself from a tool of your own.
+- **An open project** is read again when your type covers files it had left out. At launch core remembers the types of the last run, so their files are there before your extension has started.
+- **Folders on disk only.** The files of a library source stay left out.
+- **With your extension off**, and in Safelight before 3.4.0, the files show as missing originals. Their records, ratings and edits stay in the catalogue and are whole again when it is back.
+
 ### Decoders (3.2.6)
 
 ```ts
@@ -947,10 +978,10 @@ saveBeside(photo: CatalogPhoto, data: Blob, suffix: string, ext: string): Promis
 // CommandContribution = { name, summary, usage: string[], examples?, subcommands?: { name, summary }[], run(ctx) }
 ```
 
-A console verb your extension adds, such as `gmic` for a G'MIC extension. The Terminal extension's console runs it in the app, and the `safelight` command runs it from a terminal: `safelight gmic blur 3 -- @all`. One `run` function serves both; its context says which one called.
+A console verb your extension adds, such as `gmic` for a G'MIC extension. The Terminal extension's console runs it in the app, as does the command palette from Safelight 3.4.0, which lists it by its `summary` and asks for its words, showing `usage`, `subcommands` and `examples`; and the `safelight` command runs it from a terminal: `safelight gmic blur 3 -- @all`. One `run` function serves both; its context says which one called.
 
 - `name` is a lower-case letter, then 1 to 31 lower-case letters, digits or `-`. A `safelight` verb (`export`, `set`…), one of the prompt's own words (`cd`, `next`, `prev`, `close`, `home`, `clear`, `cls`, `exit`, `quit`, `open`) or a name another extension holds is refused with a warning. Registering a name you hold replaces it. Your commands go when your extension stops.
-- `run(ctx)` gets `ctx.words`, the words after the verb exactly as typed: nothing in them is read as an option, so `-blur` stays a word. `ctx.photos` are the photos it acts on (the Develop photo or the Library selection in the Terminal, the photos the command line chose in the CLI), and may be empty. `ctx.caller` is `"app"` or `"cli"`, and `ctx.from` the id of the extension that ran it, or `"cli"`.
+- `run(ctx)` gets `ctx.words`, the words after the verb exactly as typed: nothing in them is read as an option, so `-blur` stays a word. `ctx.photos` are the photos it acts on (the Develop photo or the Library selection in the Terminal, the photos the command line chose in the CLI), and may be empty. `ctx.caller` is `"app"` or `"cli"`, and `ctx.from` the id of the extension that ran it, `"safelight"` for the command palette, or `"cli"`.
 - Write with `ctx.print` (the output proper; under `--json` the CLI leaves it out), `ctx.info` and `ctx.warn` (notes), and `ctx.progress(text)`, whose `update(text, fraction?)` and `done(text?)` move and end the line. Give a script something to read with `ctx.result(value)`: plain JSON data, the last call wins.
 - Stop when `ctx.signal` aborts (Ctrl+C, the Terminal's stop). Throw to fail: the message is what the person sees, and `run` rejects with your error.
 - `ctx.saveBeside(photo, blob, suffix, ext)` keeps a result as a new photo in the photo's folder, named after it: `IMG_1-gmic.png`, then `IMG_1-gmic-2.png` and on to `-99` while a name is taken. Nothing is overwritten. `suffix` is 1 to 32 lower-case letters, digits or `-`, and `ext` a type of photo Safelight opens (`png`, `tif`, `jpg`…). It resolves with the new file's name. In the app the file is imported at once; under the CLI it is written now and imported when the command ends. Where it goes comes from the catalogue's record of the photo, never from the object you pass.
@@ -959,7 +990,7 @@ A console verb your extension adds, such as `gmic` for a G'MIC extension. The Te
 
 **Running another extension's command** (what the Terminal does) needs `"permissions": { "commands": true }` in your `safelight.json`; without it `run` rejects with a `NotAllowedError`. Pass the words, the photos and where the output goes. `run` resolves with the command's result and the names it saved, and rejects with the command's own error, or when nobody registered the name. `list` gives every extension's commands, by name; `subscribe` calls you when that list changes.
 
-`onRun` calls you after each command an extension runs through `run` in this window ends well, with its words, its photos and the extension that ran it: what a recorder needs to run it again. A command that throws isn't told. It needs the same permission, and throws a `NotAllowedError` without it. Returns the unsubscribe function. Needs Safelight 3.3.1.
+`onRun` calls you after each command run in this window, by an extension through `run` or from the command palette, ends well, with its words, its photos and the extension that ran it: what a recorder needs to run it again. A command that throws isn't told. It needs the same permission, and throws a `NotAllowedError` without it. Returns the unsubscribe function. Needs Safelight 3.3.1.
 
 **Offering it to the `safelight` command.** The CLI reads your manifest, not your running code, so declare each command there too:
 

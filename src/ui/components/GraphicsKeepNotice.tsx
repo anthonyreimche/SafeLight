@@ -12,9 +12,9 @@
 // driver), so only the window's own probe, GraphicsNotice's, sees it.
 
 import { useEffect, useState } from "react";
+import { tEnglish, useT } from "@/i18n";
 import { detachedModule } from "@/state/detach";
 import {
-  GRAPHICS_CHANGE_FAILED,
   backendLabel,
   failGraphicsChange,
   graphicsUnavailableDetail,
@@ -25,12 +25,13 @@ import {
 } from "@/state/graphics-store";
 
 export function GraphicsKeepNotice() {
+  const t = useT();
   const main = detachedModule() === null;
   const keep = useGraphics((s) => s.keep);
   const webgl2 = useGraphics((s) => s.webgl2);
   const reason = useGraphics((s) => s.reason);
   const [now, setNow] = useState(() => Date.now());
-  const [problem, setProblem] = useState<string | null>(null);
+  const [problem, setProblem] = useState(false);
 
   useEffect(() => {
     if (main) void readGpuBackend();
@@ -46,7 +47,7 @@ export function GraphicsKeepNotice() {
   const trying = keep !== null;
   useEffect(() => {
     if (!main || !trying || webgl2 !== "no") return;
-    failGraphicsChange(graphicsUnavailableDetail(reason)).catch((err: unknown) => {
+    failGraphicsChange(graphicsUnavailableDetail(tEnglish, reason)).catch((err: unknown) => {
       console.warn("[safelight] couldn't report the graphics change as failed", err);
     });
   }, [main, trying, webgl2, reason]);
@@ -54,10 +55,10 @@ export function GraphicsKeepNotice() {
   if (!main || !keep) return null;
 
   const answer = (send: () => Promise<void>) => {
-    setProblem(null);
+    setProblem(false);
     send().catch((err: unknown) => {
       console.warn("[safelight] couldn't change the graphics backend setting", err);
-      setProblem(GRAPHICS_CHANGE_FAILED);
+      setProblem(true);
     });
   };
   const seconds = Math.max(0, Math.ceil((keep.by - now) / 1_000));
@@ -70,22 +71,25 @@ export function GraphicsKeepNotice() {
     >
       <div className="flex min-w-0 flex-1 flex-col gap-2">
         <p className="break-words text-text-primary">
-          Safelight is now drawing with {backendLabel(keep.drawing)}. Keep this graphics setting? Safelight goes back to{" "}
-          {backendLabel(keep.back)} in {seconds} s.
+          {t("graphics.keep.ask", {
+            drawing: backendLabel(t, keep.drawing),
+            back: backendLabel(t, keep.back),
+            seconds,
+          })}
         </p>
-        {problem && <p>{problem}</p>}
+        {problem && <p>{t("graphics.changeFailed")}</p>}
         <div className="flex flex-wrap gap-2">
           <button
             onClick={() => answer(keepGraphicsChange)}
             className="rounded border border-border px-2.5 py-1 text-[11px] text-text-primary hover:bg-surface-3"
           >
-            Keep
+            {t("graphics.keep")}
           </button>
           <button
             onClick={() => answer(undoGraphicsChange)}
             className="rounded border border-border px-2.5 py-1 text-[11px] text-text-primary hover:bg-surface-3"
           >
-            Go back
+            {t("graphics.goBack")}
           </button>
         </div>
       </div>

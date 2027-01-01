@@ -20,6 +20,8 @@ import { lockedManifests, noteLockedCopy } from "@/workspace/locked-copies";
 import { fallbackModule, moduleEntry, useRegistry } from "./registry";
 import { useUIStore } from "@/state/ui-store";
 import { applySavedTheme } from "./themes";
+import { shownMessage } from "@/i18n";
+import { MessageError } from "@/i18n/message-error";
 import { deleteExtensionSettings } from "./ext-settings";
 import { setExtensionName } from "./param-registry";
 import { BUILTIN_EXTENSIONS } from "./builtin";
@@ -53,7 +55,7 @@ import {
   takeDisplaced,
 } from "./instance";
 import { keptVersion, setKept } from "./pins";
-import { appBlock, runnableVersion } from "./release-picks";
+import { neededApp, runnableVersion } from "./release-picks";
 import { useRunningPlugins } from "./running-plugins";
 import { noteExtensionsStarting, useExternalPluginsSettled } from "./startup";
 import { recordAppBlock } from "./start-failures";
@@ -493,9 +495,9 @@ export function loadBuiltins(): void {
   }
 }
 
-/** Why `manifest` can't start in this build: it needs a newer Safelight. */
+/** The newer Safelight `manifest` needs to start, or null. */
 const appRefusal = (manifest: ExtensionManifest): string | null =>
-  appBlock(manifest.minAppVersion, __APP_VERSION__);
+  neededApp(manifest.minAppVersion, __APP_VERSION__);
 
 /** Import and activate an installed extension. Every caller goes through here, so
  *  the refusal of a reserved or unofficial official-only id
@@ -510,11 +512,8 @@ async function loadPlugin(
   if (refusal) throw new Error(refusal);
   const { id } = manifest;
   if (isInstanceLive(id)) return;
-  const tooOld = appRefusal(manifest);
-  if (tooOld) {
-    recordAppBlock(id, tooOld);
-    throw new Error(tooOld);
-  }
+  const needs = appRefusal(manifest);
+  if (needs) throw recordAppBlock(id, needs);
   noteCommandPermission(manifest);
   noteGitPermission(manifest);
   const url = place
@@ -687,8 +686,8 @@ export function startLockedCopy(copy: LockedCopy): Promise<void> {
   return queueEnablement(async () => {
     const manifest = lockedRunManifest(copy);
     const { id } = manifest;
-    if (isInstanceLive(id, "dev")) throw new Error(`your developer copy of ${manifest.name} is running`);
-    if (refuseIfBanned(manifest, "blocked")) throw new Error(`${manifest.name} is blocked by Safelight`);
+    if (isInstanceLive(id, "dev")) throw new MessageError("workspace.devCopyRunning", { name: manifest.name });
+    if (refuseIfBanned(manifest, "blocked")) throw new MessageError("workspace.isBlocked", { name: manifest.name });
     const shown = shownModuleOf(id);
     const hadInstalled = isInstanceLive(id, "installed");
     stopInstance(id);
@@ -867,6 +866,8 @@ async function loadExternalPluginsOnce(): Promise<void> {
 
 const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
+const asError = (e: unknown): Error => (e instanceof Error ? e : new Error(String(e)));
+
 const settle = (
   id: string,
   outcome: "keep" | "rollback",
@@ -946,15 +947,13 @@ type Superseded = "uninstalled" | "newer";
  *  uninstalled, or a newer install of it asked for, while it downloaded. Its
  *  callers see "uninstalled" only; one superseded by a newer install answers
  *  with that install's outcome instead. */
-export class InstallSupersededError extends Error {
+export class InstallSupersededError extends MessageError {
   readonly reason: Superseded;
   constructor(manifest: ExtensionManifest, reason: Superseded) {
-    super(
-      `${manifest.name} ${manifest.version} was not started: ` +
-        (reason === "uninstalled"
-          ? "it was uninstalled while it downloaded"
-          : "a newer install of it was asked for"),
-    );
+    super(reason === "uninstalled" ? "extensions.failure.uninstalledMeanwhile" : "extensions.failure.newerInstall", {
+      name: manifest.name,
+      version: manifest.version,
+    });
     this.name = "InstallSupersededError";
     this.reason = reason;
   }
@@ -1021,19 +1020,19 @@ async function performInstall(
   expectedId?: string,
 ): Promise<ExtensionManifest> {
   const plugins = privilegedPlugins();
-  if (!plugins) throw new Error("Requires the desktop app.");
+  if (!plugins) throw new MessageError("extensions.failure.needsDesktop");
   const manifest = await (version ? plugins.install(spec, version) : plugins.install(spec));
   const { id } = manifest;
   ticket.id = id;
   if (expectedId !== undefined && id !== expectedId) {
     // The files landed under the other id: put back what that id had.
-    let message = `${spec} holds ${id}, not ${expectedId}`;
+    const found = { spec, id, expected: expectedId };
     try {
       await settle(id, "rollback");
     } catch (settleError) {
-      message += `; rollback failed (${errorText(settleError)})`;
+      throw new MessageError("extensions.failure.otherIdNoRollback", { ...found, rollbackError: asError(settleError) });
     }
-    throw new Error(message);
+    throw new MessageError("extensions.failure.otherId", found);
   }
   return queueEnablement(async () => {
     const reason: Superseded | null = uninstalledSince(ticket)
@@ -1068,7 +1067,8 @@ async function swapIn(manifest: ExtensionManifest, enable: boolean): Promise<Ext
   try {
     await loadPlugin(manifest);
   } catch (e) {
-    let message = `${manifest.name} ${manifest.version} failed to start (${errorText(e)})`;
+    const failed = { name: manifest.name, version: manifest.version, error: asError(e) };
+    let failure = new MessageError("extensions.failure.start", failed);
     let restored: ExtensionManifest | null = null;
     let removed = false;
     try {
@@ -1076,16 +1076,20 @@ async function swapIn(manifest: ExtensionManifest, enable: boolean): Promise<Ext
       removed = restored === null;
     } catch (settleError) {
       // The previous copy is still in the work area; the next launch puts it back.
-      message += `; rollback failed (${errorText(settleError)})`;
+      failure = new MessageError("extensions.failure.startNoRollback", { ...failed, rollbackError: asError(settleError) });
     }
     if (restored) {
       try {
         await loadPlugin(restored);
         returnToModule(shown);
         applySavedTheme();
-        message += `; ${restored.version} was restored`;
+        failure = new MessageError("extensions.failure.startRestored", { ...failed, restored: restored.version });
       } catch (restoreError) {
-        message += `; restoring ${restored.version} also failed (${errorText(restoreError)})`;
+        failure = new MessageError("extensions.failure.startNotRestored", {
+          ...failed,
+          restored: restored.version,
+          restoreError: asError(restoreError),
+        });
       }
     }
     if (removed) {
@@ -1098,7 +1102,7 @@ async function swapIn(manifest: ExtensionManifest, enable: boolean): Promise<Ext
         checkedAt: Date.now(),
       });
     }
-    throw new Error(message);
+    throw failure;
   }
   returnToModule(shown);
   await keepSettled(id);
@@ -1304,7 +1308,7 @@ export async function updateExtensions(
     try {
       result.updated.push(await updateExtension(t.repo, t.version, t.id));
     } catch (e) {
-      result.failed.push({ id: t.id, error: errorText(e) });
+      result.failed.push({ id: t.id, error: shownMessage(e) });
     }
     onSettled?.(++settled);
   });

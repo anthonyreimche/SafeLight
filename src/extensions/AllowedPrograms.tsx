@@ -8,6 +8,7 @@
 // programs the person allowed it to run (api.programs), each with Forget.
 
 import { useEffect, useState } from "react";
+import { useT } from "@/i18n";
 import { privilegedPrograms } from "@/native/privileged";
 import type { KeptProgram } from "./api/programs";
 
@@ -18,6 +19,7 @@ const isKept = (value: unknown): value is KeptProgram => {
 };
 
 export function AllowedPrograms({ extensionId, installed }: { extensionId: string | undefined; installed: boolean }) {
+  const t = useT();
   const [allowed, setAllowed] = useState<KeptProgram[]>([]);
 
   useEffect(() => {
@@ -41,7 +43,7 @@ export function AllowedPrograms({ extensionId, installed }: { extensionId: strin
 
   return (
     <div className="text-text-muted">
-      Runs a program on this computer that you choose. Safelight asks you before it allows each program.
+      {t("store.permissions.programs")}
       {allowed.map((program) => (
         <div key={program.token} className="flex items-center gap-2">
           <span className="text-text-primary">{program.path}</span>
@@ -49,7 +51,7 @@ export function AllowedPrograms({ extensionId, installed }: { extensionId: strin
             onClick={() => void forget(program.token)}
             className="rounded px-2 py-1 text-[10px] text-text-muted hover:text-label-red"
           >
-            Forget
+            {t("store.permissions.forget")}
           </button>
         </div>
       ))}

@@ -8,7 +8,8 @@
 // that takes, whether the download is the file GitHub published, and when the
 // app may quit for the installer. Everything else (Flatpak, Nix, Arch, an
 // AppImage in a folder it can't write, a copy not installed from a .deb or
-// .rpm) is sent to the release page.
+// .rpm) is sent to the release page, a snap to its store, and a copy from the
+// Microsoft Store is left to it.
 
 "use strict";
 
@@ -18,6 +19,7 @@ const path = require("node:path");
 const { Readable, Transform } = require("node:stream");
 const { pipeline } = require("node:stream/promises");
 const { say } = require("./language.cjs");
+const { inOwnSnap } = require("./snap.cjs");
 
 const SAFELIGHT_REPO = "anthonyreimche/SafeLight";
 
@@ -37,19 +39,23 @@ function linuxPackageExt(osRelease) {
 /**
  * How this copy takes an update: `installer` opens the setup or disk image
  * and quits, `package` hands the distro package to the system and stays open,
- * `replace` puts the new AppImage in `target`'s place and restarts. Null when
- * it can't install itself. `startedByPackage` marks an AppImage running from
+ * `replace` puts the new AppImage in `target`'s place and restarts, `store`
+ * leaves it to the store the copy came from. Null when it can't install
+ * itself. `startedByPackage` marks an AppImage running from
  * the temp folder for an installed package, which is then the copy to update.
- * @param {{ platform: string, arch: string, execPath: string, env: Record<string, string | undefined>, osRelease: string, canWrite: (dir: string) => boolean, startedByPackage?: boolean }} host
- * @returns {{ kind: "installer" | "package" | "replace", ext: string, arch: string, target?: string } | null}
+ * @param {{ platform: string, arch: string, execPath: string, env: Record<string, string | undefined>, osRelease: string, canWrite: (dir: string) => boolean, startedByPackage?: boolean, windowsStore?: boolean }} host
+ * @returns {{ kind: "installer" | "package" | "replace", ext: string, arch: string, target?: string } | { kind: "store" | "microsoft-store" } | null}
  */
-function selfInstallMethod({ platform, arch, execPath, env, osRelease, canWrite, startedByPackage = false }) {
+function selfInstallMethod({ platform, arch, execPath, env, osRelease, canWrite, startedByPackage = false, windowsStore = false }) {
+  // Windows updates it, and a release reaches GitHub before the Store has it.
+  if (windowsStore) return { kind: "microsoft-store" };
   if (platform === "win32") return { kind: "installer", ext: ".exe", arch };
   // Safelight quits once the disk image is open, so its copy in Applications
   // can be replaced by the one inside.
   if (platform === "darwin") return { kind: "installer", ext: ".dmg", arch };
   if (platform !== "linux") return null;
   if (env.FLATPAK_ID) return null;
+  if (inOwnSnap(execPath, env)) return { kind: "store" };
   // The next launch runs $APPIMAGE itself, so the new one has to take its
   // place, which needs its folder to be writable.
   if (env.APPIMAGE && !startedByPackage) {
@@ -77,7 +83,7 @@ function runsOn(name, arch) {
 
 /** The release asset `method` installs, or null. */
 function pickAsset(assets, method) {
-  if (!method) return null;
+  if (!method?.ext) return null;
   const ext = method.ext.toLowerCase();
   return (
     assets.find(
@@ -89,9 +95,10 @@ function pickAsset(assets, method) {
 
 /**
  * What the update banner can offer for a release with these asset names.
- * @returns {"install" | "restart" | "release-page"}
+ * @returns {"install" | "restart" | "store" | "microsoft-store" | "release-page"}
  */
 function updateSupport(method, assetNames) {
+  if (method?.kind === "store" || method?.kind === "microsoft-store") return method.kind;
   if (!pickAsset(assetNames.map((name) => ({ name })), method)) return "release-page";
   return method.kind === "replace" ? "restart" : "install";
 }

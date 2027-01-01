@@ -6,7 +6,7 @@
 // A browse card's tag reads "category · type": the first category and the
 // type badge, from the registry's fields or, for live results, the topics.
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { ExtensionCard, Shelf, StoreExpanded, cardTag } from "./StoreCards";
 import { useExtStoreUI } from "./store-ui";
@@ -145,70 +145,6 @@ describe("ExtensionCard", () => {
     expect(screen.getByText("Export and sharing · Processing").getAttribute("title")).toBe(
       "Export and sharing · Processing",
     );
-  });
-
-  // A release made for a newer Safelight doesn't exist on this build: a card
-  // never names it, and an extension with no version that runs here isn't shown.
-  describe("when the latest needs a newer Safelight", () => {
-    afterEach(() => vi.unstubAllGlobals());
-    const blocked = result({ versions: { latest: { version: "2.0.0", from: "release", minAppVersion: "99.0.0" } } });
-    const card = (onInstall = () => {}) =>
-      render(
-        <ExtensionCard
-          index={0}
-          result={blocked}
-          thumb={null}
-          installing={false}
-          disabled={false}
-          onOpen={() => {}}
-          onInstall={onInstall}
-        />,
-      );
-
-    it("isn't shown while nothing says an older version runs here", () => {
-      const { container } = card();
-      expect(container.textContent).toBe("");
-    });
-
-    it("offers the newest version that runs here without naming the newer one", async () => {
-      const remoteManifest = vi.fn(async () => ({ version: "2.0.0", minAppVersion: "99.0.0", compatible: "1.4.0" }));
-      vi.stubGlobal("safelightNative", { plugins: { remoteManifest } });
-      const onInstall = vi.fn();
-      card(onInstall);
-      const install = (await screen.findByRole("button", { name: "Install" })) as HTMLButtonElement;
-      expect(install.disabled).toBe(false);
-      expect(install.title).toBe("");
-      expect(screen.queryByText(/2\.0\.0|needs Safelight/i)).toBeNull();
-      expect(remoteManifest).toHaveBeenCalledWith("acme/warp");
-      install.click();
-      expect(onInstall).toHaveBeenCalledTimes(1);
-    });
-
-    it("isn't shown when no version runs here", async () => {
-      const remoteManifest = vi.fn(async () => ({ version: "2.0.0", minAppVersion: "99.0.0", compatible: null }));
-      vi.stubGlobal("safelightNative", { plugins: { remoteManifest } });
-      const { container } = card();
-      await vi.waitFor(() => expect(remoteManifest).toHaveBeenCalled());
-      await Promise.resolve();
-      expect(container.textContent).toBe("");
-    });
-
-    it("asks nothing for an extension whose latest runs here", () => {
-      const remoteManifest = vi.fn(async () => null);
-      vi.stubGlobal("safelightNative", { plugins: { remoteManifest } });
-      render(
-        <ExtensionCard
-          index={0}
-          result={result()}
-          thumb={null}
-          installing={false}
-          disabled={false}
-          onOpen={() => {}}
-          onInstall={() => {}}
-        />,
-      );
-      expect(remoteManifest).not.toHaveBeenCalled();
-    });
   });
 
   it("sets its own text size, so a detail-page shelf matches the browse grid", () => {
