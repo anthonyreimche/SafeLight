@@ -3709,7 +3709,7 @@ describe("RenderBridge display profile", () => {
     expect(transforms(worker)).toEqual([DISPLAY]);
 
     useDisplayProfile.setState({ status: "loading", path: "/other.icc" }, true);
-    useDisplayProfile.setState({ status: "error", path: "/other.icc", error: "no" }, true);
+    useDisplayProfile.setState({ status: "error", path: "/other.icc", error: "graphics.profile.unread" }, true);
     expect(transforms(worker)).toEqual([DISPLAY, null]);
   });
 

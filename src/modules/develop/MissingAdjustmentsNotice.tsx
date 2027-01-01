@@ -9,6 +9,7 @@
 // dismissed one stays away for the session.
 
 import { create } from "zustand";
+import { useT, type CoreKey } from "@/i18n";
 import { missingAdjustments } from "@/extensions/essential-params";
 import {
   setExtensionEnabled,
@@ -30,6 +31,7 @@ const dismiss = (id: string) => useDismissed.setState((s) => ({ ids: [...s.ids, 
 export const resetDismissedAdjustments = () => useDismissed.setState({ ids: [] });
 
 export function MissingAdjustmentsNotice() {
+  const t = useT();
   const params = useDevelopStore((s) => s.params);
   const asShotTemperature = useDevelopStore((s) => s.asShotTemperature);
   const settled = useExternalPluginsSettled((s) => s.settled);
@@ -46,7 +48,7 @@ export function MissingAdjustmentsNotice() {
     const repo = officialExtension(e.id)?.repo;
     const action: CanvasNoticeAction | undefined = off
       ? {
-          label: "Turn on",
+          label: t("develop.missing.turnOn"),
           // A refused start is recorded as a start failure, which this notice then names.
           run: () =>
             void setExtensionEnabled(e.id, true).catch((error: unknown) =>
@@ -54,11 +56,11 @@ export function MissingAdjustmentsNotice() {
             ),
         }
       : repo
-        ? { label: "View in Extensions", run: () => openExtensionsOn(repo) }
+        ? { label: t("dock.viewInExtensions", { extensions: t("shell.extensions") }), run: () => openExtensionsOn(repo) }
         : undefined;
     return (
       <CanvasNotice key={e.id} actions={action ? [action] : undefined} onDismiss={() => dismiss(e.id)}>
-        This photo uses adjustments from {e.name}, which {off ? "is turned off" : notRunning(failures[e.id])}.
+        {t(off ? "develop.missing.off" : notRunning(failures[e.id]), { name: e.name })}
       </CanvasNotice>
     );
   });
@@ -66,7 +68,7 @@ export function MissingAdjustmentsNotice() {
 
 /** Why an essential that is turned on isn't running: an installed one that was
  *  refused or failed to start, else it isn't installed. */
-function notRunning(failure: StartFailure | undefined): string {
-  if (!failure) return "isn't installed";
-  return failure.reason === "needs app" ? "needs a newer version of Safelight" : "didn't start";
+function notRunning(failure: StartFailure | undefined): CoreKey {
+  if (!failure) return "develop.missing.notInstalled";
+  return failure.reason === "needs app" ? "develop.missing.needsApp" : "develop.missing.notStarted";
 }

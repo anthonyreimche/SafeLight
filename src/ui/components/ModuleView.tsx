@@ -13,6 +13,7 @@ import {
 } from "@/extensions/registry";
 import { installMissingEssentials, useEssentialsMigration } from "@/extensions/essentials-migration";
 import { useExternalPluginsSettled } from "@/extensions/loader";
+import { useT } from "@/i18n";
 import { detachedModule } from "@/state/detach";
 import { useUIStore } from "@/state/ui-store";
 import { AppShell } from "./AppShell";
@@ -29,6 +30,7 @@ import { openEssentials } from "./EssentialsNotice";
 // may simply not have loaded yet, so the window waits, then reports, and keeps
 // its re-attach control.
 export function ModuleView({ id }: { id: ModuleId }) {
+  const t = useT();
   const mod = useRegistry((s) => moduleEntry(s.modules, id));
   const fallback = useModules().find((m) => m.id !== id)?.id;
   const settled = useExternalPluginsSettled((s) => s.settled);
@@ -53,7 +55,8 @@ export function ModuleView({ id }: { id: ModuleId }) {
           Status ? (
             <ErrorBoundary
               key={id}
-              what={`Module "${mod.label}" status bar`}
+              part="moduleStatusBar"
+              id={mod.label}
               className="text-danger"
             >
               <Status />
@@ -63,7 +66,8 @@ export function ModuleView({ id }: { id: ModuleId }) {
       >
         <ErrorBoundary
           key={id}
-          what={`Module "${mod.label}"`}
+          part="module"
+          id={mod.label}
           className="flex flex-1 items-center justify-center text-center text-sm text-danger"
         >
           <Main />
@@ -77,8 +81,8 @@ export function ModuleView({ id }: { id: ModuleId }) {
       <div className="flex flex-1 items-center justify-center text-center text-text-muted">
         <p className="text-sm">
           {settled
-            ? `${moduleLabel(id)} isn't available in this window. Enable its extension, or re-attach.`
-            : `Waiting for the ${moduleLabel(id)} extension…`}
+            ? t("window.moduleMissing", { module: moduleLabel(id) })
+            : t("window.moduleWaiting", { module: moduleLabel(id) })}
         </p>
       </div>
     </AppShell>
@@ -90,6 +94,7 @@ export function ModuleView({ id }: { id: ModuleId }) {
  *  button installs them from the official list built into the app, for a first
  *  run that couldn't reach the network. */
 function NoModules({ settled }: { settled: boolean }) {
+  const t = useT();
   const status = useEssentialsMigration((s) => s.status);
   const installing = status === "installing";
   return (
@@ -98,11 +103,9 @@ function NoModules({ settled }: { settled: boolean }) {
       <main className="flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center gap-3 bg-surface-0 text-center text-text-muted">
         {settled && (
           <>
-            <p className="text-sm">Library and Develop aren't installed.</p>
+            <p className="text-sm">{t("essentials.noModules")}</p>
             <p className="max-w-sm text-xs">
-              {status === "failed"
-                ? "They couldn't be downloaded. Check your internet connection and try again."
-                : "They are Safelight's own extensions and download once, so this needs an internet connection."}
+              {t(status === "failed" ? "essentials.noModules.failed" : "essentials.noModules.why")}
             </p>
             <div className="flex items-center gap-2">
               <button
@@ -110,13 +113,13 @@ function NoModules({ settled }: { settled: boolean }) {
                 disabled={installing}
                 className="rounded bg-slider-fill px-3 py-1 text-[11px] font-medium text-on-accent hover:opacity-90 disabled:opacity-50"
               >
-                {installing ? "Installing…" : "Install the essentials"}
+                {t(installing ? "welcome.install.installing" : "essentials.install")}
               </button>
               <button
                 onClick={openEssentials}
                 className="rounded border border-border px-3 py-1 text-[11px] text-text-primary hover:bg-surface-3"
               >
-                Open Extensions
+                {t("essentials.openExtensions")}
               </button>
             </div>
           </>

@@ -21,6 +21,7 @@
 // request (see clearExtensionCursors, called from registry.unregisterExtension).
 
 import { create } from "zustand";
+import { translatedLabels, type CoreKey } from "@/i18n";
 
 /** A cursor definition: either a native CSS cursor value, or a custom image
  *  (inline `<svg…>` markup or an image/data URL) positioned by a hotspot. */
@@ -110,24 +111,27 @@ export const BUILTIN_CURSORS: Record<string, CursorSpec> = {
   pick: { image: SAMPLE_RING_SVG, hotspotX: 12, hotspotY: 12, fallback: "crosshair" },
 };
 
+const CURSOR_KEYS = {
+  pick: "cursors.pick",
+  pan: "cursors.pan",
+  panning: "cursors.panning",
+  "zoom-in": "action.develop.zoomIn",
+  "zoom-out": "action.develop.zoomOut",
+  crosshair: "cursors.crosshair",
+  "crop-move": "cursors.crop-move",
+  "crop-resize-nwse": "cursors.crop-resize-nwse",
+  "crop-resize-nesw": "cursors.crop-resize-nesw",
+  "crop-resize-ns": "cursors.crop-resize-ns",
+  "crop-resize-ew": "cursors.crop-resize-ew",
+  "crop-rotate": "cursors.crop-rotate",
+} as const satisfies Record<string, CoreKey>;
+
 /** Canonical human-facing names for the cursor tokens users interact with. This
  *  is the single source of truth for the wording: core UI and any cursor-restyling
  *  extension read these (exposed via api.cursors.labels) so a cursor is never
- *  called one thing here and another thing in a plugin. Keyed by token id. */
-export const CURSOR_LABELS: Record<string, string> = {
-  pick: "Colour picker",
-  pan: "Pan",
-  panning: "Pan (dragging)",
-  "zoom-in": "Zoom in",
-  "zoom-out": "Zoom out",
-  crosshair: "Crosshair",
-  "crop-move": "Move",
-  "crop-resize-nwse": "Resize (↖↘)",
-  "crop-resize-nesw": "Resize (↗↙)",
-  "crop-resize-ns": "Resize (↕)",
-  "crop-resize-ew": "Resize (↔)",
-  "crop-rotate": "Rotate",
-};
+ *  called one thing here and another thing in a plugin. Keyed by token id, in
+ *  the language in use when one is read. */
+export const CURSOR_LABELS: Readonly<Record<string, string>> = translatedLabels(CURSOR_KEYS);
 
 interface CursorState {
   cursors: Record<string, RegisteredCursor>;

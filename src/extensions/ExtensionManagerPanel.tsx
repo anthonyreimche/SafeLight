@@ -38,6 +38,7 @@ import {
   usePluginRunning,
 } from "./loader";
 import { bundledManifest, isBundledCopy, listExtensions } from "./bundled";
+import { shownMessage, useT, type CoreKey, type Translate } from "@/i18n";
 import { DEVTOOLS_EXTENSION_ID } from "./official-extensions";
 import { BUILTIN_EXTENSIONS } from "./builtin";
 import { useRegistry } from "./registry";
@@ -58,11 +59,12 @@ import {
   loadStoreVocabulary,
   updateNote,
   useExtStoreUI,
+  useStoreVocabulary,
   type StoreOwned,
   type StoreSearchSort,
   type StoreSort,
 } from "./store-ui";
-import { byPopularity, categoryInfo, groupsUnder, inCategory, inGroup, OTHER } from "./store-categories";
+import { byPopularity, categoryInfo, groupsUnder, inCategory, inGroup, OTHER, shownCategory } from "./store-categories";
 import { StoreIndex } from "./StoreIndex";
 import { StoreRail, type StoreSection } from "./StoreRail";
 import {
@@ -75,9 +77,10 @@ import {
   useReviewedFor,
   useBannedReason,
 } from "./trust";
-import { checkReview, gateReviewed } from "./install-gate";
+import { checkReview, extensionsPlace, gateReviewed } from "./install-gate";
 import { setKept, usePins } from "./pins";
 import { keepAfterInstall } from "./release-picks";
+import { useNoVersionHere } from "./use-latest-remote";
 import { UpdateNotes } from "./ReleaseNotes";
 import { aiUseOf } from "./ai-use";
 import { VerifiedBadge, FlaggedBadge } from "./TrustBadges";
@@ -120,19 +123,19 @@ interface OwnedEntry {
   manifest?: ExtensionManifest;
 }
 
-const OWNED: { value: StoreOwned; label: string }[] = [
-  { value: "all", label: "All" },
-  { value: "installed", label: "Installed" },
-  { value: "available", label: "Not installed" },
+const OWNED: { value: StoreOwned; label: CoreKey }[] = [
+  { value: "all", label: "store.show.all" },
+  { value: "installed", label: "store.show.installed" },
+  { value: "available", label: "store.show.available" },
 ];
 
-const SORTS: { id: StoreSort; label: string }[] = [
-  { id: "popular", label: "Popular" },
-  { id: "updated", label: "Recent" },
-  { id: "name", label: "Name" },
+const SORTS: { id: StoreSort; label: CoreKey }[] = [
+  { id: "popular", label: "store.sort.popular" },
+  { id: "updated", label: "store.sort.updated" },
+  { id: "name", label: "store.sort.name" },
 ];
-const SEARCH_SORTS: { id: StoreSearchSort; label: string }[] = [
-  { id: "best", label: "Best match" },
+const SEARCH_SORTS: { id: StoreSearchSort; label: CoreKey }[] = [
+  { id: "best", label: "store.sort.best" },
   ...SORTS,
 ];
 
@@ -169,30 +172,30 @@ async function photosUsing(extensionId: string): Promise<number> {
  *  it is off or gone, so ask first. Disabling is undone with one click, so it
  *  goes ahead at once when no photo uses it; uninstalling deletes the files,
  *  so it always asks. */
-async function confirmPhotosUsing(id: string, name: string, removing: boolean): Promise<boolean> {
+async function confirmPhotosUsing(t: Translate, id: string, name: string, removing: boolean): Promise<boolean> {
   const count = await photosUsing(id);
   const bundled = removing ? bundledManifest(id) : undefined;
   if (count === 0 || bundled) {
     if (!removing) return true;
     return confirmDialog({
-      title: `Uninstall ${name}`,
+      title: t("store.uninstallNamed", { name }),
       message: bundled
-        ? `Version ${bundled.version}, which comes with Safelight, is used again.`
-        : "Its files are deleted from this computer. You can install it again from the open source extension library.",
-      confirmLabel: "Uninstall",
+        ? t("store.uninstall.included", { version: bundled.version })
+        : t("store.uninstall.message"),
+      confirmLabel: t("store.uninstall"),
       variant: "danger",
     });
   }
-  const uses = count === 1 ? `1 photo uses ${name}. It'll` : `${count} photos use ${name}. They'll`;
   return confirmDialog({
-    title: removing ? `Uninstall ${name}` : `Disable ${name}`,
-    message: `${uses} render and export without it until it's ${removing ? "installed" : "enabled"} again.`,
-    confirmLabel: removing ? "Uninstall" : "Disable",
+    title: t(removing ? "store.uninstallNamed" : "store.disableNamed", { name }),
+    message: t(removing ? "store.uninstall.inUse" : "store.disable.inUse", { count, name }),
+    confirmLabel: t(removing ? "store.uninstall" : "store.disable"),
     variant: removing ? "danger" : "default",
   });
 }
 
 export function ExtensionManagerPanel() {
+  const t = useT();
   const native = window.safelightNative;
   const topic = useSettings((s) => s.extensionTopic);
   const checkUpdates = useSettings((s) => s.checkExtensionUpdates);
@@ -207,7 +210,7 @@ export function ExtensionManagerPanel() {
   const pendingDetail = useExtStoreUI((s) => s.pendingDetail);
   const browse = useExtStoreUI((s) => s.browse);
   const group = useExtStoreUI((s) => s.group);
-  const vocabulary = useExtStoreUI((s) => s.vocabulary);
+  const vocabulary = useStoreVocabulary();
   const kits = useExtStoreUI((s) => s.kits);
   const kitId = useExtStoreUI((s) => s.kit);
   const sort = useExtStoreUI((s) => s.sort);
@@ -226,11 +229,11 @@ export function ExtensionManagerPanel() {
 
   const [list, setList] = useState<ExtensionManifest[]>([]);
   const [listed, setListed] = useState(!native);
-  const [results, setResults] = useState<ExtensionSearchResult[] | null>(null);
+  const [allResults, setResults] = useState<ExtensionSearchResult[] | null>(null);
   // What an empty query returns, whatever Browse's query is now: the detail
   // page's chips, Works with and More shelves draw on it. `catalogFor` is the
   // topic and reload it was last asked for.
-  const [catalog, setCatalog] = useState<ExtensionSearchResult[] | null>(null);
+  const [allCatalog, setCatalog] = useState<ExtensionSearchResult[] | null>(null);
   const catalogFor = useRef<string | null>(null);
   // Best thumbnail per repo, resolved in one batched main-process call when the
   // results change (manifest icon → custom social preview → avatar). Search
@@ -252,7 +255,7 @@ export function ExtensionManagerPanel() {
   const [note, setNote] = useState<{ text: string; error: boolean } | null>(null);
   const setMsg = (text: string | null, error = false) =>
     setNote(text === null ? null : { text, error });
-  const failMsg = (e: unknown) => setMsg(e instanceof Error ? e.message : String(e), true);
+  const failMsg = (e: unknown) => setMsg(shownMessage(e), true);
   const statusFooter = note && (
     <div
       role="status"
@@ -372,7 +375,7 @@ export function ExtensionManagerPanel() {
       if (catalogFor.current === catalogKey) setCatalog(r);
     };
     setSearching(true);
-    const t = setTimeout(() => {
+    const timer = setTimeout(() => {
       if (!q) catalogFor.current = catalogKey;
       native.plugins
         .search(q, topic, force)
@@ -395,7 +398,7 @@ export function ExtensionManagerPanel() {
           if (searchSeq.current === seq) setSearching(false);
         });
     }, query ? 350 : 0);
-    return () => clearTimeout(t);
+    return () => clearTimeout(timer);
   }, [query, topic, native, reloadNonce]);
 
   // Upgrade browse-card thumbnails via one batched main-process call (parallel,
@@ -406,11 +409,11 @@ export function ExtensionManagerPanel() {
   // for anything an event missed.
   useEffect(() => {
     const gh = native?.github;
-    if (!gh?.thumbnails || !results || results.length === 0) return;
+    if (!gh?.thumbnails || !allResults || allResults.length === 0) return;
     // Registry-backed results already carry a thumbnail baked by the index build,
     // so re-resolving them at runtime would add round-trips and nothing else —
     // only the live-search fallback path needs icon/og resolution here.
-    const needs = results.filter((r) => r.source !== "registry");
+    const needs = allResults.filter((r) => r.source !== "registry");
     if (needs.length === 0) return;
     // Force a fresh resolution only when an explicit ↻ advanced the nonce; a new
     // results array from typing keeps using the caches.
@@ -431,7 +434,7 @@ export function ExtensionManagerPanel() {
       alive = false;
       off?.();
     };
-  }, [results, native, reloadNonce]);
+  }, [allResults, native, reloadNonce]);
 
   const install = async (
     installSpec: string,
@@ -443,7 +446,7 @@ export function ExtensionManagerPanel() {
     // clearer path so the user never watches a doomed download spin.
     const banned = repo ? bannedReason(repo) : null;
     if (banned) {
-      setMsg(`Blocked — this extension is flagged as unsafe: ${banned}.`, true);
+      setMsg(t("store.done.blocked", { reason: banned }), true);
       return;
     }
     // A second click on the same card while it checks would run the gate twice.
@@ -488,8 +491,8 @@ export function ExtensionManagerPanel() {
       const net = manifest.permissions?.network;
       setMsg(
         net && net.length
-          ? `Installed ${manifest.name}. It requests network access to ${net.join(", ")} — restart Safelight to allow it.`
-          : `Installed ${manifest.name}.`,
+          ? t("store.done.installedNetwork", { name: manifest.name, origins: net.join(", ") })
+          : t("store.done.installed", { name: manifest.name }),
       );
       refresh();
     } catch (e) {
@@ -505,11 +508,11 @@ export function ExtensionManagerPanel() {
   const remove = async (id: string) => {
     setMsg(null);
     try {
-      if (!(await confirmPhotosUsing(id, nameOf(id), true))) return;
+      if (!(await confirmPhotosUsing(t, id, nameOf(id), true))) return;
       setBusy(id);
       await uninstallPlugin(id);
       forgetSource(id);
-      setMsg("Uninstalled. Its files were deleted.");
+      setMsg(t("store.done.uninstalled"));
       if (view === "detail") back(); // leave the now-removed extension's page
       refresh();
     } catch (e) {
@@ -524,7 +527,7 @@ export function ExtensionManagerPanel() {
     setMsg(null);
     try {
       const manifest = await updateExtension(repo, updates[id]?.latestTag ?? undefined, id);
-      setMsg(`Updated ${manifest.name} to ${manifest.version}.`);
+      setMsg(t("store.done.updated", { name: manifest.name, version: manifest.version }));
       refresh();
     } catch (e) {
       failMsg(e);
@@ -545,12 +548,16 @@ export function ExtensionManagerPanel() {
         (settled) => setUpdatingAll({ settled, total }),
       );
       if (failed.length === 0)
-        setMsg(`Updated ${updated.length} extension${updated.length === 1 ? "" : "s"}.`);
+        setMsg(t("store.done.updatedAll", { count: updated.length }));
       else
         setMsg(
-          `Updated ${updated.length} of ${total}. Couldn't update ` +
-            failed.map((f) => `${nameOf(f.id)}: ${f.error}`).join("; ") +
-            ".",
+          t("store.done.updatedSome", {
+            updated: updated.length,
+            total,
+            failures: failed
+              .map((f) => t("store.done.failure", { name: nameOf(f.id), error: f.error }))
+              .join(t("store.done.failureGap")),
+          }),
           true,
         );
       refresh();
@@ -563,7 +570,7 @@ export function ExtensionManagerPanel() {
   const toggle = (id: string, enable: boolean) => {
     setMsg(null);
     void (async () => {
-      if (!enable && !(await confirmPhotosUsing(id, nameOf(id), false))) return;
+      if (!enable && !(await confirmPhotosUsing(t, id, nameOf(id), false))) return;
       await setExtensionEnabled(id, enable);
     })().catch(failMsg);
   };
@@ -575,9 +582,22 @@ export function ExtensionManagerPanel() {
   const isInstalled = (r: ExtensionSearchResult) => isInstalledRepo(r.fullName);
   const enabled = (id: string) => !disabledIds.includes(id);
 
+  // An extension with no version for this Safelight isn't listed unless it's
+  // installed; its own page, opened from a link, says why.
+  const noVersion = useNoVersionHere(allCatalog, allResults);
+  const listedHere = (r: ExtensionSearchResult) => isInstalled(r) || noVersion(r) === null;
+  const catalog = allCatalog?.filter(listedHere) ?? null;
+  const results = allResults?.filter(listedHere) ?? null;
+  // The Import field can name one too. A branch is judged by the install.
+  const specRepo = spec.includes("#") || spec.includes("/tree/") ? null : repoFromSpec(spec);
+  const specListed = [...(allCatalog ?? []), ...(allResults ?? [])].find(
+    (r) => r.fullName.toLowerCase() === specRepo,
+  );
+  const specBlocked = specListed ? noVersion(specListed) : null;
+
   // The registry's discontinued marks, read from the whole catalogue.
-  const catalogList = catalog ?? results ?? [];
-  const discontinuedOf = (repo: string | null) => discontinuedFor(repo, catalogList, isInstalledRepo);
+  const catalogList = allCatalog ?? allResults ?? [];
+  const discontinuedOf = (repo: string | null) => discontinuedFor(repo, catalogList, isInstalledRepo, listedHere);
   const installReplacement = (repo: string) =>
     void install(
       repo,
@@ -616,7 +636,7 @@ export function ExtensionManagerPanel() {
   // Every installed extension as a store result, so Browse lists and manages it
   // beside the rest: its catalogue entry under its own name when the registry
   // lists it, else one made from its manifest (the built-ins, custom imports).
-  const listing = new Map([...catalogList, ...(results ?? [])].map((r) => [r.fullName.toLowerCase(), r]));
+  const listing = new Map([...catalogList, ...(allResults ?? [])].map((r) => [r.fullName.toLowerCase(), r]));
   const localResult = (key: string, name: string, description?: string): ExtensionSearchResult => ({
     fullName: key,
     name,
@@ -659,14 +679,14 @@ export function ExtensionManagerPanel() {
     const on = e.locked || enabled(e.id);
     const removable = !!e.manifest && !e.locked && !isBundledCopy(e.manifest);
     const menu: ContextMenuEntry[] = [];
-    if (extSettings[e.id] && on) menu.push({ label: "Settings", onClick: () => openSettings(e.id) });
+    if (extSettings[e.id] && on) menu.push({ label: t("store.settings"), onClick: () => openSettings(e.id) });
     if (e.repo) {
       const repo = e.repo;
-      menu.push({ label: "Change version…", onClick: () => openDetail(repo) });
+      menu.push({ label: t("store.changeVersion"), onClick: () => openDetail(repo) });
     }
     if (removable) {
       if (menu.length > 0) menu.push("separator");
-      menu.push({ label: "Uninstall", danger: true, disabled: busy !== null, onClick: () => void remove(e.id) });
+      menu.push({ label: t("store.uninstall"), danger: true, disabled: busy !== null, onClick: () => void remove(e.id) });
     }
     return {
       id: e.id,
@@ -692,7 +712,8 @@ export function ExtensionManagerPanel() {
   // the store only ever offers what can actually be installed. The browser
   // build has only its built-ins to list.
   const ownedView: StoreOwned = native ? owned : "installed";
-  const openInfo = browse === "home" ? null : categoryInfo(browse, vocabulary);
+  const openCategory = browse === "home" ? null : categoryInfo(browse, vocabulary);
+  const openInfo = openCategory && shownCategory(t, openCategory);
   const browseKey = openInfo ? openInfo.slug : "home";
   const searched = !!query.trim();
   const shelfView = !searched && !openInfo && ownedView !== "installed";
@@ -707,7 +728,7 @@ export function ExtensionManagerPanel() {
       (r) =>
         !q ||
         rank.has(r.fullName.toLowerCase()) ||
-        [r.name, r.fullName, r.description].some((t) => t?.toLowerCase().includes(q)),
+        [r.name, r.fullName, r.description].some((text) => text?.toLowerCase().includes(q)),
     );
   // Discontinued extensions are found by a search only, and listed last.
   const notInstalled = results?.filter((r) => !isInstalled(r) && !isDiscontinued(r)) ?? null;
@@ -756,7 +777,7 @@ export function ExtensionManagerPanel() {
   // redundant. Waiting updates come first.
   const shownName = (r: ExtensionSearchResult) => r.name ?? r.fullName.split("/")[1] ?? r.fullName;
   const shownSort: StoreSearchSort = searched ? searchSort : sort;
-  const sortOptions = (searched ? SEARCH_SORTS : SORTS).map((s) => ({ value: s.id, label: s.label }));
+  const sortOptions = (searched ? SEARCH_SORTS : SORTS).map((s) => ({ value: s.id, label: t(s.label) }));
   const chooseSort = (v: string) => {
     const store = useExtStoreUI.getState();
     if (searched) store.setSearchSort(v as StoreSearchSort);
@@ -793,10 +814,10 @@ export function ExtensionManagerPanel() {
       .slice(0, TEXT_SHELF_LIMIT);
     const popular = [...filtered].sort(byPopularity).slice(0, TEXT_SHELF_LIMIT);
     const all = [
-      { id: "updates", title: "Updates", items: waiting.slice(0, UPDATES_SHOWN) },
-      { id: "featured", title: "Featured", items: featured },
-      { id: "popular", title: "Popular", items: popular },
-      { id: "new", title: "New", items: newest },
+      { id: "updates", title: t("store.nav.updates"), items: waiting.slice(0, UPDATES_SHOWN) },
+      { id: "featured", title: t("store.shelf.featured"), items: featured },
+      { id: "popular", title: t("store.shelf.popular"), items: popular },
+      { id: "new", title: t("store.shelf.new"), items: newest },
     ].filter((s) => s.items.length > 0);
     return all.length > 0 ? all : null;
   })();
@@ -810,7 +831,7 @@ export function ExtensionManagerPanel() {
       const manifest = list.find((m) => repoFor(m)?.toLowerCase() === lower);
       // A live search can match a repo past the catalogue's first page.
       const matches = (r: ExtensionSearchResult) => r.fullName.toLowerCase() === lower;
-      const search = catalog?.find(matches) ?? results?.find(matches);
+      const search = allCatalog?.find(matches) ?? allResults?.find(matches);
       const name = manifest?.name ?? search?.name ?? sel.split("/")[1] ?? sel;
       return {
         repo: sel, // sel is the "owner/repo" we opened the detail with
@@ -872,7 +893,11 @@ export function ExtensionManagerPanel() {
           name={m.name}
           version={m.version}
           repo={repo}
-          description={keptHere ? `Kept at ${m.version} · ${upd.latestTag} is available` : updateNote(m.version, upd)}
+          description={
+            keptHere
+              ? t("store.updates.kept", { version: m.version, latest: upd.latestTag ?? "" })
+              : updateNote(t, m.version, upd)
+          }
           enabled={enabled(m.id)}
           busy={busy !== null}
           hasSettings={!!extSettings[m.id]}
@@ -898,7 +923,7 @@ export function ExtensionManagerPanel() {
           onClick={back}
           className="flex h-7 shrink-0 items-center gap-1 border-b border-border-subtle px-3 text-[11px] text-text-secondary hover:text-text-primary"
         >
-          ← Back
+          {t("store.back")}
         </button>
         <ExtensionDetail
           key={selected}
@@ -959,20 +984,20 @@ export function ExtensionManagerPanel() {
               <div className="flex items-center justify-between gap-2">
                 <SectionLabel>
                   {installable.length > 0
-                    ? `${installable.length} update${installable.length > 1 ? "s" : ""} available`
-                    : "Updates"}
+                    ? t("store.updates.available", { count: installable.length })
+                    : t("store.nav.updates")}
                 </SectionLabel>
                 <div className="flex items-center gap-1.5">
                   {(updatingAll || installable.length > 0) && (
                     <button
                       onClick={() => void updateAll(installable)}
                       disabled={busy !== null}
-                      title="Update every extension listed here that can be updated"
+                      title={t("store.updates.all.tooltip")}
                       className="shrink-0 rounded bg-slider-fill px-3 py-1 font-medium text-on-accent hover:opacity-90 disabled:opacity-40"
                     >
                       {updatingAll
-                        ? `Updating ${updatingAll.settled} of ${updatingAll.total}…`
-                        : `Update all (${installable.length})`}
+                        ? t("store.updates.progress", { done: updatingAll.settled, total: updatingAll.total })
+                        : t("store.updates.all", { count: installable.length })}
                     </button>
                   )}
                   <button
@@ -981,8 +1006,8 @@ export function ExtensionManagerPanel() {
                       for (const m of list) void checkExtensionUpdate(m, true);
                     }}
                     disabled={busy !== null}
-                    title="Check all installed extensions for new releases"
-                    aria-label="Check for updates"
+                    title={t("store.updates.check")}
+                    aria-label={t("store.updates.check.label")}
                     className="rounded px-1.5 text-[12px] leading-none text-text-muted hover:text-text-primary disabled:opacity-40"
                   >
                     ↻
@@ -992,9 +1017,7 @@ export function ExtensionManagerPanel() {
 
               {pending.length === 0 ? (
                 <div className="text-text-muted">
-                  All installed extensions are up to date. Updating downloads the
-                  latest release and reinstalls the extension in place; your
-                  settings are kept.
+                  {t("store.updates.none")}
                 </div>
               ) : (
                 <div className={rows}>{pending.map(updateRow)}</div>
@@ -1017,8 +1040,8 @@ export function ExtensionManagerPanel() {
                 <input
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder={native ? "Search, or say what you want to do: “grainy”, “rename files”" : "Search built-in extensions…"}
-                  aria-label="Search official extensions"
+                  placeholder={t(native ? "store.search.placeholder" : "store.search.placeholderBuiltIn")}
+                  aria-label={t("store.search.label")}
                   spellCheck={false}
                   autoFocus
                   className="min-w-0 flex-1 rounded bg-surface-2 px-2 py-1 text-text-primary outline-none placeholder:text-text-muted focus:bg-surface-3"
@@ -1027,10 +1050,10 @@ export function ExtensionManagerPanel() {
                   <div className="shrink-0 whitespace-nowrap">
                     <SegmentedControl
                       size="sm"
-                      ariaLabel="Show"
+                      ariaLabel={t("store.show")}
                       value={owned}
                       onChange={(v) => useExtStoreUI.getState().setOwned(v as StoreOwned)}
-                      options={OWNED}
+                      options={OWNED.map((o) => ({ ...o, label: t(o.label) }))}
                     />
                   </div>
                 )}
@@ -1045,7 +1068,7 @@ export function ExtensionManagerPanel() {
                       value={shownSort}
                       onChange={chooseSort}
                       options={sortOptions}
-                      title="Sort"
+                      title={t("store.sort")}
                       className={SORT_WIDTH}
                     />
                   ))}
@@ -1053,8 +1076,8 @@ export function ExtensionManagerPanel() {
                   <button
                     onClick={reload}
                     disabled={searching}
-                    title="Reload the extension list and search results"
-                    aria-label="Reload"
+                    title={t("store.reload")}
+                    aria-label={t("window.reload")}
                     className="rounded px-1.5 text-[12px] leading-none text-text-muted hover:text-text-primary disabled:opacity-40"
                   >
                     ↻
@@ -1074,19 +1097,19 @@ export function ExtensionManagerPanel() {
                     value={shownSort}
                     onChange={chooseSort}
                     options={sortOptions}
-                    title="Sort"
+                    title={t("store.sort")}
                   />
                 </div>
               )}
 
-              {openGroups.length > 1 && (
+              {openInfo && openGroups.length > 1 && (
                 <SegmentedControl
                   size="sm"
-                  ariaLabel={`Narrow ${openInfo?.label}`}
+                  ariaLabel={t("store.narrow", { category: openInfo.label })}
                   value={openGroup?.slug ?? ""}
                   onChange={(v) => useExtStoreUI.getState().openCategory(browseKey, v || null)}
                   options={[
-                    { value: "", label: `All ${counts.get(browseKey)}` },
+                    { value: "", label: t("store.narrow.all", { count: counts.get(browseKey) ?? 0 }) },
                     ...openGroups.map((g) => ({ value: g.slug, label: `${g.label} ${counts.get(g.slug)}` })),
                   ]}
                 />
@@ -1116,7 +1139,7 @@ export function ExtensionManagerPanel() {
                         layout={sh.id === "featured" ? "picture" : "text"}
                         more={
                           sh.id === "updates" && pending.length > UPDATES_SHOWN
-                            ? { label: `See all ${pending.length}`, onOpen: () => setSection("Updates") }
+                            ? { label: t("store.updates.seeAll", { count: pending.length }), onOpen: () => setSection("Updates") }
                             : undefined
                         }
                         items={sh.items}
@@ -1132,17 +1155,13 @@ export function ExtensionManagerPanel() {
                 </div>
               ) : browsable && browsable.length === 0 ? (
                 <div className="text-text-muted">
-                  {ownedView === "installed"
-                    ? searched
-                      ? `No installed extensions match “${query}”${openInfo ? ` in ${openInfo.label}` : ""}.`
-                      : `No ${openInfo ? `${openInfo.label} ` : ""}extensions installed.`
-                    : searched || !openInfo
-                      ? `${searched ? `No extensions found for “${query}”` : "No new extensions found"}${
-                          openInfo ? ` in ${openInfo.label}` : ""
-                        } (topic: ${topic}).`
-                      : everyInstalled && ownedView === "available"
-                        ? `You have every ${openInfo.label} extension installed.`
-                        : `No ${openInfo.label} extensions yet.`}
+                  {nothingListed(t, {
+                    installedOnly: ownedView === "installed",
+                    query: searched ? query : null,
+                    category: openInfo?.label ?? null,
+                    topic,
+                    everyInstalled: everyInstalled && ownedView === "available",
+                  })}
                 </div>
               ) : (
                 <div
@@ -1173,41 +1192,47 @@ export function ExtensionManagerPanel() {
 
               {hiddenUnverified > 0 && (
                 <div className="text-text-muted">
-                  {`${hiddenUnverified} unverified ${
-                    hiddenUnverified === 1 ? "extension" : "extensions"
-                  } hidden — “Only verified extensions” is on (Preferences ▸ Extensions).`}
+                  {t("store.hiddenUnverified", {
+                    count: hiddenUnverified,
+                    setting: t("prefs.extensions.onlyVerified"),
+                    place: extensionsPlace(t),
+                  })}
                 </div>
               )}
 
               {native ? (
                 /* Import custom extension */
                 <div className="border-t border-border-subtle pt-3">
-                  <SectionLabel>Import custom extension</SectionLabel>
+                  <SectionLabel>{t("store.import.title")}</SectionLabel>
                   <div className="mt-1 flex gap-1.5">
                     <input
                       value={spec}
                       onChange={(e) => setSpec(e.target.value)}
                       onKeyDown={(e) => {
-                        if (e.key === "Enter" && spec.trim() && busy === null)
+                        if (e.key === "Enter" && spec.trim() && busy === null && !specBlocked)
                           void install(spec.trim());
                       }}
-                      placeholder="owner/repo, owner/repo#branch, or GitHub URL"
-                      aria-label="Install extension from GitHub (owner/repo, branch, or URL)"
+                      placeholder={t("store.import.placeholder")}
+                      aria-label={t("store.import.label")}
                       spellCheck={false}
                       className="min-w-0 flex-1 rounded bg-surface-2 px-2 py-1 text-text-primary outline-none placeholder:text-text-muted focus:bg-surface-3"
                     />
-                    <button
-                      disabled={busy !== null || !spec.trim()}
-                      onClick={() => void install(spec.trim())}
-                      className="rounded bg-surface-3 px-2.5 py-1 font-medium text-text-secondary hover:bg-surface-4 hover:text-text-primary disabled:opacity-40"
-                    >
-                      {busy === spec.trim() ? "…" : "Import"}
-                    </button>
+                    {specBlocked ? (
+                      <span className="self-center text-text-muted">{specBlocked}</span>
+                    ) : (
+                      <button
+                        disabled={busy !== null || !spec.trim()}
+                        onClick={() => void install(spec.trim())}
+                        className="rounded bg-surface-3 px-2.5 py-1 font-medium text-text-secondary hover:bg-surface-4 hover:text-text-primary disabled:opacity-40"
+                      >
+                        {busy === spec.trim() ? "…" : t("store.import")}
+                      </button>
+                    )}
                   </div>
                 </div>
               ) : (
                 <div className="text-text-muted">
-                  Installing extensions requires the desktop app.
+                  {t("store.needsDesktop")}
                 </div>
               )}
             </div>
@@ -1217,6 +1242,38 @@ export function ExtensionManagerPanel() {
       </div>
     </div>
   );
+}
+
+/** Why Browse lists nothing. */
+function nothingListed(
+  t: Translate,
+  {
+    installedOnly,
+    query,
+    category,
+    topic,
+    everyInstalled,
+  }: {
+    installedOnly: boolean;
+    query: string | null;
+    category: string | null;
+    topic: string;
+    everyInstalled: boolean;
+  },
+): string {
+  if (installedOnly) {
+    if (query !== null)
+      return category !== null
+        ? t("store.empty.installedMatchIn", { query, category })
+        : t("store.empty.installedMatch", { query });
+    return category !== null ? t("store.empty.installedIn", { category }) : t("store.empty.installed");
+  }
+  if (query !== null)
+    return category !== null
+      ? t("store.empty.matchIn", { query, category, topic })
+      : t("store.empty.match", { query, topic });
+  if (category === null) return t("store.empty.none", { topic });
+  return t(everyInstalled ? "store.empty.haveAll" : "store.empty.category", { category });
 }
 
 // One installed/built-in extension row: name, version, the description, then an
@@ -1255,6 +1312,7 @@ function ExtensionRow({
   onToggle: () => void;
   onUninstall?: () => void;
 }) {
+  const t = useT();
   const vstatus = useVerificationStatus(repo, version);
   const reviewed = useReviewedFor(repo);
   const banned = useBannedReason(repo);
@@ -1271,7 +1329,7 @@ function ExtensionRow({
           </span>
           {locked && (
             <span className="shrink-0 rounded bg-surface-3 px-1 py-px text-[9px] uppercase tracking-wider text-text-muted">
-              Core
+              {t("store.core")}
             </span>
           )}
           {banned ? (
@@ -1295,18 +1353,18 @@ function ExtensionRow({
           <button
             disabled={busy}
             onClick={onUpdate}
-            title="A newer version is available — update now"
+            title={t("store.update.tooltip")}
             className="rounded px-1.5 py-0.5 text-[10px] font-medium text-black hover:opacity-90 disabled:opacity-40"
             style={{ background: "var(--color-rating)" }}
           >
-            Update
+            {t("store.update")}
           </button>
         )}
         {hasSettings && enabled && (
           <button
             onClick={onSettings}
-            title={`${name} settings`}
-            aria-label={`${name} settings`}
+            title={t("store.settingsNamed", { name })}
+            aria-label={t("store.settingsNamed", { name })}
             className="rounded px-1 py-0.5 text-text-muted hover:bg-surface-4 hover:text-text-primary"
           >
             ⚙
@@ -1315,20 +1373,20 @@ function ExtensionRow({
         {!locked && (
           <Switch
             checked={enabled}
-            ariaLabel={`Enable ${name}`}
+            ariaLabel={t("store.enableNamed", { name })}
             disabled={busy}
             onChange={onToggle}
-            title={enabled ? "Disable (keeps files and settings)" : "Enable"}
+            title={t(enabled ? "store.disable.tooltip" : "store.enable")}
           />
         )}
         {onUninstall && (
           <button
             disabled={busy}
             onClick={onUninstall}
-            title="Uninstall the extension and delete its files"
+            title={t("store.uninstall.tooltip")}
             className="ml-2 rounded px-1.5 py-0.5 text-text-muted hover:bg-surface-4 hover:text-text-primary"
           >
-            Uninstall
+            {t("store.uninstall")}
           </button>
         )}
       </div>

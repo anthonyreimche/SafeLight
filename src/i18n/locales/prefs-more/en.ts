@@ -104,6 +104,8 @@ export default {
   "prefs.extensions.open": "Open Extensions…",
 
   "prefs.updates.openReleasePage": "Open release page",
+  "prefs.updates.openSnapStore": "Open Snap Store",
+  "prefs.updates.byMicrosoftStore": "The Microsoft Store keeps this copy of Safelight up to date.",
   "prefs.updates.viewRelease": "View release",
   "prefs.updates.downloading": "Downloading…",
   "prefs.updates.restarting": "Restarting…",

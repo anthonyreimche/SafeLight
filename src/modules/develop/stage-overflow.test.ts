@@ -6,6 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { setExtensionName } from "@/extensions/param-registry";
 import type { RegisteredProcessingStage } from "@/extensions/registry";
+import { tEnglish } from "@/i18n";
 import { overflowNotice } from "./stage-overflow";
 
 const stage = (id: string, extensionId: string): RegisteredProcessingStage => ({
@@ -22,17 +23,17 @@ setExtensionName("acme", "Acme Tools");
 
 describe("overflowNotice", () => {
   it("says nothing when every stage ran", () => {
-    expect(overflowNotice([], STAGES)).toBeNull();
+    expect(overflowNotice(tEnglish, [], STAGES)).toBeNull();
   });
 
   it("names each owning extension once", () => {
-    expect(overflowNotice(["acme.gain", "acme.blur"], STAGES)).toBe(
+    expect(overflowNotice(tEnglish, ["acme.gain", "acme.blur"], STAGES)).toBe(
       "Can't apply Acme Tools. Too many effects are on for this graphics card.",
     );
   });
 
   it("names a mask copy's extension, not the copy's id", () => {
-    expect(overflowNotice(["acme.gain@0", "acme.gain@3"], STAGES)).toBe(
+    expect(overflowNotice(tEnglish, ["acme.gain@0", "acme.gain@3"], STAGES)).toBe(
       "Can't apply Acme Tools. Too many effects are on for this graphics card.",
     );
   });

@@ -10,11 +10,9 @@
 // graphics card.
 
 import { useEffect, useState } from "react";
+import { sentences, useT } from "@/i18n";
 import { detachedModule } from "@/state/detach";
 import {
-  GRAPHICS_STILL_WORKS,
-  GRAPHICS_UNAVAILABLE,
-  RESTART_FAILED,
   dismissGraphicsNotice,
   graphicsUnavailableDetail,
   probeGraphics,
@@ -27,13 +25,14 @@ import { openReportIssue } from "./report-issue-store";
 import { DismissButton } from "./DismissButton";
 
 export function GraphicsNotice() {
+  const t = useT();
   const main = detachedModule() === null;
   const webgl2 = useGraphics((s) => s.webgl2);
   const reason = useGraphics((s) => s.reason);
   const software = useGraphics((s) => s.software);
   const nextSoftware = useGraphics((s) => s.nextSoftware);
   const dismissed = useGraphics((s) => s.noticeDismissed);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [problem, setProblem] = useState(false);
 
   useEffect(() => {
     if (main && probeGraphics().webgl2 === "no") void readGpuBackend();
@@ -42,10 +41,10 @@ export function GraphicsNotice() {
   if (!main || webgl2 !== "no" || dismissed) return null;
 
   const restartNow = () => {
-    setProblem(null);
+    setProblem(false);
     restartSafelight().catch((err: unknown) => {
       console.warn("[safelight] couldn't restart", err);
-      setProblem(RESTART_FAILED);
+      setProblem(true);
     });
   };
   // Software turned on for the next launch, which this one doesn't use yet.
@@ -61,18 +60,18 @@ export function GraphicsNotice() {
         ⚠
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-2">
-        <p className="break-words text-text-primary" title={graphicsUnavailableDetail(reason)}>
-          {GRAPHICS_UNAVAILABLE} {GRAPHICS_STILL_WORKS}
+        <p className="break-words text-text-primary" title={graphicsUnavailableDetail(t, reason)}>
+          {sentences([t("graphics.unavailable"), t("graphics.stillWorks")])}
         </p>
-        {restartPending && <p>Software rendering takes effect when you restart Safelight.</p>}
-        {problem && <p>{problem}</p>}
+        {restartPending && <p>{t("graphics.softwarePending")}</p>}
+        {problem && <p>{t("graphics.restartFailed")}</p>}
         <div className="flex flex-wrap gap-2">
           {nextSoftware === false && (
             <button
               onClick={() => void trySoftwareRendering()}
               className="rounded border border-border px-2.5 py-1 text-[11px] text-text-primary hover:bg-surface-3"
             >
-              Try software rendering
+              {t("graphics.trySoftware")}
             </button>
           )}
           {restartPending && (
@@ -80,14 +79,14 @@ export function GraphicsNotice() {
               onClick={restartNow}
               className="rounded border border-border px-2.5 py-1 text-[11px] text-text-primary hover:bg-surface-3"
             >
-              Restart Safelight
+              {t("prefs.rendering.graphicsBackend.restart")}
             </button>
           )}
           <button
             onClick={() => void openReportIssue({ title: "The image engine (WebGL2) can't start" })}
             className="rounded border border-border px-2.5 py-1 text-[11px] text-text-primary hover:bg-surface-3"
           >
-            Report an issue
+            {t("shell.reportIssue")}
           </button>
         </div>
       </div>

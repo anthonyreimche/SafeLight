@@ -14,6 +14,7 @@ import { windowRole } from "./diagnostics/environment";
 import { watchOsOpen } from "./project/project-store";
 import { loadRecentEdits } from "./project/recent-edits";
 import { watchRecentEdits } from "./project/recent-edits-watch";
+import { t } from "./i18n";
 import { installNativeDragGuard } from "./ui/native-drag-guard";
 import "./index.css";
 
@@ -65,13 +66,13 @@ class RootErrorBoundary extends Component<{ children: ReactNode }, { failed: boo
         role="alert"
         className="flex h-screen flex-col items-center justify-center gap-3 bg-surface-0 text-sm text-text-secondary"
       >
-        <p>This window hit an error.</p>
+        <p>{t("window.failed")}</p>
         <button
           type="button"
           onClick={() => location.reload()}
           className="rounded bg-surface-3 px-3 py-1 text-text-primary hover:bg-surface-4"
         >
-          Reload
+          {t("window.reload")}
         </button>
       </div>
     );

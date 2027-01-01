@@ -11,7 +11,8 @@
 // before the dialogue is ever opened, and avoids prop-drilling through the panel.
 
 import { create } from "zustand";
-import { FALLBACK_VOCABULARY } from "./store-categories";
+import { useT, type Translate } from "@/i18n";
+import { FALLBACK_VOCABULARY, shownVocabulary } from "./store-categories";
 import type { ExtensionRelease, ExtensionRepoMeta, StoreVocabulary } from "./types";
 import type { StarterKit } from "@/modules/welcome/setup/kits";
 import type { InstallRow } from "@/modules/welcome/setup/install-queue";
@@ -90,10 +91,10 @@ export interface ExtUpdateInfo {
 
 /** One line about a pending update: what's new, or why it didn't install
  *  here. Shared by the Updates tab and the detail page. */
-export function updateNote(installedVersion: string, upd: ExtUpdateInfo): string {
+export function updateNote(t: Translate, installedVersion: string, upd: ExtUpdateInfo): string {
   if (upd.failed)
-    return `Version ${upd.failed.version} didn't start on this build; ${installedVersion} was restored.`;
-  return `New version ${upd.latestTag} available`;
+    return t("store.updates.failed", { version: upd.failed.version, installed: installedVersion });
+  return t("store.updates.new", { version: upd.latestTag ?? "" });
 }
 
 interface ExtStoreUI {
@@ -295,6 +296,18 @@ export async function loadReleases(fullName: string, force = false): Promise<voi
       releases: { ...s.releases, [fullName]: { status: "error", error: ipcMessage(e) } },
     }));
   }
+}
+
+let shown: { t: Translate; vocabulary: StoreVocabulary; result: StoreVocabulary } | null = null;
+
+/** The vocabulary with its names in the language in use, worked out once for
+ *  all the cards on a page. */
+export function useStoreVocabulary(): StoreVocabulary {
+  const t = useT();
+  const vocabulary = useExtStoreUI((s) => s.vocabulary);
+  if (shown?.t !== t || shown.vocabulary !== vocabulary)
+    shown = { t, vocabulary, result: shownVocabulary(t, vocabulary) };
+  return shown.result;
 }
 
 /** Take the registry index's vocabulary. Null, a failure or no bridge keeps

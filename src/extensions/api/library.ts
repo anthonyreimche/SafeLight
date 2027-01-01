@@ -241,6 +241,41 @@ export interface RawImageInfo {
   rawExposureBias?: number;
 }
 
+/** The still picture of a file that isn't a photo (FileTypeContribution). */
+export interface FileStill {
+  /** The picture at its full size, as a PNG, JPEG, WebP or AVIF in sRGB, the
+   *  right way up; null for a file you can't make one of, which is then in the
+   *  Library without a picture. */
+  image: Blob | null;
+  /** The file's own type, such as "video/mp4", kept as the photo's `mimeType`. */
+  mimeType: string;
+  /** When it was made (ms since the epoch), for the photo's date. Default the
+   *  file's modification time. */
+  taken?: number;
+  /** What else the Library shows of a photo, such as its camera. */
+  exif?: Partial<import("@/catalog/types").ExifData>;
+}
+
+/** A kind of file that isn't a photo and stands in the Library as one, such as
+ *  a video clip (see api.library.registerFileType). */
+export interface FileTypeContribution {
+  /** Globally unique, e.g. "my-ext.clip". */
+  id: string;
+  /** What such a file is called, such as "Video". */
+  label: string;
+  /** The file extensions it covers, such as [".mp4", ".mov"]. One Safelight
+   *  opens itself, or another extension's type covers, is left out with a
+   *  warning. */
+  extensions: readonly string[];
+  /** The still of the file behind `handle`, asked for when it is imported,
+   *  opened in Develop, exported or previewed again, several files at a time.
+   *  Read the file with `api.files.readRange`: it can be far larger than
+   *  memory. Give the same picture each time, as the person's edit is made on
+   *  it. Null for a file that isn't of your kind after all, which is then in the
+   *  Library without a picture, as with a null `image`. */
+  still(handle: FileSystemFileHandle, request: { signal: AbortSignal }): Promise<FileStill | null>;
+}
+
 /** A decoder an extension offers for formats Safelight already reads (see
  *  api.library.registerDecoder). */
 export interface ImageDecoderContribution {

@@ -11,17 +11,16 @@
 // local-only page (no README fetch, no install/uninstall).
 
 import { useContext, useEffect, useState } from "react";
-import type { ExtensionManifest, ExtensionSearchResult } from "./types";
-import { useExtStoreUI, loadRepoMeta, loadReadme, loadReleases, updateNote } from "./store-ui";
+import type { ExtensionManifest, ExtensionSearchResult, RemoteManifest } from "./types";
+import { useLanguage, useT, type LanguageCode, type Translate } from "@/i18n";
+import { useExtStoreUI, useStoreVocabulary, loadRepoMeta, loadReadme, loadReleases, updateNote } from "./store-ui";
 import {
   LATEST,
-  appBlock,
-  installBlock,
   latestFull,
+  noVersionHere,
   releaseBlock,
   releasesBetween,
   runnableReleases,
-  runnableVersion,
   sameVersion,
   versionChoices,
 } from "./release-picks";
@@ -103,22 +102,22 @@ interface Props {
   related?: RelatedLists;
 }
 
-function relTime(iso: string): string {
+function relTime(t: Translate, language: LanguageCode, iso: string): string {
   const then = iso ? new Date(iso).getTime() : 0;
   if (!then) return "";
   const s = Math.max(0, (Date.now() - then) / 1000);
-  const units: [number, string][] = [
+  const units: [number, Intl.RelativeTimeFormatUnit][] = [
     [31536000, "year"],
     [2592000, "month"],
     [86400, "day"],
     [3600, "hour"],
     [60, "minute"],
   ];
-  for (const [secs, label] of units) {
+  for (const [secs, unit] of units) {
     const v = Math.floor(s / secs);
-    if (v >= 1) return `${v} ${label}${v > 1 ? "s" : ""} ago`;
+    if (v >= 1) return new Intl.RelativeTimeFormat(language).format(-v, unit);
   }
-  return "just now";
+  return t("welcome.recent.justNow");
 }
 
 function LinkBtn({ label, url }: { label: string; url: string }) {
@@ -144,6 +143,8 @@ export function ExtensionDetail({
   onInstallReplacement,
   related,
 }: Props) {
+  const t = useT();
+  const language = useLanguage();
   const { repo } = target;
   // Compare the installed version against the reviewed version: a verified repo
   // whose installed code is newer than what was reviewed shows as "stale".
@@ -198,7 +199,7 @@ export function ExtensionDetail({
     "";
   const homepage = target.manifest?.homepage ?? repoMeta?.homepage ?? null;
 
-  const vocabulary = useExtStoreUI((s) => s.vocabulary);
+  const vocabulary = useStoreVocabulary();
   const onlyVerified = useSettings((s) => s.onlyVerifiedExtensions);
   const trust = useTrust((s) => s.list);
   const listing = target.search ?? null;
@@ -235,7 +236,7 @@ export function ExtensionDetail({
   const pendingUpdate =
     update?.hasUpdate && update.latestTag && repo && installedVersion ? update : null;
   const updateNoteText =
-    pendingUpdate && installedVersion && pendingUpdate.failed ? updateNote(installedVersion, pendingUpdate) : null;
+    pendingUpdate && installedVersion && pendingUpdate.failed ? updateNote(t, installedVersion, pendingUpdate) : null;
 
   // The repo's latest, with the newest version that runs here when it can't.
   // Releases made for a newer Safelight don't exist on this build, so every
@@ -264,12 +265,9 @@ export function ExtensionDetail({
   const expanded = useContext(StoreExpanded);
 
   // What Install fetches for an extension not yet installed: the newest
-  // version that runs here. When none does, the button greys out instead of
-  // failing (the registry's record says so before the repo's latest lands).
-  const installBlocked = runnableVersion(latestRemote, __APP_VERSION__)
-    ? null
-    : (installBlock(target.search?.versions, __APP_VERSION__) ??
-      appBlock(latestRemote?.minAppVersion, __APP_VERSION__));
+  // version that runs here. When none does, the page says why in the button's
+  // place (the registry's record knows before the repo's latest lands).
+  const installBlocked = noVersionHere(t, target.search?.versions, latestRemote, __APP_VERSION__);
 
   // The version picker: LATEST follows new releases, any other value is a
   // version to install.
@@ -289,21 +287,28 @@ export function ExtensionDetail({
       : null;
   // The release a switch installs is read at its tag first, so one this build
   // can't run (or a broken one) is explained, not tried.
-  const [block, setBlock] = useState<{ repo: string; version: string; note: string | null } | null>(null);
+  const [switchRelease, setSwitchRelease] = useState<{
+    repo: string;
+    version: string;
+    manifest: RemoteManifest | null;
+  } | null>(null);
   useEffect(() => {
     const manifestAt = window.safelightNative?.plugins?.manifestAt;
     if (!repo || !switchTo || !manifestAt) return;
     let alive = true;
     manifestAt(repo, switchTo)
       .then((m) => {
-        if (alive) setBlock({ repo, version: switchTo, note: releaseBlock(switchTo, m, __APP_VERSION__) });
+        if (alive) setSwitchRelease({ repo, version: switchTo, manifest: m });
       })
       .catch(() => {});
     return () => {
       alive = false;
     };
   }, [repo, switchTo]);
-  const blockedBy = switchTo && block?.repo === repo && block.version === switchTo ? block.note : null;
+  const blockedBy =
+    switchTo && switchRelease?.repo === repo && switchRelease.version === switchTo
+      ? releaseBlock(t, switchTo, switchRelease.manifest, __APP_VERSION__)
+      : null;
 
   // The extension declares a newer SafeLight than this build — warn (the running
   // version comes from the Vite build-time constant).
@@ -314,8 +319,8 @@ export function ExtensionDetail({
     <button
       disabled={busy !== null}
       onClick={() => void loadReleases(repo, true)}
-      aria-label="Refresh versions"
-      title="Check GitHub for new releases"
+      aria-label={t("store.versions.refresh")}
+      title={t("store.versions.refresh.tooltip")}
       className="rounded px-1.5 text-[12px] leading-none text-text-muted hover:text-text-primary disabled:opacity-40"
     >
       ↻
@@ -325,7 +330,7 @@ export function ExtensionDetail({
   // README, Works with and the More shelves, placed by the layout below.
   const worksWith = related && companions.length > 0 && (
     <Shelf
-      title="Works with"
+      title={t("store.detail.worksWith")}
       items={companions}
       thumbs={{}}
       busy={busy}
@@ -338,36 +343,34 @@ export function ExtensionDetail({
   const body =
     !repo ? (
       <div className="text-[11px] text-text-muted">
-        {target.locked
-          ? "A built-in extension — part of SafeLight core."
-          : "No repository linked for this extension."}
+        {t(target.locked ? "store.detail.builtIn" : "store.detail.noRepo")}
       </div>
     ) : !hasGithubBridge ? (
       <div className="text-[11px] text-text-muted">
-        No repository details available in this build.
+        {t("store.detail.noDetails")}
       </div>
     ) : meta?.status === "error" ? (
       <div className="text-[11px] text-text-muted">
-        Couldn’t load details: {meta.error}
+        {t("store.detail.detailsFailed", { error: meta.error })}
       </div>
     ) : !readme || readme.status === "loading" || meta?.status === "loading" ? (
       <TextSkeleton lines={8} />
     ) : readme.status === "error" ? (
       <div className="text-[11px] text-text-muted">
-        Couldn’t load README: {readme.error}
+        {t("store.detail.readmeFailed", { error: readme.error })}
       </div>
     ) : readme.data ? (
       <Markdown source={readme.data} repo={repo} branch={branch} />
     ) : (
       <div className="text-[11px] text-text-muted">
-        This extension has no README.
+        {t("store.detail.noReadme")}
       </div>
     );
   const moreShelves = related && repo && (fromAuthor.length > 0 || alike.length > 0 || inPrimary.length > 0) && (
     <>
       {job && alike.length > 0 && (
         <Shelf
-          title={`More for ${job.label}`}
+          title={t("store.detail.moreFor", { job: job.label })}
           layout="text"
           items={alike}
           thumbs={{}}
@@ -379,7 +382,7 @@ export function ExtensionDetail({
       )}
       {fromAuthor.length > 0 && (
         <Shelf
-          title={`More from ${repo.split("/")[0]}`}
+          title={t("store.detail.moreFrom", { author: repo.split("/")[0] })}
           layout="text"
           items={fromAuthor}
           thumbs={{}}
@@ -391,7 +394,7 @@ export function ExtensionDetail({
       )}
       {primary && inPrimary.length > 0 && (
         <Shelf
-          title={`More in ${primary.label}`}
+          title={t("store.detail.moreIn", { category: primary.label })}
           layout="text"
           items={inPrimary}
           thumbs={{}}
@@ -432,7 +435,7 @@ export function ExtensionDetail({
             {ai && <AiBadge use={ai} />}
             {target.locked && (
               <span className="rounded bg-surface-3 px-1 py-px text-[9px] uppercase tracking-wider text-text-muted">
-                Core
+                {t("store.core")}
               </span>
             )}
             {target.installed && target.manifest && (
@@ -442,23 +445,23 @@ export function ExtensionDetail({
             )}
             {target.bundled && (
               <span
-                title="This version comes with Safelight. One you install takes its place."
+                title={t("store.included.tooltip")}
                 className="rounded bg-surface-3 px-1 py-px text-[9px] text-text-muted"
               >
-                Included
+                {t("store.included")}
               </span>
             )}
             {target.installed && target.manifest && workspaceVersion && (
               <span
-                title={`The workspace open now uses version ${workspaceVersion} in place of ${target.manifest.version} until you leave it`}
+                title={t("store.workspaceVersion.tooltip", { version: workspaceVersion, installed: target.manifest.version })}
                 className="rounded bg-surface-3 px-1 py-px text-[9px] text-text-muted"
               >
-                Workspace {workspaceVersion}
+                {t("store.workspaceVersion", { version: workspaceVersion })}
               </span>
             )}
             {target.installed && kept && (
               <span className="rounded bg-surface-3 px-1 py-px text-[9px] text-text-muted">
-                Kept at {kept}
+                {t("store.versions.kept", { version: kept })}
               </span>
             )}
             {repo && banned ? (
@@ -474,12 +477,12 @@ export function ExtensionDetail({
             )}
           </div>
           <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10px] text-text-muted">
-            {author && <span>by {author}</span>}
+            {author && <span>{t("store.detail.by", { author })}</span>}
             {stars > 0 && <span>★ {stars}</span>}
-            {repoMeta?.updatedAt && <span>updated {relTime(repoMeta.updatedAt)}</span>}
+            {repoMeta?.updatedAt && <span>{t("store.detail.updated", { when: relTime(t, language, repoMeta.updatedAt) })}</span>}
             {license && <span>{license}</span>}
             {repoMeta && repoMeta.openIssues > 0 && (
-              <span>{repoMeta.openIssues} open issues</span>
+              <span>{t("store.detail.openIssues", { count: repoMeta.openIssues })}</span>
             )}
           </div>
           {description && (
@@ -500,7 +503,7 @@ export function ExtensionDetail({
           )}
           {appTooOld && (
             <div className="mt-1 text-[10px]" style={{ color: "var(--color-rating)" }}>
-              Requires SafeLight {minApp} or newer — please update the app.
+              {t("store.versions.needsAppUpdate", { version: minApp })}
             </div>
           )}
         </div>
@@ -524,35 +527,34 @@ export function ExtensionDetail({
             title={banned}
             className="rounded bg-danger px-3 py-1 text-[11px] font-medium text-on-danger"
           >
-            Blocked by the Safelight registry — {banned}
+            {t("store.detail.blocked", { reason: banned })}
           </span>
         )}
         {!target.installed && repo && !banned && !chosen && installBlocked && (
           <span className="text-[11px] text-text-muted">{installBlocked}</span>
         )}
-        {!target.installed && repo && !banned && !chosen && (
+        {!target.installed && repo && !banned && !chosen && !installBlocked && (
           <button
-            disabled={busy !== null || pending.has(repo) || installBlocked !== null}
+            disabled={busy !== null || pending.has(repo)}
             onClick={() => onInstall(repo)}
             title={
-              installBlocked ??
-              (vstatus === "verified"
-                ? "A maintainer code-reviewed this at a point in time — not a guarantee of safety. Runs with full access to your photos, metadata and files."
+              vstatus === "verified"
+                ? t("store.install.verified.tooltip")
                 : vstatus === "stale"
-                  ? "The verified review covered an earlier version; this version is newer and has not been reviewed. Runs with full access — install at your own risk."
-                  : "Not reviewed — third-party code that runs with full access to your photos, metadata and files. Install at your own risk.")
+                  ? t("store.install.stale.tooltip")
+                  : t("store.install.unverified.tooltip")
             }
             className="rounded bg-slider-fill px-3 py-1 text-[11px] font-medium text-on-accent hover:opacity-90 disabled:opacity-40"
           >
             {pending.has(repo) ? (
-              <LoadingDots label="Checking" />
+              <LoadingDots label={t("store.checking")} />
             ) : busy === repo
-              ? "Installing…"
+              ? t("welcome.install.installing")
               : vstatus === "verified"
-                ? "Install"
+                ? t("store.install")
                 : vstatus === "stale"
-                  ? "Install (unreviewed update)"
-                  : "Install (unverified)"}
+                  ? t("store.installUnreviewed")
+                  : t("store.installUnverified")}
           </button>
         )}
         {target.installed && pendingUpdate && id && repo && !chosen && (
@@ -565,7 +567,7 @@ export function ExtensionDetail({
               onClick={() => onUpdate(id, repo)}
               className="rounded bg-slider-fill px-3 py-1 text-[11px] font-medium text-on-accent hover:opacity-90 disabled:opacity-40"
             >
-              {busy === id ? "Updating…" : `Update to ${pendingUpdate.latestTag}`}
+              {busy === id ? t("store.updating") : t("store.updateTo", { version: pendingUpdate.latestTag ?? "" })}
             </button>
           </>
         )}
@@ -574,8 +576,8 @@ export function ExtensionDetail({
             <Select
               value={choice}
               onChange={setChoice}
-              options={versionChoices(releaseList, installedVersion)}
-              ariaLabel="Version"
+              options={versionChoices(t, releaseList, installedVersion)}
+              ariaLabel={t("store.versions")}
               disabled={busy !== null}
             />
             {refreshVersions}
@@ -589,10 +591,10 @@ export function ExtensionDetail({
                   className="rounded bg-slider-fill px-3 py-1 text-[11px] font-medium text-on-accent hover:opacity-90 disabled:opacity-40"
                 >
                   {busy === repo
-                    ? "Installing…"
+                    ? t("welcome.install.installing")
                     : target.installed
-                      ? `Switch to ${switchTo}`
-                      : `Install ${switchTo}`}
+                      ? t("store.versions.switchTo", { version: switchTo })
+                      : t("store.installNamed", { name: switchTo })}
                 </button>
               ))}
           </>
@@ -600,13 +602,13 @@ export function ExtensionDetail({
         {repo && allReleases && allReleases.length === 0 && (
           <>
             <span className="text-[11px] text-text-muted">
-              Installs from the main branch; this extension publishes no releases.
+              {t("store.versions.none")}
             </span>
             {refreshVersions}
           </>
         )}
         {repo && releases?.status === "error" && (
-          <span className="text-[11px] text-text-muted">Versions unavailable: {releases.error}</span>
+          <span className="text-[11px] text-text-muted">{t("store.versions.unavailable", { error: releases.error })}</span>
         )}
         {target.installed && target.id && !target.locked && (
           <button
@@ -614,7 +616,7 @@ export function ExtensionDetail({
             onClick={() => onToggle(target.id!, !target.enabled)}
             className="rounded bg-surface-3 px-2.5 py-1 text-[11px] text-text-secondary hover:bg-surface-4 hover:text-text-primary disabled:opacity-40"
           >
-            {target.enabled ? "Disable" : "Enable"}
+            {t(target.enabled ? "store.disable" : "store.enable")}
           </button>
         )}
         {target.installed && target.id && target.hasSettings && target.enabled && (
@@ -622,26 +624,26 @@ export function ExtensionDetail({
             onClick={() => onSettings(target.id!)}
             className="rounded bg-surface-3 px-2.5 py-1 text-[11px] text-text-secondary hover:bg-surface-4 hover:text-text-primary"
           >
-            Settings
+            {t("store.settings")}
           </button>
         )}
         <div className="flex-1" />
-        {repoMeta && <LinkBtn label="Repo" url={repoMeta.htmlUrl} />}
+        {repoMeta && <LinkBtn label={t("store.detail.link.repo")} url={repoMeta.htmlUrl} />}
         {repoMeta?.hasIssues && (
-          <LinkBtn label="Issues" url={`${repoMeta.htmlUrl}/issues`} />
+          <LinkBtn label={t("store.detail.link.issues")} url={`${repoMeta.htmlUrl}/issues`} />
         )}
         {repoMeta?.hasDiscussions && (
-          <LinkBtn label="Discussions" url={`${repoMeta.htmlUrl}/discussions`} />
+          <LinkBtn label={t("store.detail.link.discussions")} url={`${repoMeta.htmlUrl}/discussions`} />
         )}
-        {homepage && <LinkBtn label="Homepage" url={homepage} />}
+        {homepage && <LinkBtn label={t("store.detail.link.homepage")} url={homepage} />}
         {target.installed && id && !target.locked && !target.bundled && !target.discontinued && (
           <button
             disabled={busy !== null}
             onClick={() => onUninstall(id)}
-            title="Uninstall the extension and delete its files"
+            title={t("store.uninstall.tooltip")}
             className="rounded px-2 py-1 text-[10px] text-text-muted hover:bg-surface-3 hover:text-text-primary disabled:opacity-40"
           >
-            Uninstall
+            {t("store.uninstall")}
           </button>
         )}
       </div>
@@ -654,10 +656,10 @@ export function ExtensionDetail({
           target.manifest.permissions.commands ||
           target.manifest.permissions.reason) && (
           <div className="border-b border-border-subtle px-3 py-2 text-[11px]">
-            <div className="mb-0.5 font-medium text-text-secondary">Permissions</div>
+            <div className="mb-0.5 font-medium text-text-secondary">{t("store.permissions")}</div>
             {target.manifest.permissions.network?.length ? (
               <div className="text-text-muted">
-                Network access (enforced):{" "}
+                {t("store.permissions.network")}{" "}
                 <span className="text-text-primary">
                   {target.manifest.permissions.network.join(", ")}
                 </span>
@@ -665,8 +667,7 @@ export function ExtensionDetail({
             ) : null}
             {target.manifest.permissions.userOrigins && (
               <div className="text-text-muted">
-                Connects to a server address you enter. Safelight asks you before it
-                reaches each address.
+                {t("store.permissions.userOrigins")}
               </div>
             )}
             {target.manifest.permissions.userSockets && (
@@ -677,7 +678,7 @@ export function ExtensionDetail({
             )}
             {target.manifest.permissions.commands && (
               <div className="text-text-muted">
-                Runs other extensions' console commands when you type them.
+                {t("store.permissions.commands")}
               </div>
             )}
             {target.manifest.permissions.reason && (
@@ -686,8 +687,7 @@ export function ExtensionDetail({
               </div>
             )}
             <div className="mt-1 text-[10px] text-text-muted">
-              Like every extension, it also runs in-app with access to your photos
-              and files — only the network origins above are confined by Safelight.
+              {t("store.permissions.note")}
             </div>
           </div>
         )}
@@ -701,8 +701,8 @@ export function ExtensionDetail({
         {repo && whatsNew.some((r) => r.notes.trim()) && (
           <div className="max-h-64 overflow-y-auto border-b border-border-subtle px-3 py-2">
             <div className="mb-1.5 flex items-center justify-between gap-2">
-              <span className="text-[11px] font-medium text-text-secondary">What's new</span>
-              <LinkBtn label="All releases on GitHub" url={`https://github.com/${repo}/releases`} />
+              <span className="text-[11px] font-medium text-text-secondary">{t("store.detail.whatsNew")}</span>
+              <LinkBtn label={t("store.detail.link.releases")} url={`https://github.com/${repo}/releases`} />
             </div>
             <ReleaseNotes releases={whatsNew} repo={repo} />
           </div>

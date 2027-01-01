@@ -12,6 +12,7 @@ import { useMemo } from "react";
 import { create } from "zustand";
 import { getExtensionName } from "@/extensions/param-registry";
 import { useRegistry, type RegisteredProcessingStage } from "@/extensions/registry";
+import type { Translate } from "@/i18n";
 import { GPU_CRASH_LOG, isCrashed } from "../gpu-crash-guard";
 import type { QuarantinedStage } from "../webgl/renderer";
 import { stageSignature } from "../webgl/stage-injection";
@@ -89,10 +90,10 @@ export function firstLogLine(log: string): string {
 }
 
 /** What the stage's extension row, and an issue report, say of a quarantined stage. */
-export function stageFailureNote(stage: QuarantinedStage): string {
-  return stage.log === GPU_CRASH_LOG
-    ? `Stage "${stage.stageId}" took the graphics driver down and is off. Turn the extension off and on to try it again.`
-    : `Stage "${stage.stageId}" failed to compile and is off: ${firstLogLine(stage.log)}`;
+export function stageFailureNote(t: Translate, { stageId, log }: QuarantinedStage): string {
+  return log === GPU_CRASH_LOG
+    ? t("extensions.failure.stageCrashed", { stage: stageId })
+    : t("extensions.failure.stageUnbuilt", { stage: stageId, error: firstLogLine(log) });
 }
 
 /** What the window says of a quarantined stage: the extension it came from first. */

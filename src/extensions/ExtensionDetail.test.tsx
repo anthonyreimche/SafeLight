@@ -305,7 +305,7 @@ describe("ExtensionDetail Latest", () => {
   });
 });
 
-// A version this build can't install greys out every way to install it.
+// An extension with no version this build can run has no way to install it.
 describe("ExtensionDetail install blocks", () => {
   const notInstalled: DetailTarget = { ...target, installed: false, manifest: undefined, id: undefined };
   const installButton = () => screen.getByRole("button", { name: /^Install/ }) as HTMLButtonElement;
@@ -316,7 +316,7 @@ describe("ExtensionDetail install blocks", () => {
     return remoteManifest;
   };
 
-  it("greys out Install when the registry's latest needs a newer Safelight", () => {
+  it("has no Install when the registry's latest needs a newer Safelight", () => {
     mount(null, {
       ...notInstalled,
       search: {
@@ -327,15 +327,15 @@ describe("ExtensionDetail install blocks", () => {
         versions: { latest: { version: "2.1.0", from: "release", minAppVersion: "99.0.0" } },
       },
     });
-    expect(installButton().disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: /^Install/ })).toBeNull();
     screen.getByText("Needs Safelight 99.0.0 or newer");
   });
 
-  it("greys out Install when the repo's latest needs a newer Safelight", async () => {
+  it("has no Install when the repo's latest needs a newer Safelight", async () => {
     const remoteManifest = withRemote({ version: "2.1.0", minAppVersion: "99.0.0" });
     mount(null, notInstalled);
     await screen.findByText("Needs Safelight 99.0.0 or newer");
-    expect(installButton().disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: /^Install/ })).toBeNull();
     expect(remoteManifest).toHaveBeenCalledWith("acme/widget");
   });
 
@@ -360,11 +360,11 @@ describe("ExtensionDetail install blocks", () => {
     expect(screen.queryByRole("button", { name: /^Switch to/ })).toBeNull();
   });
 
-  it("keeps Install greyed out when no version runs here", async () => {
+  it("has no Install when no version runs here", async () => {
     withRemote({ version: "2.1.0", minAppVersion: "99.0.0", compatible: null });
     mount(null, notInstalled);
     await screen.findByText("Needs Safelight 99.0.0 or newer");
-    expect(installButton().disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: /^Install/ })).toBeNull();
   });
 
   it("leaves Install on when this build runs the latest", async () => {

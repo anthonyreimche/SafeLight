@@ -25,6 +25,7 @@ import {
 } from "@/catalog/types";
 import type { TransformPresetField } from "@/extensions/pipelines";
 import { useRegistry } from "@/extensions/registry";
+import { t, type CoreKey } from "@/i18n";
 
 type ScalarKey = {
   [K in keyof DevelopParams]: DevelopParams[K] extends number ? K : never;
@@ -32,35 +33,35 @@ type ScalarKey = {
 
 /** Display labels for scalar develop params (also the set of scalars surfaced
  *  in the tooltip). Shared so panels could reuse these later. */
-export const PARAM_LABELS: Partial<Record<ScalarKey, string>> = {
-  exposure: "Exposure",
-  contrast: "Contrast",
-  highlights: "Highlights",
-  shadows: "Shadows",
-  highlightDetail: "Highlight detail",
-  shadowDetail: "Shadow detail",
-  whites: "Whites",
-  blacks: "Blacks",
-  texture: "Texture",
-  clarity: "Clarity",
-  dehaze: "Dehaze",
-  vibrance: "Vibrance",
-  saturation: "Saturation",
-  temperature: "Temp",
-  tint: "Tint",
-  straighten: "Straighten",
-  sharpening: "Sharpening",
-  sharpenRadius: "Sharpen radius",
-  sharpenDetail: "Sharpen detail",
-  sharpenMasking: "Sharpen masking",
-  luminanceNR: "Luminance NR",
-  luminanceNRDetail: "Luminance NR detail",
-  luminanceNRContrast: "Luminance NR contrast",
-  luminanceNRShadows: "Luminance NR shadows",
-  luminanceNRHighlights: "Luminance NR highlights",
-  colorNR: "Colour NR",
-  colorNRDetail: "Colour NR detail",
-  colorNRSmoothness: "Colour NR smoothness",
+export const PARAM_LABELS: Partial<Record<ScalarKey, CoreKey>> = {
+  exposure: "adjust.exposure",
+  contrast: "adjust.contrast",
+  highlights: "adjust.highlights",
+  shadows: "adjust.shadows",
+  highlightDetail: "adjust.highlightDetail",
+  shadowDetail: "adjust.shadowDetail",
+  whites: "adjust.whites",
+  blacks: "adjust.blacks",
+  texture: "adjust.texture",
+  clarity: "adjust.clarity",
+  dehaze: "adjust.dehaze",
+  vibrance: "adjust.vibrance",
+  saturation: "adjust.saturation",
+  temperature: "adjust.temperature",
+  tint: "adjust.tint",
+  straighten: "adjust.straighten",
+  sharpening: "adjust.sharpening",
+  sharpenRadius: "adjust.sharpenRadius",
+  sharpenDetail: "adjust.sharpenDetail",
+  sharpenMasking: "adjust.sharpenMasking",
+  luminanceNR: "adjust.luminanceNR",
+  luminanceNRDetail: "adjust.luminanceNRDetail",
+  luminanceNRContrast: "adjust.luminanceNRContrast",
+  luminanceNRShadows: "adjust.luminanceNRShadows",
+  luminanceNRHighlights: "adjust.luminanceNRHighlights",
+  colorNR: "adjust.colorNR",
+  colorNRDetail: "adjust.colorNRDetail",
+  colorNRSmoothness: "adjust.colorNRSmoothness",
 };
 
 export interface PresetDiff {
@@ -108,40 +109,40 @@ export function summarizePreset(params: Partial<DevelopParams>): PresetDiff[] {
     const value = params[key];
     if (typeof value !== "number") continue;
     if (differs(value, DEFAULT_DEVELOP_PARAMS[key] as number)) {
-      out.push({ label: PARAM_LABELS[key]!, value: formatScalar(key, value) });
+      out.push({ label: t(PARAM_LABELS[key]!), value: formatScalar(key, value) });
     }
   }
 
   // Complex sub-structures → one summary line each
   if (typeof params.displayTransform === "string") {
-    out.push({ label: "Display transform", value: transformName(params.displayTransform) });
+    out.push({ label: t("develop.transform"), value: transformName(params.displayTransform) });
   }
   if (params.toneCurve && !isDefaultToneCurves(params.toneCurve)) {
-    out.push({ label: "Tone curve", value: "edited" });
+    out.push({ label: t("adjust.toneCurve"), value: t("adjust.edited") });
   }
   if (params.hsl && jsonDiffers(params.hsl, defaultHSL())) {
-    out.push({ label: "HSL", value: "adjusted" });
+    out.push({ label: t("adjust.hsl"), value: t("adjust.adjusted") });
   }
   if (params.colorGrading && jsonDiffers(params.colorGrading, defaultColorGrading())) {
-    out.push({ label: "Colour grading", value: "adjusted" });
+    out.push({ label: t("adjust.colorGrading"), value: t("adjust.adjusted") });
   }
   if (params.masks && params.masks.length > 0) {
-    out.push({ label: "Masks", value: `${params.masks.length}` });
+    out.push({ label: t("adjust.masks"), value: `${params.masks.length}` });
   }
   if (params.retouch && params.retouch.length > 0) {
-    out.push({ label: "Retouch", value: `${params.retouch.length}` });
+    out.push({ label: t("adjust.retouch"), value: `${params.retouch.length}` });
   }
   if (params.crop && jsonDiffers(params.crop, DEFAULT_CROP)) {
-    out.push({ label: "Crop", value: "set" });
+    out.push({ label: t("adjust.crop"), value: t("adjust.set") });
   }
   if (params.transform && jsonDiffers(params.transform, DEFAULT_TRANSFORM)) {
-    out.push({ label: "Transform", value: "set" });
+    out.push({ label: t("adjust.transform"), value: t("adjust.set") });
   }
   if (params.vignette && jsonDiffers(params.vignette, DEFAULT_VIGNETTE)) {
-    out.push({ label: "Vignette", value: "set" });
+    out.push({ label: t("adjust.vignette"), value: t("adjust.set") });
   }
   if (params.grain && jsonDiffers(params.grain, DEFAULT_GRAIN)) {
-    out.push({ label: "Grain", value: "set" });
+    out.push({ label: t("adjust.grain"), value: t("adjust.set") });
   }
 
   return out;
@@ -205,7 +206,7 @@ export function presetFields(
     const changed = differs(value, DEFAULT_DEVELOP_PARAMS[key] as number);
     fields.push({
       id: key,
-      label: PARAM_LABELS[key]!,
+      label: t(PARAM_LABELS[key]!),
       keys: [key],
       changed,
       value: formatScalar(key, value),
@@ -217,19 +218,19 @@ export function presetFields(
   const complex: { id: string; label: string; keys: (keyof DevelopParams)[]; changed: boolean; scope?: "per-image"; bagKeys?: string[]; bagDefaults?: Record<string, unknown> }[] = [
     {
       id: "displayTransform",
-      label: "Display transform",
+      label: t("develop.transform"),
       keys: ["displayTransform"],
       changed: params.displayTransform !== null || (transform?.changed ?? false),
       ...(transform && transform.bagKeys.length > 0 ? { bagKeys: transform.bagKeys, bagDefaults: transform.bagDefaults } : {}),
     },
-    { id: "toneCurve", label: "Tone curve", keys: ["toneCurve"], changed: !isDefaultToneCurves(params.toneCurve) },
-    { id: "hsl", label: "HSL", keys: ["hsl"], changed: jsonDiffers(params.hsl, defaultHSL()) },
-    { id: "colorGrading", label: "Colour grading", keys: ["colorGrading"], changed: jsonDiffers(params.colorGrading, defaultColorGrading()) },
-    { id: "geometry", label: "Crop & transform", keys: ["crop", "straighten", "transform", "uprightMode", "guidedLines"], changed: jsonDiffers(params.crop, DEFAULT_CROP) || jsonDiffers(params.transform, DEFAULT_TRANSFORM) || differs(params.straighten, 0), scope: "per-image" },
-    { id: "vignette", label: "Vignette", keys: ["vignette"], changed: jsonDiffers(params.vignette, DEFAULT_VIGNETTE) },
-    { id: "grain", label: "Grain", keys: ["grain"], changed: jsonDiffers(params.grain, DEFAULT_GRAIN) },
-    { id: "masks", label: "Masks", keys: ["masks"], changed: params.masks.length > 0 },
-    { id: "retouch", label: "Retouch", keys: ["retouch"], changed: params.retouch.length > 0, scope: "per-image" },
+    { id: "toneCurve", label: t("adjust.toneCurve"), keys: ["toneCurve"], changed: !isDefaultToneCurves(params.toneCurve) },
+    { id: "hsl", label: t("adjust.hsl"), keys: ["hsl"], changed: jsonDiffers(params.hsl, defaultHSL()) },
+    { id: "colorGrading", label: t("adjust.colorGrading"), keys: ["colorGrading"], changed: jsonDiffers(params.colorGrading, defaultColorGrading()) },
+    { id: "geometry", label: t("adjust.cropTransform"), keys: ["crop", "straighten", "transform", "uprightMode", "guidedLines"], changed: jsonDiffers(params.crop, DEFAULT_CROP) || jsonDiffers(params.transform, DEFAULT_TRANSFORM) || differs(params.straighten, 0), scope: "per-image" },
+    { id: "vignette", label: t("adjust.vignette"), keys: ["vignette"], changed: jsonDiffers(params.vignette, DEFAULT_VIGNETTE) },
+    { id: "grain", label: t("adjust.grain"), keys: ["grain"], changed: jsonDiffers(params.grain, DEFAULT_GRAIN) },
+    { id: "masks", label: t("adjust.masks"), keys: ["masks"], changed: params.masks.length > 0 },
+    { id: "retouch", label: t("adjust.retouch"), keys: ["retouch"], changed: params.retouch.length > 0, scope: "per-image" },
   ];
   for (const c of complex) {
     fields.push({

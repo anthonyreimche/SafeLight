@@ -69,6 +69,7 @@ import { dropBrushTips } from "@/rendering/brush-tip-registry";
 import { unregisterMaskComponentKindsOf } from "@/rendering/mask-component-kinds";
 import { dropInputProfiles } from "@/catalog/input-profiles";
 import { dropLibrarySources } from "@/project/library-sources";
+import { dropFileTypes } from "@/catalog/file-types";
 import { dropImageDecoders } from "@/catalog/image-decoders";
 import { dropExtensionVariables } from "./variables-host";
 import { hideWindow, showWindow, useOpenWindow } from "./window-store";
@@ -1488,6 +1489,7 @@ const OTHER_SWEEPS: readonly ((extensionId: string) => void)[] = [
   (id) => dropInputProfiles(id),
   (id) => dropLibrarySources(id),
   (id) => dropImageDecoders(id),
+  (id) => dropFileTypes(id),
   (id) => dropExtensionVariables(id),
   (id) => forgetCallbackFailures(id),
   (id) => dropSubscriptions(id),
