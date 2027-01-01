@@ -605,7 +605,10 @@ export interface ExportFrame {
  *  (`processPixels`), on the encoded Blob (`process`), or both; a processor
  *  declares at least one. Processors run in registration order, every
  *  `processPixels` before any `process`, each receiving what the previous step
- *  returned. */
+ *  returned. One that throws, or returns a frame that can't be saved, fails the
+ *  photo: no file is written, and the reason names the extension and gives the
+ *  error's message. Return what you were given to export without your work.
+ *  Before Safelight 3.4.0 the photo was exported without it, unsaid. */
 export interface ExportProcessorContribution {
   /** Globally unique, e.g. "my-ext.watermark". */
   id: string;

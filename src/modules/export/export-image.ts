@@ -557,9 +557,8 @@ function processorsWith<M extends ProcessorMethod>(method: M, { photo, enabled, 
 }
 
 /** Run each processor on what the one before it returned, with its declared
- *  defaults under the user's values. Errors in a processor are caught and
- *  logged and its input is forwarded, so a broken extension never silently
- *  drops the export. */
+ *  defaults under the user's values. One that throws fails the photo, in its
+ *  extension's name: a file without its work would pass for a finished one. */
 async function chainProcessors<P extends RegisteredExportProcessor, T>(
   processors: P[],
   run: ProcessorRun,
@@ -578,7 +577,12 @@ async function chainProcessors<P extends RegisteredExportProcessor, T>(
     try {
       current = await step(proc, current, settings);
     } catch (err) {
+      run.signal?.throwIfAborted();
       console.error(`[safelight] export processor "${proc.id}" threw:`, err);
+      throw new MessageError("export.reason.extension", {
+        extension: getExtensionName(proc.extensionId),
+        reason: errorReason(err),
+      });
     } finally {
       done();
     }
@@ -617,8 +621,8 @@ function describeFrame({ data, width, height }: Record<"data" | "width" | "heigh
 
 // Run the pixel hooks on an export's frame. A hook's frame replaces the pixels
 // and the size; the space, profile and depth stay the export's, as the file is
-// written in them. A frame the encoders can't take is logged and the frame
-// before it kept, as for a throw.
+// written in them. A frame the encoders can't take is logged and fails the
+// photo, as a throw does.
 async function runPixelProcessors(
   processors: Declaring<"processPixels">[],
   { data, width, height }: Pixels16,
@@ -635,9 +639,9 @@ async function runPixelProcessors(
     if (!out) return current;
     if (!encodable(out)) {
       console.error(
-        `[safelight] export processor "${proc.id}" returned a frame the encoders can't take: ${describeFrame(out)}, where a whole, positive size needs a Uint16Array of width × height × 4; the frame before it is kept.`,
+        `[safelight] export processor "${proc.id}" returned a frame the encoders can't take: ${describeFrame(out)}, where a whole, positive size needs a Uint16Array of width × height × 4.`,
       );
-      return current;
+      throw new MessageError("export.reason.extensionPicture");
     }
     return { ...current, data: out.data, width: out.width, height: out.height };
   });

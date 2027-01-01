@@ -46,5 +46,7 @@ export default {
   "export.cut.one": "导出在 {name} 处停止，因为 Safelight 不得不重新加载。",
   "export.cut.many": "导出在 {name}（第 {at} 张，共 {total} 张）处停止，因为 Safelight 不得不重新加载。",
   "export.cut.why": "电脑可能内存不足：请关闭其他应用或以较小的尺寸导出，然后重试。",
+  "export.reason.extension": "{extension} 失败：{reason}",
+  "export.reason.extensionPicture": "它返回的图像无法保存",
   "export.reason.render": "渲染失败",
 } satisfies Translation<typeof en>;

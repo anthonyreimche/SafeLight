@@ -1224,6 +1224,52 @@ describe("a rendered batch", () => {
     expect(calls).toBe(2);
   });
 
+  it("fails a photo a processor throws on, writing no file for it, and goes on with the rest", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    h.processors.mark = {
+      id: "mark",
+      order: 0,
+      extensionId: "acme.mark",
+      process: async (blob, { id }) => {
+        if (id === "a") throw new Error("the stamp is gone");
+        return blob;
+      },
+    };
+    h.edits.set("b", CURRENT);
+    h.decoded.set("b", {
+      kind: "bitmap",
+      bitmap: { width: 600, height: 400, close: () => undefined } as unknown as ImageBitmap,
+    });
+    const opened: string[] = [];
+    const dir = {
+      getFileHandle: emptyFolder(async (name: string) => {
+        opened.push(name);
+        return { createWritable: async () => ({ write: async () => undefined, close: async () => undefined }) };
+      }),
+    } as unknown as FileSystemDirectoryHandle;
+    const result = await exportPhotos([photo("a"), photo("b")], FOLDER, undefined, dir);
+    expect(result).toMatchObject({
+      exported: 1,
+      failed: ["a.RAF"],
+      failures: [{ filename: "a.RAF", reason: "acme.mark failed: the stamp is gone" }],
+    });
+    expect(opened).toEqual(["b.jpg"]);
+  });
+
+  it("says a processor that ran out of memory did", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    h.processors.big = {
+      id: "big",
+      order: 0,
+      extensionId: "acme.big",
+      process: async () => {
+        throw new RangeError("Array buffer allocation failed");
+      },
+    };
+    const [out] = await renderPhotosToBlobs([photo("a")], SETTINGS);
+    expect(out.failure).toBe("acme.big failed: There isn't enough memory to export it at this size. Close other apps, or export it smaller.");
+  });
+
   it("runs processors for a photo again after they failed to start", async () => {
     h.processors.broken = {
       id: "broken",
@@ -2868,71 +2914,55 @@ describe("an export's pixel hooks", () => {
     }
   });
 
-  // A plain-JS hook can hand back anything: an array of the right length but
-  // the wrong type, a size no file can have, or no frame at all.
-  it("logs and skips a hook that throws or returns a frame the encoders can't take, keeping the frame before it", async () => {
+  it("fails the photo when a hook throws, naming its extension and saying why, rather than leaving its work out", async () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
-    const handed: number[][] = [];
-    const returning = (order: number, make: (frame: ExportFrame) => unknown) => ({
-      id: `returns-${order}`,
-      order,
-      processPixels: async (frame: ExportFrame) => make(frame) as ExportFrame,
-    });
+    const ran: string[] = [];
     h.processors.boom = {
       id: "boom",
       order: 0,
-      processPixels: async () => {
-        throw new Error("hook failed");
-      },
-    };
-    const bad: ((frame: ExportFrame) => unknown)[] = [
-      (frame) => ({ ...frame, data: frame.data.subarray(4) }),
-      (frame) => ({ ...frame, data: new Uint8ClampedArray(8) }),
-      (frame) => ({ ...frame, data: new Float32Array(8) }),
-      (frame) => ({ ...frame, data: new Uint16Array(0), width: 0, height: 1 }),
-      (frame) => ({ ...frame, data: new Uint16Array(0), width: 2, height: 0 }),
-      (frame) => ({ ...frame, width: 0.5, height: 4 }),
-      (frame) => ({ ...frame, width: 4, height: 0.5 }),
-      (frame) => ({ ...frame, width: -2, height: -1 }),
-      () => ({}),
-      () => 5,
-      (frame) => ({ ...frame, data: null }),
-      (frame) => ({ ...frame, data: Object.create(null) }),
-    ];
-    bad.forEach((make, i) => (h.processors[`returns-${i + 1}`] = returning(i + 1, make)));
-    h.processors.watch = {
-      id: "watch",
-      order: 99,
+      extensionId: "acme.look",
       processPixels: async (frame) => {
-        handed.push([frame.width, frame.height, ...frame.data]);
+        frame.data.fill(0);
+        throw new Error("Error invoking remote method 'programs:run': Error: the program stopped");
       },
     };
+    h.processors.after = { id: "after", order: 1, processPixels: async () => void ran.push("after") };
 
-    const tiff16 = await readTiff(await exportOne(V3, TIFF16));
-    const tiff8 = await readTiff(await exportOne(V3, TIFF8));
+    for (const settings of [TIFF16, TIFF8]) {
+      const out = await renderOne(V3, settings);
+      expect(out).toMatchObject({ blob: null, width: 0, height: 0, failure: "acme.look failed: the program stopped" });
+    }
+    expect(ran).toEqual([]);
+    expect(logged).toHaveBeenCalledWith(expect.stringMatching(/"boom" threw/), expect.any(Error));
+  });
 
-    expect(handed).toEqual([
-      [2, 1, ...CODES],
-      [2, 1, ...drawn.pixels.map((v) => v * 257)],
-    ]);
-    expect(tiff16).toMatchObject({ width: 2, height: 1, samples: [1, 2, 3, 40000, 50000, 65535] });
-    expect(tiff8).toMatchObject({ width: 2, height: 1, samples: [10, 20, 30, 200, 100, 0] });
-    const perExport = [
-      expect.stringMatching(/"boom" threw.*hook failed/),
-      expect.stringMatching(/"returns-1" returned a frame the encoders can't take: 2×1 with a Uint16Array of 4 values/),
-      expect.stringMatching(/"returns-2" .* 2×1 with a Uint8ClampedArray of 8 values/),
-      expect.stringMatching(/"returns-3" .* 2×1 with a Float32Array of 8 values/),
-      expect.stringMatching(/"returns-4" .* 0×1 with a Uint16Array of 0 values/),
-      expect.stringMatching(/"returns-5" .* 2×0 with a Uint16Array of 0 values/),
-      expect.stringMatching(/"returns-6" .* 0\.5×4 with a Uint16Array of 8 values/),
-      expect.stringMatching(/"returns-7" .* 4×0\.5 with a Uint16Array of 8 values/),
-      expect.stringMatching(/"returns-8" .* -2×-1 with a Uint16Array of 8 values/),
-      expect.stringMatching(/"returns-9" returned a frame the encoders can't take: undefined×undefined with data undefined/),
-      expect.stringMatching(/"returns-10" .* undefined×undefined with data undefined/),
-      expect.stringMatching(/"returns-11" .* 2×1 with data null/),
-      expect.stringMatching(/"returns-12" .* 2×1 with a prototype-less object,/),
-    ];
-    expect(logged.mock.calls.map((call) => call.join(" "))).toEqual([...perExport, ...perExport]);
+  // A plain-JS hook can hand back anything: an array of the right length but
+  // the wrong type, a size no file can have, or no frame at all.
+  it.each<[string, (frame: ExportFrame) => unknown]>([
+    ["2×1 with a Uint16Array of 4 values", (frame) => ({ ...frame, data: frame.data.subarray(4) })],
+    ["2×1 with a Uint8ClampedArray of 8 values", (frame) => ({ ...frame, data: new Uint8ClampedArray(8) })],
+    ["2×1 with a Float32Array of 8 values", (frame) => ({ ...frame, data: new Float32Array(8) })],
+    ["0×1 with a Uint16Array of 0 values", (frame) => ({ ...frame, data: new Uint16Array(0), width: 0, height: 1 })],
+    ["2×0 with a Uint16Array of 0 values", (frame) => ({ ...frame, data: new Uint16Array(0), width: 2, height: 0 })],
+    ["0.5×4 with a Uint16Array of 8 values", (frame) => ({ ...frame, width: 0.5, height: 4 })],
+    ["4×0.5 with a Uint16Array of 8 values", (frame) => ({ ...frame, width: 4, height: 0.5 })],
+    ["-2×-1 with a Uint16Array of 8 values", (frame) => ({ ...frame, width: -2, height: -1 })],
+    ["undefined×undefined with data undefined", () => ({})],
+    ["undefined×undefined with data undefined", () => 5],
+    ["2×1 with data null", (frame) => ({ ...frame, data: null })],
+    ["2×1 with a prototype-less object", (frame) => ({ ...frame, data: Object.create(null) })],
+  ])("fails the photo when a hook returns a frame the encoders can't take: %s", async (described, make) => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    h.processors.bad = {
+      id: "bad",
+      order: 0,
+      extensionId: "acme.mat",
+      processPixels: async (frame) => make(frame) as ExportFrame,
+    };
+    const out = await renderOne(V3, TIFF16);
+    expect(out.blob).toBeNull();
+    expect(out.failure).toBe("acme.mat failed: the picture it gave back can't be saved");
+    expect(logged.mock.calls[0].join(" ")).toContain(`frame the encoders can't take: ${described}`);
   });
 
   it("keeps the export's space, profile and depth whatever a hook does to the frame's", async () => {
