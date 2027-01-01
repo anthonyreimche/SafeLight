@@ -1,6 +1,6 @@
 # Updating LibRaw
 
-Safelight opens a new camera's RAW files once it has a LibRaw that knows the camera. LibRaw is in the [LibRaw Decoder](https://github.com/anthonyreimche/libraw-decoder) extension, as a WebAssembly build of [LibRaw-Wasm](https://github.com/ybouane/LibRaw-Wasm) with a [local patch](https://github.com/anthonyreimche/libraw-decoder/blob/main/libraw/PATCHES.md). Safelight carries a copy of one of its releases (see [Extensions that come with Safelight](architecture.md#extensions-that-come-with-safelight)). This page is the routine for taking in a newer LibRaw: a release of the extension first, which people can install and go back from, then the copy in Safelight.
+Safelight opens a new camera's RAW files once it has a LibRaw that knows the camera. LibRaw is in the [LibRaw Decoder](https://github.com/anthonyreimche/libraw-decoder) extension, as a WebAssembly build made with the scripts in its [`libraw-build/`](https://github.com/anthonyreimche/libraw-decoder/tree/main/libraw-build) folder. The extension also holds the LibRaw before it, for the photos people edited on that one. Safelight carries a copy of one of its releases (see [Extensions that come with Safelight](architecture.md#extensions-that-come-with-safelight)). This page is the routine for taking in a newer LibRaw: a release of the extension first, which people can install and go back from, then the copy in Safelight.
 
 ## Look for a release every week
 
@@ -23,8 +23,7 @@ LibRaw's snapshots know some cameras months before a release does. Take only rel
 
 ### 1. Get the build
 
-- If `check.mjs` says that LibRaw-Wasm builds the release you want, take the files from its `dist/` folder at its latest release tag.
-- If it doesn't, build it. Clone LibRaw-Wasm, change the release in `compileLibraw.sh` (`git clone --branch …`), and run the script with `FORCE_LIBS=1`. Its readme names the Emscripten version and what else to install. It needs Linux, macOS or WSL.
+In the extension's `libraw-build/`, add the release's address and SHA-256 to `versions.json` and run `node build.mjs --libraw 0.23.0`. It downloads what it needs, the compiler included, and runs on Windows, Linux and macOS. Its readme says how to compare the result with the build in use, file by file: do that before anything else, and keep the list of cameras that differ for the release notes.
 
 Keep the build options as they are, JPEG support included. Another option, such as `USE_X3FTOOLS` for Sigma's X3F files, is a change of its own: it needs a look at its licence and its own tests.
 
@@ -32,13 +31,13 @@ Keep the build options as they are, JPEG support included. Another option, such 
 
 In the extension's repository:
 
-1. Copy `libraw.js`, `libraw.wasm` and `worker.js` into `libraw/`, apply the patch in `PATCHES.md` again, and write the new version in `libraw/build.json`, `PATCHES.md`, `NOTICE.md`, `README.md` and `safelight.json`'s description.
-2. In `src/version.ts`, start `DECODER_VERSION`'s revision again at 1 (`0.23.0+1`). Safelight files decodes and failures under it, so every photo is decoded afresh with the new version, a file the old one couldn't open is tried again, and going back finds the old decodes.
+1. Move the present `libraw.js`, `libraw.wasm`, `worker.js` and `build.json` from `libraw/` to `earlier/<version>/`, and put the new ones in their place. Write the new version in `libraw/build.json`, `PATCHES.md`, `NOTICE.md`, `README.md` and `safelight.json`'s description.
+2. In `src/version.ts`, add the earlier build to `EARLIER` with the revision it had, and start `CURRENT`'s again at 1 (`0.23.0+1`). The decoder then answers for both (`readsAs`): photos edited on the earlier one keep their look until **Update processing**. Keep every version photos may have been edited on, unless you can show that the next one gives the same pixels. Safelight files decodes and failures under it, so every photo is decoded afresh with the new version, a file the old one couldn't open is tried again, and going back finds the old decodes.
 3. Test it as below, then release it. People who want it install it from the Extensions window; everyone else keeps the copy in Safelight.
 
 ### 3. Move Safelight's copy
 
-Only once the release has proved itself, and with a line in the changelog about what looks different: photos already edited change with it.
+Only once the release has proved itself, and only if it lists the version before it in `readsAs`, so photos already edited keep their look. Say in the changelog what looks different.
 
 ```
 node build-scripts/bundled-extensions/update.mjs anthonyreimche/libraw-decoder 1.1.0
