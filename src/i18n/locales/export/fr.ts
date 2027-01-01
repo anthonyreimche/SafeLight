@@ -46,5 +46,7 @@ export default {
   "export.cut.one": "L'exportation s'est arrêtée à {name}, car Safelight a dû se recharger.",
   "export.cut.many": "L'exportation s'est arrêtée à {name}, photo {at} sur {total}, car Safelight a dû se recharger.",
   "export.cut.why": "La mémoire de l'ordinateur était peut-être insuffisante : fermez d'autres applications ou exportez en plus petit, puis réessayez.",
+  "export.reason.extension": "Échec de {extension} : {reason}",
+  "export.reason.extensionPicture": "l'image renvoyée ne peut pas être enregistrée",
   "export.reason.render": "échec du rendu",
 } satisfies Translation<typeof en>;
