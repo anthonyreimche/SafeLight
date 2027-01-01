@@ -11,6 +11,7 @@
 import { appendStoredSnapshots, settledSnapshotTargets } from "@/catalog/stored-edit";
 import { loadSavedEdit } from "@/catalog/edit-params";
 import {
+  MAX_LAYER_EDGE,
   MAX_LAYER_PIXELS,
   MAX_PIXEL_LAYERS,
   blendNumber,
@@ -172,8 +173,9 @@ export async function addLayer(
   return id;
 }
 
-/** Give layer `id` other pixels, as a step named `label`; its mask, blend mode,
- *  opacity and place in the order stay. */
+/** Give layer `id` other pixels, as a step named `label`; its name, mask, blend
+ *  mode, opacity and place in the order stay. It is `by`'s from then on, so the
+ *  recipe of another extension goes. */
 export async function replaceLayer(
   by: string,
   id: string,
@@ -189,8 +191,9 @@ export async function replaceLayer(
     by,
     label,
     (layers) => {
-      const { place: _place, madeFrom: _madeFrom, ...kept } = found(layers, id);
-      const next = withSettings({ ...kept, ...source }, settings);
+      const { place: _place, madeFrom: _madeFrom, recipe: held, ...kept } = found(layers, id);
+      const own = kept.by === by && held !== undefined ? { recipe: held } : {};
+      const next = withSettings({ ...kept, ...own, ...source, by }, settings);
       return layers.map((l) => (l.id === id ? next : l));
     },
     { detail: name },
@@ -287,7 +290,7 @@ export async function layerInput({ photoId, maxEdge }: LayerPhoto & { maxEdge?: 
   const edit = await editOf(photo);
   const key = layerInputKey(edit);
   const [long, short] = photo.width > photo.height ? [photo.width, photo.height] : [photo.height, photo.width];
-  const edge = Math.floor(Math.min(maxEdge ?? DEFAULT_INPUT_EDGE, Math.sqrt(MAX_LAYER_PIXELS * (short > 0 ? long / short : 1))));
+  const edge = Math.floor(Math.min(maxEdge ?? DEFAULT_INPUT_EDGE, MAX_LAYER_EDGE, Math.sqrt(MAX_LAYER_PIXELS * (short > 0 ? long / short : 1))));
   const live = await liveStageSource(photo.id, edit, stage.id, edge);
   const enough = live && (maxEdge === undefined || Math.max(live.width, live.height) >= Math.min(edge, long));
   const source = enough ? live : await renderPhotoStageSource(photo.id, edit.params, withoutLayers(edit.paramBag), stage.id, edge);

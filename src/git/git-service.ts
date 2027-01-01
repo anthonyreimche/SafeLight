@@ -32,7 +32,7 @@ import type { HistoryDirs } from "@/project/project-storage";
 import type { GitAutoReason, GitNameProblem } from "@/extensions/api/git";
 import { safeName } from "@/project/fs";
 import { historyCursor } from "@/catalog/history-cursor";
-import { pixelIdOfFile, pixelIdsIn } from "@/catalog/pixel-layers";
+import { pixelFile, pixelIdsIn } from "@/catalog/pixel-layers";
 import { dataFileRest } from "@/project/photo-blobs";
 import { GitError, type GitBridge } from "./git-bridge";
 import { blobOid, contentText, PhotoMirror } from "./mirror";
@@ -403,8 +403,8 @@ export class GitService {
     const shown = shownPixels(storage);
     for (const name of names) {
       const p = blobMirrorPath(name, (safe) => owners.get(safe));
-      const pixels = p && pixelIdOfFile(lastName(p));
-      if (pixels && !shown().has(pixels)) continue;
+      const pixels = p && pixelFile(lastName(p));
+      if (pixels && !shown().has(pixels.id)) continue;
       if (p && !isLocalDataPath(p, localKeys)) blobs.set(p, `blobs/${name}`);
     }
     const sections = new Map<string, { text: string; section: RegisteredSection }>();
@@ -853,7 +853,7 @@ export class GitService {
     }
     const unnamed: string[] = [];
     for (const [p, file] of snap.blobs) {
-      if (p in target.files || !ownerOf(p) || pixelIdOfFile(lastName(p))) continue;
+      if (p in target.files || !ownerOf(p) || pixelFile(lastName(p))) continue;
       // Only a file the history holds as it is on disk may go.
       if (tooLarge.has(p) || !current[p] || current[p] !== headFiles[p]) {
         leftOut.push(p);
@@ -1012,7 +1012,7 @@ export class GitService {
     });
     for (const p of new Set([...Object.keys(tf), ...Object.keys(bf)])) {
       if (!p.startsWith(BLOBS) || tf[p] === bf[p] || tf[p] === of[p] || isLocalDataPath(p, snap.localKeys)) continue;
-      if (!tf[p] && pixelIdOfFile(lastName(p))) continue;
+      if (!tf[p] && pixelFile(lastName(p))) continue;
       if (of[p] !== bf[p]) {
         conflicts.push(conflict(p));
         continue;

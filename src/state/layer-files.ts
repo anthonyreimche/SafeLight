@@ -6,10 +6,11 @@
 // The pixels of a photo's layers (catalog/pixel-layers.ts): 8-bit PNG files in
 // .safelight/blobs/, named by their content, under the original's id. An edit
 // only names them, so a history step keeps the pixels it was made with. A file
-// goes once no step of the original or its copies names it any more.
+// goes once no step of any photo names it, nor any catalogue saved beside the
+// project's, which the person may go back to.
 
 import { catalogStorage, type CatalogStorage } from "@/catalog/storage";
-import { isPixelId, layerOwner, LAYERS_KEY, MAX_LAYER_PIXELS, pixelIdsIn, type LayerPixels } from "@/catalog/pixel-layers";
+import { layerOwner, LAYERS_KEY, MAX_LAYER_EDGE, MAX_LAYER_PIXELS, pixelFile, pixelIdsIn, type LayerPixels } from "@/catalog/pixel-layers";
 import type { LayerPicture } from "@/extensions/api/layers";
 import { historyHooks } from "@/git/hooks";
 import { safeName } from "@/project/fs";
@@ -22,12 +23,16 @@ const fileKey = (id: string): string => `${LAYERS_KEY}.${id}`;
 const FRESH_MS = 30_000;
 const fresh = new Map<string, Blob>();
 
+/** Every one this window stored since it opened, which the steps that name them
+ *  may not be saved with yet. The next session's sweep looks at them. */
+const storedHere = new Set<string>();
+
 function sizeWithin(width: number, height: number): { width: number; height: number } {
-  const scale = Math.min(1, Math.sqrt(MAX_LAYER_PIXELS / (width * height)));
+  const scale = Math.min(1, MAX_LAYER_EDGE / Math.max(width, height), Math.sqrt(MAX_LAYER_PIXELS / (width * height)));
   return { width: Math.max(1, Math.floor(width * scale)), height: Math.max(1, Math.floor(height * scale)) };
 }
 
-/** `picture` as an 8-bit PNG, made smaller when it holds more than MAX_LAYER_PIXELS. */
+/** `picture` as an 8-bit PNG, made smaller when it is larger than a layer may be. */
 async function encoded(picture: LayerPicture): Promise<{ blob: Blob; width: number; height: number }> {
   const own = picture instanceof ImageBitmap;
   const image = own ? picture : await createImageBitmap(picture);
@@ -56,74 +61,74 @@ export async function storePixels(storage: CatalogStorage, owner: string, pictur
   const { blob, width, height } = await encoded(picture);
   const bytes = new Uint8Array(await blob.arrayBuffer());
   const id = await contentId(bytes);
+  storedHere.add(id);
   await storage.putPhotoBlob(owner, fileKey(id), bytes);
   fresh.set(id, blob);
   setTimeout(() => fresh.delete(id), FRESH_MS);
   return { id, width, height };
 }
 
+/** The bytes of pixel file `id`: `owner`'s, or the same picture under another
+ *  photo. Catalogues of one folder brought together can make the photo a copy of
+ *  another, and its edit may have come from another photo whole. */
+async function pixelBytes(storage: CatalogStorage, owner: string, id: string): Promise<Uint8Array | null> {
+  const own = await storage.getPhotoBlob?.(owner, fileKey(id));
+  if (own) return own;
+  for (const name of (await storage.listPhotoBlobFiles?.()) ?? []) {
+    const file = pixelFile(name);
+    if (file?.id !== id || file.photo === undefined || file.photo === safeName(owner)) continue;
+    const found = await storage.getPhotoBlob?.(file.photo, fileKey(id));
+    if (found) return found;
+  }
+  return null;
+}
+
 /** The pixels stored as `id`, as they are in the file, or null when it isn't
  *  there or can't be read. */
 export async function readPixels(owner: string, id: string): Promise<ImageBitmap | null> {
-  const bytes = fresh.has(id) ? null : await catalogStorage().getPhotoBlob?.(owner, fileKey(id));
+  const bytes = fresh.has(id) ? null : await pixelBytes(catalogStorage(), owner, id);
   const blob = fresh.get(id) ?? (bytes ? new Blob([bytes.slice()], { type: "image/png" }) : null);
   if (!blob) return null;
   return createImageBitmap(blob, { colorSpaceConversion: "none" }).catch(() => null);
 }
 
-const FILE = new RegExp(`^(.+)\\.${LAYERS_KEY.replace(".", "\\.")}\\.([0-9a-f]{32})\\.bin$`);
-
-/** Every pixel file of the open project that no step of its photo or that
- *  photo's copies names, as [photo, id]. One whose photo isn't in the catalogue
- *  is left alone. */
-async function unnamedFiles(storage: CatalogStorage): Promise<[owner: string, id: string][]> {
-  const files = ((await storage.listPhotoBlobFiles?.()) ?? []).flatMap((name) => {
-    const [, photo, id] = FILE.exec(name) ?? [];
-    return photo !== undefined && isPixelId(id) ? [{ photo, id }] : [];
-  });
-  if (files.length === 0) return [];
-  const wanted = new Set(files.map((f) => f.photo));
-  const owners = new Map<string, string>();
-  const named = new Map<string, Set<string>>();
-  for (const photo of useCatalogStore.getState().photos) {
-    const owner = layerOwner(photo);
-    const key = safeName(owner);
-    if (!wanted.has(key)) continue;
-    owners.set(key, owner);
-    const ids = named.get(key) ?? new Set();
-    for (const id of pixelIdsIn((await storage.getEditState(photo.id))?.stack ?? [])) ids.add(id);
-    named.set(key, ids);
-  }
-  return files.flatMap(({ photo, id }) => {
-    const owner = owners.get(photo);
-    return owner === undefined || named.get(photo)?.has(id) ? [] : [[owner, id] as [string, string]];
-  });
+/** Every pixel file of the open project that no step names, as [photo, id], the
+ *  photo as file names have it. One whose photo isn't in the catalogue is left
+ *  alone, as is every one when the steps can't be told. */
+async function unnamedFiles(storage: CatalogStorage): Promise<[photo: string, id: string][]> {
+  const files = ((await storage.listPhotoBlobFiles?.()) ?? []).flatMap((name) => pixelFile(name) ?? []);
+  if (files.length === 0 || !storage.getAllEditStates) return [];
+  const named = pixelIdsIn((await storage.getAllEditStates()).flatMap((edit) => edit.stack));
+  const known = new Set(useCatalogStore.getState().photos.map((photo) => safeName(layerOwner(photo))));
+  return files.flatMap(({ photo, id }) =>
+    photo === undefined || !known.has(photo) || named.has(id) || storedHere.has(id) ? [] : [[photo, id] as [string, string]],
+  );
 }
 
 /** The unnamed files the last look found, and the project it looked in. */
 let seen: { storage: CatalogStorage; files: ReadonlySet<string> } | null = null;
 
 /** Removes the pixel files no step names, once two looks in a row find them so:
- *  a layer being added has its file before its step. One the project's history
- *  leaves out for its size stays, as no older version could bring it back.
+ *  a layer being added in another window has its file before its step. One a saved
+ *  catalogue names stays, and one the project's history leaves out for its size,
+ *  as no older version could bring it back.
  *  Resolves with whether another look is due. */
 export async function sweepLayerFiles(): Promise<boolean> {
   const storage = catalogStorage();
   const unnamed = await unnamedFiles(storage);
   if (catalogStorage() !== storage) return false;
   const before = seen?.storage === storage ? seen.files : new Set<string>();
-  const left = new Set<string>();
-  for (const [owner, id] of unnamed) {
-    const file = `${owner}/${id}`;
-    if (!before.has(file)) {
-      left.add(file);
-      continue;
-    }
+  const nameOf = ([owner, id]: readonly [string, string]): string => `${owner}/${id}`;
+  const again = unnamed.filter((file) => before.has(nameOf(file)));
+  const left = new Set(unnamed.filter((file) => !before.has(nameOf(file))).map(nameOf));
+  seen = { storage, files: left };
+  const saved = again.length > 0 ? await storage.savedCatalogsNaming?.(new Set(again.map(([, id]) => id))) : undefined;
+  for (const [owner, id] of again) {
+    if (saved?.has(id)) continue;
     const bytes = await storage.getPhotoBlob?.(owner, fileKey(id));
     if (!bytes || (await historyHooks.leavesOut(bytes.length))) continue;
     await storage.putPhotoBlob?.(owner, fileKey(id), null);
   }
-  seen = { storage, files: left };
   return left.size > 0;
 }
 

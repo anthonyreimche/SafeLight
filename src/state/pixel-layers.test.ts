@@ -81,6 +81,15 @@ describe("a change to the open photo's layers", () => {
     expect(open()[0].pixels.id).toBe(PIXELS[0]);
   });
 
+  it("is the layer of whoever made its picture last, with a recipe of theirs alone", async () => {
+    const id = await addLayer(MAKER, picture, { from, name: "Dream", recipe: { amount: 3 } });
+    await replaceLayer("other.maker", id, picture, { from });
+    expect(open()[0]).toMatchObject({ id, name: "Dream", by: "other.maker" });
+    expect(open()[0]).not.toHaveProperty("recipe");
+    await replaceLayer("third.maker", id, picture, { from, recipe: 7 });
+    expect(open()[0]).toMatchObject({ by: "third.maker", recipe: 7 });
+  });
+
   it("draws a drag without steps and takes it whole as one", async () => {
     const id = await addLayer(MAKER, picture, { from });
     for (const opacity of [0.9, 0.6, 0.3]) {

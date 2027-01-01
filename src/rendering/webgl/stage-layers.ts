@@ -8,7 +8,7 @@
 // draws them with besides their pixels, their order, opacity, blend mode, place
 // and mask, goes in uniforms, so a slider over one never makes the texture again.
 
-import { MAX_PIXEL_LAYERS, layerMaskSlot, layersIn, type PixelLayer } from "@/catalog/pixel-layers";
+import { MAX_LAYER_PIXELS, MAX_PIXEL_LAYERS, layerMaskSlot, layersIn, type PixelLayer } from "@/catalog/pixel-layers";
 import type { Mask } from "@/catalog/types";
 import type { ProcessingStageContribution, StageTextureData, TextureRequirement } from "@/extensions/types";
 import { mat3Mul, type Mat3 } from "../transform";
@@ -21,11 +21,25 @@ export interface LayersTextureData extends StageTextureData {
   layers: number;
 }
 
+/** The most a photo's layers take, each as large as one may be. */
+export const MAX_LAYERS_BYTES = MAX_PIXEL_LAYERS * MAX_LAYER_PIXELS * 4;
+
 export const isLayersTexture = (tex: StageTextureData): tex is LayersTextureData => "layers" in tex;
 
 /** The "layers" texture a stage declares, if it does. */
 export function layersTexture(s: Pick<ProcessingStageContribution, "textures">): TextureRequirement | undefined {
   return s.textures?.find((t) => t.kind === "layers");
+}
+
+/** Of `stages`, the one that draws the photos' layers: where several could, the
+ *  first registered, as two would lay each layer over the photo twice. */
+export const drawingStageOf = <S extends Pick<ProcessingStageContribution, "textures">>(stages: Readonly<Record<string, S>>): S | undefined =>
+  Object.values(stages).find((s) => layersTexture(s) !== undefined);
+
+/** The qualified key of the texture that stage draws them from, if one does. */
+export function layersTextureKey(stages: Readonly<Record<string, Pick<ProcessingStageContribution, "id" | "textures">>>): string | undefined {
+  const stage = drawingStageOf(stages);
+  return stage && `${stage.id}.${layersTexture(stage)!.key}`;
 }
 
 /** The names a stage reads its "layers" texture `key` by. */
@@ -160,7 +174,10 @@ export function layersUniforms(
 export function uploadLayers(gl: WebGL2RenderingContext, data: LayersTextureData): WebGLTexture | null {
   const { width, height, layers } = data;
   const max: number = gl.getParameter(gl.MAX_TEXTURE_SIZE);
-  if (width > max || height > max) return null;
+  if (width > max || height > max) {
+    noteOutOfMemory(gl);
+    return null;
+  }
   for (const levels of new Set([1 + Math.floor(Math.log2(Math.max(width, height))), 1])) {
     const before = ranOutOfMemory(gl);
     const tex = created(gl.createTexture());

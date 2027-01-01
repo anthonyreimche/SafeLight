@@ -19,6 +19,7 @@
 // Until that mark is written the project opens on this computer's catalogue, so a
 // failure anywhere before it loses nothing.
 
+import { pixelFile } from "@/catalog/pixel-layers";
 import { catalogText } from "./catalog-json";
 import {
   CatalogSwapError,
@@ -133,9 +134,11 @@ async function fileChanges(
     const preview = PREVIEW.exec(rel);
     if (preview ? previewsFromHere.has(preview[1]) : await newerHere(rel)) changes.push(from(rel));
   }
-  // A mask cleared here would come back with the folder's old file.
+  // A mask cleared here would come back with the folder's old file. A pixel layer's
+  // stays: a virtual copy whose edit is the folder's may name it.
   const held = new Set(mine);
   for (const rel of theirs) {
+    if (pixelFile(rel)) continue;
     const owner = ownerOf(rel);
     if (owner !== undefined && editsFromHere.has(owner) && !held.has(rel)) changes.push({ rel, data: async () => null });
   }

@@ -12,8 +12,7 @@ import { currentDisplaySpace, subscribeDisplaySpace } from "../display-space";
 import type { MonitorTransform } from "../display-profile";
 import type { DisplaySpace } from "../color-space";
 import { forgetCrashesOf, withoutCrashed } from "../gpu-crash-guard";
-import { isLayersTexture } from "../webgl/stage-layers";
-import { MAX_LAYER_PIXELS, MAX_PIXEL_LAYERS } from "@/catalog/pixel-layers";
+import { MAX_LAYERS_BYTES, isLayersTexture } from "../webgl/stage-layers";
 
 /** What the app-wide state feeds into the shared bridge (RenderBridge). */
 interface WiredBridge {
@@ -118,8 +117,6 @@ function postStageTextures(): void {
 
 const MB = 1024 * 1024;
 const MAX_TEXTURE_BYTES = 64 * MB;
-/** A photo's layers at their own size, each as large as one may be. */
-const MAX_LAYERS_BYTES = MAX_PIXEL_LAYERS * MAX_LAYER_PIXELS * 4;
 const MAX_EXTENSION_TEXTURE_BYTES = 256 * MB;
 let extensionTextureBudget = MAX_EXTENSION_TEXTURE_BYTES;
 

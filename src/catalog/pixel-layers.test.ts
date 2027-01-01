@@ -53,6 +53,29 @@ describe("layersIn", () => {
   });
 });
 
+describe("a list a newer Safelight wrote", () => {
+  const newer = { ...layer(), clip: "below", pixels: { id: PIXELS, width: 30, height: 20, depth: 16 } };
+  const many = [...Array.from({ length: 5 }, (_, i) => layer({ id: `l${i}` })), { id: "group", layers: ["x"] }];
+
+  it("keeps what this one doesn't know of a layer through a change of it", () => {
+    const [read] = layersIn({ [LAYERS_KEY]: [newer] });
+    expect(withLayers({ [LAYERS_KEY]: [newer] }, [{ ...read, opacity: 0.5 }])).toEqual({ [LAYERS_KEY]: [{ ...newer, opacity: 0.5 }] });
+  });
+
+  it("keeps the entries past the fourth and those it can't read", () => {
+    const bag = { [LAYERS_KEY]: many };
+    const [first, ...others] = layersIn(bag);
+    const ids = (b: Record<string, unknown>) => (b[LAYERS_KEY] as { id: string }[]).map((l) => l.id);
+    expect(ids(withLayers(bag, [{ ...first, opacity: 0 }, ...others]))).toEqual(["l0", "l1", "l2", "l3", "l4", "group"]);
+  });
+
+  it("names the pixel files of every entry, wherever it holds them", () => {
+    const [a, b] = ["a", "b"].map((c) => c.repeat(32));
+    const held = [...many.slice(0, 4), layer({ id: "l4", pixels: { id: a, width: 1, height: 1 } }), { id: "group", tiles: [[b]] }];
+    expect([...pixelIdsIn([{ paramBag: { [LAYERS_KEY]: held } }])].sort()).toEqual([PIXELS, a, b].sort());
+  });
+});
+
 describe("withLayers and withoutLayers", () => {
   it("drops the key with the last layer", () => {
     expect(withLayers({ "a.b": 1, [LAYERS_KEY]: [layer()] }, [])).toEqual({ "a.b": 1 });

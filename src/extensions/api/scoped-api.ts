@@ -1608,15 +1608,15 @@ export interface SafelightAPI {
       bilateralGridDraws: typeof import("@/rendering/webgl/pass-helpers").bilateralGridDraws;
     };
   };
+  /** The photos' pixel layers: pictures laid over the development, each with its
+   *  opacity, blend mode and mask (LayersAPI). Needs Safelight 3.4.0; on older
+   *  builds it is undefined. */
+  layers: LayersAPI;
   /** Headless export: render catalogue photos through the full develop pipeline to
    *  in-memory blobs, honouring the user's export settings. Unlike
    *  develop.captureFrame (current photo, view-sized), this renders ANY photos at
    *  export resolution — so an extension (e.g. a web-gallery publisher) can ship
    *  full-resolution images instead of the low-res catalogue preview. */
-  /** The photos' pixel layers: pictures laid over the development, each with its
-   *  opacity, blend mode and mask (LayersAPI). Needs the version of Safelight
-   *  after 3.4.0; on older builds it is undefined. */
-  layers: LayersAPI;
   export: {
     /** The persisted default export settings (Preferences ▸ Export): format,
      *  quality (0..1), longEdge (null = original), colorSpace, tiffBitDepth, pngBitDepth. */

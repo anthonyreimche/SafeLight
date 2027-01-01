@@ -10,7 +10,8 @@ import { mat3Apply } from "../transform";
 import { buildStageInjection, dormantRule } from "./stage-injection";
 import { isDormant } from "./stage-coverage";
 import { checkStageContract } from "@/extensions/stage-validation";
-import { layerPlace } from "./stage-layers";
+import { layerPlace, uploadLayers } from "./stage-layers";
+import { ranOutOfMemory } from "./gl-resources";
 import { LAYERS_STAGE, LAYERS_TEXTURE } from "./stage-layers.fixtures";
 
 const layer = (over: Partial<PixelLayer> = {}): Pick<PixelLayer, "place" | "turn"> => ({ turn: 0, ...over });
@@ -74,4 +75,11 @@ describe("a stage that draws the layers", () => {
     expect(error({ textures: [...LAYERS_STAGE.textures!, { key: "more", kind: "layers" }] })).toMatch(/at most one/);
     expect(error({ dormantWhen: { layers: 1 } })).toMatch(/dormant at 0/);
   });
+});
+
+it("has an export hear of layers larger than the graphics card takes", () => {
+  const gl = { NO_ERROR: 0, getParameter: () => 4096, getError: () => 0, isContextLost: () => false } as unknown as WebGL2RenderingContext;
+  const data = { data: new Uint8Array(0), width: 5016, height: 3344, layers: 1, format: "rgba8", version: 1 } as const;
+  expect(uploadLayers(gl, data)).toBeNull();
+  expect(ranOutOfMemory(gl)).toBe(true);
 });

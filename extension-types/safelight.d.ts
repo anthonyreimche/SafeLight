@@ -1504,7 +1504,8 @@ export interface TextureRequirement {
      *  so the texture isn't made again for them. For a stage of a display phase that
      *  isn't maskable; not available inside passes; one per stage, on one texture
      *  unit. `dormantWhen: { [key]: 0 }` leaves the stage out while no layer shows.
-     *  Needs the version of Safelight after 3.4.0. */
+     *  While several registered stages have one, the
+     *  first draws the layers and the others read none. Needs Safelight 3.4.0. */
     kind: "lut" | "coverage" | "dynamic" | "photo" | "atlas" | "paint" | "layers";
     /** For a "lut" or "dynamic" texture that holds one photo's own data (a
      *  fitted lookup, a warp field): every frame of a photo, in the live view,
@@ -4082,15 +4083,15 @@ export interface SafelightAPI {
             bilateralGridDraws: typeof bilateralGridDraws;
         };
     };
+    /** The photos' pixel layers: pictures laid over the development, each with its
+     *  opacity, blend mode and mask (LayersAPI). Needs Safelight 3.4.0; on older
+     *  builds it is undefined. */
+    layers: LayersAPI;
     /** Headless export: render catalogue photos through the full develop pipeline to
      *  in-memory blobs, honouring the user's export settings. Unlike
      *  develop.captureFrame (current photo, view-sized), this renders ANY photos at
      *  export resolution — so an extension (e.g. a web-gallery publisher) can ship
      *  full-resolution images instead of the low-res catalogue preview. */
-    /** The photos' pixel layers: pictures laid over the development, each with its
-     *  opacity, blend mode and mask (LayersAPI). Needs the version of Safelight
-     *  after 3.4.0; on older builds it is undefined. */
-    layers: LayersAPI;
     export: {
         /** The persisted default export settings (Preferences ▸ Export): format,
          *  quality (0..1), longEdge (null = original), colorSpace, tiffBitDepth, pngBitDepth. */
@@ -7720,12 +7721,12 @@ export interface LayerPixels {
     height: number;
 }
 
-/** One pixel layer of a photo. The list runs bottom to top. Needs the version
- *  of Safelight after 3.4.0. */
+/** One pixel layer of a photo. The list runs bottom to top. Needs Safelight
+ *  3.4.0. */
 export interface PixelLayer {
     id: string;
     name: string;
-    /** The extension that made it. */
+    /** The extension that made its picture. */
     by: string;
     visible: boolean;
     /** 0 to 1. */
@@ -7751,7 +7752,8 @@ export interface PixelLayer {
 // src/extensions/api/layers.ts
 
 /** What a layer's pixels may be given as. They are read as sRGB and kept as
- *  8-bit PNG files, made smaller when there are more than 16.7 million of them. */
+ *  8-bit PNG files, made smaller when there are more than 16.7 million of them or
+ *  an edge is longer than 8192. */
 export type LayerPicture = ImageData | ImageBitmap | Blob;
 
 /** A photo as it reaches its layers: what to make a layer from. */
@@ -7828,8 +7830,8 @@ export interface OutdatedLayer {
 
 /** Every change is one history step in your extension's name, on a photo that
  *  isn't open in Develop too, and virtual copies share the pixels. Layers stay
- *  with their photo: Copy Settings, Paste and presets leave them out. Needs the
- *  version of Safelight after 3.4.0; on older builds api.layers is undefined. */
+ *  with their photo: Copy Settings, Paste and presets leave them out. Needs
+ *  Safelight 3.4.0; on older builds api.layers is undefined. */
 export interface LayersAPI {
     /** The most layers a photo may have. */
     readonly max: number;
@@ -7841,7 +7843,7 @@ export interface LayersAPI {
      *  computer. An edit that came in a sidecar names its layers without them. */
     useMissing(): readonly string[];
     /** The photo as it reaches its layers, whole, at most `maxEdge` px on its long
-     *  edge and 16.7 million pixels. Without `maxEdge` it is as large as Develop
+     *  edge, 8192 px and 16.7 million pixels. Without `maxEdge` it is as large as Develop
      *  holds the open photo, at most 4096 px: the first of a session takes a few
      *  seconds, the next ones come at once. A larger one, or one of another photo,
      *  is decoded first, which takes seconds for a RAW. Null
@@ -7854,7 +7856,8 @@ export interface LayersAPI {
      *  and rejects when the photo has `max` already or the pixels can't be stored. */
     add(picture: LayerPicture, options?: LayerAddition): Promise<string>;
     /** Give a layer, whoever made it, other pixels. Its name, blend mode, opacity,
-     *  mask and place in the order stay. */
+     *  mask and place in the order stay. It is your extension's from then on
+     *  (`by`): without a `recipe`, one of another extension's goes. */
     replace(id: string, picture: LayerPicture, options?: LayerSource & {
         recipe?: unknown;
     }): Promise<void>;
@@ -7885,8 +7888,9 @@ export interface LayersAPI {
     /** A layer's own picture, without its opacity and blend mode, or null when its
      *  pixels aren't on this computer. Close it when done. */
     picture(id: string, options?: LayerPhoto): Promise<ImageBitmap | null>;
-    /** The extension that draws the photos' layers, or null when none is on: layers
-     *  are kept then, but don't show in the view or in exports. */
+    /** The extension that draws the photos' layers, the first to start of those that
+     *  can, or null when none is on: layers are kept then, but don't show in the view
+     *  or in exports. */
     drawnBy(): {
         id: string;
         name: string;

@@ -12,7 +12,8 @@ import type { LayerPixels, PixelLayer } from "@/catalog/pixel-layers";
 export type { LayerPixels, PixelLayer };
 
 /** What a layer's pixels may be given as. They are read as sRGB and kept as
- *  8-bit PNG files, made smaller when there are more than 16.7 million of them. */
+ *  8-bit PNG files, made smaller when there are more than 16.7 million of them or
+ *  an edge is longer than 8192. */
 export type LayerPicture = ImageData | ImageBitmap | Blob;
 
 /** A photo as it reaches its layers: what to make a layer from. */
@@ -89,8 +90,8 @@ export interface OutdatedLayer {
 
 /** Every change is one history step in your extension's name, on a photo that
  *  isn't open in Develop too, and virtual copies share the pixels. Layers stay
- *  with their photo: Copy Settings, Paste and presets leave them out. Needs the
- *  version of Safelight after 3.4.0; on older builds api.layers is undefined. */
+ *  with their photo: Copy Settings, Paste and presets leave them out. Needs
+ *  Safelight 3.4.0; on older builds api.layers is undefined. */
 export interface LayersAPI {
   /** The most layers a photo may have. */
   readonly max: number;
@@ -102,7 +103,7 @@ export interface LayersAPI {
    *  computer. An edit that came in a sidecar names its layers without them. */
   useMissing(): readonly string[];
   /** The photo as it reaches its layers, whole, at most `maxEdge` px on its long
-   *  edge and 16.7 million pixels. Without `maxEdge` it is as large as Develop
+   *  edge, 8192 px and 16.7 million pixels. Without `maxEdge` it is as large as Develop
    *  holds the open photo, at most 4096 px: the first of a session takes a few
    *  seconds, the next ones come at once. A larger one, or one of another photo,
    *  is decoded first, which takes seconds for a RAW. Null
@@ -113,7 +114,8 @@ export interface LayersAPI {
    *  and rejects when the photo has `max` already or the pixels can't be stored. */
   add(picture: LayerPicture, options?: LayerAddition): Promise<string>;
   /** Give a layer, whoever made it, other pixels. Its name, blend mode, opacity,
-   *  mask and place in the order stay. */
+   *  mask and place in the order stay. It is your extension's from then on
+   *  (`by`): without a `recipe`, one of another extension's goes. */
   replace(id: string, picture: LayerPicture, options?: LayerSource & { recipe?: unknown }): Promise<void>;
   /** Say how your extension makes a layer of its own again. One maker per
    *  extension: registering another takes its place. */
@@ -138,7 +140,8 @@ export interface LayersAPI {
   /** A layer's own picture, without its opacity and blend mode, or null when its
    *  pixels aren't on this computer. Close it when done. */
   picture(id: string, options?: LayerPhoto): Promise<ImageBitmap | null>;
-  /** The extension that draws the photos' layers, or null when none is on: layers
-   *  are kept then, but don't show in the view or in exports. */
+  /** The extension that draws the photos' layers, the first to start of those that
+   *  can, or null when none is on: layers are kept then, but don't show in the view
+   *  or in exports. */
   drawnBy(): { id: string; name: string } | null;
 }

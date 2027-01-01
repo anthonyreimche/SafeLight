@@ -847,7 +847,8 @@ export interface TextureRequirement {
    *  so the texture isn't made again for them. For a stage of a display phase that
    *  isn't maskable; not available inside passes; one per stage, on one texture
    *  unit. `dormantWhen: { [key]: 0 }` leaves the stage out while no layer shows.
-   *  Needs the version of Safelight after 3.4.0. */
+   *  While several registered stages have one, the
+   *  first draws the layers and the others read none. Needs Safelight 3.4.0. */
   kind: "lut" | "coverage" | "dynamic" | "photo" | "atlas" | "paint" | "layers";
   /** For a "lut" or "dynamic" texture that holds one photo's own data (a
    *  fitted lookup, a warp field): every frame of a photo, in the live view,

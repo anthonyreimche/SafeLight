@@ -15,11 +15,11 @@
 import { create } from "zustand";
 import type { StageTextureData } from "@/extensions/types";
 import { useRegistry } from "@/extensions/registry";
-import { layersIn } from "@/catalog/pixel-layers";
+import { MAX_LAYER_EDGE, layersIn } from "@/catalog/pixel-layers";
 import { MessageError } from "@/i18n/message-error";
 import { readPixels } from "@/state/layer-files";
 import { layersVariant } from "../stage-bag";
-import { layersTexture, layersUniformKeys, type LayersTextureData } from "../webgl/stage-layers";
+import { MAX_LAYERS_BYTES, drawingStageOf, layersTextureKey, layersUniformKeys, type LayersTextureData } from "../webgl/stage-layers";
 import {
   dropStageTextureVariants,
   holdsStageVariant,
@@ -33,6 +33,10 @@ import {
  *  11 promises for one texture on any card. */
 export const SHARED_LAYERS_BYTES = 96 * 1024 * 1024;
 export const SHARED_LAYERS_EDGE = 4096;
+
+/** What an export's own copy is held to. Only pictures of unlike shapes, packed at
+ *  the largest width and height among them, come to more. */
+export const EXPORT_LAYERS = { edge: MAX_LAYER_EDGE, bytes: MAX_LAYERS_BYTES } as const;
 
 /** The size the pictures of `pixels` are packed at: wide and high enough for the
  *  largest, and no larger than the limits leave `pixels.length` of them. */
@@ -105,7 +109,7 @@ async function provide(
   const wanted = layersVariant(variant);
   if (!wanted) return null;
   const { owner, pixels } = wanted;
-  const { width, height } = packedLayersSize(pixels, forExport ? {} : { edge: SHARED_LAYERS_EDGE, bytes: SHARED_LAYERS_BYTES });
+  const { width, height } = packedLayersSize(pixels, forExport ? EXPORT_LAYERS : { edge: SHARED_LAYERS_EDGE, bytes: SHARED_LAYERS_BYTES });
   const bytes = width * height * 4;
   const data = new Uint8Array(bytes * pixels.length);
   // One at a time: each decoded picture takes as much as its place here.
@@ -115,8 +119,8 @@ async function provide(
     noteMissing(id, !image);
     if (!image) {
       // A view draws the others; a file mustn't be written without one that shows.
-      const layer = layersIn(bag).find((l) => l.pixels.id === id);
-      if (forExport && layer?.visible) throw new MessageError("develop.layers.pixelsMissing", { name: layer.name });
+      const layer = layersIn(bag).find((l) => l.pixels.id === id && l.visible && l.opacity > 0);
+      if (forExport && layer) throw new MessageError("develop.layers.pixelsMissing", { name: layer.name });
       continue;
     }
     try {
@@ -223,11 +227,11 @@ function want(key: string, name: string): void {
     });
 }
 
-const layersKeys = (): string[] =>
-  Object.values(useRegistry.getState().processingStages).flatMap((stage) => {
-    const texture = layersTexture(stage);
-    return texture ? [`${stage.id}.${texture.key}`] : [];
-  });
+/** The layers texture of the stage that draws them, or none. */
+function layersKeys(): string[] {
+  const key = layersTextureKey(useRegistry.getState().processingStages);
+  return key === undefined ? [] : [key];
+}
 
 /** The live view's `bag`, drawing the layers it last had of the photo in place
  *  of those it names while their pixels are read. */
@@ -256,8 +260,8 @@ export function liveLayersBag(bag: Record<string, unknown>): Record<string, unkn
   return out;
 }
 
-/** Core provides every layers texture while its stage is registered, in the name
- *  of the extension that draws it. */
+/** Core provides the layers texture of the stage that draws the layers, in the name
+ *  of its extension. */
 function syncProviders(): void {
   const stages = useRegistry.getState().processingStages;
   const now = new Set(layersKeys());
@@ -270,7 +274,7 @@ function syncProviders(): void {
     moved = true;
   }
   for (const key of now) {
-    const owner = Object.values(stages).find((s) => key === `${s.id}.${layersTexture(s)?.key}`)?.extensionId ?? "";
+    const owner = drawingStageOf(stages)?.extensionId ?? "";
     if (made.has(key) && stageTextureProviderOwner(key) === owner) continue;
     made.set(key, new Set());
     shown.delete(key);

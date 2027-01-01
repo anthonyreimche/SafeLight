@@ -5,7 +5,7 @@ import { installMemoryStorage, photo, snapshot } from "@/catalog/stored-edit.fix
 import { historyHooks } from "@/git/hooks";
 import { safeName } from "@/project/fs";
 import { useCatalogStore } from "./catalog-store";
-import { sweepLayerFiles } from "./layer-files";
+import { readPixels, sweepLayerFiles } from "./layer-files";
 
 const X = "a".repeat(32);
 const Y = "b".repeat(32);
@@ -82,11 +82,51 @@ describe("sweepLayerFiles", () => {
     expect(files.size).toBe(3);
   });
 
+  it("keeps what a copy another window made since names, which this one doesn't show", async () => {
+    install(
+      { photoId: "one", stack: [holding(X)], currentIndex: 0 },
+      { photoId: "copy-made-elsewhere", stack: [holding(Y)], currentIndex: 0 },
+    );
+    await sweepLayerFiles();
+    await sweepLayerFiles();
+    expect(files.size).toBe(3);
+  });
+
+  it("keeps what a saved catalogue the person can go back to names, or may name", async () => {
+    install({ photoId: "one", stack: [holding(X)], currentIndex: 0 });
+    const asked: string[][] = [];
+    const naming = (answer: () => Promise<ReadonlySet<string>>) =>
+      setCatalogStorage({ ...catalogStorage(), savedCatalogsNaming: (ids) => (asked.push([...ids]), answer()) });
+    naming(async () => new Set([Y]));
+    await sweepLayerFiles();
+    expect(asked).toEqual([]);
+    await sweepLayerFiles();
+    expect(asked).toEqual([[Y]]);
+    naming(async () => Promise.reject(new Error("held by another program")));
+    await sweepLayerFiles();
+    await expect(sweepLayerFiles()).rejects.toThrow("held by another program");
+    expect(files.size).toBe(3);
+  });
+
   it("leaves the files of a photo the catalogue doesn't hold", async () => {
     files.set(fileOf("elsewhere", X), new Uint8Array(8));
     install({ photoId: "one", stack: [holding(X, Y)], currentIndex: 0 });
     await sweepLayerFiles();
     await sweepLayerFiles();
     expect(files.has(fileOf("elsewhere", X))).toBe(true);
+  });
+});
+
+describe("readPixels", () => {
+  const bitmap = {} as ImageBitmap;
+  beforeEach(() => vi.stubGlobal("createImageBitmap", async () => bitmap));
+  afterEach(() => vi.unstubAllGlobals());
+
+  // Two catalogues of one folder brought together can make a photo the copy of
+  // another, and an edit may be copied to another photo whole.
+  it("finds a picture stored under another photo", async () => {
+    install();
+    expect(await readPixels("copy", X)).toBe(bitmap);
+    expect(await readPixels("one", "c".repeat(32))).toBeNull();
   });
 });

@@ -14,7 +14,7 @@ import { DEFAULT_DEVELOP_PARAMS, type DevelopParams, type Mask } from "@/catalog
 import { getParamDescriptor, isComputedParam } from "@/extensions/param-registry";
 import { effectivePipelineId } from "@/extensions/pipelines";
 import { useRegistry, type RegisteredProcessingStage } from "@/extensions/registry";
-import { layersTexture } from "@/rendering/webgl/stage-layers";
+import { drawingStageOf } from "@/rendering/webgl/stage-layers";
 import { sortStages } from "@/rendering/webgl/stage-order";
 
 /** An edit as it is drawn: its params and stage values. */
@@ -25,7 +25,7 @@ export interface LayeredEdit {
 
 /** The registered stage that draws the photos' layers, if one does. */
 export const drawingStage = (stages = useRegistry.getState().processingStages): RegisteredProcessingStage | undefined =>
-  Object.values(stages).find((s) => layersTexture(s) !== undefined);
+  drawingStageOf(stages);
 
 /** What only frames the photo, or is laid over the layers. */
 const PAST_THE_LAYERS = ["crop", "straighten", "transform", "uprightMode", "guidedLines", "vignette", "grain"] as const satisfies readonly (keyof DevelopParams)[];

@@ -24,6 +24,10 @@ export const MAX_PIXEL_LAYERS = 4;
  *  the 64 MB one stage texture may take. */
 export const MAX_LAYER_PIXELS = 4096 * 4096;
 
+/** The longest edge it may have: every graphics card Direct3D 11 runs on takes a
+ *  texture that wide. */
+export const MAX_LAYER_EDGE = 8192;
+
 /** A layer's pixels: a file named by its content, and the picture's size. */
 export interface LayerPixels {
   id: string;
@@ -31,12 +35,12 @@ export interface LayerPixels {
   height: number;
 }
 
-/** One pixel layer of a photo. The list runs bottom to top. Needs the version
- *  of Safelight after 3.4.0. */
+/** One pixel layer of a photo. The list runs bottom to top. Needs Safelight
+ *  3.4.0. */
 export interface PixelLayer {
   id: string;
   name: string;
-  /** The extension that made it. */
+  /** The extension that made its picture. */
   by: string;
   visible: boolean;
   /** 0 to 1. */
@@ -75,21 +79,23 @@ export const clampOpacity = (v: unknown): number => (finite(v) ? Math.min(1, Mat
 export const blendNumber = (v: unknown): number => (finite(v) && v >= 0 ? Math.floor(v) : 0);
 
 // The bag is deserialized sidecar JSON, so each field is checked before it is used.
+// A field this version doesn't know stays as it is: a newer one wrote it.
 function layerFrom(v: unknown): PixelLayer | null {
   if (typeof v !== "object" || v === null) return null;
   const l = v as Partial<Record<keyof PixelLayer, unknown>>;
   if (!text(l.id) || !isLayerPixels(l.pixels)) return null;
-  const { id, width, height } = l.pixels;
-  const placed = Array.isArray(l.place) && l.place.length === 9 && l.place.every(finite);
+  const { place, mask: _mask, madeFrom: _madeFrom, recipe: _recipe, ...kept } = l;
+  const placed = Array.isArray(place) && place.length === 9 && place.every(finite);
   return {
+    ...kept,
     id: l.id,
     name: typeof l.name === "string" ? l.name : "",
     by: typeof l.by === "string" ? l.by : "",
     visible: l.visible !== false,
     opacity: clampOpacity(l.opacity),
     blend: blendNumber(l.blend),
-    pixels: { id, width, height },
-    ...(placed ? { place: l.place as number[] } : {}),
+    pixels: l.pixels,
+    ...(placed ? { place: place as number[] } : {}),
     turn: finite(l.turn) ? l.turn : 0,
     ...(text(l.mask) ? { mask: l.mask } : {}),
     ...(text(l.madeFrom) ? { madeFrom: l.madeFrom } : {}),
@@ -97,25 +103,44 @@ function layerFrom(v: unknown): PixelLayer | null {
   };
 }
 
-const NO_LAYERS: readonly PixelLayer[] = [];
-const read = new WeakMap<object, readonly PixelLayer[]>();
+/** What a bag's value under LAYERS_KEY reads as. */
+interface ReadLayers {
+  layers: readonly PixelLayer[];
+  /** The entries this version can't draw: past the last it has room for, or of a
+   *  kind it can't read, as a newer one may write. */
+  others: readonly unknown[];
+}
+
+const NONE: ReadLayers = { layers: [], others: [] };
+const read = new WeakMap<object, ReadLayers>();
+
+function readLayers(bag: Readonly<Record<string, unknown>> | undefined): ReadLayers {
+  const held = bag?.[LAYERS_KEY];
+  if (!Array.isArray(held) || held.length === 0) return NONE;
+  let found = read.get(held);
+  if (!found) {
+    const layers: PixelLayer[] = [];
+    const others: unknown[] = [];
+    for (const entry of held as unknown[]) {
+      const layer = layers.length < MAX_PIXEL_LAYERS ? layerFrom(entry) : null;
+      if (layer) layers.push(layer);
+      else others.push(entry);
+    }
+    found = { layers, others };
+    read.set(held, found);
+  }
+  return found;
+}
 
 /** The layers `bag` holds, bottom to top: the same list while the bag's value is
  *  the same. An entry that can't be read is left out. */
-export function layersIn(bag: Readonly<Record<string, unknown>> | undefined): readonly PixelLayer[] {
-  const held = bag?.[LAYERS_KEY];
-  if (!Array.isArray(held) || held.length === 0) return NO_LAYERS;
-  let layers = read.get(held);
-  if (!layers) {
-    layers = held.flatMap((v: unknown) => layerFrom(v) ?? []).slice(0, MAX_PIXEL_LAYERS);
-    read.set(held, layers);
-  }
-  return layers;
-}
+export const layersIn = (bag: Readonly<Record<string, unknown>> | undefined): readonly PixelLayer[] => readLayers(bag).layers;
 
-/** `bag` holding `layers`: without the key for none, as a photo never given one. */
+/** `bag` with `layers` in place of those layersIn reads from it, the entries it
+ *  leaves out kept: without the key for none, as a photo never given one. */
 export function withLayers(bag: Readonly<Record<string, unknown>>, layers: readonly PixelLayer[]): Record<string, unknown> {
-  return layers.length > 0 ? { ...bag, [LAYERS_KEY]: layers } : withoutLayers(bag);
+  const list = [...layers, ...readLayers(bag).others];
+  return list.length > 0 ? { ...bag, [LAYERS_KEY]: list } : withoutLayers(bag);
 }
 
 /** `bag` without its layers, which are of one photo alone: Copy Settings, Paste
@@ -126,18 +151,35 @@ export function withoutLayers(bag: Record<string, unknown>): Record<string, unkn
   return rest;
 }
 
-/** Every pixel file `steps` name. */
+const PIXEL_IDS = /"([0-9a-f]{32})"/g;
+const named = new WeakMap<object, readonly string[]>();
+
+/** Every pixel file `steps` name, in entries this version can't draw too: an id
+ *  counts wherever its entry holds it. */
 export function pixelIdsIn(steps: readonly { paramBag?: Record<string, unknown> }[]): Set<string> {
   const ids = new Set<string>();
-  for (const { paramBag } of steps) for (const l of layersIn(paramBag)) ids.add(l.pixels.id);
+  for (const { paramBag } of steps) {
+    const held = paramBag?.[LAYERS_KEY];
+    if (typeof held !== "object" || held === null) continue;
+    let found = named.get(held);
+    if (!found) {
+      found = Array.from(JSON.stringify(held).matchAll(PIXEL_IDS), ([, id]) => id);
+      named.set(held, found);
+    }
+    for (const id of found) ids.add(id);
+  }
   return ids;
 }
 
-const FILE_REST = new RegExp(`^${LAYERS_KEY.replace(".", "\\.")}\\.([0-9a-f]{32})\\.bin$`);
+const FILE = new RegExp(`^(?:(.+)\\.)?${LAYERS_KEY.replace(".", "\\.")}\\.([0-9a-f]{32})\\.bin$`);
 
-/** The pixel file a data file of a photo is, by what its name holds after the
- *  photo's, or null for another extension's data. */
-export const pixelIdOfFile = (rest: string): string | null => FILE_REST.exec(rest)?.[1] ?? null;
+/** The pixel file a data file of a photo is, by its name or what that holds after
+ *  the photo's: its id, and the photo's as file names have it. Null for another
+ *  extension's data. */
+export function pixelFile(name: string): { id: string; photo: string | undefined } | null {
+  const [, photo, id] = FILE.exec(name) ?? [];
+  return id === undefined ? null : { id, photo };
+}
 
 /** The id a photo's pixel files are stored under: its original's, which its
  *  virtual copies share them with. */

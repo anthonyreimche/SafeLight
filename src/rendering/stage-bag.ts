@@ -17,7 +17,7 @@ import { maskComponentKind, maskComponentKinds, maskRasterChannels, type Registe
 import { isMaskableStage, maskCopiesOf } from "./webgl/mask-stage-instances";
 import { isDormant } from "./webgl/stage-coverage";
 import { dormantRule } from "./webgl/stage-injection";
-import { layersTexture, layersUniformKeys, layersUniforms } from "./webgl/stage-layers";
+import { layersTextureKey, layersUniformKeys, layersUniforms } from "./webgl/stage-layers";
 import { hash64 } from "@/catalog/edit-fingerprint";
 import { layerOwner, layersIn, type LayerPixels } from "@/catalog/pixel-layers";
 import type { ProcessingStageContribution } from "@/extensions/types";
@@ -149,12 +149,9 @@ function drawnLayers(
 ): Record<string, unknown> {
   const layers = photoId === undefined ? [] : layersIn(paramBag);
   if (photoId === undefined || layers.length === 0) return {};
-  const keys = Object.values(useRegistry.getState().processingStages).flatMap((stage) => {
-    const texture = layersTexture(stage);
-    return texture ? [`${stage.id}.${texture.key}`] : [];
-  });
-  const photo = keys.length > 0 ? photoById(useCatalogStore.getState().photos, photoId) : undefined;
-  if (!photo) return {};
+  const key = layersTextureKey(useRegistry.getState().processingStages);
+  const photo = key !== undefined ? photoById(useCatalogStore.getState().photos, photoId) : undefined;
+  if (!photo || key === undefined) return {};
   const pixels = [...new Map(layers.map((l) => [l.pixels.id, l.pixels])).values()].sort((a, b) => (a.id < b.id ? -1 : 1));
   const owner = layerOwner(photo);
   const name = `${hash64(owner)}-${hash64(pixels.map((p) => p.id).join())}`;
@@ -162,12 +159,8 @@ function drawnLayers(
   layersVariants.set(name, { owner, pixels });
   if (layersVariants.size > MAX_NAMED_LAYERS) layersVariants.delete(layersVariants.keys().next().value!);
   const slotOf = (id: string): number => pixels.findIndex((p) => p.id === id);
-  const drawn: Record<string, unknown> = {};
-  for (const key of keys) {
-    const uniforms = layersUniforms(key, paramBag, params.masks, photo.rotation ?? 0, slotOf);
-    Object.assign(drawn, uniforms, uniforms[layersUniformKeys(key).count] === 0 ? {} : { [key]: name });
-  }
-  return drawn;
+  const uniforms = layersUniforms(key, paramBag, params.masks, photo.rotation ?? 0, slotOf);
+  return uniforms[layersUniformKeys(key).count] === 0 ? uniforms : { ...uniforms, [key]: name };
 }
 
 /** Whether a frame of `params` with `bag` leaves `stage` dormant

@@ -12,10 +12,10 @@ import { catalogStorage, setCatalogStorage } from "@/catalog/storage";
 import { installMemoryStorage, photo } from "@/catalog/stored-edit.fixtures";
 import { registerProcessingStage, unregisterExtension } from "@/extensions/registry";
 import { awaitsFirstLayers, exportStageVariants, getStageTextures, liveLayersBag, needStageVariants, noteLiveStageBag, subscribePixelLayers, useMissingLayerPixels } from "@/rendering/render-bridge";
-import { packedLayersSize, SHARED_LAYERS_BYTES } from "@/rendering/render-bridge/pixel-layers";
+import { EXPORT_LAYERS, packedLayersSize, SHARED_LAYERS_BYTES } from "@/rendering/render-bridge/pixel-layers";
 import { frameStageBag } from "@/rendering/stage-bag";
 import { LAYERS_STAGE, LAYERS_TEXTURE } from "@/rendering/webgl/stage-layers.fixtures";
-import type { LayersTextureData } from "@/rendering/webgl/stage-layers";
+import { MAX_LAYERS_BYTES, type LayersTextureData } from "@/rendering/webgl/stage-layers";
 import { useCatalogStore } from "./catalog-store";
 import { useDevelopStore } from "./develop-store";
 import { addLayer, layerPicture, removeLayer, updateLayer } from "./pixel-layers";
@@ -185,6 +185,48 @@ it("holds the live view's layers while they are hidden, and lets them go with th
   expect(held(name)).toBeDefined();
   noteLiveStageBag(liveLayersBag({}));
   await vi.waitFor(() => expect(held(name)).toBeUndefined());
+});
+
+describe("what an export is refused or held to", () => {
+  const exported = async () => {
+    const lease = await needStageVariants({ ...bag(), ...exportStageVariants(bag()) });
+    lease?.release();
+    return lease?.failure;
+  };
+
+  it("is refused for missing pixels one of two layers of them shows", async () => {
+    await addLayer("acme", solid(2, 2, [1, 2, 3, 255]), { from });
+    const gone: PixelLayer = { ...open()[0], id: "gone", name: "Haze", visible: false, pixels: { id: "e".repeat(32), width: 2, height: 2 } };
+    s().setDynParam(LAYERS_KEY, [open()[0], gone, { ...gone, id: "shown", visible: true }]);
+    expect(await exported()).toMatch(/“Haze” aren't on this computer/);
+    s().setDynParam(LAYERS_KEY, [open()[0], gone, { ...gone, id: "shown", visible: true, opacity: 0 }]);
+    expect(await exported()).toBeNull();
+  });
+
+  it("fits what one texture may take with upright pictures among wide ones", () => {
+    const wide = { width: 5016, height: 3344 };
+    const tall = { width: 3344, height: 5016 };
+    const pictures = [wide, tall, wide, tall];
+    const { width, height } = packedLayersSize(pictures, EXPORT_LAYERS);
+    expect(width * height * 4 * pictures.length).toBeLessThanOrEqual(MAX_LAYERS_BYTES);
+    expect(packedLayersSize([wide, wide, wide, wide], EXPORT_LAYERS)).toEqual(wide);
+  });
+});
+
+it("stores a long panorama no wider than a graphics card takes", async () => {
+  await addLayer("acme", solid(10_000, 10, [1, 2, 3, 255]), { from });
+  expect(open()[0].pixels).toMatchObject({ width: 8192, height: 8 });
+});
+
+it("is drawn by one stage when two extensions draw layers, and by the other once that one is off", async () => {
+  const OTHER = { ...LAYERS_STAGE, id: "other.layers" };
+  registerProcessingStage("acme.other", OTHER);
+  await addLayer("acme", solid(2, 2, [1, 2, 3, 255]), { from });
+  const counts = () => [LAYERS_TEXTURE, "other.layers.layers"].map((key) => bag()[`${key}.count`] ?? 0);
+  expect(counts()).toEqual([1, 0]);
+  unregisterExtension(DRAWS);
+  expect(counts()).toEqual([0, 1]);
+  unregisterExtension("acme.other");
 });
 
 describe("packedLayersSize", () => {
