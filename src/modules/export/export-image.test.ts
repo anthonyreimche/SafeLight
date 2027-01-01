@@ -65,6 +65,16 @@ const h = vi.hoisted(() => {
     /** Each setAsShotTemperature call's. */
     asShots: number[] = [];
     private lost = false;
+    /** The browser tells of a lost context a task after the draw that lost it, not at once. */
+    static tellsLossLate = false;
+    /** Whether the driver runs out of memory drawing a frame. */
+    static drawsOutOfMemory = false;
+    private outOfMemory = false;
+    ranOutOfMemory(): boolean {
+      const ran = this.outOfMemory;
+      this.outOfMemory = false;
+      return ran;
+    }
     /** Each prepareProgram call: its version, and the pipeline the renderer held. */
     prepared: { version: number; pipeline: unknown }[] = [];
     disposed = false;
@@ -167,7 +177,15 @@ const h = vi.hoisted(() => {
     }
     private draw(): void {
       this.drawnTextures.push(Object.keys(this.stageTextures));
-      if (this.images === FakeRenderer.loseContextAtImage) this.lost = true;
+      if (FakeRenderer.drawsOutOfMemory) this.outOfMemory = true;
+      if (this.images !== FakeRenderer.loseContextAtImage) return;
+      if (!FakeRenderer.tellsLossLate) return void (this.lost = true);
+      const { port1, port2 } = new MessageChannel();
+      port1.onmessage = () => {
+        port1.close();
+        this.lost = true;
+      };
+      port2.postMessage(null);
     }
     signedOutputFor(params: DevelopParams): boolean {
       return Math.min(params.processVersion, FakeRenderer.newestVersion) >= 3;
@@ -535,6 +553,8 @@ beforeEach(() => {
   h.FakeRenderer.floatCapture = { data: new Float32Array(8).fill(0.5), width: 2, height: 1 };
   h.FakeRenderer.quarantineAtImage = null;
   h.FakeRenderer.loseContextAtImage = null;
+  h.FakeRenderer.tellsLossLate = false;
+  h.FakeRenderer.drawsOutOfMemory = false;
   h.FakeRenderer.drawnWithout = () => [];
   h.FakeRenderer.overflowed = () => [];
   h.FakeRenderer.overflowedForSize = () => [];
@@ -1355,6 +1375,65 @@ describe("a rendered batch", () => {
         }),
       );
       expect(result.failures).toEqual([{ filename: "a.RAF", reason: "disk full" }]);
+    });
+
+    describe("with nothing thrown", () => {
+      const reasons = async (settings: ExportSettings) => {
+        const [rendered] = await renderPhotosToBlobs([photo("a")], settings);
+        expect(rendered.blob).toBeNull();
+        const { failures } = await exportPhotos([photo("a")], { ...settings, delivery: "folder" }, undefined, folder);
+        return [rendered.failure, ...(failures ?? []).map((f) => f.reason)];
+      };
+
+      it("says there isn't enough memory when the browser can't encode the file", async () => {
+        vi.stubGlobal("document", { createElement: () => ({ ...canvas, toBlob: (done: BlobCallback) => done(null) }) });
+        const memory = "There isn't enough memory to export it at this size. Close other apps, or export it smaller.";
+        expect(await reasons(SETTINGS)).toEqual([memory, memory]);
+      });
+
+      it("writes no frame the graphics card ran out of memory drawing", async () => {
+        h.FakeRenderer.drawsOutOfMemory = true;
+        const memory = "There isn't enough memory to export it at this size. Close other apps, or export it smaller.";
+        expect(await reasons(SETTINGS)).toEqual([memory, memory]);
+      });
+
+      it("writes no 16-bit frame of a context the browser is only about to call lost", async () => {
+        h.edits.set("a", normalizeParams({ processVersion: 3 }));
+        h.FakeRenderer.loseContextAtImage = 1;
+        h.FakeRenderer.tellsLossLate = true;
+        expect(await reasons({ ...SETTINGS, format: "image/tiff", tiffBitDepth: 16 })).toEqual([
+          "the graphics driver reset",
+          "the graphics driver reset",
+        ]);
+      });
+
+      it("says a WebP can't be that large", async () => {
+        vi.stubGlobal("document", { createElement: () => ({ ...canvas, width: 16384, toBlob: (done: BlobCallback) => done(null) }) });
+        const size = "A WebP can be at most 16383 pixels on a side. Export it smaller, or in another format.";
+        expect(await reasons({ ...SETTINGS, format: "image/webp" })).toEqual([size, size]);
+      });
+
+      it("says the original can't be read when nothing decodes it", async () => {
+        h.decoded.delete("a");
+        const unread = "The original can't be read.";
+        expect(await reasons(SETTINGS)).toEqual([unread, unread]);
+      });
+    });
+
+    it("leaves word of a photo being rendered for an extension, for a window that loads again", async () => {
+      const kept = new Map<string, string>();
+      vi.stubGlobal("sessionStorage", {
+        getItem: (key: string) => kept.get(key) ?? null,
+        setItem: (key: string, value: string) => void kept.set(key, value),
+        removeItem: (key: string) => void kept.delete(key),
+      });
+      const during: string[] = [];
+      vi.stubGlobal("document", {
+        createElement: () => ({ ...canvas, toBlob: (done: BlobCallback) => (during.push(...kept.values()), canvas.toBlob(done)) }),
+      });
+      await renderPhotosToBlobs([photo("a")], SETTINGS);
+      expect(during.map((place) => JSON.parse(place) as unknown)).toEqual([{ filename: "a.RAF", at: 1, total: 1 }]);
+      expect(kept.size).toBe(0);
     });
 
     it("says why a render threw", async () => {

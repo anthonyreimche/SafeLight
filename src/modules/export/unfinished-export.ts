@@ -33,23 +33,49 @@ function stored(): UnfinishedExport | null {
 /** The export a reload cut short, until it is dismissed. */
 export const useUnfinishedExport = create<{ cut: UnfinishedExport | null }>(() => ({ cut: stored() }));
 
-const underWay = new Set<symbol>();
+// Where each export under way is, by the order they began in: one can render its
+// photo again while another is at it (an export processor's auxiliary image).
+const underWay = new Map<symbol, UnfinishedExport | null>();
 
-/** An export under way: `at` as each photo is begun, `end` however it finishes. */
-export function noteExport(): { at: (place: UnfinishedExport) => void; end: () => void } {
+/** How long a failed export's place is kept: what failed it can be what makes the
+ *  window load again a moment later, and the reason it gave goes with the window. */
+const FAILED_KEPT_MS = 15_000;
+let justFailed: UnfinishedExport | null = null;
+
+/** Keeps the place of the export that began first. */
+function keepPlace(): void {
+  const place = [...underWay.values()].find((p) => p !== null) ?? justFailed;
+  if (!place) return forget();
+  try {
+    sessionStorage.setItem(KEY, JSON.stringify(place));
+  } catch {
+    // no storage to keep it in: a reload goes unexplained, as before
+  }
+}
+
+/** An export or a render of photos under way: `at` as each photo is begun, `end`
+ *  however it finishes. */
+export function noteExport(): { at: (place: UnfinishedExport) => void; end: (how?: { failed: boolean }) => void } {
   const run = Symbol("export");
-  underWay.add(run);
+  justFailed = null;
+  underWay.set(run, null);
   return {
     at: (place) => {
-      try {
-        sessionStorage.setItem(KEY, JSON.stringify(place));
-      } catch {
-        // no storage to keep it in: a reload goes unexplained, as before
-      }
+      underWay.set(run, place);
+      keepPlace();
     },
-    end: () => {
+    end: ({ failed } = { failed: false }) => {
+      const place = underWay.get(run) ?? null;
       underWay.delete(run);
-      if (underWay.size === 0) forget();
+      if (failed) {
+        justFailed = place;
+        setTimeout(() => {
+          if (justFailed !== place) return;
+          justFailed = null;
+          keepPlace();
+        }, FAILED_KEPT_MS);
+      }
+      keepPlace();
     },
   };
 }

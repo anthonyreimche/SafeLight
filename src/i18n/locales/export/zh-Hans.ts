@@ -42,6 +42,7 @@ export default {
   "export.reason.memory": "内存不足，无法以此尺寸导出。请关闭其他应用，或以较小的尺寸导出。",
   "export.reason.timedOut": "读取时间过长。请关闭其他应用后重试。",
   "export.reason.tooLarge": "此显卡无法以该尺寸渲染照片。请以较小的尺寸导出。",
+  "export.reason.webpTooLarge": "WebP 文件每边最多 {max} 像素。请以较小的尺寸或其他格式导出。",
   "export.cut.one": "导出在 {name} 处停止，因为 Safelight 不得不重新加载。",
   "export.cut.many": "导出在 {name}（第 {at} 张，共 {total} 张）处停止，因为 Safelight 不得不重新加载。",
   "export.cut.why": "电脑可能内存不足：请关闭其他应用或以较小的尺寸导出，然后重试。",

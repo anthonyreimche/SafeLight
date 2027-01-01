@@ -39,6 +39,7 @@ export default {
   "export.reason.memory": "There isn't enough memory to export it at this size. Close other apps, or export it smaller.",
   "export.reason.timedOut": "It took too long to read. Close other apps and try again.",
   "export.reason.tooLarge": "This graphics card can't draw it at this size. Export it smaller.",
+  "export.reason.webpTooLarge": "A WebP can be at most {max} pixels on a side. Export it smaller, or in another format.",
   "export.cut.one": "The export stopped at {name}, because Safelight had to reload.",
   "export.cut.many": "The export stopped at {name}, photo {at} of {total}, because Safelight had to reload.",
   "export.cut.why": "The computer may have run out of memory: close other apps, or export smaller, and try again.",

@@ -42,6 +42,7 @@ export default {
   "export.reason.memory": "La mémoire ne suffit pas pour l'exporter à cette taille. Fermez d'autres applications ou exportez-la en plus petit.",
   "export.reason.timedOut": "La lecture a pris trop de temps. Fermez d'autres applications et réessayez.",
   "export.reason.tooLarge": "Cette carte graphique ne peut pas en faire le rendu à cette taille. Exportez-la en plus petit.",
+  "export.reason.webpTooLarge": "Un fichier WebP ne peut pas dépasser {max} pixels de côté. Exportez-la en plus petit ou dans un autre format.",
   "export.cut.one": "L'exportation s'est arrêtée à {name}, car Safelight a dû se recharger.",
   "export.cut.many": "L'exportation s'est arrêtée à {name}, photo {at} sur {total}, car Safelight a dû se recharger.",
   "export.cut.why": "La mémoire de l'ordinateur était peut-être insuffisante : fermez d'autres applications ou exportez en plus petit, puis réessayez.",

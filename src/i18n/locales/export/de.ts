@@ -42,6 +42,7 @@ export default {
   "export.reason.memory": "Für den Export in dieser Größe reicht der Arbeitsspeicher nicht aus. Schließen Sie andere Programme, oder exportieren Sie kleiner.",
   "export.reason.timedOut": "Das Lesen hat zu lange gedauert. Schließen Sie andere Programme und versuchen Sie es noch einmal.",
   "export.reason.tooLarge": "Diese Grafikkarte kann es in dieser Größe nicht rendern. Exportieren Sie es kleiner.",
+  "export.reason.webpTooLarge": "Eine WebP-Datei kann höchstens {max} Pixel pro Seite haben. Exportieren Sie es kleiner oder in einem anderen Format.",
   "export.cut.one": "Der Export wurde bei {name} angehalten, weil Safelight neu laden musste.",
   "export.cut.many": "Der Export wurde bei {name}, Foto {at} von {total}, angehalten, weil Safelight neu laden musste.",
   "export.cut.why": "Möglicherweise reichte der Arbeitsspeicher nicht aus: Schließen Sie andere Programme, oder exportieren Sie kleiner, und versuchen Sie es noch einmal.",
