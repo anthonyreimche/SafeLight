@@ -9,7 +9,7 @@ Every extension's `activate(api)` receives a scoped `SafelightAPI`. These pages 
 | [UI Shell](ui-shell.md) | Modules, panels, per-mask panels, header accessories, slots, layouts |
 | [UI Components](components.md) | `api.components`, `api.ui`, theming tokens, styling hooks |
 | [Contribution Types](contributions.md) | Every other `register*` contribution: stages, pipelines, export, hooks, cursors |
-| [State Stores & Data APIs](stores.md) | `api.stores`, Develop tools, `api.develop`, `api.catalog`, `api.export`, `api.params`, `api.variables` |
+| [State Stores & Data APIs](stores.md) | `api.stores`, Develop tools, `api.develop`, `api.layers` (next), `api.catalog`, `api.export`, `api.params`, `api.variables` |
 | [Core Data Types](types.md) | `CatalogPhoto`, `DevelopParams`, masks, `EditState` |
 | [Subsystems](subsystems.md) | Storage, rendering, RAW, presets, export, keybindings, the Electron bridge |
 | [Translations](i18n.md) | `api.i18n`: your own locale files, in the app's language with your fallback (3.2.11) |

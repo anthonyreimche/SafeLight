@@ -16,6 +16,7 @@ import type { MonitorTransform } from "./display-profile";
 import type { ColorSpaceId, DisplaySpace } from "./color-space";
 import {
   DEFAULT_CAPTURE_SPACE, captureMaxEdge, type FloatCaptureOptions, type FloatFrame, type LiveFloatCaptureOptions,
+  type StageSource,
 } from "./float-frame";
 import type { SourceSample, StoredSample } from "./source-sample";
 import type { RegionPixels, RegionRequest } from "./region-capture";
@@ -30,6 +31,7 @@ import { ParamSync, derivedFor } from "./render-bridge/param-sync";
 import { flushStageSync, flushStageTextures, stagesForWorker, unwireBridge, wireBridge } from "./render-bridge/wiring";
 import { needStageVariants, noteLiveStageBag } from "./render-bridge/stage-texture-providers";
 import { startMaskRasters, withoutMaskRasters } from "./render-bridge/mask-rasters";
+import { startPixelLayers, withoutLayerPixels } from "./render-bridge/pixel-layers";
 import { unwireBrushTips, wireBrushTips } from "./brush-tip-registry";
 import {
   forgetStageFailures,
@@ -79,6 +81,12 @@ export {
   subscribeMaskRasters,
   withoutMaskRasters,
 } from "./render-bridge/mask-rasters";
+export {
+  liveLayersBag,
+  pixelLayersRevision,
+  subscribePixelLayers,
+  useMissingLayerPixels,
+} from "./render-bridge/pixel-layers";
 
 export interface FrameResult {
   /** The seq of the render it answers (RenderBridge.lastRenderSeq): a frame of a seq
@@ -311,6 +319,7 @@ export class RenderBridge {
       // null for a miss or a failure.
       case "thumbnail":
       case "thumbnailFloat":
+      case "thumbnailSource":
       case "thumbnailTooLarge":
         requests.answer(requests.thumbs, msg.requestId, msg);
         break;
@@ -340,6 +349,9 @@ export class RenderBridge {
         break;
       case "capturedFloat":
         requests.answer(requests.floatCaptures, msg.reqId, msg.frame);
+        break;
+      case "capturedStageSource":
+        requests.answer(requests.stageSources, msg.reqId, msg.source);
         break;
       case "sourceSample":
         requests.answer(requests.sourceSamples, msg.reqId, msg.sample);
@@ -759,6 +771,35 @@ export class RenderBridge {
     });
   }
 
+  /** The colour stage `stage` receives over the live photo's whole uncropped
+   *  source, drawn with `params` over the live bag: 8-bit sRGB, at most `maxEdge`
+   *  px on its long edge, and never more than the view's own source. The photo's
+   *  layers, which come after, aren't waited for. Null as captureFloat is. */
+  captureStageSource(params: DevelopParams, stage: string, maxEdge: number): Promise<StageSource | null> {
+    if (this.transport.disposed) return Promise.resolve(null);
+    const bag = withoutLayerPixels(this.liveStageBag);
+    return this.withStageVariants(bag, () => new Promise<StageSource | null>((resolve) => {
+      const reqId = this.requests.nextId();
+      this.requests.expect(this.requests.stageSources, reqId, resolve, () => null, { long: true });
+      flushStageSync();
+      const pipeline = resolvePipelineFor(params.displayTransform);
+      const bagPatch = this.paramSync.capturePatch(pipeline, undefined, params.masks);
+      this.post({
+        cmd: "captureStageSource",
+        reqId,
+        params,
+        derived: derivedFor(params),
+        pipeline,
+        stage,
+        maxEdge: captureMaxEdge(maxEdge),
+        ...(bagPatch ? { bagPatch } : {}),
+      });
+    }), (reason) => {
+      console.warn(`[render] ${reason}`);
+      return null;
+    });
+  }
+
   /** The native-resolution centre of the live photo's decode (source-sample.ts),
    *  cut before the upload cap: a fresh copy each call. A cached preview stored
    *  with its sample (3.1.0 and later) answers one too. Null when the worker has
@@ -876,6 +917,7 @@ export class RenderBridge {
   renderThumbnail(opts: ThumbEncodeOptions & {
     image: SourceImage;
     float?: Pick<FloatFrame, "point" | "space" | "stage">;
+    stageSource?: string;
   }) {
     const { image } = opts;
     flushStageSync();
@@ -941,6 +983,32 @@ export class RenderBridge {
       } else {
         this.renderThumbnail({ ...opts, float });
       }
+    }), (reason) => {
+      if (opts.image?.kind === "bitmap") opts.image.bitmap.close();
+      console.warn(`[render] ${reason}`);
+      return null;
+    });
+  }
+
+  /** captureStageSource for any photo, drawn from the thumb renderer's resident
+   *  source under `key` or from `image` at its own size (renderThumbnailFloat). */
+  renderThumbnailSource(opts: ThumbRequest & { stageSource: string }): Promise<StageSource | null> {
+    if (this.transport.disposed) return Promise.resolve(null);
+    return this.withStageVariants(opts.contributedParams, () => new Promise<StageSource | null>((resolve) => {
+      this.requests.expect(
+        this.requests.thumbs,
+        opts.requestId,
+        (answer) => resolve(answer?.type === "thumbnailSource" ? answer.source : null),
+        () => null,
+      );
+      if (opts.key === undefined) {
+        this.renderThumbnail(opts);
+        return;
+      }
+      flushStageSync();
+      const pipeline = resolvePipelineFor(opts.params.displayTransform);
+      const contributedParams = this.paramSync.thumbBag(pipeline, opts.contributedParams);
+      this.post({ cmd: "renderThumbnailFromSource", ...opts, pipeline, contributedParams, derived: derivedFor(opts.params) });
     }), (reason) => {
       if (opts.image?.kind === "bitmap") opts.image.bitmap.close();
       console.warn(`[render] ${reason}`);
@@ -1045,6 +1113,8 @@ export class RenderBridge {
 // Core makes Masking's raster of extension mask components wherever a frame
 // is drawn in this window, the live view's, a thumbnail's or an export's.
 startMaskRasters();
+// And loads the pixels of the photos' layers for the stage that draws them.
+startPixelLayers();
 
 // Singleton bridge — shared across all hooks that need rendering.
 let singleton: RenderBridge | null = null;

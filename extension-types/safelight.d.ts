@@ -1491,8 +1491,18 @@ export interface TextureRequirement {
      *  it as `vec4 key(int layer, vec2 uv)`: the layer's straight colour (rgb,
      *  display-encoded) and coverage (a) at source-UV, vec4(0) for a layer that
      *  isn't painted. Not available inside passes. One per stage; it takes a
-     *  stage texture unit, as "lut" and "dynamic" do. */
-    kind: "lut" | "coverage" | "dynamic" | "photo" | "atlas" | "paint";
+     *  stage texture unit, as "lut" and "dynamic" do. "layers": the photo's pixel
+     *  layers (api.layers), which core keeps, loads and places. The stage's inline
+     *  glsl / helpers read them bottom to top: `{key}Count` is how many show,
+     *  `vec4 {key}(int layer, vec2 uv)` the layer's straight colour (rgb,
+     *  display-encoded) and how much it covers at source-UV with its opacity and
+     *  mask (a), vec4(0) past its picture, and `int {key}Blend(int layer)` its
+     *  blend mode, for slBlend. Opacity, order, blending and masks change no pixels,
+     *  so the texture isn't made again for them. For a stage of a display phase that
+     *  isn't maskable; not available inside passes; one per stage, on one texture
+     *  unit. `dormantWhen: { [key]: 0 }` leaves the stage out while no layer shows.
+     *  Needs the version of Safelight after 3.4.0. */
+    kind: "lut" | "coverage" | "dynamic" | "photo" | "atlas" | "paint" | "layers";
     /** For a "lut" or "dynamic" texture that holds one photo's own data (a
      *  fitted lookup, a warp field): every frame of a photo, in the live view,
      *  thumbnails, exports and headless renders, draws the variant filed under
@@ -4074,6 +4084,10 @@ export interface SafelightAPI {
      *  develop.captureFrame (current photo, view-sized), this renders ANY photos at
      *  export resolution — so an extension (e.g. a web-gallery publisher) can ship
      *  full-resolution images instead of the low-res catalogue preview. */
+    /** The photos' pixel layers: pictures laid over the development, each with its
+     *  opacity, blend mode and mask (LayersAPI). Needs the version of Safelight
+     *  after 3.4.0; on older builds it is undefined. */
+    layers: LayersAPI;
     export: {
         /** The persisted default export settings (Preferences ▸ Export): format,
          *  quality (0..1), longEdge (null = original), colorSpace, tiffBitDepth, pngBitDepth. */
@@ -7685,6 +7699,138 @@ export interface ImageModelsAPI {
     }, shape: MaskShape, options?: {
         signal?: AbortSignal;
     }): Promise<Uint8Array>;
+}
+
+// src/catalog/pixel-layers.ts
+
+/** A layer's pixels: a file named by its content, and the picture's size. */
+export interface LayerPixels {
+    id: string;
+    width: number;
+    height: number;
+}
+
+/** One pixel layer of a photo. The list runs bottom to top. Needs the version
+ *  of Safelight after 3.4.0. */
+export interface PixelLayer {
+    id: string;
+    name: string;
+    /** The extension that made it. */
+    by: string;
+    visible: boolean;
+    /** 0 to 1. */
+    opacity: number;
+    /** A blend mode's number: its index in api.develop.blendModes. */
+    blend: number;
+    pixels: LayerPixels;
+    /** Where the picture lies: the matrix, in rows, that takes a place in the whole
+     *  photo (0 to 1 each way, before its crop) to one in the picture. Left out for
+     *  a picture of the whole photo. */
+    place?: number[];
+    /** The photo's rotation in degrees when the picture was made: a photo turned
+     *  since takes the layer round with it. */
+    turn: number;
+    /** The id of the photo's mask that limits the layer, if one does. */
+    mask?: string;
+    /** The edit the picture was made from (layerInputKey). */
+    madeFrom?: string;
+    /** What its maker needs to make it again: plain JSON, its own. */
+    recipe?: unknown;
+}
+
+// src/extensions/api/layers.ts
+
+/** What a layer's pixels may be given as. They are read as sRGB and kept as
+ *  8-bit PNG files, made smaller when there are more than 16.7 million of them. */
+export type LayerPicture = ImageData | ImageBitmap | Blob;
+
+/** A photo as it reaches its layers: what to make a layer from. */
+export interface LayerInput {
+    photoId: string;
+    /** The whole photo, before its crop, straighten, Transform and lens correction,
+     *  as 8-bit sRGB with every pixel opaque, rows from the top. */
+    image: ImageData;
+    /** Names the edit it was made from: what the layer's `madeFrom` holds. */
+    key: string;
+}
+
+/** What a layer may be given when it is made and changed to afterwards. */
+export interface LayerSettings {
+    /** Your extension's name when left out. */
+    name?: string;
+    visible?: boolean;
+    /** 0 to 1. */
+    opacity?: number;
+    /** A blend mode's number: its index in api.develop.blendModes. */
+    blend?: number;
+    /** The id of one of the photo's masks, whose coverage then limits the layer, or
+     *  null for none. The layer isn't drawn while that mask is hidden or deleted. */
+    mask?: string | null;
+    /** What you need to make the layer again: plain JSON, yours alone. */
+    recipe?: unknown;
+}
+
+/** Which photo a call is for: the one open in Develop when left out. */
+export interface LayerPhoto {
+    photoId?: string;
+}
+
+export interface LayerSource extends LayerPhoto {
+    /** The input the picture was made from, whatever size the picture came out: it
+     *  covers the whole photo. Left out, the picture is of the photo as its crop,
+     *  straighten and Transform show it now, and stays over that part when they
+     *  change; with a lens correction it may sit slightly off. */
+    from?: LayerInput;
+}
+
+/** Every change is one history step in your extension's name, on a photo that
+ *  isn't open in Develop too, and virtual copies share the pixels. Layers stay
+ *  with their photo: Copy Settings, Paste and presets leave them out. Needs the
+ *  version of Safelight after 3.4.0; on older builds api.layers is undefined. */
+export interface LayersAPI {
+    /** The most layers a photo may have. */
+    readonly max: number;
+    /** A photo's layers, bottom to top. */
+    list(photoId?: string): Promise<readonly PixelLayer[]>;
+    /** React hook: the open photo's layers as Develop draws them, bottom to top. */
+    useLayers(): readonly PixelLayer[];
+    /** React hook: the ids of the open photo's layers whose pixels aren't on this
+     *  computer. An edit that came in a sidecar names its layers without them. */
+    useMissing(): readonly string[];
+    /** The photo as it reaches its layers, whole, at most `maxEdge` px on its long
+     *  edge (4096 by default) and 16.7 million pixels. Null when it can't be drawn;
+     *  rejects while no extension that draws layers is on (drawnBy). */
+    input(options?: LayerPhoto & {
+        maxEdge?: number;
+    }): Promise<LayerInput | null>;
+    /** Lay `picture` over the photo as its top layer. Resolves with the layer's id,
+     *  and rejects when the photo has `max` already or the pixels can't be stored. */
+    add(picture: LayerPicture, options?: LayerSettings & LayerSource): Promise<string>;
+    /** Give a layer, whoever made it, other pixels. Its name, blend mode, opacity,
+     *  mask and place in the order stay. */
+    replace(id: string, picture: LayerPicture, options?: LayerSource & {
+        recipe?: unknown;
+    }): Promise<void>;
+    /** Change a layer's settings. With `live` the change is drawn without a history
+     *  step, as a slider does while it is dragged: call once more without it at the
+     *  end. `live` does nothing for a photo that isn't open. */
+    update(id: string, settings: LayerSettings, options?: LayerPhoto & {
+        live?: boolean;
+    }): Promise<void>;
+    /** Move a layer to place `index`: 0 is the bottom. */
+    move(id: string, index: number, options?: LayerPhoto): Promise<void>;
+    /** Take a layer off the photo. Nothing is developed again, and undo brings it
+     *  back with its pixels. */
+    remove(id: string, options?: LayerPhoto): Promise<void>;
+    /** A layer's own picture, without its opacity and blend mode, or null when its
+     *  pixels aren't on this computer. Close it when done. */
+    picture(id: string, options?: LayerPhoto): Promise<ImageBitmap | null>;
+    /** The extension that draws the photos' layers, or null when none is on: layers
+     *  are kept then, but don't show in the view or in exports. */
+    drawnBy(): {
+        id: string;
+        name: string;
+    } | null;
 }
 
 // src/catalog/develop-params.ts

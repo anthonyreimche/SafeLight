@@ -138,6 +138,7 @@ import type { ProgramsAPI } from "./programs";
 import type { GitAPI } from "./git";
 import type { HistorySection } from "@/git/sections";
 import type { SecretsAPI } from "./secrets";
+import type { LayersAPI } from "./layers";
 import type { LibrarySourceContribution, LibrarySourceEntry } from "./sources";
 import type { DevelopOverlayState } from "../develop-host";
 
@@ -1612,6 +1613,10 @@ export interface SafelightAPI {
    *  develop.captureFrame (current photo, view-sized), this renders ANY photos at
    *  export resolution — so an extension (e.g. a web-gallery publisher) can ship
    *  full-resolution images instead of the low-res catalogue preview. */
+  /** The photos' pixel layers: pictures laid over the development, each with its
+   *  opacity, blend mode and mask (LayersAPI). Needs the version of Safelight
+   *  after 3.4.0; on older builds it is undefined. */
+  layers: LayersAPI;
   export: {
     /** The persisted default export settings (Preferences ▸ Export): format,
      *  quality (0..1), longEdge (null = original), colorSpace, tiffBitDepth, pngBitDepth. */

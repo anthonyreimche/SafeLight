@@ -57,6 +57,8 @@ export interface CatalogStorage {
    *  outside catalog.json as individual sidecar files so large payloads don't
    *  bloat the whole-file JSON rewrite on every save. */
   putPhotoBlob?(photoId: string, key: string, data: Uint8Array | null): Promise<void>;
+  /** The file names of the per-photo blobs, "{photo}.{key}.bin" (project/photo-blobs.ts). */
+  listPhotoBlobFiles?(): Promise<string[]>;
   /** getPhotoBlob and putPhotoBlob for data that stays on this computer: no
    *  project history holds it (project/local-photo-blobs.ts). */
   /** Count `key`'s data as staying here, before any of it is read or stored. */

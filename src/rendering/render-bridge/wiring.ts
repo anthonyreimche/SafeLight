@@ -12,6 +12,8 @@ import { currentDisplaySpace, subscribeDisplaySpace } from "../display-space";
 import type { MonitorTransform } from "../display-profile";
 import type { DisplaySpace } from "../color-space";
 import { forgetCrashesOf, withoutCrashed } from "../gpu-crash-guard";
+import { isLayersTexture } from "../webgl/stage-layers";
+import { MAX_LAYER_PIXELS, MAX_PIXEL_LAYERS } from "@/catalog/pixel-layers";
 
 /** What the app-wide state feeds into the shared bridge (RenderBridge). */
 interface WiredBridge {
@@ -116,6 +118,8 @@ function postStageTextures(): void {
 
 const MB = 1024 * 1024;
 const MAX_TEXTURE_BYTES = 64 * MB;
+/** A photo's layers at their own size, each as large as one may be. */
+const MAX_LAYERS_BYTES = MAX_PIXEL_LAYERS * MAX_LAYER_PIXELS * 4;
 const MAX_EXTENSION_TEXTURE_BYTES = 256 * MB;
 let extensionTextureBudget = MAX_EXTENSION_TEXTURE_BYTES;
 
@@ -179,10 +183,12 @@ function textureProblem(
 ): string | null {
   const problem = shapeProblem(tex);
   if (problem) return problem;
+  // A photo's layers are core's to hold, not the extension's that draws them.
+  if (isLayersTexture(tex)) return null;
   const held = () => {
     let bytes = tex.data.byteLength;
     for (const [key, other] of Object.entries(stageTextures))
-      if (key !== qualifiedKey && textureOwner(stages, key) === owner) bytes += other.data.byteLength;
+      if (key !== qualifiedKey && !isLayersTexture(other) && textureOwner(stages, key) === owner) bytes += other.data.byteLength;
     return bytes;
   };
   let bytes = held();
@@ -203,11 +209,12 @@ function shapeProblem(tex: StageTextureData): string | null {
     return `needs a whole, positive width and height, not ${width}×${height}`;
   if (!layout.arrays.some((array) => data instanceof array))
     return `needs a ${layout.arrays.map((array) => array.name).join(" or ")} for ${tex.format}`;
-  const values = width * height * layout.channels;
+  const layered = isLayersTexture(tex);
+  const values = width * height * layout.channels * (layered ? tex.layers : 1);
   if (data.length !== values)
     return `holds ${data.length} values where ${width}×${height} ${tex.format} takes ${values}`;
-  if (data.byteLength > MAX_TEXTURE_BYTES)
-    return `is ${inMB(data.byteLength)} MB, over the ${MAX_TEXTURE_BYTES / MB} MB one texture may take`;
+  const most = layered ? MAX_LAYERS_BYTES : MAX_TEXTURE_BYTES;
+  if (data.byteLength > most) return `is ${inMB(data.byteLength)} MB, over the ${most / MB} MB one texture may take`;
   return null;
 }
 

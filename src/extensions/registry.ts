@@ -78,6 +78,7 @@ import { CATALOG_HOOK_TIMEOUT_MS, ExtensionTimeoutError, dropSubscriptions, forg
 import { forgetStartFailure } from "./start-failures";
 import { isPlainObject } from "@/project/fs";
 import { commandNameRefusal } from "./command-rules";
+import { layersTexture } from "@/rendering/webgl/stage-layers";
 import { t } from "@/i18n";
 import { coreModuleNameKey } from "@/i18n/module-names";
 import { extensionLabel, onAnyExtensionLanguageChange } from "@/i18n/extension-messages";
@@ -1065,6 +1066,11 @@ export function mayWriteStageTexture(
   let holder: RegisteredProcessingStage | undefined;
   for (const stage of Object.values(useRegistry.getState().processingStages)) {
     if (qualifiedKey.startsWith(`${stage.id}.`) && stage.id.length > (holder?.id.length ?? 0)) holder = stage;
+  }
+  const layers = holder && layersTexture(holder);
+  if (holder && layers && qualifiedKey.startsWith(`${holder.id}.${layers.key}`)) {
+    console.warn(`[extensions] ${extensionId}: "${qualifiedKey}" holds the photo's layers, which Safelight loads; setStageTexture ignored`);
+    return false;
   }
   if (holder ? holder.extensionId === extensionId : clearing) return true;
   console.warn(

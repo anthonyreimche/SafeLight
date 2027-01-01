@@ -384,6 +384,43 @@ interface ParamDescriptor {
 - `computed` (3.2.9) is true for a uniform declared `computed`: its extension works the value out for each photo, from its lens, metadata or pixels. Copy Settings and presets leave such values out. A tool that copies or blends looks between photos should leave them out too, so each photo keeps its own.
 - `format` (3.2.10) shows a stored value as its slider does, through the uniform's [`display`](contributions.md#how-a-value-reads-display): Local Contrast's Detail stored as 1.75 reads `"275"`. With `{ change: true }` the value is a difference (after − before), mapped without the offset and always signed, as a History step's `"+100"`. A value above 0 is signed when the slider's shown range runs below 0, as the slider signs it. A value one of its `display.options` names reads as that name, `"Colour"`; a change never does, so for such a value show the value after the change. An unknown key shows the value itself, to 2 decimals at most. Show other extensions' values with it rather than printing the stored number.
 
+## `api.layers` (next)
+
+Pictures laid over a photo's development, each with its opacity, blend mode and mask, without changing the original. Core keeps the list in the photo's edit and the pixels in the project's `.safelight/` folder; the extension whose stage has a [`layers` texture](contributions.md#the-photos-layers-layers-next) draws them. It comes with the version after 3.4.0; on older builds `api.layers` is undefined.
+
+```typescript
+max: number;                                                    // 4
+list(photoId?): Promise<readonly PixelLayer[]>;                 // bottom to top
+useLayers(): readonly PixelLayer[];                             // the open photo's, as Develop draws them
+useMissing(): readonly string[];                                // ids of those whose pixels aren't on this computer
+input({ photoId?, maxEdge? }?): Promise<LayerInput | null>;     // the photo as it reaches its layers, whole
+add(picture, { name?, opacity?, blend?, mask?, recipe?, from?, photoId? }?): Promise<string>;
+replace(id, picture, { from?, recipe?, photoId? }?): Promise<void>;
+update(id, { name?, visible?, opacity?, blend?, mask?, recipe? }, { live?, photoId? }?): Promise<void>;
+move(id, index, { photoId? }?): Promise<void>;                  // 0 is the bottom
+remove(id, { photoId? }?): Promise<void>;
+picture(id, { photoId? }?): Promise<ImageBitmap | null>;
+drawnBy(): { id; name } | null;                                 // null: layers are kept but don't show
+```
+
+To lay a filter's result over the photo, and make it again later:
+
+```typescript
+const input = await api.layers.input({ maxEdge: 4096 });
+if (!input) return;
+const id = await api.layers.add(await dream(input.image, 3), { name: "Dream", from: input, recipe: { amount: 3 } });
+// Later: other pixels, with the layer's mask, blend mode and opacity as they are.
+await api.layers.replace(id, await dream(input.image, 5), { from: input, recipe: { amount: 5 } });
+```
+
+- `input.image` is an `ImageData` of the whole photo, before its crop, straighten, Transform and lens correction. Hand the input back as `from`, so the picture is laid over the whole photo at whatever size it came out, and follows every later change of the crop.
+- Without `from`, the picture is taken to be of the photo as its crop and Transform show it now, which is what `captureFrame` and an export give you. It stays over that part. With a lens correction it may sit slightly off.
+- A picture is an `ImageData`, an `ImageBitmap` or a `Blob`. It is kept as an 8-bit PNG in sRGB, and made smaller past 16.7 million pixels.
+- Every change is one undo step in your name, on a photo that isn't open too. While a slider is dragged, call `update` with `live: true`, then once without it at the end.
+- Exposure or colour changed later don't change a layer. It keeps the `key` of the edit it was made from as `madeFrom`.
+- Virtual copies share their original's pixels. Copy Settings, Paste and presets leave layers out. A pixel file is removed once no history step of the photo or its copies has it.
+- A sidecar names the layers, not their pixels. Where the pixels are missing, Develop draws the photo without that layer and an export of it fails with the reason, unless the layer is hidden.
+
 ## `api.export`
 
 Renders catalogue photos through the full pipeline to in-memory blobs at export size, using the user's export settings. Use it to ship full-size images (a web gallery) instead of the catalogue preview.

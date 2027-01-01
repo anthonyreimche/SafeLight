@@ -19,9 +19,12 @@ import { currentDisplaySpace } from "@/rendering/display-space";
 import {
   getRenderBridge,
   liveMaskRasterBag,
+  liveLayersBag,
   maskRastersRevision,
+  pixelLayersRevision,
   noteLiveStageBag,
   subscribeMaskRasters,
+  subscribePixelLayers,
 } from "@/rendering/render-bridge";
 import { setLiveViewSource, useLiveStatus } from "@/rendering/render-bridge/live-status";
 import { shaderVariantFor } from "@/rendering/webgl/shaders";
@@ -84,7 +87,7 @@ function stageBag(
 ): Record<string, unknown> {
   const shown = Object.keys(viewValues).length > 0 ? { ...paramBag, ...viewValues } : paramBag;
   const drawn = applyPanelBypass(withMaskViews(params, maskViews), bypassed);
-  return liveMaskRasterBag(frameStageBag(drawn, bypassParamBag(shown, bypassed), photoId ?? undefined));
+  return liveLayersBag(liveMaskRasterBag(frameStageBag(drawn, bypassParamBag(shown, bypassed), photoId ?? undefined)));
 }
 
 // The edit the view draws: a hover preview (e.g. from the Presets panel) stands in
@@ -119,6 +122,10 @@ interface Pushed {
   asShotTemperature: number;
   /** maskRastersRevision: the mask raster the view names may have changed. */
   maskRasters: number;
+  /** pixelLayersRevision: the layers the view waited for may have come. */
+  layers: number;
+  /** The photo's rotation, which its layers are turned by. */
+  rotation: number;
 }
 
 /** Whether `b` draws what `a` did. The params a push was made from count only through
@@ -134,7 +141,9 @@ function drawsSame(a: Pushed, b: Pushed): boolean {
     a.viewValues === b.viewValues &&
     a.pipelineId === b.pipelineId &&
     a.asShotTemperature === b.asShotTemperature &&
-    a.maskRasters === b.maskRasters
+    a.maskRasters === b.maskRasters &&
+    a.layers === b.layers &&
+    a.rotation === b.rotation
   );
 }
 
@@ -550,12 +559,14 @@ export function useDevelopRenderer(
 
     // A mask raster the view waited for landed, or a mask component kind changed.
     const stopWatchingRasters = subscribeMaskRasters(() => pushRef.current());
+    const stopWatchingLayers = subscribePixelLayers(() => pushRef.current());
 
     setSupported(true);
     return () => {
       offFilled();
       stopWatchingStages();
       stopWatchingRasters();
+      stopWatchingLayers();
       stopWatchingEdit();
       renderQueuedRef.current = false;
       // A view set up again (StrictMode) pushes the edit again, and renders it.
@@ -647,6 +658,8 @@ export function useDevelopRenderer(
       pipelineId: usePipelineStore.getState().activeId,
       asShotTemperature: st.asShotTemperature,
       maskRasters: maskRastersRevision(),
+      layers: pixelLayersRevision(),
+      rotation: photo?.rotation ?? 0,
     };
     const last = pushedRef.current;
     pushedRef.current = next;
@@ -669,7 +682,7 @@ export function useDevelopRenderer(
   // what it doesn't watch.
   useEffect(() => {
     pushRef.current();
-  }, [view, pipelineId, asShotTemperature, viewAspect, bypassedPanels, viewValues, maskViewValues]);
+  }, [view, pipelineId, asShotTemperature, viewAspect, bypassedPanels, viewValues, maskViewValues, photo?.rotation]);
 
   // A new photo, or one whose file was saved again, starts from metadata aspect until
   // a frame of its source is drawn, so a failed/slow decode never leaves the previous

@@ -335,7 +335,7 @@ const glow = atrousCascade({
 ```typescript
 interface TextureRequirement {
   key: string;
-  kind: "lut" | "coverage" | "dynamic" | "photo" | "atlas" | "paint";
+  kind: "lut" | "coverage" | "dynamic" | "photo" | "atlas" | "paint" | "layers";
   perPhoto?: boolean;         // 3.2.7: lut/dynamic, each photo draws its own variant
   width?: number; height?: number;
   format?: "rgba8" | "rgba16f" | "r16f" | "r8"; // r16f: 3.2.8
@@ -351,6 +351,33 @@ interface TextureRequirement {
 - **`atlas`** is for Safelight's own stages too (3.2.0): `derive` returns up to four `{ id, dabs }` brush strokes under the texture's key, and core bakes them into the texture's four channels in order (Heal's brush spots).
 - **`coverage`** is painted. The photo's bag value at `"{stageId}.{key}"` is a `BrushDab[]`, the same shape core brush masks use, and your inline `glsl` reads it as `float key(vec2 uv)` (0 to 1). It persists, undoes and exports like any edit. Replace the array when it changes (`[...dabs, dab]`); an array edited in place doesn't reach the renderer. Add dabs at the end while the brush moves: dabs appended to the list are baked and uploaded on their own, at the cost of the area they reach however many came before, while any other change (an undo, a dab edited or removed) bakes the texture again. Not readable inside passes.
 - **`paint`** is painted in colour, on up to four layers (`MAX_PAINT_LAYERS`). The photo's bag value at `"{stageId}.{key}"` is a `PaintLayer[]`: `{ id, dabs }`, where each dab is a `BrushDab` plus `color: [r, g, b]`, display-encoded sRGB from 0 to 1. Other fields on a layer, such as a name, are left alone. A stroke lays its colour over the strokes before it by its coverage, an erase stroke takes coverage away, and a change of colour starts a new stroke. Your inline `glsl` reads layer *n* as `vec4 key(int layer, vec2 uv)`: its colour in `rgb` (not premultiplied) and its coverage in `a`, or `vec4(0.0)` where nothing is painted. A malformed layer reads as unpainted and keeps its place, so the layers after it keep their numbers. One paint texture per stage; it takes a stage texture unit, as `lut` and `dynamic` do. Replace the array when it changes, as for `coverage`. Not readable inside passes. Needs a Safelight build that has it: set `minAppVersion`.
+
+#### The photo's layers: `layers` (next)
+
+A photo can have up to four pixel layers, which any extension makes with [`api.layers`](stores.md#apilayers-next). Core keeps them, loads their pixels, places them and works out their masks; one extension draws them. This is the whole stage:
+
+```typescript
+api.registerProcessingStage({
+  id: "acme.layers",
+  name: "Layers",
+  phase: "effects",
+  priority: 40,                       // ahead of Vignette (50) and Grain (60)
+  space: { encoding: "perceptual" },
+  textures: [{ key: "layers", kind: "layers" }],
+  dormantWhen: { layers: 0 },         // left out while no layer shows
+  uniforms: [],
+  glsl: `for (int i = 0; i < 4; i++) {
+    vec4 picture = layers(i, srcUv);  // straight colour; a is alpha × opacity × mask
+    if (picture.a > 0.0) c = mix(c, slBlend(layersBlend(i), clamp(c, 0.0, 1.0), picture.rgb), picture.a);
+  }`,
+});
+```
+
+- The names follow the texture's `key`: `layers(i, uv)`, `layersBlend(i)` and `layersCount` here. Layer 0 is the bottom one. Past the picture, past `layersCount` and where its mask doesn't cover, a layer reads `vec4(0.0)`.
+- Read it at `srcUv`. Crop, straighten, Transform, lens correction and 90° turns are followed for you.
+- Call `slBlend` once, inside the loop: each call in the text slows the program's build on Windows.
+- It takes one texture unit however many layers there are. The stage must be in a display phase and can't be maskable, and its passes can't read the layers.
+- In Develop and in thumbnails a photo's layers are held to 96 MB together: one or two at up to 4096 px, four at 3072 px. An export draws them at their own size.
 
 ### Values a stage sees: `space`
 
