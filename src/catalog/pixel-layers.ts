@@ -133,6 +133,12 @@ export function pixelIdsIn(steps: readonly { paramBag?: Record<string, unknown> 
   return ids;
 }
 
+const FILE_REST = new RegExp(`^${LAYERS_KEY.replace(".", "\\.")}\\.([0-9a-f]{32})\\.bin$`);
+
+/** The pixel file a data file of a photo is, by what its name holds after the
+ *  photo's, or null for another extension's data. */
+export const pixelIdOfFile = (rest: string): string | null => FILE_REST.exec(rest)?.[1] ?? null;
+
 /** The id a photo's pixel files are stored under: its original's, which its
  *  virtual copies share them with. */
 export const layerOwner = (photo: Pick<CatalogPhoto, "id" | "copyOf">): string => photo.copyOf ?? photo.id;
