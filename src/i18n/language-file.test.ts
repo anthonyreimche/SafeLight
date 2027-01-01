@@ -7,9 +7,9 @@
 // one that comes from a stranger, and how one made for earlier texts is judged.
 
 import { describe, expect, it } from "vitest";
-import { MessageError } from "./message-error";
 import {
   keptFileText,
+  LanguageFileError,
   languageFileText,
   languageTemplate,
   MAX_FILE_BYTES,
@@ -28,7 +28,7 @@ const refusal = (text: string): string => {
   try {
     parseLanguageFile(text);
   } catch (e) {
-    expect(e).toBeInstanceOf(MessageError);
+    expect(e).toBeInstanceOf(LanguageFileError);
     return (e as Error).message;
   }
   throw new Error("the file was taken");

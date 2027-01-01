@@ -7,8 +7,8 @@
 // from a file with how far along each is, and the file to translate in.
 
 import { useEffect, useRef, useState } from "react";
-import { shownMessage, t, useT } from "@/i18n";
-import { useAddedLanguages, type AddedLanguage, type RefusedText } from "@/i18n/added-languages";
+import { listed, shownMessage, t, useT } from "@/i18n";
+import { useAddedLanguages, type AddedLanguage } from "@/i18n/added-languages";
 import {
   addLanguageFile,
   canAddLanguages,
@@ -17,7 +17,8 @@ import {
   saveLanguageTexts,
 } from "@/i18n/kept-languages";
 import { MAX_FILE_BYTES, ownName } from "@/i18n/language-file";
-import { useLanguageChoice } from "@/i18n/language-options";
+import type { RefusedText } from "@/i18n/language-review";
+import { needingReader, useLanguageChoice } from "@/i18n/language-options";
 import { canonicalTag, isRightToLeft, matchLanguage, offeredLanguages, SOURCE_LANGUAGE, systemLanguages } from "@/i18n/languages";
 import { MessageError } from "@/i18n/message-error";
 import { nativeFs } from "@/project/native-fs";
@@ -31,6 +32,9 @@ const OTHER_LANGUAGES =
   "af ar az be bg bn bs ca cs cy da el en-GB en-US eo es es-419 et eu fa fi fil fr-CA ga gl gu he hi hr hu hy id is it ja ka kk km kn ko lo lt lv mk ml mn mr ms my nb ne nl nn pa pl pt-BR pt-PT ro ru si sk sl sq sr-Cyrl sr-Latn sv sw ta te th tr uk ur uz vi zh-Hant-HK zu".split(
     " ",
   );
+
+/** Checks a file and leads to the form that sends it in (site/translate.html). */
+const SEND_URL = "https://anthonyreimche.github.io/SafeLight/site/translate.html";
 
 const byName = (a: SelectOption, b: SelectOption) => a.label.localeCompare(b.label);
 
@@ -106,6 +110,12 @@ export function LanguageField() {
       if (text !== null) await addLanguageFile(text);
     });
 
+  const unread = needingReader();
+  const sendTitle = [
+    t("language.send.title"),
+    unread.length > 0 && t("language.send.needed", { languages: listed(unread) }),
+  ].filter(Boolean).join("\n\n");
+
   return (
     <div>
       <div className={labelCls}>{t("language.label")}</div>
@@ -114,7 +124,7 @@ export function LanguageField() {
           value={chosen}
           onChange={(v) => updateSettings({ language: options.find((o) => o.value === v)?.value })}
           ariaLabel={t("language.label")}
-          title={t("language.tooltip")}
+          title={[t("language.tooltip"), options.find((o) => o.value === chosen)?.note].filter(Boolean).join("\n\n")}
           className="w-full"
           options={options}
         />
@@ -141,6 +151,9 @@ export function LanguageField() {
             >
               {t("language.saveTexts")}
             </button>
+            <a href={SEND_URL} target="_blank" rel="noreferrer" title={sendTitle} className={btnCls}>
+              {t("language.send")}
+            </a>
           </div>
           {saving && <SaveTexts onSave={(code) => void run(() => saveLanguageTexts(code))} />}
           {failure !== null && (

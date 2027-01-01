@@ -8,6 +8,7 @@ These workflows sort new issues onto the project board and turn tags into instal
 |---|---|---|---|
 | Sync Labels | `sync-labels.yml` | manual, or edit to `labels.json` | Creates/updates the label set |
 | Triage Issues | `triage.yml` | issue opened/reopened, or by hand for one issue | Labels it, puts bugs in the next release, and sets the board's Status, Priority and Size |
+| Translations | `translations.yml` | an issue from the Translation form is opened or edited | Checks the attached language file, answers on the issue, and opens or updates a pull request with the language's texts |
 | Pre-release | `prerelease.yml` | by hand only, by the repository's owner, on a `week/vX.Y.Z` branch | Tests and builds the week's work as `vX.Y.Z-beta.N` and publishes it as a pre-release, which Safelight offers to people who chose **All releases** |
 | rerun-unassigned | `rerun-unassigned.yml` | build-safelight ends in failure | Runs a job again when GitHub had no computer for it, up to three times; never one that ran and failed |
 | Cost bars | `cost-bars.yml` | daily, or an edit to `costs.json` on main | Draws the cost bars in the README and `SPONSORS.md` |
@@ -34,6 +35,12 @@ Actions tab → **Sync Labels** → *Run workflow*. (Also runs whenever you edit
   GitHub's built-in `GITHUB_TOKEN` can't write to user-level Projects, which is why this PAT is needed.
 
 Without them the board step is skipped: labels and milestones still work.
+
+### 4. Let the Translations workflow open pull requests
+**Repo → Settings → Actions → General → Workflow permissions**: tick **Allow GitHub Actions to create and
+approve pull requests**. Without it, a translation that was sent in waits on its branch, and the reply on
+the issue has the link that opens its pull request by hand. [Translations](../docs/dev/translations.md)
+says what to look at before merging one.
 
 ## Daily flow
 

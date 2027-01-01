@@ -26,4 +26,5 @@ For extension authors and contributors. The architecture, the extension authorin
 - [API Reference](dev/api/README.md) — the `SafelightAPI`, UI components, contribution signatures, stores, and types
 - [Contributing](dev/contributing.md) — working on the core app
 - [Checking Safelight on a computer](dev/hardware-check.md) — one session on any computer, with its memory and times written down
+- [Translations](dev/translations.md) — the texts, and translations people send in
 - [Updating LibRaw](dev/libraw-updates.md) — the routine for new cameras

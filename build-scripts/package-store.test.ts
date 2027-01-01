@@ -9,7 +9,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { LANGUAGES } from "@/i18n/languages";
+import { LANGUAGES, type ShippedLanguage } from "@/i18n/language-list";
 import { builderArgs, storeIdentity, TRIAL } from "./package-store.mjs";
 
 const read = (path: string) => readFileSync(fileURLToPath(new URL(`../${path}`, import.meta.url)), "utf8");
@@ -43,8 +43,10 @@ describe("the package's identity", () => {
 });
 
 describe("the package", () => {
-  it("lists every language Safelight has", () => {
-    expect(build.appx.languages).toEqual(LANGUAGES.map((language) => language.code));
+  // The Store takes only some codes, so one sent in is added there by hand.
+  it("lists every language Safelight is complete in", () => {
+    const complete = LANGUAGES.filter((language: ShippedLanguage) => !language.community);
+    expect(build.appx.languages).toEqual(complete.map((language) => language.code));
   });
 
   it("holds the code that keeps its data safe", () => {

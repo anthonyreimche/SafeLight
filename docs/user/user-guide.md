@@ -227,6 +227,16 @@ For a language that isn't in the list, save the file for any other and change it
 - **Files from other people**: a file holds only words, and Safelight shows them as plain text. Wrong words can still mislead, so use files from people you trust. Where Safelight asks you to allow an extension something, it shows its own English beside an added language's words.
 - **Take a language out** with the **×** beside it. Your file stays where it is.
 
+#### Sending it in, for everyone
+
+1. Choose **Send a translation…** under **Language**, or open [the Translate page](https://anthonyreimche.github.io/SafeLight/site/translate.html), and drop your file on it. It is checked on the page, without being sent anywhere. You see how complete it is, and which texts can't be used and why.
+2. Choose **Send it in on GitHub**. A form opens with the language filled in: attach the same file, say what name to credit, and agree that the texts may be used under Safelight's licence, the GPL v3. You need a free GitHub account.
+3. A reply on GitHub says what was taken. To send a newer file, edit the form and put it in place of the first. Once it is accepted, it comes with the next release.
+
+A new language comes with Safelight from 80% of Safelight's own texts, and the rest shows in English. Corrections can be as small as one word. Texts for extensions aren't taken in this way yet, as each extension keeps its own.
+
+**French, German, Simplified Chinese and Traditional Chinese** have not been read by a native speaker yet. If one of them is yours, your corrections help the most. Point at the **Language** list to see who translated the language you use.
+
 ### Keyboard shortcuts (defaults)
 
 | Action | Key | Scope |

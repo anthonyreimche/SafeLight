@@ -8,11 +8,12 @@
 // English it was translated from is still Safelight's. It comes from a stranger:
 // only plain text is taken from it, a text at a time, and one that wouldn't work
 // is left out and named. Nothing here knows the texts Safelight has now; they
-// are handed in.
+// are handed in, as the website and the workflow for translations sent in judge a
+// file by these rules too (translation-rules.ts).
 
-import { isMessage, placeholders, type Message, type PluralMessage } from "./format";
-import { canonicalTag, SOURCE_LANGUAGE } from "./languages";
-import { MessageError } from "./message-error";
+import { formatMessage, isMessage, placeholders, type Message, type MessageValues, type PluralMessage } from "./format";
+import { canonicalTag, SOURCE_LANGUAGE } from "./language-tags";
+import WORDS from "./locales/language/en";
 
 const FORMAT = 1;
 /** Well over every text of Safelight and all its extensions. */
@@ -41,6 +42,26 @@ export interface LanguageFile {
   systemTexts: LanguageEntries;
   /** By extension id, then by the key the extension gives the text. */
   extensions: Readonly<Record<string, LanguageEntries>>;
+}
+
+type FileMessage = Extract<keyof typeof WORDS, `languageFile.${string}`>;
+
+/** Something to tell the person whose file it is: a key of the catalogue. */
+export interface FileRemark {
+  key: FileMessage;
+  values?: MessageValues;
+}
+
+export const remarkInEnglish = ({ key, values }: FileRemark): string => formatMessage(WORDS[key], values, SOURCE_LANGUAGE);
+
+/** A file Safelight can't use. Its message is English; `remark` says it in the
+ *  language in use. */
+export class LanguageFileError extends Error {
+  readonly remark: FileRemark;
+  constructor(key: FileMessage, values?: MessageValues) {
+    super(remarkInEnglish({ key, values }));
+    this.remark = { key, values };
+  }
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -116,20 +137,20 @@ function jsonOf(text: string): unknown {
     // V8 says where as a position, and only for some mistakes.
     const at = e instanceof Error ? /\bposition (\d+)/.exec(e.message)?.[1] : undefined;
     const line = at && json.slice(0, Number(at)).split("\n").length;
-    throw line ? new MessageError("languageFile.notJsonLine", { line }) : new MessageError("languageFile.notJson");
+    throw line ? new LanguageFileError("languageFile.notJsonLine", { line }) : new LanguageFileError("languageFile.notJson");
   }
 }
 
-/** The language file `text` holds. Throws a MessageError when it isn't one
+/** The language file `text` holds. Throws a LanguageFileError when it isn't one
  *  Safelight can use; the texts themselves are judged by reviewText. */
 export function parseLanguageFile(text: string): LanguageFile {
-  if (text.length > MAX_FILE_BYTES) throw new MessageError("languageFile.tooLarge");
+  if (text.length > MAX_FILE_BYTES) throw new LanguageFileError("languageFile.tooLarge");
   const data = jsonOf(text);
-  if (!isObject(data) || typeof data.safelightLanguage !== "number") throw new MessageError("languageFile.notOne");
-  if (data.safelightLanguage > FORMAT) throw new MessageError("languageFile.newer");
+  if (!isObject(data) || typeof data.safelightLanguage !== "number") throw new LanguageFileError("languageFile.notOne");
+  if (data.safelightLanguage > FORMAT) throw new LanguageFileError("languageFile.newer");
   const code = canonicalTag(data.code);
-  if (!code) throw new MessageError("languageFile.noCode");
-  if (code === SOURCE_LANGUAGE) throw new MessageError("languageFile.english");
+  if (!code) throw new LanguageFileError("languageFile.noCode");
+  if (code === SOURCE_LANGUAGE) throw new LanguageFileError("languageFile.english");
   return {
     code,
     name: nameOf(data.name, code),
@@ -152,6 +173,13 @@ export type TextProblem =
   | { kind: "other" }
   | { kind: "long" }
   | { kind: "characters" };
+
+export function problemRemark(problem: TextProblem): FileRemark {
+  if (problem.kind !== "placeholders") return { key: `languageFile.problem.${problem.kind}` };
+  return problem.names
+    ? { key: "languageFile.problem.placeholders", values: { names: problem.names } }
+    : { key: "languageFile.problem.noPlaceholders" };
+}
 
 export interface ReviewedText {
   state: "done" | "missing" | "changed" | "refused";
@@ -199,10 +227,16 @@ function filledIn(translation: unknown): Message | TextProblem | null {
 
 const isProblem = (v: Message | TextProblem): v is TextProblem => isObject(v) && "kind" in v;
 
+/** More than any language counts with, and the exact numbers a text may word apart. */
+const MAX_FORMS = 12;
+const MAX_FORM_NAME = 8;
+
 function problemWith(message: Message, english: Message): TextProblem | null {
+  const forms = formsOf(message);
+  if (forms.length > MAX_FORMS || forms.some(([form]) => form.length > MAX_FORM_NAME)) return { kind: "shape" };
   if (names(message) !== names(english)) return { kind: "placeholders", names: names(english) };
   const longest = Math.max(...formsOf(english).map(([, text]) => text.length));
-  const texts = formsOf(message).map(([, text]) => text);
+  const texts = forms.map(([, text]) => text);
   if (texts.some((text) => text.length > longest * 4 + 100)) return { kind: "long" };
   return texts.some((text) => HIDDEN.test(text)) ? { kind: "characters" } : null;
 }

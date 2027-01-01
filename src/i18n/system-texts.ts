@@ -6,17 +6,13 @@
 // The main process's own words (electron/locales), which a language file carries
 // too: electron/language.cjs reads them there, and this is what they are judged by.
 
-import de from "../../electron/locales/de.json";
 import en from "../../electron/locales/en.json";
-import fr from "../../electron/locales/fr.json";
-import zhHans from "../../electron/locales/zh-Hans.json";
-import zhHant from "../../electron/locales/zh-Hant.json";
 import type { BuiltInLanguage } from "./languages";
 
-export const SYSTEM_TEXTS: Readonly<Record<BuiltInLanguage, Readonly<Record<string, string>>>> = {
+const TABLES = import.meta.glob<Record<string, string>>("../../electron/locales/*.json", { eager: true, import: "default" });
+
+/** Each language's, by its code. One that isn't complete lacks the rest. */
+export const SYSTEM_TEXTS = {
+  ...Object.fromEntries(Object.entries(TABLES).map(([file, table]) => [file.split("/").at(-1)?.replace(".json", ""), table])),
   en,
-  fr,
-  de,
-  "zh-Hans": zhHans,
-  "zh-Hant": zhHant,
-};
+} as { en: typeof en } & Record<BuiltInLanguage, Readonly<Record<string, string>>>;

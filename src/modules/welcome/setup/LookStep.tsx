@@ -55,7 +55,7 @@ function LanguageCards() {
       </legend>
       <div className="grid grid-cols-[repeat(auto-fill,minmax(120px,1fr))] gap-3">
         {options.map((o) => (
-          <label key={o.value} className={cardCls(o.value === chosen)}>
+          <label key={o.value} title={o.note} className={cardCls(o.value === chosen)}>
             <input
               type="radio"
               name="sl-setup-language"

@@ -18,9 +18,11 @@ import { extensionTexts } from "./extension-messages";
 import { currentLanguage, t } from "./index";
 import {
   keptFileText,
+  LanguageFileError,
   languageFileText,
   ownName,
   parseLanguageFile,
+  problemRemark,
   type LanguageEntry,
   type LanguageFile,
   type ShippedTexts,
@@ -28,6 +30,7 @@ import {
   type TextProblem,
 } from "./language-file";
 import { isBuiltInLanguage, markPageLanguage, offeredLanguages } from "./languages";
+import { MessageError } from "./message-error";
 import type { Message } from "./format";
 import { SYSTEM_TEXTS } from "./system-texts";
 
@@ -93,10 +96,19 @@ export function watchAddedLanguages(): () => void {
 const shippedIn = <T extends ShippedTexts>(tables: Readonly<Record<string, T>>, code: string): ShippedTexts =>
   isBuiltInLanguage(code) ? tables[code] : {};
 
+/** parseLanguageFile, with its refusal in words the interface can show. */
+function readLanguageFile(text: string): LanguageFile {
+  try {
+    return parseLanguageFile(text);
+  } catch (e) {
+    throw e instanceof LanguageFileError ? new MessageError(e.remark.key, e.remark.values) : e;
+  }
+}
+
 /** Add the language `text`, a language file, holds, or its corrections to one
  *  Safelight has. Throws a MessageError when it can't be used. */
 export async function addLanguageFile(text: string): Promise<LanguageFile> {
-  const file = parseLanguageFile(text);
+  const file = readLanguageFile(text);
   const extensions = await extensionTexts(file.code);
   const kept = keptFileText(file, {
     texts: shippedIn(CATALOGUES, file.code),
@@ -119,20 +131,8 @@ export async function removeLanguage(code: string): Promise<void> {
 
 /** What keeps a text from being used, in the language in use. */
 export function problemText(problem: TextProblem): string {
-  switch (problem.kind) {
-    case "placeholders":
-      return problem.names
-        ? t("languageFile.problem.placeholders", { names: problem.names })
-        : t("languageFile.problem.noPlaceholders");
-    case "shape":
-      return t("languageFile.problem.shape");
-    case "other":
-      return t("languageFile.problem.other");
-    case "long":
-      return t("languageFile.problem.long");
-    case "characters":
-      return t("languageFile.problem.characters");
-  }
+  const { key, values } = problemRemark(problem);
+  return t(key, values);
 }
 
 const ABOUT = [

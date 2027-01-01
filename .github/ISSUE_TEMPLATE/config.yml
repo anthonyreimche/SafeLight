@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Ask or suggest something
+    url: https://github.com/anthonyreimche/SafeLight/discussions
+    about: Questions, ideas and setups.
+  - name: Report a security problem
+    url: https://github.com/anthonyreimche/SafeLight/security/policy
+    about: How to tell the maintainer in private.

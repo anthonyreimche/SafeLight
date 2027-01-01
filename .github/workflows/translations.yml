@@ -1,0 +1,71 @@
+name: Translations
+
+# A translation sent in with the form (.github/ISSUE_TEMPLATE/translation.yml) gets a
+# reply that says what was taken and what can't be used, and a pull request with the
+# language's texts. Editing the issue checks the file again and brings the pull
+# request up to date. How it works: build-scripts/translation-request.mjs.
+#
+# Anyone can open an issue, so the issue and its file are never trusted: the scripts
+# read them from the event, no step puts them in a command, the job that reads the
+# file may change nothing, and the job that may write never sees the file.
+#
+# Needs Settings > Actions > General > "Allow GitHub Actions to create and approve
+# pull requests". Without it, the reply leads the maintainer to the finished branch.
+
+on:
+  issues:
+    types: [opened, edited, reopened]
+
+permissions: {}
+
+concurrency:
+  group: translation-${{ github.event.issue.number }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    if: contains(github.event.issue.labels.*.name, 'translation') || startsWith(github.event.issue.title, 'Translation:')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 20
+          package-manager-cache: false
+      - run: node build-scripts/translation-request.mjs --check "$RUNNER_TEMP/plan.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plan
+          path: ${{ runner.temp }}/plan.json
+          if-no-files-found: error
+          retention-days: 1
+
+  send:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write # start the checks on the pull request's branch
+      contents: write
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 20
+          package-manager-cache: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: plan
+          path: ${{ runner.temp }}
+      - run: node build-scripts/translation-request.mjs --send "$RUNNER_TEMP/plan.json"
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
