@@ -24,7 +24,7 @@ import type { ExportFrame, ExportProcessorContext, ProcessingStageContribution }
 import { buildIccProfile, type ColorSpaceId } from "@/rendering/color-space";
 import { denoiseBag } from "@/rendering/webgl/builtin-denoise";
 import { heifWithFarExif } from "@/raw/heif-fixtures.test-support";
-import { quantise16, type ExportPixels, type ExportPixelsOptions, type ExportTarget, type Sharpen } from "@/rendering/webgl/export-draw";
+import { quantise16, type ExportPixels, type ExportPixelsOptions, type ExportTarget, type Sharpen, type TakeRows } from "@/rendering/webgl/export-draw";
 
 const h = vi.hoisted(() => {
   /** What happened, in order: "submit:<version>" and "built:<version>" (the driver's
@@ -208,6 +208,24 @@ const h = vi.hoisted(() => {
       const next = FakeRenderer.exportTargets.shift();
       const target = next === undefined ? "float32" : next;
       return this.lost ? null : target && { data: exportCodes.slice(), width: 2, height: 1, target };
+    }
+    exportRows(take: TakeRows, opts: ExportPixelsOptions = {}) {
+      return this.inRows(this.exportPixels(opts), take);
+    }
+    captureRows16(take: TakeRows) {
+      return this.inRows(this.captureCodes16(), take);
+    }
+    private inRows(frame: Pick<ExportPixels, "data" | "width" | "height"> | null, take: TakeRows) {
+      if (!frame) return null;
+      const { data, width, height } = frame;
+      for (let top = 0; top < height; top++)
+        take({ data: data.slice(top * width * 4, (top + 1) * width * 4), top, rows: 1, width, height });
+      return { width, height, target: "float32" as const };
+    }
+    /** How many frames had been drawn at each releaseFrame call. */
+    released: number[] = [];
+    releaseFrame() {
+      this.released.push(this.draws.length);
     }
     captureFloatFrame() {
       this.draws.push("captureFloatFrame");
@@ -3240,9 +3258,11 @@ describe("an export with several jobs", () => {
     expect(h.FakeRenderer.instances[0].uploads.map((u) => u.sourceEdge)).toEqual([300, 200, 300]);
 
     h.averaged.length = 0;
+    const again = new Float32Array(8);
+    h.decoded.set("a", { kind: "float", data: again, width: 600, height: 400 });
     await exportPhotos([photo("a")], sizes(300, null));
-    expect(h.averaged.map((a) => a.data === data)).toEqual([false]);
-    expect(h.FakeRenderer.instances[1].uploads[1].image).toMatchObject({ data });
+    expect(h.averaged.map((a) => a.data === again)).toEqual([false]);
+    expect((h.FakeRenderer.instances[1].uploads[1].image as { data: Float32Array }).data).toBe(again);
   });
 
   describe("a computer short of memory", () => {
@@ -3413,9 +3433,13 @@ describe("an export with several jobs", () => {
   });
 
   describe("a file's own frame", () => {
-    it("is let go of once the last job has uploaded it", async () => {
-      const data = new Uint16Array(600 * 400 * 4);
-      h.decoded.set("a", { kind: "float16", data, width: 600, height: 400, displayReferred: true });
+    it.each([
+      ["a file's own halves", () => ({ kind: "float16", data: new Uint16Array(600 * 400 * 4), width: 600, height: 400, displayReferred: true }) as const],
+      ["a RAW's decode", () => ({ kind: "float", data: new Float32Array(600 * 400 * 4), width: 600, height: 400 }) as const],
+    ])("is let go of once the last job has uploaded it: %s", async (_name, decode) => {
+      const decoded = decode();
+      const { data } = decoded;
+      h.decoded.set("a", decoded);
       const sizes: number[] = [];
       const upload = vi.spyOn(h.FakeRenderer.prototype, "setExportImage").mockImplementation(() => void sizes.push(data.length));
       try {
@@ -3430,6 +3454,15 @@ describe("an export with several jobs", () => {
       expect(sizes).toEqual([600 * 400 * 4, 600 * 400 * 4]);
       expect(data.length).toBe(0);
     });
+  });
+
+  it("frees each photo on the graphics card after its last draw, ahead of the next decode", async () => {
+    await exportPhotos(ab(), [
+      { settings: { ...FOLDER, format: "image/webp" }, destDir: folder() },
+      { settings: FOLDER, destDir: folder() },
+    ]);
+    expect(h.FakeRenderer.instances[0].draws).toHaveLength(4);
+    expect(h.FakeRenderer.instances[0].released).toEqual([2, 4]);
   });
 
   it("decodes each photo once, draws it once per job and closes it after its last draw", async () => {

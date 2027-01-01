@@ -139,10 +139,13 @@ export class PatchedSource {
     return true;
   }
 
+  /** Frees the copy; the next bake makes another. */
   dispose(): void {
     if (this.tex) this.gl.deleteTexture(this.tex);
     if (this.fbo) this.gl.deleteFramebuffer(this.fbo);
     this.tex = null;
     this.fbo = null;
+    this.w = 0;
+    this.h = 0;
   }
 }

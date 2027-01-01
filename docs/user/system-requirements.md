@@ -25,17 +25,19 @@ If Safelight still feels slow, close other programs, and turn off the extensions
 
 ## What was measured
 
-On December 31, 2026, a development build of Safelight 3.4.0 with only the official extensions opened, edited and exported three RAW files of 24 megapixels and one of 45. The computer was a desktop with an Intel Core i9-14900KF, 32 GB of memory and an NVIDIA GeForce RTX 4070 Ti, which is **not** low-end hardware. These are the most Safelight held in each step, all its processes together:
+On January 1, 2027, a development build of Safelight 3.4.0 with only the official extensions opened, edited and exported three RAW files of 24 megapixels and one of 45. The computer was a desktop with an Intel Core i9-14900KF, 32 GB of memory and an NVIDIA GeForce RTX 4070 Ti, which is **not** low-end hardware. These are the most Safelight held in each step, all its processes together:
 
 | | Default settings: memory | Graphics memory | **Integrated graphics** settings: memory | Graphics memory |
 |---|---|---|---|---|
-| The Library, after bringing in the four photos | 3.0 GB | 0.4 GB | 3.0 GB | 0.4 GB |
-| Opening the photos in Develop | 5.9 GB | 1.6 GB | 5.2 GB | 0.8 GB |
-| Editing | 4.9 GB | 1.4 GB | 3.0 GB | 0.7 GB |
-| Zoomed to 100% | 4.7 GB | 1.2 GB | 2.5 GB | 0.6 GB |
-| Exporting at full size | 10.8 GB | 6.0 GB | 9.8 GB | 5.7 GB |
+| The Library, after bringing in the four photos | 3.2 GB | 0.4 GB | 3.2 GB | 0.4 GB |
+| Opening the photos in Develop | 4.5 GB | 1.1 GB | 4.7 GB | 0.8 GB |
+| Editing | 4.4 GB | 0.9 GB | 2.8 GB | 0.7 GB |
+| Zoomed to 100% | 4.5 GB | 1.0 GB | 2.3 GB | 0.7 GB |
+| Exporting at full size | 5.9 GB | 2.9 GB | 5.1 GB | 2.3 GB |
 
-Exporting takes the most by far, whatever the settings, because exports are always drawn at full size. On a computer with integrated graphics, the graphics memory is taken from the computer's own, so the two columns add up. How a computer with 8 GB copes with that hasn't been tried.
+The memory is read every two seconds, so shorter peaks are missed. Watched more closely, an edited 45-megapixel photo took up to 8.5 GB and 3.6 GB of graphics memory for a moment while it was exported as a JPEG, and 11.9 and 6.8 GB with output sharpening.
+
+Exporting takes the most, whatever the settings, because exports are always drawn at full size. On a computer with integrated graphics, the graphics memory is taken from the computer's own, so the two columns add up. How a computer with 8 GB copes with that hasn't been tried.
 
 No speeds are given: other programs were working on that computer at the time. The records are in [the developer docs](../dev/hardware-check.md#records).
 
