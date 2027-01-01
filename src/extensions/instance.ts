@@ -98,9 +98,9 @@ export function stopBuiltin(ext: BuiltinExtension): void {
 // ─── Bundles ────────────────────────────────────────────────────────────────
 
 /** Where a running extension came from: installed under the plugins folder,
- *  loaded from the developer's folder, or a version a workspace keeps, from
- *  its folder under plugins-locked. */
-export type InstanceSource = "installed" | "dev" | "locked";
+ *  loaded from the developer's folder, a version a workspace keeps, from its
+ *  folder under plugins-locked, or the copy that comes with Safelight. */
+export type InstanceSource = "installed" | "dev" | "locked" | "bundled";
 
 interface Started {
   mod: ExtensionModule;
@@ -130,8 +130,8 @@ export interface InstanceStart {
   /** The manifest version of an installed extension, which names the file its
    *  registrations are recorded in for `slu` once it has started. */
   version?: string;
-  /** The folder its files are served from under /__plugins__/: its id, or
-   *  `id@version` for a version a workspace keeps. Also names what it was
+  /** The folder its files are served from (plugin-url.ts): its id, `id@version`
+   *  for a version a workspace keeps, or bundledFolder's. Also names what it was
    *  allowed (network, sockets, programs), so a kept version is asked again. */
   folder?: string;
   /** The manifest's `languages`: its locale files are read, from `folder`,
@@ -214,7 +214,7 @@ export async function startInstance(start: InstanceStart): Promise<void> {
   if (source === "dev") {
     // The developer's copy takes the id over; an installed one it stops is
     // started again when the dev copy unloads.
-    if (isInstanceLive(id, "installed")) displaced.add(id);
+    if (isInstanceLive(id, "installed") || isInstanceLive(id, "bundled")) displaced.add(id);
     if (isInstanceLive(id)) {
       replacing = id;
       try {

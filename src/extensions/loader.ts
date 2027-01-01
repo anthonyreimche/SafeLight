@@ -9,12 +9,16 @@
 // under /__plugins__/, and are dynamic-imported as ESM. They never bundle
 // React — they use api.react.
 //
+// Some extensions come with Safelight (bundled.ts): that copy runs while no
+// version is installed, and in place of an installed one that won't start.
+//
 // Disabling an extension deactivates it and sweeps its registry contributions
 // (panels, themes, layouts, settings) but keeps its files and stored settings.
 // Uninstalling (external only) deletes both.
 
 import { create } from "zustand";
-import { pluginFileUrl } from "./plugin-url";
+import { bundledFolder, pluginFileUrl } from "./plugin-url";
+import { bundledManifest, isBundledCopy, listExtensions, withBundled } from "./bundled";
 import type { ExtensionManifest, ExtensionModule, LockedCopy, ModuleId, RemoteManifest } from "./types";
 import { lockedManifests, noteLockedCopy } from "@/workspace/locked-copies";
 import { fallbackModule, moduleEntry, useRegistry } from "./registry";
@@ -56,7 +60,7 @@ import { keptVersion, setKept } from "./pins";
 import { appBlock, runnableVersion } from "./release-picks";
 import { useRunningPlugins } from "./running-plugins";
 import { noteExtensionsStarting, useExternalPluginsSettled } from "./startup";
-import { recordAppBlock } from "./start-failures";
+import { recordAppBlock, useStartFailures } from "./start-failures";
 import { noteCommandPermission } from "./command-permissions";
 import { noteGitPermission } from "./git-permission";
 import { followSupersededNotes, noteSuperseded, takeSuperseded } from "./supersedes";
@@ -92,8 +96,8 @@ export const useDisabledExtensions = create<{ ids: string[] }>(() => ({
   ids: loadDisabled(),
 }));
 
-/** The ids of the installed external plugins, as the launch pass listed them;
- *  null until it has. */
+/** The ids of the installed external plugins and of those that come with
+ *  Safelight, as the launch pass listed them; null until it has. */
 export const useInstalledPlugins = create<{ ids: string[] | null }>(() => ({
   ids: null,
 }));
@@ -204,7 +208,7 @@ async function applyEnablement(id: string, enabled: boolean): Promise<void> {
   if (!enabled) {
     if (builtin) stopBuiltin(builtin);
     else {
-      stopInstance(id, "installed");
+      stopOwnCopy(id);
       // Turned off is off, whichever copy a workspace had running.
       if (isInstanceLive(id, "locked")) {
         stopInstance(id, "locked");
@@ -217,13 +221,11 @@ async function applyEnablement(id: string, enabled: boolean): Promise<void> {
     if (isBuiltinActive(id)) return;
     startBuiltin(builtin);
   } else {
-    const native = window.safelightNative;
-    if (!native) return;
-    const installed = await native.plugins.list();
+    const installed = await listExtensions();
     const manifest = installed.find((m) => m.id === id);
     if (!manifest) return;
     if (refuseIfBanned(manifest, "blocked")) return;
-    await loadPlugin(manifest);
+    await loadOwnCopy(manifest);
     await retireSuperseded(manifest, installed);
   }
   applySavedTheme(); // the saved theme may belong to the re-enabled extension
@@ -417,7 +419,7 @@ export function applyLayoutExtensions(states: Record<string, boolean>): Promise<
     if (changes.length === 0) return;
     let installed: ExtensionManifest[] = [];
     try {
-      installed = (await window.safelightNative?.plugins.list()) ?? [];
+      installed = await listExtensions();
     } catch {}
     const switchable = changes.filter(([id]) => {
       if (builtinExtension(id)) return true;
@@ -517,15 +519,14 @@ async function loadPlugin(
   }
   noteCommandPermission(manifest);
   noteGitPermission(manifest);
-  const url = place
-    ? pluginFileUrl(location.origin, place.folder, manifest.main, manifest.version)
-    : bundleUrl(manifest);
+  const folder = place?.folder ?? (isBundledCopy(manifest) ? bundledFolder(id) : undefined);
+  const url = bundleUrl(manifest, folder);
   await startInstance({
     id,
-    source: place ? "locked" : "installed",
+    source: place ? "locked" : isBundledCopy(manifest) ? "bundled" : "installed",
     name: manifest.name,
     version: manifest.version,
-    ...(place && { folder: place.folder }),
+    ...(folder !== undefined && { folder }),
     languages: manifest.languages,
     bundle: url,
     read: async () => ({ load: ahead?.load ?? (() => importPluginModule(url)) }),
@@ -535,8 +536,25 @@ async function loadPlugin(
   if (isInstanceLive(id)) noteExtensionRunning(id);
 }
 
-const bundleUrl = (manifest: ExtensionManifest): string =>
-  pluginFileUrl(location.origin, manifest.id, manifest.main, manifest.version);
+const bundleUrl = (manifest: ExtensionManifest, folder = isBundledCopy(manifest) ? bundledFolder(manifest.id) : manifest.id): string =>
+  pluginFileUrl(location.origin, folder, manifest.main, manifest.version);
+
+/** loadPlugin, with the copy that comes with Safelight, when there is one, in
+ *  place of an installed version that can't start. Why that one didn't stays on
+ *  record. */
+async function loadOwnCopy(manifest: ExtensionManifest, ahead?: BundleAhead): Promise<void> {
+  try {
+    await loadPlugin(manifest, ahead);
+  } catch (e) {
+    const { id } = manifest;
+    const bundled = bundledManifest(id);
+    if (!bundled || bundled === manifest) throw e;
+    console.error(`[extensions] ${id} ${manifest.version} didn't start; ${bundled.version}, which comes with Safelight, runs instead:`, e);
+    const failure = useStartFailures.getState()[id];
+    await loadPlugin(bundled);
+    if (failure) useStartFailures.setState({ [id]: failure });
+  }
+}
 
 /** How many bundles are imported at once while the installed extensions start. */
 const IMPORT_CONCURRENCY = 6;
@@ -587,13 +605,18 @@ function importAhead(manifests: ExtensionManifest[]): Map<ExtensionManifest, Bun
   return ahead;
 }
 
-/** Stop a running installed extension and sweep its contributions; a copy of the
- *  id loaded from the dev folder keeps running. A reserved id is never one: it
+function stopOwnCopy(id: string): void {
+  stopInstance(id, isInstanceLive(id, "bundled") ? "bundled" : "installed");
+}
+
+/** Stop a running installed extension, or the copy of it that comes with
+ *  Safelight, and sweep its contributions; a copy of the id loaded from the dev
+ *  folder keeps running. A reserved id is never one: it
  *  is Safelight's own, so sweeping it would take Safelight's contributions with
  *  it. */
 function teardown(id: string): void {
   if (isReservedExtensionId(id)) return;
-  stopInstance(id, "installed");
+  stopOwnCopy(id);
 }
 
 /** Start again the installed extensions a dev-folder copy stopped, now that the
@@ -604,7 +627,7 @@ export function restoreDisplacedPlugins(): Promise<void> {
   return queueEnablement(async () => {
     let list: ExtensionManifest[];
     try {
-      list = (await window.safelightNative?.plugins.list()) ?? [];
+      list = await listExtensions();
     } catch {
       return;
     }
@@ -612,7 +635,7 @@ export function restoreDisplacedPlugins(): Promise<void> {
       if (!ids.includes(manifest.id) || isExtensionDisabled(manifest.id)) continue;
       if (refuseIfBanned(manifest, "blocked")) continue;
       try {
-        await loadPlugin(manifest);
+        await loadOwnCopy(manifest);
       } catch (e) {
         console.error(`[extensions] failed to restore ${manifest.id}:`, e);
       }
@@ -669,12 +692,12 @@ async function restoreInstalled(id: string): Promise<void> {
   if (isExtensionDisabled(id)) return;
   let installed: ExtensionManifest[] = [];
   try {
-    installed = (await window.safelightNative?.plugins.list()) ?? [];
+    installed = await listExtensions();
   } catch {}
   const manifest = installed.find((m) => m.id === id);
   if (!manifest || refuseIfBanned(manifest, "blocked")) return;
   try {
-    await loadPlugin(manifest);
+    await loadOwnCopy(manifest);
   } catch (e) {
     console.error(`[extensions] couldn't start ${id} again:`, e);
   }
@@ -690,7 +713,7 @@ export function startLockedCopy(copy: LockedCopy): Promise<void> {
     if (isInstanceLive(id, "dev")) throw new Error(`your developer copy of ${manifest.name} is running`);
     if (refuseIfBanned(manifest, "blocked")) throw new Error(`${manifest.name} is blocked by Safelight`);
     const shown = shownModuleOf(id);
-    const hadInstalled = isInstanceLive(id, "installed");
+    const hadInstalled = isInstanceLive(id, "installed") || isInstanceLive(id, "bundled");
     stopInstance(id);
     noteLockedCopy(id, null);
     try {
@@ -778,12 +801,14 @@ async function startKeptAtLaunch(copy: LockedCopy): Promise<void> {
 
 async function loadExternalPluginsOnce(): Promise<void> {
   const native = window.safelightNative;
-  if (!native) return; // plain-browser dev build
   const fileIds = readDisabledFile();
-  let list: ExtensionManifest[] | null = null;
+  let own: ExtensionManifest[] = [];
   try {
-    list = await native.plugins.list();
-  } catch {}
+    own = (await native?.plugins.list()) ?? [];
+  } catch (e) {
+    console.error("[extensions] couldn't list the installed extensions:", e);
+  }
+  const list = withBundled(own);
   const disabled = await fileIds;
   if (disabled) {
     try {
@@ -792,7 +817,6 @@ async function loadExternalPluginsOnce(): Promise<void> {
       console.error("[extensions] could not apply the turned-off extensions:", e);
     }
   }
-  if (!list) return;
   useInstalledPlugins.setState({ ids: list.map((m) => m.id) });
   let kept: Record<string, LockedCopy> = {};
   try {
@@ -830,10 +854,10 @@ async function loadExternalPluginsOnce(): Promise<void> {
     const copy = Object.hasOwn(kept, manifest.id) ? kept[manifest.id] : undefined;
     try {
       if (copy) await startKeptAtLaunch(copy);
-      else await loadPlugin(manifest, ahead.get(manifest));
+      else await loadOwnCopy(manifest, ahead.get(manifest));
     } catch (e) {
       console.error(`[extensions] failed to load ${manifest.id}:`, e);
-      if (copy) await loadPlugin(manifest).catch(() => {});
+      if (copy) await loadOwnCopy(manifest).catch(() => {});
     }
     // The saved theme may belong to the one that just started: the window wears
     // it from here, not once the rest have started too.
@@ -855,7 +879,7 @@ async function loadExternalPluginsOnce(): Promise<void> {
   // Deliberately not gated on checkExtensionUpdates: a kill-switch is not an
   // update check, and the cache it corrects lives in localStorage, which the
   // extensions themselves can write.
-  if (list.length > 0) void loadTrustList(true).then(enforceBansOnLoaded);
+  if (own.length > 0) void loadTrustList(true).then(enforceBansOnLoaded);
 }
 
 // ─── Install / update ───────────────────────────────────────────────────────
@@ -1072,7 +1096,7 @@ async function swapIn(manifest: ExtensionManifest, enable: boolean): Promise<Ext
     let restored: ExtensionManifest | null = null;
     let removed = false;
     try {
-      restored = await settle(id, "rollback");
+      restored = (await settle(id, "rollback")) ?? bundledManifest(id) ?? null;
       removed = restored === null;
     } catch (settleError) {
       // The previous copy is still in the work area; the next launch puts it back.
@@ -1080,7 +1104,7 @@ async function swapIn(manifest: ExtensionManifest, enable: boolean): Promise<Ext
     }
     if (restored) {
       try {
-        await loadPlugin(restored);
+        await loadOwnCopy(restored);
         returnToModule(shown);
         applySavedTheme();
         message += `; ${restored.version} was restored`;
@@ -1113,7 +1137,7 @@ async function swapIn(manifest: ExtensionManifest, enable: boolean): Promise<Ext
 async function retireSupersededBy(manifest: ExtensionManifest): Promise<void> {
   if (!Array.isArray(manifest.supersedes)) return;
   try {
-    const installed = (await window.safelightNative?.plugins.list()) ?? [];
+    const installed = await listExtensions();
     await retireSuperseded(manifest, installed);
   } catch (e) {
     console.error(`[extensions] could not turn off what ${manifest.id} replaces:`, e);
@@ -1144,18 +1168,22 @@ export async function updateExtension(
 }
 
 /** Stop and delete an installed extension, after any change already under way:
- *  a start of it still importing would otherwise go live once it is gone. */
+ *  a start of it still importing would otherwise go live once it is gone. The
+ *  copy that comes with Safelight, when there is one, then runs with the settings
+ *  they share. */
 export function uninstallPlugin(id: string): Promise<void> {
   uninstalledAt.set(id, ++changeRequests);
   return queueEnablement(async () => {
+    const bundled = bundledManifest(id);
     teardown(id);
     // A dev-folder copy of the id, still running, keeps the settings it shares.
-    if (!isInstanceLive(id)) deleteExtensionSettings(id); // forget its persisted settings too
+    if (!isInstanceLive(id) && !bundled) deleteExtensionSettings(id); // forget its persisted settings too
     useExtStoreUI.getState().clearUpdate(id); // and its cached update check
     setKept(id, null); // and any version it was kept at
-    forgetExtension(id); // and what it was seen doing, for saved layouts
+    if (!bundled) forgetExtension(id); // and what it was seen doing, for saved layouts
     persistDisabled(useDisabledExtensions.getState().ids.filter((x) => x !== id));
     await privilegedPlugins()?.uninstall(id); // deletes <userData>/plugins/<id>/
+    if (bundled && !isInstanceLive(id)) await loadPlugin(bundled);
   });
 }
 
@@ -1250,7 +1278,7 @@ export async function checkAllExtensionUpdates(force = false): Promise<void> {
   if (!settings.checkExtensionUpdates) return;
   let list: ExtensionManifest[];
   try {
-    list = await native.plugins.list();
+    list = await listExtensions();
   } catch {
     return;
   }
