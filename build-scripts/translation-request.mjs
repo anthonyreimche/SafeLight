@@ -295,7 +295,7 @@ function leftOut(sent) {
     );
   if (changed > 0)
     lines.push("", `**${count(changed, "text")}** came from English that has changed since. Save the texts again in the newest Safelight, which puts those first, and check them.`);
-  if (missing > 0) lines.push("", `**${count(missing, "text")}** had no translation yet, so English shows there.`);
+  if (!sent.language && missing > 0) lines.push("", `**${count(missing, "text")}** had no translation yet, so English shows there.`);
   return lines;
 }
 
@@ -315,7 +315,7 @@ function pullRequest(file, sent, language, { number, login, notes, reader }) {
     `- Credit: ${shown(language.translators.at(-1))}`,
     sent.language
       ? `- Texts: ${count(texts.length, "changed or added text")}`
-      : `- Texts: ${count(texts.length, "text")}; ${review.done} of ${review.total} are complete (${Math.floor((review.done / review.total) * 100)}%)`,
+      : `- Texts: ${count(texts.length, "text")}; ${review.done.toLocaleString("en-CA")} of ${review.total.toLocaleString("en-CA")} are complete (${Math.floor((review.done / review.total) * 100)}%)`,
   ];
   if (sent.sameAsEnglish > 0) body.push(`- Say just what the English says: ${sent.sameAsEnglish}`);
   if (reader) body.push("- The sender grew up with the language and has read all of it, so it no longer asks for a reader.");
@@ -368,7 +368,7 @@ export async function planFor(issue, fetchText = download) {
         : [];
     if (sent.needed > 0)
       return answer(
-        `Thank you. This is ${name}, with ${sent.review.done} of Safelight's own ${sent.review.total} texts. A new language comes with Safelight from ${Math.round(rules.SHIPS_FROM * 100)}%, so **${count(sent.needed, "more text")}** to go. Until then, anyone can add your file to their own Safelight.`,
+        `Thank you. This is ${name}, with ${sent.review.done.toLocaleString("en-CA")} of Safelight's own ${sent.review.total.toLocaleString("en-CA")} texts. A new language comes with Safelight from ${Math.round(rules.SHIPS_FROM * 100)}%, so **${count(sent.needed, "more text")}** to go. Until then, anyone can add your file to their own Safelight.`,
         ...leftOut(sent),
         ...again,
       );

@@ -37,6 +37,12 @@ vi.mock("@/native/privileged", async (original) => {
   };
 });
 
+// Without the languages people sent in: Polish may be one of them by now.
+vi.mock("@/i18n/language-list", async (original) => {
+  const list = await original<typeof import("@/i18n/language-list")>();
+  return { ...list, LANGUAGES: list.LANGUAGES.filter((l: ShippedLanguage) => !l.community) };
+});
+
 beforeEach(() => {
   kept.clear();
   disk.picked = null;

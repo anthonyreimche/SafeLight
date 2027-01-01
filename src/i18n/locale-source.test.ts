@@ -114,8 +114,8 @@ describe("withLanguage", () => {
 
   it("changes one line, or adds one at the end", () => {
     const changed = withLanguage(LIST, { code: "de", name: "Deutsch", translators: ["Ute"] } as { code: string });
-    expect(changed).toBe(LIST.replace('name: "Deutsch", needsReader: true }', 'name: "Deutsch", translators: ["Ute"] }'));
-    const added = withLanguage(LIST, { code: "pl", name: "Polski", community: true } as { code: string });
-    expect(added).toBe(LIST.replace("\n] as const", '\n  { code: "pl", name: "Polski", community: true },\n] as const'));
+    expect(changed).toBe(LIST.replace(/ {2}\{ code: "de".*/, '  { code: "de", name: "Deutsch", translators: ["Ute"] },'));
+    const added = withLanguage(LIST, { code: "hsb", name: "Hornjoserbsce", community: true } as { code: string });
+    expect(added).toBe(LIST.replace("\n] as const", '\n  { code: "hsb", name: "Hornjoserbsce", community: true },\n] as const'));
   });
 });

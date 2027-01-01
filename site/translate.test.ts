@@ -53,8 +53,8 @@ test("leads to the form with what a link can carry", () => {
 
 describe("a file", () => {
   test("for a new language is counted against Safelight's texts of today", async () => {
-    const report = await judge(file("pl", "Polski", { "common.cancel": entry("Cancel", "Anuluj"), "language.system": entry("System ({language})", "System") }));
-    expect(report).toMatchObject({ code: "pl", title: "Polski (Polish)", ready: false });
+    const report = await judge(file("hsb", "Hornjoserbsce", { "common.cancel": entry("Cancel", "Anuluj"), "language.system": entry("System ({language})", "System") }));
+    expect(report).toMatchObject({ code: "hsb", title: "Hornjoserbsce (Upper Sorbian)", ready: false });
     expect(report.verdict).toMatch(/^\d of [\d,]+ texts\. With [\d,]+ more it can come with Safelight/);
     expect(report.refused).toEqual([
       { key: "language.system", reason: "must have exactly these names in braces: {language}", english: "System ({language})" },
@@ -63,7 +63,7 @@ describe("a file", () => {
 
   test("of corrections counts what differs", async () => {
     const report = await judge(
-      file("fr", "Français", { "common.cancel": entry("Cancel", "Abandonner"), "common.close": entry("Close", String(CATALOGUES.fr["common.close"])) }),
+      file("fr", "Français", { "common.cancel": entry("Cancel", "Renoncer"), "common.close": entry("Close", String(CATALOGUES.fr["common.close"])) }),
     );
     expect(report).toMatchObject({ title: "Français (French)", share: null, ready: true, verdict: "1 text to change or add. Ready to send in." });
   });

@@ -25,7 +25,7 @@ Before merging one:
 
 - **Read the pull request's text.** For corrections it has a table of each text in English, as it is now, and as it would be. It points out web addresses, and texts that ask for permission.
 - **Look for anything that isn't a translation.** A second speaker's agreement is worth asking for, but isn't required.
-- **Wait for the checks.** The workflow starts them itself.
+- **Wait for the checks.** The workflow starts them itself. A correction can make a test fail that quotes the old wording: put the new one in the test, on the same branch.
 
 It ships with the next release made from `main`. To take a name out or mark a language as read, edit its line in `language-list.ts`.
 

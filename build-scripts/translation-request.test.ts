@@ -12,7 +12,7 @@ import { beforeAll, describe, expect, test, vi } from "vitest";
 import type { Message } from "../src/i18n/format";
 import { CATALOGUES } from "../src/i18n/catalogue";
 import { countingForms } from "../src/i18n/language-file";
-import { LANGUAGES } from "../src/i18n/language-list";
+import { LANGUAGES, type ShippedLanguage } from "../src/i18n/language-list";
 import { readLocale } from "../src/i18n/locale-source";
 import { SYSTEM_TEXTS } from "../src/i18n/system-texts";
 import {
@@ -30,6 +30,9 @@ import {
 } from "./translation-request.mjs";
 
 const MAX_FILE_BYTES = 8 * 1024 * 1024;
+// Upper Sorbian: unlikely to be in the repository, which these tests read. It counts
+// with forms English doesn't have.
+const NEW = "hsb";
 const text = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const FILE = "https://github.com/user-attachments/files/123/safelight-pl.json";
 
@@ -56,11 +59,11 @@ const entries = (english: Record<string, Message>, code: string, share = 1): Tex
       .filter((_, n, all) => n < all.length * share)
       .map(([key, source]) => [key, { english: source, translation: marked(source, code) }]),
   );
-const file = (over: Record<string, unknown> = {}, code = "pl", share = 1) =>
+const file = (over: Record<string, unknown> = {}, code = NEW, share = 1) =>
   JSON.stringify({
     safelightLanguage: 1,
     code,
-    name: "Polski",
+    name: "Hornjoserbsce",
     madeWith: "3.4.0",
     texts: entries(CATALOGUES.en, code, share),
     systemTexts: entries(SYSTEM_TEXTS.en, code, share),
@@ -190,32 +193,32 @@ describe("a new language", () => {
   });
 
   test("becomes its locale files, its line in the list and a pull request", () => {
-    expect(made.pullRequest?.title).toBe("Add Polish (pl), translated by the community");
+    expect(made.pullRequest?.title).toBe("Add Upper Sorbian (hsb), translated by the community");
     expect(made.pullRequest?.body).toContain("Closes #7");
     const files = made.files ?? {};
     const areas = Object.keys(files).filter((path) => path.startsWith("src/i18n/locales/"));
     const texts = Object.assign({}, ...areas.map((path) => readLocale(files[path])));
     expect(Object.keys(texts)).toHaveLength(Object.keys(CATALOGUES.en).length);
     expect(texts["common.cancel"]).toBe("żCancel");
-    expect(files["src/i18n/locales/common/pl.ts"].startsWith(text("src/i18n/locales/common/fr.ts").split("\n\n")[0])).toBe(true);
-    expect(JSON.parse(files["electron/locales/pl.json"])["crash.quit"]).toBe("żQuit");
-    expect(files["electron/locales/index.cjs"]).toContain('  "zh-Hant": require("./zh-Hant.json"),\n  pl: require("./pl.json"),\n};\n');
+    expect(files["src/i18n/locales/common/hsb.ts"].startsWith(text("src/i18n/locales/common/fr.ts").split("\n\n")[0])).toBe(true);
+    expect(JSON.parse(files["electron/locales/hsb.json"])["crash.quit"]).toBe("żQuit");
+    expect(files["electron/locales/index.cjs"]).toContain('"),\n  hsb: require("./hsb.json"),\n};\n');
     expect(readLocale(files["src/i18n/language-list.ts"])).toEqual([
       ...LANGUAGES,
-      { code: "pl", name: "Polski", community: true, needsReader: true, translators: ["Ola Nowak"] },
+      { code: NEW, name: "Hornjoserbsce", community: true, needsReader: true, translators: ["Ola Nowak"] },
     ]);
   });
 
   test("says what was taken", () => {
-    expect(made.comment).toMatch(/This is Polish \(`pl`\): \*\*[\d,]+ texts\*\* in \{pull request\}/);
+    expect(made.comment).toMatch(/This is Upper Sorbian \(`hsb`\): \*\*[\d,]+ texts\*\* in \{pull request\}/);
     expect(made.comment).not.toMatch(/can't be used/);
   });
 
   test("needs 80% of Safelight's own texts", async () => {
-    const few = await plan(file({}, "pl", 0.79));
+    const few = await plan(file({}, NEW, 0.79));
     expect(few.pullRequest).toBeUndefined();
     expect(few.comment).toMatch(/comes with Safelight from 80%, so \*\*\d+ more texts\*\* to go/);
-    const enough = await plan(file({}, "pl", 0.81));
+    const enough = await plan(file({}, NEW, 0.81));
     expect(enough.pullRequest?.body).toMatch(/\(8[01]%\)/);
     expect(enough.comment).toMatch(/had no translation yet, so English shows there/);
   });
@@ -226,13 +229,13 @@ describe("a new language", () => {
   });
 
   test("leaves out what can't be used and what came from older English, and names it", async () => {
-    const texts = entries(CATALOGUES.en, "pl");
+    const texts = entries(CATALOGUES.en, NEW);
     texts["language.system"].translation = "System";
     texts["common.close"] = { ...texts["common.close"], was: "Shut" };
     const { comment, files } = await plan(file({ texts }));
     expect(comment).toContain("**1 text can't be used:**\n\n- `language.system` must have exactly these names in braces: {language}");
     expect(comment).toContain("**1 text** came from English that has changed since");
-    const common = readLocale(files!["src/i18n/locales/common/pl.ts"]);
+    const common = readLocale(files!["src/i18n/locales/common/hsb.ts"]);
     expect(common).not.toHaveProperty(["language.system"]);
     expect(common).not.toHaveProperty(["common.close"]);
   });
@@ -247,16 +250,18 @@ describe("a new language", () => {
 describe("corrections", () => {
   test("change their own lines and nothing else", async () => {
     const { files, pullRequest, comment } = await plan(
-      french({ ...correction("common.cancel", "Abandonner"), ...correction("common.close", CATALOGUES.fr["common.close"]) }),
+      french({ ...correction("common.cancel", "Renoncer"), ...correction("common.close", CATALOGUES.fr["common.close"]) }),
     );
     expect(Object.keys(files!).sort()).toEqual(["src/i18n/language-list.ts", "src/i18n/locales/common/fr.ts"]);
     const before = text("src/i18n/locales/common/fr.ts").split("\n");
     const after = files!["src/i18n/locales/common/fr.ts"].split("\n");
-    expect(after.filter((line, n) => line !== before[n])).toEqual(['  "common.cancel": "Abandonner",']);
+    expect(after.filter((line, n) => line !== before[n])).toEqual(['  "common.cancel": "Renoncer",']);
     expect(after).toHaveLength(before.length);
-    expect(readLocale(files!["src/i18n/language-list.ts"])).toContainEqual({ code: "fr", name: "Français", needsReader: true, translators: ["Ola Nowak"] });
+    const listed = LANGUAGES.find((l) => l.code === "fr") as ShippedLanguage;
+    expect(readLocale(files!["src/i18n/language-list.ts"])).toContainEqual({ ...listed, translators: [...(listed.translators ?? []), "Ola Nowak"] });
     expect(pullRequest?.title).toBe("Correct French (fr): 1 text");
-    expect(pullRequest?.body).toContain("| `common.cancel` | <code>Cancel</code> | <code>Annuler</code> | <code>Abandonner</code> |");
+    expect(pullRequest?.body).toContain("| `common.cancel` | <code>Cancel</code> | <code>");
+    expect(pullRequest?.body).toContain("</code> | <code>Renoncer</code> |");
     expect(comment).toContain("**1 changed or added text**");
   });
 
@@ -268,7 +273,7 @@ describe("corrections", () => {
 
   test("to extensions are answered, not taken", async () => {
     const extensions = { "acme.words": { Hello: { english: "Hello", translation: "Salut" } } };
-    const { comment } = await plan(french(correction("common.cancel", "Abandonner"), { extensions }));
+    const { comment } = await plan(french(correction("common.cancel", "Renoncer"), { extensions }));
     expect(comment).toContain("texts for 1 extension. Each extension keeps its texts in its own repository");
   });
 
@@ -312,10 +317,10 @@ describe("a hostile sender", () => {
   const evil = '"; require("child_process").execSync("x"); //\\" ${ x } `*/ </code> | @everyone [a](http://x) #1';
 
   test("writes only strings into the files", async () => {
-    const { files } = await plan(file({ name: evil, texts: { ...entries(CATALOGUES.en, "pl"), ...correction("common.cancel", evil) } }), {
+    const { files } = await plan(file({ name: evil, texts: { ...entries(CATALOGUES.en, NEW), ...correction("common.cancel", evil) } }), {
       "Name for the credits": evil,
     });
-    const common = files!["src/i18n/locales/common/pl.ts"];
+    const common = files!["src/i18n/locales/common/hsb.ts"];
     expect((readLocale(common) as Record<string, string>)["common.cancel"]).toBe(evil);
     expect(common.split("\n")).toHaveLength(Object.keys(readLocale(common) as object).length + 10);
     const added = (readLocale(files!["src/i18n/language-list.ts"]) as { name: string; translators: string[] }[]).at(-1)!;
@@ -339,10 +344,10 @@ describe("a hostile sender", () => {
 });
 
 describe("the job that may write", () => {
-  const good = { comment: "<!-- safelight-translation -->\nx", code: "pl", pullRequest: { title: "t", body: "b" }, files: { "src/i18n/locales/common/pl.ts": "x" } };
+  const good = { comment: "<!-- safelight-translation -->\nx", code: NEW, pullRequest: { title: "t", body: "b" }, files: { "src/i18n/locales/common/hsb.ts": "x" } };
 
   test("takes the plans the other makes", async () => {
-    for (const sent of [file(), french(correction("common.cancel", "Abandonner")), "{"]) {
+    for (const sent of [file(), french(correction("common.cancel", "Renoncer")), "{"]) {
       const made = await plan(sent);
       expect(checkedPlan(JSON.parse(JSON.stringify(made))).comment).toBe(made.comment);
     }
@@ -352,9 +357,9 @@ describe("the job that may write", () => {
     ".github/workflows/release.yml",
     "electron/main.cjs",
     "electron/locales/fr.json",
-    "electron/locales/pl.json/../../main.cjs",
+    "electron/locales/hsb.json/../../main.cjs",
     "src/i18n/locales/common/fr.ts",
-    "src/i18n/locales/../pl.ts",
+    "src/i18n/locales/../hsb.ts",
     "src/i18n/locales/common/en.ts",
   ])("writes no %s", (path) => {
     expect(() => checkedPlan({ ...good, files: { [path]: "x" } })).toThrow(/may not write/);
@@ -364,7 +369,7 @@ describe("the job that may write", () => {
     expect(() => checkedPlan({ ...good, code: "en" })).toThrow();
     expect(() => checkedPlan({ ...good, code: "p.*" })).toThrow();
     expect(() => checkedPlan({ ...good, files: {} })).toThrow();
-    expect(() => checkedPlan({ ...good, files: { "electron/locales/pl.json": "x".repeat(4_000_001) } })).toThrow();
+    expect(() => checkedPlan({ ...good, files: { "electron/locales/hsb.json": "x".repeat(4_000_001) } })).toThrow();
     expect(() => checkedPlan({ ...good, comment: "hello" })).toThrow();
     expect(() => checkedPlan(null)).toThrow();
   });
