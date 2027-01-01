@@ -119,6 +119,20 @@ export function runnableVersion(remote: RemoteManifest | null | undefined, appVe
   return neededApp(remote.minAppVersion, appVersion) ? (remote.compatible ?? null) : remote.version;
 }
 
+/** Why no version of an extension can be installed here, or null when one can,
+ *  or when nothing is known of it. The one rule for whether the store offers an
+ *  install: `versions` is the registry's record, `remote` the repo's own answer
+ *  once it has landed. */
+export function noVersionHere(
+  t: Translate,
+  versions: RegistryVersions | null | undefined,
+  remote: RemoteManifest | null | undefined,
+  appVersion: string,
+): string | null {
+  if (runnableVersion(remote, appVersion)) return null;
+  return installBlock(t, versions, appVersion) ?? appBlock(t, remote?.minAppVersion, appVersion);
+}
+
 /** The releases this build can know of: none newer than the newest version
  *  that runs here. A release made for a newer Safelight doesn't exist on an
  *  older one, so no list of releases names it. */

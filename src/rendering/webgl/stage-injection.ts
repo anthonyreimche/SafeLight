@@ -108,12 +108,13 @@ export interface PassTextureBinding {
 const PASS_TEXTURE_KINDS: ReadonlySet<TextureRequirement["kind"]> = new Set(["lut", "dynamic"]);
 
 /** The GLSL behind a coverage-kind key: the stage calls `key(uv)` and reads the
- *  coverage painted for it out of the brush atlas channel bound per frame. */
-function coverageHelperGlsl(name: string): string {
+ *  coverage painted for it out of the brush atlas channel bound per frame.
+ *  `past`: the atlas may reach past the photo's edges (brushCoverageGlsl). */
+function coverageHelperGlsl(name: string, past: boolean): string {
   return `float ${name}(vec2 uv) {
   int ch = ${name}_ch;
   if (ch < 0) return 0.0;
-  vec4 t = texture(uMaskTex, uv);
+  vec4 t = ${past ? "slBrushCoverage(uv)" : "texture(uMaskTex, uv)"};
   return ch == 0 ? t.r : ch == 1 ? t.g : ch == 2 ? t.b : t.a;
 }`;
 }
@@ -123,6 +124,22 @@ function coverageHelperGlsl(name: string): string {
  *  light the filling stage gives the copy, which that stage may set. */
 const FILL_GLOBALS = `vec2 slPlaceShift = vec2(0.0);
 vec3 slFillGain = vec3(1.0);`;
+
+/** slBrushCoverage: the brush atlas's four channels at a place in the photo.
+ *  Where a stage fills the frame (`filled`) the atlas may reach past the
+ *  photo's edges, by as much as it is larger than BAKE_SIZE (mask-coverage.ts).
+ *  One of the photo alone is read as if no stage did: no stroke in it goes past
+ *  an edge, and any arithmetic on the place would move filtering's last bit. */
+const brushCoverageGlsl = (filled: boolean): string =>
+  filled
+    ? `vec4 slBrushCoverage(vec2 place) {
+  float size = float(textureSize(uMaskTex, 0).x);
+  if (size <= ${BAKE_SIZE.toFixed(1)}) return texture(uMaskTex, place);
+  float past = (size / ${BAKE_SIZE.toFixed(1)} - 1.0) * 0.5;
+  if (any(lessThan(place, vec2(-past))) || any(greaterThan(place, vec2(1.0 + past)))) return vec4(0.0);
+  return texture(uMaskTex, (place + past) / (1.0 + 2.0 * past));
+}`
+    : "#define slBrushCoverage(place) texture(uMaskTex, place)";
 
 /** The GLSL behind a paint-kind key: the stage calls `key(layer, uv)` and reads
  *  the layer's tile of the paint texture (2×2 tiles, layer n in tile n). The
@@ -715,6 +732,9 @@ export interface BuiltStageInjection {
   rebuilders: readonly Rebuilder[];
   /** The geometry stages that draw past the photo's edge (fillsFrame). */
   fillers: readonly Rebuilder[];
+  /** Whether the set also reads brush masks there (slBrushCoverage), so the
+   *  brush atlas may reach past the photo's edges. */
+  readsBrushesPast: boolean;
   /** In the order written. Kept out of `injection`, whose every field the
    *  version 2 freeze hashes. */
   steps: readonly InjectionStep[];
@@ -1031,6 +1051,8 @@ interface Declared {
   readsArray: boolean;
   /** Whether a stage of the program fills the frame past the photo's edge. */
   filled: boolean;
+  /** Whether one also reads the brush atlas there (slBrushCoverage). */
+  brushesPast: boolean;
 }
 
 /** Core stages and official extensions' stages keep raw
@@ -1164,6 +1186,8 @@ const names =
 const namesUntone = names(/\bslUntone\b/);
 const namesBlend = names(/\bslBlend\b/);
 const namesPlace = names(/\bslPlaceUv\b/);
+const namesPlaceShift = names(/\bslPlaceShift\b/);
+const namesBrushes = names(/\bslBrushCoverage\b/);
 
 /** A stage's copy for one mask (mask-stage-instances.ts): the stage's block
  *  under the copy's own uniforms, run where the mask covers and blended in by
@@ -1244,7 +1268,7 @@ function declareTextures(s: ProcessingStageContribution, uPfx: string, declared:
     const glslName = uPfx + t.key;
     if (t.kind === "coverage") {
       declared.uniforms.push(`uniform int ${glslName}_ch;`);
-      declared.helpers.push(coverageHelperGlsl(glslName));
+      declared.helpers.push(coverageHelperGlsl(glslName, declared.brushesPast));
     } else if (t.kind === "paint") {
       declared.uniforms.push(`uniform sampler2D ${glslName}_tex;`);
       declared.helpers.push(paintHelperGlsl(glslName, declared.filled));
@@ -1585,6 +1609,7 @@ export function buildStageInjection(
   const emitted = link ? ordered.filter(writes) : ordered;
   const writer = new GroupWriter();
   const exits = new SplitExits(ordered, variant, writer);
+  const filled = ordered.some(fillsFrame);
   const declared: Declared = {
     uniforms: [],
     helpers: [],
@@ -1593,9 +1618,12 @@ export function buildStageInjection(
     prepass: [],
     maskSlots: [],
     readsArray: false,
-    filled: ordered.some(fillsFrame),
+    filled,
+    brushesPast: filled && ordered.some(namesBrushes),
   };
-  if (declared.filled) declared.helpers.push(FILL_GLOBALS);
+  if (filled) declared.helpers.push(FILL_GLOBALS);
+  else if (emitted.some(namesPlaceShift)) declared.helpers.push("const vec2 slPlaceShift = vec2(0.0);");
+  if (declared.brushesPast || emitted.some(namesBrushes)) declared.helpers.push(brushCoverageGlsl(filled));
 
   const anchored: Partial<Record<StageAnchor, string[]>> = {};
   const fills: string[] = [];
@@ -1722,6 +1750,7 @@ export function buildStageInjection(
       )
       .map(rebuilderOf),
     fillers: ordered.filter(fillsFrame).map(rebuilderOf),
+    readsBrushesPast: declared.brushesPast,
     steps: writer.steps,
     splitsWritten: exits.written,
     ...(absent ? { inputAfter: placedAhead(placed, absent) } : {}),

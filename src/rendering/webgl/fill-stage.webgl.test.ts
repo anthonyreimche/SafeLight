@@ -8,7 +8,8 @@
 // as the photo does, and masks measure them from where they sit.
 
 import { describe, expect, it } from "vitest";
-import { CURRENT_PROCESS_VERSION, DEFAULT_MASK_PANELS, LEGACY_PROCESS_VERSION, defaultMaskAdjustments, type Mask } from "@/catalog/types";
+import { CURRENT_PROCESS_VERSION, DEFAULT_MASK_PANELS, LEGACY_PROCESS_VERSION, defaultMaskAdjustments, type BrushDab, type Mask } from "@/catalog/types";
+import { encodeEdgeStencil } from "@/catalog/brush-edge";
 import type { PaintLayer, ProcessingStageContribution } from "@/extensions/types";
 import { OPEN_PROBE, builtinStages, floatImage, identityParams, pixelAt, withRenderer, worstDifference, type Frame } from "./webgl.test-support";
 
@@ -222,6 +223,108 @@ describe("a painted texture past the photo's edge", () => {
     const without = painted(strokes, 0, [SHIFT, paint]);
     expect(off.data).toEqual(without.data);
   });
+});
+
+describe("a brush mask past the photo's edge", () => {
+  /** Masking as it reads the brushes where they were painted. */
+  const reading = builtinStages().map((s) =>
+    s.id === "safelight.masks.coverage" ? { ...s, helpers: s.helpers?.replace("texture(uMaskTex, uv)", "slBrushCoverage(uv)") } : s,
+  );
+  const brushed = (dabs: Partial<BrushDab>[], over: { on?: number; masking?: ProcessingStageContribution[]; stages?: ProcessingStageContribution[]; bag?: Record<string, unknown> } = {}): Frame =>
+    withRenderer({ stages: [...(over.masking ?? reading), ...(over.stages ?? [SHIFT, MIRROR])], pipeline: OPEN_PROBE, processVersionCap: 3 }, (renderer) => {
+      renderer.setImage(SOURCE);
+      renderer.setContributedParams({ "acme.mirror.mirrorOn": over.on ?? 1, ...over.bag });
+      const strokes = dabs.map((d): BrushDab => ({ x: 0, y: 0.5, radius: 0.1, feather: 0, erase: false, strokeStart: true, ...d }));
+      const mask: Mask = {
+        id: "m",
+        name: "m",
+        visible: true,
+        invert: false,
+        opacity: 100,
+        adj: { ...defaultMaskAdjustments(), exposure: 100 },
+        panels: [...DEFAULT_MASK_PANELS],
+        components: [{ id: "c", kind: "brush", mode: "add", invert: false, brush: { dabs: strokes, feather: 0 } }],
+      };
+      renderer.setParams(identityParams({ processVersion: CURRENT_PROCESS_VERSION, masks: [mask] }));
+      const frame = renderer.captureFloatFrame();
+      if (!frame) throw new Error("captureFloatFrame returned null");
+      return frame;
+    });
+  const half = 0.1 / (W / H);
+  const lifted = (f: Frame, plain: Frame, x: number, y = 24): boolean => at(f, x, y) > at(plain, x, y) * 1.5;
+
+  it("ends a stroke across the edge where it ends, and starts one past it where it starts", () => {
+    const plain = brushed([]);
+    for (const centre of [0, -0.12]) {
+      const f = brushed([{ x: centre }]);
+      for (let x = 0; x < W; x++) {
+        const off = Math.abs(place(x) - centre) - half;
+        if (Math.abs(off) < 1.5 / W) continue;
+        expect(lifted(f, plain, x), `column ${x} of a dab at ${centre}`).toBe(off < 0);
+      }
+    }
+  });
+
+  it("erases past the edge only where it erases", () => {
+    const plain = brushed([]);
+    const f = brushed([{ x: -0.05, radius: 0.25 }, { x: -0.12, radius: 0.06, erase: true }]);
+    expect(lifted(f, plain, 8)).toBe(false);
+    expect(lifted(f, plain, 2)).toBe(true);
+    expect(lifted(f, plain, 14)).toBe(true);
+  });
+
+  it("keeps an edge-aware dab's stencil past the edge", () => {
+    const plain = brushed([]);
+    const cells = 16;
+    const levels = Array.from({ length: cells * cells }, (_, i) => (i % cells < cells / 2 ? 1 : 0));
+    const f = brushed([{ x: -0.12, radius: 0.1, edge: encodeEdgeStencil(levels, cells) }]);
+    expect(lifted(f, plain, 6)).toBe(true);
+    expect(lifted(f, plain, 10)).toBe(false);
+  });
+
+  it("leaves a coverage texture reading the places it asks for", () => {
+    const touched: ProcessingStageContribution = {
+      id: "acme.touch",
+      name: "Touch",
+      phase: "scene-linear",
+      glsl: "lin = mix(lin, vec3(0.9), strokes(srcUv));",
+      uniforms: [],
+      textures: [{ key: "strokes", kind: "coverage" }],
+    };
+    const dabs: BrushDab[] = [{ x: 0.5, y: 0.5, radius: 0.1, feather: 0, erase: false, strokeStart: true }];
+    const f = brushed([{ x: -0.1 }], { stages: [SHIFT, MIRROR, touched], bag: { "acme.touch.strokes": dabs } });
+    const plain = brushed([{ x: -0.1 }]);
+    expect(at(f, 48)).toBeGreaterThan(at(plain, 48) + 0.2);
+    expect(at(f, 56)).toBeCloseTo(at(plain, 56), 4);
+    expect(at(f, 40)).toBeCloseTo(at(plain, 40), 4);
+  });
+
+  it("draws every pixel as before with the filling stage off and without one, and for a Masking that reads the atlas itself", () => {
+    const strokes: Partial<BrushDab>[] = [{ x: -0.05, radius: 0.12, feather: 0.5 }, { x: 0.4 }, { x: 0.35, radius: 0.05, erase: true }];
+    const before = brushed(strokes, { masking: builtinStages(), stages: [SHIFT] });
+    expect(brushed(strokes, { stages: [SHIFT] }).data).toEqual(before.data);
+    expect(brushed(strokes, { on: 0 }).data).toEqual(brushed(strokes, { on: 0, masking: builtinStages() }).data);
+    // Read past the edge it smears, but the photo's own part must stand.
+    const old = brushed(strokes, { masking: builtinStages() });
+    for (let x = 17; x < W; x++) expect(at(old, x)).toBeCloseTo(at(before, x), 4);
+  });
+});
+
+it("tells any stage how far a pixel lies from where it is copied from", () => {
+  const show: ProcessingStageContribution = {
+    id: "acme.shiftOf",
+    name: "Shift of",
+    phase: "scene-linear",
+    glsl: "lin = vec3(srcUv + slPlaceShift, slPlaceUv.x) * 0.25 + 0.5;",
+    uniforms: [],
+  };
+  for (const stages of [[SHIFT, MIRROR, show], [SHIFT, show]]) {
+    const f = frameOf({ stages });
+    for (const x of stages.length === 3 ? [4, 40] : [40]) {
+      const [r, , b] = pixelAt(f, x, 24);
+      expect(r).toBeCloseTo(b, 4);
+    }
+  }
 });
 
 describe("a pass result past the photo's edge", () => {

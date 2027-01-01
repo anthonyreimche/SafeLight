@@ -16,13 +16,11 @@ import { useLanguage, useT, type LanguageCode, type Translate } from "@/i18n";
 import { useExtStoreUI, useStoreVocabulary, loadRepoMeta, loadReadme, loadReleases, updateNote } from "./store-ui";
 import {
   LATEST,
-  appBlock,
-  installBlock,
   latestFull,
+  noVersionHere,
   releaseBlock,
   releasesBetween,
   runnableReleases,
-  runnableVersion,
   sameVersion,
   versionChoices,
 } from "./release-picks";
@@ -265,12 +263,9 @@ export function ExtensionDetail({
   const expanded = useContext(StoreExpanded);
 
   // What Install fetches for an extension not yet installed: the newest
-  // version that runs here. When none does, the button greys out instead of
-  // failing (the registry's record says so before the repo's latest lands).
-  const installBlocked = runnableVersion(latestRemote, __APP_VERSION__)
-    ? null
-    : (installBlock(t, target.search?.versions, __APP_VERSION__) ??
-      appBlock(t, latestRemote?.minAppVersion, __APP_VERSION__));
+  // version that runs here. When none does, the page says why in the button's
+  // place (the registry's record knows before the repo's latest lands).
+  const installBlocked = noVersionHere(t, target.search?.versions, latestRemote, __APP_VERSION__);
 
   // The version picker: LATEST follows new releases, any other value is a
   // version to install.
@@ -528,17 +523,16 @@ export function ExtensionDetail({
         {!target.installed && repo && !banned && !chosen && installBlocked && (
           <span className="text-[11px] text-text-muted">{installBlocked}</span>
         )}
-        {!target.installed && repo && !banned && !chosen && (
+        {!target.installed && repo && !banned && !chosen && !installBlocked && (
           <button
-            disabled={busy !== null || pending.has(repo) || installBlocked !== null}
+            disabled={busy !== null || pending.has(repo)}
             onClick={() => onInstall(repo)}
             title={
-              installBlocked ??
-              (vstatus === "verified"
+              vstatus === "verified"
                 ? t("store.install.verified.tooltip")
                 : vstatus === "stale"
                   ? t("store.install.stale.tooltip")
-                  : t("store.install.unverified.tooltip"))
+                  : t("store.install.unverified.tooltip")
             }
             className="rounded bg-slider-fill px-3 py-1 text-[11px] font-medium text-on-accent hover:opacity-90 disabled:opacity-40"
           >

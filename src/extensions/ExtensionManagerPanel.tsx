@@ -79,6 +79,7 @@ import {
 import { checkReview, extensionsPlace, gateReviewed } from "./install-gate";
 import { setKept, usePins } from "./pins";
 import { keepAfterInstall } from "./release-picks";
+import { useNoVersionHere } from "./use-latest-remote";
 import { UpdateNotes } from "./ReleaseNotes";
 import { aiUseOf } from "./ai-use";
 import { VerifiedBadge, FlaggedBadge } from "./TrustBadges";
@@ -224,11 +225,11 @@ export function ExtensionManagerPanel() {
 
   const [list, setList] = useState<ExtensionManifest[]>([]);
   const [listed, setListed] = useState(!native);
-  const [results, setResults] = useState<ExtensionSearchResult[] | null>(null);
+  const [allResults, setResults] = useState<ExtensionSearchResult[] | null>(null);
   // What an empty query returns, whatever Browse's query is now: the detail
   // page's chips, Works with and More shelves draw on it. `catalogFor` is the
   // topic and reload it was last asked for.
-  const [catalog, setCatalog] = useState<ExtensionSearchResult[] | null>(null);
+  const [allCatalog, setCatalog] = useState<ExtensionSearchResult[] | null>(null);
   const catalogFor = useRef<string | null>(null);
   // Best thumbnail per repo, resolved in one batched main-process call when the
   // results change (manifest icon → custom social preview → avatar). Search
@@ -397,11 +398,11 @@ export function ExtensionManagerPanel() {
   // for anything an event missed.
   useEffect(() => {
     const gh = native?.github;
-    if (!gh?.thumbnails || !results || results.length === 0) return;
+    if (!gh?.thumbnails || !allResults || allResults.length === 0) return;
     // Registry-backed results already carry a thumbnail baked by the index build,
     // so re-resolving them at runtime would add round-trips and nothing else —
     // only the live-search fallback path needs icon/og resolution here.
-    const needs = results.filter((r) => r.source !== "registry");
+    const needs = allResults.filter((r) => r.source !== "registry");
     if (needs.length === 0) return;
     // Force a fresh resolution only when an explicit ↻ advanced the nonce; a new
     // results array from typing keeps using the caches.
@@ -422,7 +423,7 @@ export function ExtensionManagerPanel() {
       alive = false;
       off?.();
     };
-  }, [results, native, reloadNonce]);
+  }, [allResults, native, reloadNonce]);
 
   const install = async (
     installSpec: string,
@@ -570,9 +571,22 @@ export function ExtensionManagerPanel() {
   const isInstalled = (r: ExtensionSearchResult) => isInstalledRepo(r.fullName);
   const enabled = (id: string) => !disabledIds.includes(id);
 
+  // An extension with no version for this Safelight isn't listed unless it's
+  // installed; its own page, opened from a link, says why.
+  const noVersion = useNoVersionHere(allCatalog, allResults);
+  const listedHere = (r: ExtensionSearchResult) => isInstalled(r) || noVersion(r) === null;
+  const catalog = allCatalog?.filter(listedHere) ?? null;
+  const results = allResults?.filter(listedHere) ?? null;
+  // The Import field can name one too. A branch is judged by the install.
+  const specRepo = spec.includes("#") || spec.includes("/tree/") ? null : repoFromSpec(spec);
+  const specListed = [...(allCatalog ?? []), ...(allResults ?? [])].find(
+    (r) => r.fullName.toLowerCase() === specRepo,
+  );
+  const specBlocked = specListed ? noVersion(specListed) : null;
+
   // The registry's discontinued marks, read from the whole catalogue.
-  const catalogList = catalog ?? results ?? [];
-  const discontinuedOf = (repo: string | null) => discontinuedFor(repo, catalogList, isInstalledRepo);
+  const catalogList = allCatalog ?? allResults ?? [];
+  const discontinuedOf = (repo: string | null) => discontinuedFor(repo, catalogList, isInstalledRepo, listedHere);
   const installReplacement = (repo: string) =>
     void install(
       repo,
@@ -611,7 +625,7 @@ export function ExtensionManagerPanel() {
   // Every installed extension as a store result, so Browse lists and manages it
   // beside the rest: its catalogue entry under its own name when the registry
   // lists it, else one made from its manifest (the built-ins, custom imports).
-  const listing = new Map([...catalogList, ...(results ?? [])].map((r) => [r.fullName.toLowerCase(), r]));
+  const listing = new Map([...catalogList, ...(allResults ?? [])].map((r) => [r.fullName.toLowerCase(), r]));
   const localResult = (key: string, name: string, description?: string): ExtensionSearchResult => ({
     fullName: key,
     name,
@@ -806,7 +820,7 @@ export function ExtensionManagerPanel() {
       const manifest = list.find((m) => repoFor(m)?.toLowerCase() === lower);
       // A live search can match a repo past the catalogue's first page.
       const matches = (r: ExtensionSearchResult) => r.fullName.toLowerCase() === lower;
-      const search = catalog?.find(matches) ?? results?.find(matches);
+      const search = allCatalog?.find(matches) ?? allResults?.find(matches);
       const name = manifest?.name ?? search?.name ?? sel.split("/")[1] ?? sel;
       return {
         repo: sel, // sel is the "owner/repo" we opened the detail with
@@ -1182,7 +1196,7 @@ export function ExtensionManagerPanel() {
                       value={spec}
                       onChange={(e) => setSpec(e.target.value)}
                       onKeyDown={(e) => {
-                        if (e.key === "Enter" && spec.trim() && busy === null)
+                        if (e.key === "Enter" && spec.trim() && busy === null && !specBlocked)
                           void install(spec.trim());
                       }}
                       placeholder={t("store.import.placeholder")}
@@ -1190,13 +1204,17 @@ export function ExtensionManagerPanel() {
                       spellCheck={false}
                       className="min-w-0 flex-1 rounded bg-surface-2 px-2 py-1 text-text-primary outline-none placeholder:text-text-muted focus:bg-surface-3"
                     />
-                    <button
-                      disabled={busy !== null || !spec.trim()}
-                      onClick={() => void install(spec.trim())}
-                      className="rounded bg-surface-3 px-2.5 py-1 font-medium text-text-secondary hover:bg-surface-4 hover:text-text-primary disabled:opacity-40"
-                    >
-                      {busy === spec.trim() ? "…" : t("store.import")}
-                    </button>
+                    {specBlocked ? (
+                      <span className="self-center text-text-muted">{specBlocked}</span>
+                    ) : (
+                      <button
+                        disabled={busy !== null || !spec.trim()}
+                        onClick={() => void install(spec.trim())}
+                        className="rounded bg-surface-3 px-2.5 py-1 font-medium text-text-secondary hover:bg-surface-4 hover:text-text-primary disabled:opacity-40"
+                      >
+                        {busy === spec.trim() ? "…" : t("store.import")}
+                      </button>
+                    )}
                   </div>
                 </div>
               ) : (
