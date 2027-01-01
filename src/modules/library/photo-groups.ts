@@ -19,7 +19,8 @@ export interface PhotoGroup {
   key: string;
   /** Its id in the grouping; null for the photos the grouping has no group for. */
   id: string | null;
-  /** Null with a null id: the heading reads Unknown. */
+  /** Null when the heading reads Unknown: with a null id, unless the grouping
+   *  names the photos it has no group for. */
   label: string | null;
   start: number;
   count: number;
@@ -29,8 +30,11 @@ export interface PhotoGroup {
 export interface PhotoGrouping {
   registered: RegisteredLibraryGrouping;
   direction: SortDirection;
-  groupOf(photo: CatalogPhoto): LibraryPhotoGroup | null;
-  /** The order two group ids are shown in; null, for Unknown, is always last. */
+  /** `stacked`: whether the photo shows as part of a stack, which its stackId
+   *  alone doesn't say (catalog/stacks). */
+  groupOf(photo: CatalogPhoto, stacked: boolean): LibraryPhotoGroup | null;
+  /** The order two group ids are shown in, 0 where their photos' order decides;
+   *  null is always last. */
   compare(a: string | null, b: string | null): number;
 }
 
@@ -43,18 +47,22 @@ function checked(group: LibraryPhotoGroup | null | undefined): LibraryPhotoGroup
 
 // A photo record is replaced when anything about it changes, so the group read
 // from one holds as long as the record does: a preview or a rating landing asks
-// again for that photo alone.
+// again for that photo alone. A filter makes or breaks a stack without touching
+// the records, so the answers in and out of one are kept apart.
 const readers = new WeakMap<RegisteredLibraryGrouping, PhotoGrouping["groupOf"]>();
 
 function groupReader(registered: RegisteredLibraryGrouping): PhotoGrouping["groupOf"] {
   const existing = readers.get(registered);
   if (existing) return existing;
   const read = guardCallback(registered.extensionId, "library grouping", registered.groupOf, null, registered);
-  const known = new WeakMap<CatalogPhoto, { group: LibraryPhotoGroup | null }>();
-  const groupOf = (photo: CatalogPhoto) => {
+  type Known = WeakMap<CatalogPhoto, { group: LibraryPhotoGroup | null }>;
+  const knownStacked: Known = new WeakMap();
+  const knownAlone: Known = new WeakMap();
+  const groupOf = (photo: CatalogPhoto, stacked: boolean) => {
+    const known = stacked ? knownStacked : knownAlone;
     let entry = known.get(photo);
     if (!entry) {
-      entry = { group: checked(read(photo)) };
+      entry = { group: checked(read(photo, stacked)) };
       known.set(photo, entry);
     }
     return entry.group;
@@ -71,6 +79,7 @@ export function photoGrouping(registered: RegisteredLibraryGrouping, direction: 
     groupOf: groupReader(registered),
     compare: (a, b) => {
       if (a === null || b === null) return Number(a === null) - Number(b === null);
+      if (registered.inPhotoOrder) return 0;
       return sign * (collator.compare(a, b) || (a < b ? -1 : a > b ? 1 : 0));
     },
   };
@@ -95,11 +104,12 @@ export function groupPhotos(
 
   const gathered = new Map<string | null, { label: string | null; photos: CatalogPhoto[] }>();
   for (const p of list) {
-    const group = grouping.groupOf(covers.get(stacks.get(p.id)?.coverId ?? "") ?? p);
+    const stack = stacks.get(p.id);
+    const group = grouping.groupOf(covers.get(stack?.coverId ?? "") ?? p, stack !== undefined);
     const id = group?.id ?? null;
     const entry = gathered.get(id);
     if (entry) entry.photos.push(p);
-    else gathered.set(id, { label: group?.label ?? null, photos: [p] });
+    else gathered.set(id, { label: group?.label ?? grouping.registered.ungroupedLabel ?? null, photos: [p] });
   }
 
   const shown: CatalogPhoto[] = [];

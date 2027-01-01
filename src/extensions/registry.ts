@@ -676,7 +676,7 @@ const TEXT_FIELDS: { [K in IdKind]?: readonly TextField<ContributionOf[K]>[] } =
   presetImporters: ["label"],
   gridMenuItems: ["label"],
   librarySorts: ["label"],
-  libraryGroupings: ["label"],
+  libraryGroupings: ["label", "ungroupedLabel"],
   modules: ["label"],
   topBarButtons: ["label"],
   windows: ["title"],

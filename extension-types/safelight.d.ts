@@ -2366,13 +2366,22 @@ export interface LibraryGroupingContribution {
     /** Names the grouping where it is picked, e.g. "Month". */
     label: string;
     /** The photo's group, or null when the photo doesn't have the information:
-     *  those come last, under Unknown. Core keeps the answer until the photo's
-     *  record changes, so read nothing but the photo; register again when
-     *  something else you use changes, such as the language of the labels. */
-    groupOf(photo: CatalogPhoto): LibraryPhotoGroup | null;
+     *  those come last, under Unknown. `stacked` (3.4.0) says whether the photo
+     *  shows as part of a stack, collapsed or expanded; its `stackId` alone
+     *  doesn't, since a filter can leave a stack one photo. A stack is asked for
+     *  once, by its cover. Core keeps the answers until the photo's record changes,
+     *  so read nothing but the photo and `stacked`; register again when something
+     *  else you use changes, such as the language of the labels. */
+    groupOf(photo: CatalogPhoto, stacked: boolean): LibraryPhotoGroup | null;
     /** Keep the groups ascending whichever way the photos are sorted, as names
      *  read A to Z. Left out, the toolbar's direction turns the groups too. */
     alwaysAscending?: boolean;
+    /** Keep the groups in the order of their first photos, so that the sort orders
+     *  them too, in place of the order of their ids. Needs Safelight 3.4.0. */
+    inPhotoOrder?: boolean;
+    /** The heading over the photos groupOf gives null for, in place of Unknown,
+     *  e.g. "Not stacked". Needs Safelight 3.4.0. */
+    ungroupedLabel?: string;
 }
 
 /** An item appended to the Library grid's right-click context menu. Core groups
@@ -4612,6 +4621,10 @@ export interface SafelightAPI {
          *  sensor data, and shows its camera preview until that decode lands.
          *  Needs Safelight 3.2.9. */
         isRawName(name: string): boolean;
+        /** The format of a file of this name, by its extension: one for JPG and JPEG,
+         *  one for each kind of RAW. Null for a file Safelight doesn't open itself,
+         *  such as one an extension's registerFileType covers. Needs Safelight 3.4.0. */
+        fileFormat(name: string): FileFormat | null;
         /** When a photo was taken, from its EXIF: the camera's clock reading with its
          *  sub-seconds, in milliseconds on one fixed clock (read as UTC, so only
          *  differences mean anything and a daylight-saving change can't reorder a
@@ -11646,6 +11659,17 @@ export interface FileMetadata {
  *  MiB as its capture time needs, and the parts that hold it in a HEIF, X3F or CRW. Null for a file of a type Safelight doesn't import
  *  (by its name; a Blob without one is read), or one that can't be read. */
 declare function readMetadata(file: FileSystemFileHandle | Blob): Promise<FileMetadata | null>;
+
+// src/catalog/decoder-formats.ts
+
+/** A file format as extensions see it. */
+export interface FileFormat {
+    /** "jpeg", "heif", a RAW format's extension such as "nef". */
+    id: string;
+    /** Its name, the same in every language: "JPEG", "HEIC / HEIF", "NEF". */
+    label: string;
+    raw: boolean;
+}
 
 // src/project/memory-cards.ts
 

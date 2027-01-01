@@ -199,6 +199,7 @@ import { selectByClick } from "@/modules/library/select-by-click";
 import { isFilterActive, RATING_OP_SYMBOLS } from "@/modules/library/visible-photos";
 import { readMetadata } from "@/modules/library/read-metadata";
 import { isRawName, isSupportedName } from "@/catalog/photo-names";
+import { fileFormat } from "@/catalog/decoder-formats";
 import { onMemoryCards, useMemoryCards } from "@/project/memory-cards";
 import { expandName, renderFolder, renderName, unknownTokens } from "@/catalog/naming";
 import { t } from "@/i18n";
@@ -926,6 +927,7 @@ export function makeScopedAPI(
       readMetadata,
       isSupportedName,
       isRawName,
+      fileFormat,
       captureTimeMs,
       shutterSeconds,
       useMemoryCards,
