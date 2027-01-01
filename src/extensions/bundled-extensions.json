@@ -115,7 +115,7 @@
       "manifest": {
         "id": "safelight.libraw",
         "name": "LibRaw Decoder",
-        "version": "1.1.0",
+        "version": "1.1.1",
         "description": "Opens RAW photos from most cameras with LibRaw 0.22.3. It comes with Safelight; install another version here to go back to an earlier LibRaw or to try a newer one.",
         "author": "Anthony Reimche",
         "main": "dist/index.js",
@@ -181,13 +181,13 @@
         }
       },
       "release": {
-        "tag": "v1.1.0",
-        "asset": "LibRaw-Decoder-1.1.0.zip",
-        "sha256": "19898970074a0da85e4d7f3dc0e2603f5c3513c111d6c70def692a2585f139ef"
+        "tag": "v1.1.1",
+        "asset": "LibRaw-Decoder-1.1.1.zip",
+        "sha256": "6e017a90ff15e28f1c09d4fea2dbe090cf34c6e99ae73fbb9234083bc4d47e36"
       },
       "files": {
         "LICENSE": "126532654cf9a4af3a57a4af91901c093c583cf5c5e00dd961ca5b820d55c6a4",
-        "README.md": "570bc0e02323f717f6ff40ce6aa665c4964a3405e7267c5ccc6a63eb95a34111",
+        "README.md": "5660e5bdc583b488b0c0a732da94813e8292c7499e1c7619e265f475f3c6f399",
         "dist/earlier/libraw-0.22.1/LibRaw-COPYRIGHT": "c91cd5a149e87f1c88e2ca8c31e66bab4ada32024ae3902fd7dccaf0250a42b4",
         "dist/earlier/libraw-0.22.1/LibRaw-LICENSE.CDDL": "0e3098d2d54a12434715f6679ea408d57da5e8d613c385c58ecc6fe5d30cc81f",
         "dist/earlier/libraw-0.22.1/LibRaw-LICENSE.LGPL": "eea173a556abac0370461e57e12aab266894ea6be3874c2be05fd87871f75449",
@@ -197,8 +197,8 @@
         "dist/earlier/libraw-0.22.1/libraw.js": "8a759fbf73fab4a7fe1f11ed055db0b245a76267c1001249dbde8f58640ac78a",
         "dist/earlier/libraw-0.22.1/libraw.wasm": "6485db88334b6dbc87d539dcc504c017d10dbfe34f5a1a502ed6af344660e129",
         "dist/earlier/libraw-0.22.1/worker.js": "8de8351e77e324c4687f347b5d8314c0a05261e0a82766b651885148d9342d90",
-        "dist/index.js": "298e4ed53a2418e8b5ecd25ccb2a3747207d51ee1ea7439fe1bbb6274e99d9b0",
-        "dist/index.js.map": "6e612b379ff16f3da5dd1503e37d670bd2f659f3ffc9635fa09d7cf9a68d4fa2",
+        "dist/index.js": "976ca2cebb6e589ae57e9a6529385532308205d007e3d75450f41ad62418af09",
+        "dist/index.js.map": "65e2e17cf32de7bd2bedd13aef5d0bf6a1c994f28c0a1290b3a4c21798ade49a",
         "dist/libraw-0.22.3/LibRaw-COPYRIGHT": "c91cd5a149e87f1c88e2ca8c31e66bab4ada32024ae3902fd7dccaf0250a42b4",
         "dist/libraw-0.22.3/LibRaw-LICENSE.CDDL": "0e3098d2d54a12434715f6679ea408d57da5e8d613c385c58ecc6fe5d30cc81f",
         "dist/libraw-0.22.3/LibRaw-LICENSE.LGPL": "eea173a556abac0370461e57e12aab266894ea6be3874c2be05fd87871f75449",
@@ -212,7 +212,7 @@
         "locales/fr.json": "1e6c117f4499128f113d0983b56810af701ab963c2c55e479af37d37301a2aba",
         "locales/zh-Hans.json": "d31d6d34481e54866d23367f6437494ec23b980fc158da5d6aeac4d5e646a892",
         "locales/zh-Hant.json": "2118bf8981c66f15d86e08b2f989874c9922bfcbc82dad0f3f6e933147001845",
-        "safelight.json": "1bc6618fbf54bbfcfd55a879b32b5fbaed52d179d9d30744cece0a6371a29743"
+        "safelight.json": "2b11311d9e7c4fdf0ced4908a0d1f08bc3b5ed9b9f081abcd8dae44bc09dbf73"
       }
     },
     {
