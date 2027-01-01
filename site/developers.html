@@ -1,428 +1,476 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="no-script">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Safelight for developers: write the imaging tool</title>
-<meta name="description" content="Build Safelight extensions with the same API its own tools use: GPU stages, panels, modules, decoders and exports. Publish from your GitHub repo.">
-<meta property="og:title" content="Safelight for developers: write the imaging tool">
-<meta property="og:description" content="Build Safelight extensions with the same API its own tools use: GPU stages, panels, modules, decoders and exports. Publish from your GitHub repo.">
+<title>Safelight for developers: write the tool, skip the editor</title>
+<meta name="description" content="Every tool in Safelight is an extension. Write yours in JavaScript and GLSL with the same API, publish it from your own repository, and keep your licence and your name.">
+<meta property="og:title" content="Safelight for developers: write the tool, skip the editor">
+<meta property="og:description" content="Every tool in Safelight is an extension. Write yours in JavaScript and GLSL with the same API, publish it from your own repository, and keep your licence and your name.">
 <meta property="og:type" content="website">
-<meta property="og:image" content="shots/og-cover.jpg">
-<meta name="theme-color" content="#111111">
+<meta property="og:url" content="https://anthonyreimche.github.io/SafeLight/site/developers.html">
+<meta property="og:image" content="https://anthonyreimche.github.io/SafeLight/site/shots/og-theirs.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#2a2a2a">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="fonts/afacad.css">
-<style>
-body{margin:0;background:#08090A}
-a{color:#F7F8F8}a:hover{color:#FFFFFF}
-
-@media (max-width: 720px){.sl-nav{height:auto!important;flex-wrap:wrap;padding-top:8px!important;padding-bottom:8px!important}.sl-nav-links{order:3;width:100%;justify-content:center}}
-[hidden]{display:none!important}
-
-.sl-people{list-style:none;margin:16px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:12px 28px}
-.sl-people li{display:flex;align-items:center;gap:10px;font-size:15px}
-.sl-people img{width:28px;height:28px;border-radius:50%;background:#16171A}
-.sl-people a{display:inline-flex;align-items:center;gap:10px;text-decoration:none;min-height:32px}
-.sl-people a[href]:hover{text-decoration:underline;text-underline-offset:4px}
-.sl-people .sl-count{font-family: 'Afacad', system-ui, sans-serif;font-size:12px;color:#8A8F98}
-.sl-label{font-family: 'Afacad', system-ui, sans-serif;font-size:12px;color:#8A8F98}
-</style>
+<link rel="stylesheet" href="look.css">
+<link rel="stylesheet" href="scenes.css">
 </head>
-<body>
-<div style="background: #08090A; color: #F7F8F8; font-family: 'Afacad', system-ui, sans-serif; font-size: 16px; line-height: 25px; overflow: hidden">
-
-<nav style="border-bottom: 1px solid rgba(255,255,255,0.08)">
-<div class="sl-nav" style="max-width: 1280px; margin: 0 auto; padding: 0 clamp(20px, 4.5vw, 64px); height: 56px; display: flex; align-items: center; justify-content: space-between; gap: 16px; box-sizing: border-box">
-<a href="index.html" aria-label="Safelight home" style="display: inline-flex; align-items: center; gap: 10px; min-height: 44px; text-decoration: none; font-weight: 500; font-size: 16px"><img src="img/logo-icon.png" alt="" style="display: block; width: auto; height: 38px">Safelight</a>
-<div class="sl-nav-links" style="display: flex; flex-wrap: wrap; gap: 4px 28px; font-size: 15px">
-<a href="index.html" style="min-height: 44px; display: inline-flex; align-items: center; text-decoration: none; color: #8A8F98">Photographers</a>
-<a href="developers.html" aria-current="page" style="min-height: 44px; display: inline-flex; align-items: center; text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 1px">Developers</a>
-<a href="labs.html" style="min-height: 44px; display: inline-flex; align-items: center; text-decoration: none; color: #8A8F98">Labs</a>
+<body data-skin="graphite" data-controls="stock">
+<nav class="nav" aria-label="Main">
+<a class="brand" href="index.html" aria-label="Safelight home"><img src="img/logo-icon.png" alt="" width="57" height="34">Safelight</a>
+<div class="nav-links">
+<a href="extensions.html">Extensions</a>
+<a href="https://github.com/anthonyreimche/SafeLight/blob/main/docs/user/README.md" target="_blank" rel="noopener">Manual</a>
+<a href="developers.html" aria-current="page">Developers</a>
 </div>
-<a href="download.html" style="display: inline-flex; align-items: center; height: 40px; padding: 0 16px; border: 1px solid rgba(255,255,255,0.16); border-radius: 8px; font-weight: 500; font-size: 15px; text-decoration: none">Download</a>
-</div>
+<a class="cta" href="download.html">Download</a>
 </nav>
 
-<header style="max-width: 1280px; margin: 0 auto; padding: 104px clamp(20px, 4.5vw, 64px) 0; box-sizing: border-box; text-align: center">
-<h1 style="margin: 0 auto; max-width: 1000px; font-weight: 600; font-size: clamp(40px, 5.4vw, 76px); line-height: 1.04; letter-spacing: -0.032em">Write the imaging tool.<br>Skip building the editor.</h1>
-<p style="margin: 28px auto 0; max-width: 720px; font-size: 20px; line-height: 30px; color: #8A8F98">Safelight is a RAW editor built as a lean core plus extensions. Panels, GPU stages, display transforms, decoders and export steps all load through one public API, the same one the built-in tools use. Keep your repo, your licence and your name on it.</p>
-<div style="display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 32px">
-<a href="https://github.com/anthonyreimche/SafeLight/blob/main/docs/dev/extensions/first-extension.md" target="_blank" rel="noopener" style="display: inline-flex; align-items: center; height: 46px; padding: 0 22px; border-radius: 10px; background: #F7F8F8; color: #08090A; font-weight: 500; font-size: 15px; text-decoration: none">Build your first extension</a>
-<a href="https://github.com/anthonyreimche/SafeLight/blob/main/docs/dev/api/README.md" target="_blank" rel="noopener" style="display: inline-flex; align-items: center; height: 46px; padding: 0 22px; border-radius: 10px; background: #0F1012; border: 1px solid rgba(255,255,255,0.12); font-weight: 500; font-size: 15px; text-decoration: none">API reference</a>
+<main class="screen" data-tour="stage types headroom undo json off push mask repo theirs" data-pace="3000">
+<div class="top">
+<h1><span id="promise"><span class="half-title">More <em id="more">fragment</em>,</span> <span class="half-title">less <em id="less">fragmented</em>.</span></span><span id="invitation" hidden>Make it <em>theirs</em>.</span></h1>
+<p>Every tool in Safelight is an extension. Write yours in JavaScript and GLSL, and keep your repo, your licence and your name.</p>
 </div>
-<p style="margin: 24px 0 0; font-family: 'Afacad', system-ui, sans-serif; font-size: 12px; letter-spacing: 0.08em; color: #8A8F98">TypeScript · GLSL · React · GPL v3 core</p>
 
-<div style="position: relative; margin: 72px auto 0; max-width: 1152px; text-align: left">
-<div aria-hidden="true" style="position: absolute; left: 12%; right: 12%; top: -40px; height: 220px; border-radius: 50%; background: rgba(242,48,74,0.2); filter: blur(110px)"></div>
-<div style="position: relative; background: #0B0C0E; border: 1px solid rgba(255,255,255,0.1); border-radius: 16px; overflow: hidden">
-<img src="img/fresh-dev-app.jpg" alt="Safelight's Develop view with a bird in a berry tree, the colour grading panel and other tools" style="display: block; width: 100%; height: auto">
-<span aria-hidden="true" style="position: absolute; left: 62.18%; top: 4.7%; width: 17.23%; height: 57.32%; box-sizing: border-box; border: 2px solid #F2304A; border-radius: 6px; box-shadow: 0 0 0 6px rgba(242,48,74,0.14), 0 0 40px rgba(242,48,74,0.45)"></span>
-<span style="position: absolute; left: 62.18%; top: 4.7%; transform: translateY(calc(-100% - 3px)); padding: 3px 9px; border-radius: 5px; background: #F2304A; font-family: 'Afacad', system-ui, sans-serif; font-size: 12px; line-height: 18px; color: #FFFFFF">Your panel</span>
-</div>
-<div style="position: absolute; left: -3%; bottom: -9%; width: 46%; background: #0F1012; border: 1px solid rgba(255,255,255,0.12); border-radius: 12px; box-shadow: 0 24px 60px rgba(0,0,0,0.6); overflow: hidden">
-<div style="display: flex; gap: 20px; padding: 10px 16px; background: #131417; border-bottom: 1px solid rgba(255,255,255,0.06); font-family: 'Afacad', system-ui, sans-serif; font-size: 12px; color: #5C6068"><span style="color: #F7F8F8; border-bottom: 2px solid #F2304A; padding-bottom: 6px">index.js</span><span>safelight.json</span></div>
-<pre style="margin: 0; padding: 16px 18px 18px; font-family: 'Afacad', system-ui, sans-serif; font-size: 12px; line-height: 19px; color: #C9CDD4; white-space: pre; overflow: hidden"><span style="color: #9B7BD4">export function</span> <span style="color: #6E8FD8">activate</span>(api) {
-  api.<span style="color: #6E8FD8">registerProcessingStage</span>({
-    id: <span style="color: #8FC1A9">"you.your-tool.stage"</span>,
-    phase: <span style="color: #8FC1A9">"display-adjust"</span>,
-    uniforms: [{ key: <span style="color: #8FC1A9">"warmth"</span>, glslType: <span style="color: #8FC1A9">"float"</span>, default: 0 }],
-    glsl: <span style="color: #8FC1A9">`c *= vec3(1.0 + warmth, 1.0, 1.0 - warmth);`</span>,
+<div class="all">
+<div class="stage">
+<div class="scene" data-scene="stage" data-skin="graphite" data-controls="stock" data-group="make" data-more="fragment" data-less="fragmented" data-with="GLSL in any of eight phases, compiled into the same program as the built-in tools" style="--code:712">
+<div class="file"><b>index.js</b><pre class="code"><i class="word">export</i> <i class="word">function</i> activate(api) {
+  api.registerProcessingStage({
+    id: <i class="string">"com.example.faded-film.stage"</i>,
+    name: <i class="string">"Faded Film"</i>,
+    <mark>phase: <i class="string">"display-adjust"</i></mark>,
+    space: { encoding: <i class="string">"perceptual"</i> },
+    uniforms: [
+      { key: <i class="string">"fade"</i>, glslType: <i class="string">"float"</i>, default: 0,
+        range: { min: 0, max: 1 } },
+      { key: <i class="string">"warmth"</i>, glslType: <i class="string">"float"</i>, default: 0,
+        range: { min: -1, max: 1 } },
+    ],
+    glsl: `
+      <i class="word">if</i> (fade &gt; 0.0 || warmth != 0.0) {
+        c += fade * 0.25 * max(1.0 - c, 0.0);
+        c *= vec3(1.0 + 0.08 * warmth, 1.0,
+                  1.0 - 0.08 * warmth);
+      }`,
   });
-  api.<span style="color: #6E8FD8">registerPanel</span>({
-    id: <span style="color: #8FC1A9">"you.your-tool.panel"</span>,
-    title: <span style="color: #FF6B7D">"Your panel"</span>,
-    component: YourPanel,
+}</pre></div>
+<img class="shot beside" data-src="img/scenes/stage.avif" alt="Safelight running it: GLSL in any of eight phases, compiled into the same program as the built-in tools" style="--keep:100%">
+<img class="shot beside was" data-src="img/scenes/stage-before.avif" alt="" style="--keep:100%">
+</div>
+<div class="scene" data-scene="panel" data-skin="ivory" data-controls="classic" data-group="make" data-more="panel" data-less="plumbing" data-with="React and the app's own controls. Docking, themes and windows come with it" style="--code:712">
+<div class="file"><b>index.js</b><pre class="code"><i class="word">const</i> FADE = <i class="string">"com.example.faded-film.stage.fade"</i>;
+<i class="word">export</i> <i class="word">function</i> activate(api) {
+  <i class="word">const</i> h = api.react.createElement;
+  <i class="word">const</i> { Slider } = api.components;
+
+  <i class="word">function</i> FadedFilm() {
+    <i class="word">const</i> scope = api.develop.useParamScope();
+    <i class="word">return</i> h(Slider, {
+      label: <i class="string">"Fade"</i>, min: 0, max: 1, step: 0.01,
+      defaultValue: 0,
+      value: Number(scope.getParam(FADE)),
+      onChange: (v) =&gt; scope.setParams({ [FADE]: v }),
+      onCommit: () =&gt; scope.commit(<i class="string">"Faded Film: Fade"</i>),
+    });
+  }
+
+  <mark>api.registerPanel</mark>({
+    id: <i class="string">"com.example.faded-film.panel"</i>,
+    title: <i class="string">"Faded Film"</i>,
+    component: FadedFilm,
+    defaultDock: { module: <i class="string">"develop"</i>, direction: <i class="string">"right"</i> },
+    modules: [<i class="string">"develop"</i>],
   });
-}</pre>
+}</pre></div>
+<img class="shot beside" data-src="img/scenes/panel.avif" alt="Safelight running it: React and the app's own controls. Docking, themes and windows come with it" style="--keep:100%">
+<img class="shot beside was" data-src="img/scenes/panel-before.avif" alt="" style="--keep:100%">
+</div>
+<div class="scene" data-scene="undo" data-skin="mocha" data-controls="stock" data-group="make" data-more="undo" data-less="to-do" data-with="Values live in the photo's edit, so the rest already works" style="--code:664">
+<div class="file"><b>index.js</b><pre class="code"><i class="word">const</i> scope = api.develop.useParamScope();
+
+<i class="note">// While the slider moves:</i>
+scope.setParams({ [FADE]: 0.4 });
+
+<i class="note">// When the hand lets go:</i>
+<mark>scope.commit</mark>(<i class="string">"Faded Film: Fade"</i>);
+
+<i class="note">// That's all of it. You now have undo, history,</i>
+<i class="note">// presets, copy and paste, sync and export.</i></pre></div>
+<img class="shot beside" data-src="img/scenes/undo.avif" alt="Safelight running it: Values live in the photo's edit, so the rest already works" style="--keep:100%">
+<img class="shot beside was" data-src="img/scenes/undo-before.avif" alt="" style="--keep:100%">
+</div>
+<div class="scene" data-scene="mask" data-skin="solar-dark" data-controls="stock" data-group="make" data-more="mask" data-less="task" data-with="Say it's maskable, and your tool works in every mask" style="--code:664">
+<div class="file"><b>index.js</b><pre class="code">api.registerProcessingStage({
+  id: <i class="string">"com.example.faded-film.stage"</i>,
+  phase: <i class="string">"display-adjust"</i>,
+  <mark>mask: { maskable: true }</mark>,
+  <i class="note">// ... the same uniforms and GLSL</i>
+});
+
+api.registerPanel({
+  id: <i class="string">"com.example.faded-film.panel"</i>,
+  title: <i class="string">"Faded Film"</i>,
+  component: FadedFilm,
+  mask: {
+    component: FadedFilm,
+    <mark>owns: [FADE, WARMTH]</mark>,
+  },
+});</pre></div>
+<img class="shot beside" data-src="img/scenes/mask.avif" alt="Safelight running it: Say it's maskable, and your tool works in every mask" style="--keep:100%">
+<img class="shot beside was" data-src="img/scenes/mask-before.avif" alt="" style="--keep:100%">
+</div>
+<div class="scene" data-scene="tone" data-skin="neutral" data-controls="precise" data-group="make" data-more="tone" data-less="set in stone" data-with="Replace how light becomes a picture, photo by photo" style="--code:712">
+<div class="file"><b>index.js</b><pre class="code"><i class="word">export</i> <i class="word">function</i> activate(api) {
+  <mark>api.registerPipeline</mark>({
+    id: <i class="string">"com.example.soft-shoulder"</i>,
+    name: <i class="string">"Soft Shoulder"</i>,
+    skipBaseCurve: true,
+    skipToneShoulder: true,
+    params: [
+      { key: <i class="string">"white"</i>, glslType: <i class="string">"float"</i>, default: 4,
+        range: { min: 1, max: 16 } },
+    ],
+    glsl: `
+      vec3 pipelineToDisplay(vec3 lin) {
+        float y = max(luma(lin), 1e-5);
+        float t = y * (1.0 + y / (white * white))
+                / (1.0 + y);
+        <i class="word">return</i> linearToSrgb(lin * t / y);
+      }`,
+  });
+}</pre></div>
+<img class="shot beside" data-src="img/scenes/tone.avif" alt="Safelight running it: Replace how light becomes a picture, photo by photo" style="--keep:100%">
+<img class="shot beside was" data-src="img/scenes/tone-before.avif" alt="" style="--keep:100%">
+</div>
+<div class="scene" data-scene="decoder" data-skin="latte" data-controls="stock" data-group="make" data-more="format" data-less="formality" data-with="Read a RAW, TIFF or HEIC your own way, first in line if the person says so" style="--code:680">
+<div class="file"><b>index.js</b><pre class="code"><mark>api.library.registerDecoder</mark>({
+  id: <i class="string">"archive-scan"</i>,
+  label: <i class="string">"Archive scanner"</i>,
+  version: <i class="string">"1"</i>,
+  extensions: [<i class="string">".tif"</i>, <i class="string">".tiff"</i>],
+
+  <i class="note">// Read a header, not the image.</i>
+  accepts: (file) =&gt; isScan(file),
+
+  <i class="note">// null passes it to the next decoder in line.</i>
+  decode: (file, { signal }) =&gt; readScan(file, signal),
+});</pre></div>
+<img class="shot beside list" data-src="img/scenes/decoder.avif" alt="Safelight running it: Read a RAW, TIFF or HEIC your own way, first in line if the person says so" style="--keep:100%">
+<img class="shot beside list was" data-src="img/scenes/decoder-before.avif" alt="" style="--keep:100%">
+</div>
+<div class="scene" data-scene="headroom" data-skin="near-black" data-controls="precise" data-group="hood" data-more="headroom" data-less="clip art" data-with="A 16-bit GPU pipeline that keeps light past white until you decide" style="--code:712">
+<div class="file"><b>index.js</b><pre class="code"><i class="word">export</i> <i class="word">function</i> activate(api) {
+  api.registerProcessingStage({
+    id: <i class="string">"com.example.recover.stage"</i>,
+    name: <i class="string">"Recover"</i>,
+    phase: <i class="string">"scene-linear"</i>,
+    priority: 20, <i class="note">// before Basic</i>
+    uniforms: [
+      { key: <i class="string">"stops"</i>, glslType: <i class="string">"float"</i>, default: 0,
+        range: { min: 0, max: 4 } },
+    ],
+    dormantWhen: { stops: 0 },
+    glsl: `
+      <i class="note">// <mark>lin is light, not pixels:</mark></i>
+      <i class="note">// past white, it's all still here.</i>
+      float top = max(lin.r, max(lin.g, lin.b));
+      float over = max(top - 1.0, 0.0);
+      lin *= mix(1.0, exp2(-stops),
+                 over / (1.0 + over));`,
+  });
+}</pre></div>
+<img class="shot beside" data-src="img/scenes/headroom.avif" alt="Safelight running it: A 16-bit GPU pipeline that keeps light past white until you decide" style="--keep:100%">
+<img class="shot beside was" data-src="img/scenes/headroom-before.avif" alt="" style="--keep:100%">
+</div>
+<div class="scene" data-scene="gamut" data-skin="solar-light" data-controls="stock" data-group="hood" data-more="gamut" data-less="gamble" data-with="Ask for linear Rec.2020, get it, and the way back is exact" style="--code:712">
+<div class="file"><b>index.js</b><pre class="code"><i class="word">export</i> <i class="word">function</i> activate(api) {
+  api.registerProcessingStage({
+    id: <i class="string">"com.example.deep-green.stage"</i>,
+    name: <i class="string">"Deep Green"</i>,
+    phase: <i class="string">"scene-linear"</i>,
+    <i class="note">// Converted before your code, and back after it.</i>
+    <mark>space: { encoding: <i class="string">"linear"</i>, primaries: <i class="string">"rec2020"</i> }</mark>,
+    uniforms: [
+      { key: <i class="string">"amount"</i>, glslType: <i class="string">"float"</i>, default: 0,
+        range: { min: 0, max: 1 } },
+    ],
+    dormantWhen: { amount: 0 },
+    glsl: `
+      float g = max(lin.g - max(lin.r, lin.b), 0.0);
+      lin.rb -= amount * 0.35 * g;`,
+  });
+}</pre></div>
+<img class="shot beside" data-src="img/scenes/gamut.avif" alt="Safelight running it: Ask for linear Rec.2020, get it, and the way back is exact" style="--keep:100%">
+<img class="shot beside was" data-src="img/scenes/gamut-before.avif" alt="" style="--keep:100%">
+</div>
+<div class="scene" data-scene="sync" data-skin="slate" data-controls="stock" data-group="hood" data-more="sync" data-less="sink" data-with="The same shader draws Develop, the thumbnails and the exported file" style="--keep:100%;--phone:560">
+<img class="shot" data-src="img/scenes/sync.avif" alt="Safelight: The same shader draws Develop, the thumbnails and the exported file">
+<img class="shot was" data-src="img/scenes/sync-before.avif" alt="">
+</div>
+<div class="scene" data-scene="version" data-skin="classic" data-controls="stock" data-group="hood" data-more="version" data-less="aversion" data-with="Every edit keeps the processing it was made with. Updates don't touch it">
+<div class="half">
+<ul class="rows bare">
+<li><span>Version 1</span><em>frozen</em></li>
+<li class="aside"><span>Edits made before versions existed.</span></li>
+<li class="pick"><span>Version 2</span><em>current</em></li>
+<li class="aside"><span>Every new edit. Full range through the display half.</span></li>
+<li><span>Version 3</span><em>in development</em></li>
+<li class="aside"><span>Not given to new edits yet.</span></li>
+</ul>
+</div>
+<img class="shot" data-src="img/scenes/glass.avif" alt="Whisky poured over ice">
+</div>
+<div class="scene" data-scene="off" data-skin="amber" data-controls="precise" data-group="hood" data-more="off" data-less="trade-off" data-with="Left out of the program until a photo uses them" style="--code:680">
+<div class="file"><b>index.js</b><pre class="code">api.registerProcessingStage({
+  id: <i class="string">"com.example.faded-film.stage"</i>,
+  <i class="note">// ... phase, uniforms and GLSL</i>
+
+  <i class="note">// At these values it does nothing,</i>
+  <i class="note">// so it isn't compiled into the photo's program.</i>
+  <mark>dormantWhen: { fade: 0, warmth: 0 }</mark>,
+});</pre></div>
+<img class="shot beside" data-src="img/scenes/off.avif" alt="Safelight running it: Left out of the program until a photo uses them" style="--keep:100%">
+</div>
+<div class="scene" data-scene="inspect" data-skin="graphite" data-controls="precise" data-group="hood" data-more="inspect" data-less="suspect" data-with="Developer Tools lists every stage, its phase, and every point that clips" style="--keep:30%;--phone:0">
+<img class="shot" data-src="img/scenes/inspect.avif" alt="Safelight: Developer Tools lists every stage, its phase, and every point that clips">
+</div>
+<div class="scene" data-scene="headless" data-skin="near-black" data-controls="stock" data-group="run" data-more="headless" data-less="headache" data-with="The same engine without the window. It runs from the source today">
+<pre class="code shell">$ safelight import ./run-0412
+
+$ safelight set . --flag pick temperature=5400K exposure+=0.3
+<i class="output">12 photos changed</i>
+
+$ safelight export . --rating 4+ --format tiff --bit-depth 16 \
+    --colour-space prophoto-rgb -o ../out
+<i class="output">exported 12</i></pre>
+</div>
+<div class="scene" data-scene="json" data-skin="solar-dark" data-controls="stock" data-group="run" data-more="JSON" data-less="jargon" data-with="Ask for --json, and branch on the exit code">
+<pre class="code shell">$ safelight import ./run-0412 --json
+<i class="output">{"slu": 1, "imported": [ … ], "failed": [], "stopped": null}</i>
+
+$ echo $?
+<i class="output">0</i>
+
+0  <i class="output">done</i>          4  <i class="output">busy, the app has it open</i>
+1  <i class="output">usage</i>         5  <i class="output">extension problem</i>
+2  <i class="output">photo problem</i> 6  <i class="output">partly done</i>
+3  <i class="output">engine problem</i></pre>
+</div>
+<div class="scene" data-scene="command" data-skin="amber" data-controls="stock" data-group="run" data-more="command" data-less="demand" data-with="One verb, in the app's Terminal and on the command line">
+<div class="duo">
+<pre class="code">api.commands.register({
+  name: <i class="string">"sharpest"</i>,
+  summary: <i class="string">"Print the sharpest photo"</i>,
+  usage: [<i class="string">"sharpest"</i>],
+  <i class="word">async</i> run({ photos, print }) {
+    <i class="note">// Your maths, over the photos it was given.</i>
+  },
+});</pre>
+<pre class="code shell">$ safelight sharpest -- @all
+<i class="output">DSC_0138.NEF</i></pre>
 </div>
 </div>
-</header>
-
-<main style="max-width: 1280px; margin: 0 auto; padding: 0 clamp(20px, 4.5vw, 64px); box-sizing: border-box">
-
-<section aria-label="Principles" style="margin-top: 140px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 40px">
-
-<div style="border-left: 1px solid rgba(255,255,255,0.08); padding-left: 24px">
-<p style="margin: 0 0 12px; font-family: 'Afacad', system-ui, sans-serif; font-size: 12px; color: #F2304A">01</p>
-<h3 style="margin: 0 0 10px; font-weight: 600; font-size: 22px; line-height: 28px; letter-spacing: -0.015em">Built-in tools use the same API</h3>
-<p style="margin: 0; color: #8A8F98">The tools that ship with Safelight are extensions too, registered through the same public API yours will use.</p>
+<div class="scene" data-scene="local" data-skin="ivory" data-controls="precise" data-group="run" data-more="local" data-less="vocal" data-with="No account, no analytics. An extension reaches only the hosts it declares" style="--code:664">
+<div class="file"><b>safelight.json</b><pre class="code">{
+  <i class="string">"id"</i>: <i class="string">"com.example.preset-sync"</i>,
+  <i class="string">"name"</i>: <i class="string">"Preset Sync"</i>,
+  <i class="string">"version"</i>: <i class="string">"1.0.0"</i>,
+  <i class="string">"main"</i>: <i class="string">"index.js"</i>,
+  <i class="string">"permissions"</i>: {
+    <mark><i class="string">"network"</i>: [<i class="string">"https://api.example.com"</i>]</mark>,
+    <i class="string">"reason"</i>: <i class="string">"Syncs presets to your account."</i>
+  }
+}</pre></div>
+<img class="shot beside" data-src="img/scenes/local.avif" alt="Safelight running it: No account, no analytics. An extension reaches only the hosts it declares" style="--keep:100%">
 </div>
+<div class="scene" data-scene="types" data-skin="mocha" data-controls="stock" data-group="ship" data-more="types" data-less="typos" data-with="One generated file with every call in it, for your editor to read">
+<div class="duo">
+<pre class="code"><i class="word">import</i> <i class="word">type</i> { ProcessingStageContribution } from <i class="string">"./safelight"</i>;
 
-
-<div style="border-left: 1px solid rgba(255,255,255,0.08); padding-left: 24px">
-<p style="margin: 0 0 12px; font-family: 'Afacad', system-ui, sans-serif; font-size: 12px; color: #F2304A">02</p>
-<h3 style="margin: 0 0 10px; font-weight: 600; font-size: 22px; line-height: 28px; letter-spacing: -0.015em">Off means gone</h3>
-<p style="margin: 0; color: #8A8F98">Turn an extension off and its stages leave the shader and its panels leave the interface. Nothing idles in the background.</p>
-</div>
-
-
-<div style="border-left: 1px solid rgba(255,255,255,0.08); padding-left: 24px">
-<p style="margin: 0 0 12px; font-family: 'Afacad', system-ui, sans-serif; font-size: 12px; color: #F2304A">03</p>
-<h3 style="margin: 0 0 10px; font-weight: 600; font-size: 22px; line-height: 28px; letter-spacing: -0.015em">Distribution included</h3>
-<p style="margin: 0; color: #8A8F98">Tag a GitHub release with the safelight-extension topic and it appears in the open source extension library, right inside Safelight.</p>
-</div>
-
-</section>
-
-<section aria-labelledby="d1" style="margin-top: 140px; padding-top: 100px; border-top: 1px solid rgba(255,255,255,0.06)">
-<p style="margin: 0 0 16px; font-family: 'Afacad', system-ui, sans-serif; font-size: 12px; letter-spacing: 0.08em; color: #8A8F98">Fig 0.1 · The render pipeline</p>
-<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap: 24px 64px; align-items: end">
-<h2 id="d1" style="margin: 0; font-weight: 600; font-size: clamp(32px, 3.6vw, 48px); line-height: 1.08; letter-spacing: -0.03em">One shader, open at every phase.</h2>
-<p style="margin: 0; font-size: 18px; line-height: 28px; color: #8A8F98">Safelight builds a single GPU program from its own blocks plus the GLSL that extensions register. The same shader draws Develop, thumbnails and exports, so what you see is what ships.</p>
-</div>
-<div style="display: grid; grid-template-columns: minmax(0, 1fr) 44px minmax(0, 1fr); gap: 16px; margin-top: 56px">
-<div style="background: #0F1012; border: 1px solid rgba(255,255,255,0.08); border-radius: 14px; padding: 20px">
-<p style="margin: 0 0 16px; font-family: 'Afacad', system-ui, sans-serif; font-size: 11px; letter-spacing: 0.06em; color: #8A8F98">Before the display transform · scene-linear light</p>
-<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px">
-<div style="padding: 12px; background: #0B0C0E; border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; font-family: 'Afacad', system-ui, sans-serif; font-size: 13px"><span aria-hidden="true" style="display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 2px; background: #F2304A"></span>geometry</div>
-<div style="padding: 12px; background: #0B0C0E; border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; font-family: 'Afacad', system-ui, sans-serif; font-size: 13px"><span aria-hidden="true" style="display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 2px; background: #F2304A"></span>decode</div>
-<div style="padding: 12px; background: #0B0C0E; border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; font-family: 'Afacad', system-ui, sans-serif; font-size: 13px"><span aria-hidden="true" style="display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 2px; background: #F2304A"></span>noise-reduction</div>
-<div style="padding: 12px; background: #0B0C0E; border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; font-family: 'Afacad', system-ui, sans-serif; font-size: 13px"><span aria-hidden="true" style="display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 2px; background: #F2304A"></span>scene-linear</div>
-<div style="padding: 12px; background: #0B0C0E; border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; font-family: 'Afacad', system-ui, sans-serif; font-size: 13px"><span aria-hidden="true" style="display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 2px; background: #F2304A"></span>tone-map</div>
-</div>
-<p style="margin: 16px 0 0; font-family: 'Afacad', system-ui, sans-serif; font-size: 11px; color: #8A8F98">registerPipeline can replace the transform itself</p>
-</div>
-<div style="display: flex; align-items: center; justify-content: center; background: #140D10; border: 1px solid #F2304A; border-radius: 10px"><span style="writing-mode: vertical-rl; transform: rotate(180deg); font-family: 'Afacad', system-ui, sans-serif; font-size: 11px; letter-spacing: 0.12em; color: #FF6B7D">Display transform</span></div>
-<div style="background: #0F1012; border: 1px solid rgba(255,255,255,0.08); border-radius: 14px; padding: 20px">
-<p style="margin: 0 0 16px; font-family: 'Afacad', system-ui, sans-serif; font-size: 11px; letter-spacing: 0.06em; color: #8A8F98">After · display values</p>
-<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px">
-<div style="padding: 12px; background: #0B0C0E; border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; font-family: 'Afacad', system-ui, sans-serif; font-size: 13px"><span aria-hidden="true" style="display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 2px; background: #F2304A"></span>display-adjust</div>
-<div style="padding: 12px; background: #0B0C0E; border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; font-family: 'Afacad', system-ui, sans-serif; font-size: 13px"><span aria-hidden="true" style="display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 2px; background: #F2304A"></span>effects</div>
-<div style="padding: 12px; background: #0B0C0E; border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; font-family: 'Afacad', system-ui, sans-serif; font-size: 13px"><span aria-hidden="true" style="display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 2px; background: #F2304A"></span>output-encode</div>
-</div>
-<p style="margin: 16px 0 0; font-family: 'Afacad', system-ui, sans-serif; font-size: 11px; color: #8A8F98">registerExportProcessor runs after encode, on export</p>
+<i class="word">export</i> <i class="word">const</i> stage: ProcessingStageContribution = {
+  id: <i class="string">"com.example.faded-film.stage"</i>,
+  name: <i class="string">"Faded Film"</i>,
+  phase: <i class="string wrong">"display-adust"</i>,
+  uniforms: [{ key: <i class="string">"fade"</i>, glslType: <i class="string">"float"</i>, default: 0 }],
+  glsl: `c += fade * 0.25 * max(1.0 - c, 0.0);`,
+};</pre>
+<pre class="code error">Type '"display-adust"' is not assignable to type
+'ProcessingPhase'. Did you mean '"display-adjust"'?</pre>
 </div>
 </div>
-<div style="display: flex; justify-content: space-between; gap: 16px; margin-top: 16px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.08); font-family: 'Afacad', system-ui, sans-serif; font-size: 11px; color: #8A8F98"><span>File → decode in a worker</span><span>Screen · thumbnail · exported file</span></div>
-</section>
-
-<section aria-labelledby="d2" style="margin-top: 140px">
-<p style="margin: 0 0 16px; font-family: 'Afacad', system-ui, sans-serif; font-size: 12px; letter-spacing: 0.08em; color: #8A8F98">Fig 0.2 · What you can ship</p>
-<h2 id="d2" style="margin: 0; font-weight: 600; font-size: clamp(32px, 3.6vw, 48px); line-height: 1.08; letter-spacing: -0.03em">Anything a photographer touches.</h2>
-<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); gap: 16px; margin-top: 48px">
-
-<article style="display: flex; flex-direction: column; gap: 10px; padding: 22px; background: #0F1012; border: 1px solid rgba(255,255,255,0.08); border-radius: 14px">
-<div aria-hidden="true" style="position: relative; aspect-ratio: 16 / 7; overflow: hidden; background: #0B0C0E; border: 1px solid rgba(255,255,255,0.08); border-radius: 8px">
-<img src="img/dev-pipeline.jpg" alt="" style="display: block; width: 100%; height: 100%; object-fit: cover; object-position: left top">
-
-
-
-
-
-
-
+<div class="scene" data-scene="reload" data-skin="orange" data-controls="stock" data-group="ship" data-more="reload" data-less="workload" data-with="Save, press Reload, and the new copy is running. The app stays open" style="--code:712">
+<div class="file"><b>index.js</b><pre class="code"><i class="word">export</i> <i class="word">function</i> activate(api) {
+  api.registerProcessingStage({
+    id: <i class="string">"com.example.faded-film.stage"</i>,
+    name: <i class="string">"Faded Film"</i>,
+    phase: <i class="string">"display-adjust"</i>,
+    space: { encoding: <i class="string">"perceptual"</i> },
+    uniforms: [
+      { key: <i class="string">"fade"</i>, glslType: <i class="string">"float"</i>, default: 0,
+        range: { min: 0, max: 1 } },
+      { key: <i class="string">"warmth"</i>, glslType: <i class="string">"float"</i>, default: 0,
+        range: { min: -1, max: 1 } },
+    ],
+    glsl: `
+      <i class="word">if</i> (fade &gt; 0.0 || warmth != 0.0) {
+        c += fade * <mark>0.25</mark> * max(1.0 - c, 0.0);
+        c *= vec3(1.0 + 0.08 * warmth, 1.0,
+                  1.0 - 0.08 * warmth);
+      }`,
+  });
+}</pre></div>
+<img class="shot beside" data-src="img/scenes/reload.avif" alt="Safelight running it: Save, press Reload, and the new copy is running. The app stays open" style="--keep:100%">
+<img class="shot beside was" data-src="img/scenes/reload-before.avif" alt="" style="--keep:100%">
 </div>
-<h3 style="margin: 6px 0 0; font-weight: 600; font-size: 19px; letter-spacing: -0.01em">GPU stages</h3>
-<p style="margin: 0; font-family: 'Afacad', system-ui, sans-serif; font-size: 12px; color: #FF6B7D">registerProcessingStage</p>
-<p style="margin: 0; font-size: 15px; line-height: 23px; color: #8A8F98">GLSL in any of eight phases, with passes, textures, masks and priorities.</p>
-</article>
-
-
-<article style="display: flex; flex-direction: column; gap: 10px; padding: 22px; background: #0F1012; border: 1px solid rgba(255,255,255,0.08); border-radius: 14px">
-<div aria-hidden="true" style="position: relative; aspect-ratio: 16 / 7; overflow: hidden; background: #0B0C0E; border: 1px solid rgba(255,255,255,0.08); border-radius: 8px">
-
-<img src="img/fresh-dev-panel.jpg" alt="" style="display: block; width: 100%; height: 100%; object-fit: cover; object-position: center top">
-
-
-
-
-
-
+<div class="scene" data-scene="push" data-skin="slate" data-controls="stock" data-group="ship" data-more="push" data-less="pushback" data-with="Two commands. The workflow builds, checks and publishes">
+<div class="duo">
+<pre class="code shell">$ git tag v1.3.0
+$ git push origin v1.3.0</pre>
+<ul class="rows steps">
+<li style="--step:0"><span>npm ci, npm run build</span><em>done</em></li>
+<li style="--step:1"><span>safelight.json says 1.3.0</span><em>done</em></li>
+<li style="--step:2"><span>the main file is there</span><em>done</em></li>
+<li style="--step:3"><span>faded-film-1.3.0.zip</span><em>attached</em></li>
+<li class="pick" style="--step:4"><span>Release v1.3.0</span><em>published</em></li>
+<li style="--step:5"><span>In the library</span><em>within about two hours</em></li>
+</ul>
 </div>
-<h3 style="margin: 6px 0 0; font-weight: 600; font-size: 19px; letter-spacing: -0.01em">Panels</h3>
-<p style="margin: 0; font-family: 'Afacad', system-ui, sans-serif; font-size: 12px; color: #FF6B7D">registerPanel</p>
-<p style="margin: 0; font-size: 15px; line-height: 23px; color: #8A8F98">Dockable React panels, built with the themed UI kit.</p>
-</article>
-
-
-<article style="display: flex; flex-direction: column; gap: 10px; padding: 22px; background: #0F1012; border: 1px solid rgba(255,255,255,0.08); border-radius: 14px">
-<div aria-hidden="true" style="position: relative; aspect-ratio: 16 / 7; overflow: hidden; background: #0B0C0E; border: 1px solid rgba(255,255,255,0.08); border-radius: 8px">
-
-
-<svg viewBox="0 0 320 140" preserveAspectRatio="none" style="display: block; width: 100%; height: 100%"><g stroke="rgba(255,255,255,0.06)" stroke-width="1"><path d="M80 0V140M160 0V140M240 0V140M0 35H320M0 70H320M0 105H320"></path></g><path d="M0 132 C 90 130, 120 40, 320 10" fill="none" stroke="#5C6068" stroke-width="2"></path><path d="M0 134 C 120 134, 150 14, 320 8" fill="none" stroke="#F2304A" stroke-width="2.5"></path><text x="10" y="22" fill="#5C6068" font-family="Afacad, system-ui, sans-serif" font-size="11">display</text><text x="262" y="130" fill="#5C6068" font-family="Afacad, system-ui, sans-serif" font-size="11">scene</text></svg>
-
-
-
-
-
 </div>
-<h3 style="margin: 6px 0 0; font-weight: 600; font-size: 19px; letter-spacing: -0.01em">Display transforms</h3>
-<p style="margin: 0; font-family: 'Afacad', system-ui, sans-serif; font-size: 12px; color: #FF6B7D">registerPipeline</p>
-<p style="margin: 0; font-size: 15px; line-height: 23px; color: #8A8F98">Own the whole scene-to-screen rendering.</p>
-</article>
-
-
-<article style="display: flex; flex-direction: column; gap: 10px; padding: 22px; background: #0F1012; border: 1px solid rgba(255,255,255,0.08); border-radius: 14px">
-<div aria-hidden="true" style="position: relative; aspect-ratio: 16 / 7; overflow: hidden; background: #0B0C0E; border: 1px solid rgba(255,255,255,0.08); border-radius: 8px">
-
-
-
-<div style="display: flex; flex-wrap: wrap; align-content: center; justify-content: center; gap: 6px; height: 100%; padding: 10px; box-sizing: border-box; font-family: 'Afacad', system-ui, sans-serif; font-size: 11px"><span style="padding: 3px 8px; border: 1px solid rgba(255,255,255,0.12); border-radius: 5px; color: #8A8F98">.NEF</span><span style="padding: 3px 8px; border: 1px solid rgba(255,255,255,0.12); border-radius: 5px; color: #8A8F98">.CR3</span><span style="padding: 3px 8px; border: 1px solid rgba(255,255,255,0.12); border-radius: 5px; color: #8A8F98">.ARW</span><span style="padding: 3px 8px; border: 1px solid rgba(255,255,255,0.12); border-radius: 5px; color: #8A8F98">.RAF</span><span style="padding: 3px 8px; border: 1px solid rgba(255,255,255,0.12); border-radius: 5px; color: #8A8F98">.DNG</span><span style="padding: 3px 8px; border: 1px solid rgba(255,255,255,0.12); border-radius: 5px; color: #8A8F98">.HEIC</span><span style="padding: 3px 8px; border: 1px dashed #F2304A; border-radius: 5px; color: #FF6B7D">.yours</span></div>
-
-
-
-
-</div>
-<h3 style="margin: 6px 0 0; font-weight: 600; font-size: 19px; letter-spacing: -0.01em">Decoders</h3>
-<p style="margin: 0; font-family: 'Afacad', system-ui, sans-serif; font-size: 12px; color: #FF6B7D">registerDecoder</p>
-<p style="margin: 0; font-size: 15px; line-height: 23px; color: #8A8F98">Teach Safelight a new file format.</p>
-</article>
-
-
-<article style="display: flex; flex-direction: column; gap: 10px; padding: 22px; background: #0F1012; border: 1px solid rgba(255,255,255,0.08); border-radius: 14px">
-<div aria-hidden="true" style="position: relative; aspect-ratio: 16 / 7; overflow: hidden; background: #0B0C0E; border: 1px solid rgba(255,255,255,0.08); border-radius: 8px">
-
-
-
-
-<div style="display: flex; align-items: center; justify-content: center; gap: 14px; height: 100%"><span style="display: block; height: 76%; aspect-ratio: 0.8; padding: 5px 5px 12px; box-sizing: border-box; background: #F2F2F2; box-shadow: 0 8px 20px rgba(0,0,0,0.5)"><img src="img/print-cormorant.jpg" alt="" style="display: block; width: 100%; height: 100%; object-fit: cover"></span><span style="font-family: 'Afacad', system-ui, sans-serif; font-size: 11px; line-height: 18px; color: #8A8F98">encode<br><span style="color: #FF6B7D">+ border</span><br>write</span></div>
-
-
-
-</div>
-<h3 style="margin: 6px 0 0; font-weight: 600; font-size: 19px; letter-spacing: -0.01em">Export processors</h3>
-<p style="margin: 0; font-family: 'Afacad', system-ui, sans-serif; font-size: 12px; color: #FF6B7D">registerExportProcessor</p>
-<p style="margin: 0; font-size: 15px; line-height: 23px; color: #8A8F98">Borders, watermarks and new formats, after encode.</p>
-</article>
-
-
-<article style="display: flex; flex-direction: column; gap: 10px; padding: 22px; background: #0F1012; border: 1px solid rgba(255,255,255,0.08); border-radius: 14px">
-<div aria-hidden="true" style="position: relative; aspect-ratio: 16 / 7; overflow: hidden; background: #0B0C0E; border: 1px solid rgba(255,255,255,0.08); border-radius: 8px">
-
-
-
-
-
-<div style="display: flex; align-items: center; justify-content: center; height: 100%; font-family: 'Afacad', system-ui, sans-serif; font-size: 11px; line-height: 18px; color: #8A8F98"><span style="font-size: 44px; line-height: 1; color: #3A3D44">[</span><span style="display: grid; grid-template-columns: repeat(3, auto); gap: 0 12px; text-align: right"><span style="color: #FF6B7D">1.62</span><span>-0.48</span><span>-0.14</span><span>-0.18</span><span style="color: #FF6B7D">1.37</span><span>-0.19</span><span>0.02</span><span>-0.27</span><span style="color: #FF6B7D">1.25</span></span><span style="font-size: 44px; line-height: 1; color: #3A3D44">]</span></div>
-
-
-</div>
-<h3 style="margin: 6px 0 0; font-weight: 600; font-size: 19px; letter-spacing: -0.01em">Input profiles</h3>
-<p style="margin: 0; font-family: 'Afacad', system-ui, sans-serif; font-size: 12px; color: #FF6B7D">registerInputProfiles</p>
-<p style="margin: 0; font-size: 15px; line-height: 23px; color: #8A8F98">Tone curves and matrices for non-RAW sources.</p>
-</article>
-
-
-<article style="display: flex; flex-direction: column; gap: 10px; padding: 22px; background: #0F1012; border: 1px solid rgba(255,255,255,0.08); border-radius: 14px">
-<div aria-hidden="true" style="position: relative; aspect-ratio: 16 / 7; overflow: hidden; background: #0B0C0E; border: 1px solid rgba(255,255,255,0.08); border-radius: 8px">
-
-
-
-
-
-
-<div style="display: flex; flex-direction: column; justify-content: center; gap: 6px; height: 100%; padding: 0 14px; font-family: 'Afacad', system-ui, sans-serif; font-size: 11px; line-height: 16px"><span style="color: #F7F8F8"><span style="color: #F2304A">$ </span>safelight &lt;your-command&gt;</span><span style="color: #5C6068">{"slu": 1, "ok": true}</span><span style="color: #F7F8F8"><span style="color: #F2304A">$ </span><span style="display: inline-block; width: 7px; height: 13px; vertical-align: -2px; background: #F2304A"></span></span></div>
-
-</div>
-<h3 style="margin: 6px 0 0; font-weight: 600; font-size: 19px; letter-spacing: -0.01em">Commands</h3>
-<p style="margin: 0; font-family: 'Afacad', system-ui, sans-serif; font-size: 12px; color: #FF6B7D">safelight <your-command></p>
-<p style="margin: 0; font-size: 15px; line-height: 23px; color: #8A8F98">Your own command in the CLI, with --json and @all.</p>
-</article>
-
-
-<article style="display: flex; flex-direction: column; gap: 10px; padding: 22px; background: #0F1012; border: 1px solid rgba(255,255,255,0.08); border-radius: 14px">
-<div aria-hidden="true" style="position: relative; aspect-ratio: 16 / 7; overflow: hidden; background: #0B0C0E; border: 1px solid rgba(255,255,255,0.08); border-radius: 8px">
-
-
-
-
-
-
-
-<img src="img/dev-themes.jpg" alt="" style="display: block; width: 100%; height: 100%; object-fit: cover; object-position: left top">
-</div>
-<h3 style="margin: 6px 0 0; font-weight: 600; font-size: 19px; letter-spacing: -0.01em">Themes and layouts</h3>
-<p style="margin: 0; font-family: 'Afacad', system-ui, sans-serif; font-size: 12px; color: #FF6B7D">themes · layouts</p>
-<p style="margin: 0; font-size: 15px; line-height: 23px; color: #8A8F98">Whole looks and workspaces, installed like anything else.</p>
-</article>
-
-</div>
-</section>
-
-<section aria-labelledby="d3" style="margin-top: 140px">
-<p style="margin: 0 0 16px; font-family: 'Afacad', system-ui, sans-serif; font-size: 12px; letter-spacing: 0.08em; color: #8A8F98">Fig 0.3 · Publishing</p>
-<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap: 24px 64px; align-items: end">
-<h2 id="d3" style="margin: 0; font-weight: 600; font-size: clamp(32px, 3.6vw, 48px); line-height: 1.08; letter-spacing: -0.03em">Your repo is the release channel.</h2>
-<p style="margin: 0; font-size: 18px; line-height: 28px; color: #8A8F98">There's no account to create. Photographers install your extension from inside Safelight, right beside everything else they use.</p>
-</div>
-<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 16px; margin-top: 48px">
-
-<article style="display: flex; flex-direction: column; gap: 14px; padding: 24px; background: #0F1012; border: 1px solid rgba(255,255,255,0.08); border-radius: 14px">
-<div style="display: flex; justify-content: space-between; align-items: center; gap: 8px"><span style="font-family: 'Afacad', system-ui, sans-serif; font-size: 12px; color: #F2304A">01</span><span style="padding: 3px 10px; border-radius: 6px; background: rgba(255,255,255,0.05); font-family: 'Afacad', system-ui, sans-serif; font-size: 12px; color: #8A8F98">safelight-extension</span></div>
-<div aria-hidden="true" style="position: relative; aspect-ratio: 16 / 7; overflow: hidden; background: #0B0C0E; border: 1px solid rgba(255,255,255,0.08); border-radius: 8px">
-<div style="display: flex; flex-direction: column; justify-content: center; gap: 12px; height: 100%; padding: 0 16px; box-sizing: border-box"><span style="font-size: 14px; color: #F7F8F8"><span style="color: #8A8F98">you / </span>your-tool</span><span style="display: flex; flex-wrap: wrap; gap: 6px; font-family: 'Afacad', system-ui, sans-serif; font-size: 11px"><span style="padding: 2px 9px; border-radius: 999px; background: rgba(242,48,74,0.16); border: 1px solid #F2304A; color: #FF6B7D">safelight-extension</span><span style="padding: 2px 9px; border-radius: 999px; background: rgba(110,143,216,0.14); color: #8FB0F0">photography</span><span style="padding: 2px 9px; border-radius: 999px; background: rgba(110,143,216,0.14); color: #8FB0F0">glsl</span></span></div>
-
-
-</div>
-<h3 style="margin: 0; font-weight: 600; font-size: 19px; letter-spacing: -0.01em">Add the topic</h3>
-<p style="margin: 0; font-size: 15px; line-height: 23px; color: #8A8F98">Mark your GitHub repo so the library can find it.</p>
-</article>
-
-
-<article style="display: flex; flex-direction: column; gap: 14px; padding: 24px; background: #0F1012; border: 1px solid rgba(255,255,255,0.08); border-radius: 14px">
-<div style="display: flex; justify-content: space-between; align-items: center; gap: 8px"><span style="font-family: 'Afacad', system-ui, sans-serif; font-size: 12px; color: #F2304A">02</span><span style="padding: 3px 10px; border-radius: 6px; background: rgba(255,255,255,0.05); font-family: 'Afacad', system-ui, sans-serif; font-size: 12px; color: #8A8F98">v1.0.0</span></div>
-<div aria-hidden="true" style="position: relative; aspect-ratio: 16 / 7; overflow: hidden; background: #0B0C0E; border: 1px solid rgba(255,255,255,0.08); border-radius: 8px">
-
-<div style="display: flex; flex-direction: column; justify-content: center; gap: 8px; height: 100%; padding: 0 16px; box-sizing: border-box"><span style="display: flex; align-items: center; gap: 8px"><span style="font-weight: 600; font-size: 15px; color: #F7F8F8">v1.0.0</span><span style="padding: 0 7px; border: 1px solid rgba(63,185,80,0.6); border-radius: 999px; font-size: 11px; line-height: 18px; color: #3FB950">Latest</span></span><span style="display: flex; justify-content: space-between; padding: 5px 8px; border-radius: 5px; background: rgba(255,255,255,0.04); font-family: 'Afacad', system-ui, sans-serif; font-size: 11px; color: #C9CDD4"><span>your-tool-1.0.0.zip</span><span style="color: #5C6068">48 KB</span></span><span style="display: flex; justify-content: space-between; padding: 5px 8px; border-radius: 5px; background: rgba(255,255,255,0.04); font-family: 'Afacad', system-ui, sans-serif; font-size: 11px; color: #8A8F98"><span>Source code (zip)</span></span></div>
-
-</div>
-<h3 style="margin: 0; font-weight: 600; font-size: 19px; letter-spacing: -0.01em">Tag a release</h3>
-<p style="margin: 0; font-size: 15px; line-height: 23px; color: #8A8F98">Releases install first, and roll back if an update fails.</p>
-</article>
-
-
-<article style="display: flex; flex-direction: column; gap: 14px; padding: 24px; background: #0F1012; border: 1px solid rgba(255,255,255,0.08); border-radius: 14px">
-<div style="display: flex; justify-content: space-between; align-items: center; gap: 8px"><span style="font-family: 'Afacad', system-ui, sans-serif; font-size: 12px; color: #F2304A">03</span><span style="padding: 3px 10px; border-radius: 6px; background: rgba(255,255,255,0.05); font-family: 'Afacad', system-ui, sans-serif; font-size: 12px; color: #8A8F98">Extensions ▸ Browse</span></div>
-<div aria-hidden="true" style="position: relative; aspect-ratio: 16 / 7; overflow: hidden; background: #0B0C0E; border: 1px solid rgba(255,255,255,0.08); border-radius: 8px">
-
-
-<div style="display: flex; align-items: center; gap: 12px; height: 100%; padding: 0 12px; box-sizing: border-box"><span style="flex: none; display: flex; align-items: center; justify-content: center; width: 46%; aspect-ratio: 2; border-radius: 6px; background: #050505; font-family: 'Afacad', system-ui, sans-serif; font-weight: 500; font-size: 15px; letter-spacing: 0.02em; color: #FFFFFF; text-shadow: 0 0 10px rgba(242,48,74,0.8)">YOUR<span style="color: #F2304A">TOOL</span></span><span style="display: flex; flex-direction: column; gap: 4px; min-width: 0"><span style="font-weight: 600; font-size: 14px; color: #F7F8F8">Your tool</span><span style="font-size: 11px; color: #8A8F98">by you</span><span style="align-self: flex-start; margin-top: 4px; padding: 2px 10px; border-radius: 5px; background: #F7F8F8; font-weight: 500; font-size: 11px; color: #08090A">Install</span></span></div>
-</div>
-<h3 style="margin: 0; font-weight: 600; font-size: 19px; letter-spacing: -0.01em">It’s in the library</h3>
-<p style="margin: 0; font-size: 15px; line-height: 23px; color: #8A8F98">Listed in the open source extension library, with Verified and community listings side by side.</p>
-</article>
-
-</div>
-</section>
-
-<section aria-labelledby="d4" style="margin-top: 140px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 48px 64px; align-items: center">
+<div class="scene" data-scene="repo" data-skin="latte" data-controls="soft" data-group="ship" data-more="repo" data-less="repossessed" data-with="Your repository, your licence, your name on it">
+<div class="release">
+<img data-src="img/scenes/scooter.avif" alt="A scooter loaded with folded cardboard">
 <div>
-<p style="margin: 0 0 16px; font-family: 'Afacad', system-ui, sans-serif; font-size: 12px; letter-spacing: 0.08em; color: #8A8F98">Fig 0.4 · Safelight Unplugged</p>
-<h2 id="d4" style="margin: 0 0 20px; font-weight: 600; font-size: clamp(32px, 3.6vw, 48px); line-height: 1.08; letter-spacing: -0.03em">The same engine, without the window.</h2>
-<p style="margin: 0; max-width: 460px; font-size: 18px; line-height: 28px; color: #8A8F98">Every command reads and writes the same catalogue as the app, and exports render through the same shader. Pipe it, script it, ask for --json. Extensions can add commands of their own.</p>
-<dl style="margin: 28px 0 0; display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; font-family: 'Afacad', system-ui, sans-serif; font-size: 13px">
-<dt style="color: #FF6B7D">0</dt><dd style="margin: 0; color: #8A8F98">Done</dd>
-<dt style="color: #FF6B7D">2</dt><dd style="margin: 0; color: #8A8F98">A photo problem</dd>
-<dt style="color: #FF6B7D">4</dt><dd style="margin: 0; color: #8A8F98">Busy: the app has the project open</dd>
-<dt style="color: #FF6B7D">6</dt><dd style="margin: 0; color: #8A8F98">Partly done</dd>
-</dl>
-</div>
-<div style="background: #0B0C0E; border: 1px solid rgba(255,255,255,0.1); border-radius: 14px; overflow: hidden">
-<div style="padding: 10px 16px; background: #111215; border-bottom: 1px solid rgba(255,255,255,0.06); font-family: 'Afacad', system-ui, sans-serif; font-size: 11px; color: #5C6068">Terminal · Iceland 2026</div>
-<div style="display: flex; flex-direction: column; gap: 10px; padding: 20px 22px 24px; font-family: 'Afacad', system-ui, sans-serif; font-size: 13px; line-height: 20px">
-<div style="color: #F7F8F8; word-break: break-all"><span style="color: #F2304A">$ </span>safelight tools DSC_0412.NEF</div>
-<div style="color: #5C6068; word-break: break-all"><span style="color: #F2304A"></span>geometry  decode  scene-linear  display-adjust  …</div>
-<div style="color: #F7F8F8; word-break: break-all"><span style="color: #F2304A">$ </span>safelight set . --flag pick temperature=5400K exposure+=0.3</div>
-<div style="color: #5C6068; word-break: break-all"><span style="color: #F2304A"></span>12 photos changed</div>
-<div style="color: #F7F8F8; word-break: break-all"><span style="color: #F2304A">$ </span>safelight --json <your-command> -- @all</div>
-<div style="color: #5C6068; word-break: break-all"><span style="color: #F2304A"></span>{"slu": 1, "photos": [ … ]}</div>
-<div style="color: #F7F8F8; word-break: break-all"><span style="color: #F2304A">$ </span>safelight export . --rating 4+ -o ../web --long-edge 2048</div>
-<div style="color: #5C6068; word-break: break-all"><span style="color: #F2304A"></span>exported 12 · sRGB · JPEG 82</div>
+<h3>Faded Film</h3>
+<p>by you</p>
+<p>Lifted blacks, a warm tint and grain.</p>
+<ul class="rows">
+<li><span>Repository</span><em>github.com/you/faded-film</em></li>
+<li><span>Licence</span><em>MIT, or whichever you chose</em></li>
+<li><span>Version</span><em>1.3.0</em></li>
+</ul>
+<u>Install</u>
 </div>
 </div>
+</div>
+<div class="scene" data-scene="installs" data-skin="neutral" data-controls="stock" data-group="ship" data-more="installs" data-less="installers" data-with="They add your tool to the editor they have, not another program" style="--keep:30%;--phone:0">
+<img class="shot" data-src="img/scenes/installs.avif" alt="Safelight: They add your tool to the editor they have, not another program">
+</div>
+<div class="scene" data-scene="door" data-skin="solar-light" data-controls="precise" data-group="ship" data-more="front door" data-less="back door" data-with="The tools Safelight comes with make the same calls you do">
+<ul class="rows wide">
+<li><span>Basic</span><em>registerPanel, registerProcessingStage</em></li>
+<li><span>Tone Curve</span><em>registerPanel, registerProcessingStage</em></li>
+<li><span>Crop &amp; Straighten</span><em>registerPanel, registerProcessingStage, registerKeybinding, registerSlot</em></li>
+<li><span>Lens Correction</span><em>registerPanel, registerProcessingStage, registerCatalogHooks, registerPresetImporter</em></li>
+<li><span>Masking</span><em>registerPanel, registerProcessingStage, registerLibraryGrouping, registerSlot</em></li>
+<li><span>Export</span><em>registerPanel</em></li>
+<li class="pick"><span>Yours</span><em>registerPanel, registerProcessingStage</em></li>
+</ul>
+</div>
+<div class="scene nine" data-scene="theirs" data-skin="near-black" data-controls="stock">
+<img class="shot" data-src="img/scenes/maple.avif" alt="">
+<img data-src="img/scenes/panel-0.avif" alt="The same panel in nine people's Safelights">
+<img data-src="img/scenes/panel-1.avif" alt="">
+<img data-src="img/scenes/panel-2.avif" alt="">
+<img data-src="img/scenes/panel-3.avif" alt="">
+<img data-src="img/scenes/panel-4.avif" alt="">
+<img data-src="img/scenes/panel-5.avif" alt="">
+<img data-src="img/scenes/panel-6.avif" alt="">
+<img data-src="img/scenes/panel-7.avif" alt="">
+<img data-src="img/scenes/panel-8.avif" alt="">
+</div>
+</div>
+
+<div class="side">
+<section class="fold" data-group="make">
+<h2><button type="button" aria-expanded="false" aria-controls="fold-make">What you can make</button></h2>
+<div class="fold-body" id="fold-make"><div>
+<ul class="picks">
+<li><button type="button" data-show="stage">A GPU stage</button></li>
+<li><button type="button" data-show="panel">A panel</button></li>
+<li><button type="button" data-show="undo">Undo, presets, sync</button></li>
+<li><button type="button" data-show="mask">Inside masks</button></li>
+<li><button type="button" data-show="tone">A display transform</button></li>
+<li><button type="button" data-show="decoder">A decoder</button></li>
+</ul>
+<p class="with" aria-live="polite"></p>
+</div></div>
 </section>
+<section class="fold" data-group="hood">
+<h2><button type="button" aria-expanded="false" aria-controls="fold-hood">Under the hood</button></h2>
+<div class="fold-body" id="fold-hood"><div>
+<ul class="picks">
+<li><button type="button" data-show="headroom">Unclipped light</button></li>
+<li><button type="button" data-show="gamut">Colour you can follow</button></li>
+<li><button type="button" data-show="sync">One program</button></li>
+<li><button type="button" data-show="version">Process versions</button></li>
+<li><button type="button" data-show="off">Tools that cost nothing</button></li>
+<li><button type="button" data-show="inspect">The pipeline, listed</button></li>
+</ul>
+<p class="with" aria-live="polite"></p>
+</div></div>
+</section>
+<section class="fold" data-group="run">
+<h2><button type="button" aria-expanded="false" aria-controls="fold-run">Run it anywhere</button></h2>
+<div class="fold-body" id="fold-run"><div>
+<ul class="picks">
+<li><button type="button" data-show="headless">From the command line</button></li>
+<li><button type="button" data-show="json">Made for scripts</button></li>
+<li><button type="button" data-show="command">A command of your own</button></li>
+<li><button type="button" data-show="local">Nothing phones home</button></li>
+</ul>
+<p class="with" aria-live="polite"></p>
+</div></div>
+</section>
+<section class="fold" data-group="ship">
+<h2><button type="button" aria-expanded="false" aria-controls="fold-ship">Ship it</button></h2>
+<div class="fold-body" id="fold-ship"><div>
+<ul class="picks">
+<li><button type="button" data-show="types">The whole API, typed</button></li>
+<li><button type="button" data-show="reload">Try it live</button></li>
+<li><button type="button" data-show="push">Publish with a tag</button></li>
+<li><button type="button" data-show="repo">It stays yours</button></li>
+<li><button type="button" data-show="installs">Reach photographers</button></li>
+<li><button type="button" data-show="door">No private API</button></li>
+</ul>
+<p class="with" aria-live="polite"></p>
+</div></div>
+</section>
+<section class="fold" data-group="ask">
+<h2><button type="button" aria-expanded="false" aria-controls="fold-ask">Before you start</button></h2>
+<div class="fold-body" id="fold-ask"><div class="ask">
+<p><b>What do I need?</b> The app and a text editor. No bundler, no account.</p>
+<p><b>Which licence?</b> Any. It's your work. Safelight's own code is GPL v3.</p>
+<p><b>Will an update break it?</b> Name the version you need, and older ones are never offered it.</p>
+<p><b>Does anyone approve it?</b> No. A review is how you earn the Verified mark.</p>
+</div></div>
+</section>
+<div class="get">
+<a class="cta" href="https://github.com/anthonyreimche/SafeLight/blob/main/docs/dev/extensions/first-extension.md" target="_blank" rel="noopener">Build your first extension</a>
+<small>Two files, fifteen minutes, no build step.</small>
+</div>
+</div>
+</div>
+
+<footer class="foot">
+<p>Tools come and go. The safelight stays on.</p>
+<ul>
+<li><button type="button" class="pause">Play</button></li>
+<li class="small-only"><a href="extensions.html">Extensions</a></li>
+<li class="small-only"><a href="https://github.com/anthonyreimche/SafeLight/blob/main/docs/user/README.md" target="_blank" rel="noopener">Manual</a></li>
+<li><a href="https://github.com/anthonyreimche/SafeLight/blob/main/docs/dev/api/README.md" target="_blank" rel="noopener">API reference</a></li>
+<li><a href="https://github.com/anthonyreimche/Extension-Template" target="_blank" rel="noopener">Template</a></li>
+<li><a href="registry.html">Registry</a></li>
+<li><a href="press.html">Press</a></li>
+<li><a href="https://github.com/anthonyreimche/SafeLight" target="_blank" rel="noopener">GitHub</a></li>
+<li><a href="https://github.com/anthonyreimche/SafeLight/blob/main/PRIVACY.md" target="_blank" rel="noopener">Privacy</a></li>
+</ul>
+</footer>
 </main>
 
-<section aria-labelledby="d5" style="margin-top: 140px; background: #0B0C0E; border-top: 1px solid rgba(255,255,255,0.06); border-bottom: 1px solid rgba(255,255,255,0.06)">
-<div style="max-width: 1280px; margin: 0 auto; padding: 96px clamp(20px, 4.5vw, 64px); box-sizing: border-box">
-<h2 id="d5" style="margin: 0; max-width: 880px; font-weight: 500; font-size: clamp(24px, 2.4vw, 30px); line-height: 1.3; letter-spacing: -0.02em">Everyone who installs Safelight browses the same open source extension library, so what you build reaches photographers where they already edit.</h2>
-<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 24px; margin-top: 48px">
-<div data-live-ready hidden><div style="font-weight: 600; font-size: 52px; line-height: 1; letter-spacing: -0.03em" data-live="extensions">0</div><div style="margin-top: 10px; font-family: 'Afacad', system-ui, sans-serif; font-size: 12px; color: #8A8F98">Extensions in the library</div></div>
-<div data-live-ready hidden><div style="font-weight: 600; font-size: 52px; line-height: 1; letter-spacing: -0.03em" data-live="developers">0</div><div style="margin-top: 10px; font-family: 'Afacad', system-ui, sans-serif; font-size: 12px; color: #8A8F98">Authors</div></div>
-<div><div style="font-weight: 600; font-size: 52px; line-height: 1; letter-spacing: -0.03em">8</div><div style="margin-top: 10px; font-family: 'Afacad', system-ui, sans-serif; font-size: 12px; color: #8A8F98">Pipeline phases to hook into</div></div>
-</div>
-<div data-live-ready hidden style="margin-top: 72px">
-<div class="sl-label">Extension authors, A to Z</div>
-<ul class="sl-people" data-live-list="developers">
-<template><li><a data-field="link" target="_blank" rel="noopener"><img data-field="avatar" alt=""><span data-field="login"></span></a><span class="sl-count" data-field="count"></span></li></template>
-</ul>
-</div>
-<div data-live-ready="supporters" hidden style="margin-top: 40px">
-<div class="sl-label">Bought a coffee, thank you</div>
-<ul class="sl-people" data-live-list="supporters">
-<template><li><a data-field="link" target="_blank" rel="noopener"><span data-field="name"></span></a></li></template>
-</ul>
-</div>
-
-</div>
-</section>
-
-<section aria-labelledby="d6" style="max-width: 1280px; margin: 0 auto; padding: 140px clamp(20px, 4.5vw, 64px); box-sizing: border-box; text-align: center">
-<span aria-hidden="true" style="display: inline-block; width: 16px; height: 16px; border-radius: 50%; background: #F2304A; box-shadow: 0 0 36px 6px rgba(242,48,74,0.6)"></span>
-<h2 id="d6" style="margin: 28px auto 0; max-width: 860px; font-weight: 600; font-size: clamp(36px, 4.6vw, 64px); line-height: 1.05; letter-spacing: -0.032em">Build the tool you've been missing.</h2>
-<p style="margin: 24px auto 0; max-width: 560px; font-size: 18px; line-height: 28px; color: #8A8F98">Start from the extension template, read the API, and open an issue on GitHub when you get stuck.</p>
-<div style="display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 32px">
-<a href="https://github.com/anthonyreimche/SafeLight/blob/main/docs/dev/extensions/first-extension.md" target="_blank" rel="noopener" style="display: inline-flex; align-items: center; height: 46px; padding: 0 22px; border-radius: 10px; background: #F7F8F8; color: #08090A; font-weight: 500; font-size: 15px; text-decoration: none">Build your first extension</a>
-<a href="https://github.com/anthonyreimche/SafeLight/blob/main/ROADMAP.md" target="_blank" rel="noopener" style="display: inline-flex; align-items: center; height: 46px; padding: 0 22px; border-radius: 10px; background: #0F1012; border: 1px solid rgba(255,255,255,0.12); font-weight: 500; font-size: 15px; text-decoration: none">Claim an idea from the roadmap</a>
-</div>
-</section>
-
-<footer style="border-top: 1px solid rgba(255,255,255,0.08)">
-<div style="max-width: 1280px; margin: 0 auto; padding: 40px clamp(20px, 4.5vw, 64px) 56px; box-sizing: border-box; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 32px">
-<div style="display: flex; align-items: center; gap: 16px">
-<img src="img/logo-icon.png" alt="Safelight" style="display: block; width: auto; height: 64px">
-<span style="font-size: 14px; line-height: 22px; color: #8A8F98">A lean core plus the open source extension library.<br>Named for the red lamp photographers print by.</span>
-</div>
-<div style="display: flex; flex-wrap: wrap; gap: 4px 24px; font-size: 14px">
-<a href="index.html" style="min-height: 32px; display: inline-flex; align-items: center; text-decoration: none; color: #8A8F98">Photographers</a>
-<a href="developers.html" style="min-height: 32px; display: inline-flex; align-items: center; text-decoration: none; color: #8A8F98">Developers</a>
-<a href="labs.html" style="min-height: 32px; display: inline-flex; align-items: center; text-decoration: none; color: #8A8F98">Labs</a>
-<a href="press.html" style="min-height: 32px; display: inline-flex; align-items: center; text-decoration: none; color: #8A8F98">Press kit</a>
-<a href="https://github.com/anthonyreimche/SafeLight/blob/main/docs/user/README.md" target="_blank" rel="noopener" style="min-height: 32px; display: inline-flex; align-items: center; text-decoration: none; color: #8A8F98">Manual</a>
-<a href="https://github.com/anthonyreimche/SafeLight" target="_blank" rel="noopener" style="min-height: 32px; display: inline-flex; align-items: center; text-decoration: none; color: #8A8F98">GitHub</a>
-<a href="registry.html" style="min-height: 32px; display: inline-flex; align-items: center; text-decoration: none; color: #8A8F98">Registry requests</a>
-<a href="https://github.com/anthonyreimche/SafeLight/blob/main/PRIVACY.md" target="_blank" rel="noopener" style="min-height: 32px; display: inline-flex; align-items: center; text-decoration: none; color: #8A8F98">Privacy</a>
-</div>
-</div>
-</footer>
-</div>
-<script>
-(function () {
-  var ua = navigator.userAgent;
-  var os = /Windows/.test(ua) ? "Windows" : /Mac OS X|Macintosh/.test(ua) && !/iPhone|iPad/.test(ua) ? "macOS" : /Linux/.test(ua) && !/Android/.test(ua) ? "Linux" : "";
-  document.querySelectorAll("[data-download-label]").forEach(function (a) {
-    a.textContent = os ? "Download for " + os : "Download";
-  });
-  var slot = document.querySelector("[data-version]");
-  if (!slot) return;
-  fetch("https://api.github.com/repos/anthonyreimche/SafeLight/releases/latest")
-    .then(function (r) { return r.ok ? r.json() : null; })
-    .then(function (r) {
-      if (r && typeof r.tag_name === "string") slot.textContent = "Version " + r.tag_name.replace(/^v/, "") + ", free.";
-    })
-    .catch(function () {});
-})();
-</script>
-<script src="live.js"></script>
+<script src="look.js"></script>
+<script src="scenes.js"></script>
 </body>
 </html>

@@ -12,8 +12,8 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import process from "node:process";
 import { buildOptions, cameraNames, modelsMissing, sha256 } from "./camera-list.mjs";
-import { CAMERAS, DOCS_PAGE, SITE_PAGE, TRIED, WASM, download } from "./files.mjs";
-import { docsPage, sitePage } from "./pages.mjs";
+import { CAMERAS, DOCS_PAGE, SITE_DATA, SITE_PAGE, TRIED, WASM, download } from "./files.mjs";
+import { docsPage, siteData, sitePage } from "./pages.mjs";
 import { CAMERA_LIST, COLOUR_TABLE, libRawFile } from "./releases.mjs";
 
 const readJson = (file) => JSON.parse(readFileSync(file, "utf8"));
@@ -40,3 +40,4 @@ const data = readJson(CAMERAS);
 const tried = readJson(TRIED);
 writeFileSync(DOCS_PAGE, docsPage(data, tried));
 writeFileSync(SITE_PAGE, sitePage(readFileSync(SITE_PAGE, "utf8").replace(/\r\n/g, "\n"), data, tried));
+writeFileSync(SITE_DATA, siteData(data, tried));

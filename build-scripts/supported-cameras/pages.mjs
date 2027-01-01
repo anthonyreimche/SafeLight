@@ -3,9 +3,10 @@
 // attribution-preservation term (GPL v3 §7b) — see LICENSE. This notice must
 // be preserved in derived versions.
 
-// The two pages that list the cameras: docs/user/supported-cameras.md, and the
-// list inside site/cameras.html. Both come from cameras.json (what the bundled
-// LibRaw says it reads) and tried.json (what was opened in Safelight).
+// Where the cameras are listed: docs/user/supported-cameras.md, the list inside
+// site/cameras.html, and site/cameras.js for the search on the website's first
+// page. All come from cameras.json (what the bundled LibRaw says it reads) and
+// tried.json (what was opened in Safelight).
 
 /** LibRaw's entry for the format, which isn't a camera. */
 const DNG = "Adobe Digital Negative (DNG)";
@@ -107,10 +108,11 @@ export const SITE_LIST = { start: "<!-- cameras -->", end: "<!-- /cameras -->" }
 
 const html = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
 
+/** What LibRaw names, and the cameras that were tried but that it doesn't: those still belong under their maker. */
+const everyCamera = (cameras, tried) => [...cameras, ...tried.map((t) => t.camera).filter((camera) => !cameras.includes(camera))];
+
 function siteList({ libraw, cameras }, tried) {
   const results = new Map(tried.map((t) => [t.camera, t.result]));
-  // A camera that was tried but that LibRaw doesn't name still belongs under its maker.
-  const all = [...cameras, ...tried.map((t) => t.camera).filter((camera) => !cameras.includes(camera))];
   const model = ({ camera, model }) => {
     const result = results.get(camera);
     if (!result) return `<li>${html(model)}</li>`;
@@ -119,7 +121,7 @@ function siteList({ libraw, cameras }, tried) {
   };
   return `<p class="counts"><b>${count(cameraCount(cameras))}</b> cameras listed by LibRaw ${html(libraw)}, <b>${count(tried.length)}</b> tried in Safelight</p>
 <ul class="key"><li class="tried">Tried, and opens</li><li class="preview">Tried, and shows the camera's preview only</li><li>No mark: LibRaw's word for it</li></ul>
-${byMaker(all).map(({ maker, models }) => `<section class="maker"><h2>${html(maker)}</h2><ul>${models.map(model).join("")}</ul></section>`).join("\n")}`;
+${byMaker(everyCamera(cameras, tried)).map(({ maker, models }) => `<section class="maker"><h2>${html(maker)}</h2><ul>${models.map(model).join("")}</ul></section>`).join("\n")}`;
 }
 
 /** `page` with its list replaced by the one for `data`. */
@@ -128,4 +130,21 @@ export function sitePage(page, data, tried) {
   const end = page.indexOf(SITE_LIST.end);
   if (start < 0 || end < start) throw new Error("site/cameras.html has lost the marks around its list");
   return `${page.slice(0, start + SITE_LIST.start.length)}\n${siteList(data, tried)}\n${page.slice(end)}`;
+}
+
+/** site/cameras.js: a maker to a line, each model with its result when it was tried. */
+export function siteData({ cameras }, tried) {
+  const results = new Map(tried.map((t) => [t.camera, t.result]));
+  const makers = byMaker(everyCamera(cameras, tried)).map(({ maker, models }) =>
+    JSON.stringify({ maker, models: models.map(({ camera, model }) => (results.has(camera) ? [model, results.get(camera)] : [model])) }),
+  );
+  return `// Written by build-scripts/supported-cameras/update.mjs. Don't edit it by hand.
+(typeof window === "undefined" ? globalThis : window).SafelightCameras = {
+  listed: ${cameraCount(cameras)},
+  tried: ${tried.length},
+  makers: [
+${makers.map((line) => `    ${line},`).join("\n")}
+  ],
+};
+`;
 }
