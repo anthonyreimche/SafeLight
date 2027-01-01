@@ -14,6 +14,7 @@ Which cameras it opens is on Safelight's [supported cameras](https://github.com/
 
 | Version | LibRaw |
 | --- | --- |
+| 1.0.1 | 0.22.1. 16-megapixel Fujifilm X-Trans photos (X-Pro1, X-E1, X-E2, X-M1, X100S, X100T, X-T1, X-T10) open faster |
 | 1.0.0 | 0.22.1, exactly as Safelight 3.3 and earlier read RAWs |
 
 A new LibRaw can read some cameras a little differently, so an edited photo may change slightly when you switch versions. Your edits themselves are never touched, and going back brings the earlier look back. Safelight keeps the decodes of each version apart.
