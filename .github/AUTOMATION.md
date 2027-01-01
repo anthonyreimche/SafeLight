@@ -157,7 +157,7 @@ workflow does nothing. To turn it on, or when the login below has run out:
    ```bash
    snapcraft export-login --snaps=safelight --channels=stable \
      --acls=package_access,package_push,package_update,package_release \
-     --expires=<a date within a year, as 2027-12-31T00:00:00> snap-login
+     --expires=<a date within a year, such as 2027-12-31> snap-login
    ```
 
    It asks for the Ubuntu One address and password. The file can only send `safelight` to the
