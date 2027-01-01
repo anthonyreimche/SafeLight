@@ -57,9 +57,10 @@ export interface CodeRows {
  *  is handed over again from its first band. */
 export type TakeRows = (rows: CodeRows) => void;
 
-/** Where a frame's codes go: to what takes each band, or straight into an array of
- *  the whole frame. */
-export type CodesInto = TakeRows | Uint16Array;
+/** Where a frame's codes go: to what takes each band, or into one array of the whole
+ *  frame. That is made once the first band is drawn and not before: clearing one of
+ *  hundreds of megabytes takes as long as a pass, which the GPU runs meanwhile. */
+export type CodesInto = TakeRows | { whole: () => Uint16Array };
 
 /** An `h`-row frame's bands, from its bottom row up. */
 export function* bandsOf(h: number, bandRows: number): Generator<Band> {
@@ -210,9 +211,9 @@ export function drawExport(
           let data: Uint16Array;
           try {
             data =
-              codes instanceof Uint16Array
-                ? codes.subarray(top * stride, (top + rows) * stride)
-                : (held ??= new Uint16Array(most * stride)).subarray(0, rows * stride);
+              typeof codes === "function"
+                ? (held ??= new Uint16Array(most * stride)).subarray(0, rows * stride)
+                : codes.whole().subarray(top * stride, (top + rows) * stride);
             readCodes(gl, format.read, w, rows, data);
           } catch (err) {
             if (!(err instanceof RangeError)) throw err;
@@ -237,17 +238,11 @@ export function drawExport(
 /** drawExport's frame as one array; null too when it is too large for one. */
 export function wholeExport(
   { w, h }: BandedFrame,
-  draw: (codes: Uint16Array) => ExportTarget | null,
+  draw: (codes: CodesInto) => ExportTarget | null,
 ): ExportPixels | null {
-  let data: Uint16Array;
-  try {
-    data = new Uint16Array(w * h * 4);
-  } catch (err) {
-    if (err instanceof RangeError) return null;
-    throw err;
-  }
-  const target = draw(data);
-  return target && { data, width: w, height: h, target };
+  let data: Uint16Array | null = null;
+  const target = draw({ whole: () => (data ??= new Uint16Array(w * h * 4)) });
+  return target && data && { data, width: w, height: h, target };
 }
 
 // The top of the Export panel's radius slider. The slider also takes a larger

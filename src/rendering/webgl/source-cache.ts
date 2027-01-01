@@ -202,16 +202,17 @@ function halveRGBAF(src: Float32Array, w: number, h: number) {
   const nw = Math.max(1, w >> 1);
   const nh = Math.max(1, h >> 1);
   const out = new Float32Array(nw * nh * 4);
-  for (let y = 0; y < nh; y++) {
-    const y0 = Math.min(h - 1, y * 2), y1 = Math.min(h - 1, y * 2 + 1);
-    for (let x = 0; x < nw; x++) {
-      const x0 = Math.min(w - 1, x * 2), x1 = Math.min(w - 1, x * 2 + 1);
-      const i00 = (y0 * w + x0) * 4, i01 = (y0 * w + x1) * 4;
-      const i10 = (y1 * w + x0) * 4, i11 = (y1 * w + x1) * 4;
-      const o = (y * nw + x) * 4;
-      for (let k = 0; k < 4; k++) {
-        out[o + k] = (src[i00 + k] + src[i01 + k] + src[i10 + k] + src[i11 + k]) * 0.25;
-      }
+  // A side of one pixel is its own neighbour.
+  const right = w > 1 ? 4 : 0;
+  const below = h > 1 ? w * 4 : 0;
+  // Written out by channel: a full-size photo's first level alone is 45 million sums.
+  for (let y = 0, o = 0; y < nh; y++) {
+    for (let x = 0, i = y * 2 * w * 4; x < nw; x++, i += 8, o += 4) {
+      const r = i + right, d = i + below, e = d + right;
+      out[o] = (src[i] + src[r] + src[d] + src[e]) * 0.25;
+      out[o + 1] = (src[i + 1] + src[r + 1] + src[d + 1] + src[e + 1]) * 0.25;
+      out[o + 2] = (src[i + 2] + src[r + 2] + src[d + 2] + src[e + 2]) * 0.25;
+      out[o + 3] = (src[i + 3] + src[r + 3] + src[d + 3] + src[e + 3]) * 0.25;
     }
   }
   return { data: out, w: nw, h: nh };
