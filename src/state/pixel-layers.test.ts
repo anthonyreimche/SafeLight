@@ -135,6 +135,7 @@ it("changes a photo that isn't open through its stored edit, one step each", asy
   const held = await catalogStorage().getEditState("other");
   expect(held?.stack.map((e) => e.label)).toEqual(["Original", "Add layer", "Layer blend mode"]);
   expect(held?.stack[1].source).toBe(MAKER);
+  expect(held?.stack.map((e) => e.detail)).toEqual([undefined, "Away", "Away · Darken"]);
   expect(open()).toEqual([]);
 });
 

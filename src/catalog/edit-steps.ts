@@ -7,7 +7,7 @@
 // opens on, appending a step, and moving the cursor. Shared by stored-edit.ts
 // and `slu`, so both write the same history.
 
-import type { EditSnapshot, EditState } from "./types";
+import type { CommitOptions, EditSnapshot, EditState } from "./types";
 import { freshParams, normalizeParams } from "./types";
 import { historyCursor } from "./history-cursor";
 import { normalizeParamBag } from "@/extensions/param-registry";
@@ -36,7 +36,7 @@ export function appendStep(
   label: string,
   look: StoredLook,
   now: number,
-  source?: string,
+  { source, detail }: CommitOptions & { source?: string } = {},
 ): EditState {
   const kept = openStack(state);
   const stack: EditSnapshot[] =
@@ -45,6 +45,7 @@ export function appendStep(
       : [{ timestamp: now, label: "Original", params: freshParams(target.asShot), paramBag: {} }];
   const step: EditSnapshot = { timestamp: now, label, params: look.params, paramBag: look.paramBag };
   if (source !== undefined) step.source = source;
+  if (detail?.trim()) step.detail = detail;
   const newStack = [...stack, step];
   return { photoId: target.photoId, stack: newStack, currentIndex: newStack.length - 1 };
 }

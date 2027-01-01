@@ -95,7 +95,7 @@ async function change(
         const layers = next(layersIn(base.paramBag));
         return layers && { params: base.params, paramBag: changed(base.paramBag, layers) };
       },
-      { source: by },
+      { source: by, detail },
     );
   }
   if (!live) sweepLayerFilesSoon();
