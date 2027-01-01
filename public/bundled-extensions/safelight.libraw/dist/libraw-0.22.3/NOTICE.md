@@ -1,13 +1,13 @@
 # Third-party software in this folder
 
-`worker.js`, `libraw.js` and `libraw.wasm` are a WebAssembly build of LibRaw 0.22.1 made with libraw-wasm, which includes Little CMS and the Independent JPEG Group's library. `worker.js` carries the local change `PATCHES.md` describes.
+`worker.js`, `libraw.js` and `libraw.wasm` are a WebAssembly build of LibRaw, of the version in `build.json`, made with the wrapper of libraw-wasm. It includes Little CMS and the Independent JPEG Group's library. `PATCHES.md` says how the files were made and what was changed.
 
 ## LibRaw
 
 Copyright (C) 2008-2026 LibRaw LLC (https://www.libraw.org, info@libraw.org).
 LibRaw is used under the GNU Lesser General Public License 2.1 (`LibRaw-LICENSE.LGPL`); it is also offered under the Common Development and Distribution License 1.0 (`LibRaw-LICENSE.CDDL`). See `LibRaw-COPYRIGHT`. Source: https://github.com/LibRaw/LibRaw. It includes code derived from dcraw, Copyright (C) 1997-2018 Dave Coffin.
 
-The complete corresponding source of LibRaw and the libraries below, with the Emscripten build configuration that made `libraw.wasm`, is available on request from anthonyreimche@gmail.com, and upstream at the addresses here. The files can be replaced with a build of your own.
+The scripts that build LibRaw 0.22.3, with the address and checksum of each source they use, are in `libraw-build/` in this extension's repository: https://github.com/anthonyreimche/LibRaw-Decoder. The complete corresponding source of LibRaw and the libraries below, for both versions, is also available on request from anthonyreimche@gmail.com, and upstream at the addresses here. The files can be replaced with a build of your own.
 
 ## libraw-wasm
 
