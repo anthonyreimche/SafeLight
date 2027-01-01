@@ -57,6 +57,10 @@ export interface CodeRows {
  *  is handed over again from its first band. */
 export type TakeRows = (rows: CodeRows) => void;
 
+/** Where a frame's codes go: to what takes each band, or straight into an array of
+ *  the whole frame. */
+export type CodesInto = TakeRows | Uint16Array;
+
 /** An `h`-row frame's bands, from its bottom row up. */
 export function* bandsOf(h: number, bandRows: number): Generator<Band> {
   for (let y0 = 0; y0 < h; y0 += bandRows) yield { y0, rows: Math.min(bandRows, h - y0) };
@@ -175,7 +179,7 @@ export interface BandedFrame {
 }
 
 /** A frame drawn by `drawBands` into the first of `targets` the context can
- *  allocate and render, each band read back and handed to `take`. `drawBands` is
+ *  allocate and render, each band read back into `codes`. `drawBands` is
  *  given the framebuffer, which holds one band from its bottom row, which target it
  *  is, and what to call once each band is drawn. It returns false when it can't draw
  *  into the target, or when that call does, which steps down to the next. Returns
@@ -185,15 +189,16 @@ export function drawExport(
   { w, h, bandRows }: BandedFrame,
   targets: readonly ExportTarget[],
   drawBands: (fbo: WebGLFramebuffer, target: ExportTarget, drawn: (band: Band) => boolean) => boolean,
-  take: TakeRows,
+  codes: CodesInto,
 ): ExportTarget | null {
   const most = Math.min(bandRows, h);
-  let codes: Uint16Array | null = null;
+  const stride = w * 4;
+  let held: Uint16Array | null = null;
   for (const target of targets) {
     const format = targetFormat(gl, target);
     if (!format) continue;
     const allocated = allocateChecked(gl, format.internalFormat, format.type, w, most);
-    // Every target reads back into the same codes, so one that can't be read for
+    // Every target reads back into the same array, so one that can't be read for
     // want of memory can't be from any.
     let unreadable = false;
     try {
@@ -201,10 +206,13 @@ export function drawExport(
         allocated.ok &&
         drawBands(allocated.target.fbo, target, ({ y0, rows }) => {
           gl.bindFramebuffer(gl.FRAMEBUFFER, allocated.target.fbo);
+          const top = h - y0 - rows;
           let data: Uint16Array;
           try {
-            codes ??= new Uint16Array(w * most * 4);
-            data = codes.subarray(0, w * rows * 4);
+            data =
+              codes instanceof Uint16Array
+                ? codes.subarray(top * stride, (top + rows) * stride)
+                : (held ??= new Uint16Array(most * stride)).subarray(0, rows * stride);
             readCodes(gl, format.read, w, rows, data);
           } catch (err) {
             if (!(err instanceof RangeError)) throw err;
@@ -214,7 +222,7 @@ export function drawExport(
           // Some drivers report the memory only at the first draw into a target,
           // and what that draw left is undefined.
           if (ranOutOfMemory(gl)) return false;
-          take({ data, top: h - y0 - rows, rows, width: w, height: h });
+          if (typeof codes === "function") codes({ data, top, rows, width: w, height: h });
           return true;
         });
       if (finished) return target;
@@ -229,7 +237,7 @@ export function drawExport(
 /** drawExport's frame as one array; null too when it is too large for one. */
 export function wholeExport(
   { w, h }: BandedFrame,
-  draw: (take: TakeRows) => ExportTarget | null,
+  draw: (codes: Uint16Array) => ExportTarget | null,
 ): ExportPixels | null {
   let data: Uint16Array;
   try {
@@ -238,7 +246,7 @@ export function wholeExport(
     if (err instanceof RangeError) return null;
     throw err;
   }
-  const target = draw((rows) => data.set(rows.data, rows.top * w * 4));
+  const target = draw(data);
   return target && { data, width: w, height: h, target };
 }
 

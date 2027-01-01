@@ -29,6 +29,7 @@ import {
   wholeExport,
   type Band,
   type BandedFrame,
+  type CodesInto,
   type ExportFramebuffer,
   type ExportPixels,
   type ExportPixelsOptions,
@@ -3906,7 +3907,7 @@ export class WebGLRenderer {
    *  whole frame. Null in the same cases. */
   captureCodes16(): { data: Uint16Array; width: number; height: number } | null {
     const frame = this.codesFrame();
-    const whole = frame && wholeExport(frame, (take) => this.drawCodes(frame, take));
+    const whole = frame && wholeExport(frame, (codes) => this.drawCodes(frame, codes));
     return whole && { data: whole.data, width: whole.width, height: whole.height };
   }
 
@@ -3924,7 +3925,7 @@ export class WebGLRenderer {
     return this.bandedFrame(this.codesSize(), 1);
   }
 
-  private drawCodes(frame: BandedFrame, take: TakeRows): ExportTarget | null {
+  private drawCodes(frame: BandedFrame, codes: CodesInto): ExportTarget | null {
     return drawExport(
       this.gl,
       frame,
@@ -3936,7 +3937,7 @@ export class WebGLRenderer {
         }
         return true;
       },
-      take,
+      codes,
     );
   }
 
@@ -4015,7 +4016,7 @@ export class WebGLRenderer {
    *  frame is too large to read back. */
   exportPixels(opts: ExportPixelsOptions = {}): ExportPixels | null {
     const frame = this.signedFrame(opts.sharpen);
-    return frame && wholeExport(frame, (take) => this.drawSigned(frame, take, opts));
+    return frame && wholeExport(frame, (codes) => this.drawSigned(frame, codes, opts));
   }
 
   /** exportPixels' frame handed to `take` in bands, so nothing holds all of it, and
@@ -4033,7 +4034,7 @@ export class WebGLRenderer {
     return this.bandedFrame(this.codesSize(), sharpen ? 3 : 1);
   }
 
-  private drawSigned(frame: BandedFrame, take: TakeRows, { targets, sharpen }: ExportPixelsOptions): ExportTarget | null {
+  private drawSigned(frame: BandedFrame, codes: CodesInto, { targets, sharpen }: ExportPixelsOptions): ExportTarget | null {
     return drawExport(
       this.gl,
       frame,
@@ -4046,7 +4047,7 @@ export class WebGLRenderer {
         }
         return true;
       },
-      take,
+      codes,
     );
   }
 
