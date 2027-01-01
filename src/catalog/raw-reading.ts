@@ -15,10 +15,11 @@ import { catalogStorage } from "./storage";
 import type { CatalogPhoto } from "./types";
 
 /** Whether `photo` stays on the older reading. Settles it on the photo and in the
- *  catalogue when nothing has yet. */
-export async function keepsOlderReading(photo: CatalogPhoto): Promise<boolean> {
+ *  catalogue when nothing has yet. `decodeKept`: the RAW cache holds a decode of
+ *  it, so its edits were made on that. */
+export async function keepsOlderReading(photo: CatalogPhoto, decodeKept: boolean): Promise<boolean> {
   if (photo.fileReading === undefined) {
-    const edited = ((await catalogStorage().getEditState(photo.id))?.stack.length ?? 0) > 0;
+    const edited = !decodeKept && ((await catalogStorage().getEditState(photo.id))?.stack.length ?? 0) > 0;
     const fileReading = edited ? LEGACY_FILE_READING : CURRENT_FILE_READING;
     const { photos, mergeRebuiltPhoto } = useCatalogStore.getState();
     const current = photos.find((p) => p.id === photo.id);

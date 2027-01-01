@@ -609,7 +609,7 @@ export async function loadPhotoImage(
           // through to the JPEG-based float path below. The same ruling keeps
           // marginal decodes out of the cache (see accept-decode.ts).
           const { use: usable, newly, cache, match } = await acceptDecode(f, r, preview, camera?.sample);
-          const use = usable && !(newly && (await keepsOlderReading(photo)));
+          const use = usable && !(newly && (await keepsOlderReading(photo, cached !== null)));
           // Decoders that changed while the decode was asked for made a frame
           // that is shown but kept under neither their key nor these.
           const keyed = (f.signature ?? "") === signature;

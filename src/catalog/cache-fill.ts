@@ -154,7 +154,7 @@ async function decodeIntoCache(
   bytes = undefined; // the whole file, held no longer than the preview needs it
   const { use: usable, newly, cache, match } = await acceptDecode(f, r, preview);
   if (signal?.aborted || !worthKeeping(f)) return "nothing";
-  const use = usable && !(newly && (await keepsOlderReading(photo)));
+  const use = usable && !(newly && (await keepsOlderReading(photo, false)));
   // Decoders that changed while the decode was asked for made a frame kept
   // under neither their key nor these; a later pass decodes the photo again.
   const keyed = (f.signature ?? "") === signature;

@@ -420,4 +420,12 @@ describe("loadPhotoImage for a RAW in black and white that is taken now", () => 
 
     expect(await loadPhotoImage({ ...shown, fileReading: 2 })).toMatchObject({ kind: "float" });
   });
+
+  it("goes on with the decode for one edited on it, of which the cache keeps a smaller copy", async () => {
+    h.edited = true;
+    h.cached = { data: new Uint16Array(2 * 1 * 4), width: 2, height: 1 };
+
+    expect(await loadPhotoImage(photo(), { minEdge: Infinity })).toMatchObject({ kind: "float" });
+    expect(h.readings).toContain(2);
+  });
 });
