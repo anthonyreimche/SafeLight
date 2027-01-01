@@ -30,7 +30,7 @@ const BUNDLED: readonly ExtensionManifest[] = (list.extensions as readonly Bundl
 export const bundledManifest = (id: string): ExtensionManifest | undefined => BUNDLED.find((m) => m.id === id);
 
 /** Whether `manifest` is a bundled copy's own record, not an installed version's. */
-export const isBundledCopy = (manifest: ExtensionManifest): boolean => BUNDLED.includes(manifest);
+export const isBundledCopy = (manifest: Pick<ExtensionManifest, "id">): boolean => BUNDLED.some((m) => m === manifest);
 
 /** `installed` after the bundled copies of extensions not among them. */
 export function withBundled(installed: readonly ExtensionManifest[]): ExtensionManifest[] {

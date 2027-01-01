@@ -271,6 +271,8 @@ export interface InstalledExtension {
   permissions: string[];
   /** The manifest's one line about it. */
   description?: string;
+  /** It is the copy that comes with Safelight, with nothing to uninstall. */
+  included?: true;
 }
 
 export interface SearchHit {
@@ -280,6 +282,8 @@ export interface SearchHit {
 }
 
 export interface ExtensionService {
+  /** The installed extensions, then those that come with Safelight and have no
+   *  version installed in their place. */
   installed(): Promise<InstalledExtension[]>;
   search(words: string[]): Promise<SearchHit[]>;
   /** Name → one repo or id (cli-commands §2 rules); CliError(5) lists candidates when ambiguous. */
