@@ -16,7 +16,7 @@ import { MAX_BRUSH_MASKS } from "@/catalog/types";
 import type { BrushTipContribution } from "@/extensions/api/contributions";
 import { differingBytes } from "./bake-bytes.test-support";
 import { setActiveBrushTips } from "./brush-tips";
-import { BAKE_SIZE, CoverageBaker, bakeCoverage, type CoverageItem, type CoverageResult } from "./mask-coverage";
+import { BAKE_SIZE, CoverageBaker, bakeCoverage, strokesReachPast, type CoverageItem, type CoverageResult } from "./mask-coverage";
 
 function dab(over: Partial<BrushDab> = {}): BrushDab {
   return { x: 0.5, y: 0.5, radius: 0.2, erase: false, feather: 0, ...over };
@@ -617,5 +617,40 @@ describe("edge-aware dabs", () => {
       if (!grown || !full) throw new Error("a bake returned null");
       expect(differingBytes(grown.data, full.data), `dab ${i}`).toBe(0);
     }
+  });
+});
+
+describe("an atlas that reaches past the photo's edges", () => {
+  const items = (dabs: BrushDab[]): CoverageItem[] => [{ id: "a", dabs: [] }, { id: "b", dabs }];
+  const dabs = [dab({ x: -0.05, y: 0.3, radius: 0.1, strokeStart: true }), dab({ x: 0.4, feather: 0.5, strokeStart: true })];
+  const past = strokesReachPast(items(dabs), 1.5);
+  const across = 1 + 2 * past;
+  const baked = (list: BrushDab[], reach = past): CoverageResult => {
+    const result = new CoverageBaker().bake(items(list), 1.5, reach);
+    if (!result) throw new Error("the bake returned null");
+    return result;
+  };
+
+  it("holds the photo's own part at the same size, and what was painted past it", () => {
+    expect(past).toBe(1 / 8);
+    const wide = baked(dabs);
+    expect(wide.size).toBe(BAKE_SIZE * across);
+    const at = (u: number, v: number) => coverageAt(wide, (u + past) / across, (v + past) / across, 1);
+    expect(at(-0.08, 0.3)).toBe(255);
+    expect(at(-0.08, 0.6)).toBe(0);
+    expect(at(0.4, 0.5)).toBe(255);
+    expect(coverageAt(wide, (0.4 + past) / across, (0.5 + past) / across, 0)).toBe(0);
+  });
+
+  it("bakes only the dabs a stroke adds, as from scratch, and starts over when the reach changes", () => {
+    const baker = new CoverageBaker();
+    const added = [...dabs, dab({ x: -0.02, y: 0.7, radius: 0.05 })];
+    baker.bake(items(dabs), 1.5, past);
+    const grown = baker.bake(items(added), 1.5, past);
+    expect(grown?.changed?.w).toBeLessThan(200);
+    expect(grown && differingBytes(grown.data, baked(added).data)).toBe(0);
+    const back = baker.bake(items(added), 1.5);
+    expect(back?.size).toBe(BAKE_SIZE);
+    expect(back && differingBytes(back.data, baked(added, 0).data)).toBe(0);
   });
 });

@@ -291,6 +291,11 @@ export async function updateSupportFor(info: Pick<UpdateInfo, "assetNames">): Pr
   }
 }
 
+/** Whether the Microsoft Store updates this copy, which then never looks for a release itself. */
+export async function updatedByMicrosoftStore(): Promise<boolean> {
+  return (await updateSupportFor({ assetNames: [] })) === "microsoft-store";
+}
+
 /**
  * Startup check: returns UpdateInfo only when a newer, un-dismissed release
  * exists. Returns null for every other outcome (silently).
@@ -298,6 +303,7 @@ export async function updateSupportFor(info: Pick<UpdateInfo, "assetNames">): Pr
 export async function checkForUpdate(
   channel: UpdateChannel = "stable",
 ): Promise<UpdateInfo | null> {
+  if (await updatedByMicrosoftStore()) return null;
   const result = await checkForUpdateFull(channel);
   if (result.kind !== "update-available") return null;
   const { info } = result;

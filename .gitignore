@@ -20,6 +20,7 @@ build/icon.png
 build/installerSidebar.bmp
 build/installerHeader.bmp
 build/installer/
+build/appx/
 
 # Code-signing certificate (private key — never commit)
 build/safelight-cert.pfx

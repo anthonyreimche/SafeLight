@@ -54,6 +54,7 @@ const { buildCSP, galleryOriginsFrom, registerAppScheme, serveAppProtocol } = re
 const { guardPrivileged, isEngineUrl } = require("./window-policy.cjs");
 const { createAtomicWriter } = require("./atomic-write.cjs");
 const { retry } = require("./plugin-files.cjs");
+const { useStoreDataFolder } = require("./store-copy.cjs");
 const { createCrashLog, installMainErrorHandlers, isMainFrameLoadFailure } = require("./crash-recovery.cjs");
 const {
   declaredConnectHosts,
@@ -280,6 +281,7 @@ function run({
   const crashLog = createCrashLog();
   installMainErrorHandlers(proc, crashLog, con.error);
 
+  useStoreDataFolder(app, proc);
   const appUserData = proc.env.SLU_USER_DATA ? path.resolve(proc.env.SLU_USER_DATA) : app.getPath("userData");
   const engineUserData = path.join(appUserData, ENGINE_DIR);
   app.setPath("userData", engineUserData);

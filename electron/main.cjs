@@ -38,6 +38,7 @@ const {
   dialog,
   safeStorage,
 } = require("electron");
+require("./store-copy.cjs").useStoreDataFolder(app, process);
 const path = require("node:path");
 const fs = require("node:fs");
 const crypto = require("node:crypto");
@@ -559,6 +560,7 @@ function updateHost() {
     execPath: process.execPath,
     env: appEnv(),
     startedByPackage: outdatedPackage !== null,
+    windowsStore: process.windowsStore === true,
     osRelease,
     canWrite: (dir) => {
       try {

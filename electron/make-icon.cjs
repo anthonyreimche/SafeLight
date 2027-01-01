@@ -8,6 +8,7 @@
 //                           build/installer.nsh loads the display's one
 //   installerSidebar.bmp, installerHeader.bmp
 //                           the 100 % pair electron-builder is configured with
+//   appx/*.png              the Microsoft Store package's icons and tiles
 // Sources: public/favicon.svg and art/logo/ (see art/logo/README.md).
 // Writes to build/ unless `--out <dir>` is given.
 
@@ -25,6 +26,37 @@ const ICO_SIZES = [16, 24, 32, 48, 64, 128, 256];
 const INSTALLER_SCALES = [100, 125, 150, 175, 200, 250, 300];
 const SIDEBAR_SIZE = [164, 340];
 const HEADER_SIZE = [150, 57];
+
+// The Store package's images: the size at 100 %, and how much of its height the icon
+// fills. Tiles leave room round it, as the ones beside them do.
+const STORE_IMAGES = [
+  ["StoreLogo", 50, 50, 1],
+  ["Square44x44Logo", 44, 44, 1],
+  ["Square150x150Logo", 150, 150, 0.66],
+  ["Wide310x150Logo", 310, 150, 0.66],
+];
+const STORE_SCALES = [100, 125, 150, 200, 400];
+// The taskbar, Start and search draw these without a plate behind them.
+const STORE_TARGET_SIZES = [16, 20, 24, 30, 32, 36, 40, 48, 64, 256];
+
+/** Every image of the Store package: its file, its size, and the icon's side in it. */
+function storeImages() {
+  const scaled = STORE_IMAGES.flatMap(([name, width, height, share]) =>
+    STORE_SCALES.map((scale) => {
+      const [w, h] = installerArtSize([width, height], scale);
+      return { file: `${name}.scale-${scale}.png`, width: w, height: h, icon: Math.round(h * share) };
+    }),
+  );
+  const sized = STORE_TARGET_SIZES.flatMap((size) =>
+    ["", "_altform-unplated", "_altform-lightunplated"].map((form) => ({
+      file: `Square44x44Logo.targetsize-${size}${form}.png`,
+      width: size,
+      height: size,
+      icon: size,
+    })),
+  );
+  return [...scaled, ...sized];
+}
 
 /** Pixel size of installer art drawn at `base` (100 %) for `scale` percent. */
 function installerArtSize(base, scale) {
@@ -89,8 +121,10 @@ async function main(outDir) {
     header: path.join(outDir, "installerHeader.bmp"),
   };
   const scaled = (name, scale) => path.join(outDir, "installer", `${name}-${scale}.bmp`);
+  const storeFile = (name) => path.join(outDir, "appx", name);
   const outputs = [
     ...Object.values(out),
+    ...storeImages().map((image) => storeFile(image.file)),
     ...INSTALLER_SCALES.flatMap((s) => [scaled("sidebar", s), scaled("header", s)]),
   ];
   const sources = [MASTER, SIDEBAR, HEADER];
@@ -113,6 +147,19 @@ async function main(outDir) {
   const ico = await pngToIco(pngs);
   fs.writeFileSync(out.ico, ico);
   fs.writeFileSync(out.png, await render(1024));
+
+  fs.mkdirSync(path.join(outDir, "appx"), { recursive: true });
+  for (const { file, width, height, icon } of storeImages()) {
+    const [left, top] = [Math.floor((width - icon) / 2), Math.floor((height - icon) / 2)];
+    const image = sharp(await render(icon)).extend({
+      left,
+      top,
+      right: width - icon - left,
+      bottom: height - icon - top,
+      background: { r: 0, g: 0, b: 0, alpha: 0 },
+    });
+    fs.writeFileSync(storeFile(file), await image.png().toBuffer());
+  }
 
   // Each scale is drawn from the SVG at that density, not resampled from
   // another size, so every one is sharp.
@@ -152,4 +199,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { ICO_SIZES, INSTALLER_SCALES, viewBoxSize, encodeBmp24, installerArtSize };
+module.exports = { storeImages, ICO_SIZES, INSTALLER_SCALES, viewBoxSize, encodeBmp24, installerArtSize };
