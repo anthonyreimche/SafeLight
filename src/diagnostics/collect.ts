@@ -10,6 +10,7 @@
 import type { ExtensionManifest } from "@/extensions/types";
 import { BUILTIN_EXTENSIONS } from "@/extensions/builtin";
 import { isExtensionDisabled, isPluginRunning } from "@/extensions/loader";
+import { listExtensions } from "@/extensions/bundled";
 import { extensionKinds } from "@/extensions/extension-kinds";
 import { repoFor } from "@/extensions/sources";
 import { useTrust, verificationStatus } from "@/extensions/trust";
@@ -65,7 +66,7 @@ export function reportRedactor(): (text: string) => string {
 
 async function installedManifests(): Promise<ExtensionManifest[]> {
   try {
-    return (await window.safelightNative?.plugins.list()) ?? [];
+    return await listExtensions();
   } catch {
     return [];
   }

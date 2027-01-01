@@ -37,6 +37,7 @@ import {
   useDisabledExtensions,
   usePluginRunning,
 } from "./loader";
+import { bundledManifest, isBundledCopy, listExtensions } from "./bundled";
 import { DEVTOOLS_EXTENSION_ID } from "./official-extensions";
 import { BUILTIN_EXTENSIONS } from "./builtin";
 import { useRegistry } from "./registry";
@@ -170,11 +171,14 @@ async function photosUsing(extensionId: string): Promise<number> {
  *  so it always asks. */
 async function confirmPhotosUsing(id: string, name: string, removing: boolean): Promise<boolean> {
   const count = await photosUsing(id);
-  if (count === 0) {
+  const bundled = removing ? bundledManifest(id) : undefined;
+  if (count === 0 || bundled) {
     if (!removing) return true;
     return confirmDialog({
       title: `Uninstall ${name}`,
-      message: "Its files are deleted from this computer. You can install it again from the open source extension library.",
+      message: bundled
+        ? `Version ${bundled.version}, which comes with Safelight, is used again.`
+        : "Its files are deleted from this computer. You can install it again from the open source extension library.",
       confirmLabel: "Uninstall",
       variant: "danger",
     });
@@ -313,8 +317,7 @@ export function ExtensionManagerPanel() {
   }, [section, devtoolsEnabled]);
 
   const refresh = () => {
-    native?.plugins
-      .list()
+    listExtensions()
       .then((l) => {
         setList(l);
         pruneSources(l);
@@ -646,7 +649,7 @@ export function ExtensionManagerPanel() {
     const e = ownedOf(r);
     if (!e) return undefined;
     const on = e.locked || enabled(e.id);
-    const removable = !!e.manifest && !e.locked;
+    const removable = !!e.manifest && !e.locked && !isBundledCopy(e.manifest);
     const menu: ContextMenuEntry[] = [];
     if (extSettings[e.id] && on) menu.push({ label: "Settings", onClick: () => openSettings(e.id) });
     if (e.repo) {
@@ -807,6 +810,7 @@ export function ExtensionManagerPanel() {
         description: manifest?.description ?? search?.description ?? undefined,
         author: manifest?.author,
         installed: !!manifest,
+        bundled: !!manifest && isBundledCopy(manifest),
         manifest,
         enabled: manifest ? enabled(manifest.id) : false,
         locked: false,
@@ -836,6 +840,7 @@ export function ExtensionManagerPanel() {
         description: manifest.description,
         author: manifest.author,
         installed: true,
+        bundled: isBundledCopy(manifest),
         manifest,
         enabled: enabled(manifest.id),
         locked: false,
@@ -867,7 +872,7 @@ export function ExtensionManagerPanel() {
           onUpdate={() => void update(m.id, repo)}
           onSettings={() => openSettings(m.id)}
           onToggle={() => toggle(m.id, !enabled(m.id))}
-          onUninstall={() => void remove(m.id)}
+          onUninstall={isBundledCopy(m) ? undefined : () => void remove(m.id)}
         />
         {upd.latestTag && <UpdateNotes repo={repo} version={upd.latestTag} />}
       </div>

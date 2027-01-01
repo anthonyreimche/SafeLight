@@ -13,6 +13,7 @@ import { windowRole } from "@/diagnostics/environment";
 import type { ExtensionManifest } from "@/extensions/types";
 import { initExtensionHost } from "@/extensions/host";
 import { isExtensionDisabled, isPluginRunning, useExternalPluginsSettled } from "@/extensions/loader";
+import { listExtensions } from "@/extensions/bundled";
 import { startFailureText, useStartFailures } from "@/extensions/start-failures";
 import { bannedReasonForManifest } from "@/extensions/trust";
 import { speakOnly } from "@/i18n/languages";
@@ -51,7 +52,7 @@ function externalPluginsSettled(): Promise<void> {
 export async function extensionStates(): Promise<EngineExtensionState[]> {
   let manifests: ExtensionManifest[] = [];
   try {
-    manifests = (await window.safelightNative?.plugins.list()) ?? [];
+    manifests = await listExtensions();
   } catch {
     return [];
   }

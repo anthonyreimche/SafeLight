@@ -61,6 +61,8 @@ export interface DetailTarget {
   description?: string;
   author?: string;
   installed: boolean;
+  /** It is the copy that comes with Safelight, with nothing to uninstall. */
+  bundled?: boolean;
   /** Present iff installed. */
   manifest?: ExtensionManifest;
   enabled: boolean;
@@ -438,6 +440,14 @@ export function ExtensionDetail({
                 v{target.manifest.version}
               </span>
             )}
+            {target.bundled && (
+              <span
+                title="This version comes with Safelight. One you install takes its place."
+                className="rounded bg-surface-3 px-1 py-px text-[9px] text-text-muted"
+              >
+                Included
+              </span>
+            )}
             {target.installed && target.manifest && workspaceVersion && (
               <span
                 title={`The workspace open now uses version ${workspaceVersion} in place of ${target.manifest.version} until you leave it`}
@@ -502,7 +512,7 @@ export function ExtensionDetail({
             discontinued={target.discontinued}
             busy={busy !== null}
             onInstallReplacement={onInstallReplacement}
-            onUninstall={target.installed && id && !target.locked ? () => onUninstall(id) : undefined}
+            onUninstall={target.installed && id && !target.locked && !target.bundled ? () => onUninstall(id) : undefined}
           />
         </div>
       )}
@@ -624,7 +634,7 @@ export function ExtensionDetail({
           <LinkBtn label="Discussions" url={`${repoMeta.htmlUrl}/discussions`} />
         )}
         {homepage && <LinkBtn label="Homepage" url={homepage} />}
-        {target.installed && id && !target.locked && !target.discontinued && (
+        {target.installed && id && !target.locked && !target.bundled && !target.discontinued && (
           <button
             disabled={busy !== null}
             onClick={() => onUninstall(id)}

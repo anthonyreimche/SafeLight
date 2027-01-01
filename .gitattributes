@@ -3,3 +3,6 @@
 
 # Git hooks run under sh, which a CR at the end of a line breaks.
 .githooks/* text eol=lf
+
+# Kept byte for byte as released: a checksum of each is recorded.
+public/bundled-extensions/** -text
