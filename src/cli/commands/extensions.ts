@@ -8,7 +8,7 @@ import { CliError, type CommandSpec, COMMAND } from "../types";
 export const extensionsCommand: CommandSpec = {
   verb: "extensions",
   group: "Extensions",
-  summary: "Lists installed extensions: name, id, version, on or off, trust, update available.",
+  summary: "Lists installed extensions and those that come with Safelight: name, id, version, on or off, trust, update available.",
   usage: "extensions",
   examples: [
     `${COMMAND} extensions`,
@@ -36,7 +36,7 @@ export const extensionsCommand: CommandSpec = {
       return { code: 0 };
     }
     ctx.out.print(ctx.out.extensionTable(installed.map((e) => ({
-      name: e.name, id: e.id, version: e.version, enabled: e.enabled, trust: e.trust, update: updates.get(e.id), description: e.description,
+      name: e.name, id: e.id, version: e.included ? `${e.version} (included)` : e.version, enabled: e.enabled, trust: e.trust, update: updates.get(e.id), description: e.description,
     }))));
     return { code: 0 };
   },

@@ -14,7 +14,7 @@ import { historyCursor } from "@/catalog/history-cursor";
 import { guiLooksRunning } from "../commands/doctor";
 import { asShotOf } from "../commands/edit-shared";
 import { DEFAULT_FACTORIES } from "../context";
-import { installedManifests, slugOf } from "../extensions";
+import { includedBeside, installedManifests, slugOf } from "../extensions";
 import { installNodeHost } from "../host";
 import { readSharedSettings } from "../mirror";
 import { createNodeFsBridge } from "../node-fs";
@@ -91,6 +91,9 @@ export const FILE_SOURCES: PromptSources = {
     installHost(env);
     return DEFAULT_FACTORIES.values(env).values();
   },
-  extensionNames: (env) => installedManifests(env.userData).map((m) => slugOf(m.name)),
+  extensionNames: (env) => {
+    const installed = installedManifests(env.userData);
+    return [...installed, ...includedBeside(installed)].map((m) => slugOf(m.name));
+  },
   readDir,
 };
