@@ -60,6 +60,7 @@ import { DevelopStage } from "@/modules/develop/DevelopStage";
 import { ProofToggle } from "@/modules/develop/view-toggles";
 import { setPickDrag, usePickDragStore, type PickDragTool } from "@/modules/develop/pick-drag";
 import { autoAdjust } from "@/hooks/use-auto-adjust";
+import { prefetchNeighbors } from "./develop-sources";
 import { useDevelopRenderer, useTierLabel } from "./use-develop-renderer";
 import type { DevelopTier } from "./use-develop-renderer";
 
@@ -75,6 +76,11 @@ function DevelopModule() {
     </>
   );
 }
+
+vi.mock("./develop-sources", async (importOriginal) => {
+  const real = await importOriginal<typeof import("./develop-sources")>();
+  return { ...real, prefetchNeighbors: vi.fn(real.prefetchNeighbors) };
+});
 
 vi.mock("@/catalog/load-image", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/catalog/load-image")>();
@@ -387,10 +393,48 @@ async function settle() {
   for (let i = 0; i < 10; i++) await new Promise((r) => setImmediate(r));
 }
 
-/** Until the neighbours are asked for and may be decoded: 250 ms after the photo opened
- *  (prefetchNeighbors), and 300 without a render asked for (whenRenderQuiet), which
- *  another clock measures: a timer of just 300 can end a moment before it. */
-const neighboursDue = () => new Promise((r) => setTimeout(r, 330));
+/** jsdom's, before a test runs its frames by hand or on fake timers. */
+const clockFrame = globalThis.requestAnimationFrame;
+
+/** Until the view opened after message `from` has drawn on its first animation frame,
+ *  which posts the mask overlay and a render of its own one or two screen refreshes
+ *  after it mounts. Left to come when it likes, that render can be in flight when a
+ *  test counts the ones an edit asks for, or put the neighbours off (whenRenderQuiet). */
+async function firstFrameDrawn(worker: FakeWorker, from: number) {
+  if (globalThis.requestAnimationFrame !== clockFrame) return;
+  const drawn = () => worker.posted.slice(from).some((m) => m.cmd === "setMaskViz");
+  await act(async () => {
+    while (!drawn()) await new Promise((r) => clockFrame(r));
+  });
+}
+
+/** Answers that no neighbour is on the GPU each time one is asked about, until `seen`
+ *  passes. They are asked for 250 ms after the photo opened (prefetchNeighbors) and
+ *  decoded 300 ms after the last render asked for (whenRenderQuiet): a busy computer
+ *  takes longer over both. */
+async function decodeAhead(worker: FakeWorker, seen: () => void) {
+  const asked = new Set<number>();
+  await act(async () => {
+    await vi.waitFor(
+      () => {
+        for (const m of worker.posted) {
+          if (m.cmd !== "hasSource" || asked.has(m.reqId)) continue;
+          asked.add(m.reqId);
+          worker.reply({ type: "hasSource", reqId: m.reqId, has: false });
+        }
+        seen();
+      },
+      { timeout: 4_000, interval: 5 },
+    );
+    await settle();
+  });
+}
+
+/** Passes once the open photo's neighbours have each been uploaded or passed over. */
+function neighboursDone() {
+  const ahead = vi.mocked(prefetchNeighbors).mock;
+  expect(ahead.settledResults.at(-1)?.type).toBe("fulfilled");
+}
 
 /** Answers every bindSource the worker hasn't answered yet: with `hit`, or with what
  *  the worker's cache holds when it has one (FakeWorker.cache). */
@@ -431,6 +475,7 @@ async function answerRenders(worker: FakeWorker, size?: { width: number; height:
 
 async function open(subject: CatalogPhoto, hit = false, View = Develop, strict = false) {
   FakeWorker.hits = hit;
+  const from = FakeWorker.instances.find((w) => w.posted.some((m) => m.cmd === "init"))?.posted.length ?? 0;
   const view = render(<View subject={subject} />, strict ? { wrapper: StrictMode } : undefined);
   const worker = renderWorker();
   const answered = new Set<number>();
@@ -447,6 +492,7 @@ async function open(subject: CatalogPhoto, hit = false, View = Develop, strict =
     await settle();
   });
   await progress();
+  await firstFrameDrawn(worker, from);
   return {
     worker,
     progress,
@@ -528,7 +574,9 @@ beforeEach(() => {
   FakeWorker.failing = new Set();
   FakeWorker.cache = null;
   FakeWorker.probed = [];
-  vi.mocked(loadPhotoImage).mockClear();
+  // Reset, not cleared: an answer a failed test left unused would go to the next one.
+  vi.mocked(loadPhotoImage).mockReset();
+  vi.mocked(prefetchNeighbors).mockClear();
   decoded = [];
   holdSource = null;
   drawn = [];
@@ -760,9 +808,7 @@ describe("useDevelopRenderer opening a photo", () => {
     useDevelopStore.setState({ photoId: "a" });
 
     const { worker } = await open(shot("a"));
-    await act(async () => {
-      await neighboursDue();
-    });
+    await decodeAhead(worker, neighboursDone);
     const asked = worker.posted.flatMap((m) => (m.cmd === "hasSource" ? [m.key] : []));
     expect(asked[0]).toBe("c:0");
     expect(asked).not.toContain("b:0");
@@ -780,13 +826,7 @@ describe("useDevelopRenderer opening a photo", () => {
     useDevelopStore.setState({ photoId: "a" });
 
     const { worker } = await open(shot("a"));
-    await act(async () => {
-      await neighboursDue();
-      for (const m of worker.posted) {
-        if (m.cmd === "hasSource") worker.reply({ type: "hasSource", reqId: m.reqId, has: false });
-      }
-      await settle();
-    });
+    await decodeAhead(worker, neighboursDone);
     const loads = vi.mocked(loadPhotoImage).mock.calls;
     const opened = loads.find(([p]) => p.id === "a");
     const neighbour = loads.find(([p]) => p.id === "b");
@@ -1098,15 +1138,7 @@ describe("useDevelopRenderer telling what it shows", () => {
       }));
       settlesOnEmbeddedJpeg();
       const { worker, rerender } = await open(raw("a"));
-      await act(async () => {
-        await neighboursDue();
-        for (const m of worker.posted) {
-          if (m.cmd === "hasSource") {
-            worker.reply({ type: "hasSource", reqId: m.reqId, has: false });
-          }
-        }
-        await settle();
-      });
+      await decodeAhead(worker, neighboursDone);
       expect(vi.mocked(loadPhotoImage).mock.calls.map(([p]) => p.id)).toEqual(["a", "b"]);
       const answered = new Set(
         worker.posted.flatMap((m) => (m.cmd === "bindSource" ? [m.reqId] : [])),
@@ -1271,18 +1303,7 @@ describe("useDevelopRenderer keeping fallbacks out of the GPU's source cache", (
     async function openAndPrefetch(id: string) {
       useDevelopStore.setState({ photoId: id });
       const view = await open(shot(id));
-      const asked = new Set<number>();
-      await act(async () => {
-        await neighboursDue();
-        for (let round = 0; round < 3; round++) {
-          for (const m of view.worker.posted) {
-            if (m.cmd !== "hasSource" || asked.has(m.reqId)) continue;
-            asked.add(m.reqId);
-            view.worker.reply({ type: "hasSource", reqId: m.reqId, has: false });
-          }
-          await settle();
-        }
-      });
+      await decodeAhead(view.worker, neighboursDone);
       return view;
     }
 
@@ -2624,17 +2645,10 @@ describe("useDevelopRenderer leaving a photo before its decode starts", () => {
     const view = await open(raw("b"));
     expect(order).toEqual(["b"]);
     const busy = await busyDecoders();
-    await act(async () => {
-      await neighboursDue();
-      for (const m of view.worker.posted) {
-        if (m.cmd === "hasSource") {
-          view.worker.reply({ type: "hasSource", reqId: m.reqId, has: false });
-        }
-      }
-      await settle();
+    await decodeAhead(view.worker, () => {
+      const prefetch = vi.mocked(loadPhotoImage).mock.calls.find(([p]) => p.id === "c");
+      expect(prefetch?.[1]).toMatchObject({ background: true });
     });
-    const prefetch = vi.mocked(loadPhotoImage).mock.calls.find(([p]) => p.id === "c");
-    expect(prefetch?.[1]).toMatchObject({ background: true });
 
     await moveTo(view, raw("a"));
     await act(async () => {
@@ -4470,13 +4484,7 @@ describe("a cached preview whose RAW cache entry is rewritten while it is held",
     vi.mocked(loadPhotoImage).mockImplementationOnce(async () => stale());
 
     const { worker } = await open(shot("a"));
-    await act(async () => {
-      await neighboursDue();
-      for (const m of worker.posted) {
-        if (m.cmd === "hasSource") worker.reply({ type: "hasSource", reqId: m.reqId, has: false });
-      }
-      await settle();
-    });
+    await decodeAhead(worker, neighboursDone);
     expect(sourceMessages(worker)).toContain("upload b:0 bind=false");
     // A background load asks for no completion (load-image.ts), which would
     // push the open photo's out of the waiting slot.

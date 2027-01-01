@@ -45,8 +45,8 @@ let temp: string;
 let bridge: NativeFsBridge;
 /** Folders (by path) said to be on another drive than the rest. */
 let volumes: Record<string, string | null>;
-/** Called before each write, to fail or interfere with it. */
-let onWrite: (file: string) => void;
+/** Called before each write, which waits for it, to fail or interfere with it. */
+let onWrite: (file: string) => void | Promise<void>;
 
 const at = (...parts: string[]) => path.join(temp, ...parts);
 const text = (...parts: string[]) => fs.readFileSync(at(...parts), "utf8");
@@ -58,7 +58,7 @@ beforeEach(() => {
   onWrite = () => {};
   const writer = {
     write: async (file: string, data: Uint8Array) => {
-      onWrite(path.resolve(file));
+      await onWrite(path.resolve(file));
       await fs.promises.mkdir(path.dirname(file), { recursive: true });
       await fs.promises.writeFile(file, data);
     },
@@ -517,18 +517,21 @@ describe("moving the catalogue back into the folder", () => {
 
     it("isn't undone by an open while the move is under way", async () => {
       const { dir } = await work(await keep());
-      let opened: Promise<unknown> | null = null;
-      onWrite = (file) => {
+      let opened: unknown = null;
+      // The move waits in the middle of its writes until the other open has answered:
+      // left to race it, the move can be done, and its lock given back, first.
+      onWrite = async (file) => {
         if (opened || file !== path.join(slOf("D"), "blobs", "a.mask.bin")) return;
         const lockFile = path.join(slOf("D"), "writer.lock");
         const held = JSON.parse(fs.readFileSync(lockFile, "utf8"));
         fs.writeFileSync(lockFile, JSON.stringify({ ...held, host: "studio" }));
-        opened = elsewhere(async () => {}).catch((e: unknown) => e);
+        opened = "opening";
+        opened = await elsewhere(async () => {}).catch((e: unknown) => e);
       };
 
       await move(dir);
 
-      expect(await opened).toMatchObject({ holder: "other-computer" });
+      expect(opened).toMatchObject({ holder: "other-computer" });
       expect(text("D", "shoot", ".safelight", "blobs", "a.mask.bin")).toBe("mask from here");
       expect(ratingIn(slOf("D"), "b")).toBe(4);
     });

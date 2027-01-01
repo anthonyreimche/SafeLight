@@ -201,11 +201,12 @@ describe("the writer lock", () => {
 
   it("is taken over at once from the app's own earlier copy", async () => {
     await bridge.lockProject!(workingDir, "safelight");
+    const tried = vi.spyOn(bridge, "lockProject");
 
-    const started = Date.now();
     const opened = await open();
 
-    expect(Date.now() - started).toBeLessThan(1000);
+    // Refused, then taken over: one that waits for its holder asks every LOCK_POLL_MS.
+    expect(tried).toHaveBeenCalledTimes(2);
     opened.storage.close();
     await opened.storage.released();
     expect(fs.existsSync(lockFile)).toBe(false);
@@ -223,13 +224,13 @@ describe("the writer lock", () => {
 
     it("isn't taken: the open stops at once, saying who holds it", async () => {
       elsewhere();
+      const tried = vi.spyOn(bridge, "lockProject");
 
-      const started = Date.now();
       const failed = open();
 
       await expect(failed).rejects.toBeInstanceOf(ProjectHeldElsewhereError);
       await expect(failed).rejects.toMatchObject({ heldBy: { host: "studio-mac" }, holder: "other-computer", externalPath: null });
-      expect(Date.now() - started).toBeLessThan(1000);
+      expect(tried).toHaveBeenCalledTimes(1);
       expect(holder().token).toBe("theirs");
     });
 
