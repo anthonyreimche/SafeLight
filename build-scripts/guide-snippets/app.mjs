@@ -144,14 +144,28 @@ export class App {
     this.film?.cuts.push({ from, to: now() });
   }
 
-  /** The next step begins here, and the one before it ends. `crop` is the part of the window its snippet shows. */
+  /**
+   * The next step begins here, and the one before it ends. `crop` is the part of
+   * the window its snippet shows, or a function that gets the window ready off
+   * camera and returns that.
+   */
   async step(id, crop) {
     await sleep(500);
+    let area = crop;
+    if (typeof crop === "function") await this.offCamera(async () => (area = await crop()));
     const { width, height } = this.view;
-    const x = Math.max(0, Math.min(crop.x, width - crop.width));
-    const y = Math.max(0, Math.min(crop.y, height - crop.height));
-    this.film.steps.push({ id, t: now(), crop: { ...crop, x, y } });
+    const x = Math.max(0, Math.min(area.x, width - area.width));
+    const y = Math.max(0, Math.min(area.y, height - area.height));
+    this.film.steps.push({ id, t: now(), crop: { ...area, x, y } });
     await sleep(400);
+  }
+
+  /** A click that the next step begins with the result of, without the usual wait. */
+  async clickInto(want, id, crop) {
+    await this.point(want);
+    await sleep(220);
+    await this.press();
+    this.film.steps.push({ id, t: now(), crop });
   }
 
   hold(ms) {
@@ -209,13 +223,11 @@ export class App {
     }
   }
 
-  /** Scroll something to the middle off camera, so its step doesn't begin with a scroll; returns where it is. */
+  /** Scroll something to the middle at once; returns where it is then. */
   async reveal(want) {
     await this.find(want);
-    await this.offCamera(async () => {
-      await this.evaluate(`(${locate})(${JSON.stringify({ ...want, centre: true })})`);
-      await sleep(500);
-    });
+    await this.evaluate(`(${locate})(${JSON.stringify({ ...want, centre: true })})`);
+    await sleep(500);
     return this.find(want);
   }
 

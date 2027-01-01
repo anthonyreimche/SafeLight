@@ -33,7 +33,7 @@ The Extensions panel (**View ▸ Extensions**, or **Ctrl+Shift+X**) is where you
 
    <picture>
      <source media="(prefers-reduced-motion: reduce)" srcset="images/use-extension-still.webp">
-     <img src="images/use-extension.webp" width="720" loading="lazy" style="aspect-ratio:720/594" alt="Compare is clicked under the photo, and a divider with Before on its left and After on its right is dragged across it">
+     <img src="images/use-extension.webp" width="720" loading="lazy" style="aspect-ratio:720/585" alt="Compare is clicked under the photo, and a divider with Before on its left and After on its right is dragged across it">
    </picture>
 
 ### Everything else in the panel

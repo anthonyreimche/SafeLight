@@ -28,6 +28,15 @@ describe("stepTimeline", () => {
     ]);
   });
 
+  it("plays a long step faster, so it stays short", () => {
+    const frames = Array.from({ length: 100 }, (_, i) => frame(i / 10));
+    const shown = stepTimeline(film({ frames }), "one", { ...pace, longest: 5 });
+    const ticks = shown.reduce((n, s) => n + s.ticks, 0);
+    expect(ticks).toBeGreaterThan(45);
+    expect(ticks).toBeLessThanOrEqual(50);
+    expect(shown.at(-1)?.file).toBe("9.9.jpg");
+  });
+
   it("leaves out what happened off camera", () => {
     const shown = stepTimeline(film({ frames: [frame(0), frame(3), frame(8)], cuts: [{ from: 1, to: 9 }] }), "one", pace);
     expect(shown.map((s) => s.file)).toEqual(["0.jpg", "8.jpg"]);

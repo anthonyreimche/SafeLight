@@ -6,14 +6,20 @@ import path from "node:path";
 import sharp from "sharp";
 import { stepTimeline } from "./timeline.mjs";
 
-const PACE = { tick: 0.08, idle: 0.48, last: 1.6 };
+const PACE = { tick: 0.08, idle: 0.48, last: 1.6, longest: 6.5 };
 const LAMP = "#E5172F";
 /** The widest a snippet is shown; a narrower crop is enlarged by up to a quarter. */
 const WIDEST = 720;
 const ENLARGED = 1.25;
 /** Pixels in the file for each pixel on the page, for sharp text on a dense screen. */
 const DENSITY = 1.25;
-const QUALITY = 75;
+/**
+ * Below 85, what moved away leaves faint patches on flat grey. When most of the
+ * picture changes at once there is nothing left to patch and the file is heavy,
+ * so then the lower quality does.
+ */
+const QUALITIES = [85, 72];
+const HEAVY_KB = 600;
 
 function pointerSvg({ x, y, down }, crop, scale, width, height) {
   const px = (x - crop.x) * scale;
@@ -30,9 +36,10 @@ function pointerSvg({ x, y, down }, crop, scale, width, height) {
 async function drawStep(dir, film, step, width) {
   const { crop } = step;
   const shown = stepTimeline(film, step.id, PACE);
-  const filmed = film.view.scale;
+  // The screen's own scaling caps how large the pictures come, so their size says what was filmed.
+  const filmed = (await sharp(path.join(dir, film.frames[0].file)).metadata()).width / film.view.width;
   const box = { left: crop.x, top: crop.y, width: crop.width, height: crop.height };
-  for (const k of Object.keys(box)) box[k] = Math.round(box[k] * filmed);
+  for (const k of Object.keys(box)) box[k] = Math.floor(box[k] * filmed);
   const scale = width / crop.width;
   const height = Math.round(crop.height * scale);
   const pictures = [];
@@ -56,9 +63,12 @@ export async function writeSnippet(dir, film, step, out) {
   const shownWidth = Math.min(WIDEST, Math.round(step.crop.width * ENLARGED));
   const width = Math.round(shownWidth * DENSITY);
   const { height, pictures, delay } = await drawStep(dir, film, step, width);
-  const all = sharp(Buffer.concat(pictures), { raw: { width, height: height * pictures.length, channels: 3, pageHeight: height }, limitInputPixels: false });
+  const stacked = { raw: { width, height: height * pictures.length, channels: 3, pageHeight: height }, limitInputPixels: false };
   const file = path.join(out, `${step.id}.webp`);
-  await all.webp({ quality: QUALITY, effort: 6, loop: 0, delay, smartSubsample: true }).toFile(file);
+  for (const quality of QUALITIES) {
+    await sharp(Buffer.concat(pictures), stacked).webp({ quality, effort: 6, loop: 0, delay, smartSubsample: true }).toFile(file);
+    if (fs.statSync(file).size <= HEAVY_KB * 1024) break;
+  }
   await sharp(pictures.at(-1), { raw: { width, height, channels: 3 } })
     .webp({ quality: 82, smartSubsample: true })
     .toFile(path.join(out, `${step.id}-still.webp`));

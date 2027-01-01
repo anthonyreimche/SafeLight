@@ -39,7 +39,7 @@ Safelight is project-based: instead of importing photos into a central catalogue
 
    <picture>
      <source media="(prefers-reduced-motion: reduce)" srcset="images/open-folder-still.webp">
-     <img src="images/open-folder.webp" width="640" loading="lazy" style="aspect-ratio:640/220" alt="The pointer goes to Open Folder at the top right of the welcome screen and clicks it">
+     <img src="images/open-folder.webp" width="700" loading="lazy" style="aspect-ratio:700/225" alt="The pointer goes to Open Folder at the top right of the welcome screen and clicks it">
    </picture>
 
 2. Pick any folder containing photos. Safelight scans it (including subfolders) and builds thumbnails.
@@ -63,14 +63,14 @@ Culling is going through the photos to find the ones worth editing. A few keys d
 
    <picture>
      <source media="(prefers-reduced-motion: reduce)" srcset="images/rate-photo-still.webp">
-     <img src="images/rate-photo.webp" width="560" loading="lazy" style="aspect-ratio:560/340" alt="A click selects the first photo, and after pressing 4 it shows four stars">
+     <img src="images/rate-photo.webp" width="700" loading="lazy" style="aspect-ratio:700/425" alt="A click selects the first photo, and after pressing 4 it shows four stars">
    </picture>
 
 2. Press **P** to pick a photo you want to edit. A flag marks it.
 
    <picture>
      <source media="(prefers-reduced-motion: reduce)" srcset="images/pick-photo-still.webp">
-     <img src="images/pick-photo.webp" width="560" loading="lazy" style="aspect-ratio:560/340" alt="The first photo gets a pick flag, then the photo beside it is clicked and gets one too">
+     <img src="images/pick-photo.webp" width="700" loading="lazy" style="aspect-ratio:700/425" alt="The first photo gets a pick flag, then the photo beside it is clicked and gets one too">
    </picture>
 
 3. Click **Picks** in the Filters panel to see only those. **All Photos** brings the rest back.
@@ -159,7 +159,7 @@ Exporting makes new image files with your edits in them.
 
    <picture>
      <source media="(prefers-reduced-motion: reduce)" srcset="images/select-photos-still.webp">
-     <img src="images/select-photos.webp" width="560" loading="lazy" style="aspect-ratio:560/340" alt="One photo is clicked, then a second one with Ctrl held, and both have a frame around them">
+     <img src="images/select-photos.webp" width="700" loading="lazy" style="aspect-ratio:700/425" alt="One photo is clicked, then a second one with Ctrl held, and both have a frame around them">
    </picture>
 
 2. In the **Export** panel (docked in the Library, or **View ▸ Export**), choose a format and a size. JPEG at **2048 px** suits the web; choose **Original** for a print or more editing.

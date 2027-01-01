@@ -60,9 +60,8 @@ export const SCENES = [
       await app.glide(900, 160);
     },
     async play(app) {
-      await app.step("open-folder", { x: 640, y: 0, width: 640, height: 220 });
-      await app.click({ text: "Open Folder…" });
-      await app.step("library-fills", { x: 0, y: 0, width: 960, height: 560 });
+      await app.step("open-folder", { x: 720, y: 0, width: 560, height: 180 });
+      await app.clickInto({ text: "Open Folder…" }, "library-fills", { x: 0, y: 0, width: 960, height: 560 });
       await app.thumbnails(PHOTOS);
       await app.hold(1500);
     },
@@ -101,19 +100,19 @@ export const SCENES = [
       await app.drag([-150, -100]);
       await app.click({ css: "button", text: "Done" });
       await app.hold(800);
-      await app.step("warm-colours", await besideSlider(app, "Temp"));
+      await app.step("warm-colours", () => besideSlider(app, "Temp"));
       await app.point(slider("Temp"), { fx: TEMP_AS_SHOT });
       await app.drag([9, 0], [-5, 0]);
-      await app.step("change-exposure", await besideSlider(app, "Exposure"));
+      await app.step("change-exposure", () => besideSlider(app, "Exposure"));
       await app.point(slider("Exposure"));
       await app.drag([10, 0], [-16, 0]);
-      await app.step("recover-highlights", await besideSlider(app, "Highlights"));
+      await app.step("recover-highlights", () => besideSlider(app, "Highlights"));
       await app.point(slider("Highlights"));
       await app.drag([-38, 0]);
-      await app.step("add-vibrance", await besideSlider(app, "Vibrance"));
+      await app.step("add-vibrance", () => besideSlider(app, "Vibrance"));
       await app.point(slider("Vibrance"));
       await app.drag([42, 0]);
-      await app.step("undo-redo", await besideSlider(app, "Vibrance"));
+      await app.step("undo-redo", () => besideSlider(app, "Vibrance"));
       await app.key("z", { modifiers: CTRL });
       await app.hold(1000);
       await app.key("Z", { modifiers: CTRL + SHIFT });
@@ -130,15 +129,16 @@ export const SCENES = [
       await app.click(thumbnail(HEATH));
       await app.click(thumbnail(1), { modifiers: CTRL });
       await app.glide(620, 330);
-      await app.step("choose-format", await exportPanel(app, { text: "JPEG" }, 90));
+      await app.step("choose-format", () => exportPanel(app, { text: "JPEG" }, 90));
       await app.click({ text: "JPEG" });
       await app.click({ text: "2048 px" });
-      await app.step("choose-delivery", await exportPanel(app, { text: "Folder" }, 150));
+      await app.step("choose-delivery", () => exportPanel(app, { text: "Folder" }, 150));
       await app.click({ text: "Folder" });
-      await app.step("export-photos", await exportPanel(app, { text: "Export 2" }, 150));
+      await app.step("export-photos", () => exportPanel(app, { text: "Export 2" }, 150));
       await app.click({ text: "Export 2" });
       await app.find({ text: "Exported", starts: true }, 90_000);
-      await app.hold(1000);
+      await app.point({ text: "Open Folder" });
+      await app.hold(800);
     },
   },
   {
@@ -166,12 +166,15 @@ export const SCENES = [
       await app.click({ text: "I understand" });
       await app.offCamera(() => app.find({ css: '[title^="Disable"]' }, 90_000));
       await app.hold(1000);
-      await app.offCamera(() => app.click({ css: 'button[aria-label="Close"]' }));
-      await app.step("use-extension", { x: 240, y: 100, width: 800, height: 660 });
+      await app.step("use-extension", async () => {
+        await app.click({ css: 'button[aria-label="Close"]' });
+        await app.glide(700, 500);
+        return { x: 240, y: 110, width: 800, height: 650 };
+      });
       await app.click({ text: "Compare" });
       await app.hold(600);
       await app.point({ css: '[style*="pointer-events: none"] > svg' });
-      await app.drag([-200, 0], [360, 0], [-160, 0]);
+      await app.drag([-220, 0], [300, 0]);
     },
   },
 ];
