@@ -11,6 +11,7 @@ import { CURRENT_PROCESS_VERSION, type DevelopParams } from "@/catalog/types";
 import type { ResolvedPipeline } from "@/extensions/pipelines";
 import { withPipeline } from "@/extensions/pipelines";
 import type { FloatFrame } from "../float-frame";
+import { frameCodes, narrowCodes, type FrameCodes } from "../webgl/frame-codes";
 import { WebGLRenderer, type FrameMeasure } from "../webgl/renderer";
 import {
   THUMB_CACHE_FRACTION,
@@ -146,37 +147,59 @@ function withRequest<T>(ctx: WorkerContext, tr: WebGLRenderer, msg: WholeRequest
   }
 }
 
+/** What a request drew: its floats, the canvas holding its picture, or the size
+ *  of the frame that couldn't be drawn whole. */
+type Drawn = { floats: FloatFrame | null } | { picture: OffscreenCanvas } | { tooLarge: { width: number; height: number } };
+
 // The request's frame, drawn on the thumbnail renderer (or read as floats).
-function draw(ctx: WorkerContext, tr: WebGLRenderer, msg: ThumbRenderRequest): FloatRead {
+function draw(ctx: WorkerContext, tr: WebGLRenderer, msg: ThumbRenderRequest): Drawn {
   firstProgram(ctx, tr, msg.params.processVersion, measureOf(msg));
   const { float } = msg;
-  if (float) return tr.readFloatFrame(float.point, Infinity, float.space, float.stage);
-  tr.render();
-  return null;
-}
-
-type FloatRead = ReturnType<WebGLRenderer["readFloatFrame"]>;
-
-// Answers a drawn request with its floats or its encoded frame, the convertToBlob
-// rejection included, so the caller's promise never hangs.
-function answer(ctx: WorkerContext, msg: ThumbRenderRequest, read: FloatRead): void {
-  const { float } = msg;
   if (float) {
-    const stage = float.stage === undefined ? {} : { stage: float.stage };
-    const frame: FloatFrame | null = read && { ...read, space: float.space, point: float.point, ...stage };
-    ctx.respond({ type: "thumbnailFloat", requestId: msg.requestId, frame }, frame ? [frame.data.buffer] : undefined);
-    return;
+    const { point, space, stage } = float;
+    const read = tr.readFloatFrame(point, Infinity, space, stage);
+    return { floats: read && { ...read, space, point, ...(stage === undefined ? {} : { stage }) } };
   }
   const { thumbCanvas } = ctx.state;
   if (!thumbCanvas) throw new Error("thumb canvas unavailable");
+  if (tr.canvasHoldsFrame) {
+    tr.render();
+    return { picture: thumbCanvas };
+  }
+  const codes = frameCodes(tr, tr.signedOutputFor(msg.params));
+  if (tr.contextLost) throw new Error(CONTEXT_LOST);
+  return codes ? { picture: pictureOf(codes) } : { tooLarge: { width: thumbCanvas.width, height: thumbCanvas.height } };
+}
+
+function pictureOf({ data, width, height }: FrameCodes): OffscreenCanvas {
+  const canvas = new OffscreenCanvas(width, height);
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) throw new Error("no 2D canvas for the frame");
+  ctx.putImageData(new ImageData(narrowCodes(data), width, height), 0, 0);
+  return canvas;
+}
+
+// Answers a drawn request with its floats or its encoded frame, the convertToBlob
+// rejection included, so the caller's promise never hangs.
+function answer(ctx: WorkerContext, msg: ThumbRenderRequest, drawn: Drawn): void {
+  const { requestId } = msg;
+  if ("tooLarge" in drawn) {
+    ctx.respond({ type: "thumbnailTooLarge", requestId, ...drawn.tooLarge });
+    return;
+  }
+  if ("floats" in drawn) {
+    const frame = drawn.floats;
+    ctx.respond({ type: "thumbnailFloat", requestId, frame }, frame ? [frame.data.buffer] : undefined);
+    return;
+  }
   // The event may not have been delivered yet; a lost context encodes a blank frame.
-  if (thumbCanvas.getContext("webgl2")?.isContextLost()) throw new Error(CONTEXT_LOST);
+  if (drawn.picture.getContext("webgl2")?.isContextLost()) throw new Error(CONTEXT_LOST);
   const encoding: ImageEncodeOptions = msg.lossless
     ? { type: "image/png" }
     : { type: "image/jpeg", quality: msg.quality ?? DEFAULT_THUMB_JPEG_QUALITY };
-  thumbCanvas.convertToBlob(encoding).then(
-    (blob) => ctx.respond({ type: "thumbnail", requestId: msg.requestId, blob }),
-    (err) => respondThumbError(ctx, msg.requestId, err),
+  drawn.picture.convertToBlob(encoding).then(
+    (blob) => ctx.respond({ type: "thumbnail", requestId, blob }),
+    (err) => respondThumbError(ctx, requestId, err),
   );
 }
 
@@ -202,13 +225,13 @@ function drawThumbnail(
         const missing = bind(tr);
         const drawn = withRequest(ctx, tr, msg, () => {
           if (tr.frameBuilding(measureOf(msg))) return "building";
-          return missing === null ? { read: draw(ctx, tr, msg) } : null;
+          return missing === null ? draw(ctx, tr, msg) : null;
         });
         if (drawn === "building") {
           waitedOn = tr;
           return waitOn(tr);
         }
-        if (drawn) answer(ctx, msg, drawn.read);
+        if (drawn) answer(ctx, msg, drawn);
         else if (missing !== null) ctx.respond({ type: "thumbnailMiss", requestId, key: missing });
       } catch (err) {
         respondThumbError(ctx, requestId, err);

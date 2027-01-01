@@ -306,6 +306,13 @@ html.sl-focus-ring :focus-visible {
   outline-offset: 2px;
   border-radius: 2px;
 }
+/* A segmented control clips to its rounded corners, so its options' ring goes
+   inside them, in a colour that shows on the picked one's fill too. */
+.sl-segmented > button:focus-visible,
+html.sl-focus-ring .sl-segmented > button:focus-visible {
+  outline-color: currentColor;
+  outline-offset: -2px;
+}
 
 /* Preferences ▸ Accessibility ▸ Colour-vision simulation. Filters the whole app
    (chrome + photo) so the user can see how their work reads to colour-blind
@@ -331,6 +338,20 @@ html[data-sl-cvd="tritanopia"] #root {
   --sl-text-sm: 11px;
   --sl-heading-case: uppercase;
   --sl-heading-tracking: 0.1em;
+}
+
+/* Preferences ▸ Interface ▸ Dim around an expanded panel. The bars beside <main>
+   and every dock panel but the one in use fade into their own backgrounds, which
+   stay solid so a floating panel never lets the photo through. The module's view,
+   with the photo and its surround, is neither. What is pointed at, reached with
+   the keyboard or has a menu open shows in full. */
+.sl-dim-around > :not(main) > *,
+.sl-dim-around .sl-dock-panel > * {
+  transition: opacity 150ms cubic-bezier(0.2, 0, 0, 1);
+}
+.sl-dim-around[data-dimmed] > :not(main):not(:hover):not(:has(:focus-visible, [aria-expanded="true"])) > *,
+.sl-dim-around[data-dimmed] .sl-dock-panel:not([data-spotlit]):not(:hover):not(:has(:focus-visible)) > * {
+  opacity: var(--sl-dim-around);
 }
 
 /* Shadows a theme may set: menus, popovers and dialogue cards, then notices and

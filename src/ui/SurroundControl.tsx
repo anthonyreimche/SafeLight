@@ -67,8 +67,8 @@ export function SurroundControl() {
     <div ref={rootRef} className="relative flex items-center gap-1.5">
       <button
         className={btn}
-        title="Darker surround"
-        aria-label="Darker surround"
+        title={t("develop.surround.darker")}
+        aria-label={t("develop.surround.darker")}
         onClick={() => stepCanvasSurround(-1)}
         disabled={idx === 0}
       >
@@ -77,8 +77,8 @@ export function SurroundControl() {
       <button
         ref={triggerRef}
         className={`group ${STATUS_HIT}`}
-        title={`Surround: ${t(cur.labelKey)} — click to choose`}
-        aria-label="Choose surround shade"
+        title={t("develop.surround.tooltip", { shade: t(cur.labelKey) })}
+        aria-label={t("develop.surround.choose")}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
@@ -90,8 +90,8 @@ export function SurroundControl() {
       </button>
       <button
         className={btn}
-        title="Lighter surround"
-        aria-label="Lighter surround"
+        title={t("develop.surround.lighter")}
+        aria-label={t("develop.surround.lighter")}
         onClick={() => stepCanvasSurround(1)}
         disabled={idx === LAST}
       >

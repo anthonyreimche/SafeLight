@@ -107,6 +107,13 @@
       "electron/ipc/window.cjs",
       "electron/issue-link.cjs",
       "electron/kept-folders.cjs",
+      "electron/language.cjs",
+      "electron/locales/de.json",
+      "electron/locales/en.json",
+      "electron/locales/fr.json",
+      "electron/locales/zh-Hans.json",
+      "electron/locales/zh-Hant.json",
+      "electron/mac-menu.cjs",
       "electron/memory-cards.cjs",
       "electron/net-access.cjs",
       "electron/oauth-loopback.cjs",
@@ -123,7 +130,9 @@
       "electron/remote-json-cache.cjs",
       "electron/save-file.cjs",
       "electron/self-update.cjs",
+      "electron/snap.cjs",
       "electron/socket-access.cjs",
+      "electron/store-copy.cjs",
       "electron/store-search.cjs",
       "electron/text-search.mjs",
       "electron/unzip.cjs",
@@ -162,6 +171,20 @@
           "Safelight"
         ]
       }
+    },
+    "appx": {
+      "applicationId": "Safelight",
+      "displayName": "Safelight",
+      "backgroundColor": "transparent",
+      "minVersion": "10.0.17763.0",
+      "maxVersionTested": "10.0.26100.0",
+      "languages": [
+        "en",
+        "fr",
+        "de",
+        "zh-Hans",
+        "zh-Hant"
+      ]
     },
     "mac": {
       "target": [
@@ -376,6 +399,26 @@
         "--filesystem=/run/media",
         "--filesystem=/mnt"
       ]
+    },
+    "snapcraft": {
+      "base": "core24",
+      "core24": {
+        "summary": "Fast RAW photo editor",
+        "confinement": "strict",
+        "grade": "stable",
+        "useLXD": true,
+        "environment": {
+          "ELECTRON_TRASH": "gio"
+        },
+        "plugs": [
+          "browser-support",
+          "home",
+          "removable-media",
+          "network",
+          "network-bind",
+          "audio-playback"
+        ]
+      }
     },
     "nsis": {
       "differentialPackage": false,

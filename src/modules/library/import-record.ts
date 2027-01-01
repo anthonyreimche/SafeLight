@@ -10,6 +10,7 @@ import type { CatalogPhoto, ExifData, LoadedPreview } from "@/catalog/types";
 import { hashContents } from "@/catalog/file-revision";
 import { CURRENT_FILE_READING, hasFileReading, readsOwnCodes } from "@/catalog/file-reading";
 import { savedReason } from "@/catalog/decode-reason";
+import { factsOf, readPicture } from "@/catalog/file-types";
 import { formatOf } from "@/catalog/image-decoders";
 import { parseExifDate, type XmpData } from "@/catalog/exif";
 import { readTags } from "./read-metadata";
@@ -24,7 +25,7 @@ import photoTypes from "../../../electron/photo-types.json";
 import { isTiffName } from "@/raw/tiff-image";
 import type { DecodeFailure } from "@/raw/decode";
 import { getSettings } from "@/state/settings-store";
-import { nativePathOf, readFileSlice, type FileSlice } from "@/project/native-fs";
+import { nativePathOf, partsOf, readFileSlice, type FileSlice } from "@/project/native-fs";
 import { isSourceFile, readSourcePreview, sourceItemOf } from "@/project/library-sources";
 import { createThumbnail } from "./import-thumb-task";
 import {
@@ -54,6 +55,7 @@ function isSupported(file: File): boolean {
   const ext = getExtension(file.name);
   if (isRawFile(file)) return true;
   if (SUPPORTED_EXTENSIONS.has(ext)) return true;
+  if (factsOf(file)) return true;
   return SUPPORTED_TYPES.has(file.type);
 }
 
@@ -80,7 +82,7 @@ export async function buildPreviewBlob(
     return pix && Object.assign(pix.thumb, { frame: turned(pix, bake) });
   }
   try {
-    const file = await photo.fileHandle.getFile();
+    const file = await readPicture(photo.fileHandle, signal);
     const decoded = await decodeImportBitmap(
       file,
       photo.exif.orientation,
@@ -214,7 +216,7 @@ export async function importPhoto(
   directoryHandle: FileSystemDirectoryHandle | null,
 ): Promise<CatalogPhoto | null> {
   if (isSourceFile(fileHandle)) return importSourcePhoto(fileHandle, directoryHandle);
-  const whole = async () => buildPhoto(await fileHandle.getFile(), directoryHandle, fileHandle);
+  const whole = async () => buildPhoto(await readPicture(fileHandle), directoryHandle, fileHandle);
   const named = { name: fileHandle.name } as File;
   const { previewSource, thumbMaxEdge } = getSettings();
   if (!isRawFile(named) || previewSource === "rendered" || distrustsEmbeddedPreview(named))
@@ -227,7 +229,7 @@ export async function importPhoto(
   });
   if (prefix.data.length >= prefix.size) return buildPhoto(file, directoryHandle, fileHandle);
 
-  const tags = await readTags(file);
+  const tags = await readTags(partsOf(fileHandle, prefix));
   const pix = await workerThumb(file, tags.exif.orientation);
   if (!pix) return whole();
   return {
@@ -306,8 +308,9 @@ export async function buildPhoto(
 ): Promise<CatalogPhoto | null> {
   if (!isSupported(file)) return null;
 
+  const facts = factsOf(file);
   const tags = await readTags(file);
-  const { exif } = tags;
+  const exif = { ...tags.exif, ...facts?.exif };
   const bytes = await rawBytesOf(file);
 
   // The metadata-only libraw pass (frame size, plus as-shot WB from cam_mul —
@@ -317,7 +320,7 @@ export async function buildPhoto(
   const [rawMeta, pix, hash] = await Promise.all([
     readRawMetadata(file, undefined, bytes),
     workerThumb(file, exif.orientation, bytes),
-    nativePathOf(fileHandle) !== null && file.size <= HASHED_BYTES ? hashContents(bytes ?? file) : null,
+    nativePathOf(fileHandle) !== null && !facts && file.size <= HASHED_BYTES ? hashContents(bytes ?? file) : null,
   ]);
   if (rawMeta?.colorTemperature && !exif.colorTemperature) {
     exif.colorTemperature = rawMeta.colorTemperature;
@@ -326,7 +329,8 @@ export async function buildPhoto(
   if (rawMeta?.rawExposureBias !== undefined) exif.rawExposureBias = rawMeta.rawExposureBias;
 
   const base = {
-    ...newRecord(file, file.size, tags, directoryHandle, fileHandle),
+    ...newRecord(file, facts?.size ?? file.size, { ...tags, exif }, directoryHandle, fileHandle),
+    ...(facts ? { mimeType: facts.mimeType, dateCreated: facts.taken ?? file.lastModified } : {}),
     ...(hash !== null ? { fileHash: hash } : {}),
   };
 

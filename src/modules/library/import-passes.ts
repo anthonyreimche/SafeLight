@@ -17,6 +17,7 @@ import {
 } from "@/catalog/orient";
 import { hashContents, nextFileRevision, resizedRevision, writtenSince } from "@/catalog/file-revision";
 import { CURRENT_FILE_READING, hasFileReading, LEGACY_FILE_READING, readsOwnCodes } from "@/catalog/file-reading";
+import { factsOf, readPicture } from "@/catalog/file-types";
 import { writeInTurn } from "@/catalog/edit-writes";
 import { losesAt8Bits } from "@/raw/file-probe";
 import { isRawFile } from "@/raw/raw-preview";
@@ -36,7 +37,7 @@ import {
 } from "./import-decode";
 import { decodeFailureReason, mimeTypeFromName } from "./import-record";
 import { isSourceFile, sourceItemOf } from "@/project/library-sources";
-import { readFileSlice } from "@/project/native-fs";
+import { partsOf, readFileSlice } from "@/project/native-fs";
 import { baselineExposureFor } from "@/rendering/baseline-tone";
 
 /** Store what a repair, rebuild or re-import worked out for `photo`, on the photo
@@ -111,7 +112,7 @@ export async function repairMissingPreviews(
     try {
       const raw = isRawFile({ name: photo.filename } as File);
       if (raw && (await unsupportedByEvery(photo))) continue;
-      const file = await photo.fileHandle!.getFile();
+      const file = await readPicture(photo.fileHandle!, signal);
       if (signal?.aborted) return;
       const bytes = await rawBytesOf(file);
       const decoded = storable(
@@ -174,7 +175,7 @@ function withMissedExif(known: ExifData, { orientation: _, ...read }: ExifData):
 
 /**
  * Read the EXIF of each RAW in the catalogue without a capture time again, from
- * the start of its file: an earlier version couldn't read some cameras' files.
+ * the parts of its file that hold it: an earlier version couldn't read some cameras' files.
  * The capture time, the camera and what else the photo lacks are stored on it,
  * and `onRead` is handed the fields that changed; its preview isn't touched. A
  * file that gives no capture time is marked, so later opens leave it alone; one
@@ -197,7 +198,7 @@ export async function readMissingCaptureTimes(
     if (signal?.aborted) return;
     try {
       const head = await readFileSlice(photo.fileHandle!, 0, EXIF_HEAD_BYTES);
-      const read = await parseExif(new Blob([head.data as BlobPart]));
+      const read = await parseExif(partsOf(photo.fileHandle!, head));
       if (signal?.aborted) return;
 
       const current = photoById(useCatalogStore.getState().photos, photo.id);
@@ -423,7 +424,7 @@ export async function rebuildThumbnails(
   for (const photo of todo) {
     if (signal?.aborted) break;
     try {
-      const file = await photo.fileHandle!.getFile();
+      const file = await readPicture(photo.fileHandle!, signal);
       if (signal?.aborted) return { refetched: fromSource.length };
       const bytes = await rawBytesOf(file);
       const decoded = storable(
@@ -582,13 +583,15 @@ export async function reimportPhotos(
       if (change?.fileRevision && !signal?.aborted) await deletePhotoDecodes(photo, { spareKept: true });
     };
     try {
-      const file = await photo.fileHandle!.getFile();
+      const file = await readPicture(photo.fileHandle!, signal);
       // Checked in the step that sends the delete: the next project's cache,
       // which may hold the same key, is set only after its open stops this.
       if (signal?.aborted) break;
       const current = () => photoById(useCatalogStore.getState().photos, photo.id) ?? photo;
       const bytes = await rawBytesOf(file);
-      const hash = await hashContents(bytes ?? file);
+      const facts = factsOf(file);
+      // A still says nothing of whether the file it was made from changed.
+      const hash = facts ? null : await hashContents(bytes ?? file);
       if (signal?.aborted) break;
       if (ifChanged && hash !== null && hash === current().fileHash) {
         const updated = await storeOnCurrent(photo, { fileModified: file.lastModified }, DERIVED_AGAIN);
@@ -611,7 +614,7 @@ export async function reimportPhotos(
       // camera) and, for RAW, the frame size and as-shot WB (metadata-only).
       // Deliberately does NOT re-seed rating / label / keywords from XMP — those
       // are the user's curation now, not the file's.
-      const exif = await parseExif(file);
+      const exif = { ...(await parseExif(file)), ...facts?.exif };
       if (!exif.imageDescription) {
         const xmp = await parseXmp(file);
         if (xmp.title) exif.imageDescription = xmp.title;
@@ -624,10 +627,10 @@ export async function reimportPhotos(
       if (rawMeta?.rawExposureBias !== undefined) exif.rawExposureBias = rawMeta.rawExposureBias;
 
       const meta = {
-        fileSize: file.size,
-        mimeType: file.type || mimeTypeFromName(file.name) || photo.mimeType,
+        fileSize: facts?.size ?? file.size,
+        mimeType: facts?.mimeType || file.type || mimeTypeFromName(file.name) || photo.mimeType,
         exif,
-        dateCreated: parseExifDate(exif.dateTimeOriginal) ?? file.lastModified,
+        dateCreated: facts?.taken ?? parseExifDate(exif.dateTimeOriginal) ?? file.lastModified,
         fileRevision: nextFileRevision(current(), file, hash, readAt),
         fileModified: file.lastModified,
         fileHash: hash ?? undefined,

@@ -12,6 +12,7 @@ import type { ScannedFile } from "./scan";
 const h = vi.hoisted(() => ({ exifOf: new Map<string, unknown>() }));
 
 vi.mock("./native-fs", () => ({
+  partsOf: (_handle: unknown, head: { data: Uint8Array<ArrayBuffer> }) => new Blob([head.data]),
   readFileSlice: async (handle: { name: string }) => ({
     data: new TextEncoder().encode(handle.name),
     size: 100,
@@ -56,5 +57,15 @@ describe("findMoved: sub-second capture time", () => {
     const f = file("new/IMG_1.jpg", { dateTimeOriginal: SHOT, subSecTimeOriginal: "87" });
     const r = record("old/IMG_1.jpg", { dateTimeOriginal: SHOT });
     expect((await findMoved([r], [f], false)).get(f)).toBe(r);
+  });
+});
+
+describe("findMoved: a file without an EXIF capture time", () => {
+  it("goes by when the file was written, not by the date the photo shows", async () => {
+    const f = file("new/MVI_1.MOV", {});
+    const r = { ...record("old/MVI_1.MOV", {}), dateCreated: 5_000_000, fileModified: 0 };
+    expect((await findMoved([r], [f], false)).get(f)).toBe(r);
+    const other = { ...r, fileModified: 60_000 };
+    expect((await findMoved([other], [f], false)).size).toBe(0);
   });
 });

@@ -29,7 +29,7 @@ import type { RendererAvailability } from "@/rendering/render-bridge";
 import type { RenderBridge, FrameResult } from "@/rendering/render-bridge";
 import { setSourcePixels } from "@/rendering/source-pixels";
 import { useDevelopStore, type DevelopState } from "@/state/develop-store";
-import { t } from "@/i18n";
+import { t, useT, type CoreKey } from "@/i18n";
 import { useCatalogStore } from "@/state/catalog-store";
 import { useSettings } from "@/state/settings-store";
 import { usePipelineStore } from "@/extensions/pipelines";
@@ -144,6 +144,14 @@ function drawsSame(a: Pushed, b: Pushed): boolean {
 const LABEL_DELAY_MS = 300;
 const FULL_QUALITY_MS = 1000;
 
+type TierLabel = "loading" | "preview" | "fullQuality";
+
+const TIER_LABEL_TEXT: Record<TierLabel, CoreKey> = {
+  loading: "common.loading",
+  preview: "develop.preview",
+  fullQuality: "develop.fullQuality",
+};
+
 interface LabelState {
   load: string | undefined;
   late: boolean;
@@ -165,15 +173,15 @@ export function useTierLabel(
   tier: DevelopTier | null,
   loading: boolean,
   load: string | undefined,
-): string | null {
+): TierLabel | null {
   const [held, setHeld] = useState(() => freshLabel(load));
   const state = held.load === load ? held : freshLabel(load);
 
-  let label: string | null = null;
+  let label: TierLabel | null = null;
   if (state.late) {
-    if (tier === "final") label = state.sawPreview && !state.doneFull ? "Full quality" : null;
-    else if (tier !== null) label = "Preview";
-    else if (loading) label = "Loading…";
+    if (tier === "final") label = state.sawPreview && !state.doneFull ? "fullQuality" : null;
+    else if (tier !== null) label = "preview";
+    else if (loading) label = "loading";
   }
 
   useEffect(() => {
@@ -185,11 +193,11 @@ export function useTierLabel(
   }, [load]);
 
   useEffect(() => {
-    if (label === "Preview") {
+    if (label === "preview") {
       setHeld((s) => (s.load === load && !s.sawPreview ? { ...s, sawPreview: true } : s));
       return;
     }
-    if (label !== "Full quality") return;
+    if (label !== "fullQuality") return;
     const timer = setTimeout(
       () => setHeld((s) => (s.load === load ? { ...s, doneFull: true } : s)),
       FULL_QUALITY_MS,
@@ -230,6 +238,8 @@ interface RendererStatus {
   tier: DevelopTier | null;
   // The canvas corner's label for it (useTierLabel), or why nothing of the photo shows.
   status: string | null;
+  // Whether `status` says the photo is loading, with nothing of it drawn yet.
+  statusLoading: boolean;
   // Whether the photo's full image is still on its way: from the load's start until
   // its first frame, unless the load ends with none to come (useFullPending).
   fullPending: boolean;
@@ -292,9 +302,10 @@ export function useDevelopRenderer(
       publish: (data) => useDevelopStore.getState().setHistogram(data),
     }),
   );
+  const tr = useT();
   const [cantShow, setCantShow] = useState<string | null>(null);
-  const [settledReason, setSettledReason] = useState<string | null>(null);
-  const [sourceNotice, setSourceNotice] = useState<string | null>(null);
+  const [settledReason, setSettledReason] = useState<CoreKey | null>(null);
+  const [sourceNotice, setSourceNotice] = useState<CoreKey | null>(null);
   const [supported, setSupported] = useState(true);
   const [availability, setAvailability] = useState<RendererAvailability>("starting");
   const [availabilityReason, setAvailabilityReason] = useState<string | null>(null);
@@ -764,8 +775,12 @@ export function useDevelopRenderer(
   );
 
   const label = useTierLabel(tier, loading, photo && `${photo.id}:${fileAccessNonce}`);
+  const said = label ? TIER_LABEL_TEXT[label] : sourceNotice;
   const status =
-    cantShow ?? (label === "Preview" && settledReason ? `Preview (${settledReason})` : (label ?? sourceNotice));
+    cantShow ??
+    (label === "preview" && settledReason
+      ? tr("develop.previewBecause", { reason: tr(settledReason) })
+      : said && tr(said));
 
   return {
     supported,
@@ -781,6 +796,7 @@ export function useDevelopRenderer(
     sourceHeight: sourceSize.height,
     tier,
     status,
+    statusLoading: cantShow === null && label === "loading",
     // Not beside the notice of a renderer that is lost or failed: no frame is coming.
     fullPending: fullWait.pending && cantShow === null && availability === "ready",
     renderStalled,

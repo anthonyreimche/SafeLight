@@ -15,6 +15,7 @@ const crypto = require("node:crypto");
 const { validRepo } = require("./window-policy.cjs");
 const { validManifest } = require("./extension-origins.cjs");
 const { limitMessage } = require("./github-limit.cjs");
+const { say } = require("./language.cjs");
 
 // ── Versions ─────────────────────────────────────────────────────────────────
 // A mirror of src/update/semver.ts (main can't import TypeScript);
@@ -80,6 +81,11 @@ function compareSemver(a, b) {
 
 const isNewer = (current, candidate) => compareSemver(candidate, current) > 0;
 const isPrerelease = (tag) => parsePrerelease(tag) !== null;
+
+function meetsMinimum(current, minimum) {
+  if (compareSemver(current, minimum) >= 0) return true;
+  return isPrerelease(current) && !isPrerelease(minimum) && compareSemver(minimum, parseSemver(current).join(".")) === 0;
+}
 
 // ── GitHub release lists ─────────────────────────────────────────────────────
 
@@ -171,7 +177,8 @@ const findRelease = (list, version) =>
 
 // ── Registry version records ─────────────────────────────────────────────────
 // registry.json carries, per extension, the newest release (and a newer
-// pre-release) or the branch version, so an update check needs no API call.
+// pre-release) or the branch version, and below those the releases an older
+// Safelight would pick, so an update check needs no API call.
 
 const fileName = (url) => {
   const last = new URL(url).pathname.split("/").pop();
@@ -202,6 +209,18 @@ function registryRecord(x, repo, from) {
   return rec;
 }
 
+/** The releases below the latest that an older Safelight would pick, or null
+ *  when the entry doesn't list them. One bad row drops the list: picking from
+ *  what is left could pass over the right version without asking GitHub. */
+function olderRecords(list, repo) {
+  if (!Array.isArray(list)) return null;
+  const records = list.map((x) => {
+    const rec = registryRecord(x, repo, "release");
+    return rec && x.prerelease === true ? { ...rec, prerelease: true } : rec;
+  });
+  return records.every(Boolean) ? records : null;
+}
+
 /** The version record of one registry.json entry, or null when it has none
  *  (an older registry, or a malformed row): callers then ask GitHub. */
 function parseRegistryVersions(e) {
@@ -219,8 +238,17 @@ function parseRegistryVersions(e) {
   if (from === "release") {
     const pre = registryRecord(e.prerelease, e.fullName, "release");
     if (pre && isNewer(latest.version, pre.version)) out.prerelease = pre;
+    const older = olderRecords(e.older, e.fullName);
+    if (older) out.older = older;
   }
   return out;
+}
+
+/** The registry's record of `repo`'s release `version`, or null. */
+function registryRelease(versions, version) {
+  if (!versions || !versions.latest) return null;
+  const { latest, prerelease, older = [] } = versions;
+  return [latest, prerelease, ...older].find((r) => r && compareSemver(r.version, version) === 0) ?? null;
 }
 
 const toRemote = (r) =>
@@ -328,26 +356,32 @@ async function newestRunnable({ list, below, prerelease = false, appVersion, man
     const m = await manifestAt(r.tag);
     if (m && typeof m.version === "string" && compareSemver(m.version, r.version) !== 0) continue;
     const min = m && typeof m.minAppVersion === "string" ? m.minAppVersion : null;
-    if (!min || compareSemver(appVersion, min) >= 0) return r;
+    if (!min || meetsMinimum(appVersion, min)) return r;
   }
   return null;
 }
 
 const runsOn = (appVersion, minAppVersion) =>
-  !minAppVersion || compareSemver(appVersion, minAppVersion) >= 0;
+  !minAppVersion || meetsMinimum(appVersion, minAppVersion);
+
+/** The newest release that runs on `appVersion` when `below` doesn't, or null
+ *  when none does: from the registry when it lists the older versions, else
+ *  from the repo's release list. */
+async function runnableBelow({ registry, releaseList, below, prerelease = false, appVersion, manifestAt }) {
+  if (registry && registry.older)
+    return pickLatest(
+      [registry.latest, ...registry.older].filter((r) => runsOn(appVersion, r.minAppVersion)),
+      { prerelease },
+    );
+  return newestRunnable({ list: await releaseList(), below, prerelease, appVersion, manifestAt });
+}
 
 /** The update check's answer with, when its version needs a newer Safelight
  *  than `appVersion`, the newest version that runs here as `compatible` (null
  *  when none does). */
-async function withRunnable({ remote, appVersion, prerelease = false, releaseList, manifestAt }) {
+async function withRunnable({ remote, registry, appVersion, prerelease = false, releaseList, manifestAt }) {
   if (!remote || runsOn(appVersion, remote.minAppVersion)) return remote;
-  const fit = await newestRunnable({
-    list: await releaseList(),
-    below: remote.version,
-    prerelease,
-    appVersion,
-    manifestAt,
-  });
+  const fit = await runnableBelow({ registry, releaseList, below: remote.version, prerelease, appVersion, manifestAt });
   return { ...remote, compatible: fit ? fit.version : null };
 }
 
@@ -380,21 +414,20 @@ const sourceOf = (r) => (r.from === "branch" ? BRANCH : { kind: "release", relea
 async function resolveInstallSource({ repo, version, registry, releaseList, appVersion, manifestAt }) {
   if (registry) {
     if (registry.releaseError) throw new Error(`${repo}: ${registry.releaseError}`);
-    if (!version) return runnableSource(repo, registry.latest, releaseList, appVersion, manifestAt);
-    const named = [registry.latest, registry.prerelease].find(
-      (r) => r && compareSemver(r.version, version) === 0,
-    );
+    if (!version)
+      return runnableSource({ repo, latest: registry.latest, registry, releaseList, appVersion, manifestAt });
+    const named = registryRelease(registry, version);
     if (named) return sourceOf(named);
   }
   const list = await releaseList();
   if (list.length === 0) return BRANCH;
   if (!version) {
     const latest = pickLatest(list);
-    if (!latest) throw new Error(`${repo} has only pre-releases; choose one from the version list.`);
-    return runnableSource(repo, latest, async () => list, appVersion, manifestAt);
+    if (!latest) throw new Error(say("install.onlyPrereleases", { repo }));
+    return runnableSource({ repo, latest, releaseList: async () => list, appVersion, manifestAt });
   }
   const hit = findRelease(list, version);
-  if (!hit) throw new Error(`${repo} has no release ${version}.`);
+  if (!hit) throw new Error(say("install.noRelease", { repo, version }));
   return { kind: "release", release: hit };
 }
 
@@ -402,7 +435,7 @@ async function resolveInstallSource({ repo, version, registry, releaseList, appV
  *  `appVersion` when `latest` needs a newer Safelight. A registry record
  *  carries its minAppVersion; a release from the list is read at its tag, and
  *  an unreadable manifest leaves the downloaded one to decide. */
-async function runnableSource(repo, latest, releaseList, appVersion, manifestAt) {
+async function runnableSource({ repo, latest, registry, releaseList, appVersion, manifestAt }) {
   if (!appVersion || latest.from === "branch") return sourceOf(latest);
   let min = latest.minAppVersion;
   if (!latest.from) {
@@ -410,17 +443,15 @@ async function runnableSource(repo, latest, releaseList, appVersion, manifestAt)
     min = m && typeof m.minAppVersion === "string" ? m.minAppVersion : undefined;
   }
   if (runsOn(appVersion, min)) return sourceOf(latest);
-  const fit = await newestRunnable({ list: await releaseList(), below: latest.version, appVersion, manifestAt });
+  const fit = await runnableBelow({ registry, releaseList, below: latest.version, appVersion, manifestAt });
   if (fit) return { kind: "release", release: fit };
-  throw new Error(
-    `${repo} has no release that runs on Safelight ${appVersion}. Update Safelight first.`,
-  );
+  throw new Error(say("install.noneRuns", { repo, version: appVersion }));
 }
 
 /** The error for a failed release-list request, naming when GitHub's limit for
  *  unsigned requests resets. */
 function rateLimitMessage(status, headers, repo) {
-  return limitMessage(status, headers) ?? `Couldn't read ${repo}'s releases from GitHub (${status}).`;
+  return limitMessage(status, headers) ?? say("github.releases", { repo, status });
 }
 
 // ── Files and checks ─────────────────────────────────────────────────────────
@@ -476,17 +507,17 @@ async function downloadReleaseFiles({ release, fetchBuffer, readTarball, unzip }
       const buf = await fetchBuffer(zip.url);
       sha256 = sha256Hex(buf);
       if (zip.digest && zip.digest !== sha256)
-        throw new ChecksumMismatch(`${zip.name} doesn't match the checksum GitHub publishes for it, so it wasn't installed.`);
+        throw new ChecksumMismatch(say("install.checksum", { file: zip.name }));
       files = zipFiles(buf, unzip);
     } catch (e) {
       if (e instanceof ChecksumMismatch) throw e;
-      skipped.push(`${zip.name} couldn't be read (${e instanceof Error ? e.message : String(e)})`);
+      skipped.push(say("install.unread", { file: zip.name, reason: e instanceof Error ? e.message : String(e) }));
       continue;
     }
     if (files.some((f) => f.name === "safelight.json")) return { files, origin: zip.name, skipped, sha256 };
-    skipped.push(`${zip.name} has no safelight.json`);
+    skipped.push(say("install.noFile", { source: zip.name, file: "safelight.json" }));
   }
-  return { files: await readTarball(release.tag), origin: "the release's source", skipped, sha256: null };
+  return { files: await readTarball(release.tag), origin: say("install.releaseSource"), skipped, sha256: null };
 }
 
 const sentence = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -496,27 +527,30 @@ const sentence = (s) => s.charAt(0).toUpperCase() + s.slice(1);
  *  Returns the manifest. */
 function checkInstallFiles(
   files,
-  { repo, release = null, origin = "the repo", skipped = [], appOlderThan, appVersion },
+  { repo, release = null, origin = say("install.theRepo"), skipped = [], appOlderThan, appVersion },
 ) {
-  const fail = (what) => new Error(skipped.length ? `${skipped.join("; ")}, and ${what}` : sentence(what));
+  const fail = (problem) =>
+    new Error(
+      skipped.length
+        ? say("install.passedOver", { skipped: skipped.join(say("install.gap")), problem })
+        : sentence(problem),
+    );
   const manifestFile = files.find((f) => f.name === "safelight.json");
-  if (!manifestFile) throw fail(`${origin} has no safelight.json`);
+  if (!manifestFile) throw fail(say("install.noFile", { source: origin, file: "safelight.json" }));
   let manifest;
   try {
     manifest = JSON.parse(manifestFile.data.toString("utf8"));
   } catch {
-    throw fail(`${origin}'s safelight.json isn't valid JSON`);
+    throw fail(say("install.badJson", { source: origin }));
   }
-  if (!validManifest(manifest)) throw new Error("Invalid safelight.json");
+  if (!validManifest(manifest)) throw new Error(say("install.badManifest"));
   if (release && compareSemver(manifest.version, release.version) !== 0)
-    throw new Error(
-      `Release ${release.tag} of ${repo} contains version ${manifest.version} in safelight.json; the author needs to fix the release.`,
-    );
+    throw new Error(say("install.versionMismatch", { tag: release.tag, repo, version: manifest.version }));
   if (manifest.minAppVersion && appOlderThan(manifest.minAppVersion))
     throw new Error(
-      `"${manifest.name}" requires SafeLight ${manifest.minAppVersion} or newer — you have ${appVersion}. Update SafeLight first.`,
+      say("install.needsApp", { name: manifest.name, version: manifest.minAppVersion, installed: appVersion }),
     );
-  if (!files.some((f) => f.name === manifest.main)) throw fail(`${origin} has no ${manifest.main}`);
+  if (!files.some((f) => f.name === manifest.main)) throw fail(say("install.noFile", { source: origin, file: manifest.main }));
   return manifest;
 }
 
@@ -531,12 +565,14 @@ module.exports = {
   isNewer,
   isPrerelease,
   isSemver,
+  meetsMinimum,
   mustContainFor,
   newestRunnable,
   normaliseReleases,
   parseRegistryVersions,
   pickLatest,
   rateLimitMessage,
+  registryRelease,
   remoteFromRegistry,
   remoteFromReleases,
   resolveInstallSource,

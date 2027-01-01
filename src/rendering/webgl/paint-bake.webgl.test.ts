@@ -17,7 +17,7 @@ import {
 } from "@/extensions/api/contributions";
 import { differingBytes } from "./bake-bytes.test-support";
 import { setActiveBrushTips } from "./brush-tips";
-import { bakeCoverage } from "./mask-coverage";
+import { bakeCoverage, strokesReachPast } from "./mask-coverage";
 import { PaintBaker, bakePaint, type PaintBakeResult } from "./paint-bake";
 
 type Rgb = [number, number, number];
@@ -223,5 +223,60 @@ describe("paint brush tips", () => {
     const unknown = bake([layer("a", [dab({ strokeStart: true, tip: "missing" })])]);
     const disc = bake([layer("a", [dab({ strokeStart: true })])]);
     expect(differingBytes(unknown.data, disc.data)).toBe(0);
+  });
+});
+
+describe("a bake that reaches past the photo's edges", () => {
+  const dabs = [dab({ x: -0.05, y: 0.3, radius: 0.1, strokeStart: true }), dab({ x: 0.4, y: 0.5, radius: 0.15, feather: 0.5 })];
+  const past = strokesReachPast([layer("a", dabs)], 1.5);
+  const baked = bakePaint([layer("a", dabs)], 1.5, past);
+  const plain = bake([layer("a", dabs)], 1.5);
+
+  it("reaches only as far as the strokes need, and a half at most", () => {
+    const reach = (over: Partial<PaintDab>, aspect = 1) => strokesReachPast([layer("a", [dab({ radius: 0.1, ...over })])], aspect);
+    expect(reach({})).toBe(0);
+    expect(reach({ x: 0.9 })).toBe(0);
+    expect(reach({ x: 0.95 })).toBe(1 / 8);
+    expect(reach({ x: 0.95 }, 2)).toBe(0);
+    expect(reach({ y: -0.1 })).toBe(1 / 4);
+    expect(reach({ y: -0.3 })).toBe(1 / 2);
+    expect(reach({ x: 3 })).toBe(1 / 2);
+    expect(reach({ x: 0.88, tip: "acme.tip" })).toBe(1 / 8);
+  });
+
+  it("holds the photo's own part as a plain bake does, at the same size", () => {
+    expect(past).toBe(1 / 8);
+    if (!baked) throw new Error("bakePaint returned null");
+    expect(baked.tile).toBe(plain.tile * 1.25);
+    const from = plain.tile / 8;
+    // The browser may antialias a hard edge's pixels a few samples apart when
+    // the same disc is drawn at another place on another canvas.
+    let differing = 0;
+    for (let y = 0; y < plain.tile; y++) {
+      for (let x = 0; x < plain.tile; x++) {
+        const a = plain.data[(y * plain.size + x) * 4 + 3];
+        const b = baked.data[((y + from) * baked.size + x + from) * 4 + 3];
+        if (Math.abs(a - b) > 1) differing++;
+      }
+    }
+    expect(differing).toBeLessThan(plain.tile * 0.05);
+  });
+
+  it("holds what was painted past the edge", () => {
+    if (!baked) throw new Error("bakePaint returned null");
+    const at = (u: number, v: number) => paintAt(baked, 0, (u + past) / (1 + 2 * past), (v + past) / (1 + 2 * past));
+    expect(at(-0.08, 0.3)).toEqual([255, 0, 0, 255]);
+    expect(at(-0.08, 0.6)).toEqual([0, 0, 0, 0]);
+  });
+
+  it("bakes only the dabs a stroke adds, as from scratch, and starts over when the reach changes", () => {
+    const baker = new PaintBaker();
+    const added = [...dabs, dab({ x: -0.02, y: 0.7, radius: 0.05 })];
+    baker.bake([layer("a", dabs)], 1.5, past);
+    const grown = baker.bake([layer("a", added)], 1.5, past);
+    expect(grown?.changed?.w).toBeLessThan(200);
+    expect(grown && differingBytes(grown.data, bakePaint([layer("a", added)], 1.5, past)!.data)).toBe(0);
+    const back = baker.bake([layer("a", added)], 1.5);
+    expect(back && differingBytes(back.data, bake([layer("a", added)], 1.5).data)).toBe(0);
   });
 });

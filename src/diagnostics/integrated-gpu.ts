@@ -8,7 +8,21 @@
 // card with its own memory. Apple's M-series also share memory but have the
 // bandwidth for it, so they are left alone.
 
+import type { AppSettings } from "@/state/settings-store";
+
 const SOFTWARE = "Software rendering";
+
+// Graphics that share the processor's memory pay for every full-size target
+// Develop draws through: a smaller render buffer, a smaller GPU cache, no
+// background decode of the next photo and a histogram that waits for edits to
+// settle.
+export const INTEGRATED_GRAPHICS = {
+  developMaxEdge: 2560,
+  developDynamicDetail: false,
+  gpuSourceCacheBytes: 256 * 1024 * 1024,
+  developPrefetchNeighbors: false,
+  liveHistogram: false,
+} satisfies Partial<AppSettings>;
 
 // ANGLE wraps the device as "ANGLE (Vendor, Device, API)". Inside it, Metal
 // prefixes "ANGLE Metal Renderer: ", Vulkan wraps the device as "Vulkan x.y

@@ -8,6 +8,8 @@
 // their own module so the browse list (ExtensionManagerPanel) and the detail
 // page (ExtensionDetail) can both use them without a circular import.
 
+import { useT } from "@/i18n";
+
 /** Check chip for extensions on the human-reviewed allowlist. Green when the code
  *  in play matches what was reviewed; amber ("stale") when the current version is
  *  newer than the reviewed version, so the running code is past the review point.
@@ -23,14 +25,15 @@ export function VerifiedBadge({
   reviewedVersion?: string;
   stale?: boolean;
 }) {
+  const t = useT();
   const color = stale ? "var(--color-label-yellow)" : "var(--color-label-green)";
   const title = stale
-    ? `A maintainer reviewed ${
-        reviewedVersion ? `version ${reviewedVersion}` : "an earlier version"
-      }, but the current version is newer and has NOT been reviewed — treat it as unverified. It still runs with full access.`
-    : `A maintainer code-reviewed this extension${
-        reviewedVersion ? ` at version ${reviewedVersion}` : " at a point in time"
-      }. Not an endorsement or a guarantee of safety — it still runs with full access, and later updates may not be re-reviewed.`;
+    ? reviewedVersion
+      ? t("store.verified.stale.tooltipAt", { version: reviewedVersion })
+      : t("store.verified.stale.tooltip")
+    : reviewedVersion
+      ? t("store.verified.tooltipAt", { version: reviewedVersion })
+      : t("store.verified.tooltip");
   return (
     <span
       title={title}
@@ -40,13 +43,14 @@ export function VerifiedBadge({
       style={{ background: `color-mix(in srgb, ${color} 16%, transparent)` }}
     >
       <span style={{ color }}>{iconOnly && stale ? "✓*" : "✓"}</span>
-      {!iconOnly && (stale ? "Verified*" : "Verified")}
+      {!iconOnly && t(stale ? "store.verified.stale" : "store.verified")}
     </span>
   );
 }
 
 /** Red chip for banned extensions; `reason` is shown on hover. */
 export function FlaggedBadge({ reason, large }: { reason: string; large?: boolean }) {
+  const t = useT();
   return (
     <span
       title={reason}
@@ -54,7 +58,7 @@ export function FlaggedBadge({ reason, large }: { reason: string; large?: boolea
         large ? "px-1.5 py-0.5 text-[10px]" : "px-1 py-px text-[9px]"
       }`}
     >
-      Flagged unsafe
+      {t("store.flagged")}
     </span>
   );
 }

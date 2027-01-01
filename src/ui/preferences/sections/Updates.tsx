@@ -12,23 +12,32 @@ import {
   dismissVersion,
   installVersion,
   openUrl,
+  resolveCurrentVersion,
+  updatedByMicrosoftStore,
   updateSupportFor,
   type CheckResult,
   type ReleaseEntry,
   type UpdateChannel,
 } from "@/update/update-checker";
+import { SnapStoreButton } from "@/update/SnapStoreButton";
 import { btnCls, Field, OptionRow, ToggleField } from "@/ui/preferences/fields";
 import type { PrefSection } from "@/ui/preferences/section-model";
+import { isPrerelease } from "@/update/semver";
 import { t, useT } from "@/i18n";
 
 /** View release + Download where this copy can install the release (Update &
  *  restart where it replaces itself), or one Open release page button where
- *  it can't. */
+ *  it can't. `goBackTo` names the earlier version an install would go back to.
+ *  `inHistory` leaves out the store, which only has the newest version. */
 function ReleaseActions({
   release,
+  goBackTo,
+  inHistory = false,
   className = "",
 }: {
   release: Pick<ReleaseEntry, "tag" | "releasesUrl" | "assetNames">;
+  goBackTo?: string;
+  inHistory?: boolean;
   className?: string;
 }) {
   const t = useT();
@@ -66,6 +75,7 @@ function ReleaseActions({
       >
         {t("prefs.updates.viewRelease")}
       </button>
+      {support === "store" && !inHistory && <SnapStoreButton className="shrink-0 px-2 py-0.5 text-[10px]" />}
       {(support === "install" || support === "restart") &&
         (state === "downloading" ? (
           <span className="shrink-0 text-[10px] text-text-muted">{t("prefs.updates.downloading")}</span>
@@ -89,9 +99,12 @@ function ReleaseActions({
                   },
                 );
               }}
+              title={goBackTo && t("prefs.updates.goBack.tip")}
               className="rounded bg-slider-fill px-2 py-0.5 text-[10px] font-medium text-on-accent hover:opacity-90"
             >
-              {support === "restart" ? t("prefs.updates.updateAndRestart") : t("prefs.updates.download")}
+              {goBackTo
+                ? t("prefs.updates.goBack", { version: goBackTo })
+                : support === "restart" ? t("prefs.updates.updateAndRestart") : t("prefs.updates.download")}
             </button>
             {state === "error" && (
               <span className="max-w-[180px] truncate text-[9px] text-danger" title={errMsg}>
@@ -143,6 +156,22 @@ function CheckResultBadge({
           {t("prefs.updates.upToDate", { version: result.currentVersion })}
         </p>
       );
+    case "on-prerelease":
+      return (
+        <div className="flex items-center gap-2 rounded border border-border bg-surface-2 px-3 py-2 text-[11px]">
+          <span className="text-text-primary">
+            {t("prefs.updates.onPrerelease", { version: result.currentVersion })}{" "}
+            <span className="text-text-muted">
+              {result.opensSavedWork
+                ? t("prefs.updates.latestFull", { version: result.release.version })
+                : t("prefs.updates.cantOpen", { release: result.release.version })}
+            </span>
+          </span>
+          {result.opensSavedWork && (
+            <ReleaseActions release={result.release} goBackTo={result.release.version} className="ml-auto" />
+          )}
+        </div>
+      );
     case "update-available":
       return (
         <div className="flex items-center gap-2 rounded border border-border bg-surface-2 px-3 py-2 text-[11px]">
@@ -160,6 +189,7 @@ function CheckResultBadge({
             }}
             className="ml-auto text-text-muted hover:text-text-primary"
             title={t("prefs.updates.dismiss")}
+            aria-label={t("prefs.updates.dismiss")}
           >
             ×
           </button>
@@ -177,13 +207,31 @@ export function UpdatesSection() {
   const [releases, setReleases] = useState<ReleaseEntry[] | null>(null);
   const [loadingReleases, setLoadingReleases] = useState(false);
   const [releasesError, setReleasesError] = useState<string | null>(null);
+  const [byStore, setByStore] = useState(false);
 
-  const checkNow = async () => {
+  useEffect(() => {
+    let alive = true;
+    void updatedByMicrosoftStore().then((is) => {
+      if (alive) setByStore(is);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const checkNow = async (on: UpdateChannel) => {
     setChecking(true);
     setResult(null);
-    const r = await checkForUpdateNow(__APP_VERSION__, channel);
+    const r = await checkForUpdateNow(__APP_VERSION__, on);
     setResult(r);
     setChecking(false);
+  };
+
+  const pickChannel = async (picked: UpdateChannel) => {
+    updateSettings({ updateChannel: picked });
+    setResult(null);
+    // Leaving pre-releases while on one: the check offers the way back.
+    if (picked === "stable" && isPrerelease(await resolveCurrentVersion())) await checkNow(picked);
   };
 
   const loadReleases = async () => {
@@ -199,43 +247,49 @@ export function UpdatesSection() {
 
   return (
     <div className="flex flex-col gap-4">
-      <ToggleField
-        label={t("prefs.updates.checkOnStartup")}
-        hint={t("prefs.updates.checkOnStartup.hint")}
-        checked={checkForUpdates}
-        onChange={(v) => updateSettings({ checkForUpdates: v })}
-      />
+      {byStore ? (
+        <p className="text-[11px] text-text-secondary">{t("prefs.updates.byMicrosoftStore")}</p>
+      ) : (
+        <>
+          <ToggleField
+            label={t("prefs.updates.checkOnStartup")}
+            hint={t("prefs.updates.checkOnStartup.hint")}
+            checked={checkForUpdates}
+            onChange={(v) => updateSettings({ checkForUpdates: v })}
+          />
 
-      <Field
-        label={t("prefs.updates.channel")}
-        hint={t("prefs.updates.channel.hint")}
-      >
-        <OptionRow<UpdateChannel>
-          value={channel}
-          options={[
-            { value: "all", label: t("prefs.updates.channel.all") },
-            { value: "stable", label: t("prefs.updates.channel.stable") },
-          ]}
-          onChange={(v) => updateSettings({ updateChannel: v })}
-        />
-      </Field>
+          <Field
+            label={t("prefs.updates.channel")}
+            hint={t("prefs.updates.channel.hint")}
+          >
+            <OptionRow<UpdateChannel>
+              value={channel}
+              options={[
+                { value: "all", label: t("prefs.updates.channel.all") },
+                { value: "stable", label: t("prefs.updates.channel.stable") },
+              ]}
+              onChange={(v) => void pickChannel(v)}
+            />
+          </Field>
 
-      <div className="border-t border-border-subtle pt-3" />
+          <div className="border-t border-border-subtle pt-3" />
 
-      <Field label={t("prefs.updates.manualCheck")}>
-        <button
-          onClick={() => void checkNow()}
-          disabled={checking}
-          className={btnCls}
-        >
-          {checking ? t("prefs.updates.checking") : t("prefs.updates.checkNow")}
-        </button>
-        {result && (
-          <div className="mt-2">
-            <CheckResultBadge result={result} onDismiss={() => setResult(null)} />
-          </div>
-        )}
-      </Field>
+          <Field label={t("prefs.updates.manualCheck")}>
+            <button
+              onClick={() => void checkNow(channel)}
+              disabled={checking}
+              className={btnCls}
+            >
+              {checking ? t("prefs.updates.checking") : t("prefs.updates.checkNow")}
+            </button>
+            {result && (
+              <div className="mt-2">
+                <CheckResultBadge result={result} onDismiss={() => setResult(null)} />
+              </div>
+            )}
+          </Field>
+        </>
+      )}
 
       <div className="border-t border-border-subtle pt-3" />
 
@@ -276,7 +330,21 @@ export function UpdatesSection() {
                     {r.body.split("\n")[0].replace(/^[#\s*-]+/, "").trim()}
                   </span>
                 )}
-                <ReleaseActions release={r} className="ml-auto" />
+                {r.opensSavedWork ? (
+                  <ReleaseActions release={r} inHistory className="ml-auto" />
+                ) : (
+                  <div className="ml-auto flex shrink-0 items-center gap-2">
+                    <span className="text-[10px] text-text-muted" title={t("prefs.updates.cantOpen", { release: r.version })}>
+                      {t("prefs.updates.cantOpen.short")}
+                    </span>
+                    <button
+                      onClick={() => openUrl(r.releasesUrl)}
+                      className="shrink-0 rounded border border-border px-2 py-0.5 text-[10px] text-text-primary hover:bg-surface-3"
+                    >
+                      {t("prefs.updates.viewRelease")}
+                    </button>
+                  </div>
+                )}
               </div>
             ))}
           </div>

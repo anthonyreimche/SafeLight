@@ -35,6 +35,7 @@ import {
   workspaceLock,
   workspaceShowing,
 } from "@/extensions/dock";
+import { sentences, shownMessage, t } from "@/i18n";
 import { moduleEntry, useRegistry } from "@/extensions/registry";
 import { isPlainObject } from "@/project/fs";
 import { detachedModule } from "@/state/detach";
@@ -205,7 +206,7 @@ async function applyNow(lock: WorkspaceLock, source: LockSource, key: string, na
     if (texts.length)
       refusedNotice = notifyCore(`${NOTICE}-refused`, {
         tone: "warning",
-        message: `Some of “${name}”'s extension versions can't be used here. ${texts.join(" ")}`,
+        message: t("workspace.refused.some", { name, reasons: sentences(texts) }),
       });
   };
   if (plan.swaps.length === 0) {
@@ -243,7 +244,7 @@ async function applyNow(lock: WorkspaceLock, source: LockSource, key: string, na
       if (!copy) {
         const review = await checkReview(entry.repo, entry.version);
         if (gen !== generation) break;
-        const progress = notifyCore(NOTICE, { tone: "info", message: `Getting ${label}…`, progress: i / plan.swaps.length });
+        const progress = notifyCore(NOTICE, { tone: "info", message: t("workspace.getting", { extension: label }), progress: i / plan.swaps.length });
         try {
           copy = await bridge.install({ id, version: entry.version, repo: entry.repo, sha256: entry.sha256 });
         } finally {
@@ -263,7 +264,7 @@ async function applyNow(lock: WorkspaceLock, source: LockSource, key: string, na
         if (answer !== true) {
           const declined = copy.folder;
           await bridge.discard(declined).catch(() => {});
-          if (answer) problems.push(`${label}: ${answer}`);
+          if (answer) problems.push(t("workspace.refused", { extension: label, reason: answer }));
           continue;
         }
         if (gen !== generation) break;
@@ -273,8 +274,12 @@ async function applyNow(lock: WorkspaceLock, source: LockSource, key: string, na
       const folder = copy.folder;
       await bridge.accept(folder).catch((e) => console.warn(`[workspace] couldn't note the yes for ${folder}:`, e));
     } catch (e) {
-      const why = e instanceof Error ? e.message : String(e);
-      problems.push(`${label}: ${why}${swap.installed ? `; your ${swap.installed} stays in use.` : "."}`);
+      const said = { extension: label, reason: shownMessage(e) };
+      problems.push(
+        swap.installed
+          ? t("workspace.refused.failedStays", { ...said, installed: swap.installed })
+          : t("workspace.refused.failed", said),
+      );
     }
   }
   if (gen !== generation) {
@@ -287,7 +292,7 @@ async function applyNow(lock: WorkspaceLock, source: LockSource, key: string, na
     redrawPreviewsUsing(Object.keys(swaps));
     notifyCore(`${NOTICE}-done`, {
       tone: "success",
-      message: `Using ${count} extension ${count === 1 ? "version" : "versions"} from “${name}” until you leave it. Edits made meanwhile are written by them.`,
+      message: t("workspace.using", { count, name }),
     });
   }
   refused(problems);

@@ -10,6 +10,7 @@
 // away for the session.
 
 import { create } from "zustand";
+import { listed, useT, type Translate } from "@/i18n";
 import { useExternalPluginsSettled } from "@/extensions/loader";
 import { getExtensionName } from "@/extensions/param-registry";
 import { useTrust } from "@/extensions/trust";
@@ -29,24 +30,20 @@ export const useDismissedShortcutClashes = create<{ keys: ReadonlySet<string> }>
 const clashKey = (c: ShortcutClash): string =>
   [c.combo, c.holder.id, ...c.others.map((o) => o.id).sort()].join("\n");
 
-const listed = (names: string[]): string =>
-  names.length <= 1
-    ? (names[0] ?? "")
-    : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
-
-function sentence(c: ShortcutClash): string {
+function sentence(t: Translate, c: ShortcutClash): string {
   const keys = prettyCombo(c.combo);
   const losers = [...new Set(c.others.map((o) => getExtensionName(o.extensionId ?? "")))];
   if (c.holder.extensionId === undefined) {
-    return `${listed(losers)} ${losers.length === 1 ? "uses" : "use"} ${keys}, one of Safelight's own shortcuts; Safelight keeps it.`;
+    return t("shortcuts.clash.core", { count: losers.length, extensions: listed(losers), keys });
   }
   const holder = getExtensionName(c.holder.extensionId);
   const names = [...new Set([holder, ...losers])].sort((a, b) => a.localeCompare(b));
-  if (names.length === 1) return `${holder} uses ${keys} twice; ${c.holder.label} has it.`;
-  return `${listed(names)} ${names.length === 2 ? "both" : "all"} use ${keys}; ${holder} has it.`;
+  if (names.length === 1) return t("shortcuts.clash.twice", { extension: holder, keys, action: c.holder.label });
+  return t("shortcuts.clash.extensions", { count: names.length, extensions: listed(names), keys, holder });
 }
 
 export function ShortcutClashNotice() {
+  const t = useT();
   const settled = useExternalPluginsSettled((s) => s.settled);
   const overrides = useKeybindings((s) => s.overrides);
   // Re-render as extensions register their actions, and as the verified
@@ -66,9 +63,9 @@ export function ShortcutClashNotice() {
   };
   // More than one clash would crowd the top bar: count them, and name each
   // in the tooltip.
-  const sentences = clashes.map(sentence);
+  const sentences = clashes.map((c) => sentence(t, c));
   const message =
-    sentences.length === 1 ? sentences[0] : `${sentences.length} extension shortcuts share keys with other actions.`;
+    sentences.length === 1 ? sentences[0] : t("shortcuts.clash.many", { count: sentences.length });
   return (
     <div role="status" className="flex min-w-0 items-center gap-2 text-[11px] text-text-secondary">
       <span className="truncate text-text-primary" title={sentences.join("\n")}>
@@ -78,7 +75,7 @@ export function ShortcutClashNotice() {
         onClick={choose}
         className="shrink-0 whitespace-nowrap rounded border border-border px-2.5 py-1 text-[11px] text-text-primary hover:bg-surface-3"
       >
-        Choose keys
+        {t("shortcuts.choose")}
       </button>
       <DismissButton onClick={dismiss} />
     </div>

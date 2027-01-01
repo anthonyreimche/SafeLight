@@ -3,14 +3,15 @@
 // attribution-preservation term (GPL v3 §7b) — see LICENSE. This notice must
 // be preserved in derived versions.
 
-// RGB profiles made of lookup tables alone, against LittleCMS (through sharp),
+// RGB and CMYK profiles made of lookup tables, against LittleCMS (through sharp),
 // which reads the same profile from the same TIFF.
 
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 import { encodeTiff } from "@/modules/export/tiff";
-import { lutIccProfile, type LutProfileSpec } from "./icc.test-support";
-import { embeddedInputColour, readsAsSrgb, type InputColour } from "./input-colour";
+import { inkXyz, lutIccProfile, type LutProfileSpec } from "./icc.test-support";
+import { embeddedInkColour, embeddedInputColour, PCS_TO_REC709, readsAsSrgb, type InputColour } from "./input-colour";
+import { buildTiffWithTrailer, field, TYPE } from "@/raw/tiff.test-support";
 
 /** Linear Rec.709 for device RGB codes in [0, 1]. */
 function toRec709(colour: InputColour | null, codes: readonly number[]): number[] {
@@ -55,6 +56,25 @@ async function littleCms(icc: Uint8Array, codes: readonly number[]): Promise<num
     .raw({ depth: "ushort" })
     .toBuffer({ resolveWithObject: true });
   return Array.from(new Uint16Array(data.buffer, data.byteOffset, data.length / 2), (v) => v / 65535);
+}
+
+/** 8-bit CMYK pixels in a row, with their profile. */
+function inkTiff(codes: number[], icc: Uint8Array): Uint8Array {
+  const fields = (at: number) => [
+    field(256, TYPE.LONG, codes.length / 4),
+    field(257, TYPE.LONG, 1),
+    field(258, TYPE.SHORT, 8, 8, 8, 8),
+    field(259, TYPE.SHORT, 1),
+    field(262, TYPE.SHORT, 5),
+    field(273, TYPE.LONG, at),
+    field(277, TYPE.SHORT, 4),
+    field(278, TYPE.LONG, 1),
+    field(279, TYPE.LONG, codes.length),
+    field(34675, TYPE.UNDEFINED, ...icc),
+  ];
+  const trailer = Uint8Array.from(codes);
+  const { trailerOffset } = buildTiffWithTrailer([{ fields: fields(0) }], { trailer });
+  return new Uint8Array(buildTiffWithTrailer([{ fields: fields(trailerOffset) }], { trailer }).buffer);
 }
 
 const furthest = (a: readonly number[], b: readonly number[]) => a.reduce((most, v, i) => Math.max(most, Math.abs(v - b[i])), 0);
@@ -119,5 +139,65 @@ describe("a profile made of lookup tables", () => {
     ["to another profile's codes", (bytes) => bytes.set(new TextEncoder().encode("RGB "), 20)],
   ])("is refused %s", (_, change) => {
     expect(damaged(change)).toBeNull();
+  });
+});
+
+describe("a CMYK profile", () => {
+  const KIND: LutProfileSpec = { tag: "mft2", pcs: "Lab ", inks: true, gridPoints: [9, 9, 9] };
+  const xyzOf = (icc: Uint8Array, inks: readonly number[]): number[] => {
+    const ink = embeddedInkColour(icc);
+    if (!ink) throw new Error("the profile was refused");
+    const xyz = new Float64Array((inks.length / 4) * 3);
+    ink.toXyz(Float64Array.from(inks, (v, i) => ink.curves[i % 4](v)), xyz);
+    return [...xyz];
+  };
+  const levels = [0, 0.5, 1];
+  const INKS = levels.flatMap((c) => levels.flatMap((m) => levels.flatMap((y) => levels.map((k) => [c, m, y, k]))));
+
+  it.each<LutProfileSpec>([
+    KIND,
+    { ...KIND, tag: "mft2", pcs: "XYZ " },
+    { ...KIND, tag: "mft1" },
+    { ...KIND, tag: "mAB " },
+    { ...KIND, tag: "mAB ", matrix: true },
+  ])("gives each ink's colour: $tag to $pcs, $matrix", (spec) => {
+    // The first curves undo to nodes of the grid, where nothing is interpolated.
+    const gammas = [1.2, 1.4, 1.1, 1.3];
+    const onNodes = INKS.map((inks) => inks.map((ink, i) => ink ** (1 / gammas[i])));
+    const expected = onNodes.flatMap(inkXyz);
+
+    expect(furthest(xyzOf(lutIccProfile(spec), onNodes.flat()), expected)).toBeLessThan(spec.tag === "mft1" ? 0.02 : 2e-3);
+  });
+
+  it("gives what LittleCMS does between the nodes", async () => {
+    const icc = lutIccProfile(KIND);
+    const steps = [0, 37, 111, 160, 255];
+    const codes = steps.flatMap((c) => steps.flatMap((m) => steps.flatMap((y) => steps.flatMap((k) => [c, m, y, k]))));
+    const { data, info } = await sharp(inkTiff(codes, icc)).toColourspace("srgb").raw().toBuffer({ resolveWithObject: true });
+    const xyz = xyzOf(icc, codes.map((v) => v / 255));
+    const ours = Array.from({ length: xyz.length }, (_, i) => {
+      const [x, y, z] = xyz.slice(i - (i % 3), i - (i % 3) + 3);
+      const m = PCS_TO_REC709.slice((i % 3) * 3, (i % 3) * 3 + 3);
+      return encode(Math.min(1, Math.max(0, m[0] * x + m[1] * y + m[2] * z)));
+    });
+
+    const theirs = Array.from(data, (v) => v / 255);
+
+    expect(info.channels).toBe(3);
+    // Its own grid lies between this one's nodes, so single colours differ more.
+    expect(ours.reduce((sum, v, i) => sum + Math.abs(v - theirs[i]), 0) / ours.length).toBeLessThan(1 / 255);
+    expect(furthest(ours, theirs)).toBeLessThan(6 / 255);
+  });
+
+  it.each<[string, (bytes: Uint8Array, view: DataView) => void]>([
+    ["cut short", (_, view) => view.setUint32(140, view.getUint32(140) - 6000)],
+    ["for three channels", (bytes, view) => bytes.set([3], view.getUint32(136) + 8)],
+    ["of all zeros", (bytes, view) => bytes.fill(0, view.getUint32(136) + 52)],
+    ["said to be for RGB", (bytes) => bytes.set(new TextEncoder().encode("RGB "), 16)],
+  ])("is refused %s", (_, change) => {
+    const icc = lutIccProfile(KIND);
+    change(icc, new DataView(icc.buffer));
+
+    expect(embeddedInkColour(icc)).toBeNull();
   });
 });

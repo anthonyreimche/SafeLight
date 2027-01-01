@@ -29,7 +29,7 @@ export function DevFolderControls({ variant }: { variant: Variant }) {
           <input
             value={folder ?? ""}
             readOnly
-            placeholder="No folder selected"
+            placeholder="No folder selected" aria-label="Extensions folder"
             spellCheck={false}
             title={folder ?? undefined}
             className="min-w-0 flex-1 rounded bg-surface-2 px-2 py-1 text-text-primary outline-none placeholder:text-text-muted"
@@ -73,7 +73,7 @@ export function DevFolderControls({ variant }: { variant: Variant }) {
         <input
           value={folder ?? ""}
           readOnly
-          placeholder="No folder selected"
+          placeholder="No folder selected" aria-label="Extensions folder"
           spellCheck={false}
           title={folder ?? undefined}
           className="min-w-0 flex-1 rounded bg-surface-2 px-2 py-1 text-[11px] text-text-primary outline-none placeholder:text-text-muted"

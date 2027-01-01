@@ -255,9 +255,10 @@ function LayoutRow({
       <button
         onClick={onClick}
         title={hint}
+        aria-current={active ? "true" : undefined}
         className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-left"
       >
-        <span className="w-3 shrink-0 text-[11px] text-slider-fill">
+        <span aria-hidden="true" className="w-3 shrink-0 text-[11px] text-slider-fill">
           {active ? "✓" : ""}
         </span>
         <span
@@ -289,7 +290,7 @@ function RowButton({
   children,
 }: {
   title: string;
-  /** Accessible name, when the visible glyph or word isn't enough. */
+  /** Accessible name, when the tooltip doesn't say which layout it acts on. */
   label?: string;
   /** Set on a button that shows or hides something beneath its row. */
   expanded?: boolean;
@@ -299,7 +300,7 @@ function RowButton({
   return (
     <button
       title={title}
-      aria-label={label}
+      aria-label={label ?? title}
       aria-expanded={expanded}
       onClick={onClick}
       className="rounded px-1.5 py-0.5 text-[12px] leading-none text-text-muted hover:bg-surface-4 hover:text-text-primary"

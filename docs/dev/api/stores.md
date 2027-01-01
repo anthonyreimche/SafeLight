@@ -136,7 +136,7 @@ Treat it as read-only. Core writes through its own `updateSettings`, which saves
 
 | Group | Keys |
 |---|---|
-| Interface | `uiScale`, `reduceMotion`, `uiFont`, `chipStyle` (3.2.9: `"chip"` or `"pill"`, how every chip looks), `selectedRowStyle` (3.2.9: `"accent"` or `"neutral"`, the tint behind every selected list row; draw it with `tokens.rowSelected`), `sliderJumpToCursor`, `colourInControls` (3.2.10: decorative colour in controls is drawn, such as a `Slider`'s `trackBackground`, a `NodeCurveEditor`'s `axisGradient` and a `MarkerStrip`'s `gradient`; off by default. Gate colour you paint yourself on it too), `dropdownWheelSelect`, `highlightTopSuggestion` (3.2.9: a suggestion list starts with its first row highlighted, so Enter takes it), `editingHighlights`, `colorOverrides`, `autoSaveCollapsedPanels`, `soloPanels` (3.2.8: expanding a dock panel collapses the others in its column), `pinnedPanels` (3.2.8: ids of the panels pinned to the top of their side column), `floatPanelHeight` (3.2.8: floating panels can be given a height), `offEffectControls` (3.2.10: `"hide"` or `"dim"`, what a `Section` whose `enabled` is false does with its body) |
+| Interface | `uiScale`, `reduceMotion`, `uiFont`, `chipStyle` (3.2.9: `"chip"` or `"pill"`, how every chip looks), `selectedRowStyle` (3.2.9: `"accent"` or `"neutral"`, the tint behind every selected list row; draw it with `tokens.rowSelected`), `sliderJumpToCursor`, `colourInControls` (3.2.10: decorative colour in controls is drawn, such as a `Slider`'s `trackBackground`, a `NodeCurveEditor`'s `axisGradient` and a `MarkerStrip`'s `gradient`; off by default. Gate colour you paint yourself on it too), `dropdownWheelSelect`, `highlightTopSuggestion` (3.2.9: a suggestion list starts with its first row highlighted, so Enter takes it), `editingHighlights`, `colorOverrides`, `autoSaveCollapsedPanels`, `soloPanels` (3.2.8: expanding a dock panel collapses the others in its column), `pinnedPanels` (3.2.8: ids of the panels pinned to the top of their side column), `floatPanelHeight` (3.2.8: floating panels can be given a height), `panelDim` (3.3.1: how far the other panels and the bars fade around the expanded panel in use, 0 to 0.8), `offEffectControls` (3.2.10: `"hide"` or `"dim"`, what a `Section` whose `enabled` is false does with its body) |
 | Canvas | `canvasSurroundOverride`, `canvasSurround`, `assessBorderPct`, `windowDim` |
 | Accessibility | `highContrast`, `strongFocus`, `largerText`, `largerControls`, `lowercaseHeadings`, `reduceTransparency`, `showLabelNames` (3.3.1: a photo's colour label is written on its thumbnail and in its list row), `keyboardCanvasEditing`, `colorVisionFilter`, `syncOSAccessibility` |
 | Startup, Library | `restoreLastProject`, `defaultGridSize`, `defaultSortField`, `defaultSortDirection`, `confirmRemovePhotos`, `showSubfolderPhotos`, `thumbnailFileType`, `thumbnailEdited`, `thumbnailCrop` (3.2.8: `"result"` or `"frame"`) |
@@ -329,7 +329,7 @@ Read core's own models rather than keeping a copy: copies drift, and a value wor
 - Render a photo from its look in `api.catalog.getLook(photoId)` (3.2.8): for a photo with no edit, that is exactly what Develop opens it on, this build's defaults at the current process version with the photo's as-shot white balance. Don't use `normalizeParams({})`: params without a `processVersion` are a version 1 edit, drawn with the frozen version 1 look and every installed stage.
 - Built-in stages add their entries from `params` (Detail noise reduction) and win over the same keys in `paramBag`. Set `luminanceNR` and `colorNR` to 0 for a frame without it.
 - `renderPhotoFrame` decodes from a JPEG. Pass `lossless: true` (PNG, 3.0.1) for a frame that carries data. A lossless or float frame is `null` where only the grid's camera preview could stand in for the photo.
-- `renderPhotoFrame` with `maxEdge` (3.2.10) draws the photo at that long edge instead of small, up to its own size (`Infinity` for all of it) and the GPU's largest texture: another photo drawn into an export at the export's size, say. The source is held at that size apart from the measuring one, so the first large frame costs a decode at that size. Anything but a positive number draws the small frame; older builds ignore it.
+- `renderPhotoFrame` with `maxEdge` (3.2.10) draws the photo at that long edge instead of small, up to its own size (`Infinity` for all of it) and the GPU's largest texture: another photo drawn into an export at the export's size, say. The source is held at that size apart from the measuring one, so the first large frame costs a decode at that size. Anything but a positive number draws the small frame; older builds ignore it. The frame is always the whole photo: one the graphics card can't draw whole is `null`, with the reason in the console. Before 3.3.1 a frame of more than about 33 megapixels (5760 × 5760 pixels in all) held only the lower left part of the photo, so an extension that has to work there should ask for less.
 - `renderPhotoFloatFrame` is at most 640 px on its long edge; `maxEdge` asks for up to 2048 px (3.3.1; older builds take it at `"mask"` only). Its `finalSource` is false while a preview stood in for the photo (on every frame from 3.3.1): measure again later rather than keep what such a frame gave. Read several frames of one photo at one `point` where you can: the first frame at a point builds a GPU program of its own, which takes seconds on Windows when it hasn't been built before. From 3.3.1 the frame waits for it while Develop goes on drawing; on older builds Develop stands still meanwhile.
 - `renderPhotoFloatFrame` at `point: "mask"` (3.2.8) is the live mask capture's frame for any photo, read at `maxEdge` up to 2048 px (default 640) from a source held at 2048 px, with `inputKey` and `finalSource` (false when a stored or embedded preview stood in for the original).
 
@@ -405,7 +405,7 @@ onExport(cb: (run: { extensionId; photoIds; jobs: { settings; folder }[]; result
 
 - A PNG renders at 8 bits whatever the Preference says, unless you pass `pngBitDepth: 16` (3.1.0).
 - `blob` is `null` for a photo that couldn't be decoded, or whose original is out of reach. `failure` then says why, worded for the user, where that is known (3.3.1).
-- `standIn` says what an image was made from when that isn't the photo's original in full: `"preview"`, the camera's preview inside a RAW Safelight can't open; `"decoder"`, another decoder's reading, the usual one having failed, so colours and detail may differ; `"smaller"`, a frame smaller than the size you asked for, because the whole one is too large for this computer to read or draw. It is absent for a photo rendered in full. Say so to the person when you hand them the image. A photo that would come out complete another time (no memory left, a decode that took too long, a file that can't be read right now) has no image instead: before 3.3.1 it could be rendered from the camera's preview or a smaller cached copy without a word. Needs Safelight 3.3.1.
+- `standIn` says what an image was made from when that isn't the photo's original in full: `"preview"`, the camera's preview inside a RAW Safelight can't open; `"decoder"`, another decoder's reading, the usual one having failed, so colours and detail may differ; `"smaller"`, a frame smaller than the size you asked for, because the whole one is too large for this computer to read or draw; `"incomplete"`, what could be read of a RAW whose file is cut short on disk, so part of the photo may be missing. More words may be added, so have an answer for one you don't know. It is absent for a photo rendered in full. Say so to the person when you hand them the image. A photo that would come out complete another time (no memory left, a decode that took too long, a file that can't be read right now) has no image instead: before 3.3.1 it could be rendered from the camera's preview or a smaller cached copy without a word. Needs Safelight 3.3.1.
 - `width` and `height` include a `processPixels` mat. If a `process(blob)` resizes the file, read the size from the blob.
 - `stagesDrawnWithout` lists, by stage id, the effects the photo's edit calls for that its render went without because they couldn't run on this graphics card: a shader that failed to build, or no room on the GPU for a stage's result. It is absent when every effect drew. Check it before you ship or reuse a render: such a photo doesn't look as it does in Develop. Needs Safelight 3.2.10.
 - Export processors (a watermark, say) run on every `renderPhotos` render, as they do on an export. Pass `processors: false` to run none, for a frame you use as source pixels rather than as a delivered file (Safelight 3.2.0).
@@ -542,7 +542,7 @@ onMemoryCards(listener: (cards) => void): () => void;
 
 These are what Card Ingest is built on: read a card, plan names and folders, then hand each shot to `importFiles` with `unique`.
 
-- `readMetadata` reads the EXIF and XMP Safelight reads when it imports a file, before it is imported, so a file can be named, sorted or filed by its capture date first. A desktop file handle reads the file's first 256 KB, and on to its first MiB only when no capture time turned up; a HEIF file is read whole. `dateCreated` is the capture time, else the file's modification time. It is null for a type Safelight doesn't import, by its name, or a file that can't be read. Canon CR3 files are read too (their EXIF sits in Canon's own boxes), and import now dates them from the start as well.
+- `readMetadata` reads the EXIF and XMP Safelight reads when it imports a file, before it is imported, so a file can be named, sorted or filed by its capture date first. A desktop file handle reads the file's first 256 KB, and on to its first MiB only when no capture time turned up; a HEIF, X3F or CRW file is read on to the parts that hold its details, wherever they lie. `dateCreated` is the capture time, else the file's modification time. It is null for a type Safelight doesn't import, by its name, or a file that can't be read. Canon CR3 files are read too (their EXIF sits in Canon's own boxes), and import now dates them from the start as well.
 - `isSupportedName` is the project scan's rule for which files are photos.
 - `isRawName(name)` (3.2.9) says whether a name is one of the RAW formats, by its extension. A RAW photo is developed from its sensor data and shows the camera's preview until that decode lands; a stage pass can tell the two apart only with this, since the preview arrives as an ordinary bitmap (`uSrcLinear` false, as for a JPEG).
 - `captureTimeMs(exif)` (3.2.9) is when a photo was taken: its EXIF date-time with the sub-second digits, in milliseconds. EXIF has no time zone, so the camera's reading is taken as UTC. Only differences between photos mean anything, and a daylight-saving change can't reorder a time-lapse. It is null for a photo without a usable time. Use it to put a burst or a sequence in capture order rather than reading the date yourself.
@@ -630,6 +630,37 @@ A library source is a set of photos kept somewhere other than a folder on disk, 
 - **Items.** Give `size` when you know it (an original of another size is not kept), `width`/`height` (the upright frame: no preview is read at import to turn it by; without them a photo takes its preview's size when the grid first reads it, and its original's when that is first decoded), `exif` (with `orientation` when the file carries one: it turns the photo upright; fields of the wrong type, and those the RAW decode learns, are left out) and `taken`. A name Safelight can't import (a video) is left out, as in a folder.
 - **Timeouts.** Core bounds `list` at 2 minutes and `readPreview` at 1 minute; bound `readOriginal` yourself by the file's size.
 - The last source project opened reopens at the next launch once its extension has registered the source (up to 15 seconds later; the launch doesn't wait for it), as a folder does, unless something else was opened meanwhile.
+
+### Files that aren't photos (3.4.0)
+
+```ts
+registerFileType(type: FileTypeContribution): void;
+unregisterFileType(id: string): void;
+
+interface FileTypeContribution {
+  id: string;                     // globally unique, e.g. "my-ext.clip"
+  label: string;                  // "Video"
+  extensions: readonly string[];  // [".mp4", ".mov"]: ones Safelight doesn't open itself
+  still(handle: FileSystemFileHandle, request: { signal: AbortSignal }): Promise<FileStill | null>;
+}
+
+interface FileStill {
+  image: Blob | null;             // PNG, JPEG, WebP or AVIF, sRGB, upright, at full size
+  mimeType: string;               // "video/mp4", kept as the photo's mimeType
+  taken?: number;                 // ms since the epoch; default the file's modification time
+  exif?: Partial<ExifData>;       // { cameraMake, cameraModel, … }
+}
+```
+
+Shows a kind of file Safelight doesn't open, such as video clips, in the Library. You give one still picture per file, and core does the rest with it: import, grid preview, Develop, edits, exports.
+
+- **The record is a photo's.** Ratings, labels, keywords, stacks, collections, moves and renames work on it, and `fileHandle` is the file itself. Read it with `api.files.readRange`, as `getFile()` takes the whole file into memory. Tell such photos apart by `mimeType` or the file's name.
+- **The still is what is edited.** Give the same frame each time: Develop opens it, and a mask or a crop is made on it. `still` runs when a file is imported, opened, exported or has its preview made again, up to eight files at a time, so queue decodes that need much memory.
+- **Without a still.** Answer `image: null` for a file you can't decode: it is in the Library without a picture. A throw leaves a new file out until the next open.
+- **An export writes the still** and says so (`standIn: "still"`). Export the file itself from a tool of your own.
+- **An open project** is read again when your type covers files it had left out. At launch core remembers the types of the last run, so their files are there before your extension has started.
+- **Folders on disk only.** The files of a library source stay left out.
+- **With your extension off**, and in Safelight before 3.4.0, the files show as missing originals. Their records, ratings and edits stay in the catalogue and are whole again when it is back.
 
 ### Decoders (3.2.6)
 
@@ -947,10 +978,10 @@ saveBeside(photo: CatalogPhoto, data: Blob, suffix: string, ext: string): Promis
 // CommandContribution = { name, summary, usage: string[], examples?, subcommands?: { name, summary }[], run(ctx) }
 ```
 
-A console verb your extension adds, such as `gmic` for a G'MIC extension. The Terminal extension's console runs it in the app, and the `safelight` command runs it from a terminal: `safelight gmic blur 3 -- @all`. One `run` function serves both; its context says which one called.
+A console verb your extension adds, such as `gmic` for a G'MIC extension. The Terminal extension's console runs it in the app, as does the command palette from Safelight 3.4.0, which lists it by its `summary` and asks for its words, showing `usage`, `subcommands` and `examples`; and the `safelight` command runs it from a terminal: `safelight gmic blur 3 -- @all`. One `run` function serves both; its context says which one called.
 
 - `name` is a lower-case letter, then 1 to 31 lower-case letters, digits or `-`. A `safelight` verb (`export`, `set`…), one of the prompt's own words (`cd`, `next`, `prev`, `close`, `home`, `clear`, `cls`, `exit`, `quit`, `open`) or a name another extension holds is refused with a warning. Registering a name you hold replaces it. Your commands go when your extension stops.
-- `run(ctx)` gets `ctx.words`, the words after the verb exactly as typed: nothing in them is read as an option, so `-blur` stays a word. `ctx.photos` are the photos it acts on (the Develop photo or the Library selection in the Terminal, the photos the command line chose in the CLI), and may be empty. `ctx.caller` is `"app"` or `"cli"`, and `ctx.from` the id of the extension that ran it, or `"cli"`.
+- `run(ctx)` gets `ctx.words`, the words after the verb exactly as typed: nothing in them is read as an option, so `-blur` stays a word. `ctx.photos` are the photos it acts on (the Develop photo or the Library selection in the Terminal, the photos the command line chose in the CLI), and may be empty. `ctx.caller` is `"app"` or `"cli"`, and `ctx.from` the id of the extension that ran it, `"safelight"` for the command palette, or `"cli"`.
 - Write with `ctx.print` (the output proper; under `--json` the CLI leaves it out), `ctx.info` and `ctx.warn` (notes), and `ctx.progress(text)`, whose `update(text, fraction?)` and `done(text?)` move and end the line. Give a script something to read with `ctx.result(value)`: plain JSON data, the last call wins.
 - Stop when `ctx.signal` aborts (Ctrl+C, the Terminal's stop). Throw to fail: the message is what the person sees, and `run` rejects with your error.
 - `ctx.saveBeside(photo, blob, suffix, ext)` keeps a result as a new photo in the photo's folder, named after it: `IMG_1-gmic.png`, then `IMG_1-gmic-2.png` and on to `-99` while a name is taken. Nothing is overwritten. `suffix` is 1 to 32 lower-case letters, digits or `-`, and `ext` a type of photo Safelight opens (`png`, `tif`, `jpg`…). It resolves with the new file's name. In the app the file is imported at once; under the CLI it is written now and imported when the command ends. Where it goes comes from the catalogue's record of the photo, never from the object you pass.
@@ -959,7 +990,7 @@ A console verb your extension adds, such as `gmic` for a G'MIC extension. The Te
 
 **Running another extension's command** (what the Terminal does) needs `"permissions": { "commands": true }` in your `safelight.json`; without it `run` rejects with a `NotAllowedError`. Pass the words, the photos and where the output goes. `run` resolves with the command's result and the names it saved, and rejects with the command's own error, or when nobody registered the name. `list` gives every extension's commands, by name; `subscribe` calls you when that list changes.
 
-`onRun` calls you after each command an extension runs through `run` in this window ends well, with its words, its photos and the extension that ran it: what a recorder needs to run it again. A command that throws isn't told. It needs the same permission, and throws a `NotAllowedError` without it. Returns the unsubscribe function. Needs Safelight 3.3.1.
+`onRun` calls you after each command run in this window, by an extension through `run` or from the command palette, ends well, with its words, its photos and the extension that ran it: what a recorder needs to run it again. A command that throws isn't told. It needs the same permission, and throws a `NotAllowedError` without it. Returns the unsubscribe function. Needs Safelight 3.3.1.
 
 **Offering it to the `safelight` command.** The CLI reads your manifest, not your running code, so declare each command there too:
 

@@ -75,6 +75,10 @@ export interface DockState {
   /** The panel last pressed or focused, marked `data-active` for stylesheets.
    *  Never saved. */
   active: string | null;
+  /** The panel last used while expanded in a side column or floating: the one
+   *  "Dim around an expanded panel" leaves alone (see spotlitPanel). Never
+   *  saved. */
+  spotlit: string | null;
 }
 
 /** A rail as a panel that left it remembers it, for finding or rebuilding it. */
@@ -143,13 +147,32 @@ export const useDockStore = create<DockState>(() => ({
   target: null,
   closed: [],
   active: null,
+  spotlit: null,
 }));
 
 // The panel in use is a panel on screen in the module it was used in.
 useDockStore.subscribe((s, prev) => {
-  if (s.active === null) return;
-  if (s.module !== prev.module || !s.open.includes(s.active)) useDockStore.setState({ active: null });
+  const gone = (id: string | null) => id !== null && (s.module !== prev.module || !s.open.includes(id));
+  if (gone(s.active)) useDockStore.setState({ active: null });
+  if (gone(s.spotlit)) useDockStore.setState({ spotlit: null });
 });
+
+/** Where an expanded panel stands out from the rest: null for a collapsed one,
+ *  and for one in a bottom strip, which is passed through (the Filmstrip) while
+ *  another panel is being worked in. */
+export function spotlightSide(s: DockState, id: string): DockSide | null {
+  if (s.collapsed[id]) return null;
+  if (id in s.floating) return "floating";
+  const side = s.rails.find((r) => r.panels.includes(id))?.side;
+  return side && side !== "bottom" ? side : null;
+}
+
+/** The expanded panel to dim around, while it is on screen. */
+export function spotlitPanel(s: DockState): string | null {
+  if (s.spotlit === null) return null;
+  const side = spotlightSide(s, s.spotlit);
+  return side && !s.hidden[side] ? s.spotlit : null;
+}
 
 export const openList = (rails: RailState[], floating: Record<string, FloatState>) => [
   ...rails.flatMap((r) => r.panels),

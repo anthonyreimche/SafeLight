@@ -14,6 +14,8 @@ export default {
   "prefs.interface.soloPanels.hint": "展開一個面板會收合同一欄中的其他面板，以免長面板把其餘面板擠出畫面。按住 Alt 按一下面板可單獨展開或收合它。關閉則維持預設：按一下展開或收合一個面板，按住 Alt 按一下只展開該面板。",
   "prefs.interface.floatPanelHeight": "調整浮動面板的高度",
   "prefs.interface.floatPanelHeight.hint": "浮動面板會多出可拖曳的底邊和角落，讓它可以和工作區一樣高。按兩下任一處可讓高度重新符合面板內容。關閉則維持預設：浮動面板的高度與其內容一致。",
+  "prefs.interface.panelDim": "展開的面板周圍變暗",
+  "prefs.interface.panelDim.hint": "在你正在使用的展開面板周圍，其他面板、頂端列和底部列變暗的程度，讓該面板的控制項更突出；面板位於側欄或浮動在相片上時都適用。相片及其周圍區域永遠不會變暗。指向變暗的部分可恢復正常顯示；收合該面板即可結束變暗。預設值 0% 不會使任何部分變暗。",
   "prefs.interface.percent": "百分比",
   "prefs.interface.assessBorder": "色彩評估邊框",
   "prefs.interface.windowDim": "背景變暗",

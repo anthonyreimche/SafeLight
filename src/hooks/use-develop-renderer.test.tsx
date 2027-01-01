@@ -60,7 +60,8 @@ import { ViewportImage, assessMatPx } from "@/ui/ViewportImage";
 import type { ImageWindow } from "@/ui/viewport-view";
 import { endHandover } from "@/ui/canvas-handover";
 import { DevelopCanvas } from "@/modules/develop/DevelopCanvas";
-import { GRAPHICS_STILL_WORKS, GRAPHICS_UNAVAILABLE, useGraphics } from "@/state/graphics-store";
+import { tEnglish } from "@/i18n";
+import { useGraphics } from "@/state/graphics-store";
 import { DevelopStage } from "@/modules/develop/DevelopStage";
 import { ProofToggle } from "@/modules/develop/view-toggles";
 import { setPickDrag, usePickDragStore, type PickDragTool } from "@/modules/develop/pick-drag";
@@ -386,9 +387,17 @@ function renderWorker(): FakeWorker {
   return worker;
 }
 
+/** Lets what is under way run on until it waits on something the test controls. It
+ *  counts turns of the event loop, not time: a timer takes 15 ms on Windows, and ten
+ *  in a row made this the file the whole run waited for. */
 async function settle() {
-  for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0));
+  for (let i = 0; i < 10; i++) await new Promise((r) => setImmediate(r));
 }
+
+/** Until the neighbours are asked for and may be decoded: 250 ms after the photo opened
+ *  (prefetchNeighbors), and 300 without a render asked for (whenRenderQuiet), which
+ *  another clock measures: a timer of just 300 can end a moment before it. */
+const neighboursDue = () => new Promise((r) => setTimeout(r, 330));
 
 /** Answers every bindSource the worker hasn't answered yet: with `hit`, or with what
  *  the worker's cache holds when it has one (FakeWorker.cache). */
@@ -759,7 +768,7 @@ describe("useDevelopRenderer opening a photo", () => {
 
     const { worker } = await open(shot("a"));
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 300));
+      await neighboursDue();
     });
     const asked = worker.posted.flatMap((m) => (m.cmd === "hasSource" ? [m.key] : []));
     expect(asked[0]).toBe("c:0");
@@ -779,7 +788,7 @@ describe("useDevelopRenderer opening a photo", () => {
 
     const { worker } = await open(shot("a"));
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 300));
+      await neighboursDue();
       for (const m of worker.posted) {
         if (m.cmd === "hasSource") worker.reply({ type: "hasSource", reqId: m.reqId, has: false });
       }
@@ -1097,7 +1106,7 @@ describe("useDevelopRenderer telling what it shows", () => {
       settlesOnEmbeddedJpeg();
       const { worker, rerender } = await open(raw("a"));
       await act(async () => {
-        await new Promise((r) => setTimeout(r, 300));
+        await neighboursDue();
         for (const m of worker.posted) {
           if (m.cmd === "hasSource") {
             worker.reply({ type: "hasSource", reqId: m.reqId, has: false });
@@ -1271,7 +1280,7 @@ describe("useDevelopRenderer keeping fallbacks out of the GPU's source cache", (
       const view = await open(shot(id));
       const asked = new Set<number>();
       await act(async () => {
-        await new Promise((r) => setTimeout(r, 300));
+        await neighboursDue();
         for (let round = 0; round < 3; round++) {
           for (const m of view.worker.posted) {
             if (m.cmd !== "hasSource" || asked.has(m.reqId)) continue;
@@ -2624,7 +2633,7 @@ describe("useDevelopRenderer leaving a photo before its decode starts", () => {
     expect(order).toEqual(["b"]);
     const busy = await busyDecoders();
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 300));
+      await neighboursDue();
       for (const m of view.worker.posted) {
         if (m.cmd === "hasSource") {
           view.worker.reply({ type: "hasSource", reqId: m.reqId, has: false });
@@ -3772,18 +3781,18 @@ describe("useTierLabel", () => {
     after(299);
     expect(view.result.current).toBeNull();
     after(1);
-    expect(view.result.current).toBe("Preview");
+    expect(view.result.current).toBe("preview");
     view.rerender({ tier: "preview", loading: true, photoId: "a" });
-    expect(view.result.current).toBe("Preview");
+    expect(view.result.current).toBe("preview");
   });
 
   it("says Full quality for about a second when the full image replaces a Preview", () => {
     const view = label({ tier: "stored" });
     after(300);
     view.rerender({ tier: "final", loading: false, photoId: "a" });
-    expect(view.result.current).toBe("Full quality");
+    expect(view.result.current).toBe("fullQuality");
     after(999);
-    expect(view.result.current).toBe("Full quality");
+    expect(view.result.current).toBe("fullQuality");
     after(1);
     expect(view.result.current).toBeNull();
   });
@@ -3802,13 +3811,13 @@ describe("useTierLabel", () => {
     after(300);
     view.rerender({ tier: "preview", loading: false, photoId: "a" });
     after(5000);
-    expect(view.result.current).toBe("Preview");
+    expect(view.result.current).toBe("preview");
   });
 
   it("says Loading… while nothing of the photo shows, and nothing once that load fails", () => {
     const view = label();
     after(300);
-    expect(view.result.current).toBe("Loading…");
+    expect(view.result.current).toBe("loading");
     view.rerender({ tier: null, loading: false, photoId: "a" });
     expect(view.result.current).toBeNull();
   });
@@ -3817,11 +3826,11 @@ describe("useTierLabel", () => {
     const view = label();
     after(300);
     view.rerender({ tier: "preview", loading: true, photoId: "a" });
-    expect(view.result.current).toBe("Preview");
+    expect(view.result.current).toBe("preview");
 
     const quick = label();
     after(300);
-    expect(quick.result.current).toBe("Loading…");
+    expect(quick.result.current).toBe("loading");
     quick.rerender({ tier: "final", loading: false, photoId: "a" });
     expect(quick.result.current).toBeNull();
   });
@@ -3829,7 +3838,7 @@ describe("useTierLabel", () => {
   it("starts over for the next photo", () => {
     const view = label({ tier: "preview" });
     after(300);
-    expect(view.result.current).toBe("Preview");
+    expect(view.result.current).toBe("preview");
 
     view.rerender({ tier: null, loading: true, photoId: "b" });
     expect(view.result.current).toBeNull();
@@ -3837,7 +3846,7 @@ describe("useTierLabel", () => {
     after(299);
     expect(view.result.current).toBeNull();
     after(1);
-    expect(view.result.current).toBe("Preview");
+    expect(view.result.current).toBe("preview");
   });
 });
 
@@ -3882,8 +3891,8 @@ describe("DevelopCanvas saying why it shows no edits", () => {
     try {
       render(develop);
       act(() => renderWorker().reply({ type: "initError", message: "WebGL2 not supported" }));
-      expect(says(GRAPHICS_UNAVAILABLE)).toBe(true);
-      expect(says(GRAPHICS_STILL_WORKS)).toBe(true);
+      expect(says(tEnglish("graphics.unavailable"))).toBe(true);
+      expect(says(tEnglish("graphics.stillWorks"))).toBe(true);
       expect(says("Can't show images right now")).toBe(false);
     } finally {
       useGraphics.setState({ webgl2: "unknown", reason: null });
@@ -3902,7 +3911,7 @@ describe("DevelopCanvas saying why it shows no edits", () => {
     try {
       render(develop);
       act(() => renderWorker().reply({ type: "initError", message: "WebGL2 not supported" }));
-      expect(says(GRAPHICS_UNAVAILABLE)).toBe(true);
+      expect(says(tEnglish("graphics.unavailable"))).toBe(true);
       expect(says("Can't show images right now")).toBe(false);
     } finally {
       useGraphics.setState({ webgl2: "unknown", reason: null });
@@ -4470,7 +4479,7 @@ describe("a cached preview whose RAW cache entry is rewritten while it is held",
 
     const { worker } = await open(shot("a"));
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 300));
+      await neighboursDue();
       for (const m of worker.posted) {
         if (m.cmd === "hasSource") worker.reply({ type: "hasSource", reqId: m.reqId, has: false });
       }

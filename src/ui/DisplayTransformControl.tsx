@@ -12,6 +12,7 @@
 // an alternative. The menu opens upward since the control lives at the bottom
 // of the view.
 import { useEffect, useRef, useState } from "react";
+import { useT } from "@/i18n";
 import { useRegistry } from "@/extensions/registry";
 import { DEFAULT_PIPELINE, usePipelineStore } from "@/extensions/pipelines";
 import { useDevelopStore } from "@/state/develop-store";
@@ -28,6 +29,7 @@ function choose(id: string | null) {
 }
 
 export function DisplayTransformControl() {
+  const t = useT();
   const pipelines = useRegistry((s) => s.pipelines);
   const defaultId = usePipelineStore((s) => s.activeId);
   const pick = useDevelopStore((s) => s.params.displayTransform);
@@ -64,9 +66,9 @@ export function DisplayTransformControl() {
   // Mirror the renderer's fallback: an unregistered default resolves to the
   // built-in transform.
   const fallback = pipelines[defaultId] ?? pipelines[DEFAULT_PIPELINE];
-  const defaultLabel = `Default (${fallback?.name ?? "Built-in"})`;
+  const defaultLabel = t("develop.transform.default", { name: fallback?.name ?? t("develop.transform.builtIn") });
   const label =
-    pick === null ? defaultLabel : (pipelines[pick]?.name ?? `${pick} (missing)`);
+    pick === null ? defaultLabel : (pipelines[pick]?.name ?? t("develop.transform.missing", { name: pick }));
 
   const item = (
     key: string,
@@ -94,8 +96,8 @@ export function DisplayTransformControl() {
       <button
         ref={triggerRef}
         onClick={() => setOpen((o) => !o)}
-        title="Display transform for this photo — how scene-linear data is tone-mapped for display"
-        aria-label="Choose display transform"
+        title={t("develop.transform.tooltip")}
+        aria-label={t("develop.transform.choose")}
         aria-haspopup="menu"
         aria-expanded={open}
         className={`${STATUS_HIT} flex items-center gap-1 text-[10px] ${
@@ -109,13 +111,16 @@ export function DisplayTransformControl() {
       </button>
 
       {open && (
-        <MenuPanel ref={menuRef} label="Display transform" className="absolute bottom-full left-1/2 mb-1.5 -translate-x-1/2">
+        <MenuPanel ref={menuRef} label={t("develop.transform")} className="absolute bottom-full left-1/2 mb-1.5 -translate-x-1/2">
           {item(
             "default",
             defaultLabel,
             pick === null,
             null,
-            "Follow Preferences ▸ Rendering ▸ Default display transform",
+            t("develop.transform.default.tooltip", {
+              place: t("prefs.place", { window: t("prefs.title"), section: t("prefs.section.rendering") }),
+              setting: t("prefs.rendering.displayTransform"),
+            }),
           )}
           {options.map((p) => item(p.id, p.name, p.id === pick, p.id, p.description))}
         </MenuPanel>

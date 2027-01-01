@@ -11,9 +11,17 @@ import sharp from "sharp";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { ICO_SIZES, INSTALLER_SCALES, encodeBmp24, installerArtSize, viewBoxSize } from "./make-icon.cjs";
+import { ICO_SIZES, INSTALLER_SCALES, encodeBmp24, installerArtSize, storeImages, viewBoxSize } from "./make-icon.cjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
+
+// Drawn ahead of the tests: the first SVG a process draws waits for the system's fonts
+// to be listed, seconds on a busy disk.
+const drawnIcon = await sharp(path.join(ROOT, "public", "favicon.svg"), { density: 72 })
+  .ensureAlpha()
+  .extractChannel(3)
+  .raw()
+  .toBuffer({ resolveWithObject: true });
 
 describe("viewBoxSize", () => {
   it("reads the side of a square viewBox", () => {
@@ -47,12 +55,8 @@ describe("icon master", () => {
     expect(read("art", "favicon.svg")).toBe(icon);
   });
 
-  it("is centred on the square with a margin on every side", async () => {
-    const { data, info } = await sharp(Buffer.from(icon), { density: 72 })
-      .ensureAlpha()
-      .extractChannel(3)
-      .raw()
-      .toBuffer({ resolveWithObject: true });
+  it("is centred on the square with a margin on every side", () => {
+    const { data, info } = drawnIcon;
     let [x1, y1, x2, y2] = [info.width, info.height, -1, -1];
     for (let y = 0; y < info.height; y++) {
       for (let x = 0; x < info.width; x++) {
@@ -65,6 +69,24 @@ describe("icon master", () => {
     expect(Math.abs(margins[1] - margins[3])).toBeLessThanOrEqual(2);
     expect(Math.min(...margins)).toBeGreaterThanOrEqual(info.width * 0.02);
     expect(Math.max(x2 - x1, y2 - y1) + 1).toBeGreaterThanOrEqual(info.width * 0.92);
+  });
+});
+
+describe("the Store package's images", () => {
+  const images = storeImages();
+
+  // Without these, Windows shrinks the icon onto a plate in the taskbar and Start.
+  it("have the taskbar's sizes without a plate, on dark and on light", () => {
+    const files = images.map((image) => image.file);
+    for (const size of [16, 24, 32, 48, 256])
+      for (const form of ["", "_altform-unplated", "_altform-lightunplated"])
+        expect(files).toContain(`Square44x44Logo.targetsize-${size}${form}.png`);
+  });
+
+  it("include each one the package names, and no icon larger than its image", () => {
+    for (const name of ["StoreLogo", "Square44x44Logo", "Square150x150Logo", "Wide310x150Logo"])
+      expect(images.map((image) => image.file)).toContain(`${name}.scale-100.png`);
+    for (const { width, height, icon } of images) expect(icon).toBeLessThanOrEqual(Math.min(width, height));
   });
 });
 

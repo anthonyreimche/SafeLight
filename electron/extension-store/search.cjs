@@ -19,8 +19,19 @@ const path = require("node:path");
 const { pruneExpired, usableIndex } = require("../registry-cache.cjs");
 const { filterRegistry } = require("../registry-entry.cjs");
 const { DEFAULT_EXT_TOPIC } = require("./registry.cjs");
+const { say } = require("../language.cjs");
 
 const SEARCH_TTL_MS = 15 * 60 * 1000; // results turn over slowly; 15 min is plenty
+
+const withoutZips = ({ zips, ...version }) => version;
+
+/** A registry record's versions as the store window gets them: the newest, which
+ *  say whether to ask for an older one. */
+function cardVersions(versions) {
+  if (!versions || !versions.latest) return versions;
+  const { latest, prerelease } = versions;
+  return { latest: withoutZips(latest), ...(prerelease ? { prerelease: withoutZips(prerelease) } : {}) };
+}
 
 /**
  * @param {{
@@ -107,7 +118,7 @@ function createSearch({ net, userData, fileWriter, registry, cachedThumbnail }) 
     }
     if (!res.ok) {
       if (hit) return withFreshThumbs(hit.items);
-      throw new Error(`GitHub search failed (${res.status})`);
+      throw new Error(say("github.search", { status: res.status }));
     }
     const body = await res.json();
     const items = (body.items || []).map((r) => {
@@ -144,10 +155,14 @@ function createSearch({ net, userData, fileWriter, registry, cachedThumbnail }) 
     if (t === DEFAULT_EXT_TOPIC) {
       const index = await registry.fetchRegistryIndex(force);
       // Zip asset lists stay in main: registryVersionsFor reads them from the
-      // cached index, the renderer only needs the card fields.
+      // cached index. The versions go along, since the store window judges by
+      // them what runs on this Safelight.
       if (usableIndex(index)) {
         const vocabulary = registry.cachedVocabulary();
-        return filterRegistry(index, query, vocabulary).map(({ versions, ...item }) => item);
+        return filterRegistry(index, query, vocabulary).map((item) => ({
+          ...item,
+          versions: cardVersions(item.versions),
+        }));
       }
     }
     return searchExtensionsLive(query, topic, force);

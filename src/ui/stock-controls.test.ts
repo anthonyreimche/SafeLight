@@ -38,11 +38,12 @@ const RAW_CHECKBOX_ALLOWED = new Set(["extensions/ui-kit.tsx", "modules/welcome/
 
 // A command menu is MenuPanel with MenuItem rows, a list of values is Select,
 // and a text field's suggestions are the kit's. The canvas-surround picker is a
-// strip of swatches, not a list of named rows.
+// strip of swatches, not a list of named rows. The command palette is the
+// results of its own search field, not a dropdown; its rows wear the menu's look.
 const ROLE_ALLOWED: Record<string, Set<string>> = {
   menu: new Set(["ui/components/Menu.tsx", "ui/SurroundControl.tsx"]),
   menuitem: new Set(["ui/components/Menu.tsx", "ui/SurroundControl.tsx"]),
-  listbox: new Set(["ui/components/Select.tsx", "extensions/ui-kit.tsx"]),
+  listbox: new Set(["ui/components/Select.tsx", "extensions/ui-kit.tsx", "palette/CommandPalette.tsx"]),
 };
 
 describe("stock controls in core UI (#369)", () => {

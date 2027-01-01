@@ -94,7 +94,9 @@ interface PhotoResult {
 const MADE_FROM: Record<StandInKind, string> = {
   preview: "from the camera's preview: Safelight can't open the RAW yet.",
   decoder: "with a backup decoder: the usual one failed, so colours and detail may differ.",
+  still: "as a still picture: the file isn't a photo.",
   smaller: "smaller than asked: it is too large for this computer to read or draw in full.",
+  incomplete: "from what could be read: its file is cut short on disk, so part of the photo may be missing.",
 };
 
 export const exportPhotosCommand: CommandSpec = {

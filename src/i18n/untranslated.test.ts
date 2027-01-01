@@ -15,58 +15,6 @@ const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 /** Not the app's interface: `slu`, its engine, the development tools. */
 const ELSEWHERE = /^(cli|dev|engine|test|types|extensions\/devtools)\//;
 
-/** Files whose text is still English. Take a file off once it is translated; a
- *  new one isn't added. */
-const STILL_ENGLISH: readonly string[] = [
-  "App.tsx",
-  "extensions/AllowedPrograms.tsx",
-  "extensions/AllowedSockets.tsx",
-  "extensions/DiscontinuedBar.tsx",
-  "extensions/ExtensionDetail.tsx",
-  "extensions/ExtensionManagerPanel.tsx",
-  "extensions/ExtensionSecurityBanner.tsx",
-  "extensions/KitPage.tsx",
-  "extensions/KitShelf.tsx",
-  "extensions/ReleaseNotes.tsx",
-  "extensions/Screenshots.tsx",
-  "extensions/SettingsFieldList.tsx",
-  "extensions/Slot.tsx",
-  "extensions/StoreCards.tsx",
-  "extensions/StoreIndex.tsx",
-  "extensions/StoreRail.tsx",
-  "extensions/TrustBadges.tsx",
-  "extensions/dialog-host.tsx",
-  "extensions/install-gate.ts",
-  "main.tsx",
-  "modules/develop/DevelopCanvas.tsx",
-  "modules/develop/MissingAdjustmentsNotice.tsx",
-  "modules/develop/ProcessingUpdateControl.tsx",
-  "modules/develop/view-toggles.tsx",
-  "modules/library/CopySettingsDialog.tsx",
-  "state/catalog-store.ts",
-  "ui/DisplayTransformControl.tsx",
-  "ui/PhotoMetadataControl.tsx",
-  "ui/SurroundControl.tsx",
-  "ui/ZoomControls.tsx",
-  "ui/components/ErrorBoundary.tsx",
-  "ui/components/EssentialsNotice.tsx",
-  "ui/components/GraphicsKeepNotice.tsx",
-  "ui/components/GraphicsNotice.tsx",
-  "ui/components/GraphicsRevertNotice.tsx",
-  "ui/components/Histogram.tsx",
-  "ui/components/LayoutExtensionsEditor.tsx",
-  "ui/components/ModuleView.tsx",
-  "ui/components/ShortcutClashNotice.tsx",
-  "ui/components/ShortcutField.tsx",
-  "ui/components/SoftwareRenderingNotice.tsx",
-  "ui/components/SupersededNotice.tsx",
-  "ui/components/WorkspaceLockBar.tsx",
-  "ui/components/WorkspaceLockEditor.tsx",
-  "update/UpdateBanner.tsx",
-  "whats-new/WhatsNewDialog.tsx",
-  "workspace/apply.ts",
-];
-
 /** Names, the same in every language. */
 const NAMES = /\b(Safelight|SAFELIGHT|GitHub|Electron|Chromium|RAW|Aa|px)\b/g;
 
@@ -169,13 +117,7 @@ describe("the interface's source", () => {
   );
 
   it("shows no text outside the catalogue (src/i18n/locales)", () => {
-    const found = [...byFile].flatMap(([file, texts]) =>
-      STILL_ENGLISH.includes(file) ? [] : texts.map((text) => `${file}:${text}`),
-    );
+    const found = [...byFile].flatMap(([file, texts]) => texts.map((text) => `${file}:${text}`));
     expect(found).toEqual([]);
-  });
-
-  it("lists as still English only files that are", () => {
-    expect(STILL_ENGLISH.filter((file) => !byFile.get(file)?.length)).toEqual([]);
   });
 });

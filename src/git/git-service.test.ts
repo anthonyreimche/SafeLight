@@ -21,6 +21,10 @@ import { GitService, readAutoTrailer, type GitServiceDeps, type HistoryStorage }
 import type { MirrorPhoto } from "./mirror-format";
 import { registerHistorySection } from "./sections";
 
+// Real repositories of many small files, which a virus scanner reads one by one: on a
+// busy disk that is seconds of work, not a hang.
+vi.setConfig({ testTimeout: 30_000 });
+
 let dir: string;
 let clock = 1_000;
 

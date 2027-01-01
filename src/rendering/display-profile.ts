@@ -13,6 +13,7 @@
 // Only matrix/TRC profiles qualify. A LUT-based profile is used through the
 // matrix and curves it carries alongside its LUTs, when those are plausible.
 
+import type { CoreKey } from "@/i18n";
 import {
   OUT_SPACE_CODE,
   outputColorants,
@@ -38,17 +39,15 @@ export interface DisplayProfile {
 
 export type ParsedDisplayProfile =
   | { ok: true; profile: DisplayProfile }
-  | { ok: false; error: string };
+  | { ok: false; error: CoreKey };
 
 export const PROFILE_ERROR = {
-  notIcc: "This file isn't an ICC profile, or it's damaged.",
-  notRgb: "This isn't an RGB display profile.",
-  noMatrix:
-    'This profile has no matrix and tone curves. Profiles made as "curves + matrix" or "single curve + matrix" work.',
-  curveType: "This profile uses a tone curve type Safelight can't read.",
-  primaries:
-    "This profile's primaries don't describe a red, green and blue display. Profiles built with a swapped matrix aren't supported.",
-} as const;
+  notIcc: "graphics.profile.notIcc",
+  notRgb: "graphics.profile.notRgb",
+  noMatrix: "graphics.profile.noMatrix",
+  curveType: "graphics.profile.curveType",
+  primaries: "graphics.profile.primaries",
+} as const satisfies Record<string, CoreKey>;
 
 // Each curve is the encode of an export space that already uses it.
 const CURVE_SPACE: Record<DisplayCurve, ColorSpaceId> = {
@@ -146,7 +145,7 @@ export function readXyz(bytes: Uint8Array, view: DataView, tag: Tag): Xyz | null
 const PARA_PARAMS = [1, 3, 4, 5, 7];
 
 /** The tag's TRC as encoded → linear, or the reason it can't be read. */
-export function readCurve(bytes: Uint8Array, view: DataView, tag: Tag): Curve | string {
+export function readCurve(bytes: Uint8Array, view: DataView, tag: Tag): Curve | CoreKey {
   const at = tag.offset;
   if (tag.size < 12) return PROFILE_ERROR.notIcc;
   const type = fourcc(bytes, at);
@@ -255,7 +254,7 @@ function nearestCurve(trcs: Curve[]): DisplayCurve {
 // ─── Entry points ───────────────────────────────────────────────────────────
 
 export function parseDisplayProfile(bytes: Uint8Array): ParsedDisplayProfile {
-  const fail = (error: string): ParsedDisplayProfile => ({ ok: false, error });
+  const fail = (error: CoreKey): ParsedDisplayProfile => ({ ok: false, error });
   if (bytes.length < 132) return fail(PROFILE_ERROR.notIcc);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const size = view.getUint32(0);

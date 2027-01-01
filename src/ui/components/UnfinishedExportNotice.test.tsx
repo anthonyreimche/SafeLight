@@ -10,6 +10,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
+// Loaded ahead of the tests, so the first doesn't time what reading it in takes.
+await import("./UnfinishedExportNotice");
+
 const load = async () => {
   vi.resetModules();
   const [{ noteExport }, { UnfinishedExportNotice }] = await Promise.all([

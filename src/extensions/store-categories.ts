@@ -9,6 +9,7 @@
 // registry index; FALLBACK_VOCABULARY is a copy of safelight-registry's
 // categories.json for when it can't be read, so keep the two in step.
 
+import { isCoreKey, tEnglish, type Translate } from "@/i18n";
 import type { ExtensionSearchResult, StoreCategory, StoreGroup, StoreType, StoreVocabulary } from "./types";
 
 export const MAX_CATEGORIES = 3;
@@ -32,6 +33,32 @@ export const FALLBACK_VOCABULARY: StoreVocabulary = {
     { slug: "panel", label: "Panel" },
   ],
 };
+
+/** `text` from the registry in the language of `t`, where core has a
+ *  translation under `key`. In English the registry's own words stand. */
+function worded(t: Translate, key: string, text: string): string {
+  if (!isCoreKey(key)) return text;
+  const translated = t(key);
+  return translated === tEnglish(key) ? text : translated;
+}
+
+/** `category` as the store shows it: ALL, OTHER or one of the registry's. */
+export const shownCategory = (t: Translate, category: StoreCategory): StoreCategory => ({
+  ...category,
+  label: worded(t, `store.category.${category.slug}`, category.label),
+  description: worded(t, `store.category.${category.slug}.about`, category.description),
+});
+
+/** The vocabulary as the store shows it. A category, type or group the registry
+ *  added since this version keeps the registry's English. */
+export const shownVocabulary = (t: Translate, vocab: StoreVocabulary): StoreVocabulary => ({
+  ...vocab,
+  categories: vocab.categories.map((c) => shownCategory(t, c)),
+  types: vocab.types.map((type) => ({ ...type, label: worded(t, `store.type.${type.slug}`, type.label) })),
+  ...(vocab.groups && {
+    groups: vocab.groups.map((g) => ({ ...g, label: worded(t, `store.group.${g.slug}`, g.label) })),
+  }),
+});
 
 /** The Browse list of results with no category. */
 export const OTHER: StoreCategory = { slug: "other", label: "Other", description: "" };

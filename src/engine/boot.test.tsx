@@ -39,9 +39,9 @@ afterEach(() => {
 describe("the engine's extension states", () => {
   it("names the reason an extension needing a newer Safelight was refused", async () => {
     installed("a");
-    recordAppBlock("a", "Needs Safelight 9.0.0 or newer.");
+    recordAppBlock("a", "9.0.0");
     expect(await extensionStates()).toEqual([
-      { id: "a", version: "1.0.0", started: false, error: "Needs Safelight 9.0.0 or newer." },
+      { id: "a", version: "1.0.0", started: false, error: "Needs Safelight 9.0.0 or newer" },
     ]);
   });
 

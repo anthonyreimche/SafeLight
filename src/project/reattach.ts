@@ -13,7 +13,7 @@
 import { parseExif } from "@/catalog/exif";
 import type { StoredPhoto } from "@/catalog/types";
 import { mapLimit } from "./fs";
-import { readFileSlice } from "./native-fs";
+import { partsOf, readFileSlice } from "./native-fs";
 import type { ScannedFile } from "./scan";
 
 /** As far into a file as parseExif reads. */
@@ -116,7 +116,7 @@ export async function findMoved(
     const shot = record.exif?.dateTimeOriginal;
     const same = shot
       ? !signal?.aborted && sameShot(record, await captureOf(file, signal))
-      : Math.abs(record.dateCreated - stats.get(file)!.lastModified) < MTIME_SLACK_MS;
+      : Math.abs((record.fileModified ?? record.dateCreated) - stats.get(file)!.lastModified) < MTIME_SLACK_MS;
     if (same) found.set(file, record);
     if (shot) onProgress?.(++read, shots);
   });
@@ -156,8 +156,8 @@ interface Capture {
 async function captureOf(file: ScannedFile, signal?: AbortSignal): Promise<Capture> {
   if (signal?.aborted) return {};
   try {
-    const { data } = await readFileSlice(file.handle, 0, EXIF_BYTES);
-    const { dateTimeOriginal, subSecTimeOriginal } = await parseExif(new Blob([data]));
+    const head = await readFileSlice(file.handle, 0, EXIF_BYTES);
+    const { dateTimeOriginal, subSecTimeOriginal } = await parseExif(partsOf(file.handle, head));
     return { date: dateTimeOriginal, subSec: subSecTimeOriginal };
   } catch {
     return {};

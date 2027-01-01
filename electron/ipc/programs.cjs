@@ -12,6 +12,7 @@
 const { createProgramAccess } = require("../program-access.cjs");
 const { listDevManifests, readDevFolder } = require("../extension-origins.cjs");
 const { parseLockedKey } = require("../plugin-locked.cjs");
+const { say } = require("../language.cjs");
 
 /**
  * @param {{
@@ -44,17 +45,13 @@ function programChannels({ BrowserWindow, dialog, userData, fileWriter, listPlug
   const showConsent = async (event, { name, path }) => {
     const { response } = await show(event, {
       type: "question",
-      buttons: ["Allow", "Don't allow"],
+      buttons: [say("consent.allow"), say("consent.refuse")],
       defaultId: 1,
       cancelId: 1,
       noLink: true,
-      title: "Run a program",
-      message: `Allow “${name}” to run ${path}?`,
-      detail:
-        `“${name}” asked to run this program on your computer. A program can read, change and ` +
-        `delete your files, like any program you run.\n\n` +
-        `Extensions that run other extensions' commands, such as Terminal, can use it through “${name}”. ` +
-        `It lasts until you forget it in the extension's page in the Extensions window.`,
+      title: say("consent.program.title"),
+      message: say("consent.program", { extension: name, program: path }),
+      detail: say("consent.program.detail", { extension: name }),
     });
     return response === 0;
   };
@@ -65,7 +62,7 @@ function programChannels({ BrowserWindow, dialog, userData, fileWriter, listPlug
       properties: ["openFile"],
       ...(title ? { title } : {}),
       ...(defaultPath ? { defaultPath } : {}),
-      ...(programsOnly ? { filters: [{ name: "Programs", extensions: ["exe", "com"] }] } : {}),
+      ...(programsOnly ? { filters: [{ name: say("files.programs"), extensions: ["exe", "com"] }] } : {}),
     };
     const { canceled, filePaths } = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
     return canceled || !filePaths[0] ? null : filePaths[0];

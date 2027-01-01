@@ -132,7 +132,7 @@ describe("Develop's word on an HDR HEIF", () => {
     h.image = hdrFrame(true);
     renderHook(() => useDevelopPhotoLoad(args));
     await settle();
-    expect(setSourceNotice).toHaveBeenLastCalledWith("HDR shown as SDR");
+    expect(setSourceNotice).toHaveBeenLastCalledWith("develop.hdrAsSdr");
   });
 
   it("says nothing of an SDR photo", async () => {
@@ -147,7 +147,7 @@ describe("Develop's word on an HDR HEIF", () => {
     bound = true;
     renderHook(() => useDevelopPhotoLoad(args));
     await settle();
-    expect(setSourceNotice).toHaveBeenLastCalledWith("HDR shown as SDR");
+    expect(setSourceNotice).toHaveBeenLastCalledWith("develop.hdrAsSdr");
   });
 
   it("says it again when the photo is bound from the GPU cache", async () => {
@@ -160,13 +160,13 @@ describe("Develop's word on an HDR HEIF", () => {
     setSourceNotice.mockClear();
     renderHook(() => useDevelopPhotoLoad(args));
     await settle();
-    expect(setSourceNotice).toHaveBeenLastCalledWith("HDR shown as SDR");
+    expect(setSourceNotice).toHaveBeenLastCalledWith("develop.hdrAsSdr");
   });
 });
 
 describe("Develop's word on a photo whose original is missing", () => {
   // Its cached decode still draws it, edits and all; the corner says the file is gone.
-  const MISSING = "Cached copy (the original isn't available)";
+  const MISSING = "develop.cachedCopy";
 
   it("says so when its cached decode draws it", async () => {
     h.image = hdrFrame(false);
@@ -190,7 +190,7 @@ describe("Develop's word once a missing photo is relinked", () => {
     const missing: CatalogPhoto = { ...PHOTO, missing: true };
     const view = renderHook((photo: CatalogPhoto) => useDevelopPhotoLoad({ ...args, photo }), { initialProps: missing });
     await settle();
-    expect(setSourceNotice).toHaveBeenLastCalledWith("Cached copy (the original isn't available)");
+    expect(setSourceNotice).toHaveBeenLastCalledWith("develop.cachedCopy");
 
     view.rerender(PHOTO);
     await settle();

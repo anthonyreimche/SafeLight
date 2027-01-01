@@ -142,6 +142,7 @@ import {
   CoverageInputs,
   bakeCoverage,
   coverageSignature,
+  strokesReachPast,
   type CoverageItem,
   type PixelBox,
 } from "./mask-coverage";
@@ -528,6 +529,12 @@ export interface WebGLRendererOpts {
    *  (viewOverlays false), float captures, probes, histogram and Upright's
    *  downscale leave them out too. Defaults to off. */
   drawsViewStages?: boolean;
+  /** Draw a frame larger than the canvas's own buffer (canvasHoldsFrame) at the
+   *  size that buffer has, whole and smaller, wholeWidth keeping the frame's own.
+   *  For the live view's renderer, whose frames are scaled to the screen: one
+   *  that owes a frame at its size draws it beside the canvas (frameCodes).
+   *  Defaults to off. */
+  fitCanvas?: boolean;
   /** The limits a develop program is held to, where they are below the GPU's
    *  own: a stage set past them is drawn as a chain of programs. For tests,
    *  which draw a chain where the GPU would take the set whole. */
@@ -672,6 +679,8 @@ export class WebGLRenderer {
   private rebuilders: readonly Rebuilder[] = [];
   private geometryWarped = false;
   private fillers: readonly Rebuilder[] = [];
+  // Whether the program reads the brush atlas past the photo's edges.
+  private readsBrushesPast = false;
   // Tokens for the split part of a reads-current stage's prepass signature.
   private splitTokens = new SplitTokens();
   // The drawn source's epoch, which signs its prepass results (showSource),
@@ -751,6 +760,9 @@ export class WebGLRenderer {
   // is sized for one: a probe's patch is measured in it.
   private windowBase: { w: number; h: number } | null = null;
   private maxEdge = MAX_EDGE;
+  // The size of the frame the canvas was last sized for: the canvas's own, unless
+  // it is drawn smaller to fit (fitCanvas).
+  private frameSize = { w: 0, h: 0 };
   // Output colour space. Live develop/thumbnails stay sRGB (a no-op in the
   // shader); export sets a wider space so the encode + ICC match.
   private outSpace: ColorSpaceId = "srgb";
@@ -830,6 +842,10 @@ export class WebGLRenderer {
   private readonly skipDormant: boolean;
   private readonly wakeTogether: boolean;
   private readonly framesStandAlone: boolean;
+  private readonly fitCanvas: boolean;
+  // The size of the last frame the canvas's buffer couldn't hold, and the size it
+  // is drawn at instead (fitCanvas): kept, as finding it out takes the buffer anew.
+  private fitted: { frame: { w: number; h: number }; to: { w: number; h: number } } | null = null;
   private readonly drawsViewStages: boolean;
   // Whether the frame being drawn draws them (VIEW_STAGES_UNIFORM), which a split leaves off.
   private viewStagesOn = false;
@@ -902,6 +918,7 @@ export class WebGLRenderer {
     this.wakeTogether = opts?.wakeTogether ?? false;
     this.framesStandAlone = opts?.framesStandAlone ?? false;
     this.drawsViewStages = opts?.drawsViewStages ?? false;
+    this.fitCanvas = opts?.fitCanvas ?? false;
 
     const caps = readCaps(gl, { norm16: opts?.highBitDepth ?? true });
     this.caps = caps;
@@ -1070,8 +1087,9 @@ export class WebGLRenderer {
   // Rebake the coverage atlas, and upload the pixels the bake changed: the
   // texture holds the baker's last result, each of which is uploaded. Returns
   // the channel map.
-  private updateCoverageTexture(tex: WebGLTexture, items: CoverageItem[]): Record<string, number> {
-    const baked = this.maskBaker.bake(items, this.imageAspect);
+  private updateCoverageTexture(tex: WebGLTexture, items: CoverageItem[], filled: boolean): Record<string, number> {
+    const aspect = this.imageAspect;
+    const baked = this.maskBaker.bake(items, aspect, filled ? strokesReachPast(items, aspect) : 0);
     const gl = this.gl;
     // With no channel mapped, the texture still holds the empty pixel it was
     // created or last cleared with.
@@ -1097,7 +1115,10 @@ export class WebGLRenderer {
   // or qualified texture key. The bake is skipped unless a dab array or bag
   // value was replaced, so callers replace them rather than editing them.
   // A bake that throws is tried again by the next call, whatever changed.
+  // Where a stage fills the frame past the photo's edges and the program reads
+  // brushes there, the strokes that go on past them are in it too.
   private updateMaskTexture(masks: Mask[]) {
+    const filled = this.readsBrushesPast && rebuildsSource(this.fillers, this.prepassStages, this.frameBag());
     const keys = this.coverageKeys();
     const brushes: CoverageItem[] = [];
     for (const m of masks) {
@@ -1110,6 +1131,7 @@ export class WebGLRenderer {
       this.imageHeight,
       this.stageTextureBindings,
       brushTipsGeneration(),
+      filled,
       ...brushes.flatMap((b) => [b.id, b.dabs]),
       ...keys.map((k) => this.contributedParams[k]),
     ];
@@ -1117,7 +1139,7 @@ export class WebGLRenderer {
       const items = [...brushes];
       const painted = coverageItemsFromBag(keys, this.contributedParams);
       items.push(...painted);
-      const channelOf = this.updateCoverageTexture(this.maskTexture, items);
+      const channelOf = this.updateCoverageTexture(this.maskTexture, items, filled);
       this.maskChannelOf = channelOf;
       for (const it of painted) {
         if (it.id in channelOf || this.warnedCoverageOverflow.has(it.id)) continue;
@@ -1194,17 +1216,19 @@ export class WebGLRenderer {
   }
 
   /** The paint texture `qk` baked from `value`'s layers for this image: the
-   *  last bake while neither changed. */
-  private paint(qk: string, value: unknown): StageTextureData {
+   *  last bake while neither changed. Where a stage fills the frame past the
+   *  photo's edges (`filled`), the strokes that go on there are in it too. */
+  private paint(qk: string, value: unknown, filled: boolean): StageTextureData {
     let entry = this.paints.get(qk);
     if (!entry) {
       entry = { inputs: new CoverageInputs(), baker: new PaintBaker(), data: this.emptyPaint() };
       this.paints.set(qk, entry);
     }
     const held = entry;
-    held.inputs.bakeIfChanged([this.imageWidth, this.imageHeight, brushTipsGeneration(), value], () => {
+    held.inputs.bakeIfChanged([this.imageWidth, this.imageHeight, brushTipsGeneration(), value, filled], () => {
       const aspect = this.imageAspect;
-      const baked = held.baker.bake(paintLayersFromValue(value), aspect);
+      const layers = paintLayersFromValue(value);
+      const baked = held.baker.bake(layers, aspect, filled ? strokesReachPast(layers, aspect) : 0);
       if (baked && !baked.changed) return;
       const from = held.data.version;
       held.data = baked
@@ -1258,7 +1282,8 @@ export class WebGLRenderer {
   /** Whether the canvas's own buffer is as large as the canvas, which is sized for
    *  the current frame. Chromium gives a large canvas a smaller buffer without a
    *  word (at most 5760² pixels, about 33 MP), and a frame drawn into it is cut
-   *  off at its edges. */
+   *  off at its edges. Ask before drawing a frame that is owed at its size, and
+   *  draw one it doesn't hold beside it (frameCodes). */
   get canvasHoldsFrame(): boolean {
     return this.gl.drawingBufferWidth >= this.canvas.width && this.gl.drawingBufferHeight >= this.canvas.height;
   }
@@ -2089,12 +2114,25 @@ export class WebGLRenderer {
       const w = Math.min(this.roiOut.w, Math.max(1, Math.round(cw * this.roi.w * scale)));
       const h = Math.min(this.roiOut.h, Math.max(1, Math.round(ch * this.roi.h * scale)));
       if (detail) this.windowBase = { w: Math.min(this.roiOut.w, maxW), h: Math.min(this.roiOut.h, maxH) };
-      if (this.canvas.width !== w) this.canvas.width = w;
-      if (this.canvas.height !== h) this.canvas.height = h;
-      this.gl.viewport(0, 0, w, h);
+      this.sizeCanvas(w, h);
       return;
     }
-    const { width: w, height: h } = this.wholeSize();
+    const { width, height } = this.wholeSize();
+    this.sizeCanvas(width, height);
+  }
+
+  private sizeCanvas(w: number, h: number): void {
+    this.frameSize = { w, h };
+    const known = this.fitted?.frame.w === w && this.fitted.frame.h === h ? this.fitted.to : null;
+    this.setCanvasSize(known ?? { w, h });
+    if (known || !this.fitCanvas || this.canvasHoldsFrame || this.contextLost) return;
+    // Chromium scales the buffer to the canvas's shape.
+    const to = { w: this.gl.drawingBufferWidth, h: this.gl.drawingBufferHeight };
+    this.fitted = { frame: { w, h }, to };
+    this.setCanvasSize(to);
+  }
+
+  private setCanvasSize({ w, h }: { w: number; h: number }): void {
     if (this.canvas.width !== w) this.canvas.width = w;
     if (this.canvas.height !== h) this.canvas.height = h;
     this.gl.viewport(0, 0, w, h);
@@ -3346,6 +3384,7 @@ export class WebGLRenderer {
     // hands it a picture it knows nothing of.
     this.rebuilders = built.rebuilders;
     this.fillers = built.fillers;
+    this.readsBrushesPast = built.readsBrushesPast;
     this.geometryWarped = built.injection.srcUv.trim() !== "";
     this.program = e.program;
     this.uniforms = e.uniforms;
@@ -3574,7 +3613,7 @@ export class WebGLRenderer {
             : tb.kind === "atlas"
               ? this.ensureStageTexture(tb.qualifiedKey, this.atlas(tb.qualifiedKey, bag[tb.qualifiedKey]).data, this.uploadedPhotoTex)
               : tb.kind === "paint"
-                ? this.ensureStageTexture(tb.qualifiedKey, this.paint(tb.qualifiedKey, bag[tb.qualifiedKey]), this.uploadedPhotoTex)
+                ? this.ensureStageTexture(tb.qualifiedKey, this.paint(tb.qualifiedKey, bag[tb.qualifiedKey], rebuildsSource(this.fillers, this.prepassStages, bag)), this.uploadedPhotoTex)
                 : this.ensureStageTexture(boundStageTextureKey(tb.qualifiedKey, bag));
         gl.bindTexture(gl.TEXTURE_2D, tex);
         gl.uniform1i(loc, unit);
@@ -3805,7 +3844,7 @@ export class WebGLRenderer {
     return data && { data, width: w, height: h };
   }
 
-  /** The current frame as floats at the canvas's size, RGBA, top-down, in
+  /** The current frame as floats at the frame's own size, RGBA, top-down, in
    *  `space`: converted from perceptual Rec.709 texel by texel, then averaged
    *  down where `captureEdge` (measureSize) caps its long edge. At
    *  "pre-output" it is the signed `c` the output stage receives, at "output"
@@ -3837,7 +3876,7 @@ export class WebGLRenderer {
     // A mask measurement is the whole source, at the prepasses' size, whose
     // rows are the source's: row 0 is source v 0, as read back.
     const wholeSource = point === "mask";
-    const full = wholeSource ? this.prepassDims() : { w: this.canvas.width, h: this.canvas.height };
+    const full = wholeSource ? this.prepassDims() : this.frameSize;
     const { width: w, height: h } = measureSize(full.w, full.h, captureEdge);
     let raw: Float32Array | null;
     try {

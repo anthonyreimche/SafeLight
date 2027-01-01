@@ -47,7 +47,7 @@ const deps = (patch: Partial<InstallDeps> = {}): InstallDeps => ({
   ),
   rememberSource: vi.fn(),
   timeoutMs: 1_000,
-  where: "its page",
+  where: "page",
   ...patch,
 });
 

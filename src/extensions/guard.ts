@@ -10,6 +10,7 @@
 // contained too: one that throws would otherwise take the window down.
 
 import { create } from "zustand";
+import type { Translate } from "@/i18n";
 import type { ExtensionModule, SafelightAPI } from "./types";
 
 /** How long an extension gets to start before the core counts it as failed and
@@ -249,8 +250,8 @@ export interface CallbackFailure {
 }
 
 /** What the extension's row, and an issue report, say of a callback the core stopped calling. */
-export const callbackFailureText = (failure: CallbackFailure): string =>
-  `Its ${failure.kind} kept failing and is off: ${failure.error}`;
+export const callbackFailureText = (t: Translate, { kind, error }: CallbackFailure): string =>
+  t("extensions.failure.callback", { kind, error });
 
 /** The extensions with a callback the core stopped calling, by extension id. */
 export const useCallbackFailures = create<Record<string, CallbackFailure>>(() => ({}));

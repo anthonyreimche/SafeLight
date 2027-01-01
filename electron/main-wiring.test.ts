@@ -39,7 +39,7 @@ const ELECTRON_SOURCES = [
 ].map(read);
 
 const PRIVILEGED =
-  /^(?:fs:.+|updates:.+|os-open:take|diagnostics:capturePage|gpu:.+|window:(?:setMaterial|openApp|closeApp|focusMain)|net:.+|secrets:.+|sockets:.+|programs:.+|git:.+|devtools:sync-dev-folder|plugins:(?:install|uninstall|settle-update|readDisabled|writeDisabled|locked-.+)|mirror:.+)$/;
+  /^(?:fs:.+|updates:.+|os-open:take|diagnostics:capturePage|gpu:.+|window:(?:setMaterial|setLanguage|openApp|closeApp|focusMain)|net:.+|secrets:.+|sockets:.+|programs:.+|git:.+|devtools:sync-dev-folder|plugins:(?:install|uninstall|settle-update|readDisabled|writeDisabled|locked-.+)|mirror:.+)$/;
 
 type Deps = Parameters<typeof ipcChannels>[0];
 type Channel = ReturnType<typeof ipcChannels>[number];
@@ -570,6 +570,16 @@ describe("packaged electron files", () => {
   });
 });
 
+describe("snap wiring", () => {
+  it("moves the data folder before anything reads or fills it", () => {
+    const at = MAIN.indexOf('app.setPath("userData", snapData)');
+    expect(at).toBeGreaterThan(0);
+    for (const later of ["getPath(", "installMainErrorHandlers(", "requestSingleInstanceLock(", "readCache()"]) {
+      expect(MAIN.indexOf(later)).toBeGreaterThan(at);
+    }
+  });
+});
+
 describe("plugins lock wiring", () => {
   it("builds the extension store through the shared factory", () => {
     expect(MAIN).toMatch(/const extensionStore = createExtensionStore\(\{[^}]*\bpluginsDir,\s*pluginWorkDir,/);
@@ -791,13 +801,6 @@ describe("extension install and search wiring", () => {
     expect(valid).toBeLessThan(source.indexOf("fetchTrustList("));
   });
 
-  it("keeps release zip URLs out of the results it hands the renderer", () => {
-    const source = functionSource("searchExtensions", read("extension-store/search.cjs"));
-    expect(source).toMatch(
-      /filterRegistry\(index, query, vocabulary\)\s*\.map\(\(\{ versions, \.\.\.item \}\) => item\)/,
-    );
-  });
-
   it("serves the store vocabulary from the cached registry index", async () => {
     const source = functionSource("storeVocabulary", read("extension-store/registry.cjs"));
     expect(source).toMatch(/await fetchRegistryIndex\(false\)/);
@@ -824,7 +827,7 @@ describe("in-app updater", () => {
 
   it("refuses a release with no published checksum before downloading", () => {
     const s = source();
-    expect(s).toMatch(/const expected = sha256Digest\(asset\.digest\);\s*if \(!expected\) throw new Error\("[^"]*no published checksum/);
+    expect(s).toMatch(/const expected = sha256Digest\(asset\.digest\);\s*if \(!expected\) throw new Error\(say\("update\.noChecksum"\)\)/);
     expect(s.indexOf("sha256Digest(")).toBeLessThan(s.indexOf("browser_download_url"));
   });
 
@@ -886,9 +889,23 @@ describe("in-app updater", () => {
 // (copy and paste in text fields).
 describe("application menu", () => {
   it("keeps the standard app, edit and window menus on macOS only", () => {
-    expect(MAIN).toMatch(/process\.platform === "darwin"\s*\?\s*Menu\.buildFromTemplate\(MAC_MENU\)\s*:\s*null/);
-    expect(MAIN).toMatch(/\{ role: "appMenu" \}, \{ role: "editMenu" \}, \{ role: "windowMenu" \}/);
+    expect(MAIN).toMatch(/process\.platform === "darwin"\s*\?\s*Menu\.buildFromTemplate\(macMenu\(app\.name\)\)\s*:\s*null/);
+    expect(MAIN).toMatch(/app\.whenReady\(\)\.then\(async \(\) => \{\s*cacheWorkingBackend\(\);\s*setMenu\(\);/);
     expect(MAIN).not.toMatch(/Menu\.setApplicationMenu\(null\)/);
+  });
+
+  it("is built again when the language changes", () => {
+    expect(MAIN).toMatch(/if \(languageSetting\.choose\(setting\)\) setMenu\(\);/);
+  });
+});
+
+// A prompt can come before any window, so the kept setting is what main speaks
+// from the start; the window only reports a change of it.
+describe("the main process's language", () => {
+  it("is the kept setting from the start, and the window's once it reports", () => {
+    expect(MAIN).toMatch(/speak\(languageSetting\.language\);/);
+    expect(MAIN.indexOf("speak(languageSetting.language)")).toBeLessThan(MAIN.indexOf("app.whenReady()"));
+    expect(MAIN).toMatch(/^    chooseLanguage,$/m);
   });
 });
 
@@ -1085,5 +1102,38 @@ describe("outdated launcher", () => {
     expect(privileged).toBe(true);
     expect(handler(NO_EVENT)).toBe("3.1.0");
     expect(PRELOAD).toMatch(/outdatedPackage: \(\) => ipcRenderer\.invoke\("updates:outdated-package"\)/);
+  });
+});
+
+describe("a copy from the Microsoft Store", () => {
+  // Data written to AppData first would be deleted with the app.
+  it("has its data folder before anything asks where that is", () => {
+    const set = MAIN.indexOf('require("./store-copy.cjs").useStoreDataFolder(app, process);');
+    expect(set).toBeGreaterThan(0);
+    expect(MAIN.indexOf('getPath("userData")')).toBeGreaterThan(set);
+  });
+
+  it("tells the updater the Store updates it", () => {
+    expect(MAIN).toMatch(/windowsStore: process\.windowsStore === true,/);
+  });
+});
+
+// Electron denies whatever this handler doesn't grant: with "fullscreen" left
+// out, F and a slideshow's full screen did nothing (#439).
+describe("permissions the app's pages are granted", () => {
+  const granted = () => {
+    const list = /const ALLOWED_PERMISSIONS = new Set\(\[([\s\S]*?)\]\);/.exec(MAIN)?.[1] ?? "";
+    return [...list.replace(/\/\/.*$/gm, "").matchAll(/"([^"]+)"/g)].map((m) => m[1]).sort();
+  };
+
+  it("are the file, clipboard, storage and full-screen ones, and keeping the display on", () => {
+    expect(granted()).toEqual([
+      "clipboard-sanitized-write",
+      "file-system-access",
+      "fileSystem",
+      "fullscreen",
+      "persistent-storage",
+      "screen-wake-lock",
+    ]);
   });
 });
