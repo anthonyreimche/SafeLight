@@ -100,7 +100,7 @@ import { adoptSidecar, SIDECAR_SUFFIX, type PhotoSidecar } from "./sidecar";
 import { recoverInterruptedMove } from "./before-merge";
 import { isSpokenFor, resolveWorkingDir, type WorkingDir, type WorkingDirLocation } from "./working-dir";
 import { KeptFolderUnsureError, matchKept } from "./kept-match";
-import { isSourceFile, isSourceRoot, pairSourceRecords } from "./library-sources";
+import { isSourceFile, isSourceRoot, pairSourceRecords, takenFrom } from "./library-sources";
 import {
   APP_LOCK,
   LockLostError,
@@ -840,7 +840,7 @@ export class ProjectStorage implements CatalogStorage {
       const walkSignal = signal
         ? AbortSignal.any([signal, storage.stopWalk.signal])
         : storage.stopWalk.signal;
-      const scan = await scanProject(root, deps.isSupportedName);
+      const scan = await scanProject(root, takenFrom(root, deps.isSupportedName));
       const scanPaths = new Set(scan.files.map((f) => f.path));
       const underUnreadable = (rel: string) =>
         scan.unreadable.some((folder) => rel === folder || rel.startsWith(`${folder}/`));
@@ -926,18 +926,29 @@ export class ProjectStorage implements CatalogStorage {
       storage.scanning = true;
       /** The file the scan found each saved photo on. */
       const fileOf = new Map<string, ScannedFile>();
+      // Known photos reattach live handles only, all before the first import, so one
+      // opened while a long import runs has its file. Their cached previews are loaded
+      // later, on demand (visible cells first), so the open never blocks on hundreds of
+      // serial preview reads.
+      const reattached = new Map<string, CatalogPhoto>();
+      for (const [f, prev] of known) {
+        if (storage.removedIds.has(prev.id)) continue;
+        fileOf.set(prev.id, f);
+        const photo = storage.resize(storage.onFile(prev, f), f);
+        storage.show(photo);
+        reattached.set(photo.id, photo);
+      }
+      if (options.onFilesFound && reattached.size > 0) {
+        const copies = [...storage.photos.values()].flatMap((held) => {
+          const master = held.copyOf ? reattached.get(held.copyOf) : undefined;
+          return master ? [storage.onMaster(held, master, fileOf.get(master.id))] : [];
+        });
+        for (const copy of copies) storage.show(copy);
+        options.onFilesFound([...reattached.values(), ...copies]);
+      }
       const results = await mapLimit(scan.files, 8, async (f: ScannedFile): Promise<string | null> => {
         const prev = known.get(f);
-        if (prev) {
-          // Known photo: reattach live handles only. The cached preview is loaded
-          // later, on demand (visible cells first), so the open never blocks on
-          // hundreds of serial preview reads.
-          if (storage.removedIds.has(prev.id)) return null;
-          fileOf.set(prev.id, f);
-          const photo = storage.resize(storage.onFile(prev, f), f);
-          storage.show(photo);
-          return photo.id;
-        }
+        if (prev) return prev.id;
         if (!inScope(f)) return null;
         // Tombstoned: the user removed this photo from the catalogue while its file
         // stayed on disk. Honour that removal instead of re-importing it as new,
@@ -1072,6 +1083,12 @@ export class ProjectStorage implements CatalogStorage {
         masters.push(marked);
       }
 
+      // A photo stored since the scan listed the files, such as a shot an extension
+      // brought in while the import ran, is in neither the listing nor the records read.
+      const walkedPaths = new Set(masters.map((m) => m.relPath));
+      for (const held of storage.photos.values())
+        if (!held.copyOf && !walkedIds.has(held.id) && !walkedPaths.has(held.relPath)) masters.push(held);
+
       // Re-attach virtual copies, saved or made during the open, as this copy holds
       // them: records that share a master's source file but own no disk file of
       // their own. Each inherits its master's live handles + relPath, and is placed
@@ -1089,24 +1106,10 @@ export class ProjectStorage implements CatalogStorage {
           droppedCopy = true;
           continue;
         }
-        const copy: CatalogPhoto = {
-          ...held,
-          // Mirror the master's real file identity (it may have been renamed); the
-          // copy's own distinction lives in copyName, not filename.
-          filename: master.filename,
-          relPath: master.relPath,
-          folder: master.folder,
-          directoryHandle: master.directoryHandle,
-          fileHandle: master.fileHandle,
-          thumbnailBlob: null,
-          thumbnailUrl: null,
-          ...(master.missing ? { missing: true } : {}),
-        };
-        const file = fileOf.get(master.id);
-        const sized = file ? storage.resize(copy, file) : copy;
+        const copy = storage.onMaster(held, master, fileOf.get(master.id));
         const arr = copiesByMaster.get(master.id);
-        if (arr) arr.push(sized);
-        else copiesByMaster.set(master.id, [sized]);
+        if (arr) arr.push(copy);
+        else copiesByMaster.set(master.id, [copy]);
       }
 
       // Final list: each disk master (in scan order) followed by its virtual copies.
@@ -1628,6 +1631,24 @@ export class ProjectStorage implements CatalogStorage {
       thumbnailBlob: null,
       thumbnailUrl: null,
     };
+  }
+
+  /** The virtual copy `held` on its master's file, at the size the listing gave that
+   *  file. It mirrors the master's real file identity (it may have been renamed); its
+   *  own distinction lives in copyName, not filename. */
+  private onMaster(held: CatalogPhoto, master: CatalogPhoto, file: ScannedFile | undefined): CatalogPhoto {
+    const copy: CatalogPhoto = {
+      ...held,
+      filename: master.filename,
+      relPath: master.relPath,
+      folder: master.folder,
+      directoryHandle: master.directoryHandle,
+      fileHandle: master.fileHandle,
+      thumbnailBlob: null,
+      thumbnailUrl: null,
+      ...(master.missing ? { missing: true } : {}),
+    };
+    return file ? this.resize(copy, file) : copy;
   }
 
   /** `photo` at the size the listing gave its file `file`, when that changed: the

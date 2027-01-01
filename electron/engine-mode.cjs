@@ -54,6 +54,7 @@ const { buildCSP, galleryOriginsFrom, registerAppScheme, serveAppProtocol } = re
 const { guardPrivileged, isEngineUrl } = require("./window-policy.cjs");
 const { createAtomicWriter } = require("./atomic-write.cjs");
 const { retry } = require("./plugin-files.cjs");
+const { useStoreDataFolder } = require("./store-copy.cjs");
 const { createCrashLog, installMainErrorHandlers, isMainFrameLoadFailure } = require("./crash-recovery.cjs");
 const {
   declaredConnectHosts,
@@ -77,7 +78,8 @@ const WIRE_FRAME = 1;
 /** `slu` maps this exit code to "the engine failed". */
 const ENGINE_FAILED = 3;
 
-// As the app grants them (main.cjs).
+// As the app grants them (main.cjs), but for full screen and keeping the display
+// on: nobody looks at the engine's window.
 const ALLOWED_PERMISSIONS = new Set([
   "fileSystem",
   "file-system-access",
@@ -279,6 +281,7 @@ function run({
   const crashLog = createCrashLog();
   installMainErrorHandlers(proc, crashLog, con.error);
 
+  useStoreDataFolder(app, proc);
   const appUserData = proc.env.SLU_USER_DATA ? path.resolve(proc.env.SLU_USER_DATA) : app.getPath("userData");
   const engineUserData = path.join(appUserData, ENGINE_DIR);
   app.setPath("userData", engineUserData);

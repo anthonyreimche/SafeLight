@@ -23,6 +23,7 @@ import {
   setExtSetting,
   useExtSettings,
 } from "./ext-settings";
+import { useT } from "@/i18n";
 import type { SettingsField } from "./types";
 import { Select } from "@/ui/components/Select";
 import { Slider } from "@/ui/components/Slider";
@@ -105,11 +106,13 @@ function Row({
   );
 }
 
-function ResetButton({ onReset }: { onReset: () => void }) {
+function ResetButton({ label, onReset }: { label: string; onReset: () => void }) {
+  const t = useT();
   return (
     <button
       onClick={onReset}
-      title="Reset to default"
+      title={t("extensions.resetSetting")}
+      aria-label={t("extensions.resetSettingNamed", { name: label })}
       className="rounded px-1 text-[10px] leading-none text-text-muted hover:text-text-primary"
     >
       ↺
@@ -138,7 +141,7 @@ function FieldRow({
         <div className="flex items-center justify-between gap-3">
           <span className="inline-flex items-center gap-1.5 text-[11px] text-text-primary">
             {label}
-            {differs && <ResetButton onReset={reset} />}
+            {differs && <ResetButton label={field.label} onReset={reset} />}
           </span>
           <Switch
             checked={checked}
@@ -179,7 +182,7 @@ function FieldRow({
       <Row differs={differs}>
         <span className="inline-flex items-center gap-1.5">
           <span className={labelCls}>{label}</span>
-          {differs && <ResetButton onReset={reset} />}
+          {differs && <ResetButton label={field.label} onReset={reset} />}
         </span>
         <Select
           value={value}
@@ -200,7 +203,7 @@ function FieldRow({
     <Row differs={differs}>
       <span className="inline-flex items-center gap-1.5">
         <span className={labelCls}>{label}</span>
-        {differs && <ResetButton onReset={reset} />}
+        {differs && <ResetButton label={field.label} onReset={reset} />}
       </span>
       <input
         value={value}
@@ -234,6 +237,7 @@ function GenericFields({
   extensionId: string;
   query: string;
 }) {
+  const t = useT();
   const filter = usePrefFilter();
   const values = getAllExtSettings(extensionId);
   const keys = Object.keys(values)
@@ -243,7 +247,7 @@ function GenericFields({
   if (keys.length === 0) {
     return filter ? null : (
       <p className="text-[11px] leading-relaxed text-text-muted">
-        This extension has no settings.
+        {t("extensions.noSettings")}
       </p>
     );
   }
@@ -294,6 +298,7 @@ function GenericRow({
         <div className={labelCls}>{key}</div>
         <input
           type="number"
+          aria-label={k}
           value={value}
           onChange={(e) => set(Number(e.target.value))}
           className={`mt-1.5 ${inputCls}`}
@@ -307,6 +312,7 @@ function GenericRow({
       <div>
         <div className={labelCls}>{key}</div>
         <input
+          aria-label={k}
           value={value}
           onChange={(e) => set(e.target.value)}
           spellCheck={false}

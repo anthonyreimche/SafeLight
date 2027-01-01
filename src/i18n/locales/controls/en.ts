@@ -79,6 +79,7 @@ export default {
   "markers.tip.span": "Drag a handle to move it · drag between the handles to move both",
   "markers.span": "{from} to {to}",
 
+  "histogram.name": "Histogram",
   "histogram.channels": "Histogram channel",
   "histogram.clipping": "Toggle clipping overlay ({key})",
   "histogram.zone.blacks": "Blacks",
@@ -90,7 +91,15 @@ export default {
   "rating.label": "Rating: {value} of 5 stars",
   "rating.star": { one: "{count} star", other: "{count} stars" },
 
+  // Develop's flag buttons: .set and .clear say what a click does. The pick button
+  // and the marks on a photo are named by photos.flag.
+  "flag.pick.set": "Flag as a pick",
+  "flag.pick.clear": "Picked: click to unflag",
+  "flag.reject": "Reject",
+  "flag.reject.set": "Reject",
+  "flag.reject.clear": "Rejected: click to unflag",
   "label.title": "{name} label",
+  "label.clear": "{name} label: click to take it off",
   "label.red": "Red",
   "label.yellow": "Yellow",
   "label.green": "Green",
@@ -102,6 +111,7 @@ export default {
   "label.green.short": "Gr",
   "label.blue.short": "Bl",
   "label.purple.short": "Pu",
+  "keywords.count": { one: "{count} keyword", other: "{count} keywords" },
   "badge.edited": "Edited",
   "badge.fileType": "{type} file",
   "stack.expand": "Expand stack of {count}",

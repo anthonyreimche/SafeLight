@@ -12,6 +12,8 @@
 // uppercased ("G", ",", "["), named keys as-is ("Tab", "ArrowLeft", "Delete").
 
 import { create } from "zustand";
+import { t } from "@/i18n";
+import { actionName } from "@/i18n/action-names";
 import { extensionLabel, onAnyExtensionLanguageChange } from "@/i18n/extension-messages";
 
 export type ActionCategory = "General" | "Develop" | "Library";
@@ -23,6 +25,7 @@ export type KeyActionKind = "press" | "hold" | "wheel";
 
 export interface KeyAction {
   id: string;
+  /** Its English name; actionName (i18n/action-names.ts) is the one shown. */
   label: string;
   category: ActionCategory;
   /** Default combo. */
@@ -38,6 +41,8 @@ export interface KeyAction {
 // their module, so the same combo may appear in both without conflict.
 export const KEY_ACTIONS: KeyAction[] = [
   // ── General ──
+  { id: "app.commands", label: "Command palette", category: "General", def: "Ctrl+Shift+P" },
+  { id: "app.goTo", label: "Go to a folder or photo", category: "General", def: "Ctrl+P" },
   { id: "module.library", label: "Go to Library", category: "General", def: "G" },
   { id: "module.develop", label: "Go to Develop", category: "General", def: "D" },
   { id: "panels.toggle", label: "Hide / show all panels", category: "General", def: "Tab" },
@@ -45,6 +50,8 @@ export const KEY_ACTIONS: KeyAction[] = [
   { id: "panels.toggleRight", label: "Hide / show right panels", category: "General", def: "" },
   { id: "panels.toggleBottom", label: "Hide / show bottom panels", category: "General", def: "" },
   { id: "panels.reopenClosed", label: "Reopen closed panel", category: "General", def: "Ctrl+Shift+T" },
+  { id: "focus.nextArea", label: "Move the focus to the next area", category: "General", def: "Ctrl+F6" },
+  { id: "focus.previousArea", label: "Move the focus to the previous area", category: "General", def: "Ctrl+Shift+F6" },
   { id: "view.fullscreen", label: "Fullscreen", category: "General", def: "F" },
   { id: "app.preferences", label: "Preferences", category: "General", def: "Ctrl+," },
   { id: "app.extensions", label: "Extensions", category: "General", def: "Ctrl+Shift+X" },
@@ -185,7 +192,7 @@ export function listBindings(): BindingInfo[] {
   return [
     ...KEY_ACTIONS.map((a): BindingInfo => ({
       id: a.id,
-      label: a.label,
+      label: actionName(a, t),
       category: a.category,
       combo: overrides[a.id] ?? a.def,
       kind: a.kind ?? "press",
@@ -232,6 +239,7 @@ interface ExtensionActionEntry {
   kind: KeyActionKind;
   handler: () => void;
   onRelease?: () => void;
+  enabled?: () => boolean;
 }
 
 /** Reactive store so Preferences ▸ Shortcuts re-renders when extensions load. */
@@ -249,6 +257,7 @@ export function registerExtensionAction(
     kind?: KeyActionKind;
     handler: () => void;
     onRelease?: () => void;
+    enabled?: () => boolean;
   },
 ): void {
   const holder = Object.hasOwn(DEFAULTS, c.id) ? "Safelight" : useExtensionActions.getState().actions.get(c.id)?.extensionId;
@@ -268,6 +277,7 @@ export function registerExtensionAction(
       kind: c.kind === "hold" || c.kind === "wheel" ? c.kind : "press",
       handler: c.handler,
       ...(typeof c.onRelease === "function" ? { onRelease: c.onRelease } : {}),
+      ...(typeof c.enabled === "function" ? { enabled: c.enabled } : {}),
     });
     return { actions: next };
   });
@@ -285,7 +295,7 @@ onAnyExtensionLanguageChange((extensionId) =>
   }),
 );
 
-const actionName = (a: { id: string; extensionId?: string }): string => `${a.extensionId ?? "Safelight"} ("${a.id}")`;
+const actionAndOwner = (a: { id: string; extensionId?: string }): string => `${a.extensionId ?? "Safelight"} ("${a.id}")`;
 
 /** Name, for the extension's developer, every other action on `combo` and the
  *  one that has the keys (keysHolder). All stay registered. */
@@ -297,8 +307,8 @@ function warnIfComboHeld(extensionId: string, id: string, combo: string): void {
   const holder = keysHolder(combo, overrides);
   if (!holder) return;
   console.warn(
-    `[extensions] ${extensionId}: "${id}" defaults to ${combo}, which ${held.map(actionName).join(", ")} already uses. ` +
-      `${actionName(holder)} has the key: the person's own keys come first, then Safelight's, ` +
+    `[extensions] ${extensionId}: "${id}" defaults to ${combo}, which ${held.map(actionAndOwner).join(", ")} already uses. ` +
+      `${actionAndOwner(holder)} has the key: the person's own keys come first, then Safelight's, ` +
       `then official or verified extensions', then by extension id. Rebind one in Preferences ▸ Shortcuts to use both.`,
   );
 }
@@ -577,6 +587,7 @@ const ROLE_KEYS: Readonly<Record<string, readonly string[]>> = {
   slider: PAGE_KEYS,
   spinbutton: PAGE_KEYS,
   scrollbar: PAGE_KEYS,
+  separator: STEP_KEYS,
   listbox: PAGE_KEYS,
   option: PAGE_KEYS,
   grid: PAGE_KEYS,
@@ -840,7 +851,7 @@ function liveCombos(overrides: Record<string, string>): LiveCombo[] {
   return [
     ...KEY_ACTIONS.map((a) => ({
       id: a.id,
-      label: a.label,
+      label: actionName(a, t),
       category: a.category,
       combo: overrides[a.id] ?? a.def,
       global: false,
@@ -849,7 +860,7 @@ function liveCombos(overrides: Record<string, string>): LiveCombo[] {
     // under their action's id so an alias collision surfaces too.
     ...KEY_ACTIONS.flatMap((a) =>
       a.altDef !== undefined && overrides[a.id] === undefined
-        ? [{ id: a.id, label: a.label, category: a.category, combo: a.altDef, global: false }]
+        ? [{ id: a.id, label: actionName(a, t), category: a.category, combo: a.altDef, global: false }]
         : [],
     ),
     ...Array.from(useExtensionActions.getState().actions.values()).map((e) => ({

@@ -237,6 +237,8 @@ export async function runRepl(io: MainIO, overrides: Partial<ReplDeps> = {}, sta
   let waiting: ((item: Read) => void) | null = null;
   let closed = false;
   let running = false;
+  // A line has been taken, and its command hasn't started: its history is being saved.
+  let starting = false;
   let cancelRunning: (() => void) | null = null;
   let stopAsked = false;
 
@@ -274,7 +276,7 @@ export async function runRepl(io: MainIO, overrides: Partial<ReplDeps> = {}, sta
 
   // Ctrl+C on a running command cancels it, the lines pasted after it and what was typed ahead.
   const stopRunning = (): void => {
-    if (!running) return;
+    if (!running && !starting) return;
     inbox.length = 0;
     editor = emptyEditor();
     // Before the command listens, the stop waits for it.
@@ -288,6 +290,11 @@ export async function runRepl(io: MainIO, overrides: Partial<ReplDeps> = {}, sta
     const view = viewOf(editor, data.context());
     const finished = done !== null && editor.line === "" && deps.now() < done.until ? done.footer : null;
     terminal.paint(visuals.renderPromptArea(finished ? { ...view, footer: finished } : view, options()));
+  };
+  /** A line is taken to be run: from here a Ctrl+C is meant for its command. */
+  const begin = (): void => {
+    starting = true;
+    stopAsked = false;
   };
   /** Leaves `line` in scrollback in colour, without its footer, and moves below it. */
   const record = (line: string): void => {
@@ -343,7 +350,10 @@ export async function runRepl(io: MainIO, overrides: Partial<ReplDeps> = {}, sta
       for (const event of events) {
         switch (event.kind) {
           case "submit":
-            if (mode === "edit") record(event.line);
+            if (mode === "edit") {
+              record(event.line);
+              begin();
+            }
             deliver({ kind: "line", text: event.line, shown: mode === "edit" });
             mode = "busy";
             break;
@@ -414,7 +424,7 @@ export async function runRepl(io: MainIO, overrides: Partial<ReplDeps> = {}, sta
   const dispatch = async (words: string[], own?: CommandSpec): Promise<ExitCode> => {
     const stopListening = io.onInterrupt(stopRunning);
     running = true;
-    stopAsked = false;
+    starting = false;
     const verb = words.find((w) => !w.startsWith("-")) ?? COMMAND;
     const startedAt = deps.now();
     const clock = Date.now();
@@ -636,6 +646,7 @@ export async function runRepl(io: MainIO, overrides: Partial<ReplDeps> = {}, sta
   let lastInterrupt = -Infinity;
   try {
     for (;;) {
+      starting = false;
       let read: Read;
       if (inbox.length === 0 && !closed) {
         mode = "edit";
@@ -643,7 +654,10 @@ export async function runRepl(io: MainIO, overrides: Partial<ReplDeps> = {}, sta
         read = await take();
       } else {
         read = await take();
-        if (read.kind === "line" && !read.shown) record(read.text);
+        if (read.kind === "line") {
+          if (!read.shown) record(read.text);
+          begin();
+        }
       }
       mode = "busy";
       if (read.kind === "eof") {

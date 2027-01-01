@@ -10,6 +10,8 @@ By opening a pull request you confirm you have the right to contribute the work 
 
 AI-assisted contributions are welcome if you understand every line, test it, and say in the pull request that AI helped. See [AI use](../../AI.md).
 
+Everyone who takes part follows the [code of conduct](../../CODE_OF_CONDUCT.md). [Governance](../../GOVERNANCE.md) explains who decides what goes into the core.
+
 ## Development Setup
 
 1. Fork and clone the repository
@@ -60,6 +62,7 @@ Safelight is solo-maintained, so help is genuinely welcome. The highest-leverage
 
 - **Build an extension.** Almost all new functionality belongs in an extension rather than the core — panels, tools, themes, display transforms, export targets, metadata sidecars, and process-heavy features all ship this way. See [Building Extensions](extensions/README.md), and tag your repo with the `safelight-extension` topic so it shows up in the open source extension library.
 - **Pick up an issue.** The live list of wanted work is the [issue tracker](../../issues) — auto-labelled and sorted by priority onto the project board. Planned extensions are the open issues labelled [`extension`](../../issues?q=is%3Aissue+is%3Aopen+label%3Aextension). That list is the source of truth, so nothing here goes stale.
+- **Vote for requests.** A 👍 on the first post of an issue counts as a vote. The [Roadmap](../../ROADMAP.md) links to the open requests, most votes first.
 - **Propose an extension.** Open an issue titled `Extension: <name>` — triage auto-labels it `extension` and adds it to the board. See the [Roadmap](../../ROADMAP.md) for how planned work is tracked.
 - **Tooling for extension authors.** There's an [extension template](https://github.com/anthonyreimche/Extension-Template) and [generated API types](../../extension-types/README.md). Publishing those types as an npm package, and a manifest checker, would make starting one quicker still.
 

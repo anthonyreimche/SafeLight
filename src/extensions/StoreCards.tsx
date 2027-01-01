@@ -9,16 +9,15 @@
 
 import { createContext, useContext, useEffect, useRef, useState, type MouseEvent } from "react";
 import type { ExtensionSearchResult, ExtensionThumbnail, StoreVocabulary } from "./types";
+import { useT } from "@/i18n";
 import { reducedMotion } from "@/ui/reduced-motion";
 import { LoadingDots } from "@/ui/components/LoadingDots";
 import { useBannedReason, useIsVerified } from "./trust";
 import { AiBadge } from "./AiBadge";
 import { FlaggedBadge, VerifiedBadge } from "./TrustBadges";
-import { useExtStoreUI } from "./store-ui";
+import { useStoreVocabulary } from "./store-ui";
 import { useRunningPlugins } from "./running-plugins";
 import { categoriesOf, typeOf } from "./store-categories";
-import { installBlock, runnableVersion } from "./release-picks";
-import { useLatestRemote } from "./use-latest-remote";
 import { Switch } from "@/ui/components/Switch";
 import { ContextMenu, type ContextMenuEntry } from "@/ui/components/ContextMenu";
 import { DiscontinuedBar } from "./DiscontinuedBar";
@@ -151,6 +150,7 @@ export interface CardManage {
 /** Why an extension isn't running as it should: it didn't start, a stage
  *  wouldn't build, or a callback kept throwing. */
 export function FailureNotes({ id }: { id: string }) {
+  const t = useT();
   const stageFailures = useStageFailuresOf(id);
   const callbackFailure = useCallbackFailures((s) => s[id]);
   const startFailure = useStartFailures((s) => s[id]);
@@ -158,17 +158,17 @@ export function FailureNotes({ id }: { id: string }) {
     <>
       {startFailure && (
         <div className="whitespace-normal break-words text-danger" title={startFailure.message}>
-          {startFailureText(startFailure)}
+          {startFailureText(t, startFailure)}
         </div>
       )}
       {stageFailures.map((f) => (
         <div key={f.stageId} className="truncate text-danger" title={f.log}>
-          {stageFailureNote(f)}
+          {stageFailureNote(t, f)}
         </div>
       ))}
       {callbackFailure && (
         <div className="truncate text-danger" title={callbackFailure.error}>
-          {callbackFailureText(callbackFailure)}
+          {callbackFailureText(t, callbackFailure)}
         </div>
       )}
     </>
@@ -208,7 +208,8 @@ export function ExtensionCard({
   onOpen: () => void;
   onInstall: () => void;
 }) {
-  const vocabulary = useExtStoreUI((s) => s.vocabulary);
+  const t = useT();
+  const vocabulary = useStoreVocabulary();
   const tag = cardTag(result, vocabulary);
   const name = result.name ?? result.fullName.split("/")[1] ?? result.fullName;
   // A version a workspace keeps (#332) running in place of the installed one.
@@ -217,12 +218,6 @@ export function ExtensionCard({
   );
   const verified = useIsVerified(result.fullName);
   const banned = useBannedReason(result.fullName);
-  // A latest this build can't run gives way to the newest version that does;
-  // with none, the extension doesn't exist here and the card isn't drawn.
-  const owned = installed || !!manage;
-  const registryBlock = installBlock(result.versions, __APP_VERSION__);
-  const remote = useLatestRemote(result.fullName, registryBlock !== null && !owned);
-  const runsHere = owned || registryBlock === null || !!runnableVersion(remote, __APP_VERSION__);
   const cardRef = useRef<HTMLDivElement>(null);
   const owner = result.fullName.split("/")[0];
   const avatar = result.avatarUrl ?? `https://github.com/${owner}.png?size=120`;
@@ -286,8 +281,6 @@ export function ExtensionCard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  if (!runsHere) return null;
-
   const controls = manage ? (
       <div className="flex shrink-0 items-center gap-1.5">
         {banned && <FlaggedBadge reason={banned} />}
@@ -295,20 +288,20 @@ export function ExtensionCard({
           <button
             disabled={disabled}
             onClick={manage.onUpdate}
-            title="A newer version is available — update now"
+            title={t("store.update.tooltip")}
             className="rounded px-1.5 py-0.5 text-[10px] font-medium text-black hover:opacity-90 disabled:opacity-40"
             style={{ background: "var(--color-rating)" }}
           >
-            Update
+            {t("store.update")}
           </button>
         )}
         {!manage.locked && (
           <Switch
             checked={manage.enabled}
-            ariaLabel={`Enable ${name}`}
+            ariaLabel={t("store.enableNamed", { name })}
             disabled={disabled}
             onChange={manage.onToggle}
-            title={manage.enabled ? "Disable (keeps files and settings)" : "Enable"}
+            title={t(manage.enabled ? "store.disable.tooltip" : "store.enable")}
           />
         )}
         {manage.menu.length > 0 && (
@@ -317,9 +310,9 @@ export function ExtensionCard({
               const r = e.currentTarget.getBoundingClientRect();
               setMenuAt({ x: r.left, y: r.bottom });
             }}
-            aria-label={`${name} options`}
+            aria-label={t("store.options", { name })}
             aria-haspopup="menu"
-            title="Settings, versions and uninstall"
+            title={t("store.options.tooltip")}
             className="rounded px-1 py-0.5 text-text-muted hover:bg-surface-4 hover:text-text-primary"
           >
             ⚙
@@ -329,7 +322,7 @@ export function ExtensionCard({
     ) : banned ? (
       <FlaggedBadge reason={banned} />
     ) : installed ? (
-      <span className="shrink-0 text-text-muted">Installed</span>
+      <span className="shrink-0 text-text-muted">{t("welcome.install.installed")}</span>
     ) : (
       <button
         disabled={disabled}
@@ -337,11 +330,11 @@ export function ExtensionCard({
         className="shrink-0 rounded bg-slider-fill px-2 py-0.5 font-medium text-on-accent hover:opacity-80 disabled:opacity-40"
       >
         {checking ? (
-          <LoadingDots label="Checking" />
+          <LoadingDots label={t("store.checking")} />
         ) : installing ? (
           "…"
         ) : (
-          "Install"
+          t("store.install")
         )}
       </button>
     );
@@ -349,15 +342,15 @@ export function ExtensionCard({
     <>
       {manage?.locked && (
         <span className="shrink-0 rounded bg-surface-3 px-1 py-px text-[9px] uppercase tracking-wider text-text-muted">
-          Core
+          {t("store.core")}
         </span>
       )}
       {manage && kept && (
         <span
-          title={`The workspace open now uses version ${kept} in place of ${manage.version} until you leave it`}
+          title={t("store.workspaceVersion.tooltip", { version: kept, installed: manage.version })}
           className="shrink-0 rounded bg-surface-3 px-1 py-px text-[9px] uppercase tracking-wider text-text-muted"
         >
-          Workspace {kept}
+          {t("store.workspaceVersion", { version: kept })}
         </span>
       )}
       {verified && <VerifiedBadge iconOnly />}

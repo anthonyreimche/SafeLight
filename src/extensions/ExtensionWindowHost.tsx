@@ -44,7 +44,8 @@ export function ExtensionWindowHost() {
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto">
         <ErrorBoundary
           key={boundaryKey(win.id, Content)}
-          what={`Window "${win.id}"`}
+          part="window"
+          id={win.id}
           className="p-3 text-[11px] text-danger"
         >
           <Content />

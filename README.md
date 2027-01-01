@@ -123,7 +123,7 @@ Your interface should fit your work, not the other way around.
 
 ### RAW support
 
-Safelight supports a broad range of camera formats, including NEF, CR2, CR3, ARW, DNG, ORF, RAF and RW2, with additional formats supported through libraw-wasm and an in-house linear-float decoder.
+Safelight supports a broad range of camera formats, including NEF, CR2, CR3, ARW, DNG, ORF, RAF and RW2, with additional formats supported through libraw-wasm and an in-house linear-float decoder. [Supported cameras](docs/user/supported-cameras.md) lists them.
 
 When necessary, Safelight falls back to the embedded camera preview.
 
@@ -174,7 +174,7 @@ npm run dev          # Development build
 npm run electron:dev # Desktop application
 ```
 
-See [Installation](docs/user/installation.md) for platform-specific instructions and build requirements.
+See [Installation](docs/user/installation.md) for platform-specific instructions and build requirements, and [System requirements](docs/user/system-requirements.md) for what your computer needs.
 
 ## Documentation
 
@@ -194,7 +194,7 @@ See [Installation](docs/user/installation.md) for platform-specific instructions
 - [API Reference](docs/dev/api/README.md)
 - [Contributing](docs/dev/contributing.md)
 
-Additional information: [Extension Safety & Terms](EXTENSIONS.md) · [AI Use](AI.md)
+Additional information: [Extension Safety & Terms](EXTENSIONS.md) · [AI Use](AI.md) · [Governance](GOVERNANCE.md) · [Code of Conduct](CODE_OF_CONDUCT.md)
 
 ## Contributing
 
@@ -205,6 +205,17 @@ Code, extensions, documentation, bug reports and feedback all help. See the [con
 Contributions follow the standard inbound = outbound model: contributions are licensed under GPL v3, and contributors retain their copyright. No separate agreement is required.
 
 See the [project board](https://github.com/users/anthonyreimche/projects/4) for planned and in-progress work.
+
+## What it costs to run
+
+Safelight is free, and payment is never expected. It does have a few bills. If you'd like to help with one, [buy me a coffee](https://buymeacoffee.com/anthonyreimche) and name it in your note. A coffee without a note goes to the first open one.
+
+<a href="https://github.com/anthonyreimche/SafeLight/tree/costs">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/anthonyreimche/SafeLight/costs/costs-dark.svg">
+    <img alt="Bars showing what each cost is and how much of it donations have covered. The same as text is behind the link." src="https://raw.githubusercontent.com/anthonyreimche/SafeLight/costs/costs-light.svg" width="480">
+  </picture>
+</a>
 
 ## Licence
 

@@ -9,20 +9,12 @@
 // reason rather than installed past their review.
 
 import type { StarterKit } from "@/modules/welcome/setup/kits";
-import { needsRestart, type InstallDeps, type InstallRow } from "@/modules/welcome/setup/install-queue";
-import { joinNames } from "@/modules/welcome/setup/FinishStep";
+import { needsRestart, type InstallDeps } from "@/modules/welcome/setup/install-queue";
+import { INSTALL_STATUS, joinNames } from "@/modules/welcome/setup/FinishStep";
+import { useLanguage, useT } from "@/i18n";
 import { confirmExtensionRisk } from "./install-gate";
 import { useExtStoreUI } from "./store-ui";
 import { kitPending, runKitInstall } from "./store-kits";
-
-const STATUS: Record<InstallRow["status"], string> = {
-  waiting: "Waiting",
-  installing: "Installing…",
-  installed: "Installed",
-  skipped: "Skipped",
-  failed: "Failed",
-  "timed-out": "Timed out",
-};
 
 export function KitPage({
   kit,
@@ -43,6 +35,8 @@ export function KitPage({
   onDone: () => void;
   deps?: InstallDeps;
 }) {
+  const t = useT();
+  const language = useLanguage();
   const rows = useExtStoreUI((s) => s.kitRuns[kit.id]);
   const runningHere = useExtStoreUI((s) => s.kitRunning === kit.id);
   const pending = kitPending(kit, installed);
@@ -66,7 +60,7 @@ export function KitPage({
         onClick={() => useExtStoreUI.getState().goHome()}
         className="self-start text-text-secondary hover:text-text-primary"
       >
-        ← Browse
+        {t("store.backToBrowse")}
       </button>
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
@@ -79,7 +73,7 @@ export function KitPage({
             onClick={() => void installAll()}
             className="shrink-0 rounded bg-slider-fill px-3 py-1 font-medium text-on-accent hover:opacity-90 disabled:opacity-40"
           >
-            {running ? "Installing…" : `Install all (${pending.length})`}
+            {running ? t("welcome.install.installing") : t("store.installAll", { count: pending.length })}
           </button>
         )}
       </div>
@@ -90,7 +84,11 @@ export function KitPage({
           // here and installed from its page since must not still read "Skipped".
           const settled = !!found && found.status !== "waiting" && found.status !== "installing";
           const row = settled && installed.has(e.repo) ? undefined : found;
-          const status = row ? STATUS[row.status] : installed.has(e.repo) ? "Installed" : "";
+          const status = row
+            ? t(INSTALL_STATUS[row.status])
+            : installed.has(e.repo)
+              ? t("welcome.install.installed")
+              : "";
           return (
             <li key={e.repo}>
               <button
@@ -109,7 +107,7 @@ export function KitPage({
       </ul>
       {restart.length > 0 && (
         <div className="text-text-secondary">
-          Restart Safelight so {joinNames(restart)} can reach the internet.
+          {t("welcome.install.restart", { extensions: joinNames(restart, language), count: restart.length })}
         </div>
       )}
     </div>

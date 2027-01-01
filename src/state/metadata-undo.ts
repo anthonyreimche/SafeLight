@@ -29,6 +29,8 @@
 // change comes back first, or when the photo has nothing to redo.
 
 import type { CatalogPhoto, ColorLabel, FlagStatus } from "@/catalog/types";
+import { UPDATE_PROCESSING_LABEL } from "@/catalog/process-version";
+import { t } from "@/i18n";
 import { catalogStorage, type CatalogStorage } from "@/catalog/storage";
 
 interface Swap<T> {
@@ -162,29 +164,21 @@ export async function groupMetadataUndo<T>(
   }
 }
 
-const FIELD_NAMES: Record<keyof PhotoChange, string> = {
-  rating: "rating",
-  flag: "flag",
-  colorLabel: "colour label",
-  fileReading: "file reading",
-  keywords: "keywords",
-};
-
-const onPhotos = (name: string, count: number): string => (count > 1 ? `${name} on ${count} photos` : name);
-
 /** What a step changed, to follow "Undid" or "Redid" in its notice: "rating on
  *  3 photos", "keyword “dune”", or a group's own label. */
 export function describeMetadataStep(step: MetadataStep): string {
-  if (step.kind === "group") return step.label;
-  if (step.kind === "turn") return onPhotos("rotation", step.ids.length);
+  if (step.kind === "group")
+    return step.label === UPDATE_PROCESSING_LABEL ? t("photos.menu.updateProcessing") : step.label;
+  if (step.kind === "turn") return t("undo.step.rotation", { count: step.ids.length });
   const changes = [...step.changes.values()];
+  const count = changes.length;
   const fields = new Set(changes.flatMap((c) => Object.keys(c) as (keyof PhotoChange)[]));
-  if (fields.size !== 1) return onPhotos("metadata", changes.length);
+  if (fields.size !== 1) return t("undo.step.metadata", { count });
   const [field] = fields;
-  if (field !== "keywords") return onPhotos(FIELD_NAMES[field], changes.length);
+  if (field !== "keywords") return t(`undo.step.${field}`, { count });
   const named = new Set(changes.flatMap((c) => [...(c.keywords?.added ?? []), ...(c.keywords?.removed ?? [])]));
-  const name = named.size === 1 ? `keyword “${[...named][0]}”` : "keywords";
-  return onPhotos(name, changes.length);
+  const [keyword] = named;
+  return named.size === 1 ? t("undo.step.keyword", { count, keyword }) : t("undo.step.keywords", { count });
 }
 
 /** The step to take back now, moved onto the redo list, or null for none. */

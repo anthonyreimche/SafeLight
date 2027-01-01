@@ -99,6 +99,7 @@ import type {
 } from "./export";
 import type {
   CullingShortcutOptions,
+  FileTypeContribution,
   ImageDecoderContribution,
   ImageDecoderInfo,
   KeptDirectory,
@@ -1038,7 +1039,11 @@ export interface SafelightAPI {
      *  that size, apart from the measuring one, so a large frame costs a decode
      *  at that size the first time and the memory of holding it. Anything but
      *  a positive number draws the small frame. Needs Safelight 3.2.10; older
-     *  builds ignore it and draw the small frame. */
+     *  builds ignore it and draw the small frame. The frame is always the whole
+     *  photo: one the graphics card can't draw whole is null, with the reason
+     *  in the console. Before 3.3.1 a frame of more than 5760 × 5760 pixels in
+     *  all (about 33 megapixels) came back at most that large, holding only the
+     *  lower left part of the photo. */
     renderPhotoFrame(
       photoId: string,
       params: import("@/catalog/types").DevelopParams,
@@ -2113,11 +2118,24 @@ export interface SafelightAPI {
     /** React hook: every decoder, Safelight's then extensions', with the
      *  formats each reads. Needs Safelight 3.2.6. */
     useDecoders(): readonly ImageDecoderInfo[];
+    /** Show a kind of file Safelight doesn't open in the Library, such as video
+     *  clips. Each file is a photo record as any other: the project scan imports
+     *  it, it is rated, sorted, stacked, moved and renamed, and its
+     *  `fileHandle` is the file itself. Its picture is the still you give:
+     *  the grid shows it, Develop opens and edits it, and an export writes it,
+     *  saying so. `mimeType` tells such a photo from the others. Registering an
+     *  id you hold replaces it. A project open already is read again to find the
+     *  files. While your extension is off they show as missing originals, with
+     *  their ratings and edits kept. See FileTypeContribution. Needs Safelight
+     *  3.4.0. */
+    registerFileType(type: FileTypeContribution): void;
+    /** Take back a file type you registered. Needs Safelight 3.4.0. */
+    unregisterFileType(id: string): void;
     /** The EXIF and XMP Safelight reads when it imports a file, read before it
      *  is imported (to name it, sort it or file it by date): `exif`, the
      *  capture time as `dateCreated` (else the file's modification time), the
      *  XMP `rating` and `keywords`, and the file's `size`. A desktop file handle reads only the file's
-     *  first MiB; a HEIF file is read whole. Null for a type Safelight doesn't
+     *  first MiB; in a HEIF, X3F or CRW file, also the parts that hold them. Null for a type Safelight doesn't
      *  import, or a file that can't be read. Needs Safelight 3.2.8. */
     readMetadata: typeof import("@/modules/library/read-metadata").readMetadata;
     /** Whether Safelight imports a file of this name (the project scan's

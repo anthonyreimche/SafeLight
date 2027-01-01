@@ -19,7 +19,7 @@ function Boom(): never {
 
 const renderCrash = () =>
   render(
-    <ErrorBoundary what='Panel "acme.film"' className="notice">
+    <ErrorBoundary part="panel" id="acme.film" className="notice">
       <Boom />
     </ErrorBoundary>,
   );
@@ -68,7 +68,7 @@ describe("ErrorBoundary", () => {
     const user = userEvent.setup();
     render(
       <div style={{ pointerEvents: "none" }}>
-        <ErrorBoundary what='Slot item "acme.overlay"' className="notice">
+        <ErrorBoundary part="slotItem" id="acme.overlay" className="notice">
           <Boom />
         </ErrorBoundary>
       </div>,

@@ -7,7 +7,7 @@
 // loads, then the GPU source cache if it still holds the photo, else the decode (its
 // camera preview first), and the neighbours decoded ahead afterwards.
 
-import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Dispatch, RefObject, SetStateAction } from "react";
 import type { CatalogPhoto } from "@/catalog/types";
 import { shownReason } from "@/catalog/decode-reason";
@@ -34,7 +34,7 @@ import {
 import { holdSourceOriginals } from "@/project/library-sources";
 import { useDevelopStore } from "@/state/develop-store";
 import { showsEdit, standsForPhoto } from "@/state/fallback-rules";
-import { t } from "@/i18n";
+import { t, type CoreKey } from "@/i18n";
 import { getSettings } from "@/state/settings-store";
 import { previewShowsEdit } from "./preview-shows-edit";
 import {
@@ -43,7 +43,6 @@ import {
   keptPreview,
   noteSource,
   prefetchNeighbors,
-  ORIGINAL_UNAVAILABLE,
   previewReason,
   refreshHeldSource,
   shownAsSdr,
@@ -78,19 +77,19 @@ export interface PhotoLoadArgs {
    *  take its source, or there is no picture of it to show (holdEditedPreview). */
   setCantShow: Dispatch<SetStateAction<string | null>>;
   /** Why the load settled on a preview for good (previewReason), for the label. */
-  setSettledReason: Dispatch<SetStateAction<string | null>>;
+  setSettledReason: Dispatch<SetStateAction<CoreKey | null>>;
   /** What the corner says of the photo's own pixels when nothing else is
    *  said: an HDR photo shown as SDR. */
-  setSourceNotice: Dispatch<SetStateAction<string | null>>;
+  setSourceNotice: Dispatch<SetStateAction<CoreKey | null>>;
   /** Draws the source just handed over (sent, or bound from the GPU cache) with the
    *  photo's edit. */
   drawSourceRef: RefObject<(bridge: RenderBridge, photo: CatalogPhoto) => void>;
 }
 
-const HDR_SHOWN_AS_SDR = "HDR shown as SDR";
+const HDR_SHOWN_AS_SDR: CoreKey = "develop.hdrAsSdr";
 /** A photo whose original is missing (CatalogPhoto.missing) drawn from its cached
- *  decode, in the words the corner uses for a preview standing in for it. */
-const MISSING_ORIGINAL = `Cached copy (${ORIGINAL_UNAVAILABLE})`;
+ *  decode. */
+const MISSING_ORIGINAL: CoreKey = "develop.cachedCopy";
 
 export function useDevelopPhotoLoad({
   photo,
@@ -122,6 +121,13 @@ export function useDevelopPhotoLoad({
   // A library source's photo keeps its kept original while it is open here.
   const fileHandle = photo?.fileHandle;
   useEffect(() => holdSourceOriginals([fileHandle]), [fileHandle]);
+
+  // A project's saved photos show before its scan has found their files. One opened
+  // that early may have no more than a preview to load; it loads again once its file
+  // is there. `lateFiles` counts those loads.
+  const [loadedWithoutFile, setLoadedWithoutFile] = useState<string | null>(null);
+  const [lateFiles, setLateFiles] = useState(0);
+  const loadHasFileRef = useRef(false);
 
   // An edited photo's stored preview, its original out of reach (Fallback
   // "stored-edited"), shows the edit it was rendered with, so it is never a source: an
@@ -181,6 +187,8 @@ export function useDevelopPhotoLoad({
     setSettledReason(null);
     setSourceNotice(null);
     editedPreviewRef.current = null;
+    setLoadedWithoutFile(null);
+    loadHasFileRef.current = !!photo.fileHandle;
     bridge.clearSource();
     useDevelopStore.getState().setHistogram(null);
     beginPhoto(bridge, photo.id);
@@ -373,6 +381,8 @@ export function useDevelopPhotoLoad({
         if (image?.kind === "bitmap") image.bitmap.close();
         return;
       }
+      if (!photo.fileHandle && (!image || (image.kind === "bitmap" && image.fallback?.offline)))
+        setLoadedWithoutFile(photo.id);
       if (!image) {
         setCantShow(
           photo.decodeError
@@ -432,7 +442,14 @@ export function useDevelopPhotoLoad({
     // A turn moves the key too, so it loads once. A missing photo relinked
     // (Locate…) loads again: its file can be read now, and the corner's word goes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [photo?.id, sourceKey, fileAccessNonce, photo?.missing]);
+  }, [photo?.id, sourceKey, fileAccessNonce, photo?.missing, lateFiles]);
+
+  // After the load above, which already has the file when something else of the photo
+  // changed with it.
+  const fileFound = !!fileHandle && loadedWithoutFile === photo?.id;
+  useEffect(() => {
+    if (fileFound && !loadHasFileRef.current) setLateFiles((n) => n + 1);
+  }, [fileFound]);
 
   return { holdEditedPreview };
 }

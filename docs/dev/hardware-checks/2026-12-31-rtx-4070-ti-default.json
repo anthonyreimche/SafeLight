@@ -1,0 +1,200 @@
+{
+  "check": 1,
+  "date": "2026-12-31",
+  "settings": "default",
+  "backend": null,
+  "commit": "6de10e8",
+  "photoSet": "standard",
+  "machine": {
+    "system": "Windows_NT 10.0.26300 x64",
+    "processor": "Intel(R) Core(TM) i9-14900KF",
+    "threads": 32,
+    "memoryMB": 32524,
+    "freeMemoryMB": 15384,
+    "graphics": [
+      "NVIDIA GeForce RTX 4070 Ti 32.0.16.1088"
+    ],
+    "modules": [
+      "16 GB at 4000",
+      "16 GB at 4000"
+    ]
+  },
+  "about": {
+    "safelight": "3.3.0",
+    "electron": "45.2.3",
+    "graphics": {
+      "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Ti (0x00002782) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "maxTexture": 16384,
+      "textureUnits": 16,
+      "fragmentUniformVectors": 1024,
+      "colorBufferFloat": true
+    },
+    "webgl": "enabled",
+    "threads": 32,
+    "screen": {
+      "width": 2195,
+      "height": 1235,
+      "dpr": 1.75
+    },
+    "window": {
+      "width": 1501,
+      "height": 951
+    },
+    "extensions": [
+      "safelight.accessibility 1.2.0",
+      "safelight.basic 3.2.0",
+      "safelight.crop 3.4.0",
+      "safelight.detail 3.1.0",
+      "safelight.develop 1.2.0",
+      "safelight.effects 3.2.0",
+      "safelight.export 1.3.1",
+      "safelight.filters 1.4.0",
+      "safelight.folders 1.2.0",
+      "safelight.heal 3.2.0",
+      "safelight.histogram 1.1.0",
+      "safelight.hsl 3.3.0",
+      "safelight.info 1.2.1",
+      "safelight.keywords 1.1.0",
+      "safelight.library 1.2.0",
+      "safelight.masks 3.6.0",
+      "safelight.presets 1.2.1",
+      "safelight.tone-curve 3.3.0",
+      "safelight.transform 3.3.0",
+      "safelight.white-balance 3.3.0"
+    ],
+    "settings": {
+      "developMaxEdge": 4096,
+      "developDynamicDetail": true,
+      "gpuSourceCacheBytes": 536870912,
+      "developPrefetchNeighbors": true,
+      "liveHistogram": true
+    }
+  },
+  "busyPercent": {
+    "before": 36,
+    "after": 8
+  },
+  "timesComparable": false,
+  "zoom": {
+    "drawn": true,
+    "shown": "100%"
+  },
+  "memoryBySteps": {
+    "library": {
+      "privateMB": 3097,
+      "workingMB": 2462,
+      "gpuDedicatedMB": 394,
+      "gpuSharedMB": 12,
+      "withGraphicsMB": 3500
+    },
+    "open": {
+      "privateMB": 6045,
+      "workingMB": 5267,
+      "gpuDedicatedMB": 1677,
+      "gpuSharedMB": 119,
+      "withGraphicsMB": 7502
+    },
+    "edit": {
+      "privateMB": 5042,
+      "workingMB": 4108,
+      "gpuDedicatedMB": 1444,
+      "gpuSharedMB": 6,
+      "withGraphicsMB": 6455
+    },
+    "zoom": {
+      "privateMB": 4818,
+      "workingMB": 4100,
+      "gpuDedicatedMB": 1256,
+      "gpuSharedMB": 42,
+      "withGraphicsMB": 6116
+    },
+    "export": {
+      "privateMB": 11016,
+      "workingMB": 6799,
+      "gpuDedicatedMB": 6193,
+      "gpuSharedMB": 8,
+      "withGraphicsMB": 16934
+    }
+  },
+  "health": {
+    "crashes": [],
+    "errors": [],
+    "warnings": [
+      "[extensions] safelight.heal: stage \"safelight.heal.retouch\": helpers declares a constant array, which Direct3D 11 copies into every pixel's scratch memory on every draw; compute the values in the shader or pass them as a uniform array"
+    ]
+  },
+  "memory": {
+    "privateMB": 11016,
+    "workingMB": 6799,
+    "gpuDedicatedMB": 6193,
+    "gpuSharedMB": 119,
+    "withGraphicsMB": 16934
+  },
+  "problems": [],
+  "photos": [
+    {
+      "name": "check-24mp-a.dng",
+      "opened": {
+        "width": 6000,
+        "height": 4000
+      },
+      "exported": {
+        "width": 6000,
+        "height": 4000,
+        "bytes": 7737431,
+        "failure": null,
+        "standIn": null,
+        "drawnWithout": []
+      }
+    },
+    {
+      "name": "check-24mp-b.dng",
+      "opened": {
+        "width": 6000,
+        "height": 4000
+      },
+      "exported": {
+        "width": 6000,
+        "height": 4000,
+        "bytes": 7744816,
+        "failure": null,
+        "standIn": null,
+        "drawnWithout": []
+      }
+    },
+    {
+      "name": "check-24mp-c.dng",
+      "opened": {
+        "width": 6000,
+        "height": 4000
+      },
+      "exported": {
+        "width": 6000,
+        "height": 4000,
+        "bytes": 7737132,
+        "failure": null,
+        "standIn": null,
+        "drawnWithout": []
+      }
+    },
+    {
+      "name": "check-45mp.dng",
+      "opened": {
+        "width": 8256,
+        "height": 5504
+      },
+      "exported": {
+        "width": 8256,
+        "height": 5504,
+        "bytes": 17323870,
+        "failure": null,
+        "standIn": null,
+        "drawnWithout": []
+      }
+    }
+  ],
+  "edit": {
+    "drawn": 20,
+    "asked": 20
+  }
+}

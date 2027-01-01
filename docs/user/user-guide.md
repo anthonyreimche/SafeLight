@@ -146,7 +146,7 @@ When in doubt, use sRGB: it's what nearly every screen, phone and website expect
 
 When a photo can't be exported, the panel counts it, and lists it with the reason where that is known. An edited photo is skipped with "The original isn't available." when its original can't be reached (a drive unplugged, or access not granted) and all Safelight has of it is its stored preview, which already shows the edit. Reconnect the original and export it again. A RAW is skipped, too, when there isn't enough memory to read it at the export's size, or when reading it took too long: close other apps and try again, or export it smaller.
 
-When a photo wasn't made from its original in full, the panel names it and says why: from the camera's preview, for a RAW Safelight can't open yet; smaller than asked, for a photo too large for the computer to read or draw in full; or with a backup decoder, when the usual one failed.
+When a photo wasn't made from its original in full, the panel names it and says why: from the camera's preview, for a RAW Safelight can't open yet; smaller than asked, for a photo too large for the computer to read or draw in full; with a backup decoder, when the usual one failed; or from what could be read, for a RAW whose file is cut short on disk, such as a copy that stopped partway. Copy that one again from the card.
 
 To edit and export from a terminal or a script instead, see [Safelight Unplugged](unplugged.md).
 
@@ -156,9 +156,21 @@ To edit and export from a terminal or a script instead, see [Safelight Unplugged
 <img width="3840" height="2067" alt="Floating and tabbed panels" src="https://github.com/user-attachments/assets/b5808eae-aa0b-4f2a-b1f4-08fd5c45e62b" />
 <img width="3840" height="2067" alt="Multi-window layout" src="https://github.com/user-attachments/assets/4b4fb272-2835-4c1c-9933-20e5e4408dc8" />
 
+### Command palette
+
+**Ctrl+Shift+P** (**Cmd+Shift+P** on macOS), or **View ▸ Command palette**, opens one box that finds everything by name: every action with a shortcut, the photo menu, panels, layouts, themes, settings, extensions, and what your extensions add. **Ctrl+P**, or **View ▸ Go to a folder or photo**, opens the same box with your folders and photos first.
+
+- Type part of a name, or the first letters of its words: `gtl` finds **Go to Library** and `dsc412` finds `DSC_0412`. The English name works in every language.
+- **↑ / ↓** pick a result, **Enter** runs it and **Esc** closes the box. Each result shows where it belongs and its shortcut, so you can use the keys next time.
+- What you used last is listed first. What can't be used right now is greyed out.
+- Actions on photos apply to the selection, as in the photo menu.
+- Picking a panel opens it, or brings it into view if it is already open. Picking a setting opens Preferences on it.
+- Picking a photo selects it in the Library, showing its folder and clearing the filters if they hide it. In Develop it opens the photo.
+- A command that takes words, such as G'MIC's, asks for them next. Quotes keep several words together.
+
 ### Docking
 
-Safelight uses collapsible edge rails with dockable panels. Every panel can be dragged to either rail, tabbed with other panels, resized, minimized, or floated as its own window. The **View** menu toggles any registered panel — an opened panel appears as a floating window in the middle of the workspace, ready to drag into a rail. Drag a floating window's right edge to widen it, as far as the whole workspace. With **Preferences ▸ Interface ▸ Resize floating panels' height** on, its bottom edge and corner set its height too; double-click either to fit the height to the panel again. **Ctrl+click** a floating window's header (**Cmd+click** on macOS), or right-click it and choose **Return to its place**, to send the panel back where you dragged it from. Right-click any panel's header and choose **View in Extensions** for the page of the extension it comes from, or **Open in Preferences** for that extension's settings. The **Layout** menu switches named layouts (the built-in **Classic** layout restores the default arrangement). Layouts persist per module. A layout you save in **Preferences ▸ Interface** also remembers which panel and tool extensions are on, and picking it switches them to match; extensions that change how photos look or export, Accessibility and Developer Tools are never switched by a layout.
+Safelight uses collapsible edge rails with dockable panels. Every panel can be dragged to either rail, tabbed with other panels, resized, minimized, or floated as its own window. The **View** menu toggles any registered panel — an opened panel appears as a floating window in the middle of the workspace, ready to drag into a rail. Drag a floating window's right edge to widen it, as far as the whole workspace. With **Preferences ▸ Interface ▸ Resize floating panels' height** on, its bottom edge and corner set its height too; double-click either to fit the height to the panel again. **Ctrl+click** a floating window's header (**Cmd+click** on macOS), or right-click it and choose **Return to its place**, to send the panel back where you dragged it from. Raise **Preferences ▸ Interface ▸ Dim around an expanded panel** above 0% to dim the other panels and the bars around the panel you're working in; the photo is never dimmed. Right-click any panel's header and choose **View in Extensions** for the page of the extension it comes from, or **Open in Preferences** for that extension's settings. The same menu moves the panel without dragging it: up or down its column, to another side, or into a window of its own. From the keyboard, **Shift+F10** on a focused header opens the menu, and the edge of a side, of the bottom panels or of a floating window takes the focus too: the arrow keys resize it, in bigger steps with **Shift**. The **Layout** menu switches named layouts (the built-in **Classic** layout restores the default arrangement). Layouts persist per module. A layout you save in **Preferences ▸ Interface** also remembers which panel and tool extensions are on, and picking it switches them to match; extensions that change how photos look or export, Accessibility and Developer Tools are never switched by a layout.
 
 ### Workspace extension versions
 
@@ -192,7 +204,7 @@ Preferences is organized into sections: **Interface**, **Library**, **Previews**
 - **Export** — default format, TIFF and PNG bit depth, quality, long edge, colour space, metadata and location, and ZIP bundling. Export presets are saved from the Export panel, not here.
 - **Shortcuts** — rebind every action; single-letter shortcuts (G/D/F…) can be disabled, while Tab and Ctrl-combos always work.
 - **Extensions** — each installed extension's settings, the GitHub topic used to discover official extensions, and update preferences. This includes the built-in **Accessibility** extension (below).
-- **Updates** — check for updates and choose the patch/minor channel.
+- **Updates** — check for updates, and choose whether Safelight offers you full releases only (**Stable only**, the default) or [pre-releases](installation.md#pre-releases) too (**All releases**).
 
 The built-in **Accessibility** extension (under **Extensions**) adds opt-in accommodations that layer on top of the active theme without changing it: match the OS's accessibility settings, **High contrast** (a maximal-contrast WCAG-AA palette), interface scale up to 200%, larger text and controls, Title-Case headings, a strong keyboard-focus indicator, reduced transparency and motion, **colour-vision simulation** (protanopia / deuteranopia / tritanopia), **keyboard canvas editing** (drive the tone curve and masks with the arrow keys plus a numeric editor), and per-colour overrides. Disable the extension entirely if you don't need any of it.
 
@@ -200,9 +212,12 @@ The built-in **Accessibility** extension (under **Extensions**) adds opt-in acco
 
 | Action | Key | Scope |
 |---|---|---|
+| Command palette | **Ctrl+Shift+P** | General |
+| Go to a folder or photo | **Ctrl+P** | General |
 | Go to Library / Develop | **G / D** | General |
 | Open folder | **Ctrl+O** | General |
 | Hide/show all panels | **Tab** | General |
+| Move the focus to the next / previous area | **Ctrl+F6 / Ctrl+Shift+F6** | General |
 | Reopen closed panel | **Ctrl+Shift+T** | General |
 | Fullscreen | **F** | General |
 | Preferences | **Ctrl+,** | General |
@@ -218,6 +233,8 @@ The built-in **Accessibility** extension (under **Extensions**) adds opt-in acco
 | Rate, label, flag, navigate, rotate, remove, keyword | see [Culling](#culling) | Library |
 
 Develop and Library shortcuts only fire in their module, so the same key can serve both (e.g. **[ ]** resizes the brush in Develop while **Alt+[ ]** rotates in Library). Extensions can add their own rebindable shortcuts.
+
+**Ctrl+F6** is the way into the window from the keyboard: it moves the focus between the top bar, the panels on each side, the main view, floating panels and the status bar, and returns to the control you left in each. From there **Tab** goes from control to control. (While nothing has the focus, or after a click, **Tab** hides the panels instead.)
 
 **F1** opens help for whatever the pointer is over. Over a panel, it opens that panel's own help page when its extension gives one, or else the README of the repository the extension came from; anywhere else it opens this guide. Like every shortcut it does nothing while you are typing in a text field.
 

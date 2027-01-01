@@ -8,8 +8,8 @@ REM
 REM  To build it: copy this repo to a Mac (or clone it there) and run
 REM      bash build-scripts/build-macos-dmg.sh
 REM  Output lands in release/ as Safelight-<version>.dmg (x64 + arm64).
-REM  Without an Apple Developer certificate the .dmg is unsigned - users
-REM  right-click the app and choose "Open" on first launch.
+REM  Without an Apple certificate macOS warns on first launch: see
+REM  docs/user/installation.md.
 REM ==========================================================================
 echo macOS installers can only be built on a Mac.
 echo.

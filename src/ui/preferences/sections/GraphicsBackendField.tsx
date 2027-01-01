@@ -8,14 +8,12 @@ import { privilegedGpu } from "@/native/privileged";
 import type { NativeGpuBackendState } from "@/extensions/types";
 import {
   AUTOMATIC,
-  GRAPHICS_CHANGE_FAILED,
-  RESTART_FAILED,
-  SOFTWARE_REASON,
   backendLabel,
   chooseGraphicsBackend,
   readGraphicsBackend,
   restartSafelight,
   revertSentence,
+  softwareReason,
 } from "@/state/graphics-store";
 import { Select } from "@/ui/components/Select";
 import { btnCls, Field } from "@/ui/preferences/fields";
@@ -66,14 +64,14 @@ export function GraphicsBackendField() {
   const label = t("prefs.rendering.graphicsBackend");
   const hint = t("prefs.rendering.graphicsBackend.hint");
   const automatic = t("prefs.rendering.graphicsBackend.automatic");
-  const nameOf = (backend: string) => (backend === AUTOMATIC ? automatic : backendLabel(backend));
+  const nameOf = (backend: string) => backendLabel(t, backend);
   const problemText =
     problem === "read"
       ? t("prefs.rendering.graphicsBackend.readFailed")
       : problem === "change"
-        ? GRAPHICS_CHANGE_FAILED
+        ? t("graphics.changeFailed")
         : problem === "restart"
-          ? RESTART_FAILED
+          ? t("graphics.restartFailed")
           : null;
 
   if (!state) {
@@ -105,7 +103,7 @@ export function GraphicsBackendField() {
       setProblem("restart");
     });
   };
-  const why = state.reason === null || state.reason === "chosen" ? null : SOFTWARE_REASON[state.reason];
+  const why = state.reason === null || state.reason === "chosen" ? null : softwareReason(t, state.reason);
   // The next start differs because of a change made here, or because Safelight
   // is moving this machine to software.
   const restart = state.next !== state.backend && (changed || (state.nextSoftware && !state.software));
@@ -119,7 +117,7 @@ export function GraphicsBackendField() {
         className="w-full"
         options={[
           { value: AUTOMATIC, label: automatic },
-          ...state.backends.map((b) => ({ value: b, label: backendLabel(b) })),
+          ...state.backends.map((b) => ({ value: b, label: backendLabel(t, b) })),
         ]}
       />
       <p className={noteCls}>{t("prefs.rendering.graphicsBackend.drawingWith", { backend: nameOf(state.backend) })}</p>
@@ -138,7 +136,7 @@ export function GraphicsBackendField() {
         <p className={noteCls}>{t("prefs.rendering.graphicsBackend.revertTo", { backend: nameOf(state.revertTo) })}</p>
       )}
       {state.reverted && (
-        <p className={noteCls}>{revertSentence(state.reverted.from, state.choice ?? AUTOMATIC, state.reverted.because)}</p>
+        <p className={noteCls}>{revertSentence(t, state.reverted.from, state.choice ?? AUTOMATIC, state.reverted.because)}</p>
       )}
     </Field>
   );

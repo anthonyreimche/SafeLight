@@ -15,6 +15,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AMOUNT, TWICE, derivedStage } from "@/state/render-look.fixtures";
 import { parseExif } from "@/catalog/exif";
+import { dropFileTypes, registerFileType } from "@/catalog/file-types";
 import type { DecodedImage } from "@/catalog/load-image";
 import type { CatalogPhoto, DevelopParams, ExifData } from "@/catalog/types";
 import { CURRENT_PROCESS_VERSION, LEGACY_PROCESS_VERSION, normalizeParams } from "@/catalog/types";
@@ -373,16 +374,22 @@ vi.mock("@/rendering/photo-geometry", async (importOriginal) => {
     },
   };
 });
-vi.mock("@/project/native-fs", () => ({
-  readFileSlice: async (handle: { name: string }, start: number, end: number) => {
+vi.mock("@/project/native-fs", async () => {
+  const { filePartsOf } = await import("@/raw/file-parts");
+  const readFileSlice = async (handle: { name: string }, start: number, end: number) => {
     h.sliceReads.push({ name: handle.name, start, end });
     const bytes = h.fileBytes.get(handle.name);
     if (bytes) return { data: bytes.slice(start, end), size: bytes.length, lastModified: 0, type: "" };
-    return { data: new Uint8Array(64), size: 50 << 20, lastModified: 0, type: "" };
-  },
-  nativeFs: () => h.nativeFs,
-  nativePathOf: (handle: { path?: string } | null) => handle?.path ?? null,
-}));
+    return { data: new Uint8Array(end - start), size: 50 << 20, lastModified: 0, type: "" };
+  };
+  return {
+    readFileSlice,
+    partsOf: (handle: { name: string }, head: { data: Uint8Array<ArrayBuffer>; size: number }) =>
+      filePartsOf(head, async (start, end) => (await readFileSlice(handle, start, end)).data),
+    nativeFs: () => h.nativeFs,
+    nativePathOf: (handle: { path?: string } | null) => handle?.path ?? null,
+  };
+});
 // Holds on a library source's kept originals, each with how far h.events had got.
 const holds = vi.hoisted(() => ({ log: [] as { event: string; at: number }[] }));
 vi.mock("@/project/library-sources", async (importOriginal) => ({
@@ -427,7 +434,10 @@ vi.mock("@/raw/frame-bridge", () => ({
     return { data: new Uint16Array(0), width: Math.round(width * scale), height: Math.round(height * scale) };
   },
 }));
-vi.mock("@/extensions/startup", () => ({ extensionsStarting: (startedBy?: string) => h.starting(startedBy) }));
+vi.mock("@/extensions/startup", async (original) => ({
+  ...(await original<typeof import("@/extensions/startup")>()),
+  extensionsStarting: (startedBy?: string) => h.starting(startedBy),
+}));
 vi.mock("@/modules/library/import-passes", () => ({
   settlePendingMetadata: async (ids: string[]) => {
     h.catalog = h.catalog.map((p) =>
@@ -462,7 +472,8 @@ import {
   type ExportSettings,
   type RenderPhotosOptions,
 } from "./export-image";
-import { GRAPHICS_UNAVAILABLE, useGraphics } from "@/state/graphics-store";
+import { tEnglish } from "@/i18n";
+import { useGraphics } from "@/state/graphics-store";
 import { noteDrawEnded, stageKey } from "@/rendering/gpu-crash-guard";
 import { forgetStageFailures, useStageFailures } from "@/rendering/render-bridge/stage-failures";
 import { setExtensionName } from "@/extensions/param-registry";
@@ -700,7 +711,7 @@ describe("a batch's develop program", () => {
     h.FakeRenderer.createError = new Error("WebGL2 not supported");
     const result = await exportPhotos([photo("a"), photo("b")], SETTINGS);
 
-    const reason = GRAPHICS_UNAVAILABLE;
+    const reason = tEnglish("graphics.unavailable");
     expect(result.failures).toEqual([
       { filename: "a.RAF", reason },
       { filename: "b.RAF", reason },
@@ -2437,7 +2448,7 @@ describe("an export by process version", () => {
       const heif: CatalogPhoto = {
         ...photos(["a", V3])[0],
         filename: "a.HEIC",
-        fileHandle: { name: "a.HEIC", getFile: async () => new File([bytes], "a.HEIC") } as unknown as FileSystemFileHandle,
+        fileHandle: { name: "a.HEIC" } as unknown as FileSystemFileHandle,
       };
       const [{ blob }] = await renderPhotosToBlobs([heif], { ...PNG16, includeMetadata: true });
       expect(await pngExif(blob)).toMatchObject({ cameraMake: "Apple", cameraModel: "iPhone 15 Pro", iso: 125 });
@@ -3209,6 +3220,18 @@ describe("an export with several jobs", () => {
       expect(whole).not.toHaveProperty("standIn");
     });
 
+    it("exports the still of a file that isn't a photo, and says so", async () => {
+      registerFileType("ext.clips", { id: "clip", label: "Video", extensions: [".mov"], still: async () => null });
+      try {
+        const clip = { ...photo("b"), filename: "b.mov" };
+        const out = await exportPhotos([clip], FOLDER, undefined, folder());
+        expect(out).toMatchObject({ exported: 1, standIns: [{ filename: "b.mov", used: "still" }] });
+        expect(exportStatus(out)).toContain("Exported as still pictures (these files aren't photos): b.mov.");
+      } finally {
+        dropFileTypes("ext.clips");
+      }
+    });
+
     it.each([
       ["took too long", { timedOut: true }, "It took too long to read. Close other apps and try again."],
       ["failed for now", {}, "The original can't be read."],
@@ -3222,6 +3245,34 @@ describe("an export with several jobs", () => {
         { filename: "b.RAF", reason },
       ]);
       expect((await renderPhotosToBlobs([photo("a")], SETTINGS))[0]).toMatchObject({ blob: null, failure: reason });
+    });
+
+    it("says when a RAW is cut short on disk, whether what is left of it decoded or not", async () => {
+      const onDisk = (id: string): CatalogPhoto => ({
+        ...photo(id),
+        fileHandle: { name: `${id}.RAF` } as unknown as FileSystemFileHandle,
+      });
+      const file = (length: number) => {
+        const bytes = new Uint8Array(3000);
+        bytes.set([..."FUJIFILMCCD-RAW "].map((c) => c.charCodeAt(0)));
+        const view = new DataView(bytes.buffer);
+        [148, 852, 1000, 200, 1200, 1800].forEach((value, i) => view.setUint32(84 + i * 4, value));
+        return bytes.subarray(0, length);
+      };
+      h.fileBytes.set("a.RAF", file(2999));
+      h.fileBytes.set("b.RAF", file(2000));
+      h.decoded.set("b", { kind: "bitmap", bitmap: bitmap(), fallback: { from: "embedded", offline: false, ...NONE, unsupported: true } });
+      const run = (includeMetadata: boolean) =>
+        exportPhotos(["a", "b"].map(onDisk), { ...FOLDER, includeMetadata }, undefined, folder());
+      const standIns = [
+        { filename: "a.RAF", used: "incomplete" },
+        { filename: "b.RAF", used: "incomplete" },
+      ];
+      expect(await run(false)).toMatchObject({ exported: 2, failed: [], standIns });
+      expect(await run(true)).toMatchObject({ exported: 2, failed: [], standIns });
+
+      h.fileBytes.set("a.RAF", file(3000));
+      expect(await run(false)).toMatchObject({ exported: 2, failed: [], standIns: standIns.slice(1) });
     });
 
     it("says when a backup decoder made the photo, but fails it for want of memory", async () => {

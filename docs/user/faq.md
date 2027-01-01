@@ -28,9 +28,9 @@ Partly. One person builds Safelight with help from an AI coding assistant, and d
 
 The desktop app. It guarantees the fast libraw RAW decode path (cross-origin isolation + SharedArrayBuffer) and forces the high-performance GPU. The browser version works in recent Chromium-based browsers (Chrome, Edge, Opera) and is mainly useful for development; Firefox and Safari lack the File System Access API Safelight relies on.
 
-### Why does macOS say Safelight is "damaged"?
+### Why does macOS stop Safelight the first time?
 
-It isn't damaged. Safelight isn't notarized by Apple (that costs $99/year, which I haven't paid to give away free software I build on Windows), so macOS blocks the unsigned download with a misleading message. Drag the app into Applications and run `xattr -cr /Applications/Safelight.app` once in Terminal, and it opens normally from then on. The full steps, the fallback if it still won't open, and the candid explanation are in [Installation → Troubleshooting → macOS](installation.md#macos).
+Safelight isn't notarized by Apple, which costs US$99 a year, so macOS says it couldn't verify the app. Drag it into Applications, open it once, then choose **System Settings ▸ Privacy & Security ▸ Open Anyway**. Versions up to 3.3.0 are called "damaged" instead. They aren't, and one Terminal command opens them. The steps for both are in [Installation → Troubleshooting → macOS](installation.md#macos).
 
 ## Projects and Files
 
@@ -78,7 +78,7 @@ Browsers reset folder permissions between sessions. One click re-grants access t
 
 ### Does Safelight support RAW files?
 
-Yes. Safelight decodes RAW at full resolution via libraw-wasm, with an in-house decoder for uncompressed CFA/DNG, covering NEF, CR2, CR3, ARW, DNG, ORF, RAF, PEF, SRW, RW2, IIQ, 3FR, NRW, KDC, MOS, MRW, ERF, SR2, and X3F. If a file can't be decoded, Safelight falls back to the embedded JPEG preview so it always displays, and Develop's corner says "Preview (Safelight can't open this RAW yet)". Once two launches have failed on a file, Safelight opens it on that preview straight away instead of trying again each time. After an update, **Re-import** the photo, or use **Preferences ▸ Previews ▸ Clear preview cache**, to try it again.
+Yes. Safelight decodes RAW at full resolution via libraw-wasm, with an in-house decoder for uncompressed CFA/DNG, covering NEF, CR2, CR3, ARW, DNG, ORF, RAF, PEF, SRW, RW2, IIQ, 3FR, NRW, KDC, MOS, MRW, ERF, and SR2. [Supported Cameras](supported-cameras.md) lists the cameras, and which of them have been tried. If a file can't be decoded, Safelight falls back to the embedded JPEG preview so it always displays, and Develop's corner says "Preview (Safelight can't open this RAW yet)". Once two launches have failed on a file, Safelight opens it on that preview straight away instead of trying again each time. After an update, **Re-import** the photo, or use **Preferences ▸ Previews ▸ Clear preview cache**, to try it again.
 
 ### Can I make local adjustments?
 
@@ -163,4 +163,8 @@ The Export panel lists each photo it couldn't export with the reason, where it k
 
 ### How can I request a feature or report a bug?
 
-Click **Report an issue**, the speech-bubble button in the top bar (also on the welcome screen and in **Preferences ▸ About**). It opens a GitHub issue with your Safelight version, system, graphics, extensions and recent errors already filled in: write what happened, check what's included (you can edit, clear or leave out any part), and submit it on GitHub. Tick **Attach a screenshot of the window** to put a screenshot on your clipboard, then paste it into the issue. No GitHub account? Use **Copy report** and email it to the address shown. Pull requests are welcome — see [Contributing](../dev/contributing.md).
+Click **Report an issue**, the speech-bubble button in the top bar (also on the welcome screen and in **Preferences ▸ About**). It opens a GitHub issue with your Safelight version, system, graphics, extensions and recent errors already filled in: write what happened, check what's included (you can edit, clear or leave out any part), and submit it on GitHub. Tick **Attach a screenshot of the window** to put a screenshot on your clipboard, then paste it into the issue. No GitHub account? Use **Copy report** and email it to the address shown.
+
+If someone has already asked for the same feature, add a 👍 to the first post of their issue instead of opening another. The [roadmap](../../ROADMAP.md) lists the open requests with the most votes first, and votes help decide what gets built next.
+
+Pull requests are welcome — see [Contributing](../dev/contributing.md).

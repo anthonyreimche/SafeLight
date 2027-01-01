@@ -11,18 +11,11 @@
 import { isVerified, reviewedFor } from "./trust";
 import { isNewer } from "@/update/semver";
 import { runnableVersion } from "./release-picks";
+import { t, type Translate } from "@/i18n";
 import { confirmDialog } from "@/ui/components/ConfirmDialog";
 
 // Persisted in localStorage: it's a safety gate, not a tunable preference.
 export const RISK_ACK_KEY = "sl_ext_risk_ack_v1";
-
-export const EXTENSION_RISK_NOTICE =
-  "Safelight extensions are third-party software — not made, controlled, or " +
-  "guaranteed by Safelight. They install from GitHub and run with full access " +
-  "to your photos, metadata, edits and files.\n\n" +
-  "A “Verified” badge means a maintainer reviewed the code at a point in time. " +
-  "It is not a guarantee of safety, and later updates may not be reviewed.\n\n" +
-  "Install extensions at your own risk.";
 
 export function hasAckedExtensionRisk(): boolean {
   try {
@@ -38,14 +31,18 @@ export function setAckedExtensionRisk(): void {
   } catch {}
 }
 
+/** Where "Only verified extensions" is set. */
+export const extensionsPlace = (t: Translate): string =>
+  t("prefs.place", { window: t("prefs.title"), section: t("prefs.section.extensions") });
+
 /** The one-time acknowledgement before a first install: true when it was
  *  already given or the person gives it now, which records it. */
 export async function confirmExtensionRisk(): Promise<boolean> {
   if (hasAckedExtensionRisk()) return true;
   const ok = await confirmDialog({
-    title: "Before installing extensions",
-    message: EXTENSION_RISK_NOTICE,
-    confirmLabel: "I understand",
+    title: t("extensions.risk.title"),
+    message: t("extensions.risk.notice"),
+    confirmLabel: t("extensions.risk.accept"),
   });
   if (ok) setAckedExtensionRisk();
   return ok;
@@ -68,14 +65,14 @@ export async function gateReviewed(
 ): Promise<true | false | string> {
   const { verified, reviewedVersion, stale } = review;
   const trusted = verified && !stale && !fromFile;
+  const reviewed = reviewedVersion ?? "";
+  const named = version ? `${label} ${version}` : label;
   if (onlyVerified && !trusted) {
-    if (fromFile)
-      return `Blocked — “Only verified extensions” is on, and ${label}${version ? ` ${version}` : ""} comes from a file, not its release.`;
+    const setting = t("prefs.extensions.onlyVerified");
+    if (fromFile) return t("extensions.gate.blockedFile", { setting, name: named });
     return stale
-      ? `Blocked — “Only verified extensions” is on, and the current version is newer than the reviewed version${
-          reviewedVersion ? ` (${reviewedVersion})` : ""
-        }, so it isn't covered by verification.`
-      : "Blocked — “Only verified extensions” is on and this one isn't on the verified allowlist (Preferences ▸ Extensions).";
+      ? t("extensions.gate.blockedStale", { setting, reviewed })
+      : t("extensions.gate.blockedUnverified", { setting, place: extensionsPlace(t) });
   }
   // First install ever (verified or not): a one-time acknowledgment that
   // extensions are third-party code Safelight neither controls nor guarantees,
@@ -85,24 +82,15 @@ export async function gateReviewed(
   // bytes from a file): it runs with full access, so the person opts in.
   if (trusted) return true;
   return confirmDialog({
-    title: "Unreviewed extension",
+    title: t("extensions.gate.title"),
     message: fromFile
-      ? `${label}${version ? ` ${version}` : ""} comes from a file, not from its release, so no review covers it.
-
-` +
-        "It runs with full access to your photos, metadata and edits. Only use it if you trust where the file came from."
+      ? t("extensions.gate.fromFile", { name: named })
       : stale
-        ? `${label} is verified only up to version ${reviewedVersion}. ` +
-          (version
-            ? `Version ${version} is newer and has NOT been reviewed. `
-            : "The current version is newer and has NOT been reviewed. ") +
-          "It runs with full access to your photos, metadata and files."
-        : `${label} hasn't been reviewed by Safelight.
-
-` +
-          "Installed extensions run with full access to your photos, metadata and " +
-          "edits. Only install extensions you trust.",
-    confirmLabel: fromFile ? "Use anyway" : "Install anyway",
+        ? version
+          ? t("extensions.gate.staleVersion", { name: label, reviewed, version })
+          : t("extensions.gate.stale", { name: label, reviewed })
+        : t("extensions.gate.unreviewed", { name: label }),
+    confirmLabel: t(fromFile ? "extensions.gate.useAnyway" : "extensions.gate.installAnyway"),
   });
 }
 

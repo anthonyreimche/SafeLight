@@ -26,8 +26,9 @@ const crypto = require("node:crypto");
 const { validRepo } = require("./window-policy.cjs");
 const { isOfficialRepo, validManifest } = require("./extension-origins.cjs");
 const { retry, contains } = require("./plugin-files.cjs");
-const { checkInstallFiles, compareSemver, findRelease, isSemver, sha256Hex, zipFiles } = require("./plugin-releases.cjs");
+const { checkInstallFiles, compareSemver, findRelease, isSemver, meetsMinimum, sha256Hex, zipFiles } = require("./plugin-releases.cjs");
 const { bannedReason } = require("./extension-store/trust.cjs");
+const { say } = require("./language.cjs");
 
 const ORIGIN_FILE = ".safelight-origin.json";
 const ZIPS = ".zips";
@@ -93,15 +94,13 @@ function createLockedStore({ lockedDir, appVersion, fetchTrustList, releaseLists
 
   /** The repo gate every install passes, as the installer's own. */
   async function gateRepo(repo) {
-    if (!validRepo(repo)) throw new Error("Bad repository");
+    if (!validRepo(repo)) throw new Error(say("install.badRepo"));
     const trust = await fetchTrustList();
     if (trust.unchecked && !isOfficialRepo(repo))
-      throw new Error(
-        "Safelight couldn't download its list of blocked extensions, so only official extensions can be used for now. Check your internet connection and try again.",
-      );
+      throw new Error(say("install.uncheckedUse"));
     const [owner, name] = repo.split("/");
     const banned = bannedReason(trust, owner, name);
-    if (banned) throw new Error(`"${repo}" is blocked by Safelight — ${banned}.`);
+    if (banned) throw new Error(say("install.banned", { repo, reason: banned }));
   }
 
   /** A read that a moment's lock (Defender, an indexer) doesn't fail. */
@@ -243,7 +242,7 @@ function createLockedStore({ lockedDir, appVersion, fetchTrustList, releaseLists
     const key = lockedKey(id, version);
     if (!key) return Promise.reject(new Error("Bad extension version"));
     if (typeof sha256 !== "string" || !SHA256.test(sha256))
-      return Promise.reject(new Error(`${id} ${version} has no recorded file to check, so it can't be brought back.`));
+      return Promise.reject(new Error(say("kept.noRecord", { id, version })));
     const full = typeof repo === "string" ? repo.toLowerCase() : "";
     return serialized(key.toLowerCase(), async () => {
       await gateRepo(full);
@@ -252,7 +251,7 @@ function createLockedStore({ lockedDir, appVersion, fetchTrustList, releaseLists
       const lookalike = (await fsp.readdir(lockedDir()).catch(() => [])).find(
         (name) => name !== key && name.toLowerCase() === key.toLowerCase(),
       );
-      if (lookalike) throw new Error(`"${key}" can't be kept next to "${lookalike}": the two differ only in letter case.`);
+      if (lookalike) throw new Error(say("kept.lookalike", { id: key, other: lookalike }));
       const here = await verifiedNow(key);
       const same = here && here.origin.sha256 === sha256;
       if (same && here.origin.source === "release") return here;
@@ -262,23 +261,23 @@ function createLockedStore({ lockedDir, appVersion, fetchTrustList, releaseLists
       let source = "release";
       if (!data) {
         const cached = await readZipCache(sha256, full, version);
-        if (!cached) throw new Error(`Couldn't get ${id} ${version}: its release isn't there, or its file isn't the one this workspace was made with.`);
+        if (!cached) throw new Error(say("kept.notFound", { id, version }));
         ({ data, source } = cached);
       }
-      if (data.length > MAX_ZIP_BYTES) throw new Error(`${id} ${version}'s file is too large.`);
+      if (data.length > MAX_ZIP_BYTES) throw new Error(say("kept.tooLarge", { id, version }));
       const files = zipFiles(data, unzip);
       const manifest = checkInstallFiles(files, {
         repo: full,
         release: { version, tag: downloaded?.release.tag ?? version },
         origin: downloaded?.asset ?? "the file",
-        appOlderThan: (min) => compareSemver(appVersion(), min) < 0,
+        appOlderThan: (min) => !meetsMinimum(appVersion(), min),
         appVersion: appVersion(),
       });
-      if (manifest.id !== id) throw new Error(`The file for ${id} ${version} holds ${manifest.id}.`);
+      if (manifest.id !== id) throw new Error(say("kept.otherId", { id, version, found: manifest.id }));
       // What it may run as follows where its bytes came from, not what its
       // manifest says: an official id only from its own downloaded release.
       if (!validManifest({ ...manifest, repository: source === "release" ? full : undefined }))
-        throw new Error(`${manifest.name} ${version} can only come from its own release, not from a file.`);
+        throw new Error(say("kept.releaseOnly", { name: manifest.name, version }));
       await writeZipCache(sha256, data, source === "release" ? { repo: full, version } : null);
       const tmp = path.join(lockedDir(), `.tmp-${crypto.randomBytes(6).toString("hex")}`);
       await fsp.mkdir(tmp, { recursive: true });
@@ -308,7 +307,7 @@ function createLockedStore({ lockedDir, appVersion, fetchTrustList, releaseLists
         throw e;
       }
       const result = await verifiedNow(key);
-      if (!result) throw new Error(`${id} ${version} couldn't be kept.`);
+      if (!result) throw new Error(say("kept.notKept", { id, version }));
       return result;
     });
   }
@@ -430,7 +429,7 @@ function createLockedStore({ lockedDir, appVersion, fetchTrustList, releaseLists
     if (cached) return cached.data;
     await gateRepo(full);
     const downloaded = await download(full, version, sha256);
-    if (!downloaded) throw new Error(`Couldn't get ${id} ${version}'s file.`);
+    if (!downloaded) throw new Error(say("kept.noFile", { id, version }));
     await writeZipCache(sha256, downloaded.data, { repo: full, version });
     return downloaded.data;
   }
@@ -443,10 +442,10 @@ function createLockedStore({ lockedDir, appVersion, fetchTrustList, releaseLists
   async function storeZip({ sha256, data }) {
     const bytes = Buffer.from(data instanceof Uint8Array ? data : []);
     if (typeof sha256 !== "string" || !SHA256.test(sha256) || bytes.length === 0) throw new Error("Bad file");
-    if (bytes.length > MAX_ZIP_BYTES) throw new Error("The file is too large.");
-    if (sha256Hex(bytes) !== sha256) throw new Error("The file isn't the one the workspace was made with.");
+    if (bytes.length > MAX_ZIP_BYTES) throw new Error(say("kept.fileTooLarge"));
+    if (sha256Hex(bytes) !== sha256) throw new Error(say("kept.otherFile"));
     if ((await readZipCache(sha256, null, null)) === null && (await zipsBytes()) + bytes.length > MAX_FILE_ZIPS_BYTES)
-      throw new Error("There's no more room for extension files from layouts files.");
+      throw new Error(say("kept.noRoom"));
     return { added: await writeZipCache(sha256, bytes, null) };
   }
 

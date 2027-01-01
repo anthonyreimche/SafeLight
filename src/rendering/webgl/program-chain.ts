@@ -214,6 +214,9 @@ export interface CarryContext {
   sharpenViz: boolean;
   /** The inter-stage variables, by producing stage. */
   variables: readonly { producer: string; consumers: readonly string[]; variable: InterStageVariable }[];
+  /** The stages that read slFillGain (edgeResult's colour), where a stage of
+   *  the set fills the frame. */
+  fillGain?: readonly string[];
   /** The context's MAX_DRAW_BUFFERS, which a carry's layers can't pass. */
   drawBuffers?: number;
 }
@@ -252,6 +255,7 @@ function carryWith(units: readonly ChainUnit[], at: number, ctx: CarryContext, c
   }
   const unitOf = new Map<string, number>();
   units.forEach((u, i) => u.stageIds.forEach((id) => unitOf.set(id, i)));
+  if (ctx.fillGain?.some((id) => (unitOf.get(id) ?? -1) >= at)) fields.push({ name: "slFillGain", components: 3 });
   for (const { producer, consumers, variable } of ctx.variables) {
     const from = unitOf.get(producer) ?? -1;
     if (from >= at || !consumers.some((id) => (unitOf.get(id) ?? -1) >= at)) continue;

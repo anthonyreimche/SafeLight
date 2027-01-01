@@ -9,6 +9,8 @@
 
 import { useEffect, useState } from "react";
 import type { ExtensionManifest, WorkspaceLockMode } from "@/extensions/types";
+import { useT, type CoreKey, type Translate } from "@/i18n";
+import { extensionsPlace } from "@/extensions/install-gate";
 import { moduleEntry } from "@/extensions/registry";
 import { setWorkspaceLockMode, useUserLayouts, workspaceLock } from "@/extensions/dock";
 import { useSettings } from "@/state/settings-store";
@@ -16,41 +18,42 @@ import { SegmentedControl } from "@/extensions/ui-kit";
 import { entryStatus, type EntryStatus } from "@/workspace/lock-status";
 import { bannedReasonIn, useTrust } from "@/extensions/trust";
 
-const MODES: { value: WorkspaceLockMode; label: string; title: string }[] = [
-  { value: "off", label: "Off", title: "Don't keep this workspace's extension versions" },
-  {
-    value: "record",
-    label: "Record",
-    title: "Note the extension versions when you update this workspace, without changing them when you open it",
-  },
-  {
-    value: "lock",
-    label: "Lock",
-    title:
-      "Note the extension versions when you update this workspace, and use them while it is open. Edits made meanwhile are written by those versions.",
-  },
+const MODES: { value: WorkspaceLockMode; label: CoreKey; title: CoreKey }[] = [
+  { value: "off", label: "common.off", title: "workspace.versions.off.tooltip" },
+  { value: "record", label: "workspace.versions.record", title: "workspace.versions.record.tooltip" },
+  { value: "lock", label: "workspace.versions.lock", title: "workspace.versions.lock.tooltip" },
 ];
 
-function describe(status: EntryStatus, version: string, locking: boolean): { text: string; title: string } {
+function describe(
+  t: Translate,
+  status: EntryStatus,
+  version: string,
+  locking: boolean,
+): { text: string; title: string } {
   switch (status.kind) {
     case "same":
-      return { text: "installed", title: `${version} is the version installed` };
-    case "differs":
+      return { text: t("workspace.status.same"), title: t("workspace.status.same.tooltip", { version }) };
+    case "differs": {
+      const { installed } = status;
       return {
-        text: `you have ${status.installed}`,
+        text: t("workspace.status.differs", { installed }),
         title: locking
-          ? `Opening this workspace uses ${version} in place of ${status.installed} while it is open`
-          : `${status.installed} is installed`,
+          ? t("workspace.status.differs.locking", { version, installed })
+          : t("workspace.status.differs.tooltip", { installed }),
       };
+    }
     case "missing":
       return {
-        text: "not installed",
-        title: locking ? `Opening this workspace fetches ${version} and uses it while it is open` : "Not installed",
+        text: t("workspace.status.missing"),
+        title: locking ? t("workspace.status.missing.locking", { version }) : t("workspace.status.missing.tooltip"),
       };
     case "outOfScope":
       return {
-        text: "not kept",
-        title: "It only adds to the interface. Preferences ▸ Extensions ▸ Workspaces keep versions of",
+        text: t("workspace.status.outOfScope"),
+        title: t("workspace.status.outOfScope.tooltip", {
+          place: extensionsPlace(t),
+          setting: t("prefs.extensions.workspaceScope"),
+        }),
       };
     case "blocked":
       return { text: status.short, title: status.reason };
@@ -58,6 +61,7 @@ function describe(status: EntryStatus, version: string, locking: boolean): { tex
 }
 
 export function WorkspaceLockEditor({ layoutId }: { layoutId: string }) {
+  const t = useT();
   const layout = useUserLayouts((s) => moduleEntry(s.layouts, layoutId));
   const scope = useSettings((s) => s.workspaceLockScope);
   const trust = useTrust((s) => s.list);
@@ -85,9 +89,9 @@ export function WorkspaceLockEditor({ layoutId }: { layoutId: string }) {
     <div className="flex flex-col gap-1.5 bg-surface-1 px-2 py-2">
       <SegmentedControl
         size="sm"
-        ariaLabel="Extension versions"
+        ariaLabel={t("workspace.versions")}
         value={lock.mode}
-        options={MODES}
+        options={MODES.map((m) => ({ value: m.value, label: t(m.label), title: t(m.title) }))}
         onChange={(mode) => {
           const picked = MODES.find((m) => m.value === mode);
           if (picked) void setWorkspaceLockMode(layoutId, picked.value);
@@ -97,17 +101,17 @@ export function WorkspaceLockEditor({ layoutId }: { layoutId: string }) {
         (entries.length === 0 ? (
           <div
             className="px-1 py-1 text-[11px] text-text-muted"
-            title="Filled in when you update this workspace while it is showing"
+            title={t("workspace.versions.none.tooltip")}
           >
-            None recorded.
+            {t("workspace.versions.none")}
           </div>
         ) : (
-          <div className="max-h-56 overflow-y-auto" role="list" aria-label="Recorded extension versions">
+          <div className="max-h-56 overflow-y-auto" role="list" aria-label={t("workspace.versions.recorded")}>
             {entries.map(([id, entry]) => {
               const status = entryStatus(entry, installedVersion(id), scope, __APP_VERSION__, (repo) =>
                 bannedReasonIn(trust, repo),
               );
-              const { text, title } = describe(status, entry.version, lock.mode === "lock");
+              const { text, title } = describe(t, status, entry.version, lock.mode === "lock");
               return (
                 <div
                   key={id}
