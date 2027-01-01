@@ -3,14 +3,14 @@
   "date": "2027-01-01",
   "settings": "default",
   "backend": null,
-  "commit": "e616296",
+  "commit": "7279fff",
   "photoSet": "standard",
   "machine": {
     "system": "Windows_NT 10.0.26300 x64",
     "processor": "Intel(R) Core(TM) i9-14900KF",
     "threads": 32,
     "memoryMB": 32524,
-    "freeMemoryMB": 11248,
+    "freeMemoryMB": 17397,
     "graphics": [
       "NVIDIA GeForce RTX 4070 Ti 32.0.16.1088"
     ],
@@ -71,8 +71,8 @@
     }
   },
   "busyPercent": {
-    "before": 17,
-    "after": 36
+    "before": 8,
+    "after": 3
   },
   "timesComparable": false,
   "zoom": {
@@ -81,39 +81,39 @@
   },
   "memoryBySteps": {
     "library": {
-      "privateMB": 3287,
-      "workingMB": 3041,
-      "gpuDedicatedMB": 396,
-      "gpuSharedMB": 11,
-      "withGraphicsMB": 3692
+      "privateMB": 3268,
+      "workingMB": 3017,
+      "gpuDedicatedMB": 413,
+      "gpuSharedMB": 13,
+      "withGraphicsMB": 3694
     },
     "open": {
-      "privateMB": 4829,
-      "workingMB": 4095,
-      "gpuDedicatedMB": 1068,
+      "privateMB": 4591,
+      "workingMB": 3862,
+      "gpuDedicatedMB": 1091,
       "gpuSharedMB": 71,
-      "withGraphicsMB": 5669
+      "withGraphicsMB": 5499
     },
     "edit": {
-      "privateMB": 4463,
-      "workingMB": 3836,
-      "gpuDedicatedMB": 901,
-      "gpuSharedMB": 6,
-      "withGraphicsMB": 5346
+      "privateMB": 4466,
+      "workingMB": 3835,
+      "gpuDedicatedMB": 900,
+      "gpuSharedMB": 7,
+      "withGraphicsMB": 5349
     },
     "zoom": {
-      "privateMB": 4643,
-      "workingMB": 3951,
-      "gpuDedicatedMB": 992,
-      "gpuSharedMB": 55,
-      "withGraphicsMB": 5690
+      "privateMB": 4614,
+      "workingMB": 3947,
+      "gpuDedicatedMB": 993,
+      "gpuSharedMB": 56,
+      "withGraphicsMB": 5663
     },
     "export": {
-      "privateMB": 5940,
-      "workingMB": 3995,
-      "gpuDedicatedMB": 4036,
-      "gpuSharedMB": 36,
-      "withGraphicsMB": 9988
+      "privateMB": 6004,
+      "workingMB": 6195,
+      "gpuDedicatedMB": 2693,
+      "gpuSharedMB": 265,
+      "withGraphicsMB": 8962
     }
   },
   "health": {
@@ -124,11 +124,11 @@
     ]
   },
   "memory": {
-    "privateMB": 5940,
-    "workingMB": 4095,
-    "gpuDedicatedMB": 4036,
-    "gpuSharedMB": 71,
-    "withGraphicsMB": 9988
+    "privateMB": 6004,
+    "workingMB": 6195,
+    "gpuDedicatedMB": 2693,
+    "gpuSharedMB": 265,
+    "withGraphicsMB": 8962
   },
   "problems": [],
   "photos": [
