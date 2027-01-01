@@ -376,6 +376,35 @@
       ]
     },
     "pacman": {
+      "depends": [
+        "alsa-lib",
+        "at-spi2-core",
+        "cairo",
+        "dbus",
+        "expat",
+        "glib2",
+        "glibc",
+        "gtk3",
+        "libcups",
+        "libgcc",
+        "libglvnd",
+        "libnotify",
+        "libsecret",
+        "libx11",
+        "libxcb",
+        "libxcomposite",
+        "libxdamage",
+        "libxext",
+        "libxfixes",
+        "libxkbcommon",
+        "libxrandr",
+        "mesa",
+        "nspr",
+        "nss",
+        "pango",
+        "systemd-libs",
+        "xdg-utils"
+      ],
       "executableArgs": [
         "%F"
       ]
