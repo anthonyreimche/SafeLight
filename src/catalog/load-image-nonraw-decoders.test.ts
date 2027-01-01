@@ -4,10 +4,10 @@
 // be preserved in derived versions.
 
 // Develop's open of a non-RAW photo follows its format's decoder order: a HEIC
-// through the HEIF worker as display-referred halves, turned by its manual
+// by the HEIC decoder's codes as display-referred halves, turned by its manual
 // turns alone (its own rotation is applied in the decode), and extension
 // decoders before or after core's. Input profiles belong to core's 8-bit
-// decoders. The HEIF bridge and the browser decode are faked.
+// decoders. The pixel bridge and the browser decode are faked.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CatalogPhoto } from "./types";
@@ -18,15 +18,15 @@ import { dropInputProfiles, registerInputProfiles } from "./input-profiles";
 import { useSettings } from "@/state/settings-store";
 
 const h = vi.hoisted(() => ({
-  heifFrame: vi.fn(),
+  codesFrame: vi.fn(),
   linearFrame: vi.fn(),
   browserDecodes: 0,
 }));
 
 vi.mock("./permissions", () => ({ verifyPermission: async () => true }));
 
-vi.mock("@/raw/heif-bridge", () => ({
-  decodeHeifFrame: h.heifFrame,
+vi.mock("@/raw/pixel-bridge", () => ({
+  convertCodesFrame: h.codesFrame,
   convertLinearFrame: h.linearFrame,
 }));
 
@@ -79,10 +79,24 @@ function decoder(extensions: string[], answer: () => DecodedImageResult | null):
   return { id: "dec", label: "Ext decoder", extensions, decode: async () => answer() };
 }
 
+const codes = (width: number, height: number): DecodedImageResult => ({
+  kind: "codes",
+  width,
+  height,
+  data: new Uint16Array(width * height * 3),
+  channels: 3,
+  bitDepth: 10,
+  oriented: true,
+});
+
+const registerHeic = (answer: () => DecodedImageResult | null): void =>
+  registerImageDecoder("safelight.heif", { id: "heif", label: "libheif", version: "1.23.5+1", extensions: [".heic", ".heif", ".hif"], decode: async () => answer() });
+
 beforeEach(() => {
   useSettings.setState({ decoderOrder: {} });
   h.browserDecodes = 0;
-  h.heifFrame.mockReset();
+  h.codesFrame.mockReset();
+  registerHeic(() => codes(40, 30));
   h.linearFrame.mockReset();
   vi.stubGlobal("createImageBitmap", async () => {
     h.browserDecodes++;
@@ -106,6 +120,7 @@ beforeEach(() => {
 
 afterEach(() => {
   dropImageDecoders("ext.a");
+  dropImageDecoders("safelight.heif");
   dropInputProfiles("ext.profiles");
   dropFileTypes("ext.clips");
   vi.unstubAllGlobals();
@@ -127,11 +142,12 @@ describe("a file an extension gives a still of, in Develop", () => {
 });
 
 describe("a HEIC in Develop", () => {
-  it("decodes in the HEIF worker as display-referred halves, turned by its manual turns only", async () => {
-    h.heifFrame.mockResolvedValue({ ok: true, frame: half(4, 3), sourceWidth: 3024, sourceHeight: 4032, hdr: false });
+  it("becomes display-referred halves of its decoder's codes, turned by its manual turns only", async () => {
+    h.codesFrame.mockResolvedValue({ ok: true, frame: half(4, 3), hdr: false });
     const p = photo("IMG_1.HEIC", { exif: { orientation: 6 }, rotation: 180 });
     const image = await loadPhotoImage(p, { targetEdge: 2048 });
-    expect(h.heifFrame).toHaveBeenCalledWith(
+    expect(h.codesFrame).toHaveBeenCalledWith(
+      expect.objectContaining({ bitDepth: 10, channels: 3 }),
       expect.any(File),
       expect.objectContaining({ targetEdge: 2048, turn: 90, background: false }),
     );
@@ -140,20 +156,20 @@ describe("a HEIC in Develop", () => {
   });
 
   it("says when an HDR HEIF is shown without its HDR", async () => {
-    h.heifFrame.mockResolvedValue({ ok: true, frame: half(4, 3), sourceWidth: 40, sourceHeight: 30, hdr: true });
+    h.codesFrame.mockResolvedValue({ ok: true, frame: half(4, 3), hdr: true });
     expect(await loadPhotoImage(photo("C0001.HIF"))).toMatchObject({ kind: "float16", hdrShownAsSdr: true });
   });
 
   it("isn't handed to the input profile resolver", async () => {
     const resolve = vi.fn(async () => null);
     registerInputProfiles("ext.profiles", { resolve });
-    h.heifFrame.mockResolvedValue({ ok: true, frame: half(4, 3), sourceWidth: 40, sourceHeight: 30, hdr: false });
+    h.codesFrame.mockResolvedValue({ ok: true, frame: half(4, 3), hdr: false });
     await loadPhotoImage(photo("a.heic"));
     expect(resolve).not.toHaveBeenCalled();
   });
 
-  it("passes to an extension decoder when the worker can't read it", async () => {
-    h.heifFrame.mockResolvedValue({ ok: false, reason: "bad" });
+  it("passes to another extension's decoder when its own can't read it", async () => {
+    registerHeic(() => null);
     registerImageDecoder(
       "ext.a",
       decoder([".heic"], () => ({ kind: "linear", width: 2, height: 2, data: new Float32Array(16), oriented: true })),
@@ -162,6 +178,17 @@ describe("a HEIC in Develop", () => {
     const image = await loadPhotoImage(photo("a.heic", { exif: { orientation: 6 }, rotation: 90 }));
     expect(h.linearFrame).toHaveBeenCalledWith(expect.any(Float32Array), 2, 2, expect.objectContaining({ turn: 0 }));
     expect(image).toMatchObject({ kind: "float16", displayReferred: true });
+  });
+});
+
+describe("a HEIC while its decoder is off", () => {
+  it("says so beside the stored preview", async () => {
+    dropImageDecoders("safelight.heif");
+    const thumbnailBlob = new Blob(["jpeg"]);
+    expect(await loadPhotoImage(photo("a.heic", { thumbnailBlob }))).toMatchObject({
+      kind: "bitmap",
+      fallback: { from: "stored", noDecoder: true },
+    });
   });
 });
 

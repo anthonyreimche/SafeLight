@@ -15,7 +15,7 @@ import { catalogStorage } from "./storage";
 export async function settleDecodedAs(signal?: AbortSignal): Promise<void> {
   const storage = catalogStorage();
   // A note that names no version takes the one that runs.
-  await officialDecoderComing("libraw");
+  await Promise.all([officialDecoderComing("libraw"), officialDecoderComing("heif")]);
   if (signal?.aborted || catalogStorage() !== storage) return;
   const notes = new Map<string, string>();
   for (const photo of useCatalogStore.getState().photos) {

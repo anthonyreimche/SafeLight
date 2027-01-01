@@ -44,7 +44,7 @@ import { convertInputFrame, readFilePicture } from "@/raw/frame-bridge";
 import { mayHoldOwnCodes } from "@/raw/file-probe";
 import type { CodeDecoder } from "@/raw/profile-frame";
 import { catchUpOnLearned, fileReadAgainSince, hasCameraMatch, learnedMatch, rememberLearned, rememberSourceFrame, type DecodeLearned } from "./decode-learned";
-import { readAsOf } from "./decoded-as";
+import { decodedVersion, readAsOf } from "./decoded-as";
 import { readsOwnCodes } from "./file-reading";
 import { readPicture } from "./file-types";
 import { inputProfileKey, resolveInputTransform } from "./input-profiles";
@@ -58,15 +58,16 @@ import {
   settleDecoderVerdicts,
 } from "@/raw/photo-cache-key";
 import {
-  chainSignature,
   decoderChain,
   formatOf,
-  isExtensionEntry,
   runExtensionDecoder,
+  runningDecoder,
+  signatureOf,
   UNNAMED_FORMAT_DECODER,
   type ChainEntry,
 } from "./image-decoders";
-import { convertLinearFrame, decodeHeifFrame } from "@/raw/heif-bridge";
+import { earlierVersion, isOfficialDecoder, officialDecoder, officialDecoderComing } from "./official-decoders";
+import { convertCodesFrame, convertLinearFrame } from "@/raw/pixel-bridge";
 import type { HalfFrame } from "@/raw/profile-frame";
 import { isOutOfMemory } from "@/raw/out-of-memory";
 
@@ -156,7 +157,7 @@ export function photoSourceKey(photo: CatalogPhoto): string {
     return signature ? `${key}:d${signature}` : key;
   }
   const format = formatOf(photo.filename);
-  const signature = format ? chainSignature(format.id) : "";
+  const signature = format ? signatureOf(decoderChain(format.id), decodedVersion(photo)) : "";
   const decoded = signature ? `${key}:d${signature}` : key;
   const readsCodes = format === null || decoderChain(format.id).some((entry) => isCodeDecoder(entry.id));
   if (!readsCodes) return decoded;
@@ -703,6 +704,8 @@ export async function loadPhotoImage(
     if (own?.kind === "float16") rememberSourceFrame(photo, own.fullWidth ?? own.width, own.fullHeight ?? own.height);
     else if (own?.kind === "bitmap") rememberSourceFrame(photo, own.bitmap.width, own.bitmap.height);
     if (own || signal?.aborted) return own;
+    const id = formatOf(original.name)?.core;
+    if (id && isOfficialDecoder(id) && !officialDecoder(id)) shortfall = { ...shortfall, noDecoder: true };
   }
   const kept = lesser();
   if (kept) return kept;
@@ -790,6 +793,7 @@ async function decodeNonRaw(
   const format = formatOf(file.name);
   const failed: Shortfall[] = [];
   for (const entry of format ? decoderChain(format.id) : [UNNAMED_FORMAT_DECODER]) {
+    if (isOfficialDecoder(entry.id)) await officialDecoderComing(entry.id);
     if (opts?.signal?.aborted) return null;
     const decoded = await decodeNonRawWith(entry, photo, file, opts, (why) => failed.push(why));
     if (decoded) return failed.length > 0 ? { ...decoded, standIn: { by: "decoder", ...failed[0] } } : decoded;
@@ -826,12 +830,15 @@ async function decodeNonRawWith(
   const signal = opts?.signal;
   const rotation = photo.rotation ?? 0;
   const targetEdge = opts?.targetEdge;
-  if (isExtensionEntry(entry)) {
-    const outcome = await runExtensionDecoder(entry, file, {
+  const decoder = runningDecoder(entry);
+  if (decoder) {
+    const readAs = isOfficialDecoder(entry.id) ? earlierVersion(entry.id, readAsOf(photo).readAs) : undefined;
+    const outcome = await runExtensionDecoder(decoder, file, {
       name: file.name,
       ...(targetEdge ? { targetEdge } : {}),
       fullSize: false,
       background,
+      ...(readAs === undefined ? {} : { readAs }),
       ...(signal ? { signal } : {}),
     });
     if (!outcome.ok) {
@@ -841,15 +848,14 @@ async function decodeNonRawWith(
     const image = outcome.image;
     if (image.kind === "samples") return null;
     const turn = image.oriented ? manualRotation(rotation, photo.exif?.orientation) : rotation;
-    if (image.kind === "linear") {
-      const converted = await convertLinearFrame(image.data, image.width, image.height, {
-        ...(targetEdge ? { targetEdge } : {}),
-        turn,
-        background,
-        ...(signal ? { signal } : {}),
-      });
+    if (image.kind === "linear" || image.kind === "codes") {
+      const shape = { ...(targetEdge ? { targetEdge } : {}), turn, background, ...(signal ? { signal } : {}) };
+      const converted =
+        image.kind === "codes"
+          ? await convertCodesFrame(image, file, shape)
+          : await convertLinearFrame(image.data, image.width, image.height, shape);
       if (!converted.ok) return null;
-      const frame = displayReferred(converted.frame);
+      const frame = { ...displayReferred(converted.frame), ...(converted.hdr ? { hdrShownAsSdr: true as const } : {}) };
       const full = fullFrame(
         { ...image, halfSize: (image.sourceWidth ?? 0) > image.width },
         { width: frame.width, height: frame.height },
@@ -866,16 +872,6 @@ async function decodeNonRawWith(
     } catch {
       return null;
     }
-  }
-  if (entry.id === "heif") {
-    const decoded = await decodeHeifFrame(file, {
-      ...(targetEdge ? { targetEdge } : {}),
-      turn: manualRotation(rotation, photo.exif?.orientation),
-      background,
-      ...(signal ? { signal } : {}),
-    });
-    if (!decoded.ok) return null;
-    return decoded.hdr ? { ...displayReferred(decoded.frame), hdrShownAsSdr: true } : displayReferred(decoded.frame);
   }
   if (!isCodeDecoder(entry.id)) return null;
   const ownDepth = await hasOwnCodes(photo, file, entry.id);

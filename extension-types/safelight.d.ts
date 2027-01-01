@@ -246,6 +246,23 @@ export type DecodedImageResult = DecodedFileNotes & ({
     sourceWidth?: number;
     sourceHeight?: number;
     sizeLimited?: boolean;
+} | {
+    /** A non-RAW file's samples as it holds them, for core to read through the
+     *  colour the file itself names, off the window's thread: a HEIF's NCLX
+     *  codes or ICC profile. HEIF only. Needs Safelight 3.4.0. */
+    kind: "codes";
+    width: number;
+    height: number;
+    /** Rows from the top, `channels` samples to a pixel: 1 for grey, 3, or 4
+     *  with the fourth ignored. */
+    data: Uint8Array | Uint16Array;
+    channels: 1 | 3 | 4;
+    /** How many bits of a sample are its code, 1 to 16: 10 puts white at 1023. */
+    bitDepth: number;
+    /** A HEIF image must be upright, its own rotation applied. */
+    oriented: boolean;
+    sourceWidth?: number;
+    sourceHeight?: number;
 });
 
 /** What ImageDecoderContribution.readInfo tells of a RAW. Needs Safelight 3.4.0. */

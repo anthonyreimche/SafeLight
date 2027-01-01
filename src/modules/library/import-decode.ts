@@ -21,15 +21,16 @@ import {
 } from "@/raw/raw-preview";
 import { decodeNetpbm } from "@/raw/netpbm";
 import { decodeTiff } from "@/raw/tiff-image";
-import { convertPixelsThumb, decodeHeifThumb } from "@/raw/heif-bridge";
+import { convertCodesThumb, convertPixelsThumb } from "@/raw/pixel-bridge";
 import {
   decoderChain,
   formatOf,
-  isExtensionEntry,
   runExtensionDecoder,
+  runningDecoder,
   UNNAMED_FORMAT_DECODER,
   type ChainEntry,
 } from "@/catalog/image-decoders";
+import { isOfficialDecoder, officialDecoder, officialDecoderComing } from "@/catalog/official-decoders";
 import { orientationToRotation, previewUprightRotation, rotateBitmap } from "@/catalog/orient";
 import { noteUndecoded } from "@/catalog/undecoded";
 import { getSettings, type PreviewSource } from "@/state/settings-store";
@@ -366,12 +367,17 @@ async function decodeImageBitmap(
   request?: DecodeRequest,
 ): Promise<DecodedImport | null> {
   const format = formatOf(file.name);
+  let off = false;
   for (const entry of format ? decoderChain(format.id) : [UNNAMED_FORMAT_DECODER]) {
+    if (isOfficialDecoder(entry.id)) {
+      await officialDecoderComing(entry.id);
+      off = officialDecoder(entry.id) === null;
+    }
     if (request?.signal?.aborted) return null;
     const decoded = await decodeWith(entry, file, ownCodes, request);
     if (decoded) return decoded;
   }
-  if (!request?.signal?.aborted) noteUndecoded(file.name, "failed");
+  if (!request?.signal?.aborted) noteUndecoded(file.name, off ? "off" : "failed");
   return null;
 }
 
@@ -411,8 +417,9 @@ async function decodeWith(
   const background = request?.background ?? false;
   const signal = request?.signal;
   const maxEdge = getSettings().thumbMaxEdge;
-  if (isExtensionEntry(entry)) {
-    const outcome = await runExtensionDecoder(entry, file, {
+  const decoder = runningDecoder(entry);
+  if (decoder) {
+    const outcome = await runExtensionDecoder(decoder, file, {
       name: file.name,
       targetEdge: maxEdge,
       fullSize: false,
@@ -420,9 +427,11 @@ async function decodeWith(
       ...(signal ? { signal } : {}),
     });
     if (!outcome.ok || outcome.image.kind === "samples") return null;
-    const { width, height, oriented, sourceWidth, sourceHeight } = outcome.image;
+    const { image } = outcome;
+    const { width, height, oriented, sourceWidth, sourceHeight } = image;
     const full = (sourceWidth ?? 0) > width || (sourceHeight ?? 0) > height;
-    const thumb = await convertPixelsThumb(outcome.image, { maxEdge, background, ...(signal ? { signal } : {}) });
+    const size = { maxEdge, background, ...(signal ? { signal } : {}) };
+    const thumb = image.kind === "codes" ? await convertCodesThumb(image, file, size) : await convertPixelsThumb(image, size);
     if (!thumb.ok) return null;
     return {
       bitmap: thumb.bitmap,
@@ -436,12 +445,6 @@ async function decodeWith(
     if (own || signal?.aborted) return own;
   }
   switch (entry.id) {
-    case "heif": {
-      const thumb = await decodeHeifThumb(file, { maxEdge, background, ...(signal ? { signal } : {}) });
-      return thumb.ok
-        ? { bitmap: thumb.bitmap, oriented: true, sourceWidth: thumb.sourceWidth, sourceHeight: thumb.sourceHeight }
-        : null;
-    }
     case "netpbm": {
       const bitmap = await decodeNetpbm(file);
       return bitmap ? { bitmap, oriented: false } : null;
@@ -460,7 +463,7 @@ async function decodeWith(
       } catch {
         return null;
       }
-    case "libraw":
+    default:
       return null;
   }
 }

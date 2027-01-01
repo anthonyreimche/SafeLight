@@ -14,6 +14,7 @@ Safelight is a React + TypeScript application with a WebGL2 image pipeline, ship
 - **Docking**: dockview 6 (panel rails, tabs, floating windows)
 - **Rendering**: WebGL2 in a Web Worker (`OffscreenCanvas`); 16-bit float textures
 - **RAW**: LibRaw, in the [LibRaw Decoder](https://github.com/anthonyreimche/libraw-decoder) extension, a copy of which comes with Safelight (see [Extensions that come with Safelight](#extensions-that-come-with-safelight)); plus an in-house TIFF/CFA decoder
+- **HEIC**: libheif, in the [HEIC Decoder](https://github.com/anthonyreimche/heic-decoder) extension, a copy of which comes with Safelight too. It answers the file's own codes, which core reads through the colour the file names (`raw/pixel-job.ts`).
 - **Build**: Vite 8; Electron 45 + electron-builder 26 for the desktop app
 
 ## Project Structure

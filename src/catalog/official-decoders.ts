@@ -19,6 +19,7 @@ import { extensionsStarting } from "@/extensions/startup";
 
 const OFFICIAL = {
   libraw: { extension: "safelight.libraw", unnamedVersion: "0.22.1+4" },
+  heif: { extension: "safelight.heif", unnamedVersion: "1.23.5+1" },
 } as const;
 
 export type OfficialDecoderId = keyof typeof OFFICIAL;

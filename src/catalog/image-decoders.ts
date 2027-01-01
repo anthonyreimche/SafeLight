@@ -66,6 +66,14 @@ export function isExtensionEntry(entry: ChainEntry): entry is ExtensionChainEntr
 
 const CORE_LABEL = "Built-in";
 
+/** The extension's decoder that runs `entry`: itself, or the one of Safelight's own
+ *  that stands in its place; null for a decoder core runs, and for one that isn't
+ *  running (official-decoders.ts). */
+export function runningDecoder(entry: ChainEntry): ExtensionChainEntry | null {
+  if (isExtensionEntry(entry)) return entry;
+  return isOfficialDecoder(entry.id) ? officialDecoder(entry.id) : null;
+}
+
 /** For a non-RAW file taken by its MIME type alone, its name saying no format. */
 export const UNNAMED_FORMAT_DECODER: CoreChainEntry = { id: "browser", owner: "core", label: CORE_LABEL };
 
@@ -367,6 +375,7 @@ export function dropImageDecoders(extensionId: string): void {
 export type OwnedDecodedImage =
   | (Extract<DecodedImageResult, { kind: "rgba8" }> & { data: Uint8ClampedArray<ArrayBuffer> })
   | (Extract<DecodedImageResult, { kind: "linear" }> & { data: Float32Array<ArrayBuffer> })
+  | (Extract<DecodedImageResult, { kind: "codes" }> & { data: Uint8Array<ArrayBuffer> | Uint16Array<ArrayBuffer> })
   | (Extract<DecodedImageResult, { kind: "samples" }> & { data: Uint8Array<ArrayBuffer> | Uint16Array<ArrayBuffer> });
 
 /** A decoder's failed answer. `declined`: its `accepts` passed the file on, so
@@ -461,16 +470,19 @@ function problem(image: DecodedImageResult | null, format: DecoderFormat, reques
       return "answered a reduced decode where the full size is needed";
   } else if (image.kind === "samples") {
     return samplesProblem(image, format, request);
+  } else if (image.kind === "codes") {
+    return codesProblem(image, format);
   } else {
     const kind: unknown = Reflect.get(image, "kind");
     return `answered an image of unknown kind "${String(kind)}"`;
   }
   if (image.data.length !== width * height * 4)
     return `answered ${image.data.length} values where ${width}×${height} RGBA takes ${width * height * 4}`;
-  if (format.id === "heif" && image.oriented !== true)
-    return "answered a HEIF image that isn't turned upright by its own rotation";
+  if (format.id === "heif" && image.oriented !== true) return NOT_UPRIGHT;
   return null;
 }
+
+const NOT_UPRIGHT = "answered a HEIF image that isn't turned upright by its own rotation";
 
 type SamplesImage = Extract<DecodedImageResult, { kind: "samples" }>;
 
@@ -495,6 +507,21 @@ function samplesProblem(image: SamplesImage, format: DecoderFormat, request: Ext
   return null;
 }
 
+type CodesImage = Extract<DecodedImageResult, { kind: "codes" }>;
+
+function codesProblem({ width, height, channels, bitDepth, data: samples, oriented }: CodesImage, format: DecoderFormat): string | null {
+  if (format.id !== "heif") return "answered a file's own codes for a format Safelight doesn't read them of";
+  const data: unknown = samples;
+  if (!(data instanceof Uint8Array) && !(data instanceof Uint16Array))
+    return "answered codes that aren't in a Uint8Array or a Uint16Array";
+  if (![1, 3, 4].includes(channels)) return `answered ${String(channels)} samples to a pixel`;
+  if (!Number.isInteger(bitDepth) || bitDepth < 1 || bitDepth > data.BYTES_PER_ELEMENT * 8)
+    return `answered codes of ${String(bitDepth)} bits in samples of ${data.BYTES_PER_ELEMENT * 8}`;
+  if (data.length !== width * height * channels)
+    return `answered ${data.length} codes where ${width}×${height} takes ${width * height * channels}`;
+  return oriented === true ? null : NOT_UPRIGHT;
+}
+
 /** `image` holding a buffer of its own: a view into a larger buffer, or into
  *  shared or wasm memory, is copied once. */
 function owned(image: DecodedImageResult): OwnedDecodedImage {
@@ -503,7 +530,7 @@ function owned(image: DecodedImageResult): OwnedDecodedImage {
   const whole = data.byteOffset === 0 && data.byteLength === buffer.byteLength ? buffer : null;
   const own = whole instanceof ArrayBuffer ? whole : null;
   if (image.kind === "rgba8") return { ...image, data: own ? new Uint8ClampedArray(own) : new Uint8ClampedArray(data) };
-  if (image.kind === "samples") {
+  if (image.kind === "samples" || image.kind === "codes") {
     const Samples = image.data instanceof Uint16Array ? Uint16Array : Uint8Array;
     return { ...image, data: own ? new Samples(own) : new Samples(image.data) };
   }

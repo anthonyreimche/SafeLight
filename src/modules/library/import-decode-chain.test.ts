@@ -4,8 +4,8 @@
 // be preserved in derived versions.
 
 // A non-RAW grid preview follows its format's decoder order: core's own
-// decoders, the HEIF worker, and extension decoders, each passing a file it
-// can't read to the next. The HEIF bridge, the thumbnail pool and the browser
+// decoders, those Safelight's own extensions hold, and other extensions', each
+// passing a file it can't read to the next. The pixel bridge, the thumbnail pool and the browser
 // decode are faked.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -14,14 +14,14 @@ import { dropImageDecoders, registerImageDecoder } from "@/catalog/image-decoder
 
 const h = vi.hoisted(() => ({
   decoderOrder: {} as Record<string, string[]>,
-  heifThumb: vi.fn(),
+  codesThumb: vi.fn(),
   pixelsThumb: vi.fn(),
   processThumb: vi.fn(),
   browserDecodes: 0,
 }));
 
-vi.mock("@/raw/heif-bridge", () => ({
-  decodeHeifThumb: h.heifThumb,
+vi.mock("@/raw/pixel-bridge", () => ({
+  convertCodesThumb: h.codesThumb,
   convertPixelsThumb: h.pixelsThumb,
 }));
 
@@ -51,10 +51,13 @@ const rgba = (width: number, height: number, oriented: boolean): DecodedImageRes
   oriented,
 });
 
+const registerHeic = (answer: DecodedImageResult | null): void =>
+  registerImageDecoder("safelight.heif", { id: "heif", label: "libheif", version: "1.23.5+1", extensions: [".heic"], decode: async () => answer });
+
 beforeEach(() => {
   h.decoderOrder = {};
   h.browserDecodes = 0;
-  h.heifThumb.mockReset();
+  h.codesThumb.mockReset();
   h.pixelsThumb.mockReset();
   h.processThumb.mockReset().mockResolvedValue({ ok: true, thumb: new Blob(), width: 10, height: 8 });
   vi.stubGlobal("createImageBitmap", async () => {
@@ -66,16 +69,22 @@ beforeEach(() => {
 
 afterEach(() => {
   dropImageDecoders("ext.a");
+  dropImageDecoders("safelight.heif");
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
 describe("a non-RAW grid preview", () => {
-  it("decodes a HEIC in the HEIF worker at the thumbnail size, upright, with its full size", async () => {
-    h.heifThumb.mockResolvedValue({ ok: true, bitmap: bitmap(480, 640), width: 480, height: 640, sourceWidth: 3024, sourceHeight: 4032 });
+  it("makes a HEIC's of its decoder's codes at the thumbnail size, upright, with its full size", async () => {
+    registerHeic({ kind: "codes", width: 30, height: 40, data: new Uint16Array(30 * 40 * 3), channels: 3, bitDepth: 10, oriented: true });
+    h.codesThumb.mockResolvedValue({ ok: true, bitmap: bitmap(480, 640), width: 480, height: 640 });
     const decoded = await decodeImportBitmap(file("IMG_1.HEIC"), 6, { background: true });
-    expect(h.heifThumb).toHaveBeenCalledWith(expect.any(File), expect.objectContaining({ maxEdge: 640, background: true }));
-    expect(decoded).toMatchObject({ oriented: true, sourceWidth: 3024, sourceHeight: 4032 });
+    expect(h.codesThumb).toHaveBeenCalledWith(
+      expect.objectContaining({ bitDepth: 10 }),
+      expect.any(File),
+      expect.objectContaining({ maxEdge: 640, background: true }),
+    );
+    expect(decoded).toMatchObject({ oriented: true, sourceWidth: 30, sourceHeight: 40 });
   });
 
   it("reads a TIFF at its own bit depth at the thumbnail size, or as it was read when its photo is", async () => {
@@ -101,8 +110,8 @@ describe("a non-RAW grid preview", () => {
     expect(sizes).toEqual([640, 1280]);
   });
 
-  it("passes a HEIC the worker can't read to an extension decoder after it", async () => {
-    h.heifThumb.mockResolvedValue({ ok: false, reason: "bad" });
+  it("passes a HEIC its decoder can't read to another extension's after it", async () => {
+    registerHeic(null);
     registerImageDecoder("ext.a", decoder([".heic"], rgba(40, 30, true)));
     h.pixelsThumb.mockResolvedValue({ ok: true, bitmap: bitmap(40, 30), width: 40, height: 30 });
     const decoded = await decodeImportBitmap(file("a.heic"), 1);
@@ -131,7 +140,7 @@ describe("a non-RAW grid preview", () => {
   });
 
   it("gives nothing when every decoder fails", async () => {
-    h.heifThumb.mockResolvedValue({ ok: false, reason: "bad" });
+    registerHeic(null);
     registerImageDecoder("ext.a", decoder([".heic"], null));
     expect(await decodeImportBitmap(file("a.heic"), 1)).toBeNull();
   });

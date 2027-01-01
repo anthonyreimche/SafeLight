@@ -214,6 +214,12 @@ describe("useDevelopPhotoLoad and the photo's source key", () => {
 
 // The resolver is an external extension's, registered as the app boots: a non-RAW
 // photo opened before then would be read as sRGB and kept under the old key.
+/** Safelight's own HEIC decoder, running until the test ends. */
+function runHeicDecoder(): void {
+  registerImageDecoder("safelight.heif", { id: "heif", label: "libheif", extensions: [".heic"], decode: async () => null });
+  onTestFinished(() => dropImageDecoders("safelight.heif"));
+}
+
 describe("useDevelopPhotoLoad before the extensions have settled", () => {
   beforeEach(() => {
     bindSource.mockResolvedValue(true);
@@ -288,7 +294,8 @@ describe("useDevelopPhotoLoad before the extensions have settled", () => {
     }
   });
 
-  it("doesn't hold a HEIC, which input profiles don't read", async () => {
+  it("doesn't hold a HEIC once its decoder runs, as input profiles don't read it", async () => {
+    runHeicDecoder();
     renderHook(() => useDevelopPhotoLoad({ ...args, photo: { ...PHOTO, filename: "p.heic" } }));
     await settle();
 
@@ -353,6 +360,7 @@ describe("useDevelopPhotoLoad before a decoder put first has registered", () => 
   });
 
   it("doesn't hold it when the decoder's extension is turned off", async () => {
+    runHeicDecoder();
     useDisabledExtensions.setState({ ids: ["ext.heic"] });
     renderHook(() => useDevelopPhotoLoad({ ...args, photo: HEIC }));
     await settle();
