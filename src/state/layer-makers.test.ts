@@ -28,6 +28,7 @@ import { catalogStorage } from "@/catalog/storage";
 import { installMemoryStorage, photo } from "@/catalog/stored-edit.fixtures";
 import { freshParams, type DevelopParams, type Mask } from "@/catalog/types";
 import type { LayerInput, LayerMaker, ProcessingStageContribution } from "@/extensions/types";
+import { CORE_EXTENSION_ID } from "@/extensions/core-extension";
 import { registerLayerMaker, registerProcessingStage, unregisterExtension } from "@/extensions/registry";
 import { LAYERS_STAGE } from "@/rendering/webgl/stage-layers.fixtures";
 import { useCatalogStore } from "./catalog-store";
@@ -122,6 +123,12 @@ describe("the edit a layer was made from", () => {
       key({}, { "core.layers": [{ id: "x" }] }),
     ])
       expect(same).toBe(key());
+  });
+
+  it("is the same whatever layers there are, beside Safelight's own stages too", () => {
+    registerProcessingStage(CORE_EXTENSION_ID, stage("core.own"));
+    expect(key({}, { "core.layers": [{ id: "x" }] })).toBe(key());
+    unregisterExtension(CORE_EXTENSION_ID);
   });
 
   it("is the same for a mask that adjusts nothing, such as one made to limit a layer", () => {

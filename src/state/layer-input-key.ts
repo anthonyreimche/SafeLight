@@ -9,6 +9,7 @@
 
 import { editFingerprint } from "@/catalog/edit-fingerprint";
 import { same } from "@/catalog/edit-equality";
+import { withoutLayers } from "@/catalog/pixel-layers";
 import { DEFAULT_DEVELOP_PARAMS, type DevelopParams, type Mask } from "@/catalog/types";
 import { getParamDescriptor, isComputedParam } from "@/extensions/param-registry";
 import { effectivePipelineId } from "@/extensions/pipelines";
@@ -78,5 +79,5 @@ export function layerInputKey({ params, paramBag }: LayeredEdit): string | null 
   const reaches = reachesLayers(drawing, displayTransform);
   const framed = Object.fromEntries(PAST_THE_LAYERS.map((k) => [k, DEFAULT_DEVELOP_PARAMS[k]]));
   const masks = params.masks.flatMap((m) => maskAhead(m, reaches));
-  return editFingerprint({ ...params, ...framed, displayTransform, masks }, valuesAhead(paramBag, reaches));
+  return editFingerprint({ ...params, ...framed, displayTransform, masks }, valuesAhead(withoutLayers(paramBag), reaches));
 }
