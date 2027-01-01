@@ -645,7 +645,13 @@ interface ImageDecoderContribution {
   extensions: readonly string[];  // [".heic", ".heif"], [".cr3"]: formats Safelight already imports
   decode(file: Blob, request: ImageDecodeRequest): Promise<DecodedImageResult | null>;
   accepts?(file: Blob, request: ImageAcceptRequest): boolean | Promise<boolean>;   // 3.2.7
+  readInfo?(file: Blob, request: ImageDecodeRequest): Promise<RawImageInfo | null>;   // 3.4.0, RAW
+  concurrency?: number;           // 3.4.0: decodes at once, 1 to 8, default 1
+  runsToEnd?: boolean;            // 3.4.0: a decode can't be stopped once it runs
+  warm?(): void | Promise<void>;  // 3.4.0: get ready, called when idle after a project opens
 }
+
+interface RawImageInfo { width?; height?; asShotMultipliers?; colorTemperature?; rawExposureBias? }   // 3.4.0
 
 interface ImageAcceptRequest {   // 3.2.7
   name: string;
@@ -656,20 +662,35 @@ interface TransientDecodeError extends Error {   // 3.2.7: throw for a failure t
   transient: true;
 }
 
+interface DecodeError extends Error {   // 3.4.0: what an error can say; set only what is true
+  transient?: boolean;
+  outOfMemory?: boolean;          // counts as transient
+  timedOut?: boolean;             // counts as transient; not asked again in the background this session
+  tooLarge?: boolean;             // larger than this decoder can ever decode
+}
+
 interface ImageDecodeRequest {
   name: string;
   targetEdge?: number;            // a hint: the long edge the caller needs
   fullSize: boolean;              // RAW: a smaller answer is refused
   asShotMultipliers?: readonly [number, number, number];   // RAW: balance by these
   background: boolean;
+  orientation?: number;           // 3.4.0: the photo's EXIF orientation, when known
+  read(): Promise<ArrayBuffer>;   // 3.4.0: the file's bytes, yours to transfer
+  extendTime(ms: number): void;   // 3.4.0: up to 10 minutes in all, counted from the start
   signal: AbortSignal;
 }
 
-type DecodedImageResult =
+type DecodedImageResult = { incomplete?: boolean } & (   // 3.4.0: part of the file is missing or damaged
   | { kind: "rgba8"; width; height; data: Uint8ClampedArray; oriented: boolean;     // non-RAW, sRGB
       sourceWidth?; sourceHeight? }
   | { kind: "linear"; width; height; data: Float32Array; oriented: boolean;         // RGBA, linear Rec. 709
-      asShotMultipliers?; colorTemperature?; rawExposureBias?; sourceWidth?; sourceHeight? };
+      asShotMultipliers?; colorTemperature?; rawExposureBias?; sourceWidth?; sourceHeight?;
+      sizeLimited?: boolean }                                                         // 3.4.0
+  | { kind: "samples"; width; height; data: Uint8Array | Uint16Array; channels: 1 | 3 | 4;   // 3.4.0, RAW
+      curve?: { power; toeSlope }; matrix?: number[]; gain?; oriented: boolean; turn?;
+      checkColour?; uncertain?; sizeLimited?;
+      asShotMultipliers?; colorTemperature?; rawExposureBias?; sourceWidth?; sourceHeight? });
 ```
 
 A decoder reads a format Safelight already imports, in place of Safelight's own or after it. Each format keeps its decoders in a list the person orders in **Preferences ▸ File formats**; a new decoder joins the end of each of its formats' lists, after Safelight's own, until the person moves it up.
@@ -678,10 +699,14 @@ A decoder reads a format Safelight already imports, in place of Safelight's own 
 - **Only some files (3.2.7).** A decoder that reads only some of a format's files (pixel-shift DNGs among plain ones, say) gives `accepts`: read a header and answer `true` or `false`. Core asks it before queueing a decode, outside the decode queue, and remembers the answer for that file (its name and size) and your decoder's `version`, for a RAW photo across launches too (beside its RAW cache entry). A file it declines goes to the next decoder at once, never waiting behind your decodes, and is treated as if your decoder weren't in the list: its RAW cache entry, GPU source and failure marks keep the keys they have without you, so leading a format re-keys only the files you accept. Base the answer on the file's content alone. A throw, an answer later than 5 s or one that isn't a boolean counts as `true` and isn't remembered. Without `accepts` every file of your formats is yours, as before. Non-RAW photos' GPU source keys still follow the whole list.
 - **Failures that may pass (3.2.7).** `null` and any ordinary throw mark the file as one this version of your decoder can't read, once two launches agree. For a failure that may pass (a Worker that didn't start, a model download that failed), throw an error with `transient: true`, such as `Object.assign(new Error(message), { transient: true })`: the next decoder is tried now and nothing is remembered. Running out of memory (a `RangeError`) counts as transient too.
 - **Scheduling.** Core runs one decode at a time per decoder, interactive requests (the photo open in Develop, an export) ahead of `background` ones (grid previews, the RAW cache). A decode past its time limit, or one core no longer needs, is abandoned with its `signal` aborted, and the next one starts, so stop promptly when it fires. `decode` runs in the window, so do the work in a Worker of your own and transfer the result back.
-- **What uses it.** Develop, exports, headless renders, edited thumbnails and grid previews. A RAW's embedded camera preview, its metadata (frame size, as-shot white balance at import) and the colour check of a decode against that preview stay Safelight's.
+- **What uses it.** Develop, exports, headless renders, edited thumbnails and grid previews. A RAW's embedded camera preview, its metadata (frame size, as-shot white balance at import, from the first decoder with `readInfo`) and the colour check of a decode against that preview stay Safelight's.
 - **Formats.** Only extensions Safelight imports are taken; others are left out with a warning, and a decoder left with none is refused. A file type Safelight doesn't import can't be added this way yet.
 - **Non-RAW answers.** `rgba8` is 8-bit sRGB. `linear` is linear light in Rec. 709 primaries at D65, display-referred (1 is the file's white), nothing clipped: colour past Rec. 709 as negative channels, as `registerInputProfiles` delivers it. Either way input profiles don't apply to your decode. A decode reduced to `targetEdge` gives the image's full `sourceWidth`/`sourceHeight`, so the catalogue records the photo's own size. A HEIF answer must be upright (`oriented: true`): its own rotation and mirror are authoritative.
 - **RAW answers.** Only `linear`, scene-referred as Safelight's own RAW decode is: the camera's black subtracted and its matrix applied, balanced at `request.asShotMultipliers` when given (else at the camera's, returned in `asShotMultipliers` and `colorTemperature`), scaled so the least amplified channel saturates at 1, nothing clipped, no tone curve, gamma, auto-brightening or baseline exposure (Safelight adds its own). Report a Fujifilm DR mode's `rawExposureBias` after making up for it. A reduced decode gives the frame's `sourceWidth`/`sourceHeight`; when `fullSize` is true it is refused.
+- **Integer samples (3.4.0).** `samples` hands core a RAW's 8- or 16-bit samples as your library makes them: each goes through `curve`, then `matrix`, then `gain`, in core's own Worker, and must then be what a `linear` answer holds. It takes a quarter of the memory of floats, and no loop over the pixels runs in the window. `turn` is what the frame still needs to stand upright. `checkColour` refuses a frame blown out in one colour, and `uncertain` one core shows but keeps no copy of.
+- **A reduced answer (3.4.0).** Where the full size was asked for, `sizeLimited: true` says a reduced one is the most you can make of the file.
+- **Damaged files (3.4.0).** Answer `incomplete: true` when part of the file is missing: the photo is shown, no copy of the decode is kept, and an export names the photo.
+- **Several at once (3.4.0).** With `concurrency` above 1, background work always leaves one place free. A decoder that can't stop says `runsToEnd`: its place stays taken until it ends, and a photo opened meanwhile takes the answer over.
 - **Orientation.** `oriented: true` says the pixels already stand as the photo's EXIF orientation shows it; with `false` core turns them.
 - **Ownership.** The array becomes core's: answer a whole array (a view into a larger buffer or into wasm memory is copied once) and don't touch it after.
 - **Kept decodes.** While a decoder of yours comes before Safelight's in a format's list, decodes core keeps across launches (the RAW cache, the GPU source cache) are filed under your decoder's id and `version` (only the files it accepts, when it has `accepts`), so bump `version` whenever your output changes. With Safelight's decoder first, nothing changes for existing caches.

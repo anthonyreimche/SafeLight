@@ -57,6 +57,7 @@ import {
 } from "@/catalog/image-decoders";
 import { officialDecoderComing } from "@/catalog/official-decoders";
 import { normalizeRotation, orientationToRotation } from "@/catalog/orient";
+import { noteUndecoded } from "@/catalog/undecoded";
 import type { DecodeRequest } from "./decode-request";
 import type { DecodeFailure, RawFloatImage } from "./decode-result";
 
@@ -206,7 +207,7 @@ export async function decodeRawToFloat(
   const tried = ruledOut ? chain.entries.filter((entry) => !ruledOut.has(decoderMarkerId(entry))) : chain.entries;
   const decoders = { tried, extended: chain.entries.some(isExtension), signature: chain.signature };
   const id = fileId(file, path);
-  if (id === undefined) return decodeFloat(file, name, decoders, request, undefined, bytes);
+  if (id === undefined) return told(name, await decodeFloat(file, name, decoders, request, undefined, bytes));
   if (request?.background) {
     if (tried.length > 0 && tried.every((entry) => unanswered.has(answerKey(id, entry))))
       return { failure: "transient", reason: "no answer earlier this session", passedOver: true };
@@ -227,7 +228,7 @@ export async function decodeRawToFloat(
   if (!flights.has(id)) flights.set(id, flight);
   decoding.set(id, (decoding.get(id) ?? 0) + 1);
   try {
-    const decoded = await decodeFloat(file, name, decoders, { ...request, heir: () => flight.heir }, id, bytes);
+    const decoded = told(name, await decodeFloat(file, name, decoders, { ...request, heir: () => flight.heir }, id, bytes));
     if (!flight.heir) return decoded;
     flight.heir.answer(flight.heir.signal?.aborted ? ABORTED : decoded);
     return ABORTED;
@@ -242,6 +243,15 @@ export async function decodeRawToFloat(
       for (const resolve of ended ?? []) resolve();
     }
   }
+}
+
+/** `decoded`, once the person can be told that nothing reads the file named `name`. */
+function told(name: string, decoded: Decoded): Decoded {
+  if ("failure" in decoded) {
+    if (decoded.noDecoder) noteUndecoded(name, "off");
+    else if (decoded.failure === "unsupported") noteUndecoded(name, "failed");
+  }
+  return decoded;
 }
 
 /** Resolves once no decode of `file` is under way, at once when none is: for
@@ -311,6 +321,7 @@ async function decodeFloat(
     ...(reason ? { reason } : {}),
     ...(failures.some((f) => f.timedOut) ? { timedOut: true } : {}),
     ...(failures.some((f) => f.outOfMemory) ? { outOfMemory: true } : {}),
+    ...(failures.some((f) => f.noDecoder) ? { noDecoder: true } : {}),
     ...(unsupported && failures.some((f) => f.tooLarge) ? { tooLarge: true } : {}),
     unsupportedBy,
   };

@@ -171,6 +171,21 @@ describe("File formats", () => {
   });
 });
 
+describe("the decoder that reads RAWs", () => {
+  it("is named by the extension that has it, in the place of the built-in one", () => {
+    act(() => {
+      registerImageDecoder("safelight.libraw", { id: "libraw", label: "LibRaw 0.22.1", extensions: [".nef"], decode });
+      setExtensionName("safelight.libraw", "LibRaw Decoder");
+    });
+    register("ext.a", "Fast NEF", [".nef"]);
+    renderSection();
+    within(row("NEF")).getByText("LibRaw 0.22.1");
+    within(row("NEF")).getByText("LibRaw Decoder");
+    expect(within(row("NEF")).queryByText("Built-in")).toBeNull();
+    act(() => dropImageDecoders("safelight.libraw"));
+  });
+});
+
 describe("File formats in another language", () => {
   it("names the built-in decoder and its moves in the language chosen", () => {
     register("ext.a", "Fast JPEG", [".jpg"]);
