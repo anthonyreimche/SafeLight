@@ -76,9 +76,9 @@ export interface CatalogPhoto {
   inputProfile?: string;
   /** How a TIFF's or PNG's codes are read (file-reading.ts): 1 at 8 bits a
    *  channel with a TIFF's profile unread, on a photo edited that way; 2 at the
-   *  file's bit depth and through its profile. Undefined on a photo from before
-   *  3.3.1 not looked at yet, which reads as 1, and on every other format. Needs
-   *  Safelight 3.3.1. */
+   *  file's bit depth and through its profile. On a RAW: 1 as 3.3.0 read it, on a
+   *  photo edited that way, 2 as it is read now. Undefined on a photo from before
+   *  3.4.0 that isn't settled, and on every other format. Needs Safelight 3.4.0. */
   fileReading?: number;
   /** Names the contents of the photo's file, and moves when the file is read
    *  again (Re-import, api.library.importInPlace, or an open that finds it saved

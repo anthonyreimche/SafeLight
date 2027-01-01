@@ -32,6 +32,7 @@ flowchart TD
 - [Contribution Types](extensions/contribution-types.md): every `register*` call, one line each
 - [Debugging](extensions/debugging.md): Developer Tools, the dev folder, load and GLSL errors
 - [Publishing](extensions/publishing.md): listing page, releases and versions
+- [API changes and compatibility](extensions/api-stability.md): how the API changes between releases, deprecations, where changes are announced
 - [How Safelight works](concepts.md): what the core does, how extensions are loaded, what they can access
 - [How a photo is rendered](rendering.md): the processing order, phases, the param bag, colour management
 

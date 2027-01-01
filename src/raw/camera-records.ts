@@ -99,21 +99,21 @@ const holds = (head: Uint8Array, at: number, text: string): boolean =>
 const X3F_ROTATION_AT = 36;
 /** From this version on (Quattro) the header is another one. */
 const X3F_VERSION_4 = 0x40000;
-const X3F_IMAGE_HEADER = 28;
-const X3F_PREVIEW = 2;
+export const X3F_IMAGE_HEADER = 28;
+export const X3F_PREVIEW = 2;
 const X3F_JPEG = 18;
 /** A JPEG's EXIF is one segment, near its start. */
 const JPEG_EXIF_BYTES = 80_000;
 /** Far more than a camera writes. */
 const MAX_RECORDS_BYTES = 1 << 20;
 
-interface X3fSection {
+export interface X3fSection {
   type: string;
   at: number;
   length: number;
 }
 
-async function x3fSections(file: FileParts): Promise<X3fSection[]> {
+export async function x3fSections(file: FileParts): Promise<X3fSection[]> {
   const end = file.size - 4;
   const at = (await bytesAt(file, end, file.size)).getUint32(0, true);
   if (end - at > MAX_RECORDS_BYTES) return [];
@@ -318,7 +318,7 @@ async function readCrw(file: FileParts): Promise<Uint8Array | null> {
 
 // ─────────────────────────────────────────────────────────────────────────────
 
-const isX3f = (head: Uint8Array): boolean => holds(head, 0, "FOVb");
+export const isX3f = (head: Uint8Array): boolean => holds(head, 0, "FOVb");
 const isCrw = (head: Uint8Array): boolean => holds(head, 0, "II") && holds(head, 6, "HEAPCCDR");
 
 /** Whether `head`, a file's first bytes, opens a RAW that keeps its details past

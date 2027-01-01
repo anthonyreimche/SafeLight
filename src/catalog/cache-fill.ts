@@ -31,6 +31,8 @@ import { cutSourceSample } from "@/rendering/source-sample";
 import { getSettings } from "@/state/settings-store";
 import { fileReadAgainSince, rememberLearned, hasCameraMatch, learnedMatch } from "./decode-learned";
 import { emitCacheEntryFilled } from "./cache-events";
+import { readsRawAsBefore } from "./file-reading";
+import { keepsOlderReading } from "./raw-reading";
 import { isSourceFile, sourceOriginalHeld } from "@/project/library-sources";
 
 /** "refused": a write the cache could not take (the disk or the quota is full),
@@ -114,6 +116,7 @@ async function decodeIntoCache(
   const orientation = photo.exif?.orientation;
   const turn = manualRotation(photo.rotation ?? 0, orientation);
   const asShotMultipliers = photo.exif?.asShotMultipliers;
+  const olderReading = readsRawAsBefore(photo);
   const f = await decodeRawToFloat(
     file,
     {
@@ -123,6 +126,7 @@ async function decodeIntoCache(
       ...(turn ? { turn } : {}),
       ...(orientation !== undefined ? { orientation } : {}),
       ...(asShotMultipliers ? { asShotMultipliers } : {}),
+      ...(olderReading ? { olderReading } : {}),
       ...(ruledOut ? { ruledOut } : {}),
     },
     photo.relPath,
@@ -148,18 +152,19 @@ async function decodeIntoCache(
   // preview is read only now, once there is a decode to judge.
   const preview = await extractRawPreview(file, bytes);
   bytes = undefined; // the whole file, held no longer than the preview needs it
-  const { use, cache, match } = await acceptDecode(f, r, preview);
+  const { use: usable, newly, cache, match } = await acceptDecode(f, r, preview);
   if (signal?.aborted || !worthKeeping(f)) return "nothing";
+  const use = usable && !(newly && (await keepsOlderReading(photo, false)));
   // Decoders that changed while the decode was asked for made a frame kept
   // under neither their key nor these; a later pass decodes the photo again.
   const keyed = (f.signature ?? "") === signature;
   // The camera match, as Develop's open learns it: most RAWs are decoded here
   // before they are first opened.
   if (use && keyed && !hasCameraMatch(photo, signature)) rememberLearned(photo, learnedMatch(match, photo, signature));
-  if (!cache) {
+  if (!use || !cache) {
     // Either verdict would come out the same on every pass. A marginal decode
     // is still shown in Develop; a rejected one never is.
-    await markDecode(markerKey, use ? "suspicious" : "unsupported", generation, f.decoder);
+    await markDecode(photoMarkerKey(photo), use ? "suspicious" : "unsupported", generation, f.decoder);
     return "nothing";
   }
   if (!keyed || fileReadAgainSince(photo)) return "nothing";

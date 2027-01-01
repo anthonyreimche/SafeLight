@@ -1,6 +1,6 @@
 # API Reference
 
-Every extension's `activate(api)` receives a scoped `SafelightAPI`. These pages summarize it. The exact definitions are the TypeScript files in [`src/extensions/api/`](../../../src/extensions/api/): `scoped-api.ts` is the `SafelightAPI` itself, `contributions.ts` holds every `register*` shape, and `develop.ts`, `stores.ts`, `export.ts`, `components.ts`, `library.ts` and `variables.ts` cover the rest. `src/extensions/types.ts` only re-exports them. New here? Read [How Safelight works](../concepts.md) and [Building Extensions](../extensions/README.md) first.
+Every extension's `activate(api)` receives a scoped `SafelightAPI`. These pages summarize it. The exact definitions are the TypeScript files in [`src/extensions/api/`](../../../src/extensions/api/): `scoped-api.ts` is the `SafelightAPI` itself, `contributions.ts` holds every `register*` shape, and `develop.ts`, `stores.ts`, `export.ts`, `components.ts`, `library.ts` and `variables.ts` cover the rest. `src/extensions/types.ts` only re-exports them. How it changes between releases is in [API changes and compatibility](../extensions/api-stability.md). New here? Read [How Safelight works](../concepts.md) and [Building Extensions](../extensions/README.md) first.
 
 ## Pages
 

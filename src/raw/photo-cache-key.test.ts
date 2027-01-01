@@ -52,6 +52,16 @@ describe("photoCacheKey", () => {
   });
 });
 
+describe("the keys of a RAW read as an earlier version read it", () => {
+  it("are its own, so neither reading serves the other's decode or marker", () => {
+    const older = { ...local, fileReading: 1 };
+    expect(photoCacheKey(older)).toBe("v6:2026/DSCF2946.RAF:31457280:90:older");
+    expect(photoMarkerKey(older)).not.toBe(photoMarkerKey(local));
+    expect(photoCacheKey({ ...local, fileReading: 2 })).toBe(photoCacheKey(local));
+    expect(photoDecodeKeys(older).entries).toContain(photoCacheKey(older));
+  });
+});
+
 describe("photoCacheKey with an extension's RAW decoder", () => {
   const nef = { relPath: "a.NEF", fileSize: 7, rotation: 0 };
 
@@ -95,12 +105,12 @@ describe("photoCacheKey with an extension's RAW decoder", () => {
 
   it("names every cache entry and decoder a reimport must drop", () => {
     register();
-    expect(photoDecodeKeys(nef)).toEqual({ entries: ["v6:a.NEF:7:0"], decoders: ["libraw-0.22.1+4", "ext.raw/fast@1.2.0"] });
+    expect(photoDecodeKeys(nef)).toEqual({ entries: ["v6:a.NEF:7:0"], decoders: ["libraw-0.22.1+5", "ext.raw/fast@1.2.0"] });
 
     useSettings.setState({ decoderOrder: { nef: ["ext.raw/fast", "libraw"] } });
     expect(photoDecodeKeys(nef)).toEqual({
       entries: ["v6:a.NEF:7:0:ext.raw/fast@1.2.0>libraw", "v6:a.NEF:7:0"],
-      decoders: ["ext.raw/fast@1.2.0", "libraw-0.22.1+4"],
+      decoders: ["ext.raw/fast@1.2.0", "libraw-0.22.1+5"],
     });
   });
 

@@ -14,6 +14,7 @@ import { decodeRawToFloat, type RawDecodeRequest } from "@/raw/decode";
 import { encodeFrameHalves, encodeFrameLuma } from "@/raw/frame-bridge";
 import { NATIVE_FRAME_MAX_PIXELS, NATIVE_RGB_MAX_PIXELS, type NativeFrame } from "@/raw/native-frame";
 import { isSourceFile, sourceOriginalHeld } from "@/project/library-sources";
+import { readsRawAsBefore } from "./file-reading";
 import { manualRotation, normalizeRotation } from "./orient";
 import { verifyPermission } from "./permissions";
 
@@ -62,6 +63,7 @@ export async function decodeNativeFrame(
     ...(turn ? { turn } : {}),
     ...(orientation !== undefined ? { orientation } : {}),
     ...(asShotMultipliers ? { asShotMultipliers } : {}),
+    ...(readsRawAsBefore(photo) ? { olderReading: true } : {}),
   };
   try {
     const f = await decodeRawToFloat(file, request, photo.relPath);

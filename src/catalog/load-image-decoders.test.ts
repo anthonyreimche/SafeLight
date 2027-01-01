@@ -112,7 +112,7 @@ vi.mock("@/state/catalog-store", () => ({
 import { loadPhotoImage, photoSourceKey } from "./load-image";
 
 const EXTENSION = "ext.raw/fast@1.2.0";
-const LIBRAW = "libraw-0.22.1+4";
+const LIBRAW = "libraw-0.22.1+5";
 const SIGNATURE = `${EXTENSION}>libraw`;
 const KEY = "v6:DSC00001.NEF:8:0";
 const SIGNED_KEY = `${KEY}:${SIGNATURE}`;

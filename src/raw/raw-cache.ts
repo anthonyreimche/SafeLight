@@ -72,7 +72,7 @@ export const rawCacheKeyStart = (relPath: string): string => `v6:${relPath}`;
 // The decoder a marker speaks for: the vendored LibRaw release and the revision
 // of what libraw-wasm-adapter.ts and decode.ts call unsupported. A new ID
 // leaves every older marker unread, so each marked photo is tried once more.
-export const DECODER_ID = "libraw-0.22.1+4";
+export const DECODER_ID = "libraw-0.22.1+5";
 
 /** The id `entry`'s markers are kept under: DECODER_ID for libraw, an
  *  extension's decoder's id and version for one of an extension's, so its next

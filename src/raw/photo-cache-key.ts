@@ -20,6 +20,7 @@
 // (recallDecoderVerdicts, settleDecoderVerdicts).
 
 import type { CatalogPhoto } from "@/catalog/types";
+import { LEGACY_FILE_READING } from "@/catalog/file-reading";
 import {
   acceptsVerdict,
   answeringChain,
@@ -43,7 +44,7 @@ import {
   writeDecoderVerdict,
 } from "@/raw/raw-cache";
 
-type KeyedPhoto = Pick<CatalogPhoto, "relPath" | "fileSize" | "rotation" | "sourceKey" | "fileRevision">;
+type KeyedPhoto = Pick<CatalogPhoto, "relPath" | "fileSize" | "rotation" | "sourceKey" | "fileRevision" | "fileReading">;
 type FilePhoto = Pick<CatalogPhoto, "relPath" | "fileSize">;
 
 const plainNameOf = (photo: KeyedPhoto): string =>
@@ -117,12 +118,19 @@ export function settleDecoderVerdicts(photo: KeyedPhoto, file: Blob, generation:
 }
 
 export function photoCacheKey(photo: KeyedPhoto): string {
-  return rawCacheKey(nameOf(photo), photo.fileSize, photo.rotation ?? 0, rawSignature(photo));
+  return keyOf(photo, rawSignature(photo));
+}
+
+/** The photo's key for what the decoders `signature` names make of it. A RAW read as
+ *  3.3.0 read it (file-reading.ts) has decodes and markers of its own. */
+function keyOf(photo: KeyedPhoto, signature = ""): string {
+  const older = photo.fileReading === LEGACY_FILE_READING ? ["older"] : [];
+  return rawCacheKey(nameOf(photo), photo.fileSize, photo.rotation ?? 0, [...(signature ? [signature] : []), ...older].join(":"));
 }
 
 /** The key the decoders' markers on the photo are kept under, whichever leads. */
 export function photoMarkerKey(photo: KeyedPhoto): string {
-  return rawCacheKey(nameOf(photo), photo.fileSize, photo.rotation ?? 0);
+  return keyOf(photo);
 }
 
 const OF_CONTENTS = /^(?:@([0-9a-z.]+))?:(\d+):\d+(?::|$)/;
@@ -142,7 +150,7 @@ export function isEarlierDecode(key: string, photo: KeyedPhoto): boolean {
 export function photoDecodeKeys(photo: KeyedPhoto): { entries: string[]; decoders: string[] } {
   const format = formatOf(photo.relPath);
   const whole = format?.raw ? decoderChain(format.id) : [];
-  const chained = rawCacheKey(nameOf(photo), photo.fileSize, photo.rotation ?? 0, signatureOf(whole));
+  const chained = keyOf(photo, signatureOf(whole));
   const entries = [...new Set([photoCacheKey(photo), chained, photoMarkerKey(photo)])];
   const decoders = [...new Set([...whole.map(decoderMarkerId), DECODER_ID])];
   return { entries, decoders };
