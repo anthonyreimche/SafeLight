@@ -33,7 +33,7 @@ function roundingOtherwise<T>(moves: (from: number) => boolean, fn: () => T): T 
 const taken = (drawn?: number): number =>
   withRenderer(undefined, () => {
     const { gl } = glHarness();
-    const bands = new BandRows(gl, (vs, fs) => createProgram(gl, vs, fs, "a band trial"));
+    const bands = new BandRows(gl, (vs, fs) => createProgram(gl, vs, fs, "a band trial"), new Map());
     try {
       return bands.rowsFor(W, H, drawn);
     } finally {
@@ -60,7 +60,7 @@ describe("the rows a frame is drawn in at a time", () => {
     expect(roundingOtherwise(() => true, () => taken())).toBe(H);
   });
 
-  it("are tried once for each size, and leave nothing behind", () => {
+  it("are tried once for each size, whichever context asks, and leave nothing behind", () => {
     const { gl } = glHarness();
     withRenderer(undefined, () => {
       drainGlErrors(gl);
@@ -71,12 +71,14 @@ describe("the rows a frame is drawn in at a time", () => {
         draws.push(1);
         drawArrays.apply(gl, args);
       };
-      const bands = new BandRows(gl, (vs, fs) => createProgram(gl, vs, fs, "a band trial"));
+      const found = new Map<string, number>();
+      const made = () => new BandRows(gl, (vs, fs) => createProgram(gl, vs, fs, "a band trial"), found);
+      const bands = made();
       try {
         bands.rowsFor(W, H);
         const once = draws.length;
         expect(once).toBeGreaterThan(0);
-        expect(bands.rowsFor(W, H)).toBe(256);
+        expect(made().rowsFor(W, H)).toBe(256);
         expect(draws).toHaveLength(once);
         bands.dispose();
         expect([tally.live.texture, tally.live.framebuffer, tally.live.program]).toEqual([0, 0, 0]);

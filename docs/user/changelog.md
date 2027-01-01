@@ -33,6 +33,7 @@ All notable changes to Safelight are documented in this file.
 
 ### Changed
 - **Find an extension by what it does** — the Extensions window's home page now lists small groups under each category, such as **Grain and noise**, **Make a set match** or **Frames and watermarks**, each with a handful of extensions, and a category page can be narrowed to one of them. Cards show the name and what the extension does in full, so about twice as many fit; themes and **Featured** keep their pictures. An extension's page lists the others that do the same job. **All extensions** shows everything, **Popular** goes by downloads, and the category list starts open with a count beside each one. Search also finds "add my logo".
+- **Large exports take less memory** — a full-size export now frees each part of its work as soon as it's done with it, and draws the photo in strips where that gives the very same file (#583). The files are the same as before. In Safelight's hardware check, whose largest photo has 45 megapixels, exporting held at most 5.8 GB of memory and 4.0 GB of graphics memory, down from 10.8 and 6.2.
 - **Vote for the features you want** — add a 👍 to the first post of a request on GitHub, and it counts towards what gets built next (#427). The roadmap page on GitHub links to the open requests, most votes first.
 
 ### Fixed

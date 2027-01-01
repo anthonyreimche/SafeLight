@@ -70,16 +70,25 @@ interface Programs {
   row: WebGLProgram;
 }
 
+// The rows found for each size. One GPU draws every context of a window, and each
+// export has a context of its own, so the trial is made once for them all.
+const foundHere = new Map<string, number>();
+
 export class BandRows {
   private readonly gl: WebGL2RenderingContext;
   private readonly createProgram: (vertex: string, fragment: string) => WebGLProgram;
+  private readonly found: Map<string, number>;
   private programs: Programs | null = null;
-  private readonly found = new Map<string, number>();
 
   /** `createProgram` must pin aPos to the location the caller's quad feeds. */
-  constructor(gl: WebGL2RenderingContext, createProgram: (vertex: string, fragment: string) => WebGLProgram) {
+  constructor(
+    gl: WebGL2RenderingContext,
+    createProgram: (vertex: string, fragment: string) => WebGLProgram,
+    found = foundHere,
+  ) {
     this.gl = gl;
     this.createProgram = createProgram;
+    this.found = found;
   }
 
   /** The fewest rows a w×h frame can be drawn in at a time with every pixel the same,

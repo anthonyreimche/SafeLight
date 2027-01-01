@@ -52,6 +52,8 @@ Every row comes from a record in [`hardware-checks/`](hardware-checks/). To add 
 
 | Date | Safelight | Computer | Graphics | Settings | Result | Memory | Graphics memory | Opening each photo | One edit | Record |
 |---|---|---|---|---|---|---|---|---|---|---|
+| 2027-01-01 | 3.3.0 at e616296 | Intel(R) Core(TM) i9-14900KF, 31.8 GB | NVIDIA GeForce RTX 4070 Ti | default | passed | 5.8 GB | 4.0 GB | not comparable | not comparable | [record](hardware-checks/2027-01-01-rtx-4070-ti-default.json) |
+| 2027-01-01 | 3.3.0 at e616296 | Intel(R) Core(TM) i9-14900KF, 31.8 GB | NVIDIA GeForce RTX 4070 Ti | integrated | passed | 5.4 GB | 4.0 GB | not comparable | not comparable | [record](hardware-checks/2027-01-01-rtx-4070-ti-integrated.json) |
 | 2026-12-31 | 3.3.0 at 6de10e8 | Intel(R) Core(TM) i9-14900KF, 31.8 GB | NVIDIA GeForce RTX 4070 Ti | default | passed | 10.8 GB | 6.2 GB | not comparable | not comparable | [record](hardware-checks/2026-12-31-rtx-4070-ti-default.json) |
 | 2026-12-31 | 3.3.0 at 6de10e8 | Intel(R) Core(TM) i9-14900KF, 31.8 GB | NVIDIA GeForce RTX 4070 Ti | integrated | passed | 9.8 GB | 6.0 GB | not comparable | not comparable | [record](hardware-checks/2026-12-31-rtx-4070-ti-integrated.json) |
 | 2026-12-31 | 3.3.0 at 6de10e8 | Intel(R) Core(TM) i9-14900KF, 31.8 GB | SwiftShader Device (Subzero) (swiftshader) | integrated | 1 failed | 7.3 GB | 0.0 GB | not comparable | not comparable | [record](hardware-checks/2026-12-31-swiftshader-integrated.json) |
