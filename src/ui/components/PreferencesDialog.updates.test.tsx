@@ -113,6 +113,16 @@ describe("Preferences ▸ Updates ▸ Release history", () => {
     expect(await screen.findByText("Restarting…")).toBeTruthy();
   });
 
+  // The store only has the newest version, so there is nothing to get for a row.
+  it("only shows a snap what each release brought", async () => {
+    desktop("store");
+    await showReleases();
+
+    expect(screen.getByRole("button", { name: "View release" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Download" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Open Snap Store" })).toBeNull();
+  });
+
   it.each([
     ["a copy that can't install itself", () => void desktop("release-page")],
     ["the browser build", () => {}],
@@ -215,5 +225,35 @@ describe("Preferences ▸ Updates ▸ Manual check", () => {
 
     expect(screen.queryByRole("button", { name: "Download" })).toBeNull();
     expect(screen.getByRole("button", { name: "Open release page" })).toBeTruthy();
+  });
+
+  it("says who updates a copy from the Microsoft Store, and offers no check of its own", async () => {
+    desktop("microsoft-store");
+    render(<PreferencesDialog />);
+    act(() => openPreferences("Updates"));
+
+    expect(await screen.findByText("The Microsoft Store keeps this copy of Safelight up to date.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Check now" })).toBeNull();
+    expect(screen.queryByText("Check for updates on startup")).toBeNull();
+    expect(screen.queryByText("Update channel")).toBeNull();
+  });
+
+  it("still shows a copy from the Microsoft Store what each release brought", async () => {
+    desktop("microsoft-store");
+    await showReleases();
+    expect(screen.getByRole("button", { name: "View release" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Download" })).toBeNull();
+  });
+
+  it("sends a snap to its store", async () => {
+    desktop("store");
+    const user = userEvent.setup();
+    render(<PreferencesDialog />);
+    act(() => openPreferences("Updates"));
+    await user.click(screen.getByRole("button", { name: "Check now" }));
+    await user.click(await screen.findByRole("button", { name: "Open Snap Store" }));
+
+    expect(window.open).toHaveBeenCalledWith("https://snapcraft.io/safelight", "_blank", "noopener,noreferrer");
+    expect(screen.queryByRole("button", { name: "Download" })).toBeNull();
   });
 });

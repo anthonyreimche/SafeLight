@@ -101,7 +101,7 @@ function createExtensionStore({ net, userData, fileWriter, appVersion, pluginsDi
     locked,
     fetchTrustList: trust.fetchTrustList,
     storeVocabulary: registry.storeVocabulary,
-    kits: createKitsIndex({ net, userData }),
+    kits: createKitsIndex({ net, userData, runsHere: releases.runsHere }),
     searchExtensions,
     resolveThumbnails: thumbnails.resolveThumbnails,
     fetchRepoMeta,

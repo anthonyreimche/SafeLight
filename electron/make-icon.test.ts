@@ -11,7 +11,7 @@ import sharp from "sharp";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { ICO_SIZES, INSTALLER_SCALES, encodeBmp24, installerArtSize, viewBoxSize } from "./make-icon.cjs";
+import { ICO_SIZES, INSTALLER_SCALES, encodeBmp24, installerArtSize, storeImages, viewBoxSize } from "./make-icon.cjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 
@@ -69,6 +69,24 @@ describe("icon master", () => {
     expect(Math.abs(margins[1] - margins[3])).toBeLessThanOrEqual(2);
     expect(Math.min(...margins)).toBeGreaterThanOrEqual(info.width * 0.02);
     expect(Math.max(x2 - x1, y2 - y1) + 1).toBeGreaterThanOrEqual(info.width * 0.92);
+  });
+});
+
+describe("the Store package's images", () => {
+  const images = storeImages();
+
+  // Without these, Windows shrinks the icon onto a plate in the taskbar and Start.
+  it("have the taskbar's sizes without a plate, on dark and on light", () => {
+    const files = images.map((image) => image.file);
+    for (const size of [16, 24, 32, 48, 256])
+      for (const form of ["", "_altform-unplated", "_altform-lightunplated"])
+        expect(files).toContain(`Square44x44Logo.targetsize-${size}${form}.png`);
+  });
+
+  it("include each one the package names, and no icon larger than its image", () => {
+    for (const name of ["StoreLogo", "Square44x44Logo", "Square150x150Logo", "Wide310x150Logo"])
+      expect(images.map((image) => image.file)).toContain(`${name}.scale-100.png`);
+    for (const { width, height, icon } of images) expect(icon).toBeLessThanOrEqual(Math.min(width, height));
   });
 });
 
