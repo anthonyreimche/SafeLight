@@ -17,6 +17,7 @@ export default {
   "photos.undecoded.failed": { one: "{count} photo {format} ne peut pas être décodée.", other: "{count} photos {format} ne peuvent pas être décodées." },
   "photos.undecoded.open.off": "{name}, qui lit cette photo, est désactivé. Voici l'aperçu de l'appareil photo.",
   "photos.undecoded.open.failed": "Le fichier de cette photo ne peut pas être décodé. Voici l'aperçu de l'appareil photo.",
+  "photos.undecoded.open.kept": "Vous avez retouché cette photo sur l'aperçu de l'appareil photo ; elle y reste donc. Mettez à jour son traitement pour ouvrir le RAW. Annuler rétablit l'aperçu.",
   "photos.undecoded.turnOn": "Activer {name}",
   "photos.undecoded.versions": "Changer de version…",
   "photos.undecoded.versions.title": "Choisir une version antérieure ou plus récente du décodeur qui n'a pas pu la lire",

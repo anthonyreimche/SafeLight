@@ -17,6 +17,7 @@ export default {
   "develop.reason.originalUnavailable": "l'original n'est pas disponible",
   "develop.reason.decoderOff": "le décodeur RAW est désactivé",
   "develop.reason.rawUnsupported": "Safelight ne peut pas encore ouvrir ce RAW",
+  "develop.reason.editedOnPreview": "retouchée sur l'aperçu de l'appareil photo",
   "develop.reason.rawSlow": "ce RAW a mis trop de temps à s'ouvrir",
   "develop.reason.memory": "il n'y a pas assez de mémoire pour l'ouvrir",
   "develop.cantShowEdits": "Impossible d'afficher les retouches sur cet ordinateur. L'aperçu non retouché est affiché.",

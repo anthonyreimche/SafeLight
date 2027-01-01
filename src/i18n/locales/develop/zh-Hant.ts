@@ -17,6 +17,7 @@ export default {
   "develop.reason.originalUnavailable": "原始檔無法使用",
   "develop.reason.decoderOff": "RAW 解碼器已關閉",
   "develop.reason.rawUnsupported": "Safelight 目前還無法開啟此 RAW",
+  "develop.reason.editedOnPreview": "在相機預覽上編輯",
   "develop.reason.rawSlow": "開啟此 RAW 花費太久",
   "develop.reason.memory": "記憶體不足，無法開啟",
   "develop.cantShowEdits": "無法在這台電腦上顯示編輯。目前顯示未編輯的預覽。",

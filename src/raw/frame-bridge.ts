@@ -21,7 +21,6 @@ import {
   type LinearFrameJob,
 } from "./frame-job";
 import type { AverageJob, AveragedFrame } from "./area-average";
-import type { LinearDngJob, LinearDngResult } from "./linear-dng";
 import type { CodesFrom, FilePicture, FilePreview } from "./file-codes";
 import { OutOfMemoryError } from "./out-of-memory";
 import {
@@ -228,17 +227,6 @@ export async function finishLinearFrame(job: LinearFrameJob, priority?: FramePri
   const error = failure(reply);
   if (error) throw error;
   if (reply.op !== "linear") throw new Error("the frame worker answered another request");
-  return reply.result;
-}
-
-/** A linear DNG decoded whole (linear-dng.ts): its frame turned upright, with
- *  its cache entry when asked for, or why it can't be read. The file's bytes
- *  are handed to the worker, not copied. */
-export async function decodeLinearDngFrame(job: LinearDngJob, priority?: FramePriority): Promise<LinearDngResult> {
-  const reply = await submit((id) => ({ id, op: "dng", job }), [job.buffer], priority);
-  const error = failure(reply);
-  if (error) throw error;
-  if (reply.op !== "dng") throw new Error("the frame worker answered another request");
   return reply.result;
 }
 

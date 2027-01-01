@@ -1,0 +1,32 @@
+{
+  "id": "safelight.dng",
+  "name": "DNG Decoder",
+  "version": "1.0.0",
+  "description": "Opens floating-point and linear DNGs, such as HDR and panorama merges and denoised photos, and uncompressed DNGs. It comes with Safelight; install another version here to go back to an earlier one or to try a newer one.",
+  "author": "Anthony Reimche",
+  "main": "dist/index.js",
+  "license": "GPL-3.0-only",
+  "categories": [
+    "library"
+  ],
+  "keywords": [
+    "DNG",
+    "linear DNG",
+    "RAW",
+    "HDR",
+    "decoder"
+  ],
+  "decodes": [
+    ".dng"
+  ],
+  "repository": "anthonyreimche/dng-decoder",
+  "minAppVersion": "3.4.0",
+  "languages": {
+    "available": [
+      "fr",
+      "de",
+      "zh-Hans",
+      "zh-Hant"
+    ]
+  }
+}

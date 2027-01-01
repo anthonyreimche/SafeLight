@@ -86,7 +86,6 @@ vi.mock("@/raw/raw-cache", async (importOriginal) => {
 });
 
 vi.mock("@/raw/decode", () => ({
-  decodeRawToBitmap: async () => null,
   decodeRawToFloat: async (_file: Blob, request?: RawDecodeRequest, path?: string) => {
     h.decodes.push({ request, path });
     return h.decodeResult();

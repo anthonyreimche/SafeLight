@@ -8,19 +8,20 @@
 // past the cap, and the degrade-to-inline path when a worker dies.
 
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
-import type { ThumbTaskInput, ThumbTaskResult } from "./import-thumb-task";
+import type { CodesTaskInput, CodesTaskResult, ThumbTaskInput, ThumbTaskResult } from "./import-thumb-task";
 
 const h = vi.hoisted(() => ({
   runThumbTask: vi.fn(async (): Promise<ThumbTaskResult> => ({ ok: false })),
+  runCodesTask: vi.fn(async (): Promise<CodesTaskResult> => ({ ok: false })),
 }));
 
-vi.mock("./import-thumb-task", () => ({ runThumbTask: h.runThumbTask }));
+vi.mock("./import-thumb-task", () => ({ runThumbTask: h.runThumbTask, runCodesTask: h.runCodesTask }));
 
 type Pool = typeof import("./import-thumb-pool");
 
 class FakeWorker {
   static spawned: FakeWorker[] = [];
-  onmessage: ((e: { data: ThumbTaskResult }) => void) | null = null;
+  onmessage: ((e: { data: ThumbTaskResult | CodesTaskResult }) => void) | null = null;
   onerror: ((e: unknown) => void) | null = null;
   posted: { msg: ThumbTaskInput; transfer?: Transferable[] }[] = [];
   constructor() {
@@ -30,7 +31,7 @@ class FakeWorker {
     this.posted.push({ msg, transfer });
   }
   terminate() {}
-  respond(result: ThumbTaskResult) {
+  respond(result: ThumbTaskResult | CodesTaskResult) {
     this.onmessage?.({ data: result });
   }
 }
@@ -64,6 +65,33 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+describe("processCodes", () => {
+  const codes = (): CodesTaskInput => ({
+    codes: { kind: "codes", width: 1, height: 1, data: new Uint16Array(3), channels: 3, bitDepth: 16, oriented: false },
+    maxEdge: 640,
+  });
+
+  it("draws several files' samples at once, each handed over whole", async () => {
+    const { processCodes } = await bootPool(true);
+    const [first, second] = [codes(), codes()];
+    const drawn = processCodes(first);
+    void processCodes(second);
+    expect(FakeWorker.spawned.map((w) => w.posted[0])).toEqual([
+      { msg: first, transfer: [first.codes.data.buffer] },
+      { msg: second, transfer: [second.codes.data.buffer] },
+    ]);
+    const preview = { bitmap: {} as ImageBitmap, width: 1, height: 1 };
+    FakeWorker.spawned[0].respond({ ok: true, preview });
+    expect(await drawn).toEqual({ ok: true, preview });
+  });
+
+  it("draws them here where there are no workers", async () => {
+    const { processCodes } = await bootPool(false);
+    expect(await processCodes(codes())).toEqual({ ok: false });
+    expect(h.runCodesTask).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("processThumb", () => {

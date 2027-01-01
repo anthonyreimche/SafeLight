@@ -30,6 +30,7 @@ import { DECODER_FORMATS, FORMAT_BY_EXTENSION, FORMAT_BY_ID, type CoreDecoderId,
 import {
   decoderKeyName,
   isOfficialDecoder,
+  OFFICIAL_DECODERS,
   officialDecoder,
   officialDecoderOf,
   officialOwner,
@@ -361,11 +362,11 @@ export function dropImageDecoders(extensionId: string): void {
     endLane(id);
     dropped = true;
   }
-  for (const { core } of DECODER_FORMATS) {
-    const own = isOfficialDecoder(core) ? officialDecoder(core) : null;
-    if (!isOfficialDecoder(core) || own?.owner !== extensionId) continue;
+  for (const id of OFFICIAL_DECODERS) {
+    const own = officialDecoder(id);
+    if (own?.owner !== extensionId) continue;
     endLane(own.id);
-    setOfficialDecoder(core, null);
+    setOfficialDecoder(id, null);
     dropped = true;
   }
   if (dropped) changed();

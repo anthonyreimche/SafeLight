@@ -18,8 +18,8 @@ import {
 } from "./official-extensions";
 
 describe("the official extensions list", () => {
-  it("has a row for each of the 27 official extensions", () => {
-    expect(OFFICIAL_EXTENSIONS).toHaveLength(27);
+  it("has a row for each of the 28 official extensions", () => {
+    expect(OFFICIAL_EXTENSIONS).toHaveLength(28);
   });
 
   it("gives every row its own id under safelight and its own repository", () => {
@@ -62,8 +62,9 @@ describe("the official extensions list", () => {
       "safelight.heif",
       "safelight.tiff",
       "safelight.netpbm",
+      "safelight.dng",
     ]);
-    expect(OFFICIAL_EXTENSIONS.filter((e) => e.bundled).map((e) => e.id)).toEqual(["safelight.libraw", "safelight.heif", "safelight.tiff", "safelight.netpbm"]);
+    expect(OFFICIAL_EXTENSIONS.filter((e) => e.bundled).map((e) => e.id)).toEqual(["safelight.libraw", "safelight.heif", "safelight.tiff", "safelight.netpbm", "safelight.dng"]);
   });
 
   it("keeps Accessibility, Developer Tools and the decoders across layouts, and nothing else", () => {
@@ -71,7 +72,7 @@ describe("the official extensions list", () => {
       OFFICIAL_EXTENSIONS.filter((e) => e.keepAcrossLayouts)
         .map((e) => e.id)
         .sort(),
-    ).toEqual(["safelight.accessibility", "safelight.devtools", "safelight.heif", "safelight.libraw", "safelight.netpbm", "safelight.tiff"]);
+    ).toEqual(["safelight.accessibility", "safelight.devtools", "safelight.dng", "safelight.heif", "safelight.libraw", "safelight.netpbm", "safelight.tiff"]);
   });
 });
 

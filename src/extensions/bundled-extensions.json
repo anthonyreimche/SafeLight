@@ -2,6 +2,57 @@
   "extensions": [
     {
       "manifest": {
+        "id": "safelight.dng",
+        "name": "DNG Decoder",
+        "version": "1.0.0",
+        "description": "Opens floating-point and linear DNGs, such as HDR and panorama merges and denoised photos, and uncompressed DNGs. It comes with Safelight; install another version here to go back to an earlier one or to try a newer one.",
+        "author": "Anthony Reimche",
+        "main": "dist/index.js",
+        "license": "GPL-3.0-only",
+        "categories": [
+          "library"
+        ],
+        "keywords": [
+          "DNG",
+          "linear DNG",
+          "RAW",
+          "HDR",
+          "decoder"
+        ],
+        "decodes": [
+          ".dng"
+        ],
+        "repository": "anthonyreimche/dng-decoder",
+        "minAppVersion": "3.4.0",
+        "languages": {
+          "available": [
+            "fr",
+            "de",
+            "zh-Hans",
+            "zh-Hant"
+          ]
+        }
+      },
+      "release": {
+        "tag": "v1.0.0",
+        "asset": "DNG-Decoder-1.0.0.zip",
+        "sha256": "18ee5e9e770b9e0b8565d3a3640a99a169183ca43765e917c5cdb9cdf109a020"
+      },
+      "files": {
+        "LICENSE": "126532654cf9a4af3a57a4af91901c093c583cf5c5e00dd961ca5b820d55c6a4",
+        "README.md": "0c0cbccadb00724a89f084b8ad0eca2bd24fad05eab177f1682fc10cdb9a90c0",
+        "dist/index.js": "70590c8af368ba7c2711316b32243ae0d000543ada080614f311044fe28a8fc4",
+        "dist/index.js.map": "ec547c9227c393ccbcba351a2e50adef1c6fbff3abedd7288eadf06e770e4c84",
+        "dist/worker-1.0.0.js": "e0cb482936a49c6ca0a2578b3e88ace0d992a55a028834d6d3e1df91c719b212",
+        "locales/de.json": "18b7ae92e362779904f7ab9deef854ed13503dcfeb2c7161e2ad93f16016b3d3",
+        "locales/fr.json": "c5141a1ce2fbe17be28a1831c1c6b5de0eb0a012c16d91a8e7fc4bc59c1b749b",
+        "locales/zh-Hans.json": "7e219a10f594378f4b6164b9a47b6d090e96768efa86f7ffc5dff3d5ce39720c",
+        "locales/zh-Hant.json": "b15932df78bad44624aeac2a65ecbd9698c446edbb174fb9f897c59b7eb9eb22",
+        "safelight.json": "b886e6de2b6690c1c17212a7e7c67c29f354d0fef997432bb1ab82c263b68b38"
+      }
+    },
+    {
+      "manifest": {
         "id": "safelight.heif",
         "name": "HEIC Decoder",
         "version": "1.0.0",

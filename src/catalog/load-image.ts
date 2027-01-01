@@ -11,7 +11,7 @@ import {
   sensorNativeImage,
 } from "@/raw/raw-preview";
 import { rgbaBitmap, type CodesFrom } from "@/raw/file-codes";
-import { decodeRawToBitmap, decodeRawToFloat, decodeUnderWay, type RawDecodeRequest } from "@/raw/decode";
+import { decodeRawToFloat, decodeUnderWay, type RawDecodeRequest } from "@/raw/decode";
 import { worthKeeping, type DecodeFailure } from "@/raw/decode-result";
 import { acceptDecode, matchCameraPreview } from "@/raw/accept-decode";
 import { samplePreview, type PreviewSample } from "@/raw/preview-sample";
@@ -1022,7 +1022,7 @@ async function readOriginal(photo: CatalogPhoto): Promise<File | null> {
   }
 }
 
-/** A RAW's bitmap decode, or the stored preview of any photo. `held`: the
+/** The camera's preview of a RAW, or the stored preview of any photo. `held`: the
  *  original, already read by the caller. A non-RAW photo's own decoders have
  *  run by now (decodeNonRaw). */
 async function loadBitmap(
@@ -1035,41 +1035,14 @@ async function loadBitmap(
   if (opts?.signal?.aborted) return null;
   if (file) {
     try {
-      let raw: ImageBitmap | null = null;
-      let decoderOriented = false;
-      // True when `raw` is an embedded camera preview (sensor-native, no own
-      // orientation tag): orient it from the master EXIF, aspect-gated, rather
-      // than blindly applying photo.rotation as if it were already correct.
-      let fromPreview = false;
-
-      if (isRawFile(file)) {
-        const result = await decodeRawToBitmap(file);
-        if (result) {
-          raw = result.bitmap;
-          decoderOriented = result.oriented;
-        } else {
-          const preview = await extractRawPreview(file);
-          raw = preview
-            ? await createImageBitmap(preview, { imageOrientation: "none" })
-            : null;
-          fromPreview = raw !== null;
-        }
-      }
-
-      if (raw) {
-        let rotateDeg = photo.rotation ?? 0;
-        if (decoderOriented) {
-          rotateDeg = manualRotation(rotateDeg, photo.exif?.orientation);
-        } else if (fromPreview) {
-          rotateDeg = previewUprightRotation(
-            raw.width, raw.height, rotateDeg, photo.exif?.orientation,
-          );
-        }
-        const upright = await rotateBitmap(raw, rotateDeg);
-        if (upright !== raw) raw.close();
-        return fromPreview
-          ? { bitmap: upright, fallback: { from: "embedded", offline: false } }
-          : { bitmap: upright };
+      const preview = isRawFile(file) ? await extractRawPreview(file) : null;
+      if (preview) {
+        // Sensor-native, without an orientation of its own: turned by the master's.
+        const bitmap = await createImageBitmap(preview, { imageOrientation: "none" });
+        const turn = previewUprightRotation(bitmap.width, bitmap.height, photo.rotation ?? 0, photo.exif?.orientation);
+        const upright = await rotateBitmap(bitmap, turn);
+        if (upright !== bitmap) bitmap.close();
+        return { bitmap: upright, fallback: { from: "embedded", offline: false } };
       }
     } catch {
       // fall through to the stored thumbnail

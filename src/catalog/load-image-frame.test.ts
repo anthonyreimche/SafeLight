@@ -42,7 +42,6 @@ vi.mock("@/raw/raw-cache", () => ({
 vi.mock("./cache-fill", () => ({ completeCachedEntry: () => {} }));
 
 vi.mock("@/raw/decode", () => ({
-  decodeRawToBitmap: async () => null,
   decodeRawToFloat: async (_file: Blob, request?: DecodeRequest) => {
     h.requests.push(request);
     return h.decode;

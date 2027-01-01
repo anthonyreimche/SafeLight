@@ -4,10 +4,10 @@
 // be preserved in derived versions.
 
 // A float decode that produces no image says why, so its callers know whether
-// trying again could ever help, and in what words. libraw is faked; the in-house fallback is the
-// real one, and it can't read these bytes either.
+// trying again could ever help, and in what words. libraw is faked; the DNG Decoder is
+// the one that comes with Safelight, and it can't read these bytes either.
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DecodeFailure } from "./decode";
 
 const libraw = vi.hoisted(() => ({
@@ -18,16 +18,19 @@ vi.mock("./libraw-decode", () => ({
   decodeByLibRaw: async () => libraw.answer,
 }));
 
+import { startCarriedDngDecoder, stopCarriedDngDecoder } from "./carried-decoders.test-support";
 import { decodeRawToFloat } from "./decode";
-import { PHOTOMETRIC_CFA, TIFF_TAG } from "./tiff";
-import { TYPE, buildTiff, buildTiffWithTrailer, field } from "./tiff.test-support";
+import { PHOTOMETRIC_CFA, TIFF_TAG, TYPE, buildTiff, buildTiffWithTrailer, field } from "./tiff.test-support";
+
+beforeAll(startCarriedDngDecoder);
+afterAll(stopCarriedDngDecoder);
 
 const notTiff = () => new Blob(["not a TIFF stream"]);
 
 /** A CFA raw whose sensor data is compressed (lossless JPEG, as in NEF, ARW
- *  and CR2): the in-house decoder reads its layout but not its samples. */
-function compressedRaw(): Blob {
-  return new Blob([
+ *  and CR2): the DNG Decoder reads its layout but not its samples. */
+function compressedRaw(): File {
+  return new File([
     buildTiff([
       {
         fields: [
@@ -39,10 +42,10 @@ function compressedRaw(): Blob {
         ],
       },
     ]),
-  ]);
+  ], "a.nef");
 }
 
-/** One the in-house decoder reads: 16-bit samples, uncompressed. */
+/** One the DNG Decoder reads: 16-bit samples, uncompressed. */
 function uncompressedRaw(): ArrayBuffer {
   const trailer = new Uint8Array(32).fill(64);
   const at = (stripOffset: number) =>
@@ -91,13 +94,13 @@ describe("decodeRawToFloat failures", () => {
     libraw.answer = { failure: "transient", reason: "no Worker support" };
     expect(await decodeRawToFloat(compressedRaw())).toEqual({
       failure: "transient",
-      reason: "no Worker support",
+      reason: "no Worker support (DNG Decoder failed: compression 7)",
     });
 
     libraw.answer = { failure: "unsupported", reason: "imageData returned undefined" };
     expect(await decodeRawToFloat(compressedRaw())).toEqual({
       failure: "unsupported",
-      reason: "imageData returned undefined",
+      reason: "imageData returned undefined (DNG Decoder failed: compression 7)",
     });
   });
 
@@ -111,8 +114,8 @@ describe("decodeRawToFloat failures", () => {
     });
   });
 
-  it("says which failure the in-house decoder stood in for, unless libraw can't read the file at all", async () => {
-    const plain = new Blob([uncompressedRaw()]);
+  it("says which failure the DNG Decoder stood in for, unless libraw can't read the file at all", async () => {
+    const plain = new File([uncompressedRaw()], "a.nef");
     const failed: DecodeFailure = { failure: "transient", outOfMemory: true, reason: "decode error: out of memory" };
     libraw.answer = failed;
     expect(await decodeRawToFloat(plain)).toMatchObject({ width: 4, height: 4, insteadOf: failed });
@@ -124,7 +127,7 @@ describe("decodeRawToFloat failures", () => {
   });
 
   it("leaves a file libraw can't read undecided when the fallback ran out of memory over it", async () => {
-    const plain = new Blob([uncompressedRaw()]);
+    const plain = new File([uncompressedRaw()], "a.nef");
     vi.stubGlobal(
       "Float32Array",
       new Proxy(Float32Array, {
@@ -140,7 +143,7 @@ describe("decodeRawToFloat failures", () => {
 
   it("adds why the fallback failed to libraw's reason for a TIFF stream it couldn't parse", async () => {
     // More SubIFDs than the reader follows in one IFD.
-    const damaged = new Blob([
+    const damaged = new File([
       buildTiff([
         {
           fields: [
@@ -149,14 +152,14 @@ describe("decodeRawToFloat failures", () => {
           ],
         },
       ]),
-    ]);
+    ], "a.nef");
 
     const result = await decodeRawToFloat(damaged);
 
     expect(result).toMatchObject({
       failure: "unsupported",
       reason: expect.stringMatching(
-        /^imageData returned undefined \(in-house decode: \w*Error: .+\)$/,
+        /^imageData returned undefined \(DNG Decoder failed: .+\)$/,
       ),
     });
   });

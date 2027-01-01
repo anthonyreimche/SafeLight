@@ -7,17 +7,21 @@
 // pool sends a single task at a time per worker, so responses need no ids.
 
 import {
+  runCodesTask,
   runThumbTask,
+  type CodesTaskInput,
+  type CodesTaskResult,
   type ThumbTaskInput,
   type ThumbTaskResult,
 } from "./import-thumb-task";
 
 const workerScope = self as unknown as {
-  postMessage(msg: ThumbTaskResult): void;
+  postMessage(msg: ThumbTaskResult | CodesTaskResult, transfer: Transferable[]): void;
 };
 
-self.onmessage = (e: MessageEvent<ThumbTaskInput>) => {
-  void runThumbTask(e.data)
-    .catch((): ThumbTaskResult => ({ ok: false }))
-    .then((result) => workerScope.postMessage(result));
+self.onmessage = ({ data }: MessageEvent<ThumbTaskInput | CodesTaskInput>) => {
+  const answer: Promise<ThumbTaskResult | CodesTaskResult> = "codes" in data ? runCodesTask(data) : runThumbTask(data);
+  void answer
+    .catch(() => ({ ok: false }) as const)
+    .then((result) => workerScope.postMessage(result, "preview" in result ? [result.preview.bitmap] : []));
 };

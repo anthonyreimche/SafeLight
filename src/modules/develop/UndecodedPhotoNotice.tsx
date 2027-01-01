@@ -8,8 +8,11 @@
 
 import { useMemo, useState } from "react";
 import { formatOf, useDecoders } from "@/catalog/image-decoders";
-import { useUndecoded, type UndecodedPhotos } from "@/catalog/undecoded";
+import { undecodedBy, useUndecoded, type UndecodedPhotos } from "@/catalog/undecoded";
+import { usesOlderDecoder } from "@/catalog/decoded-as";
 import { useT } from "@/i18n";
+import { photoById, useCatalogStore } from "@/state/catalog-store";
+import { useDevelopStore } from "@/state/develop-store";
 import { CanvasNotice } from "@/ui/components/CanvasNotice";
 import { offerActions, useDecoderOffers } from "@/ui/components/UndecodedNotice";
 
@@ -22,7 +25,7 @@ export function UndecodedPhotoNotice() {
     const format = open && formatOf(open.filename);
     if (!open || !format) return null;
     return {
-      decoder: format.core,
+      decoder: undecodedBy(format, open.cause),
       cause: open.cause,
       label: format.raw ? "RAW" : format.label,
       formats: [format.id],
@@ -30,7 +33,19 @@ export function UndecodedPhotoNotice() {
     };
   }, [open]);
   const offers = useDecoderOffers(photos);
+  const photoId = useDevelopStore((s) => s.photoId);
+  const photo = useCatalogStore((s) => (photoId ? photoById(s.photos, photoId) : undefined));
+  const updateProcessing = useDevelopStore((s) => s.updateProcessing);
   if (!photos || !offers || dismissed.includes(photos.cause)) return null;
+  // Not asked of the decoder that runs: the photo stays as its edits were made.
+  if (photos.cause === "failed" && photo && usesOlderDecoder(photo)) {
+    const update = { label: t("photos.menu.updateProcessing"), run: () => void updateProcessing() };
+    return (
+      <CanvasNotice actions={[update]} onDismiss={() => setDismissed([...dismissed, photos.cause])}>
+        {t("photos.undecoded.open.kept")}
+      </CanvasNotice>
+    );
+  }
   return (
     <CanvasNotice actions={offerActions(t, offers)} onDismiss={() => setDismissed([...dismissed, photos.cause])}>
       {photos.cause === "off" && offers.turnOn

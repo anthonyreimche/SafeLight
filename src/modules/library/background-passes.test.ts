@@ -79,7 +79,6 @@ vi.mock("./import-thumb-task", () => ({
 vi.mock("./import-thumb-pool", () => ({ processThumb: async () => ({ ok: false }) }));
 
 vi.mock("@/raw/decode", () => ({
-  decodeRawToBitmap: async () => null,
   decodeRawToFloat: async (_file: Blob, request?: Request) => {
     h.floatDecodes.push(request);
     h.whileDecoding();

@@ -5,8 +5,7 @@
 
 // The size a library source's RAW listed without one takes from its first
 // decode is the frame's full size: a decode made at half size (past libraw's
-// memory budget, or when Develop needs no more) stands for the whole frame, and
-// a bitmap decode, which may be reduced, teaches nothing.
+// memory budget, or when Develop needs no more) stands for the whole frame.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CatalogPhoto } from "./types";
@@ -14,7 +13,6 @@ import type { CatalogPhoto } from "./types";
 const h = vi.hoisted(() => ({
   stored: [] as CatalogPhoto[],
   float: null as unknown,
-  bitmap: null as unknown,
 }));
 
 vi.mock("@/raw/raw-cache", () => ({
@@ -29,7 +27,6 @@ vi.mock("@/state/settings-store", () => ({ getSettings: () => ({ rawCacheMaxEdge
 vi.mock("@/raw/decode", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/raw/decode")>()),
   decodeRawToFloat: async () => h.float,
-  decodeRawToBitmap: async () => h.bitmap,
 }));
 vi.mock("@/raw/accept-decode", () => ({
   acceptDecode: async () => ({ use: true, cache: false, match: undefined }),
@@ -45,7 +42,6 @@ import { MemoryFs, fsaDirectoryHandle } from "@/project/memory-fs.test-support";
 beforeEach(() => {
   h.stored = [];
   h.float = null;
-  h.bitmap = null;
   vi.spyOn(console, "warn").mockImplementation(() => {});
   setCatalogStorage({
     putPhoto: async (photo: CatalogPhoto) => {
@@ -110,13 +106,5 @@ describe("the size a source RAW listed without one takes from its decode", () =>
     };
     expect(await loadPhotoImage(await unsizedRaw())).toMatchObject({ kind: "float", width: 3 });
     expect(useCatalogStore.getState().photos[0]).toMatchObject({ width: 6, height: 4 });
-  });
-
-  it("is left as it was by a bitmap decode", async () => {
-    h.float = { failure: "unsupported", reason: "test" };
-    h.bitmap = { bitmap: { width: 3, height: 2, close: () => {} }, oriented: true };
-    expect(await loadPhotoImage(await unsizedRaw())).toMatchObject({ kind: "bitmap" });
-    expect(useCatalogStore.getState().photos[0]).toMatchObject({ width: 512, height: 341 });
-    expect(h.stored).toEqual([]);
   });
 });

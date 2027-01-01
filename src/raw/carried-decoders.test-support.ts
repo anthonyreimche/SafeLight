@@ -3,7 +3,7 @@
 // attribution-preservation term (GPL v3 §7b) — see LICENSE. This notice must
 // be preserved in derived versions.
 
-// The TIFF and Netpbm decoders that come with Safelight, for core's own tests: the
+// The TIFF, Netpbm and DNG decoders that come with Safelight, for core's own tests: the
 // extensions' real files, their Worker's code run on this thread.
 
 import { readdirSync } from "node:fs";
@@ -14,12 +14,18 @@ import type { ImageDecodeRequest, ImageDecoderContribution } from "@/extensions/
 import type { CodesFrom, DecodedCodes } from "./file-codes";
 
 type Carried = "tiff" | "netpbm";
+type CarriedId = Carried | "dng";
 
 interface Answer {
   ok: boolean;
   reason?: string;
   outOfMemory?: boolean;
   image?: object;
+  /** The DNG Decoder's: its frame, or why there is none. */
+  frame?: object;
+  rejected?: string;
+  transient?: boolean;
+  tooLarge?: boolean;
 }
 
 interface Scope {
@@ -27,17 +33,17 @@ interface Scope {
   postMessage(answer: Answer): void;
 }
 
-const folderOf = (id: Carried): string => path.resolve(__dirname, `../../public/bundled-extensions/safelight.${id}/dist`);
+const folderOf = (id: CarriedId): string => path.resolve(__dirname, `../../public/bundled-extensions/safelight.${id}/dist`);
 
 const load = (file: string): Promise<Record<string, unknown>> => import(/* @vite-ignore */ pathToFileURL(file).href + `?${Math.random()}`);
 
 /** The Worker's answer to one job. */
-async function runWorker(id: Carried): Promise<(job: object) => Answer> {
+async function runWorker(id: CarriedId): Promise<(job: object) => Promise<Answer>> {
   const folder = folderOf(id);
   const file = readdirSync(folder).find((name) => /^worker-.*\.js$/.test(name));
   if (!file) throw new Error(`no Worker in ${folder}`);
-  let last: Answer = { ok: false };
-  const scope: Scope = { onmessage: null, postMessage: (answer) => void (last = answer) };
+  let settle: (answer: Answer) => void = () => {};
+  const scope: Scope = { onmessage: null, postMessage: (answer) => settle(answer) };
   const before = Object.getOwnPropertyDescriptor(globalThis, "self");
   Object.defineProperty(globalThis, "self", { value: scope, configurable: true, writable: true });
   try {
@@ -46,10 +52,11 @@ async function runWorker(id: Carried): Promise<(job: object) => Answer> {
     if (before) Object.defineProperty(globalThis, "self", before);
     else Reflect.deleteProperty(globalThis, "self");
   }
-  return (job) => {
-    scope.onmessage?.({ data: job });
-    return last;
-  };
+  return (job) =>
+    new Promise((resolve) => {
+      settle = resolve;
+      scope.onmessage?.({ data: job });
+    });
 }
 
 async function contribution(id: Carried): Promise<ImageDecoderContribution> {
@@ -58,12 +65,33 @@ async function contribution(id: Carried): Promise<ImageDecoderContribution> {
   const make = module[`${id}Decoder`] as (workers: object, most: number) => ImageDecoderContribution;
   const key = id === "tiff" ? "request" : "eightBit";
   const decode = async (bytes: ArrayBuffer, asked: unknown) => {
-    const { ok, image, reason, outOfMemory } = answer({ bytes, [key]: asked });
+    const { ok, image, reason, outOfMemory } = await answer({ bytes, [key]: asked });
     if (ok) return image;
     throw Object.assign(new Error(reason), outOfMemory ? { transient: true, outOfMemory } : {});
   };
   return make({ decode, dispose() {} }, 2);
 }
+
+let dngDecoders: Promise<ImageDecoderContribution[]> | undefined;
+
+async function makeDngDecoders(): Promise<ImageDecoderContribution[]> {
+  const answer = await runWorker("dng");
+  const module = await load(path.join(folderOf("dng"), "index.js"));
+  const make = module.dngDecoders as (workers: object) => ImageDecoderContribution[];
+  const decode = async (bytes: ArrayBuffer, targetEdge?: number) => {
+    const { ok, frame, rejected, transient, tooLarge } = await answer({ bytes, targetEdge });
+    if (ok) return frame;
+    throw Object.assign(new Error(rejected), transient ? { transient, outOfMemory: true } : {}, tooLarge ? { tooLarge } : {});
+  };
+  return make({ decode, dispose() {} });
+}
+
+/** Run the DNG Decoder as its carried extension does, until stopCarriedDngDecoder. */
+export async function startCarriedDngDecoder(): Promise<void> {
+  for (const decoder of await (dngDecoders ??= makeDngDecoders())) registerImageDecoder("safelight.dng", decoder);
+}
+
+export const stopCarriedDngDecoder = (): void => dropImageDecoders("safelight.dng");
 
 const made = new Map<Carried, Promise<ImageDecoderContribution>>();
 const decoderOf = (id: Carried): Promise<ImageDecoderContribution> => {

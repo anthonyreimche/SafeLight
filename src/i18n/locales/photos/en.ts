@@ -14,6 +14,7 @@ export default {
   "photos.undecoded.failed": { one: "{count} {format} photo can't be decoded.", other: "{count} {format} photos can't be decoded." },
   "photos.undecoded.open.off": "{name}, which reads this photo, is turned off. This is the camera's own preview.",
   "photos.undecoded.open.failed": "This photo's file can't be decoded. This is the camera's own preview.",
+  "photos.undecoded.open.kept": "You edited this photo on the camera's own preview, so it stays on it. Update its processing to open the RAW. Undo puts it back.",
   "photos.undecoded.turnOn": "Turn on {name}",
   "photos.undecoded.versions": "Change version…",
   "photos.undecoded.versions.title": "Choose an earlier or newer version of the decoder that couldn't read it",

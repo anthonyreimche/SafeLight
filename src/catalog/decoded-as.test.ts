@@ -12,6 +12,7 @@ vi.mock("@/native/privileged", () => ({ privilegedFs: () => null }));
 vi.mock("@/state/broadcast", () => ({ broadcast: vi.fn(), onBroadcast: () => () => {}, WINDOW_ID: "test-window" }));
 vi.mock("@/state/edited-thumbnail", () => ({ regenerateEditedThumbnail: vi.fn(), refreshStoredThumbnails: vi.fn() }));
 
+import { useUndecoded } from "./undecoded";
 import { photoCacheKey, photoDecodeKeys, rawSignature } from "@/raw/photo-cache-key";
 import { decodeRawToFloat } from "@/raw/decode";
 import { decodeMarkerKey, librawMarkerId } from "@/raw/raw-cache";
@@ -147,6 +148,8 @@ describe("a decode", () => {
     );
     expect(await decodeRawToFloat(file(), { readAs: OLD }, "a.nef")).toMatchObject({ failure: "unsupported" });
     expect(asked).toEqual([OLD]);
+    // Nobody asked the version that runs, so nothing is said of the file.
+    expect(useUndecoded.getState().photos).toEqual([]);
   });
 
   it("is dropped under both versions with the photo", () => {

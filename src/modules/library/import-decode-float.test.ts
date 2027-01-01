@@ -21,7 +21,6 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock("@/raw/decode", () => ({
-  decodeRawToBitmap: async () => null,
   decodeRawToFloat: async (_file: Blob, request?: DecodeRequest) => {
     h.requests.push(request);
     return h.decode;

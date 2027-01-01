@@ -8,8 +8,8 @@
 // off, or every one that runs has failed on them.
 
 import { create } from "zustand";
-import { decoderKeyName, isOfficialDecoder, officialDecoder } from "./official-decoders";
-import { formatOf, type CoreDecoderId } from "./image-decoders";
+import { decoderKeyName, isOfficialDecoder, officialDecoder, type OfficialDecoderId } from "./official-decoders";
+import { formatOf, type CoreDecoderId, type DecoderFormat } from "./image-decoders";
 
 /** "off": the format's own decoder isn't running. "failed": the decoders that run
  *  can't read the file. */
@@ -18,7 +18,7 @@ export type UndecodedCause = "off" | "failed";
 /** Photos of the formats one built-in decoder holds, by what kept them from being
  *  read. */
 export interface UndecodedPhotos {
-  decoder: CoreDecoderId;
+  decoder: CoreDecoderId | OfficialDecoderId;
   cause: UndecodedCause;
   /** What to call them: "RAW", or the format's own name. */
   label: string;
@@ -52,14 +52,20 @@ export const useUndecoded = create<UndecodedState>(() => ({ photos: [], open: nu
 const dismissalOf = ({ decoder, cause }: Pick<UndecodedPhotos, "decoder" | "cause">): string =>
   cause === "off" ? `${decoder}:off` : `${decoderKeyName(decoder)}:failed`;
 
+/** The decoder to tell of: the format's own, or the DNG Decoder where it is the one
+ *  that isn't running. */
+export const undecodedBy = ({ core }: DecoderFormat, cause: UndecodedCause): UndecodedPhotos["decoder"] =>
+  cause === "off" && isOfficialDecoder(core) && officialDecoder(core) ? "dng" : core;
+
 export function noteUndecoded(filename: string, cause: UndecodedCause): void {
   const format = formatOf(filename);
   if (!format) return;
   const { photos } = useUndecoded.getState();
-  const known = photos.find((p) => p.decoder === format.core && p.cause === cause);
+  const decoder = undecodedBy(format, cause);
+  const known = photos.find((p) => p.decoder === decoder && p.cause === cause);
   if (known?.files.has(filename)) return;
   const next: UndecodedPhotos = {
-    decoder: format.core,
+    decoder,
     cause,
     label: format.raw ? "RAW" : format.label,
     formats: [...new Set([...(known?.formats ?? []), format.id])],
@@ -77,7 +83,7 @@ export function noteOpenUndecoded(open: UndecodedState["open"]): void {
 export const untold = ({ photos, dismissed }: UndecodedState): UndecodedPhotos[] =>
   photos.filter((p) => !dismissed.includes(dismissalOf(p)) && (p.cause === "failed" || stillOff(p.decoder)));
 
-const stillOff = (decoder: CoreDecoderId): boolean => isOfficialDecoder(decoder) && officialDecoder(decoder) === null;
+const stillOff = (decoder: UndecodedPhotos["decoder"]): boolean => isOfficialDecoder(decoder) && officialDecoder(decoder) === null;
 
 /** Say no more of it: for good for a failure, until the next launch for a decoder
  *  that is turned off. */

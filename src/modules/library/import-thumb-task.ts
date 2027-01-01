@@ -8,10 +8,9 @@
 // thread. It must stay DOM-free and must not import anything with module-level
 // side effects (settings, stores): everything it needs arrives in the input.
 //
-// The task covers RAW embedded previews, TIFF and Netpbm (whose pure-JS
-// decoders would otherwise hold the main thread through a whole 16-bit scan),
-// a 16-bit PNG, and plain browser-decodable images. A TIFF, PNG or Netpbm file is
-// read at its own bit depth and through its profile, as every photo imported now is. Anything else — rendered-mode RAW,
+// The task covers RAW embedded previews, a 16-bit PNG and plain browser-decodable
+// images; runCodesTask draws what a TIFF's or Netpbm file's decoder read. A PNG is read
+// at its own bit depth and through its profile, as every photo imported now is. Anything else — rendered-mode RAW,
 // libraw fallbacks — answers { ok: false }, as does a file it can't decode, and
 // the caller runs the full inline decode chain (import-photos.ts).
 
@@ -28,7 +27,7 @@ import {
   previewUprightRotation,
   rotateBitmap,
 } from "@/catalog/orient";
-import { readFilePreview } from "@/raw/file-codes";
+import { readFilePreview, type DecodedCodes, type FilePreview } from "@/raw/file-codes";
 import { isDeepPngHead } from "@/raw/png-codes";
 import type { PreviewSource } from "@/state/settings-store";
 
@@ -41,6 +40,21 @@ export interface ThumbTaskInput {
   orientation: number | undefined;
   previewSource: PreviewSource;
   thumbMaxEdge: number;
+}
+
+/** The samples an extension's decoder read of a file, to draw at the thumbnail size. */
+export interface CodesTaskInput {
+  /** Their buffer is transferred to the worker. */
+  codes: DecodedCodes;
+  maxEdge: number;
+}
+
+/** Sensor-native, with the full size it stands for. */
+export type CodesTaskResult = { ok: true; preview: FilePreview } | { ok: false };
+
+export async function runCodesTask({ codes, maxEdge }: CodesTaskInput): Promise<CodesTaskResult> {
+  const preview = await readFilePreview({ codes }, maxEdge);
+  return preview ? { ok: true, preview } : { ok: false };
 }
 
 export type ThumbTaskResult =

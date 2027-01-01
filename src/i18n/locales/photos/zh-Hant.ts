@@ -17,6 +17,7 @@ export default {
   "photos.undecoded.failed": "無法解碼 {count} 張 {format} 照片。",
   "photos.undecoded.open.off": "讀取此照片的 {name} 已關閉。這是相機自帶的預覽。",
   "photos.undecoded.open.failed": "無法解碼此照片的檔案。這是相機自帶的預覽。",
+  "photos.undecoded.open.kept": "你是在相機自帶的預覽上編輯這張相片的，因此它保持原樣。更新處理即可開啟 RAW。復原可回到原樣。",
   "photos.undecoded.turnOn": "開啟 {name}",
   "photos.undecoded.versions": "更換版本…",
   "photos.undecoded.versions.title": "為無法讀取它的解碼器選擇較早或較新的版本",

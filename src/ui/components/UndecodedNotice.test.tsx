@@ -9,6 +9,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { photo } from "@/catalog/stored-edit.fixtures";
+import { useCatalogStore } from "@/state/catalog-store";
+import { useDevelopStore } from "@/state/develop-store";
 import { dismissUndecoded, noteOpenUndecoded, noteUndecoded, untold, useUndecoded } from "@/catalog/undecoded";
 import { decoderOffers } from "@/extensions/decoder-offers";
 import type { ExtensionManifest } from "@/extensions/types";
@@ -84,6 +87,19 @@ describe("the decoder that is turned off", () => {
   });
 });
 
+describe("the DNG Decoder turned off, while LibRaw runs", () => {
+  it("is the one named and turned on, for the DNG it would read", async () => {
+    h.extensions = [LIBRAW, manifest("safelight.dng", "DNG Decoder", { decodes: [".dng"] })];
+    useDisabledExtensions.setState({ ids: ["safelight.dng"] });
+    startFakeLibRaw(async () => null);
+    noteUndecoded("merge.dng", "off");
+    render(<UndecodedNotice />);
+    await screen.findByText("DNG Decoder is turned off, so 1 RAW photo can't be read.");
+    await userEvent.setup().click(screen.getByRole("button", { name: "Turn on DNG Decoder" }));
+    expect(h.enabled).toEqual([["safelight.dng", true]]);
+  });
+});
+
 describe("photos every decoder failed on", () => {
   beforeEach(() => {
     startFakeLibRaw(async () => null);
@@ -135,6 +151,19 @@ describe("the photo open in Develop", () => {
     expect(screen.queryByText(/RAW photo can't be decoded/)).toBeNull();
     await userEvent.setup().click(screen.getByRole("button", { name: "Dismiss" }));
     expect(screen.queryByText(/This photo's file/)).toBeNull();
+  });
+
+  it("says that one edited on the camera's preview stays on it, and offers to update it", async () => {
+    startFakeLibRaw(async () => null, { version: "0.22.3+1", readsAs: ["0.22.1+4"] });
+    const updateProcessing = vi.fn(async () => {});
+    useCatalogStore.setState({ photos: [{ ...photo("a"), filename: "a.nef", relPath: "a.nef", decodedAs: "libraw@0.22.1+4" }] });
+    useDevelopStore.setState({ photoId: "a", updateProcessing });
+    noteOpenUndecoded({ filename: "a.nef", cause: "failed" });
+    render(<UndecodedPhotoNotice />);
+    await screen.findByText(/You edited this photo on the camera's own preview/);
+    expect(screen.queryByRole("button", { name: /Change version|Find a decoder/ })).toBeNull();
+    await userEvent.setup().click(screen.getByRole("button", { name: "Update processing" }));
+    expect(updateProcessing).toHaveBeenCalledTimes(1);
   });
 });
 
