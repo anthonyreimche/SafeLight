@@ -513,6 +513,7 @@ describe("a Fujifilm RAW that names no exposure shift", () => {
     const image = await decodeRawFloatViaLibRaw(rawBytes(), { olderReading: true });
 
     expect(firstPixel(image).every(Number.isFinite)).toBe(false);
+    expect(image).not.toHaveProperty("rawExposureBias", -999);
   });
 });
 

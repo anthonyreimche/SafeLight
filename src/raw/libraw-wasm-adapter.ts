@@ -602,7 +602,7 @@ export async function decodeRawFloatViaLibRaw(
       height: built.height,
       suspicious: inferredDims,
       ...asShot,
-      rawExposureBias: bias || undefined,
+      rawExposureBias: rawExposureBias(meta) || undefined,
       ...(reduced ? { halfSize: true, sourceWidth: frame?.width, sourceHeight: frame?.height } : {}),
       ...(turn ? { turned: turn } : {}),
       ...(built.entry ? { entry: built.entry } : {}),

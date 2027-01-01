@@ -221,14 +221,14 @@ describe("settleFileReadings on a RAW whose EXIF orientation is 0", () => {
 
 describe("settleFileReadings on a RAW read otherwise now", () => {
   it.each([
-    ["the four-colour Sony's", "DSC00001.SRF", { cameraModel: "DSC-F828" }],
-    ["a Fujifilm's that names no exposure shift", "DSCF0001.RAF", { rawExposureBias: -999 }],
-  ])("keeps %s look where it was edited, and moves it on where it wasn't", async (_, name, exif) => {
+    ["the four-colour Sony's", "DSC00001.SRF", { cameraModel: "DSC-F828" }, {}],
+    ["a Fujifilm's that names no exposure shift", "DSCF0001.RAF", { rawExposureBias: -999 }, { exif: {} }],
+  ])("keeps %s look where it was edited, and moves it on where it wasn't", async (_, name, exif, learned) => {
     const edited = await settle([photo(name, "raw", { exif })], name);
     const unedited = await settle([photo(name, "raw", { exif })]);
 
-    expect(edited.get(name)).toEqual({ fileReading: LEGACY_FILE_READING });
-    expect(unedited.get(name)).toMatchObject({ fileReading: CURRENT_FILE_READING, thumbnailBlob: expect.any(Blob) });
+    expect(edited.get(name)).toEqual({ fileReading: LEGACY_FILE_READING, ...learned });
+    expect(unedited.get(name)).toMatchObject({ ...learned, fileReading: CURRENT_FILE_READING, thumbnailBlob: expect.any(Blob) });
   });
 
   it("has the camera match follow the reading it was learned on", async () => {

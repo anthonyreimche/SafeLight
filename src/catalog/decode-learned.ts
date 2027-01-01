@@ -11,6 +11,7 @@
 import type { CatalogPhoto, ExifData } from "./types";
 import { usesOlderFileReading } from "./file-reading";
 import { CAMERA_MATCH_VERSION, type CameraMatch } from "@/raw/camera-match";
+import { UNSTATED_EXPOSURE_SHIFT } from "@/raw/decode-result";
 import { catalogStorage } from "./storage";
 import { useCatalogStore } from "@/state/catalog-store";
 import { sourceItemOf } from "@/project/library-sources";
@@ -73,9 +74,12 @@ const cameraMatchOf = ({ baselineExposure, baselineShadows, cameraMatchVersion, 
   ...(cameraMatchDecoders !== undefined ? { cameraMatchDecoders } : {}),
 });
 
-/** The photo's exif once its RAW is read another way: its camera match is the older
- *  reading's, which a photo that stays on that keeps and any other learns anew. */
-export function exifOnReading(exif: ExifData, keepsOlder: boolean): ExifData {
+/** The photo's exif once it is settled how its RAW is read: its camera match is the
+ *  older reading's, which a photo that stays on that keeps and any other learns
+ *  anew. LibRaw's stand-in for an exposure shift goes either way: it says nothing. */
+export function exifOnReading(known: ExifData, keepsOlder: boolean): ExifData {
+  const { rawExposureBias, ...others } = known;
+  const exif = rawExposureBias === UNSTATED_EXPOSURE_SHIFT ? others : known;
   if (exif.cameraMatchVersion === undefined) return exif;
   if (keepsOlder) return { ...exif, cameraMatchDecoders: OLDER_MATCH };
   const { baselineExposure: _e, baselineShadows: _s, cameraMatchVersion: _v, cameraMatchDecoders: _d, ...rest } = exif;
