@@ -35,3 +35,10 @@ export function openExtensionsOn(selected: string): void {
   else useExtStoreUI.setState({ pendingDetail: selected });
   openExtensions();
 }
+
+/** Open the window on what the library has for `query`. */
+export function openExtensionsFor(query: string): void {
+  useExtStoreUI.getState().goHome();
+  useExtStoreUI.setState({ pendingQuery: query });
+  openExtensions();
+}

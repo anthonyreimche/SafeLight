@@ -73,6 +73,8 @@ interface Shortfall {
   /** The RAW is marked unsupported: decoding it again won't help until the decoder
    *  changes. */
   unsupported: boolean;
+  /** The decoder that reads it isn't running: its extension is turned off, or didn't start. */
+  noDecoder?: boolean;
   /** libraw gave no answer within its time limit. */
   timedOut: boolean;
   /** The computer ran out of memory over the original, which can be read. */
@@ -128,10 +130,11 @@ const brokeOff = (e: unknown): Shortfall => ({
   ...(isOutOfMemory(e) ? { outOfMemory: true } : {}),
   reason: e instanceof Error ? e.message : String(e),
 });
-const shortfallOf = ({ failure, timedOut, outOfMemory, reason }: DecodeFailure): Shortfall => ({
+const shortfallOf = ({ failure, timedOut, outOfMemory, noDecoder, reason }: DecodeFailure): Shortfall => ({
   unsupported: failure === "unsupported",
   timedOut: timedOut ?? false,
   ...(outOfMemory ? { outOfMemory } : {}),
+  ...(noDecoder ? { noDecoder } : {}),
   reason,
 });
 

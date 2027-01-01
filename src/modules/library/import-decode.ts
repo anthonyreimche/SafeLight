@@ -31,6 +31,7 @@ import {
   type ChainEntry,
 } from "@/catalog/image-decoders";
 import { orientationToRotation, previewUprightRotation, rotateBitmap } from "@/catalog/orient";
+import { noteUndecoded } from "@/catalog/undecoded";
 import { getSettings, type PreviewSource } from "@/state/settings-store";
 import type { ThumbTaskResult } from "./import-thumb-task";
 import { processThumb } from "./import-thumb-pool";
@@ -370,6 +371,7 @@ async function decodeImageBitmap(
     const decoded = await decodeWith(entry, file, ownCodes, request);
     if (decoded) return decoded;
   }
+  if (!request?.signal?.aborted) noteUndecoded(file.name, "failed");
   return null;
 }
 

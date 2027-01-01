@@ -31,6 +31,7 @@ export const ORIGINAL_UNAVAILABLE = "the original isn't available";
 
 /** Why the canvas shows a preview of the photo for good, in the words of its corner. */
 export function previewReason(fallback: Fallback | null | undefined): string | null {
+  if (fallback?.noDecoder) return "the RAW decoder is turned off";
   if (fallback?.unsupported) return "Safelight can't open this RAW yet";
   if (fallback?.timedOut) return "this RAW took too long to open";
   if (fallback?.outOfMemory) return "there isn't enough memory to open it";

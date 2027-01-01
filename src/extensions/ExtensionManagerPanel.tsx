@@ -288,6 +288,14 @@ export function ExtensionManagerPanel() {
     open(pendingDetail);
   }, [back]);
 
+  const pendingQuery = useExtStoreUI((s) => s.pendingQuery);
+  useEffect(() => {
+    if (pendingQuery === null) return;
+    useExtStoreUI.setState({ pendingQuery: null });
+    setSection("Browse");
+    setQuery(pendingQuery);
+  }, [pendingQuery]);
+
   // Pull the verified/banned lists so badges and install gating work even if the
   // window is opened before the boot-time load sweep. Non-forced: loadTrustList
   // fetches once per session (in-memory loadedAt), and the main process serves

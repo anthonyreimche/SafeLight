@@ -4905,6 +4905,10 @@ export interface ExtensionManifest {
      *  Any other value is ignored. Needs Safelight 3.3.1; older versions ignore
      *  the field. */
     ai?: AiUse;
+    /** The file extensions its decoders read, such as [".cr3", ".heic"]: how
+     *  Safelight knows, while it is turned off, that it could read a photo nothing
+     *  else can. Needs Safelight 3.4.0; older versions ignore it. */
+    decodes?: string[];
     /** Where Safelight installed it from, as Safelight wrote it beside the files
      *  (never read from the manifest itself). Missing for a dev-folder copy and
      *  for installs made before Safelight 3.2.10. */
