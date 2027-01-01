@@ -38,7 +38,7 @@ beforeEach(() => {
   userData = fs.mkdtempSync(path.join(os.tmpdir(), "slu-included-"));
   fs.writeFileSync(path.join(userData, "extension-state.json"), JSON.stringify({ version: 1, disabled: [] }));
 });
-afterEach(() => fs.rmSync(userData, { recursive: true, force: true }));
+afterEach(() => fs.rmSync(userData, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }));
 
 it("lists one after the installed extensions, until a version of it is installed", async () => {
   install("acme.tool", "2.0.0");
