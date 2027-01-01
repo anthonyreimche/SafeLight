@@ -77,9 +77,8 @@ const withMask = (over: Partial<Mask>): DevelopParams =>
   });
 
 const edits = new Map<string, EditState>();
-let writes: string[];
 const storage: CatalogStorage = {
-  putPhoto: async (p) => void writes.push(p.id),
+  putPhoto: async () => {},
   putPhotos: async () => {},
   deletePhotos: async () => {},
   getEditState: vi.fn(async (id: string) => edits.get(id)),
@@ -126,7 +125,6 @@ let stop: () => void;
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   vi.stubGlobal("BroadcastChannel", class { postMessage() {} addEventListener() {} removeEventListener() {} });
-  writes = [];
   edits.clear();
   useExternalPluginsSettled.setState({ settled: true });
   setCatalogStorage(storage);
