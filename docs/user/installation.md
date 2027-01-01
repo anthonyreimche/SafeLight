@@ -27,7 +27,16 @@ Download and run the latest `Safelight Setup <version>.exe` from the [releases p
 
 ### Linux desktop app
 
-Download the package for your distro from the releases page:
+From a store, which also keeps Safelight up to date:
+
+| Package | Distros | Install command |
+|---|---|---|
+| [`safelight-bin`](https://aur.archlinux.org/packages/safelight-bin) in the AUR | Arch, Manjaro, EndeavourOS | `yay -S safelight-bin`, or the same with another AUR helper |
+| [`safelight`](https://snapcraft.io/safelight) in the Snap Store | Ubuntu, and any distro with snapd | `sudo snap install safelight` |
+
+A snap only reaches your home folder at first. To open photos on external drives and memory cards, [allow it once](#linux).
+
+Or download the package for your distro from the releases page:
 
 | Package | Distros | Install command |
 |---|---|---|
@@ -35,7 +44,7 @@ Download the package for your distro from the releases page:
 | `safelight-<version>.x86_64.rpm` | Fedora, openSUSE, RHEL | `sudo dnf install ./safelight-<version>.x86_64.rpm` |
 | `safelight-<version>.pacman` | Arch, Manjaro, EndeavourOS | `sudo pacman -U safelight-<version>.pacman` |
 | `Safelight-<version>.AppImage` | any distro, no install | `chmod +x` the file and run it |
-| `safelight_<version>_amd64.flatpak` | any distro with Flatpak | `flatpak install ./safelight_<version>_amd64.flatpak` |
+| `Safelight-<version>-x86_64.flatpak` | any distro with Flatpak | `flatpak install ./Safelight-<version>-x86_64.flatpak` |
 
 ### macOS desktop app
 
@@ -318,6 +327,14 @@ sudo pacman -S fuse2
 ```
 
 Alternatively, extract and run without FUSE: `./Safelight-<version>.AppImage --appimage-extract && ./squashfs-root/AppRun`.
+
+**Snap — photos on an external drive or memory card don't open** — a snap may only read your home folder until you allow more. Run this once; it works straight away, for drives under `/media`, `/run/media` and `/mnt`:
+
+```bash
+sudo snap connect safelight:removable-media
+```
+
+Three things stay out of a snap's reach. It can't open hidden folders directly in your home folder (names that start with a dot). It can't move photos on another drive to the trash: they stay where they are, and Safelight says so. And it can't start programs installed outside it, which **External Editor** and some other extensions do. If you need one of these, use another package from the [list](#linux-desktop-app).
 
 **Flatpak — app has no access to files** — Flatpak sandboxing restricts filesystem access. Grant the needed path with Flatseal or from the command line:
 
