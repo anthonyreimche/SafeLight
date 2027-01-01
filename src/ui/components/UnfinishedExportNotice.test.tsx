@@ -67,6 +67,33 @@ describe("UnfinishedExportNotice", () => {
     expect(await shown()).toContain("b.tif");
   });
 
+  it("says so for an export that failed a moment before the window loaded again, and not later", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const { noteExport } = await load();
+      const run = noteExport();
+      run.at({ filename: "scan.tif", at: 1, total: 1 });
+      run.end({ failed: true });
+      expect(await shown()).toContain("The export stopped at scan.tif");
+      cleanup();
+      vi.advanceTimersByTime(60_000);
+      expect(await shown()).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("names the export's photo, not one an export processor renders during it", async () => {
+    const { noteExport } = await load();
+    noteExport().at({ filename: "a.tif", at: 2, total: 9 });
+    const inner = noteExport();
+    inner.at({ filename: "a.tif", at: 1, total: 1 });
+    expect(await shown()).toContain("a.tif, photo 2 of 9");
+    cleanup();
+    inner.end();
+    expect(await shown()).toContain("a.tif, photo 2 of 9");
+  });
+
   it("goes when dismissed, and stays away", async () => {
     const { noteExport } = await load();
     noteExport().at({ filename: "scan.tif", at: 1, total: 1 });

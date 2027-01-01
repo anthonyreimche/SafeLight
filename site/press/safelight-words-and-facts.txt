@@ -1,0 +1,46 @@
+SAFELIGHT PRESS KIT
+
+In one line
+
+Safelight is a free, open source RAW photo editor where every tool can be kept, replaced or removed.
+
+In a paragraph
+
+Safelight is a free, open source RAW photo editor for Windows, macOS and Linux. It opens with a full set of familiar tools, and each one can be moved, replaced or turned off. New tools come from the open source extension library, so photographers can swap a tool without switching editors. There is no account, and photos stay on the photographer's own computer.
+
+In more depth
+
+With most photo editors, the maker decides what's in the box. Safelight is a lean core plus real extensions, so the photographer decides. The tools for tone, colour, masking and export, and even the photo library, are extensions. Each one can be moved, replaced or turned off, and a tool that's turned off is gone from the screen instead of buried in a menu.
+
+It's ready the day it's installed, with familiar tools in place and starter kits for different ways of shooting. When a better tool comes along, it goes in beside the ones already there, and layouts, shortcuts and finished edits stay as they were. Originals are never touched, and an update to Safelight never changes an old edit.
+
+Safelight was started by photographer Anthony Reimche and is open for anyone to extend. It's free under the GPL v3, for Windows, macOS and Linux.
+
+Facts
+
+What it is: A RAW photo editor and photo library, installed on the computer.
+Price: Free. No subscription, no paid edition and no account.
+Systems: Windows, macOS (Apple Silicon and Intel) and Linux.
+First release: June 2026.
+Licence: Open source under the GPL v3. github.com/anthonyreimche/SafeLight
+Extensions: More than 150 in the open source extension library, all free.
+Languages: English, French, German, Simplified Chinese and Traditional Chinese.
+Made by: Anthony Reimche, with extensions by other photographers and developers.
+The name: Safelight, one word with one capital, after the red lamp photographers print by.
+
+Before you try it
+
+Installing: Windows and macOS warn about the download the first time, because it isn't registered with Microsoft or Apple. The install guide has the steps.
+First launch: Connect to the internet once, so Safelight can fetch its standard tools. After that it works offline.
+Graphics: It needs graphics that support WebGL2.
+AI: Safelight is built with help from AI coding tools. It has no AI features of its own, and an extension that uses AI should say so.
+
+Pictures and logo
+
+Free to use in coverage of Safelight. Please credit “Photographs by Anthony Reimche”. Please don't redraw, recolour or crop the logo.
+
+Contact
+
+Anthony Reimche, anthonyreimche@gmail.com
+
+https://anthonyreimche.github.io/SafeLight/site/press.html

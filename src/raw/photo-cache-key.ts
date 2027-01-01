@@ -20,7 +20,7 @@
 // (recallDecoderVerdicts, settleDecoderVerdicts).
 
 import type { CatalogPhoto } from "@/catalog/types";
-import { decodedVersion } from "@/catalog/decoded-as";
+import { decodedVersion, olderVersion } from "@/catalog/decoded-as";
 import {
   acceptsVerdict,
   answeringChain,
@@ -120,12 +120,20 @@ export function settleDecoderVerdicts(photo: KeyedPhoto, file: Blob, generation:
 }
 
 export function photoCacheKey(photo: KeyedPhoto): string {
-  return rawCacheKey(nameOf(photo), photo.fileSize, photo.rotation ?? 0, rawSignature(photo));
+  return keyOf(photo, rawSignature(photo));
 }
 
-/** The key the decoders' markers on the photo are kept under, whichever leads. */
+/** The photo's key for what the decoders `signature` names make of it. */
+function keyOf(photo: KeyedPhoto, signature = ""): string {
+  return rawCacheKey(nameOf(photo), photo.fileSize, photo.rotation ?? 0, signature);
+}
+
+/** The key the decoders' markers on the photo are kept under, whichever leads. A photo
+ *  read as an earlier version of its decoder has markers of its own: what one version
+ *  can't read, another may. */
 export function photoMarkerKey(photo: KeyedPhoto): string {
-  return rawCacheKey(nameOf(photo), photo.fileSize, photo.rotation ?? 0);
+  const version = olderVersion(photo);
+  return keyOf(photo, version === undefined ? "" : `as:${version}`);
 }
 
 const OF_CONTENTS = /^(?:@([0-9a-z.]+))?:(\d+):\d+(?::|$)/;
@@ -145,13 +153,13 @@ export function isEarlierDecode(key: string, photo: KeyedPhoto): boolean {
 export function photoDecodeKeys(photo: KeyedPhoto): { entries: string[]; decoders: string[] } {
   const format = formatOf(photo.relPath);
   const whole = format?.raw ? decoderChain(format.id) : [];
-  const under = (signature: string) => rawCacheKey(nameOf(photo), photo.fileSize, photo.rotation ?? 0, signature);
   const entries = [
     ...new Set([
       photoCacheKey(photo),
-      under(signatureOf(whole)),
-      under(signatureOf(whole, decodedVersion(photo))),
+      keyOf(photo, signatureOf(whole)),
+      keyOf(photo, signatureOf(whole, decodedVersion(photo))),
       photoMarkerKey(photo),
+      keyOf(photo),
     ]),
   ];
   const decoders = [...new Set([...whole.map(decoderMarkerId), decoderMarkerId(LIBRAW)])];

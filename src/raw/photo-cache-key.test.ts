@@ -8,7 +8,8 @@
 // its source key, so it never takes the decode of another photo that had its
 // path and size, and keeps its own through an album move or a rename.
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished } from "vitest";
+import { startFakeLibRaw, stopFakeLibRaw } from "./fake-libraw.test-support";
 import { decoderChain, dropImageDecoders, isExtensionEntry, registerImageDecoder, rememberAccepts } from "@/catalog/image-decoders";
 import { useSettings } from "@/state/settings-store";
 import { isEarlierDecode, photoCacheKey, photoDecodeKeys, photoMarkerKey, rawDecoders, rawSignature } from "./photo-cache-key";
@@ -49,6 +50,21 @@ describe("photoCacheKey", () => {
     const source = { relPath: "x", fileSize: 4, rotation: 0, sourceKey: "k" };
     expect(photoCacheKey(source)).not.toBe(photoCacheKey({ relPath: "source/k", fileSize: 4, rotation: 0 }));
     expect(photoCacheKey(source).startsWith("v6:")).toBe(true);
+  });
+});
+
+describe("the keys of a RAW read as an earlier version read it", () => {
+  it("are its own, so neither reading serves the other's decode or marker", () => {
+    startFakeLibRaw(async () => null, { version: "0.22.1+5", readsAs: ["0.22.1+4"] });
+    onTestFinished(stopFakeLibRaw);
+    const older = { ...local, decodedAs: "libraw@0.22.1+4" };
+    // As every version kept them while core held the decoder.
+    expect(photoCacheKey(older)).toBe("v6:2026/DSCF2946.RAF:31457280:90");
+    expect(photoCacheKey(local)).toBe("v6:2026/DSCF2946.RAF:31457280:90:libraw@0.22.1+5");
+    expect(photoMarkerKey(older)).not.toBe(photoMarkerKey(local));
+    for (const key of [photoCacheKey(older), photoCacheKey(local), photoMarkerKey(older), photoMarkerKey(local)]) {
+      expect(photoDecodeKeys(older).entries).toContain(key);
+    }
   });
 });
 

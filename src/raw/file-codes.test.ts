@@ -467,11 +467,18 @@ describe("a netpbm file's codes", () => {
   });
 
   it.each([
-    ["holds 8 bits", () => new Blob(["P5 2 1 255\n", Uint8Array.of(1, 2)])],
-    ["is a bitmap", () => new Blob(["P1 2 1\n01"])],
+    ["holds 8 bits", () => new Blob(["P5 2 1 255\n", Uint8Array.of(1, 2)]), [1, 1, 1, 255, 2, 2, 2, 255]],
+    ["is a bitmap", () => new Blob(["P1 2 1\n01"]), [255, 255, 255, 255, 0, 0, 0, 255]],
+  ])("are opaque 8-bit RGBA where it %s", async (_, file, rgba) => {
+    const codes = await readFileCodes(file(), "netpbm");
+    expect(codes).toMatchObject({ channels: 4, bits: 8, colour: null });
+    expect([...(codes?.data ?? [])]).toEqual(rgba);
+  });
+
+  it.each([
     ["is cut short", () => binary("P5 3 1 65535\n", [1, 2])],
     ["says something else", () => new Blob(["P2 2 1 65535\n12 x"])],
-  ])("are left to the older reading where it %s", async (_, file) => {
+  ])("are none where it %s", async (_, file) => {
     expect(await readFileCodes(file(), "netpbm")).toBeNull();
   });
 });

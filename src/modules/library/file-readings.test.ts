@@ -11,12 +11,15 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CURRENT_FILE_READING, LEGACY_FILE_READING } from "@/catalog/file-reading";
+import { decodedVersion } from "@/catalog/decoded-as";
 import { installMemoryStorage, photo as fixture, snapshot } from "@/catalog/stored-edit.fixtures";
 import { catalogStorage, setCatalogStorage } from "@/catalog/storage";
 import type { CatalogPhoto } from "@/catalog/types";
 import { encodePng16 } from "@/modules/export/png16";
 import { encodeTiff } from "@/modules/export/tiff";
 import { startCarriedDecoders, stopCarriedDecoders } from "@/raw/carried-decoders.test-support";
+import { startFakeLibRaw, stopFakeLibRaw } from "@/raw/fake-libraw.test-support";
+import { isRawFile } from "@/raw/raw-preview";
 import { buildIccProfile } from "@/rendering/color-space";
 import { useCatalogStore, type RebuiltChange } from "@/state/catalog-store";
 
@@ -24,6 +27,17 @@ vi.mock("@/native/privileged", () => ({ privilegedFs: () => null }));
 vi.mock("@/state/broadcast", () => ({ broadcast: vi.fn(), onBroadcast: () => () => {}, WINDOW_ID: "test-window" }));
 vi.mock("@/state/edited-thumbnail", () => ({ regenerateEditedThumbnail: vi.fn(), refreshStoredThumbnails: vi.fn() }));
 
+/** The frame libraw reports for any RAW; none while it can't be asked. */
+let frame: { width: number; height: number } | undefined;
+vi.mock("./import-decode", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./import-decode")>();
+  return {
+    ...actual,
+    readRawMetadata: async () => frame && { frame },
+    decodeImportBitmap: async (...args: Parameters<typeof actual.decodeImportBitmap>) =>
+      isRawFile(args[0]) ? { bitmap: { width: 40, height: 20, close() {} }, oriented: false } : actual.decodeImportBitmap(...args),
+  };
+});
 import { settleFileReadings } from "./import-passes";
 
 const RGBA16 = Uint16Array.from({ length: 4 * 2 * 4 }, (_, i) => i * 999);
@@ -61,6 +75,7 @@ async function settle(photos: CatalogPhoto[], ...edited: string[]): Promise<Map<
 beforeEach(async () => {
   await startCarriedDecoders();
   reads = 0;
+  frame = { width: 3908, height: 2602 };
   vi.stubGlobal("ImageData", class {
     width: number;
     height: number;
@@ -159,5 +174,75 @@ describe("settleFileReadings", () => {
     await settleFileReadings([photo("a.tif", tiff(16))], onSettled, AbortSignal.abort());
 
     expect(onSettled).not.toHaveBeenCalled();
+  });
+});
+
+// Shown a quarter turn to the left up to 3.3.0, and catalogued at that size.
+describe("settleFileReadings on a RAW whose EXIF orientation is 0", () => {
+  beforeEach(() => startFakeLibRaw(async () => null, { version: "0.22.1+5", readsAs: ["0.22.1+4"] }));
+  afterEach(stopFakeLibRaw);
+
+  const unsaid = (rotation: number, size = { width: 2602, height: 3908 }) =>
+    photo("a.CR2", "raw", { exif: { orientation: 0 }, rotation, ...size });
+
+  it("turns an unedited one upright, with its size and a new preview", async () => {
+    const changes = await settle([unsaid(0)]);
+
+    expect(changes.get("a.CR2")).toMatchObject({
+      fileReading: CURRENT_FILE_READING,
+      width: 3908,
+      height: 2602,
+      thumbnailBlob: expect.any(Blob),
+    });
+    expect(useCatalogStore.getState().photos[0].rotation).toBe(0);
+  });
+
+  it("leaves one turned upright by hand as it stands, without the turn", async () => {
+    const changes = await settle([unsaid(90, { width: 3908, height: 2602 })]);
+
+    expect(changes.get("a.CR2")).toMatchObject({ fileReading: CURRENT_FILE_READING, rotation: 0 });
+    expect(changes.get("a.CR2")).not.toHaveProperty("width");
+  });
+
+  it("keeps an edited one as its person saw it, so nothing on it moves", async () => {
+    const changes = await settle([unsaid(0)], "a.CR2");
+
+    expect(changes.get("a.CR2")).toEqual({
+      fileReading: CURRENT_FILE_READING,
+      rotation: 270,
+      // The turn is its own now, so the decoder mustn't add LibRaw's.
+      decodedAs: "libraw@0.22.1+5",
+    });
+  });
+
+  it("leaves one libraw can't be asked about for a later open", async () => {
+    frame = undefined;
+
+    expect((await settle([unsaid(0)])).size).toBe(0);
+  });
+});
+
+describe("settleFileReadings on a RAW read otherwise now", () => {
+  const SRF = { cameraModel: "DSC-F828" };
+  const SHIFTLESS = { rawExposureBias: -999 };
+  afterEach(stopFakeLibRaw);
+
+  it.each([
+    ["the four-colour Sony's", "DSC00001.SRF", SRF, {}],
+    ["a Fujifilm's that names no exposure shift", "DSCF0001.RAF", SHIFTLESS, { exif: {} }],
+  ])("keeps %s look where it was edited, and moves it on where it wasn't", async (_, name, exif, learned) => {
+    startFakeLibRaw(async () => null, { version: "0.22.1+5", readsAs: ["0.22.1+4"] });
+    const edited = await settle([photo(name, "raw", { exif })], name);
+    expect(edited.get(name)).toEqual({ fileReading: CURRENT_FILE_READING, ...learned });
+    expect(decodedVersion({ ...photo(name, "raw", { exif }), ...edited.get(name) })).toBe("0.22.1+4");
+
+    const unedited = await settle([photo(name, "raw", { exif })]);
+    expect(unedited.get(name)).toMatchObject({ ...learned, fileReading: CURRENT_FILE_READING, thumbnailBlob: expect.any(Blob) });
+    expect(decodedVersion({ ...photo(name, "raw", { exif }), ...unedited.get(name) })).toBe("0.22.1+5");
+  });
+
+  it("is left alone while the decoder that runs reads it as before", async () => {
+    startFakeLibRaw(async () => null);
+    expect((await settle([photo("DSC00001.SRF", "raw", { exif: SRF })])).size).toBe(0);
   });
 });

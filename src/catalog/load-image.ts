@@ -44,6 +44,7 @@ import { mayHoldOwnCodes, type CodeDecoder } from "@/raw/file-probe";
 import { catchUpOnLearned, fileReadAgainSince, hasCameraMatch, learnedMatch, rememberLearned, rememberSourceFrame, type DecodeLearned } from "./decode-learned";
 import { decodedVersion, readAsOf } from "./decoded-as";
 import { readsOwnCodes } from "./file-reading";
+import { keepsOlderReading } from "./raw-reading";
 import { readPicture } from "./file-types";
 import { inputProfileKey, resolveInputTransform } from "./input-profiles";
 import { isSourceFile, sourceOriginalHeld } from "@/project/library-sources";
@@ -71,7 +72,7 @@ import type { HalfFrame } from "@/raw/profile-frame";
 import { isOutOfMemory, OutOfMemoryError } from "@/raw/out-of-memory";
 
 /** Why a load's first choice gave nothing. */
-interface Shortfall {
+export interface Shortfall {
   /** The RAW is marked unsupported: decoding it again won't help until the decoder
    *  changes. */
   unsupported: boolean;
@@ -204,6 +205,9 @@ export interface LoadImageOptions {
   // served, and a background load waits for a decode of the file under way
   // instead of resolving null.
   repeatable?: boolean;
+  // Told why when the load resolves null with nothing to show for the photo,
+  // not even its stored preview. An abandoned load tells nothing.
+  onUnread?: (why: Shortfall) => void;
 }
 
 /** Whether the RAW cache keeps photos large enough for a load that asks for `minEdge`. */
@@ -609,7 +613,8 @@ export async function loadPhotoImage(
           // is off by more than 2× vs the preview, reject the decode and fall
           // through to the JPEG-based float path below. The same ruling keeps
           // marginal decodes out of the cache (see accept-decode.ts).
-          const { use, cache, match } = await acceptDecode(f, r, preview, camera?.sample);
+          const { use: usable, newly, cache, match } = await acceptDecode(f, r, preview, camera?.sample);
+          const use = usable && !(newly && keepsOlderReading(photo, cached !== null));
           // Decoders that changed while the decode was asked for made a frame
           // that is shown but kept under neither their key nor these.
           const keyed = (f.signature ?? "") === signature;
@@ -651,7 +656,7 @@ export async function loadPhotoImage(
             };
           }
           console.warn("[load] RAW colour mismatch vs embedded JPEG — using JPEG fallback");
-          remember("unsupported", f.decoder);
+          if (!signal?.aborted) void markDecode(photoMarkerKey(photo), "unsupported", cacheGeneration, f.decoder);
           shortfall = {
             unsupported: true,
             timedOut: false,
@@ -711,7 +716,10 @@ export async function loadPhotoImage(
   // The bitmap path reads a RAW's original again and decodes it outside the
   // pool; for any other photo it is left with the stored preview.
   const loaded = await loadBitmap(photo, opts, original);
-  if (!loaded) return null;
+  if (!loaded) {
+    if (!signal?.aborted) opts?.onUnread?.(shortfall);
+    return null;
+  }
   const { bitmap, fallback } = loaded;
   // A RAW's bitmap may be a reduced decode: it says nothing of the frame's size.
   if (!fallback && !isRaw) rememberSourceFrame(photo, bitmap.width, bitmap.height);

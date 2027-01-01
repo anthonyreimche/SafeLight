@@ -36,7 +36,7 @@ export default {
   "develop.updateProcessing.both": "Dieses Foto verwendet die ältere Verarbeitung, die helle, stark gesättigte Farben früh beschneidet, und wurde bearbeitet, während seine Datei mit 8 Bit pro Kanal und ohne ihr Farbprofil gelesen wurde. Aktualisieren Sie es, um diese Farben zu erhalten und die ganze Datei zu nutzen. Das Aussehen kann sich ändern. Zweimal „Rückgängig“ stellt den vorherigen Zustand wieder her.",
   "develop.updateProcessing.decoder": "Dieses Foto wurde mit einer früheren Version seines RAW-Decoders bearbeitet. Aktualisieren Sie es, um die jetzige Version zu verwenden. Das Aussehen kann sich ändern. „Rückgängig“ stellt den vorherigen Zustand wieder her.",
   "develop.updateProcessing.olderDecoder": "Dieses Foto verwendet die ältere Verarbeitung, die helle, stark gesättigte Farben früh beschneidet, und wurde mit einer früheren Version seines RAW-Decoders bearbeitet. Aktualisieren Sie es, um diese Farben zu erhalten und die jetzige Version zu verwenden. Das Aussehen kann sich ändern. Zweimal „Rückgängig“ stellt den vorherigen Zustand wieder her.",
-  "develop.earlierDecoder": "Dieses Foto wurde mit einer anderen Version von {name} bearbeitet und kann hier etwas anders aussehen. Seine Bearbeitungen bleiben erhalten.",
+  "develop.earlierDecoder": "Dieses Foto wurde mit Version {edited} von {name} bearbeitet. Sie haben Version {running}, daher kann es hier etwas anders aussehen. Seine Bearbeitungen bleiben erhalten.",
   "develop.earlierDecoder.versions": "Die zu verwendende Version des Decoders wählen",
   "develop.assess": "Beurteilen",
   "develop.assess.tooltip": "Farbbeurteilung (ISO 12646): weißer Rahmen + mittelgraue Umgebung",

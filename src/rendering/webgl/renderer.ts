@@ -1293,6 +1293,13 @@ export class WebGLRenderer {
     return this.gl.isContextLost();
   }
 
+  /** Whether the graphics card ran out of memory since this was last asked. What
+   *  was drawn meanwhile is undefined: black, or missing a part. A target refused
+   *  to a stage, which overflowedStages tells of, doesn't count. */
+  ranOutOfMemory(): boolean {
+    return ranOutOfMemory(this.gl);
+  }
+
   setImage(
     image: SourceImage,
     maxEdge: number = MAX_EDGE,

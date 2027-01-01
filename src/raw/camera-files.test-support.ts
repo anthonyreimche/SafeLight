@@ -36,17 +36,19 @@ export interface X3fSpec {
   rotation?: number;
   version?: number;
   pixels?: number;
+  /** Previews kept as pixels, in the X3F's own format of that number. */
+  pictures?: { format: number; width: number; height: number; rowBytes: number; data: Uint8Array }[];
 }
 
-export function x3f({ properties, tiff, rotation = 0, version = 0x20002, pixels = 0 }: X3fSpec): Bytes {
+export function x3f({ properties, tiff, rotation = 0, version = 0x20002, pixels = 0, pictures = [] }: X3fSpec): Bytes {
   const header = new Uint8Array(232);
   header.set(latin1("FOVb"));
   const view = new DataView(header.buffer);
   view.setUint32(4, version, true);
   view.setUint32(36, rotation, true);
 
-  const image = (type: number, format: number, data: Uint8Array) =>
-    concat([latin1("SECi"), u32(0x20000, type, format, 2640, 1760, 0), data]);
+  const image = (type: number, format: number, data: Uint8Array, [width, height, rowBytes] = [2640, 1760, 0]) =>
+    concat([latin1("SECi"), u32(0x20000, type, format, width, height, rowBytes), data]);
   const sections: [type: string, bytes: Uint8Array][] = [["IMA2", image(3, 30, new Uint8Array(pixels))]];
   if (properties) {
     const offsets: number[] = [];
@@ -59,6 +61,9 @@ export function x3f({ properties, tiff, rotation = 0, version = 0x20002, pixels 
     }
     const table = [0x20000, offsets.length / 2, 0, 0, text.length, ...offsets];
     sections.push(["PROP", concat([latin1("SECp"), u32(...table), u16(...[...text].map((c) => c.charCodeAt(0)))])]);
+  }
+  for (const { format, width, height, rowBytes, data } of pictures) {
+    sections.push(["IMAG", image(2, format, data, [width, height, rowBytes])]);
   }
   if (tiff) sections.push(["IMA2", image(2, 18, jpeg([segment(APP1, exifPayload(tiff))]))]);
 
