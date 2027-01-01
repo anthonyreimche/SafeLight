@@ -384,6 +384,181 @@ interface ParamDescriptor {
 - `computed` (3.2.9) is true for a uniform declared `computed`: its extension works the value out for each photo, from its lens, metadata or pixels. Copy Settings and presets leave such values out. A tool that copies or blends looks between photos should leave them out too, so each photo keeps its own.
 - `format` (3.2.10) shows a stored value as its slider does, through the uniform's [`display`](contributions.md#how-a-value-reads-display): Local Contrast's Detail stored as 1.75 reads `"275"`. With `{ change: true }` the value is a difference (after − before), mapped without the offset and always signed, as a History step's `"+100"`. A value above 0 is signed when the slider's shown range runs below 0, as the slider signs it. A value one of its `display.options` names reads as that name, `"Colour"`; a change never does, so for such a value show the value after the change. An unknown key shows the value itself, to 2 decimals at most. Show other extensions' values with it rather than printing the stored number.
 
+## `api.layers` (3.4.0)
+
+Pictures laid over a photo's development, each with its opacity, blend mode and mask, without changing the original. Core keeps the list in the photo's edit and the pixels in the project's `.safelight/` folder. Extensions do the rest, and one can do all of it or any part:
+
+- **draw** the layers, with a stage that has a [`layers` texture](contributions.md#the-photos-layers-layers-340). Core itself draws none: without such an extension, layers are kept but show in neither the view nor exports;
+- **show a panel** for them, from the list, whoever made each layer;
+- **make** layers, and make them again when the photo's edit has changed under them.
+
+It needs Safelight 3.4.0: set `minAppVersion` to it. On older builds `api.layers` is undefined.
+
+```typescript
+max: number;                                                    // 4
+list(photoId?): Promise<readonly PixelLayer[]>;                 // bottom to top
+useLayers(): readonly PixelLayer[];                             // the open photo's, as Develop draws them
+useMissing(): readonly string[];                                // ids of those whose pixels aren't on this computer
+input({ photoId?, maxEdge? }?): Promise<LayerInput | null>;     // the photo as it reaches its layers, whole
+add(picture, { name?, visible?, opacity?, blend?, mask?, recipe?, from?, also?, photoId? }?): Promise<string>;
+replace(id, picture, { from?, recipe?, photoId? }?): Promise<void>;
+update(id, { name?, visible?, opacity?, blend?, mask?, recipe? }, { live?, photoId? }?): Promise<void>;
+registerMaker({ make(input, layer, signal), blocked?(layer) }): void;  // how your layers are made again
+useOutdated(): readonly { id; updating; blocked }[];            // the open photo's, made before the latest edits under them
+remake(id, { signal?, photoId? }?): Promise<void>;              // has a layer's maker make it again
+move(id, index, { photoId? }?): Promise<void>;                  // 0 is the bottom
+remove(id, { photoId? }?): Promise<void>;
+picture(id, { photoId? }?): Promise<ImageBitmap | null>;
+drawnBy(): { id; name } | null;                                 // null: layers are kept but don't show
+```
+
+A `PixelLayer` has `id`, `name`, `by` (the extension that made its picture), `visible`, `opacity` (0 to 1), `blend` (an index in `api.develop.blendModes`), `mask?` (a mask's id), `recipe?`, `madeFrom?`, and its `pixels` (`width` and `height`).
+
+### A whole extension
+
+This one draws the layers, lists them in a panel and makes one: a soft copy of the photo. Put it in a folder as `dist/index.js`, beside a `safelight.json` with an `id`, a `name`, a `version`, `"main": "dist/index.js"` and `"minAppVersion": "3.4.0"`. It needs no build.
+
+```javascript
+export function activate(api) {
+  const h = api.react.createElement;
+  const { Button, Field, List, ListRow, Select, Stack } = api.ui;
+  const told = (work) => work.catch((e) => api.ui.notify({ tone: "error", message: e.message }));
+
+  // Draws the photo's layers, whoever made them.
+  api.registerProcessingStage({
+    id: "acme.layers.draw",
+    name: "Layers",
+    phase: "effects",
+    priority: 40,
+    space: { encoding: "perceptual" },
+    textures: [{ key: "layers", kind: "layers" }],
+    dormantWhen: { layers: 0 },
+    uniforms: [],
+    glsl: `for (int i = 0; i < ${api.layers.max}; i++) {
+      vec4 picture = layers(i, srcUv);
+      if (picture.a > 0.0) c = mix(c, slBlend(layersBlend(i), clamp(c, 0.0, 1.0), picture.rgb), picture.a);
+    }`,
+  });
+
+  // Makes a layer, and says how to make it again after the photo's edit changed.
+  const soften = (image, radius) => {
+    const sharp = new OffscreenCanvas(image.width, image.height);
+    sharp.getContext("2d").putImageData(image, 0, 0);
+    const soft = new OffscreenCanvas(image.width, image.height);
+    const ctx = soft.getContext("2d");
+    ctx.filter = `blur(${radius * image.width}px)`;
+    ctx.drawImage(sharp, 0, 0);
+    return ctx.getImageData(0, 0, image.width, image.height);
+  };
+  api.layers.registerMaker({
+    blocked: (layer) => (layer.recipe?.radius > 0 ? null : "Made by a newer version of this extension"),
+    make: async (input, layer) => soften(input.image, layer.recipe.radius),
+  });
+  const addSoft = async () => {
+    const input = await api.layers.input();
+    if (!input) return;
+    const recipe = { radius: 0.01 };
+    await api.layers.add(soften(input.image, recipe.radius), { name: "Soft", opacity: 0.5, from: input, recipe });
+  };
+
+  // Lists the open photo's layers, the top one first, with the chosen one's settings.
+  function LayersPanel() {
+    const layers = api.layers.useLayers();
+    const missing = api.layers.useMissing();
+    const outdated = api.layers.useOutdated();
+    const masks = api.stores.useDevelopStore((s) => s.params.masks);
+    const [chosenId, choose] = api.react.useState(null);
+    const layer = layers.find((l) => l.id === chosenId) ?? layers.at(-1);
+    const old = outdated.find((o) => o.id === layer?.id);
+    const set = (settings, options) => told(api.layers.update(layer.id, settings, options));
+    // The step a drag ends with: the value the last live update left.
+    const commit = async () => {
+      const now = (await api.layers.list()).find((l) => l.id === layer.id);
+      if (now) await api.layers.update(now.id, { opacity: now.opacity });
+    };
+    return h(Stack, { gap: 6, style: { padding: 12 } },
+      h(Button, { size: "sm", onClick: () => told(addSoft()) }, "Add a soft copy"),
+      h(List, { ariaLabel: "Layers" }, layers.map((l, place) =>
+        h(ListRow, {
+          key: l.id,
+          label: l.name,
+          detail: missing.includes(l.id) ? "Pixels missing" : api.develop.blendModes[l.blend]?.label,
+          selected: l === layer,
+          visible: l.visible,
+          onClick: () => choose(l.id),
+          onToggleVisible: () => told(api.layers.update(l.id, { visible: !l.visible })),
+          actions: [{ label: `Move ${l.name} up`, icon: "↑", disabled: place === layers.length - 1, onClick: () => told(api.layers.move(l.id, place + 1)) }],
+          onRemove: () => told(api.layers.remove(l.id)),
+        })).reverse()),
+      layer && h(Select, {
+        value: String(layer.blend),
+        options: api.develop.blendModes.map((m, i) => ({ value: String(i), label: m.label })),
+        ariaLabel: "Blend mode",
+        onChange: (v) => set({ blend: Number(v) }),
+      }),
+      layer && h(api.components.Slider, {
+        label: "Opacity", min: 0, max: 100, defaultValue: 100,
+        value: Math.round(layer.opacity * 100),
+        onChange: (v) => set({ opacity: v / 100 }, { live: true }),
+        onCommit: () => told(commit()),
+      }),
+      layer && h(Field, { label: "Mask" }, h(Select, {
+        value: layer.mask ?? "",
+        options: [{ value: "", label: "No mask" }, ...masks.map((m) => ({ value: m.id, label: m.name }))],
+        ariaLabel: "Mask",
+        onChange: (v) => set({ mask: v || null }),
+      })),
+      old && h(Button, {
+        size: "sm",
+        disabled: old.updating || old.blocked !== null,
+        title: old.blocked ?? "Make it again from the photo as it is now",
+        onClick: () => told(api.layers.remake(layer.id)),
+      }, old.updating ? "Updating…" : "Update"));
+  }
+  api.registerPanel({
+    id: "acme.layers.panel",
+    title: "Layers",
+    component: LayersPanel,
+    defaultDock: { module: "develop", direction: "right", order: 9, width: 250 },
+    modules: ["develop"],
+  });
+}
+```
+
+### Making a layer
+
+- `input()` is the photo as it reaches its layers: `input.image` is an 8-bit sRGB `ImageData` of the whole photo, before its crop, straighten, Transform and lens correction. It rejects while no extension that draws layers is on, and is null when the photo can't be drawn.
+- It is as large as Develop holds the open photo, up to 4096 px. The first of a session takes a few seconds while its program is built; the next ones come at once. Ask for more with `maxEdge`, up to 16.7 million pixels and 8192 px on the long edge: the photo is then decoded first, which takes seconds for a RAW.
+- Hand the input back as `from`, so the picture is laid over the whole photo at whatever size it came out, and follows every later change of the crop.
+- Without `from`, the picture is taken to be of the photo as its crop and Transform show it now, which is what `captureFrame` and an export give you. It stays over that part. With a lens correction it may sit slightly off.
+- A picture is an `ImageData`, an `ImageBitmap` (yours to close) or a `Blob` of an image file. It may have an alpha channel. It is kept as an 8-bit PNG in sRGB, made smaller past 16.7 million pixels or 8192 px on the long edge.
+- `add` rejects when the photo has `max` layers already, or the pixels can't be stored: a read-only project or a full disk. Nothing is changed then.
+- `replace` gives a layer other pixels and keeps its name, blend mode, opacity, mask and place in the order. The layer is yours from then on (`by`), so another extension's recipe goes with its picture.
+- `add`'s `also(paramBag)` returns values of your own to set in the same step. Use it to switch off a panel the layer stands in for, so its work isn't done twice and one undo brings it back.
+
+### Showing and changing layers
+
+- Every change is one undo step in your extension's name, on a photo that isn't open too. While a slider is dragged, call `update` with `live: true`, then once without it at the end, as the example does.
+- A layer whose `mask` is hidden or deleted isn't drawn. Offer the photo's masks by id, and say so when the one a layer names is gone.
+- `useMissing()` names layers whose pixels aren't there: a sidecar carries the list, not the pixels. Develop draws the photo without them, and an export fails with the reason unless the layer is hidden or at no opacity.
+- `drawnBy()` is the extension whose stage draws the layers. While two that could are on, the one that started first does, so a layer is never laid over the photo twice. Check it before you make a layer: null means the person won't see it.
+- Show the change of a layer another extension made as you would your own. `picture(id)` gives its pixels, for a thumbnail. Close the bitmap when done.
+
+### Making layers again
+
+Exposure or colour changed later don't change a layer. It keeps the `key` of the edit it was made from as `madeFrom`, and `useOutdated()` tells which are behind. Only what reaches the layers counts: settings, the stages ahead of the one that draws them, and masks that adjust something. The crop, straighten, Transform, lens geometry, Vignette, Grain and view-only stages don't.
+
+- Register a maker once, as your extension starts. Any panel can then offer an update for your layers with `remake(id)`.
+- `make` is handed the whole photo as it is now, at the layer's size, and returns the new picture. Core replaces the pixels as one step, "Update layer", and keeps the layer's settings and recipe. Reject to leave the layer as it is, and stop when `signal` aborts. It works on a photo that isn't open too, and on one left during the run.
+- `blocked` is the reason a layer can't be made again, for a tooltip. It is asked when the layers or the edit change: register the maker again when your answer does.
+- `recipe` is plain JSON, kept in the edit. Give it what `make` needs and nothing large.
+
+### What core keeps to
+
+- Virtual copies share their original's pixels. Copy Settings, Paste and presets leave layers out.
+- A pixel file is removed once no history step of any photo names it, and no earlier catalogue the person can go back to.
+- A later version may write more in a layer than this one knows, or more layers. Change layers only through these calls: they keep what they can't read. Don't write the edit's `core.layers` value yourself.
+
 ## `api.export`
 
 Renders catalogue photos through the full pipeline to in-memory blobs at export size, using the user's export settings. Use it to ship full-size images (a web gallery) instead of the catalogue preview.

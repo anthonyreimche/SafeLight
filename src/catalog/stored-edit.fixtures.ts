@@ -87,6 +87,7 @@ export function installMemoryStorage(...seed: EditState[]): MemoryEdits {
     deletePhotos: async () => {},
     getEditState: async (id) => states.get(id),
     heldEditState: (id) => states.get(id),
+    getAllEditStates: async () => [...states.values()],
     putEditState: async (editState) => {
       states.set(editState.photoId, editState);
       edits.written.push(editState);

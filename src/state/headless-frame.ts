@@ -18,7 +18,7 @@ import type { CatalogPhoto, DevelopParams } from "@/catalog/types";
 import { getRenderBridge, needStageVariants, withoutMaskRasters, type RenderBridge } from "@/rendering/render-bridge";
 import { FrameTooLarge } from "@/rendering/render-bridge/requests";
 import type { SourceImage, ThumbRequest } from "@/rendering/render-protocol";
-import { MASK_CAPTURE_MAX_EDGE, captureMaxEdge, type FloatCaptureOptions, type FloatFrame } from "@/rendering/float-frame";
+import { MASK_CAPTURE_MAX_EDGE, captureMaxEdge, type FloatCaptureOptions, type FloatFrame, type StageSource } from "@/rendering/float-frame";
 import { frameStageBag } from "@/rendering/stage-bag";
 import type { StartedBy } from "@/extensions/photo-work";
 import { extensionsStarting } from "@/extensions/startup";
@@ -173,6 +173,33 @@ export async function renderPhotoFloatFrame(
   if (!frame) return null;
   const drawn = { ...frame, finalSource: seen.final };
   return mask ? { ...drawn, inputKey: photoMaskInputKey(photoId, params, opts.paramBag) ?? "" } : drawn;
+}
+
+/** The colour stage `stage` receives over photo `photoId`'s whole uncropped
+ *  source, drawn with `params` and `paramBag`: 8-bit sRGB, its long edge at most
+ *  `maxEdge`. From the photo's own source, never a stand-in. Null as
+ *  renderPhotoFloatFrame is. */
+export async function renderPhotoStageSource(
+  photoId: string,
+  params: DevelopParams,
+  paramBag: Record<string, unknown>,
+  stage: string,
+  maxEdge: number,
+): Promise<StageSource | null> {
+  const bridge = getRenderBridge();
+  await bridge.ready;
+  if (!bridge.pipelineFloat) return null;
+  const seen: Seen = { final: true };
+  const source = await measure(
+    photoId,
+    params,
+    paramBag,
+    false,
+    (b, request) => b.renderThumbnailSource({ ...request, stageSource: stage }),
+    frameSize(maxEdge),
+    seen,
+  );
+  return seen.final ? source : null;
 }
 
 /** measureFrom with the frame's whole stage bag, `paramBag` as a render

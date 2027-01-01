@@ -138,6 +138,7 @@ import type { ProgramsAPI } from "./programs";
 import type { GitAPI } from "./git";
 import type { HistorySection } from "@/git/sections";
 import type { SecretsAPI } from "./secrets";
+import type { LayersAPI } from "./layers";
 import type { LibrarySourceContribution, LibrarySourceEntry } from "./sources";
 import type { DevelopOverlayState } from "../develop-host";
 
@@ -1607,6 +1608,10 @@ export interface SafelightAPI {
       bilateralGridDraws: typeof import("@/rendering/webgl/pass-helpers").bilateralGridDraws;
     };
   };
+  /** The photos' pixel layers: pictures laid over the development, each with its
+   *  opacity, blend mode and mask (LayersAPI). Needs Safelight 3.4.0; on older
+   *  builds it is undefined. */
+  layers: LayersAPI;
   /** Headless export: render catalogue photos through the full develop pipeline to
    *  in-memory blobs, honouring the user's export settings. Unlike
    *  develop.captureFrame (current photo, view-sized), this renders ANY photos at

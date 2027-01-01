@@ -78,11 +78,13 @@ import { CATALOG_HOOK_TIMEOUT_MS, ExtensionTimeoutError, dropSubscriptions, forg
 import { forgetStartFailure } from "./start-failures";
 import { isPlainObject } from "@/project/fs";
 import { commandNameRefusal } from "./command-rules";
+import { layersTexture } from "@/rendering/webgl/stage-layers";
 import { t } from "@/i18n";
 import { coreModuleNameKey } from "@/i18n/module-names";
 import { extensionLabel, onAnyExtensionLanguageChange } from "@/i18n/extension-messages";
 import { dropNotifications } from "@/state/notification-store";
 import type { RegisteredCommand } from "./api/commands";
+import type { LayerMaker } from "./api/layers";
 
 export interface RegisteredPanel extends PanelContribution {
   extensionId: string;
@@ -144,6 +146,9 @@ export interface RegisteredThumbnailBadge extends ThumbnailBadgeContribution {
 export interface RegisteredThumbnailFinisher extends ThumbnailFinisherContribution {
   extensionId: string;
 }
+export interface RegisteredLayerMaker extends LayerMaker {
+  extensionId: string;
+}
 export interface RegisteredStylesheet extends StylesheetContribution {
   extensionId: string;
 }
@@ -202,6 +207,9 @@ export interface RegistryState {
   /** Keyed by contribution id, in registration order. Steps run on the
    *  thumbnails of the photos they name (state/finished-preview.ts). */
   thumbnailFinishers: Record<string, RegisteredThumbnailFinisher>;
+  /** Keyed by extension. How each makes its pixel layers again
+   *  (state/layer-makers.ts). */
+  layerMakers: Record<string, RegisteredLayerMaker>;
   /** Keyed by contribution id, in registration order. CSS applied to every
    *  window after the core styles (see stylesheets.ts). */
   stylesheets: Record<string, RegisteredStylesheet>;
@@ -238,6 +246,7 @@ export const useRegistry = create<RegistryState>(() => ({
   libraryGroupings: {},
   thumbnailBadges: {},
   thumbnailFinishers: {},
+  layerMakers: {},
   stylesheets: {},
   modules: {},
   commands: {},
@@ -267,6 +276,7 @@ interface ContributionOf {
   libraryGroupings: LibraryGroupingContribution;
   thumbnailBadges: ThumbnailBadgeContribution;
   thumbnailFinishers: ThumbnailFinisherContribution;
+  layerMakers: LayerMaker & { id: string };
   stylesheets: StylesheetContribution;
   modules: ModuleContribution;
   commands: CommandContribution & { id: string };
@@ -586,6 +596,7 @@ const KINDS: { [K in IdKind]: KindSpec<K> } = {
       return c;
     },
   },
+  layerMakers: { call: "layers.registerMaker" },
   stylesheets: { call: "registerStylesheet" },
   modules: {
     call: "registerModule",
@@ -1066,6 +1077,11 @@ export function mayWriteStageTexture(
   for (const stage of Object.values(useRegistry.getState().processingStages)) {
     if (qualifiedKey.startsWith(`${stage.id}.`) && stage.id.length > (holder?.id.length ?? 0)) holder = stage;
   }
+  const layers = holder && layersTexture(holder);
+  if (holder && layers && qualifiedKey.startsWith(`${holder.id}.${layers.key}`)) {
+    console.warn(`[extensions] ${extensionId}: "${qualifiedKey}" holds the photo's layers, which Safelight loads; setStageTexture ignored`);
+    return false;
+  }
   if (holder ? holder.extensionId === extensionId : clearing) return true;
   console.warn(
     holder
@@ -1282,6 +1298,18 @@ export function registerThumbnailFinisher(extensionId: string, c: ThumbnailFinis
 
 export function unregisterThumbnailFinisher(extensionId: string, id: string): void {
   unregisterKind("thumbnailFinishers", extensionId, id);
+}
+
+export function registerLayerMaker(extensionId: string, maker: LayerMaker): void {
+  if (typeof maker.make !== "function") {
+    console.warn(`[extensions] ${extensionId}: a layer maker needs make as a function; layers.registerMaker ignored`);
+    return;
+  }
+  registerKind("layerMakers", extensionId, {
+    id: extensionId,
+    blocked: (layer) => maker.blocked?.(layer) ?? null,
+    make: (input, layer, signal) => maker.make(input, layer, signal),
+  });
 }
 
 /** Reactive, order-sorted list of the badges extensions draw on thumbnails. */

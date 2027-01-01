@@ -153,6 +153,26 @@ export class Readback {
     }
   }
 
+  /** What `draw` draws into a w×h 8-bit target, read back in the order it was
+   *  drawn. Null as floatPixels is. */
+  bytePixels(w: number, h: number, draw: (fbo: WebGLFramebuffer) => void): Uint8ClampedArray<ArrayBuffer> | null {
+    const gl = this.gl;
+    const { target, ok } = allocateChecked(gl, gl.RGBA8, gl.UNSIGNED_BYTE, w, h);
+    try {
+      if (!ok) {
+        drainErrors(gl);
+        return null;
+      }
+      draw(target.fbo);
+      const raw = new Uint8ClampedArray(w * h * 4);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo);
+      gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(raw.buffer));
+      return ranOutOfMemory(gl) ? null : raw;
+    } finally {
+      releaseTarget(gl, target);
+    }
+  }
+
   /** The `full` frame `draw` draws, converted to `space` and averaged down to
    *  `size` on the GPU (downsample.ts). */
   downsampled(

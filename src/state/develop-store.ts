@@ -25,6 +25,7 @@ import {
 } from "@/catalog/types";
 
 import type { HistogramData } from "@/rendering/histogram";
+import { copyableBag } from "@/catalog/copyable-bag";
 import { catalogStorage, type CatalogStorage } from "@/catalog/storage";
 import { historyCursor } from "@/catalog/history-cursor";
 import { same, sameEdit } from "@/catalog/edit-equality";
@@ -946,7 +947,7 @@ export const useDevelopStore = create<DevelopState>()((set, get, store) => ({
       // Merge the preset's contributed params over the current bag (a partial
       // preset leaves untouched extension settings in place).
       paramBag: paramBag
-        ? { ...s.paramBag, ...withoutComputedParams(normalizeParamBag(paramBag)) }
+        ? { ...s.paramBag, ...copyableBag(normalizeParamBag(paramBag)) }
         : s.paramBag,
     }));
     await get().commitEdit("Preset");
@@ -969,7 +970,7 @@ export const useDevelopStore = create<DevelopState>()((set, get, store) => ({
         : options?.exact
           ? { ...computedParamsOf(s.paramBag), ...normalizeParamBag(paramBag ?? {}) }
           : paramBag
-            ? { ...s.paramBag, ...withoutComputedParams(normalizeParamBag(paramBag)) }
+            ? { ...s.paramBag, ...copyableBag(normalizeParamBag(paramBag)) }
             : null,
     }));
   },

@@ -100,6 +100,8 @@ import { scanProject, type FolderNode } from "./scan";
 import { withMissingPhotos } from "./folder-counts";
 import { visibleList } from "@/modules/library/photo-navigation";
 import { historyHooks } from "@/git/hooks";
+import { sweepLayerFilesSoon } from "@/state/layer-files";
+import { isMainWindow } from "./catalog-file";
 import { dropProjectNotices } from "@/state/notification-store";
 import {
   adoptThumbnails,
@@ -1035,6 +1037,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         setRawCacheDir(rawCacheDir);
         setCatalogStorage(storage);
         historyHooks.opened();
+        if (isMainWindow()) sweepLayerFilesSoon();
         set({ root: handle, name: handle.name });
         importing = storage;
         loaderGen = previewLoader(storage);

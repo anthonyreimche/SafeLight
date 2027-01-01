@@ -12,6 +12,7 @@
 // What was edited is stamped as changed now: to another window or computer that meets
 // this catalogue later, going back is the newest change, not an old one.
 
+import { pixelFile } from "@/catalog/pixel-layers";
 import type { EditState, StoredPhoto } from "@/catalog/types";
 import { catalogText } from "./catalog-json";
 import {
@@ -198,7 +199,9 @@ export async function planRestore(fs: SwapBridge, sl: string, bytes: Uint8Array)
 
 /** The data files of the photos whose edit is the saved one's, as they were saved
  *  with it. A file only the catalogue replaced has is removed when `files` holds
- *  every one the saved one had. */
+ *  every one the saved one had. A pixel layer's are filed under its photo's
+ *  original, whichever copy's edit names them, and hold what their name says: every
+ *  one comes back and none goes. */
 async function dataFileChanges(
   fs: SwapBridge,
   sl: string,
@@ -212,11 +215,11 @@ async function dataFileChanges(
     const owner = ownerOf(rel);
     return owner !== undefined && editsFromSaved.has(owner);
   };
-  const saved = (await namesIn(files.dir)).filter(restored);
+  const saved = (await namesIn(files.dir)).filter((rel) => restored(rel) || (pixelFile(rel) && ownerOf(rel) !== undefined));
   const changes = saved.map((rel): FileChange => ({ rel, data: async () => (await fs.read(`${files.dir}/${rel}`)).data }));
   if (!files.whole) return changes;
   const held = new Set(saved);
-  const extra = (await namesIn(sl)).filter((rel) => restored(rel) && !held.has(rel));
+  const extra = (await namesIn(sl)).filter((rel) => restored(rel) && !held.has(rel) && !pixelFile(rel));
   return [...changes, ...extra.map((rel): FileChange => ({ rel, data: async () => null }))];
 }
 

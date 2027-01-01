@@ -90,6 +90,11 @@ export function ranOutOfMemory(gl: WebGL2RenderingContext): boolean {
   return outOfMemory;
 }
 
+/** Has the next ranOutOfMemory say so: for an allocation that read its own errors. */
+export function noteOutOfMemory(gl: WebGL2RenderingContext): void {
+  unreported.add(gl);
+}
+
 /** Filters `minFilter` (default `filter`) and `filter`, clamped to the edge, on
  *  the texture bound to `target`. */
 export function setSampling(

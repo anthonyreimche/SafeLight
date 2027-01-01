@@ -30,6 +30,9 @@ export interface HistoryHooks {
   /** Edits an extension's steps are about to be stored: the history may take
    *  its snapshot first. A promise holds the write until it resolves. */
   editWrites(writes: readonly EditWriteNote[]): Promise<void> | undefined;
+  /** Whether the open project keeps a history that leaves a photo data file of
+   *  `bytes` out, so removing the file would lose it for the steps in there. */
+  leavesOut(bytes: number): Promise<boolean>;
 }
 
 export const historyHooks: HistoryHooks = {
@@ -37,6 +40,7 @@ export const historyHooks: HistoryHooks = {
   leaving: async () => {},
   beforeBatch: async () => {},
   editWrites: () => undefined,
+  leavesOut: async () => false,
 };
 
 export function setHistoryHooks(hooks: HistoryHooks): void {

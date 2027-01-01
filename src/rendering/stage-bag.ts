@@ -17,6 +17,9 @@ import { maskComponentKind, maskComponentKinds, maskRasterChannels, type Registe
 import { isMaskableStage, maskCopiesOf } from "./webgl/mask-stage-instances";
 import { isDormant } from "./webgl/stage-coverage";
 import { dormantRule } from "./webgl/stage-injection";
+import { layersTextureKey, layersUniformKeys, layersUniforms } from "./webgl/stage-layers";
+import { hash64 } from "@/catalog/edit-fingerprint";
+import { layerOwner, layersIn, type LayerPixels } from "@/catalog/pixel-layers";
 import type { ProcessingStageContribution } from "@/extensions/types";
 
 /** The stage bag a frame of `params` draws with: `paramBag`, the photo's own stage
@@ -32,7 +35,12 @@ export function frameStageBag(
   paramBag: Record<string, unknown>,
   photoId?: string,
 ): Record<string, unknown> {
-  const own = { ...maskRasterNames(params, photoId), ...paramBag, ...denoiseBag(params) };
+  const own = {
+    ...maskRasterNames(params, photoId),
+    ...drawnLayers(params, paramBag, photoId),
+    ...paramBag,
+    ...denoiseBag(params),
+  };
   const derived = derivedUniformEntries(Object.values(useRegistry.getState().processingStages), params.masks, own);
   const bag = Object.keys(derived).length === 0 ? own : { ...own, ...derived };
   return { ...photoVariants(params, bag, photoId), ...bag };
@@ -112,6 +120,47 @@ function maskRasterNames(params: DevelopParams, photoId: string | undefined): Re
   }
   namedFor.set(params.masks, { photoId, contents, kinds, name });
   return name ? { [MASK_RASTERS_KEY]: name } : {};
+}
+
+/** What a variant of a layers texture holds: the pixels of a photo's layers, by
+ *  the id their files are stored under, each picture once. */
+export interface LayersVariant {
+  owner: string;
+  pixels: readonly LayerPixels[];
+}
+
+const MAX_NAMED_LAYERS = 256;
+const layersVariants = new Map<string, LayersVariant>();
+
+/** What layers variant `name` holds, while it is among those named lately. */
+export function layersVariant(name: string): LayersVariant | undefined {
+  return layersVariants.get(name);
+}
+
+/** What a frame of photo `photoId` draws each layers texture with: the variant
+ *  of its pixels and how each layer lies over the photo. The hidden layers'
+ *  pixels are in the variant while any shows, in an order of their own, so
+ *  showing one or moving it never loads the others again. Only what goes by the
+ *  layers' order is named for a photo none of whose layers shows. */
+function drawnLayers(
+  params: DevelopParams,
+  paramBag: Readonly<Record<string, unknown>>,
+  photoId: string | undefined,
+): Record<string, unknown> {
+  const layers = photoId === undefined ? [] : layersIn(paramBag);
+  if (photoId === undefined || layers.length === 0) return {};
+  const key = layersTextureKey(useRegistry.getState().processingStages);
+  const photo = key !== undefined ? photoById(useCatalogStore.getState().photos, photoId) : undefined;
+  if (!photo || key === undefined) return {};
+  const pixels = [...new Map(layers.map((l) => [l.pixels.id, l.pixels])).values()].sort((a, b) => (a.id < b.id ? -1 : 1));
+  const owner = layerOwner(photo);
+  const name = `${hash64(owner)}-${hash64(pixels.map((p) => p.id).join())}`;
+  layersVariants.delete(name);
+  layersVariants.set(name, { owner, pixels });
+  if (layersVariants.size > MAX_NAMED_LAYERS) layersVariants.delete(layersVariants.keys().next().value!);
+  const slotOf = (id: string): number => pixels.findIndex((p) => p.id === id);
+  const uniforms = layersUniforms(key, paramBag, params.masks, photo.rotation ?? 0, slotOf);
+  return uniforms[layersUniformKeys(key).count] === 0 ? uniforms : { ...uniforms, [key]: name };
 }
 
 /** Whether a frame of `params` with `bag` leaves `stage` dormant

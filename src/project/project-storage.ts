@@ -94,6 +94,7 @@ import { CATALOG_VERSION } from "./catalog-errors";
 import { openableEdit, SAVE_RETRY_DELAYS } from "./edit-files";
 import { nativeDirectoryHandle, nativeFs, nativePathOf, readFileSlice } from "./native-fs";
 import { LocalPhotoBlobs } from "./local-photo-blobs";
+import { idsInFile } from "./ids-in-file";
 import { PhotoBlobs } from "./photo-blobs";
 import { findMoved, namesFoldCase, pathKey, shotDiffers } from "./reattach";
 import { scanProject, type FolderNode, type ScannedFile } from "./scan";
@@ -1434,6 +1435,16 @@ export class ProjectStorage implements CatalogStorage {
   /** The names in the per-photo data folder (blobs/), "<photo>.<key>.bin". */
   listPhotoBlobFiles(): Promise<string[]> {
     return this.blobs.listNames();
+  }
+
+  async savedCatalogsNaming(ids: ReadonlySet<string>): Promise<ReadonlySet<string>> {
+    const found = new Set<string>();
+    for await (const name of listNames(this.sl)) {
+      if (!/^catalog\..*json$/.test(name)) continue;
+      const file = await readBlobIfThere(this.sl, name);
+      if (file) for (const id of await idsInFile(file, ids)) found.add(id);
+    }
+    return found;
   }
 
   /** The keys whose per-photo data stays on this computer, out of the history,

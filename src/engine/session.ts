@@ -224,6 +224,7 @@ function readOnlyCatalog(stored: CatalogStorage, look: LookOverride | undefined)
     // The photo's own history, without `look`: a RAW is read as the decoder version it was edited on.
     heldEditState: (photoId) => stored.heldEditState?.(photoId),
     ...(stored.getPhotoBlob ? { getPhotoBlob: stored.getPhotoBlob.bind(stored) } : {}),
+    ...(stored.listPhotoBlobFiles ? { listPhotoBlobFiles: stored.listPhotoBlobFiles.bind(stored) } : {}),
     ...(stored.getLocalPhotoBlob ? { getLocalPhotoBlob: stored.getLocalPhotoBlob.bind(stored) } : {}),
   };
 }

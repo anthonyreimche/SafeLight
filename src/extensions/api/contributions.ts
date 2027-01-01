@@ -837,8 +837,19 @@ export interface TextureRequirement {
    *  it as `vec4 key(int layer, vec2 uv)`: the layer's straight colour (rgb,
    *  display-encoded) and coverage (a) at source-UV, vec4(0) for a layer that
    *  isn't painted. Not available inside passes. One per stage; it takes a
-   *  stage texture unit, as "lut" and "dynamic" do. */
-  kind: "lut" | "coverage" | "dynamic" | "photo" | "atlas" | "paint";
+   *  stage texture unit, as "lut" and "dynamic" do. "layers": the photo's pixel
+   *  layers (api.layers), which core keeps, loads and places. The stage's inline
+   *  glsl / helpers read them bottom to top: `{key}Count` is how many show,
+   *  `vec4 {key}(int layer, vec2 uv)` the layer's straight colour (rgb,
+   *  display-encoded) and how much it covers at source-UV with its opacity and
+   *  mask (a), vec4(0) past its picture, and `int {key}Blend(int layer)` its
+   *  blend mode, for slBlend. Opacity, order, blending and masks change no pixels,
+   *  so the texture isn't made again for them. For a stage of a display phase that
+   *  isn't maskable; not available inside passes; one per stage, on one texture
+   *  unit. `dormantWhen: { [key]: 0 }` leaves the stage out while no layer shows.
+   *  While several registered stages have one, the
+   *  first draws the layers and the others read none. Needs Safelight 3.4.0. */
+  kind: "lut" | "coverage" | "dynamic" | "photo" | "atlas" | "paint" | "layers";
   /** For a "lut" or "dynamic" texture that holds one photo's own data (a
    *  fitted lookup, a warp field): every frame of a photo, in the live view,
    *  thumbnails, exports and headless renders, draws the variant filed under

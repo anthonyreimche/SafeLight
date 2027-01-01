@@ -13,6 +13,7 @@ import { MAX_MASKS } from "@/catalog/types";
 import type { InterStageVariable, ProcessingStageContribution } from "@/extensions/types";
 import type { InjectionStep } from "./stage-injection";
 import { stageOfCopy } from "./mask-stage-instances";
+import { LAYERS_UNIFORM_ROWS, layersTexture } from "./stage-layers";
 
 /** Where a link ends and the next begins: right ahead of a stage's block, or at
  *  the end of an injection group's text. */
@@ -99,7 +100,7 @@ export interface ShaderCost {
 const ROWS_PER_ELEMENT: Readonly<Record<string, number>> = { mat2: 2, mat3: 3, mat4: 4 };
 
 /** An estimate of what `s` costs the develop program: a sampler per texture it
- *  reads (its result unless `layered`, and each lut, dynamic or paint texture),
+ *  reads (its result unless `layered`, and each lut, dynamic, paint or layers texture),
  *  and the rows of the uniforms its inline code names, an array a row an
  *  element as Direct3D packs it. Uniforms only its passes read cost nothing
  *  here: a shader counts only what it uses. */
@@ -109,7 +110,7 @@ export function stageCost(s: ProcessingStageContribution, layered: boolean): Sha
   let samplers = 0;
   if ((s.passes?.length ?? 0) > 0 && (!layered || /\bstageResultSampler\b/.test(text))) samplers++;
   for (const t of s.textures ?? []) if (t.kind !== "coverage" && names(t.key)) samplers++;
-  let rows = 0;
+  let rows = layersTexture(s) ? LAYERS_UNIFORM_ROWS : 0;
   for (const u of s.uniforms) {
     if (u.glslType.startsWith("sampler") || !names(u.key)) continue;
     rows += (ROWS_PER_ELEMENT[u.glslType] ?? 1) * (u.length ?? 1);
