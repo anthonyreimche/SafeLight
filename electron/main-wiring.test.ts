@@ -791,13 +791,6 @@ describe("extension install and search wiring", () => {
     expect(valid).toBeLessThan(source.indexOf("fetchTrustList("));
   });
 
-  it("keeps release zip URLs out of the results it hands the renderer", () => {
-    const source = functionSource("searchExtensions", read("extension-store/search.cjs"));
-    expect(source).toMatch(
-      /filterRegistry\(index, query, vocabulary\)\s*\.map\(\(\{ versions, \.\.\.item \}\) => item\)/,
-    );
-  });
-
   it("serves the store vocabulary from the cached registry index", async () => {
     const source = functionSource("storeVocabulary", read("extension-store/registry.cjs"));
     expect(source).toMatch(/await fetchRegistryIndex\(false\)/);

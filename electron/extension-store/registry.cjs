@@ -146,9 +146,15 @@ function createRegistryIndex({ net, userData, fileWriter }) {
 // published as kits.json beside registry.json so they change without an app
 // release. Same CDN and cache discipline as the registry index (raw, never
 // jsDelivr, `cache: "no-cache"` so the 1h TTL is the only clock).
-/** @param {{ net: { fetch: typeof fetch }, userData: () => string }} deps */
-function createKitsIndex({ net, userData }) {
-  return createRemoteJsonCache({
+/**
+ * @param {{
+ *   net: { fetch: typeof fetch },
+ *   userData: () => string,
+ *   runsHere: (repo: string) => Promise<boolean>,
+ * }} deps
+ */
+function createKitsIndex({ net, userData, runsHere }) {
+  const file = createRemoteJsonCache({
     url: `https://raw.githubusercontent.com/${TRUST_REGISTRY}/main/kits.json`,
     cacheFile: () => path.join(userData(), "kits-cache.json"),
     ttlMs: 60 * 60 * 1000,
@@ -161,6 +167,23 @@ function createKitsIndex({ net, userData }) {
         signal: AbortSignal.timeout(6000),
       }),
   });
+
+  /** The kit without the extensions that have no version for this Safelight. */
+  async function runnable(kit) {
+    if (!kit || !Array.isArray(kit.extensions)) return kit;
+    const runs = await Promise.all(
+      kit.extensions.map((e) => !e || typeof e.repo !== "string" || runsHere(e.repo)),
+    );
+    return { ...kit, extensions: kit.extensions.filter((_, i) => runs[i]) };
+  }
+
+  async function get(force = false) {
+    const data = await file.get(force);
+    if (!data || !Array.isArray(data.kits)) return data;
+    return { ...data, kits: await Promise.all(data.kits.map(runnable)) };
+  }
+
+  return { get };
 }
 
 module.exports = { DEFAULT_EXT_TOPIC, createRegistryIndex, createKitsIndex };
