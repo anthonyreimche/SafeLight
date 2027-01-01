@@ -30,6 +30,7 @@ import { freshParams, type DevelopParams, type Mask } from "@/catalog/types";
 import type { LayerInput, LayerMaker, ProcessingStageContribution } from "@/extensions/types";
 import { CORE_EXTENSION_ID } from "@/extensions/core-extension";
 import { registerLayerMaker, registerProcessingStage, unregisterExtension } from "@/extensions/registry";
+import { useRunningPlugins } from "@/extensions/running-plugins";
 import { LAYERS_STAGE } from "@/rendering/webgl/stage-layers.fixtures";
 import { useCatalogStore } from "./catalog-store";
 import { useDevelopStore } from "./develop-store";
@@ -203,8 +204,11 @@ describe("a layer made before the latest edits", () => {
     expect(outdated()).toEqual([{ id, updating: false, blocked: "no Dream here" }]);
     await expect(remakeLayer(id)).rejects.toThrow("no Dream here");
     unregisterExtension(MAKER);
-    expect(outdated()[0].blocked).toMatch(/acme\.maker/);
-    await expect(remakeLayer(id)).rejects.toThrow(/acme\.maker/);
+    expect(outdated()[0].blocked).toMatch(/Only acme\.maker.*Turn it on/);
+    await expect(remakeLayer(id)).rejects.toThrow(/Only acme\.maker/);
+    useRunningPlugins.setState({ ids: [MAKER] });
+    expect(outdated()[0].blocked).toBe("acme.maker, which made this layer, can't make it again.");
+    useRunningPlugins.setState({ ids: [] });
     expect(make).not.toHaveBeenCalled();
   });
 

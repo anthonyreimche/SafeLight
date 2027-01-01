@@ -2457,6 +2457,7 @@ export class WebGLRenderer {
     this.uploadedStageTex.delete(key);
     const tex = uploadLayers(this.gl, data);
     if (!tex) {
+      if (key === "") throw new Error("the graphics card can't hold any more textures");
       this.oversizedStageTex.set(key, data.version);
       console.warn(`[renderer] the graphics card can't hold ${data.layers} layer(s) of ${data.width}×${data.height}; the photo draws without them`);
       return this.ensureLayersTexture("");

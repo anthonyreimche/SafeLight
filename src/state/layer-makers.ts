@@ -14,6 +14,7 @@ import type { PixelLayer } from "@/catalog/pixel-layers";
 import type { LayerMaker, LayerPhoto, OutdatedLayer } from "@/extensions/api/layers";
 import { getExtensionName } from "@/extensions/param-registry";
 import { useRegistry } from "@/extensions/registry";
+import { useRunningPlugins } from "@/extensions/running-plugins";
 import { useExternalPluginsSettled } from "@/extensions/startup";
 import { t } from "@/i18n";
 import { MessageError } from "@/i18n/message-error";
@@ -42,7 +43,10 @@ const makerOf = (layer: PixelLayer): LayerMaker | undefined => useRegistry.getSt
 /** Why `layer` can't be made again now, or null when it can. */
 function whyNot(layer: PixelLayer): string | null {
   const maker = makerOf(layer);
-  if (!maker) return t("develop.layers.noMaker", { name: getExtensionName(layer.by) });
+  if (!maker) {
+    const on = useRunningPlugins.getState().ids.includes(layer.by);
+    return t(on ? "develop.layers.cantRemake" : "develop.layers.makerOff", { name: getExtensionName(layer.by) });
+  }
   try {
     return maker.blocked?.(layer) ?? null;
   } catch (e) {
@@ -75,12 +79,13 @@ export function useOutdatedLayers(): readonly OutdatedLayer[] {
   const pipelines = useRegistry((s) => s.pipelines);
   const layerMakers = useRegistry((s) => s.layerMakers);
   const { runs } = useRuns();
+  const running = useRunningPlugins((s) => s.ids);
   const settled = useExternalPluginsSettled((s) => s.settled);
   return useMemo(
     () => (settled && photoId !== null && step ? outdatedLayers(layers, { params: step.params, paramBag: step.paramBag ?? {} }, photoId) : NONE),
     // What the call reads beside its arguments.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [settled, photoId, step, layers, processingStages, pipelines, layerMakers, runs],
+    [settled, photoId, step, layers, processingStages, pipelines, layerMakers, running, runs],
   );
 }
 
