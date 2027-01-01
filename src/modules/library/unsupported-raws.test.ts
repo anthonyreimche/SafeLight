@@ -225,7 +225,7 @@ describe("the Cache all pass and a RAW the decoder can't use", () => {
     const { cache } = await session();
     const key = cache.rawCacheKey(photo.relPath, photo.fileSize, 0);
     const final = cache.decodeMarkerKey(key, "unsupported");
-    h.stored.set(final.replace(cache.DECODER_ID, "libraw-0.21.3+1"), "an older session");
+    h.stored.set(final.replace(cache.librawMarkerId(), "libraw-0.21.3+1"), "an older session");
 
     await passesInNewSessions(photo, 1);
 

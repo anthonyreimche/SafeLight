@@ -33,7 +33,6 @@ import {
   type ExtensionChainEntry,
 } from "@/catalog/image-decoders";
 import {
-  DECODER_ID,
   decoderMarkerId,
   deleteCachedPreview,
   hasDecodeMarker,
@@ -42,6 +41,8 @@ import {
   readDecoderVerdict,
   writeDecoderVerdict,
 } from "@/raw/raw-cache";
+
+const LIBRAW: ChainEntry = { id: "libraw", owner: "core", label: "Built-in" };
 
 type KeyedPhoto = Pick<CatalogPhoto, "relPath" | "fileSize" | "rotation" | "sourceKey" | "fileRevision">;
 type FilePhoto = Pick<CatalogPhoto, "relPath" | "fileSize">;
@@ -144,7 +145,7 @@ export function photoDecodeKeys(photo: KeyedPhoto): { entries: string[]; decoder
   const whole = format?.raw ? decoderChain(format.id) : [];
   const chained = rawCacheKey(nameOf(photo), photo.fileSize, photo.rotation ?? 0, signatureOf(whole));
   const entries = [...new Set([photoCacheKey(photo), chained, photoMarkerKey(photo)])];
-  const decoders = [...new Set([...whole.map(decoderMarkerId), DECODER_ID])];
+  const decoders = [...new Set([...whole.map(decoderMarkerId), decoderMarkerId(LIBRAW)])];
   return { entries, decoders };
 }
 

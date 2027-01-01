@@ -7,7 +7,7 @@
 // draw that throws) still ends: Develop says it can't show the photo instead of
 // spinning on with no word.
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import type { CatalogPhoto } from "@/catalog/types";
 import type { RenderBridge } from "@/rendering/render-bridge";
@@ -295,7 +295,20 @@ describe("useDevelopPhotoLoad before the extensions have settled", () => {
     expect(bindSource).toHaveBeenCalledOnce();
   });
 
+  it("holds a RAW for the decoder that reads it, which comes with an extension", async () => {
+    onTestFinished(() => dropImageDecoders("safelight.libraw"));
+    renderHook(() => useDevelopPhotoLoad({ ...args, photo: { ...PHOTO, filename: "p.nef" } }));
+    await settle();
+    expect(bindSource).not.toHaveBeenCalled();
+
+    act(() => registerImageDecoder("safelight.libraw", { id: "libraw", label: "LibRaw", extensions: [".nef"], decode: async () => null }));
+    await settle();
+    expect(bindSource).toHaveBeenCalledOnce();
+  });
+
   it("doesn't hold a RAW whose edit needs nothing that is still to come", async () => {
+    registerImageDecoder("safelight.libraw", { id: "libraw", label: "LibRaw", extensions: [".nef"], decode: async () => null });
+    onTestFinished(() => dropImageDecoders("safelight.libraw"));
     renderHook(() => useDevelopPhotoLoad({ ...args, photo: { ...PHOTO, filename: "p.nef" } }));
     await settle();
 

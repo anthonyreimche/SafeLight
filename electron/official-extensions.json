@@ -23,6 +23,7 @@
     { "id": "safelight.info", "repo": "anthonyreimche/info", "replaces": "core.info", "essential": true, "keepAcrossLayouts": false },
     { "id": "safelight.export", "repo": "anthonyreimche/export", "replaces": "core.export", "essential": true, "keepAcrossLayouts": false },
     { "id": "safelight.accessibility", "repo": "anthonyreimche/accessibility", "replaces": "core.accessibility", "essential": true, "keepAcrossLayouts": true },
-    { "id": "safelight.devtools", "repo": "anthonyreimche/developer-tools", "replaces": "core.devtools", "essential": false, "keepAcrossLayouts": true }
+    { "id": "safelight.devtools", "repo": "anthonyreimche/developer-tools", "replaces": "core.devtools", "essential": false, "keepAcrossLayouts": true },
+    { "id": "safelight.libraw", "repo": "anthonyreimche/libraw-decoder", "replaces": null, "essential": false, "keepAcrossLayouts": true, "bundled": true }
   ]
 }

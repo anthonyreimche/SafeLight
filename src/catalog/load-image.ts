@@ -120,7 +120,7 @@ export type DecodedImage = (
     }
   | Float16Source
   | { kind: "bitmap"; bitmap: ImageBitmap; fallback?: Fallback }
-) & { standIn?: StandIn };
+) & { standIn?: StandIn; /** Part of the file is missing or damaged, its decoder says. */ incomplete?: boolean };
 
 const NOT_DECODED: Shortfall = { unsupported: false, timedOut: false };
 const brokeOff = (e: unknown): Shortfall => ({
@@ -631,7 +631,7 @@ export async function loadPhotoImage(
             if (!cache) remember("suspicious", f.decoder);
             const full = fullFrame(f, r);
             rememberSourceFrame(photo, full.width, full.height);
-            if (again) return { ...float16Of(again, photo, signature), ...standIn };
+            if (again) return { ...float16Of(again, photo, signature), ...standIn, ...(f.incomplete ? { incomplete: true } : {}) };
             return {
               kind: "float",
               data: r.data,
@@ -640,6 +640,7 @@ export async function loadPhotoImage(
               ...(f.halfSize ? { wholeFrame: full } : {}),
               ...cameraBaseline(photo, signature),
               ...standIn,
+              ...(f.incomplete ? { incomplete: true } : {}),
             };
           }
           console.warn("[load] RAW colour mismatch vs embedded JPEG — using JPEG fallback");
@@ -831,6 +832,7 @@ async function decodeNonRawWith(
       return null;
     }
     const image = outcome.image;
+    if (image.kind === "samples") return null;
     const turn = image.oriented ? manualRotation(rotation, photo.exif?.orientation) : rotation;
     if (image.kind === "linear") {
       const converted = await convertLinearFrame(image.data, image.width, image.height, {

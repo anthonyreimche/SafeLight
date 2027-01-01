@@ -28,6 +28,8 @@ export interface OfficialExtension {
   essential: boolean;
   /** Saved layouts never switch it on or off. */
   keepAcrossLayouts: boolean;
+  /** Safelight carries a copy (bundled.ts), so nothing installs it unasked. */
+  bundled?: boolean;
 }
 
 export const OFFICIAL_EXTENSIONS: readonly OfficialExtension[] = list.extensions;

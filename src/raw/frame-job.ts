@@ -12,6 +12,7 @@
 // turned before its entry is built. Imports nothing that touches the DOM or React.
 
 import { normalizeRotation } from "@/catalog/orient";
+import type { SampleCurve } from "@/extensions/api/library";
 import { averageFrame, type AverageJob, type AveragedFrame } from "./area-average";
 import { encodeCacheEntry, type EncodedEntry } from "./cache-encode";
 import { halfBits } from "./half-float";
@@ -21,18 +22,22 @@ import type { FilePicture, FilePreview } from "./file-codes";
 import type { FileJob, HalfFrame, PreviewJob, ProfileJob } from "./profile-frame";
 
 export interface FrameJob {
-  /** libraw's processed samples, `stride` to a pixel, row-major. */
+  /** A decoder's integer samples, `stride` to a pixel, row-major. */
   pixels: Uint8Array | Uint16Array;
   width: number;
   height: number;
   stride: number;
-  /** Multiplies the converted samples: the white point libraw's highlight mode
-   *  lowered, restored, and any exposure bias. */
+  /** How the samples become linear light; linear already without it. */
+  curve?: SampleCurve;
+  /** Row by row, from their colour to linear sRGB; that already without it. */
+  matrix?: readonly number[];
+  /** Multiplies the converted samples: a white point the decoder lowered,
+   *  restored, and any exposure bias. */
   gain: number;
   /** Clockwise degrees (a quarter-turn step) to bake into the frame. */
   turn: number;
-  /** A Foveon frame is legitimately channel-imbalanced, so its colour check is skipped. */
-  foveon: boolean;
+  /** Refuse a frame blown out in one colour. */
+  checkColour: boolean;
   /** Also build the cache entry, with a preview of this long edge. */
   cacheEdge?: number;
 }
@@ -88,13 +93,9 @@ export type FrameReply =
   | { id: number; op: "dng"; result: LinearDngResult }
   | { id: number; op: "error"; message: string; outOfMemory?: boolean };
 
-// dcraw's gamma_curve() for its default transfer (power 0.45, toe slope 4.5:
-// Rec.709), inverted and tabulated per 16-bit code. libraw-wasm ignores the
-// `gamm` setting — probed 2026-09-20 against native LibRaw: every spelling,
-// and none, returned the same Rec.709-encoded samples — so this is the transfer
-// its output always carries, and asking it for linear would only invite a
-// double decode from a build that starts honouring the setting.
-function dcrawInverseTransfer(power: number, toeSlope: number): Float32Array {
+// dcraw's gamma_curve() for a power and toe slope, inverted and tabulated per
+// 16-bit code.
+function dcrawInverseTransfer({ power, toeSlope }: SampleCurve): Float32Array {
   let lo = 0;
   let hi = 1;
   let knee = 0;
@@ -112,36 +113,18 @@ function dcrawInverseTransfer(power: number, toeSlope: number): Float32Array {
   return table;
 }
 
-let linearTable: Float32Array | null = null;
+let kept: { curve: SampleCurve | undefined; table: Float32Array } | null = null;
 
-/** The linear value of each 16-bit code of libraw's Rec.709-encoded samples. */
-export function linearOfCode(): Float32Array {
-  linearTable ??= dcrawInverseTransfer(0.45, 4.5);
-  return linearTable;
+/** The linear value of each 16-bit code of samples encoded with `curve`. The
+ *  last curve's table is kept: every frame of a decoder has the same. */
+export function linearOfCode(curve: SampleCurve | undefined): Float32Array {
+  if (kept && kept.curve?.power === curve?.power && kept.curve?.toeSlope === curve?.toeSlope) return kept.table;
+  const table = curve ? dcrawInverseTransfer(curve) : Float32Array.from({ length: 65536 }, (_, code) => code / 65535);
+  kept = { curve, table };
+  return table;
 }
 
-// Row-major 3×3 inverse by cofactors.
-function invert3(m: readonly number[]): number[] {
-  const [a, b, c, d, e, f, g, h, i] = m;
-  const c0 = e * i - f * h;
-  const c1 = f * g - d * i;
-  const c2 = d * h - e * g;
-  const s = 1 / (a * c0 + b * c1 + c * c2);
-  return [
-    c0 * s, (c * h - b * i) * s, (b * f - c * e) * s,
-    c1 * s, (a * i - c * g) * s, (c * d - a * f) * s,
-    c2 * s, (b * g - a * h) * s, (a * e - b * d) * s,
-  ];
-}
-
-// Linear sRGB -> ACES AP0 (D65): aces_rgb, LibRaw 0.22 tables/colorconst.cpp.
-const ACES_FROM_SRGB = [
-  0.43968015, 0.38295299, 0.17736686,
-  0.08978964, 0.81343316, 0.09677734,
-  0.01754827, 0.11156156, 0.87089017,
-];
-/** libraw's ACES samples to linear sRGB. */
-export const SRGB_FROM_ACES = invert3(ACES_FROM_SRGB);
+const UNCHANGED = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 
 /** Where a source pixel (x, y) lands in the turned frame, as float offsets:
  *  `base + x * dx + y * dy`. */
@@ -158,10 +141,10 @@ export function buildFrame(job: FrameJob): FrameResult {
   const { pixels, width, height, stride, gain } = job;
   const turn = normalizeRotation(job.turn);
   const n = width * height;
-  const table = linearOfCode();
+  const table = linearOfCode(job.curve);
   // 8-bit codes index the 16-bit table at its matching level (255 -> 65535).
   const step = pixels instanceof Uint16Array ? 1 : 257;
-  const [m0, m1, m2, m3, m4, m5, m6, m7, m8] = SRGB_FROM_ACES;
+  const [m0, m1, m2, m3, m4, m5, m6, m7, m8] = job.matrix ?? UNCHANGED;
   const { base, dx, dy } = placement(width, height, turn);
   const data = new Float32Array(n * 4);
   if (stride >= 3) {
@@ -205,7 +188,7 @@ export function buildFrame(job: FrameJob): FrameResult {
   const maxCh = Math.max(mR, mG, mB);
   const minCh = Math.min(mR, mG, mB);
   // Blown + colour imbalance > 0.3 across channels = bad decode.
-  if (!job.foveon && meanLum > 0.80 && (maxCh - minCh) > 0.30) {
+  if (job.checkColour && meanLum > 0.80 && (maxCh - minCh) > 0.30) {
     return { rejected: `rejected: blown+imbalanced R=${mR.toFixed(2)} G=${mG.toFixed(2)} B=${mB.toFixed(2)}` };
   }
 
