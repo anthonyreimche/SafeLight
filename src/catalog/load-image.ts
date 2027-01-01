@@ -44,7 +44,8 @@ import { convertInputFrame, readFilePicture } from "@/raw/frame-bridge";
 import { mayHoldOwnCodes } from "@/raw/file-probe";
 import type { CodeDecoder } from "@/raw/profile-frame";
 import { catchUpOnLearned, fileReadAgainSince, hasCameraMatch, learnedMatch, rememberLearned, rememberSourceFrame, type DecodeLearned } from "./decode-learned";
-import { readsOwnCodes } from "./file-reading";
+import { readsOwnCodes, readsRawAsBefore, usesOlderFileReading } from "./file-reading";
+import { keepsOlderReading } from "./raw-reading";
 import { inputProfileKey, resolveInputTransform } from "./input-profiles";
 import { isSourceFile, sourceOriginalHeld } from "@/project/library-sources";
 import {
@@ -142,13 +143,15 @@ const shortfallOf = ({ failure, timedOut, outOfMemory, reason }: DecodeFailure):
 // profile is read (input-profiles.ts), which a RAW's never do, and a TIFF's or
 // PNG's on whether it is read at its own bit depth (file-reading.ts). A RAW's
 // depend on the decoders that read it once an extension's leads them
-// (rawSignature). A file saved again holds other pixels (fileRevision).
+// (rawSignature), and on whether it is read as 3.3.0 read it. A file saved again
+// holds other pixels (fileRevision).
 export function photoSourceKey(photo: CatalogPhoto): string {
   const revision = photo.fileRevision ? `:f${photo.fileRevision}` : "";
   const key = `${photo.id}:${photo.rotation ?? 0}${revision}`;
   if (isRawFile({ name: photo.filename } as File)) {
     const signature = rawSignature(photo);
-    return signature ? `${key}:d${signature}` : key;
+    const decoded = signature ? `${key}:d${signature}` : key;
+    return usesOlderFileReading(photo) ? `${decoded}:older` : decoded;
   }
   const format = formatOf(photo.filename);
   const signature = format ? chainSignature(format.id) : "";
@@ -216,6 +219,7 @@ function decodeRequestFor(
 ): RawDecodeRequest {
   const { rawCacheEnabled, rawCacheMaxEdge } = getSettings();
   const cachedEdge = cached ? Math.max(cached.width, cached.height) : 0;
+  const olderReading = readsRawAsBefore(photo);
   const fills = rawCacheEnabled && (cached === null || cached.full === null || cachedEdge < rawCacheMaxEdge);
   const handsOverEntry = opts?.repeatable === true && rawCacheReaches(opts.minEdge);
   const targetEdge = opts?.targetEdge;
@@ -230,6 +234,7 @@ function decodeRequestFor(
     ...(targetEdge ? { targetEdge } : {}),
     ...(orientation !== undefined ? { orientation } : {}),
     ...(asShotMultipliers ? { asShotMultipliers } : {}),
+    ...(olderReading ? { olderReading } : {}),
     ...(ruledOut ? { ruledOut } : {}),
   };
 }
@@ -602,7 +607,8 @@ export async function loadPhotoImage(
           // is off by more than 2× vs the preview, reject the decode and fall
           // through to the JPEG-based float path below. The same ruling keeps
           // marginal decodes out of the cache (see accept-decode.ts).
-          const { use, cache, match } = await acceptDecode(f, r, preview, camera?.sample);
+          const { use: usable, newly, cache, match } = await acceptDecode(f, r, preview, camera?.sample);
+          const use = usable && !(newly && (await keepsOlderReading(photo)));
           // Decoders that changed while the decode was asked for made a frame
           // that is shown but kept under neither their key nor these.
           const keyed = (f.signature ?? "") === signature;
@@ -643,7 +649,8 @@ export async function loadPhotoImage(
             };
           }
           console.warn("[load] RAW colour mismatch vs embedded JPEG — using JPEG fallback");
-          remember("unsupported", f.decoder);
+          // Under the key of the reading just settled, which may be the older one.
+          if (!signal?.aborted) void markDecode(photoMarkerKey(photo), "unsupported", cacheGeneration, f.decoder);
           shortfall = {
             unsupported: true,
             timedOut: false,

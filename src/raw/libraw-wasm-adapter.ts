@@ -30,12 +30,13 @@
 // vendored LibRaw or with any change to what counts as unsupported here.
 
 import { kelvinFromWhiteBalanceGains, whiteBalanceMultipliers } from "@/rendering/blackbody";
-import type { DecodeFailure, RawFloatImage } from "./decode-result";
+import { UNSTATED_EXPOSURE_SHIFT, type DecodeFailure, type RawFloatImage } from "./decode-result";
 import { isFujifilmRaw, parseExif } from "@/catalog/exif";
 import { normalizeRotation, orientationToRotation } from "@/catalog/orient";
 import { getSettings } from "@/state/settings-store";
 import { finishFrame, isAbandoned } from "./frame-bridge";
 import { isOutOfMemory } from "./out-of-memory";
+import { srfGains, type FourGains } from "./sony-srf";
 import {
   acquireInstance,
   decodePoolFailure,
@@ -142,8 +143,8 @@ function scaleMultipliers(colorData: unknown): number[] | undefined {
 // varying with white balance. Auto-bright used to hide that. Undo it here in
 // float, where the other channels keep their headroom above 1.0 — the same
 // contract toRGBAFloat's in-house path delivers.
-function highlightModeScale(colorData: unknown): number {
-  const mul = scaleMultipliers(colorData);
+function highlightModeScale(colorData: unknown, gains: FourGains | null): number {
+  const mul = gains ?? scaleMultipliers(colorData);
   return mul ? Math.max(...mul) / Math.min(...mul) : 1;
 }
 
@@ -152,12 +153,14 @@ function highlightModeScale(colorData: unknown): number {
 // RAF records the amount as RawExposureBias (tag 0x9650: -0.72 at DR100, -1.72
 // at DR200, -2.72 at DR400), which libraw surfaces as ExpoMidPointShift and
 // folds into ExposureCalibrationShift without ever applying it. Bodies that
-// predate the tag still record which DR mode they developed.
-function rawExposureBias(meta: Record<string, unknown>): number {
+// predate the tag still record which DR mode they developed, and where a file
+// names neither, LibRaw's stand-in for the tag says so. Safelight 3.3.0 took the
+// stand-in for a shift, which left nothing of the frame (`olderReading`).
+function rawExposureBias(meta: Record<string, unknown>, olderReading = false): number {
   const common = meta.metadata_common as Record<string, unknown> | undefined;
   const fuji = meta.fuji as Record<string, unknown> | undefined;
   const tagged = num(common?.ExposureCalibrationShift) || num(fuji?.ExpoMidPointShift);
-  if (tagged) return tagged;
+  if (tagged && (olderReading || tagged !== UNSTATED_EXPOSURE_SHIFT)) return tagged;
   // An unset DR tag arrives as the 65535 sentinel; only the two real modes count.
   const developed = num(fuji?.DevelopmentDynamicRange);
   const dr = developed === 200 || developed === 400 ? developed : num(fuji?.AutoDynamicRange);
@@ -179,11 +182,30 @@ export interface RawMetadata {
   frame?: { width: number; height: number };
 }
 
-function frameOf(meta: Record<string, unknown>): RawMetadata["frame"] {
+/** `unturned`: the file leaves its turn unsaid (see leavesTurnUnsaid), and libraw has
+ *  swapped the two for the quarter turn it takes that for. */
+function frameOf(meta: Record<string, unknown>, unturned: boolean): RawMetadata["frame"] {
   const width = num(meta.width);
   const height = num(meta.height);
-  return width > 0 && height > 0 ? { width, height } : undefined;
+  if (!(width > 0 && height > 0)) return undefined;
+  const turned = width > height !== num(meta.raw_width) > num(meta.raw_height);
+  return unturned && turned ? { width: height, height: width } : { width, height };
 }
+
+/** Whether the file's EXIF orientation is 0, which says nothing of a turn. LibRaw's
+ *  table gives the quarter turn of an 8 for it. */
+async function leavesTurnUnsaid(buffer: ArrayBuffer): Promise<boolean> {
+  const parts = {
+    size: buffer.byteLength,
+    slice: (start: number, end: number) => ({ arrayBuffer: async () => buffer.slice(start, end) }),
+  };
+  return (await parseExif(parts)).orientation === 0;
+}
+
+// LibRaw's user_flip: turn the frame as the file says, or not at all.
+const FLIP = { asTheFileSays: -1, none: 0 } as const;
+// LibRaw's user_mul when the balance isn't given.
+const NO_GAINS: FourGains = [0, 0, 0, 0];
 
 /**
  * How long libraw may take over one file before its instance counts as hung: a
@@ -307,6 +329,7 @@ export async function extractRawMetadata(
   if (typeof Worker === "undefined" || typeof SharedArrayBuffer === "undefined") return undefined;
   if (buffer.byteLength < 1024 * 1024) return undefined;
 
+  const unturned = await leavesTurnUnsaid(buffer);
   const raw = await acquireInstance(request);
   if (!raw) return undefined;
 
@@ -317,7 +340,7 @@ export async function extractRawMetadata(
     if (!meta) return undefined;
     return {
       ...asShotOf(meta.color_data),
-      frame: frameOf(meta),
+      frame: frameOf(meta, unturned),
       rawExposureBias: rawExposureBias(meta) || undefined,
     };
   } catch {
@@ -359,6 +382,10 @@ export async function decodeRawFloatViaLibRaw(
     return { failure: "unsupported", reason };
   }
 
+  const olderReading = request?.olderReading ?? false;
+  const unturned = !olderReading && (await leavesTurnUnsaid(buffer));
+  const gains = olderReading ? null : srfGains(buffer);
+
   const raw = await acquireInstance(request);
   if (!raw) {
     // An abandoned request is no failure: nobody is waiting to learn why.
@@ -395,7 +422,10 @@ export async function decodeRawFloatViaLibRaw(
   try {
     const settings = {
       outputBps: 16,
-      useCameraWb: true,
+      // Gains given count only without the camera's.
+      useCameraWb: !gains,
+      userMul: gains ?? NO_GAINS,
+      userFlip: unturned ? FLIP.none : FLIP.asTheFileSays,
       // ACES (LibRaw -o 6), not sRGB: libraw clips its output at 0, and the
       // ACES primaries enclose every visible colour (see the header).
       // SRGB_FROM_ACES (frame-job.ts) rotates the samples to linear sRGB.
@@ -420,7 +450,7 @@ export async function decodeRawFloatViaLibRaw(
     };
     await watched.call(raw.open(forLibRaw(buffer, transfer && !bandable), settings));
     const meta = (await watched.call(raw.metadata(true))) ?? {};
-    frame = frameOf(meta);
+    frame = frameOf(meta, unturned);
     if (frame) watched.extendTo(decodeTimeLimitForFrame(frame.width, frame.height));
     // open() reads only the header, so the frame is known before the unpack.
     // Half size is a must past the heap budget; short of it, it is taken when
@@ -520,8 +550,8 @@ export async function decodeRawFloatViaLibRaw(
       return { failure: "unsupported", reason };
     }
 
-    const scale = highlightModeScale(meta.color_data);
-    const bias = rawExposureBias(meta);
+    const scale = highlightModeScale(meta.color_data, gains);
+    const bias = rawExposureBias(meta, olderReading);
     const bits = pixels instanceof Uint16Array ? 16 : 8;
     const turn = request?.turn ? normalizeRotation(request.turn) : 0;
     // Abandoned while libraw ran: the frame is built only for a caller that

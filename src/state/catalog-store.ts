@@ -37,7 +37,7 @@ import {
 /** What a background rebuild of a photo changed (see mergeRebuiltPhoto): an
  *  edited or repaired preview with its size, rotation and the edit it shows, a
  *  re-import's file details, the RAW metadata an import left pending or missed,
- *  or how a TIFF, PNG or netpbm file from an earlier version is read. */
+ *  or how a TIFF, PNG, netpbm file or RAW from an earlier version is read. */
 export type RebuiltChange = Partial<
   Pick<
     CatalogPhoto,

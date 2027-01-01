@@ -123,7 +123,8 @@ const LIBRAW: ChainEntry = { id: "libraw", owner: "core", label: "Built-in" };
  *  extension's decoder among the chain's makes it depend on the decoders and
  *  the photo's orientation too. */
 function askedOf(request: RawDecodeRequest | undefined, chain: RawChain): string {
-  const asked = [request?.targetEdge ?? 0, request?.turn ?? 0, request?.cacheEdge ?? 0].join(":");
+  const edges = [request?.targetEdge ?? 0, request?.turn ?? 0, request?.cacheEdge ?? 0].join(":");
+  const asked = request?.olderReading ? `${edges}:older` : edges;
   if (!chain.entries.some(isExtension)) return asked;
   return `${asked}:${orientationToRotation(request?.orientation)}:${chain.signature}`;
 }

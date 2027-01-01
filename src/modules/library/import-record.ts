@@ -173,7 +173,7 @@ function newRecord(
     dateImported: Date.now(),
     fileModified: file.lastModified,
     exif,
-    ...(hasFileReading(file.name) ? { fileReading: CURRENT_FILE_READING } : {}),
+    ...(formatOf(file.name)?.raw || hasFileReading(file.name) ? { fileReading: CURRENT_FILE_READING } : {}),
   };
 }
 

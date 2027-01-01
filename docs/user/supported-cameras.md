@@ -60,7 +60,7 @@ One file of each camera was exported at full size. "Opens" means that the pictur
 | Fujifilm GFX 100RF | RAF | Opens. LibRaw doesn't list it, so its colours may be off | 3.3.1 |
 | Fujifilm HS20EXR / HS22EXR | RAF | Opens | 3.3.1 |
 | Fujifilm S5Pro | RAF | Opens | 3.3.1 |
-| Fujifilm S9100 / S9600 | RAF | Shows the camera's preview only | 3.3.1 |
+| Fujifilm S9100 / S9600 | RAF | Opens | 3.4.0 |
 | Fujifilm X-E2 | RAF | Opens | 3.3.1 |
 | Fujifilm X-Pro1 | RAF | Opens | 3.3.1 |
 | Fujifilm X-T10 | RAF | Opens | 3.3.1 |
@@ -145,7 +145,7 @@ One file of each camera was exported at full size. "Opens" means that the pictur
 | Sigma DP2 Merrill | X3F | Shows the camera's preview only | 3.3.1 |
 | Sigma dp2 Quattro (DNG only) | X3F | Shows the camera's preview only | 3.3.1 |
 | Sigma SD14 | X3F | Shows the camera's preview only | 3.3.1 |
-| Sony DSC-F828 | SRF | Opens. The white balance comes out too blue | 3.3.1 |
+| Sony DSC-F828 | SRF | Opens | 3.4.0 |
 | Sony DSC-R1 | SR2 | Opens | 3.3.1 |
 | Sony DSC-RX10 | ARW | Opens | 3.3.1 |
 | Sony DSC-RX100 | ARW | Opens | 3.3.1 |
@@ -159,7 +159,7 @@ One file of each camera was exported at full size. "Opens" means that the pictur
 | Sony ILCE-7M2 (A7 II) | ARW | Opens | 3.3.1 |
 | Sony ILCE-7RM2 (A7R II) | ARW | Opens | 3.3.1 |
 | Sony ILCE-6000 | ARW | Opens | 3.3.1 |
-| Sony NEX-3 | ARW | Shows the camera's preview only. The photo was taken in black and white, which may be why | 3.3.1 |
+| Sony NEX-3 | ARW | Opens | 3.4.0 |
 | Sony NEX-7 | ARW | Opens | 3.3.1 |
 | Sony SLT-A55(V) | ARW | Opens | 3.3.1 |
 | Sony SLT-A77(V) | ARW | Opens | 3.3.1 |
