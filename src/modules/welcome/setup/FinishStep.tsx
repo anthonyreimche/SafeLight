@@ -11,7 +11,6 @@
 // other surface that could report a failure afterwards.
 
 import { currentLanguage, listed, useLanguage, useT, type CoreKey, type LanguageCode } from "@/i18n";
-import { EXTENSION_RISK_NOTICE } from "@/extensions/install-gate";
 import { useTrust } from "@/extensions/trust";
 import { useProjectStore } from "@/project/project-store";
 import { needsRestart, type InstallRow } from "./install-queue";
@@ -31,7 +30,7 @@ import {
   type StepProps,
 } from "./SetupParts";
 
-const STATUS: Record<InstallRow["status"], CoreKey> = {
+export const INSTALL_STATUS: Record<InstallRow["status"], CoreKey> = {
   waiting: "welcome.install.waiting",
   installing: "welcome.install.installing",
   installed: "welcome.install.installed",
@@ -98,7 +97,7 @@ function InstallProgress({
               )}
             </div>
             <div className="flex shrink-0 items-center gap-2 text-xs text-text-secondary">
-              <span>{t(STATUS[r.status])}</span>
+              <span>{t(INSTALL_STATUS[r.status])}</span>
               {!installing &&
                 (r.status === "failed" || r.status === "timed-out") && (
                   <button
@@ -203,7 +202,7 @@ export function FinishStep({ headingId }: StepProps) {
         ))}
       </ul>
       <p className="whitespace-pre-line rounded border border-border bg-surface-1 p-3 text-sm text-text-secondary">
-        {EXTENSION_RISK_NOTICE}
+        {t("extensions.risk.notice")}
       </p>
       <StepFooter>
         {back}

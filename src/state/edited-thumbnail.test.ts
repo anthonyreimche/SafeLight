@@ -81,7 +81,10 @@ const opening = vi.hoisted(() => ({
   /** What that read finds: its as-shot temperature. */
   temperature: 7150,
 }));
-vi.mock("@/extensions/startup", () => ({ extensionsStarting: () => opening.starting() }));
+vi.mock("@/extensions/startup", async (original) => ({
+  ...(await original<typeof import("@/extensions/startup")>()),
+  extensionsStarting: () => opening.starting(),
+}));
 vi.mock("@/modules/library/import-passes", () => ({
   settlePendingMetadata: async (ids: string[]) => {
     opening.settled.push(...ids);

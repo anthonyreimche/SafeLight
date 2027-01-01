@@ -9,11 +9,18 @@
 // shows it.
 
 import { useContext } from "react";
-import { useExtStoreUI } from "./store-ui";
-import { ALL, OTHER } from "./store-categories";
+import { useT, type CoreKey } from "@/i18n";
+import { useExtStoreUI, useStoreVocabulary } from "./store-ui";
+import { ALL, OTHER, shownCategory } from "./store-categories";
 import { StoreExpanded } from "./StoreCards";
 
 export type StoreSection = "Updates" | "Browse" | "Dev";
+
+const SECTION_NAMES: Record<StoreSection, CoreKey> = {
+  Updates: "store.nav.updates",
+  Browse: "store.nav.browse",
+  Dev: "store.nav.dev",
+};
 
 const CATEGORY_LIST_ID = "store-rail-categories";
 
@@ -43,7 +50,8 @@ export function StoreRail({
   const browse = useExtStoreUI((s) => s.browse);
   const wide = useContext(StoreExpanded);
   const expanded = useExtStoreUI((s) => s.railExpanded);
-  const vocabulary = useExtStoreUI((s) => s.vocabulary);
+  const t = useT();
+  const vocabulary = useStoreVocabulary();
   const onBrowse = section === "Browse";
   const listed = categories && expanded;
   const browseActive = onBrowse && (browse === "home" || !listed);
@@ -75,7 +83,7 @@ export function StoreRail({
 
   return (
     <nav
-      aria-label="Extensions"
+      aria-label={t("shell.extensions")}
       className={`${wide ? "w-52" : "w-48"} shrink-0 overflow-y-auto border-r border-border bg-surface-0/40 py-2`}
     >
       {sections.map((s) =>
@@ -90,14 +98,14 @@ export function StoreRail({
                 aria-current={browseActive ? "page" : undefined}
                 className={`min-w-0 flex-1 px-3 py-1.5 text-left text-[11px] tracking-wider ${rowText(browseActive)}`}
               >
-                Browse
+                {t(SECTION_NAMES.Browse)}
               </button>
               {categories && (
                 <button
                   onClick={() => useExtStoreUI.getState().toggleRail()}
                   aria-expanded={expanded}
                   aria-controls={CATEGORY_LIST_ID}
-                  aria-label={expanded ? "Hide categories" : "Show categories"}
+                  aria-label={t(expanded ? "store.nav.hideCategories" : "store.nav.showCategories")}
                   className="px-2 py-1.5 text-[10px] text-text-muted hover:text-text-primary"
                 >
                   {expanded ? "▾" : "▸"}
@@ -105,10 +113,10 @@ export function StoreRail({
               )}
             </div>
             {categories && (
-              <ul id={CATEGORY_LIST_ID} aria-label="Categories" hidden={!listed}>
-                {listed && categoryRow(ALL.slug, ALL.label)}
+              <ul id={CATEGORY_LIST_ID} aria-label={t("store.nav.categories")} hidden={!listed}>
+                {listed && categoryRow(ALL.slug, shownCategory(t, ALL).label)}
                 {listed && vocabulary.categories.map((c) => categoryRow(c.slug, c.label))}
-                {listed && showOther && categoryRow(OTHER.slug, OTHER.label)}
+                {listed && showOther && categoryRow(OTHER.slug, shownCategory(t, OTHER).label)}
               </ul>
             )}
           </div>
@@ -121,7 +129,7 @@ export function StoreRail({
               section === s ? "bg-surface-3" : ""
             } ${rowText(section === s)}`}
           >
-            <span>{s}</span>
+            <span>{t(SECTION_NAMES[s])}</span>
             {(badges[s] ?? 0) > 0 && (
               <span className="rounded-full bg-slider-fill px-1.5 text-[9px] font-medium leading-[14px] text-on-accent">
                 {badges[s]}

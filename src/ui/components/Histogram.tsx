@@ -396,7 +396,7 @@ export function Histogram({
             style={showClipping ? { color: "var(--color-danger)" } : undefined}
             title={tr("histogram.clipping", { key: "J" })}
           >
-            Clip
+            {tr("develop.clip")}
           </button>
         )}
       </div>

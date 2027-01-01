@@ -80,7 +80,7 @@ import { useT } from "@/i18n";
 
 function PanelErrorBoundary({ id, children }: { id: string; children: ReactNode }) {
   return (
-    <ErrorBoundary what={`Panel "${id}"`} className="p-3 text-[11px] text-danger">
+    <ErrorBoundary part="panel" id={id} className="p-3 text-[11px] text-danger">
       {children}
     </ErrorBoundary>
   );
@@ -265,7 +265,8 @@ function PanelHeader({ id }: { id: string }) {
         <span className={HEADER_CONTROL}>
           <ErrorBoundary
             key={boundaryKey(id, Accessory)}
-            what={`Panel "${id}" header`}
+            part="panelHeader"
+            id={id}
             className="truncate text-[11px] text-danger"
           >
             <Accessory />
@@ -276,7 +277,8 @@ function PanelHeader({ id }: { id: string }) {
         <span key={accId} data-extension={accExtension} className={HEADER_CONTROL}>
           <ErrorBoundary
             key={boundaryKey(accId, A)}
-            what={`Header control "${accId}"`}
+            part="headerControl"
+            id={accId}
             className="truncate text-[11px] text-danger"
           >
             <A
@@ -296,7 +298,8 @@ function PanelHeader({ id }: { id: string }) {
         <span data-extension={extensionId} className={HEADER_CONTROL}>
           <ErrorBoundary
             key={boundaryKey(id, ownSwitch)}
-            what={`Panel "${id}" switch`}
+            part="panelSwitch"
+            id={id}
             className="truncate text-[11px] text-danger"
           >
             <HeaderSwitch id={id} title={title} />

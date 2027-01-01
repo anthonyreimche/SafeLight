@@ -2,14 +2,14 @@
 REM ==========================================================================
 REM  Safelight - shared Linux package builder. Do not run directly; use the
 REM  build-linux-*.bat wrappers. Runs electron-builder inside WSL2 because
-REM  Linux targets (deb/rpm/pacman/AppImage/flatpak) cannot be built natively
+REM  Linux targets (deb/rpm/pacman/AppImage/flatpak/snap) cannot be built natively
 REM  on Windows. Heavy lifting lives in linux-build.sh.
-REM  Usage:  _build-linux.bat <deb|rpm|pacman|AppImage|flatpak>
+REM  Usage:  _build-linux.bat <deb|rpm|pacman|AppImage|flatpak|snap>
 REM  Output: release\linux\
 REM ==========================================================================
 setlocal
 if "%~1"=="" (
-  echo Usage: %~nx0 ^<deb^|rpm^|pacman^|AppImage^|flatpak^>
+  echo Usage: %~nx0 ^<deb^|rpm^|pacman^|AppImage^|flatpak^|snap^>
   exit /b 1
 )
 cd /d "%~dp0.."

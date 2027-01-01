@@ -36,7 +36,7 @@ const deps = (patch: Partial<InstallDeps> = {}): InstallDeps => ({
   install: vi.fn(async (repo: string) => manifest(repo)),
   rememberSource: vi.fn(),
   timeoutMs: 1_000,
-  where: "its page",
+  where: "page",
   ...patch,
 });
 

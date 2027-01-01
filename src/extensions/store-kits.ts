@@ -52,7 +52,7 @@ export const storeInstallDeps = (): InstallDeps => ({
   install: installFromGitHub,
   rememberSource,
   timeoutMs: SETUP_INSTALL_TIMEOUT_MS,
-  where: "its page",
+  where: "page",
 });
 
 export const isKitRunning = (id: string): boolean => useExtStoreUI.getState().kitRunning === id;

@@ -9,6 +9,7 @@
 // `npm test`.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { tEnglish } from "@/i18n";
 import {
   loadReadme,
   loadReleases,
@@ -113,12 +114,12 @@ afterEach(() => {
 
 describe("updateNote", () => {
   it("announces an installable update", () => {
-    expect(updateNote("1.0.0", update())).toBe("New version 2.0.0 available");
+    expect(updateNote(tEnglish, "1.0.0", update())).toBe("New version 2.0.0 available");
   });
 
 
   it("says which version was restored after a failed start", () => {
-    expect(updateNote("1.0.0", update({ failed: { version: "2.0.0", error: "boom" } }))).toBe(
+    expect(updateNote(tEnglish, "1.0.0", update({ failed: { version: "2.0.0", error: "boom" } }))).toBe(
       "Version 2.0.0 didn't start on this build; 1.0.0 was restored.",
     );
   });

@@ -28,7 +28,7 @@ function displayProfileStatus(
     case "loading":
       return { text: t("prefs.rendering.displayProfile.reading"), error: false };
     case "error":
-      return { text: state.error, error: true };
+      return { text: t(state.error), error: true };
     case "active": {
       const name = state.description || state.path.split(/[\\/]/).pop();
       const curve = DISPLAY_CURVE_LABEL[state.transform.curve];

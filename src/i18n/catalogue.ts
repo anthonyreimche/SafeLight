@@ -12,12 +12,14 @@ import type { LanguageCode } from "./languages";
 import actions from "./locales/actions";
 import common from "./locales/common";
 import controls from "./locales/controls";
+import develop from "./locales/develop";
 import dialogs from "./locales/dialogs";
 import dock from "./locales/dock";
 import exporting from "./locales/export";
 import extensions from "./locales/extensions";
 import kit from "./locales/kit";
 import naming from "./locales/naming";
+import notices from "./locales/notices";
 import palette from "./locales/palette";
 import photos from "./locales/photos";
 import preferences from "./locales/preferences";
@@ -27,10 +29,13 @@ import prefsMore from "./locales/prefs-more";
 import project from "./locales/project";
 import settings from "./locales/settings";
 import shell from "./locales/shell";
+import shortcuts from "./locales/shortcuts";
+import store from "./locales/store";
 import welcome from "./locales/welcome";
+import workspace from "./locales/workspace";
 
 // A new area goes in both: the spread keeps English's key types.
-const AREAS = [common, settings, shell, dialogs, dock, extensions, kit, controls, naming, preferences, prefsInterface, prefsLibrary, prefsMore, project, photos, exporting, welcome, actions, palette];
+const AREAS = [common, settings, shell, dialogs, dock, extensions, store, kit, controls, naming, preferences, prefsInterface, prefsLibrary, prefsMore, project, photos, exporting, welcome, notices, develop, shortcuts, workspace, actions, palette];
 const ENGLISH = {
   ...common.en,
   ...settings.en,
@@ -38,6 +43,7 @@ const ENGLISH = {
   ...dialogs.en,
   ...dock.en,
   ...extensions.en,
+  ...store.en,
   ...kit.en,
   ...controls.en,
   ...naming.en,
@@ -49,6 +55,10 @@ const ENGLISH = {
   ...photos.en,
   ...exporting.en,
   ...welcome.en,
+  ...notices.en,
+  ...develop.en,
+  ...shortcuts.en,
+  ...workspace.en,
   ...actions.en,
   ...palette.en,
 };

@@ -9,9 +9,11 @@
 // change reaches the network policy at the next launch, as the allowing did.
 
 import { useEffect, useState } from "react";
+import { useT } from "@/i18n";
 import { privilegedSockets } from "@/native/privileged";
 
 export function AllowedSockets({ extensionId, installed }: { extensionId: string | undefined; installed: boolean }) {
+  const t = useT();
   const [allowed, setAllowed] = useState<string[]>([]);
   const [revoked, setRevoked] = useState(false);
 
@@ -37,8 +39,7 @@ export function AllowedSockets({ extensionId, installed }: { extensionId: string
 
   return (
     <div className="text-text-muted">
-      Keeps live connections to a server address you enter. Safelight asks you before it allows each
-      address, which works from the next launch.
+      {t("store.permissions.userSockets")}
       {allowed.map((origin) => (
         <div key={origin} className="flex items-center gap-2">
           <span className="text-text-primary">{origin}</span>
@@ -46,11 +47,11 @@ export function AllowedSockets({ extensionId, installed }: { extensionId: string
             onClick={() => void disconnect(origin)}
             className="rounded px-2 py-1 text-[10px] text-text-muted hover:text-label-red"
           >
-            Disconnect
+            {t("store.permissions.disconnect")}
           </button>
         </div>
       ))}
-      {revoked && <div>A disconnected address stops working the next time Safelight starts.</div>}
+      {revoked && <div>{t("store.permissions.disconnected")}</div>}
     </div>
   );
 }

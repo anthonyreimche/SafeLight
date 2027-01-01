@@ -4,6 +4,7 @@
 // be preserved in derived versions.
 
 import { useEffect, useState } from "react";
+import { tEnglish, useT } from "@/i18n";
 import { mapLimit } from "@/project/fs";
 import { installBlock, noVersionHere } from "./release-picks";
 import type { ExtensionSearchResult, RemoteManifest } from "./types";
@@ -40,12 +41,13 @@ export function useNoVersionHere(
   catalog: Results,
   results: Results,
 ): (r: ExtensionSearchResult) => string | null {
+  const t = useT();
   const [remotes, setRemotes] = useState<ReadonlyMap<string, RemoteManifest | null>>(new Map());
   useEffect(() => {
     const remoteManifest = window.safelightNative?.plugins?.remoteManifest;
     if (!remoteManifest) return;
     const blocked = [...(catalog ?? []), ...(results ?? [])]
-      .filter((r) => installBlock(r.versions, __APP_VERSION__) !== null)
+      .filter((r) => installBlock(tEnglish, r.versions, __APP_VERSION__) !== null)
       .map((r) => r.fullName);
     let alive = true;
     void mapLimit([...new Set(blocked)], 4, async (repo) => {
@@ -57,5 +59,5 @@ export function useNoVersionHere(
       alive = false;
     };
   }, [catalog, results]);
-  return (r) => noVersionHere(r.versions, remotes.get(r.fullName), __APP_VERSION__);
+  return (r) => noVersionHere(t, r.versions, remotes.get(r.fullName), __APP_VERSION__);
 }
