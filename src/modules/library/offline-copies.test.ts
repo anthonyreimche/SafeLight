@@ -40,7 +40,7 @@ vi.mock("@/raw/photo-cache-key", () => ({
     key.split(/[@:]/)[0] === p.relPath && key.split(":")[0] !== keyOf(p).split(":")[0],
   recallDecoderVerdicts: () => null,
 }));
-vi.mock("@/raw/decode-pool", () => ({ decodePoolSize: () => 3, warmDecodePool: async () => {} }));
+vi.mock("@/raw/raw-decoder", () => ({ rawDecodesAtOnce: () => 3, warmRawDecoder: async () => {} }));
 vi.mock("@/raw/raw-cache", () => ({
   rawCacheGeneration: () => 1,
   cacheListing: async () => ({ done: new Set(), stale: new Set() }),

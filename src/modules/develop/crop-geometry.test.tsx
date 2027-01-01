@@ -35,7 +35,6 @@ import type { ImageWindow } from "@/ui/viewport-view";
 import { setCanvasTool, useCanvasToolStore } from "./canvas-tool";
 import { DevelopCanvas } from "./DevelopCanvas";
 
-vi.mock("libraw-wasm", () => ({ default: class {} }));
 
 type Render = Extract<WorkerRequest, { cmd: "render" }>;
 type Frame = Extract<WorkerResponse, { type: "frame" }>;

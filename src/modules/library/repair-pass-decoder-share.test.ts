@@ -5,26 +5,12 @@
 
 // The repair pass runs when a project opens, alongside the "Cache all"
 // pre-decode, and a photo the user opens in Develop meanwhile must not wait for
-// either. The decode chain is real from import-photos.ts down to the libraw
-// pool; libraw itself is faked, and a decode it starts never finishes, so the
-// instance it took stays taken. Time is fake.
+// either. The decode chain is real from import-photos.ts down to libraw's
+// decoder, which is faked: a decode it starts never finishes, so the place it
+// took stays taken. Time is fake.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CatalogPhoto } from "@/catalog/types";
-
-const h = vi.hoisted(() => ({
-  /** How many files libraw was handed. */
-  opens: 0,
-}));
-
-vi.mock("libraw-wasm", () => ({
-  default: class {
-    open(): Promise<void> {
-      h.opens++;
-      return new Promise<void>(() => {});
-    }
-  },
-}));
 
 vi.mock("@/catalog/exif", () => ({
   parseExif: async () => ({}),
@@ -42,7 +28,7 @@ vi.mock("./import-thumb-task", () => ({ createThumbnail: async () => new Blob(["
 vi.mock("./import-thumb-pool", () => ({ processThumb: async () => ({ ok: false }) }));
 
 vi.mock("@/raw/raw-cache", () => ({
-  DECODER_ID: "libraw",
+  librawMarkerId: () => "libraw",
   decoderMarkerId: () => "libraw",
   cachedKeys: async () => new Set<string>(),
   cacheListing: async () => ({ done: new Set<string>(), stale: new Set<string>() }),
@@ -61,14 +47,7 @@ vi.mock("@/catalog/storage", () => ({ catalogStorage: () => ({ putPhoto: async (
 vi.mock("@/state/catalog-store", () => ({ useCatalogStore: { getState: () => ({ photos: [] }) } }));
 
 import { repairMissingPreviews } from "./import-photos";
-import {
-  acquireInstance,
-  decodePoolSize,
-  disposeDecodePool,
-  releaseInstance,
-  warmDecodePool,
-} from "@/raw/decode-pool";
-import type { Instance } from "@/raw/decode-pool.test-support";
+import { LIBRAW_PLACES, startLibRawPlaces, stopFakeLibRaw, type HeldPlace } from "@/raw/fake-libraw.test-support";
 import { rawPhoto } from "@/raw/raw-photo.test-support";
 
 /** Lets every chain already under way run as far as it can. */
@@ -81,17 +60,13 @@ const unrepairedRaw = (): CatalogPhoto =>
   rawPhoto("DSC_0001.NEF", { bytes: 2 * 1024 * 1024, width: 0, height: 0 });
 
 beforeEach(() => {
-  h.opens = 0;
   vi.useFakeTimers();
-  // Each instance owns a Worker over shared memory; Node has the latter only.
-  vi.stubGlobal("Worker", class {});
   vi.spyOn(console, "log").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
-  disposeDecodePool();
 });
 
 afterEach(() => {
-  disposeDecodePool();
+  stopFakeLibRaw();
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -99,13 +74,14 @@ afterEach(() => {
 
 describe("a photo opened while previews are repaired", () => {
   it("still gets a decoder while the Cache all pre-decode holds its share", async () => {
-    await warmDecodePool();
-    // The pre-decode at the most the pool lets background work hold.
-    const preDecode: Instance[] = [];
-    for (let i = 0; i < decodePoolSize() - 1; i++) {
-      const inst = await acquireInstance({ background: true });
-      if (!inst) throw new Error("pool unavailable");
-      preDecode.push(inst);
+    let repairDecodes = 0;
+    const libraw = startLibRawPlaces({ others: () => repairDecodes++ });
+    // The pre-decode at the most the decoder lets background work hold.
+    const preDecode: HeldPlace[] = [];
+    for (let i = 0; i < LIBRAW_PLACES - 1; i++) {
+      const place = await libraw.take({ background: true });
+      if (!place) throw new Error("no place taken");
+      preDecode.push(place);
     }
     let repairEnded = false;
     void repairMissingPreviews([unrepairedRaw()], undefined, new AbortController().signal).then(
@@ -116,19 +92,19 @@ describe("a photo opened while previews are repaired", () => {
     await settle();
 
     let opened = false;
-    void acquireInstance().then(() => {
+    void libraw.take().then(() => {
       opened = true;
     });
     await settle();
 
     expect(opened).toBe(true);
     expect(repairEnded).toBe(false);
-    expect(h.opens).toBe(0);
+    expect(repairDecodes).toBe(0);
 
     // Its decode was waiting its turn, not given up: it takes the next
-    // instance the pre-decode lets go of.
-    releaseInstance(preDecode[0]);
+    // place the pre-decode lets go of.
+    preDecode[0].release();
     await settle();
-    expect(h.opens).toBe(1);
+    expect(repairDecodes).toBe(1);
   });
 });

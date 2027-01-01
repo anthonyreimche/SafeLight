@@ -29,9 +29,9 @@ import {
 import type { ChainEntry } from "./image-decoders";
 import { cutSourceSample } from "@/rendering/source-sample";
 import { getSettings } from "@/state/settings-store";
+import { readAsOf } from "./decoded-as";
 import { fileReadAgainSince, rememberLearned, hasCameraMatch, learnedMatch } from "./decode-learned";
 import { emitCacheEntryFilled } from "./cache-events";
-import { readsRawAsBefore } from "./file-reading";
 import { keepsOlderReading } from "./raw-reading";
 import { isSourceFile, sourceOriginalHeld } from "@/project/library-sources";
 
@@ -116,7 +116,6 @@ async function decodeIntoCache(
   const orientation = photo.exif?.orientation;
   const turn = manualRotation(photo.rotation ?? 0, orientation);
   const asShotMultipliers = photo.exif?.asShotMultipliers;
-  const olderReading = readsRawAsBefore(photo);
   const f = await decodeRawToFloat(
     file,
     {
@@ -126,7 +125,7 @@ async function decodeIntoCache(
       ...(turn ? { turn } : {}),
       ...(orientation !== undefined ? { orientation } : {}),
       ...(asShotMultipliers ? { asShotMultipliers } : {}),
-      ...(olderReading ? { olderReading } : {}),
+      ...readAsOf(photo),
       ...(ruledOut ? { ruledOut } : {}),
     },
     photo.relPath,
@@ -154,7 +153,7 @@ async function decodeIntoCache(
   bytes = undefined; // the whole file, held no longer than the preview needs it
   const { use: usable, newly, cache, match } = await acceptDecode(f, r, preview);
   if (signal?.aborted || !worthKeeping(f)) return "nothing";
-  const use = usable && !(newly && (await keepsOlderReading(photo, false)));
+  const use = usable && !(newly && (keepsOlderReading(photo, false)));
   // Decoders that changed while the decode was asked for made a frame kept
   // under neither their key nor these; a later pass decodes the photo again.
   const keyed = (f.signature ?? "") === signature;

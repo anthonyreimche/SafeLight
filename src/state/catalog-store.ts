@@ -15,6 +15,7 @@ import {
 } from "@/catalog/types";
 import { catalogStorage } from "@/catalog/storage";
 import { same } from "@/catalog/edit-equality";
+import { decodedByCurrent } from "@/catalog/decoded-as";
 import { CURRENT_FILE_READING } from "@/catalog/file-reading";
 import { rotateBlob, normalizeRotation } from "@/catalog/orient";
 import { mapLimit } from "@/project/fs";
@@ -38,7 +39,8 @@ import {
 /** What a background rebuild of a photo changed (see mergeRebuiltPhoto): an
  *  edited or repaired preview with its size, rotation and the edit it shows, a
  *  re-import's file details, the RAW metadata an import left pending or missed,
- *  or how a TIFF, PNG, netpbm file or RAW from an earlier version is read. */
+ *  how a TIFF, PNG, netpbm file or RAW from an earlier version is read, or the
+ *  version of a decoder a photo's edits were made on. */
 export type RebuiltChange = Partial<
   Pick<
     CatalogPhoto,
@@ -56,6 +58,7 @@ export type RebuiltChange = Partial<
     | "metadataPending"
     | "undatedBy"
     | "fileReading"
+    | "decodedAs"
     | "fileRevision"
     | "fileModified"
     | "fileHash"
@@ -348,6 +351,14 @@ interface CatalogState {
   /** Read the photos' TIFFs, PNGs and netpbm files at their own bit depth and through their
    *  profiles from now on (catalog/file-reading.ts), as one undo step. */
   readInFull: (ids: string[]) => Promise<void>;
+  /** Read the photos by the version of their decoder that runs from now on, as one
+   *  undo step (decoded-as.ts). Persists. */
+  readByCurrentDecoder: (ids: string[]) => Promise<void>;
+  /** Note on the photos, by id, the version of their decoder their edits were made
+   *  on. Persists; not an undo step. */
+  noteDecodedAs: (notes: ReadonlyMap<string, string>) => Promise<void>;
+  /** Take on notes this window's storage made and holds already. */
+  showDecodedAs: (notes: ReadonlyMap<string, string>) => void;
 
   setRating: (id: string, rating: number) => Promise<void>;
   setColorLabel: (id: string, label: ColorLabel) => Promise<void>;
@@ -905,6 +916,18 @@ export const useCatalogStore = create<CatalogState>((set, get) => {
         return rest;
       }),
     readInFull: (ids) => commit(ids, (p) => ({ ...p, fileReading: CURRENT_FILE_READING }), true),
+    readByCurrentDecoder: (ids) => commit(ids, (p) => ({ ...p, decodedAs: decodedByCurrent(p) }), true),
+    noteDecodedAs: (notes) => commit([...notes.keys()], (p) => ({ ...p, decodedAs: notes.get(p.id) ?? p.decodedAs })),
+    showDecodedAs: (notes) =>
+      set((s) => ({
+        photos: keepStructure(
+          s.photos,
+          s.photos.map((p) => {
+            const decodedAs = notes.get(p.id);
+            return decodedAs === undefined ? p : { ...p, decodedAs };
+          }),
+        ),
+      })),
 
     setRating: (id, rating) => commit([id], (p) => ({ ...p, rating }), true),
     setColorLabel: (id, colorLabel) =>

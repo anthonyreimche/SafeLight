@@ -39,7 +39,6 @@
     "electron": "^45.2.3",
     "electron-builder": "^26.18.0",
     "jsdom": "^29.1.1",
-    "libraw-wasm": "^1.4.0",
     "playwright": "^1.62.0",
     "png-to-ico": "^3.0.1",
     "react": "^19.2.7",
@@ -48,6 +47,7 @@
     "sharp": "^0.35.1",
     "tailwindcss": "^4.3.1",
     "typescript": "~6.0.3",
+    "utif2": "^4.1.0",
     "vite": "^8.0.16",
     "vitest": "^4.1.10",
     "zustand": "^5.0.14"
@@ -436,9 +436,6 @@
   },
   "dependencies": {
     "isomorphic-git": "1.45.1",
-    "libheif-js": "1.23.5",
-    "onnxruntime-web": "1.31.1",
-    "pako": "^1.0.11",
-    "utif2": "^4.1.0"
+    "onnxruntime-web": "1.31.1"
   }
 }

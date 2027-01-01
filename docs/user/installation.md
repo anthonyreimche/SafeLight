@@ -225,7 +225,7 @@ Sources are rsynced to a native ext4 directory inside WSL (`~/.cache/safelight-l
 
 You can also build Linux packages from a Mac the same way as on Linux (`npx electron-builder --linux <target>`), provided the target's tooling (`rpmbuild`, etc.) is installed via Homebrew.
 
-> **Why a desktop app at all?** RAW decoding runs libraw-wasm on shared memory in a worker, which requires a cross-origin-isolated secure context. The Electron shell serves the app over a privileged `app://` scheme with COOP/COEP headers and pins Chromium to the fast GPU path (discrete GPU, D3D11 ANGLE, no software fallback). See [Architecture](../dev/architecture.md#electron-shell).
+> **Why a desktop app at all?** RAW decoding runs LibRaw on shared memory in a worker, which requires a cross-origin-isolated secure context. The Electron shell serves the app over a privileged `app://` scheme with COOP/COEP headers and pins Chromium to the fast GPU path (discrete GPU, D3D11 ANGLE, no software fallback). See [Architecture](../dev/architecture.md#electron-shell).
 
 ### Production web build
 
@@ -340,7 +340,7 @@ sudo dnf install libXScrnSaver libappindicator-gtk3
 
 **RAW files look soft or load as small previews (browser)** — full-speed RAW decoding requires cross-origin isolation (`SharedArrayBuffer`), which the plain Vite dev server does not guarantee. Use the desktop app for full-resolution decoding. If you must use the browser, confirm the server sends `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`.
 
-**Unsupported RAW format / file shows as grey tile** — Safelight falls back to the embedded JPEG preview if libraw-wasm can't decode the file, and Develop's corner says "Preview (Safelight can't open this RAW yet)". A file with no usable preview at all shows a warning tile; hover it for the reason. Once two launches have failed on a file, Safelight stops trying it on every open. After updating Safelight, **Re-import** the photo or use **Preferences ▸ Previews ▸ Clear preview cache** to try it again. [Supported Cameras](supported-cameras.md) lists the cameras this version's decoder reads. A very new camera may need a newer decoder than Safelight has. Open a GitHub issue if your camera is listed but fails.
+**Unsupported RAW format / file shows as grey tile** — Safelight falls back to the embedded JPEG preview if no decoder can read the file, and Develop's corner says "Preview (Safelight can't open this RAW yet)". A file with no usable preview at all shows a warning tile; hover it for the reason. Once two launches have failed on a file, Safelight stops trying it on every open. After updating Safelight, **Re-import** the photo or use **Preferences ▸ Previews ▸ Clear preview cache** to try it again. [Supported Cameras](supported-cameras.md) lists the cameras this version's decoder reads. A very new camera may need a newer decoder than Safelight has. Open a GitHub issue if your camera is listed but fails.
 
 **Colours look wrong after decoding** — Safelight renders RAW files with each camera's standard colour matrix. It doesn't use camera-maker or Adobe profiles (DCP) yet, so colours can differ from the camera's own JPEG or from Lightroom. Try another display transform in Develop's bottom bar. If one camera looks clearly wrong, open a GitHub issue with a sample file.
 

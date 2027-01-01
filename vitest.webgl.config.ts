@@ -15,8 +15,6 @@ const pkg = JSON.parse(
   readFileSync(path.resolve(__dirname, "package.json"), "utf-8"),
 ) as { version: string };
 
-const LIBRAW_VENDOR = path.resolve(__dirname, "src/raw/vendor/libraw-wasm/index.js");
-
 export default defineConfig({
   cacheDir: "node_modules/.vite-cache",
   define: { __APP_VERSION__: JSON.stringify(pkg.version) },
@@ -26,11 +24,9 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "src"),
-      "libraw-wasm": LIBRAW_VENDOR,
     },
   },
   optimizeDeps: {
-    exclude: ["libraw-wasm"],
     // Named up front: found mid-run, they make Vite reload the page, and a
     // spec that renders React then meets two copies of it on a fresh cache.
     include: ["react", "react-dom", "react-dom/client", "react/jsx-dev-runtime", "zustand", "zustand/react/shallow"],

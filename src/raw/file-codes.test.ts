@@ -12,9 +12,24 @@ import { encodePng16 } from "@/modules/export/png16";
 import { encodeTiff } from "@/modules/export/tiff";
 import { buildIccProfile, pngChunk } from "@/rendering/color-space";
 import { grayIccProfile, lutIccProfile } from "@/rendering/icc.test-support";
-import { codesFrame, codesPicture, codesThumb, readFileCodes, readFilePreview, type FileCodes } from "./file-codes";
+import { codesFrom } from "./carried-decoders.test-support";
+import * as fileCodes from "./file-codes";
+import { codesFrame, codesPicture, codesThumb, type FileCodes } from "./file-codes";
 import { halfBits, halfToFloat32 } from "./half-float";
 import { field, TYPE, buildTiffWithTrailer, type Field } from "./tiff.test-support";
+
+type Decoder = Parameters<typeof codesFrom>[1];
+
+/** A file's codes as its decoder and core read them together. */
+async function readFileCodes(file: Blob, decoder: Decoder): Promise<FileCodes | null> {
+  const from = await codesFrom(file, decoder);
+  return from && fileCodes.readFileCodes(from);
+}
+
+async function readFilePreview(file: Blob | ArrayBuffer, decoder: Decoder, maxEdge: number): Promise<fileCodes.FilePreview | null> {
+  const from = await codesFrom(file instanceof Blob ? file : new Blob([file]), decoder, { targetEdge: maxEdge });
+  return from && fileCodes.readFilePreview(from, maxEdge);
+}
 
 const srgbDecode = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
 
@@ -452,11 +467,18 @@ describe("a netpbm file's codes", () => {
   });
 
   it.each([
-    ["holds 8 bits", () => new Blob(["P5 2 1 255\n", Uint8Array.of(1, 2)])],
-    ["is a bitmap", () => new Blob(["P1 2 1\n01"])],
+    ["holds 8 bits", () => new Blob(["P5 2 1 255\n", Uint8Array.of(1, 2)]), [1, 1, 1, 255, 2, 2, 2, 255]],
+    ["is a bitmap", () => new Blob(["P1 2 1\n01"]), [255, 255, 255, 255, 0, 0, 0, 255]],
+  ])("are opaque 8-bit RGBA where it %s", async (_, file, rgba) => {
+    const codes = await readFileCodes(file(), "netpbm");
+    expect(codes).toMatchObject({ channels: 4, bits: 8, colour: null });
+    expect([...(codes?.data ?? [])]).toEqual(rgba);
+  });
+
+  it.each([
     ["is cut short", () => binary("P5 3 1 65535\n", [1, 2])],
     ["says something else", () => new Blob(["P2 2 1 65535\n12 x"])],
-  ])("are left to the older reading where it %s", async (_, file) => {
+  ])("are none where it %s", async (_, file) => {
     expect(await readFileCodes(file(), "netpbm")).toBeNull();
   });
 });

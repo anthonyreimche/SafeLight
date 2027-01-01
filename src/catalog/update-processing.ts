@@ -6,7 +6,8 @@
 // Move Library photos from the older processing to the current one without
 // opening Develop. Each photo gets one appended history step that raises only the
 // process version, so every other setting stays and the step can be undone. A
-// photo edited on the older reading of its file takes the current one with it
+// photo edited on the older reading of its file, or on an earlier version of its
+// decoder, takes the current one with it
 // (update-file-reading.ts). The open photo's own button is develop-store's
 // updateProcessing.
 

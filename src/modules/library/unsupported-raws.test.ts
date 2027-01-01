@@ -49,7 +49,6 @@ vi.mock("@/raw/cache-bridge", () => ({
 }));
 
 vi.mock("@/raw/decode", () => ({
-  decodeRawToBitmap: async () => null,
   decodeRawToFloat: async (
     _file: Blob,
     request?: { background?: boolean; signal?: AbortSignal },
@@ -79,11 +78,11 @@ vi.mock("@/catalog/exif", () => ({
 vi.mock("./import-thumb-task", () => ({ createThumbnail: async () => new Blob(["thumb"]) }));
 vi.mock("./import-thumb-pool", () => ({ processThumb: async () => ({ ok: false }) }));
 
-vi.mock("@/raw/libraw-wasm-adapter", () => ({
-  extractRawMetadata: async () => undefined,
+vi.mock("@/raw/raw-decoder", () => ({
+  readRawInfo: async () => undefined,
+  rawDecodesAtOnce: () => 3,
+  warmRawDecoder: async () => {},
 }));
-
-vi.mock("@/raw/decode-pool", () => ({ decodePoolSize: () => 3, warmDecodePool: async () => {} }));
 
 vi.mock("@/state/settings-store", () => ({
   getSettings: () => ({
@@ -225,7 +224,7 @@ describe("the Cache all pass and a RAW the decoder can't use", () => {
     const { cache } = await session();
     const key = cache.rawCacheKey(photo.relPath, photo.fileSize, 0);
     const final = cache.decodeMarkerKey(key, "unsupported");
-    h.stored.set(final.replace(cache.DECODER_ID, "libraw-0.21.3+1"), "an older session");
+    h.stored.set(final.replace(cache.librawMarkerId(), "libraw-0.21.3+1"), "an older session");
 
     await passesInNewSessions(photo, 1);
 

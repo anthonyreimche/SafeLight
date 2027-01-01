@@ -18,8 +18,8 @@ import {
 } from "./official-extensions";
 
 describe("the official extensions list", () => {
-  it("has a row for each of the 23 official extensions", () => {
-    expect(OFFICIAL_EXTENSIONS).toHaveLength(23);
+  it("has a row for each of the 28 official extensions", () => {
+    expect(OFFICIAL_EXTENSIONS).toHaveLength(28);
   });
 
   it("gives every row its own id under safelight and its own repository", () => {
@@ -55,18 +55,24 @@ describe("the official extensions list", () => {
     expect(ids).toContain(DEVTOOLS_EXTENSION_ID);
   });
 
-  it("makes every row essential but Developer Tools", () => {
+  it("makes every row essential but Developer Tools and those that come with Safelight", () => {
     expect(OFFICIAL_EXTENSIONS.filter((e) => !e.essential).map((e) => e.id)).toEqual([
       "safelight.devtools",
+      "safelight.libraw",
+      "safelight.heif",
+      "safelight.tiff",
+      "safelight.netpbm",
+      "safelight.dng",
     ]);
+    expect(OFFICIAL_EXTENSIONS.filter((e) => e.bundled).map((e) => e.id)).toEqual(["safelight.libraw", "safelight.heif", "safelight.tiff", "safelight.netpbm", "safelight.dng"]);
   });
 
-  it("keeps Accessibility and Developer Tools across layouts, and nothing else", () => {
+  it("keeps Accessibility, Developer Tools and the decoders across layouts, and nothing else", () => {
     expect(
       OFFICIAL_EXTENSIONS.filter((e) => e.keepAcrossLayouts)
         .map((e) => e.id)
         .sort(),
-    ).toEqual(["safelight.accessibility", "safelight.devtools"]);
+    ).toEqual(["safelight.accessibility", "safelight.devtools", "safelight.dng", "safelight.heif", "safelight.libraw", "safelight.netpbm", "safelight.tiff"]);
   });
 });
 

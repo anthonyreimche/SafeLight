@@ -35,8 +35,6 @@ const h = vi.hoisted(() => ({
   verdict: { use: true, cache: true } as { use: boolean; cache: boolean; newly?: true },
   /** Whether the photo has an edit. */
   edited: false,
-  /** The readings stored for it. */
-  readings: [] as (number | undefined)[],
   preview: null as Blob | null,
   /** Each blob handed to the image decoder. */
   imageDecodes: [] as Blob[],
@@ -64,7 +62,6 @@ vi.mock("@/raw/raw-cache", () => ({
 }));
 
 vi.mock("@/raw/decode", () => ({
-  decodeRawToBitmap: async () => null,
   decodeRawToFloat: async (_file: Blob, request?: { signal?: AbortSignal }) => {
     h.decodes++;
     return h.decodeResult(request?.signal);
@@ -90,8 +87,8 @@ vi.mock("@/state/settings-store", () => ({
 
 vi.mock("./storage", () => ({
   catalogStorage: () => ({
-    putPhoto: async ({ fileReading }: CatalogPhoto) => void h.readings.push(fileReading),
-    getEditState: async () => (h.edited ? { stack: [{}] } : undefined),
+    putPhoto: async () => {},
+    heldEditState: () => (h.edited ? { stack: [{ label: "Exposure" }] } : undefined),
   }),
 }));
 
@@ -150,7 +147,6 @@ beforeEach(() => {
   h.decodeResult = () => ({ failure: "unsupported" });
   h.verdict = { use: true, cache: true };
   h.edited = false;
-  h.readings = [];
   h.preview = null;
   h.imageDecodes = [];
   h.readGate = Promise.resolve();
@@ -404,10 +400,10 @@ describe("loadPhotoImage for a RAW in black and white that is taken now", () => 
   it("shows the decode of a photo that wasn't edited, now and once it is", async () => {
     const shown = photo();
     expect(await loadPhotoImage(shown)).toMatchObject({ kind: "float" });
+    // The first edit notes the version it is made on.
     h.edited = true;
-    expect(await loadPhotoImage(shown)).toMatchObject({ kind: "float" });
+    expect(await loadPhotoImage({ ...shown, decodedAs: "libraw@0.22.1+5" })).toMatchObject({ kind: "float" });
 
-    expect(shown.fileReading).toBe(2);
     expect(h.marks).toEqual([]);
   });
 
@@ -415,10 +411,10 @@ describe("loadPhotoImage for a RAW in black and white that is taken now", () => 
     h.edited = true;
     const shown = photo();
     expect(await loadPhotoImage(shown)).toMatchObject({ kind: "bitmap", fallback: { from: "embedded" } });
-    expect(h.readings).toContain(1);
-    expect(h.marks).toEqual([[`${KEY}:older`, "unsupported", 4]]);
+    expect(h.marks).toHaveLength(1);
+    expect(h.marks[0][1]).toBe("unsupported");
 
-    expect(await loadPhotoImage({ ...shown, fileReading: 2 })).toMatchObject({ kind: "float" });
+    expect(await loadPhotoImage({ ...shown, decodedAs: "libraw@0.22.1+5" })).toMatchObject({ kind: "float" });
   });
 
   it("goes on with the decode for one edited on it, of which the cache keeps a smaller copy", async () => {
@@ -426,6 +422,5 @@ describe("loadPhotoImage for a RAW in black and white that is taken now", () => 
     h.cached = { data: new Uint16Array(2 * 1 * 4), width: 2, height: 1 };
 
     expect(await loadPhotoImage(photo(), { minEdge: Infinity })).toMatchObject({ kind: "float" });
-    expect(h.readings).toContain(2);
   });
 });

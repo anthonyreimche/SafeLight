@@ -12,8 +12,9 @@ import { create } from "zustand";
 /** One running extension: where it came from and what to call it. */
 export interface RunningInstance {
   id: string;
-  /** "locked": a version a workspace brought back for as long as it is open. */
-  source: "builtin" | "installed" | "dev" | "locked";
+  /** "locked": a version a workspace brought back for as long as it is open.
+   *  "bundled": the copy that comes with Safelight. */
+  source: "builtin" | "installed" | "dev" | "locked" | "bundled";
   name: string;
   version: string;
 }

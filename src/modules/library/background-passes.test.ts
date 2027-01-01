@@ -68,8 +68,7 @@ vi.mock("@/raw/raw-preview", async (importOriginal) => ({
       : null,
 }));
 
-vi.mock("@/raw/netpbm", () => ({ isNetpbmName: () => false, decodeNetpbm: async () => null }));
-vi.mock("@/raw/tiff-image", () => ({ isTiffName: () => false, decodeTiff: async () => null }));
+vi.mock("@/raw/netpbm", () => ({ isNetpbmName: () => false }));
 vi.mock("./import-thumb-task", () => ({
   createThumbnail: async () => {
     h.thumbnails++;
@@ -80,7 +79,6 @@ vi.mock("./import-thumb-task", () => ({
 vi.mock("./import-thumb-pool", () => ({ processThumb: async () => ({ ok: false }) }));
 
 vi.mock("@/raw/decode", () => ({
-  decodeRawToBitmap: async () => null,
   decodeRawToFloat: async (_file: Blob, request?: Request) => {
     h.floatDecodes.push(request);
     h.whileDecoding();
@@ -94,17 +92,17 @@ vi.mock("@/raw/accept-decode", () => ({
   acceptDecode: async () => ({ use: true, cache: true }),
 }));
 
-vi.mock("@/raw/libraw-wasm-adapter", () => ({
-  extractRawMetadata: async (_buffer: ArrayBuffer, request?: Request) => {
+vi.mock("@/raw/raw-decoder", () => ({
+  readRawInfo: async (_file: File, request?: Request) => {
     h.metadataReads.push(request);
     return undefined;
   },
+  rawDecodesAtOnce: () => 3,
+  warmRawDecoder: async () => {},
 }));
 
-vi.mock("@/raw/decode-pool", () => ({ decodePoolSize: () => 3, warmDecodePool: async () => {} }));
-
 vi.mock("@/raw/raw-cache", () => ({
-  DECODER_ID: "libraw",
+  librawMarkerId: () => "libraw",
   decoderMarkerId: () => "libraw",
   cachedKeys: async () => new Set<string>(),
   cacheListing: async () => ({ done: new Set<string>(), stale: new Set<string>() }),

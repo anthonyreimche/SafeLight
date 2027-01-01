@@ -10,8 +10,12 @@
 // them not to throw; anything that depends on the geometry they would produce
 // is stubbed per-test instead, where the expected numbers are visible.
 
-import { afterEach } from "vitest";
+import { afterEach, vi } from "vitest";
 import { cleanup, configure } from "@testing-library/react";
+
+// The extensions that come with Safelight change with its releases: a test that needs
+// one gives its own list (src/extensions/bundled.test.tsx).
+vi.mock("@/extensions/bundled-extensions.json", () => ({ default: { extensions: [] } }));
 
 // `globals` is off, so Testing Library can't install its own auto-cleanup.
 afterEach(cleanup);

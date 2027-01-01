@@ -1,0 +1,36 @@
+{
+  "id": "safelight.netpbm",
+  "name": "Netpbm Decoder",
+  "version": "1.0.0",
+  "description": "Opens PPM, PGM, PBM and PNM images, up to 16 bits. It comes with Safelight; install another version here to go back to an earlier one or to try a newer one.",
+  "author": "Anthony Reimche",
+  "main": "dist/index.js",
+  "license": "GPL-3.0-only",
+  "categories": [
+    "library"
+  ],
+  "keywords": [
+    "Netpbm",
+    "PPM",
+    "PGM",
+    "PBM",
+    "PNM",
+    "decoder"
+  ],
+  "decodes": [
+    ".ppm",
+    ".pgm",
+    ".pbm",
+    ".pnm"
+  ],
+  "repository": "anthonyreimche/netpbm-decoder",
+  "minAppVersion": "3.4.0",
+  "languages": {
+    "available": [
+      "fr",
+      "de",
+      "zh-Hans",
+      "zh-Hant"
+    ]
+  }
+}

@@ -1198,7 +1198,7 @@ async function drawOne(
   const sourceEdge = Math.min(sourceEdgeFor(w, h, region, settings.longEdge ?? null), renderer.maxTextureEdge);
   let standIn: StandInKind | undefined;
   if (hasRunningFileType(photo.filename)) standIn = "still";
-  else if (prepared.cutShort) standIn = "incomplete";
+  else if (prepared.cutShort || image.incomplete) standIn = "incomplete";
   else if (image.kind === "bitmap" && image.fallback) standIn = "preview";
   else if (image.standIn) standIn = "decoder";
   else if (drawnSmaller(image, region, settings.longEdge ?? null, sourceEdge)) standIn = "smaller";

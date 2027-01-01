@@ -1,10 +1,10 @@
 <!-- Written by build-scripts/supported-cameras/update.mjs. Change that, not this file. -->
 # Supported Cameras
 
-Safelight reads RAW files with LibRaw 0.22.1. This page keeps two things apart:
+Safelight reads RAW files with LibRaw 0.22.3. This page keeps two things apart:
 
-- **[Tried in Safelight](#tried-in-safelight)**: 134 cameras whose files were opened in Safelight, and what came of it.
-- **[What the decoder lists](#what-the-decoder-lists)**: 1,257 cameras that LibRaw 0.22.1 says it reads. That is LibRaw's own statement. Most of them haven't been tried in Safelight.
+- **[Tried in Safelight](#tried-in-safelight)**: 141 cameras whose files were opened in Safelight, and what came of it.
+- **[What the decoder lists](#what-the-decoder-lists)**: 1,257 cameras that LibRaw 0.22.3 says it reads. That is LibRaw's own statement. Most of them haven't been tried in Safelight.
 
 You can also [search the list](https://anthonyreimche.github.io/SafeLight/site/cameras.html) on the website.
 
@@ -50,9 +50,16 @@ One file of each camera was exported at full size. "Opens" means that the pictur
 | Canon EOS M3 | CR2 | Opens | 3.3.1 |
 | Canon EOS R7 | CR3 | Opens | 3.3.1 |
 | Canon EOS-1D X | CR2 | Opens | 3.3.1 |
+| Canon PowerShot G1 | CRW | Opens | 3.4.0 |
 | Canon PowerShot G1 X Mark II | CR2 | Opens | 3.3.1 |
+| Canon PowerShot G2 | CRW | Opens | 3.4.0 |
+| Canon PowerShot G3 | CRW | Opens | 3.4.0 |
+| Canon PowerShot G6 | CRW | Opens | 3.4.0 |
 | Canon PowerShot G7 X | CR2 | Opens | 3.3.1 |
 | Canon PowerShot G16 | CR2 | Opens | 3.3.1 |
+| Canon PowerShot Pro70 | CRW | Opens | 3.4.0 |
+| Canon PowerShot S45 | CRW | Opens | 3.4.0 |
+| Canon PowerShot S60 | CRW | Opens | 3.4.0 |
 | Canon PowerShot S90 | CR2 | Opens | 3.3.1 |
 | Canon PowerShot SD750 / IXUS 75 / IXY Digital 90 (CHDK hack) | CRW | Opens | 3.3.1 |
 | Canon PowerShot SX60 HS | CR2 | Opens | 3.3.1 |

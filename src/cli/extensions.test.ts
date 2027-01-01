@@ -8,6 +8,9 @@ import os from "node:os";
 import path from "node:path";
 import zlib from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+// Those that come with Safelight have included-extensions.test.ts.
+vi.mock("@/extensions/bundled-extensions.json", () => ({ default: { extensions: [] } }));
+
 import { createExtensionService } from "./extensions";
 import { CliError, type CliEnv, type ExtensionService, type InstallRisk } from "./types";
 

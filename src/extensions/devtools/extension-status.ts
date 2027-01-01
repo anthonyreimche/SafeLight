@@ -12,6 +12,7 @@ import { useSyncExternalStore } from "react";
 import type { DevExtensionInfo, DevtoolsExtensions } from "../api/devtools";
 import type { ExtensionManifest } from "../types";
 import { useCallbackFailures } from "../guard";
+import { listExtensions } from "../bundled";
 import { useDisabledExtensions, useInstalledPlugins } from "../loader";
 import { useRunningPlugins, type RunningInstance } from "../running-plugins";
 import { useStartFailures } from "../start-failures";
@@ -26,6 +27,8 @@ let manifestsRequested = false;
 let refreshGen = 0;
 let cached: readonly DevExtensionInfo[] = [];
 
+const standsIn = ({ source }: RunningInstance): boolean => source === "locked" || source === "bundled";
+
 function join(): DevExtensionInfo[] {
   const { instances } = useRunningPlugins.getState();
   const disabled = new Set(useDisabledExtensions.getState().ids);
@@ -33,9 +36,10 @@ function join(): DevExtensionInfo[] {
   const callbackFailures = useCallbackFailures.getState();
   const devItems = useDevFolder.getState().items;
 
-  // A workspace's kept version (#332) stands in for the installed one.
+  // A workspace's kept version (#332), or the copy that comes with Safelight,
+  // stands in for the installed one.
   const instance = (id: string, source: RunningInstance["source"]) =>
-    instances.find((i) => i.id === id && (i.source === source || (source === "installed" && i.source === "locked")));
+    instances.find((i) => i.id === id && (i.source === source || (source === "installed" && standsIn(i))));
   const info = (who: Identity, devError: string | null): DevExtensionInfo => ({
     ...who,
     running: instance(who.id, who.source) !== undefined,
@@ -44,12 +48,12 @@ function join(): DevExtensionInfo[] {
     callbackFailures: who.id in callbackFailures ? 1 : 0,
     devError,
   });
-  // A locked copy is listed as the installed extension it stands in for.
+  // Either is listed as the installed extension it stands in for.
   const identity = (i: RunningInstance): Identity => ({
     id: i.id,
     name: i.name,
     version: i.version,
-    source: i.source === "locked" ? "installed" : i.source,
+    source: i.source === "locked" || i.source === "bundled" ? "installed" : i.source,
   });
 
   const devIds = new Set([...devItems.map((i) => i.id), ...instances.filter((i) => i.source === "dev").map((i) => i.id)]);
@@ -60,7 +64,7 @@ function join(): DevExtensionInfo[] {
       return live ? identity(live) : { id: m.id, name: m.name, version: m.version, source: "installed" };
     });
   for (const live of instances)
-    if ((live.source === "installed" || live.source === "locked") && !installed.some((i) => i.id === live.id))
+    if ((live.source === "installed" || standsIn(live)) && !installed.some((i) => i.id === live.id))
       installed.push(identity(live));
 
   const dev = devItems.map((item) => {
@@ -92,10 +96,8 @@ function recompute(): void {
 
 function refreshManifests(): void {
   manifestsRequested = true;
-  const native = window.safelightNative;
-  if (!native) return;
   const gen = ++refreshGen;
-  native.plugins.list().then(
+  listExtensions().then(
     (list) => {
       if (gen !== refreshGen) return;
       manifests = list;

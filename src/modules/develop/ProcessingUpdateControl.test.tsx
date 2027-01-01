@@ -7,7 +7,7 @@
 // processing. It is only there for a photo on the older processing, and one
 // click is one undoable step.
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // The store's commits broadcast to sibling windows; not under test here.
 vi.mock("@/state/broadcast", () => ({
@@ -25,6 +25,7 @@ import {
 } from "@/catalog/types";
 import { CURRENT_FILE_READING, LEGACY_FILE_READING } from "@/catalog/file-reading";
 import { photo as catalogPhoto } from "@/catalog/stored-edit.fixtures";
+import { startFakeLibRaw, stopFakeLibRaw } from "@/raw/fake-libraw.test-support";
 import { useCatalogStore } from "@/state/catalog-store";
 import { useDevelopStore } from "@/state/develop-store";
 import { ProcessingUpdateControl } from "./ProcessingUpdateControl";
@@ -71,6 +72,7 @@ function seedReading(fileReading: number | undefined) {
   useCatalogStore.setState({ photos: [{ ...catalogPhoto("photo-1"), filename: "scan.tif", fileReading }] });
 }
 
+afterEach(stopFakeLibRaw);
 beforeEach(() => {
   useDevelopStore.setState(INITIAL, true);
   useCatalogStore.setState({ photos: [] });
@@ -126,6 +128,24 @@ describe("ProcessingUpdateControl", () => {
     seedReading(reading);
     const { container } = render(<ProcessingUpdateControl />);
     expect(container.firstChild).toBeNull();
+  });
+
+  it.each([
+    [CURRENT_PROCESS_VERSION, /^This photo was edited on an earlier version of its RAW decoder\. .* Undo puts it back\.$/],
+    [LEGACY_PROCESS_VERSION, /^This photo uses the older processing, .* earlier version of its RAW decoder\. .* Undo twice puts it back\.$/],
+  ])("offers the update on a RAW edited on an earlier version of its decoder (processing %i)", async (processing, tooltip) => {
+    startFakeLibRaw(async () => null, { version: "0.22.3+1", readsAs: ["0.22.1+4"] });
+    seedPhoto(processing);
+    const edited = { ...catalogPhoto("photo-1"), filename: "a.nef", relPath: "a.nef", decodedAs: "libraw@0.22.1+4" };
+    useCatalogStore.setState({ photos: [edited] });
+    const user = userEvent.setup();
+    render(<ProcessingUpdateControl />);
+    expect(update().getAttribute("title")).toMatch(tooltip);
+
+    await user.click(update());
+
+    expect(useCatalogStore.getState().photos[0].decodedAs).toBe("libraw@0.22.3+1");
+    expect(maybeUpdate()).toBeNull();
   });
 
   it("asks the store to update the photo when clicked", async () => {

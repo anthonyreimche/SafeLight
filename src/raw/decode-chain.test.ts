@@ -26,18 +26,19 @@ const h = vi.hoisted(() => ({
   extensionAnswer: null as ((request: ImageDecodeRequest) => Promise<DecodedImageResult | null>) | null,
 }));
 
-vi.mock("./libraw-wasm-adapter", () => ({
-  decodeRawFloatViaLibRaw: async (buffer: ArrayBuffer) => {
+vi.mock("./libraw-decode", () => ({
+  decodeByLibRaw: async (_file: Blob, _name: string, _request: unknown, read: () => Promise<ArrayBuffer>) => {
+    const buffer = await read();
     h.libraw.push(new TextDecoder().decode(buffer));
     if (!h.librawAnswer) throw new Error("no answer set");
     return h.librawAnswer();
   },
 }));
 
-import { decodeRawToBitmap, decodeRawToFloat } from "./decode";
+import { decodeRawToFloat } from "./decode";
 
 const EXTENSION = "ext.raw/fast@1.2.0";
-const LIBRAW = "libraw-0.22.1+5";
+const LIBRAW = "libraw-0.22.1+4";
 
 const raw = (name: string): File => new File([name], name, { lastModified: 1 });
 
@@ -398,26 +399,6 @@ describe("decodeRawToFloat taking over a decode nobody waits for", () => {
   });
 });
 
-describe("decodeRawToBitmap", () => {
-  it("leaves a RAW an extension's decoder leads for to the float decode, unread", async () => {
-    extensionFirst();
-    const file = raw("E1.DNG");
-    const reads = vi.spyOn(file, "arrayBuffer");
-
-    expect(await decodeRawToBitmap(file)).toBeNull();
-    expect(reads).not.toHaveBeenCalled();
-  });
-
-  it("reads it while libraw leads", async () => {
-    const file = raw("E2.DNG");
-    const reads = vi.spyOn(file, "arrayBuffer");
-
-    await decodeRawToBitmap(file);
-
-    expect(reads).toHaveBeenCalled();
-  });
-});
-
 // A decoder that checks files first (`accepts`) and declines one is passed by:
 // the file decodes, and is kept, as with libraw alone.
 describe("a leading decoder that declines the file", () => {
@@ -448,11 +429,6 @@ describe("a leading decoder that declines the file", () => {
 
     expect(h.libraw).toEqual([]);
     expect(image).toMatchObject({ decoder: EXTENSION, signature: "ext.raw/fast@1.2.0>libraw" });
-  });
-
-  it("leaves the bitmap decode to libraw's chain for a file it declined", async () => {
-    await decodeRawToFloat(raw("D3.NEF"));
-    expect(await decodeRawToBitmap(raw("D3.NEF"))).toBeNull();
   });
 });
 

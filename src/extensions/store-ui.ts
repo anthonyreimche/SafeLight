@@ -98,6 +98,8 @@ export function updateNote(t: Translate, installedVersion: string, upd: ExtUpdat
 }
 
 interface ExtStoreUI {
+  /** What the window searches for as it opens, once. */
+  pendingQuery: string | null;
   view: "list" | "detail";
   /** Selected extension: a repo "owner/repo" or a built-in id like "core.hsl". */
   selected: string | null;
@@ -155,6 +157,7 @@ export const useExtStoreUI = create<ExtStoreUI>((set) => ({
   view: "list",
   selected: null,
   pendingDetail: null,
+  pendingQuery: null,
   sort: "popular",
   searchSort: "best",
   owned: "all",

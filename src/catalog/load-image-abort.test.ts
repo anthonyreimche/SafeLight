@@ -39,7 +39,6 @@ const h = vi.hoisted(() => ({
   previewReads: 0,
   preview: null as Blob | null,
   /** How many times the 8-bit RAW decoder ran. */
-  bitmapDecodes: 0,
   /** How many blobs were handed to the image decoder. */
   imageDecodes: 0,
 }));
@@ -58,10 +57,6 @@ vi.mock("@/raw/raw-cache", () => ({
 }));
 
 vi.mock("@/raw/decode", () => ({
-  decodeRawToBitmap: async () => {
-    h.bitmapDecodes++;
-    return null;
-  },
   decodeRawToFloat: (_file: Blob, request?: Request) => {
     h.decodes.push(request);
     return h.decodeResult();
@@ -158,7 +153,6 @@ beforeEach(() => {
   h.decodeResult = () => Promise.resolve(null);
   h.previewReads = 0;
   h.preview = null;
-  h.bitmapDecodes = 0;
   h.imageDecodes = 0;
   vi.stubGlobal("createImageBitmap", async (): Promise<ImageBitmap> => {
     h.imageDecodes++;
@@ -221,11 +215,9 @@ describe("loadPhotoImage for a load the user abandoned", () => {
     const image = await loadPhotoImage(rawPhoto(), { signal: opened.signal });
 
     expect(image).toBeNull();
-    expect(h.bitmapDecodes).toBe(0);
   });
 
   it("decodes nothing more when its RAW path throws after it was abandoned", async () => {
-    // The 8-bit fallback runs a full libraw decode of its own, outside the pool.
     const opened = new AbortController();
     h.decodeResult = () => {
       opened.abort();
@@ -235,7 +227,6 @@ describe("loadPhotoImage for a load the user abandoned", () => {
     const image = await loadPhotoImage(rawPhoto(), { signal: opened.signal });
 
     expect(image).toBeNull();
-    expect(h.bitmapDecodes).toBe(0);
     expect(h.imageDecodes).toBe(0);
   });
 

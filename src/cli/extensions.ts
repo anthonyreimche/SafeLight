@@ -16,7 +16,8 @@ import officialExtensions from "../../electron/official-extensions.json";
 import { APP_SOURCES_KEY, GUI_HEARTBEAT_FRESH_MS } from "@/state/shared-settings";
 import { isNewer } from "@/update/semver";
 import { runnableVersion } from "@/extensions/release-picks";
-import type { RemoteManifest } from "@/extensions/types";
+import { isBundledCopy, withBundled } from "@/extensions/bundled";
+import type { ExtensionManifest, RemoteManifest } from "@/extensions/types";
 import { guiHeartbeatAt, readSharedSettings } from "./mirror";
 import { fileWriter } from "./node-fs";
 import { closest } from "./suggest";
@@ -211,6 +212,10 @@ export function disabledIdsSync(userData: string): string[] {
   }
 }
 
+/** The extensions that come with Safelight and aren't among `installed`. */
+export const includedBeside = (installed: readonly Manifest[]): ExtensionManifest[] =>
+  withBundled([]).filter((m) => !installed.some(({ id }) => id === m.id));
+
 export function createExtensionService(env: CliEnv, fetchImpl: typeof fetch = globalThis.fetch): ExtensionService {
   const userData = env.userData;
   const pluginsDir = path.join(userData, "plugins");
@@ -234,7 +239,10 @@ export function createExtensionService(env: CliEnv, fetchImpl: typeof fetch = gl
 
   const trustList = async (): Promise<TrustData> => (await store.fetchTrustList()) as TrustData;
 
-  const manifests = async (): Promise<Manifest[]> => installedManifests(userData);
+  const manifests = async (): Promise<Manifest[]> => {
+    const installed = installedManifests(userData);
+    return [...installed, ...includedBeside(installed)];
+  };
 
   /** Null until the app has written its list. */
   const disabledList = (): Promise<string[] | null> => readDisabled(userData);
@@ -260,6 +268,7 @@ export function createExtensionService(env: CliEnv, fetchImpl: typeof fetch = gl
       repo,
       permissions: permissionLines(m),
       ...(m.description && { description: m.description }),
+      ...(isBundledCopy(m) && { included: true }),
     };
   }
 

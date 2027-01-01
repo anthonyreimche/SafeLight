@@ -113,18 +113,53 @@ export interface ImageDecodeRequest {
   /** Work for a background pass (thumbnails, the cache) rather than a photo the
    *  person is waiting on. Interactive requests run first. */
   background: boolean;
+  /** The photo's EXIF orientation tag (1 to 8), when known. Core turns an image
+   *  that answers `oriented: false` by it. Needs Safelight 3.4.0. */
+  orientation?: number;
+  /** Answer a TIFF's or NetPBM file's samples at 8 bits whatever it holds, without
+   *  its `icc`: the photo was edited when Safelight read it so. Needs Safelight
+   *  3.4.0. */
+  eightBit?: boolean;
+  /** An earlier version of your decoder to read the file as, one of your
+   *  `readsAs`: the photo was edited on its output. Without it, read the file as
+   *  your decoder does now. Needs Safelight 3.4.0. */
+  readAs?: string;
+  /** The file's bytes, yours to change or hand to a Worker: cheaper than
+   *  `file.arrayBuffer()`, as Safelight may hold them already. Each call gives a
+   *  buffer of its own. Needs Safelight 3.4.0. */
+  read(): Promise<ArrayBuffer>;
+  /** Let this decode run up to `ms` in all, counted from its start, when the
+   *  file turns out to need longer than its size says: at most 10 minutes, and
+   *  never less than it had. Needs Safelight 3.4.0. */
+  extendTime(ms: number): void;
   /** Aborted when core no longer needs the answer or the decode ran out of
    *  time. Stop work when it fires. */
   signal: AbortSignal;
 }
 
+/** How integer samples become linear light: dcraw's gamma pair, a `power` curve
+ *  with a straight toe of slope `toeSlope` (0.45 and 4.5 are Rec. 709's). Needs
+ *  Safelight 3.4.0. */
+export interface SampleCurve {
+  power: number;
+  toeSlope: number;
+}
+
+/** What any decoder's image may say of the file. Needs Safelight 3.4.0. */
+export interface DecodedFileNotes {
+  /** Part of the file is missing or damaged, so part of the image is blank or
+   *  wrong: the photo is shown, no copy of it is kept, and an export names it. */
+  incomplete?: boolean;
+}
+
 /** A decoder's image: RGBA rows from the top, `width` × `height`, four values
- *  per pixel with the fourth ignored. `oriented` says the pixels already stand
+ *  per pixel with the fourth ignored (`samples` says how many it has). `oriented` says the pixels already stand
  *  as the photo's EXIF orientation shows it; with false, core turns them. A
  *  HEIF image must be upright (its own rotation applied). The array must be
  *  whole (not a view into a larger buffer, or core copies it) and becomes
  *  core's: don't touch it after answering. */
-export type DecodedImageResult =
+export type DecodedImageResult = DecodedFileNotes &
+  (
   | {
       /** 8-bit sRGB, for a non-RAW format only. */
       kind: "rgba8";
@@ -159,7 +194,91 @@ export type DecodedImageResult =
       /** The image's full size when this decode is reduced (to `targetEdge`). */
       sourceWidth?: number;
       sourceHeight?: number;
-    };
+      /** RAW: a reduced decode is the most this decoder can make of the file (a
+       *  larger one needs more memory than it can have), so it is taken where the
+       *  full size was asked for. Needs Safelight 3.4.0. */
+      sizeLimited?: boolean;
+    }
+  | {
+      /** Integer samples for a RAW format, which core makes linear in a Worker
+       *  of its own: a quarter of the memory of floats, and no loop over the
+       *  pixels in the window. Each sample goes through `curve`, then `matrix`,
+       *  then `gain`, and must then be what `linear` asks of a RAW. Needs
+       *  Safelight 3.4.0. */
+      kind: "samples";
+      width: number;
+      height: number;
+      /** Rows from the top, `channels` samples to a pixel: 1 for grey, 3, or 4
+       *  with the fourth ignored. */
+      data: Uint8Array | Uint16Array;
+      channels: 1 | 3 | 4;
+      /** Without it, the samples are linear already. */
+      curve?: SampleCurve;
+      /** Row by row, from the samples' colour to linear Rec. 709 at D65. Without
+       *  it they are that already. */
+      matrix?: readonly number[];
+      /** Multiplies the result. Default 1. */
+      gain?: number;
+      oriented: boolean;
+      /** With `oriented` true: clockwise degrees (90, 180 or 270) core must turn
+       *  the image by for it to stand so. */
+      turn?: number;
+      /** Refuse the image when it is blown out in one colour, the mark of a
+       *  camera whose colour the decoder doesn't know. */
+      checkColour?: boolean;
+      /** Its size had to be guessed: core shows it but keeps no copy. */
+      uncertain?: boolean;
+      asShotMultipliers?: [number, number, number];
+      colorTemperature?: number;
+      rawExposureBias?: number;
+      sourceWidth?: number;
+      sourceHeight?: number;
+      sizeLimited?: boolean;
+    }
+  | {
+      /** A non-RAW file's samples as it holds them, for core to read through the
+       *  file's own colour (or an input profile), off the window's thread. For
+       *  HEIF, TIFF and NetPBM. Needs Safelight 3.4.0. */
+      kind: "codes";
+      width: number;
+      height: number;
+      /** Rows from the top, `channels` samples to a pixel: the colour first (one
+       *  for grey, three, or a CMYK's four inks), then any others. Floating-point
+       *  samples in a Float32Array, 1 as white. A Uint8ClampedArray of RGBA is
+       *  shown as it is when it needs no `icc`. */
+      data: Uint8Array | Uint8ClampedArray | Uint16Array | Float32Array;
+      channels: number;
+      /** How many bits of a sample are its code, 1 to 16 (10 puts white at 1023),
+       *  or 32 for floating point. */
+      bitDepth: number;
+      /** What the samples are: "rgb" (the default, grey included), "cmyk", or
+       *  CIELAB with a and b as signed numbers ("lab") or offset as ICC profiles
+       *  have them ("icc-lab"). */
+      colourModel?: "rgb" | "cmyk" | "lab" | "icc-lab";
+      /** The ICC profile the file carries for these samples. A HEIF needs none:
+       *  core reads its colour from the file. */
+      icc?: Uint8Array;
+      /** Which of a pixel's samples is its alpha, if it isn't multiplied into the
+       *  colour: a pixel at 0 is then black. */
+      alpha?: number;
+      /** A HEIF image must be upright, its own rotation applied. */
+      oriented: boolean;
+      sourceWidth?: number;
+      sourceHeight?: number;
+    });
+
+/** What ImageDecoderContribution.readInfo tells of a RAW. Needs Safelight 3.4.0. */
+export interface RawImageInfo {
+  /** The size of the full decode, standing upright by the file's own orientation. */
+  width?: number;
+  height?: number;
+  /** The camera's white balance multipliers, green at 1. */
+  asShotMultipliers?: [number, number, number];
+  /** The as-shot white balance in kelvin; worked out from the multipliers without it. */
+  colorTemperature?: number;
+  /** As in a decode's answer. */
+  rawExposureBias?: number;
+}
 
 /** The still picture of a file that isn't a photo (FileTypeContribution). */
 export interface FileStill {
@@ -207,6 +326,12 @@ export interface ImageDecoderContribution {
    *  RAW cache) are filed under it, so a new version decodes afresh. Default
    *  "1". */
   version?: string;
+  /** The earlier versions this one can still read files as, such as
+   *  ["0.22.1+4"]: a photo edited on one of them is asked for as it
+   *  (ImageDecodeRequest.readAs) and looks the same, until its person chooses
+   *  Update processing. For Safelight's own decoders, whose version a photo keeps
+   *  (CatalogPhoto.decodedAs). Needs Safelight 3.4.0. */
+  readsAs?: readonly string[];
   /** The file extensions it reads, such as [".heic", ".heif"] or [".cr3"]:
    *  only extensions Safelight already imports. */
   extensions: readonly string[];
@@ -216,7 +341,8 @@ export interface ImageDecoderContribution {
    *  didn't start, a download that failed), throw an error with `transient:
    *  true` (TransientDecodeError): the next decoder is tried and nothing is
    *  remembered. Running out of memory (a RangeError) counts as transient too.
-   *  Any other throw counts as null. */
+   *  Any other throw counts as null, with its message as the reason. See
+   *  DecodeError for what else an error can say (3.4.0). */
   decode(file: Blob, request: ImageDecodeRequest): Promise<DecodedImageResult | null>;
   /** Optional, and cheap: whether this decoder reads `file`, for a decoder
    *  that reads only some of a format's files (pixel-shift DNGs among plain
@@ -231,6 +357,22 @@ export interface ImageDecoderContribution {
    *  boolean counts as true and isn't remembered. Without it, every file of
    *  your formats is yours to decode. Needs Safelight 3.2.7. */
   accepts?(file: Blob, request: ImageAcceptRequest): boolean | Promise<boolean>;
+  /** Optional, for RAW formats: what the file's headers tell, without decoding
+   *  it. Core asks the first decoder in the person's order that has it as it
+   *  imports a photo. Null when it can't tell. Waits its turn with your decodes.
+   *  Needs Safelight 3.4.0. */
+  readInfo?(file: Blob, request: ImageDecodeRequest): Promise<RawImageInfo | null>;
+  /** How many decodes may run at once, 1 to 8. Default 1. With more than one,
+   *  background work always leaves one free for the photo the person opens. Needs
+   *  Safelight 3.4.0. */
+  concurrency?: number;
+  /** A decode can't be stopped once it runs: core keeps its place taken until it
+   *  ends, and hands its answer to whoever asks for the same photo meanwhile.
+   *  `signal` still fires when it runs out of time. Needs Safelight 3.4.0. */
+  runsToEnd?: boolean;
+  /** Get ready to decode (start Workers, compile wasm): called when Safelight is
+   *  idle after a project opens. Needs Safelight 3.4.0. */
+  warm?(): void | Promise<void>;
 }
 
 /** What core passes ImageDecoderContribution.accepts. */
@@ -248,6 +390,21 @@ export interface ImageAcceptRequest {
  *  true })`. Needs Safelight 3.2.7. */
 export interface TransientDecodeError extends Error {
   transient: true;
+}
+
+/** What an error a decoder throws can say besides its message. Set only what is
+ *  true. Needs Safelight 3.4.0; before it, only `transient` is read. */
+export interface DecodeError extends Error {
+  /** It may pass (TransientDecodeError). */
+  transient?: boolean;
+  /** The computer had no memory left for it; counts as transient. An export then
+   *  fails the photo rather than use a lesser copy. */
+  outOfMemory?: boolean;
+  /** The decoder gave no answer in the time it allows; counts as transient, and
+   *  background work leaves the file alone for the session. */
+  timedOut?: boolean;
+  /** The image is larger than this decoder can ever decode. */
+  tooLarge?: boolean;
 }
 
 /** A decoder as Preferences lists it: core's or an extension's. */

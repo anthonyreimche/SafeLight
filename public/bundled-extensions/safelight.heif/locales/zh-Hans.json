@@ -1,0 +1,4 @@
+{
+  "HEIC Decoder": "HEIC 解码器",
+  "Opens HEIC and HEIF photos, such as an iPhone's and Sony's and Canon's HIF files, with libheif 1.23.5. It comes with Safelight; install another version here to go back to an earlier one or to try a newer one.": "使用 libheif 1.23.5 打开 HEIC 和 HEIF 照片，例如 iPhone 照片以及索尼和佳能的 HIF 文件。它随 Safelight 提供；可在此安装其他版本，以退回较早版本或试用较新版本。"
+}

@@ -8,6 +8,7 @@
 
 import type { CatalogPhoto, ExifData, LoadedPreview } from "@/catalog/types";
 import { hashContents } from "@/catalog/file-revision";
+import { decoderReadsAnew } from "@/catalog/decoded-as";
 import { CURRENT_FILE_READING, hasFileReading, readsOwnCodes } from "@/catalog/file-reading";
 import { savedReason } from "@/catalog/decode-reason";
 import { factsOf, readPicture } from "@/catalog/file-types";
@@ -22,7 +23,7 @@ import {
   previewLongEdge,
 } from "@/raw/raw-preview";
 import photoTypes from "../../../electron/photo-types.json";
-import { isTiffName } from "@/raw/tiff-image";
+import { isTiffName } from "@/raw/file-probe";
 import type { DecodeFailure } from "@/raw/decode";
 import { getSettings } from "@/state/settings-store";
 import { nativePathOf, partsOf, readFileSlice, type FileSlice } from "@/project/native-fs";
@@ -175,7 +176,8 @@ function newRecord(
     dateImported: Date.now(),
     fileModified: file.lastModified,
     exif,
-    ...(formatOf(file.name)?.raw || hasFileReading(file.name) ? { fileReading: CURRENT_FILE_READING } : {}),
+    // A RAW that came in through an earlier decoder is put right once a later one runs.
+    ...((formatOf(file.name)?.raw && decoderReadsAnew()) || hasFileReading(file.name) ? { fileReading: CURRENT_FILE_READING } : {}),
   };
 }
 

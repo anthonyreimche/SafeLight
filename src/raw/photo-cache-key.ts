@@ -20,7 +20,7 @@
 // (recallDecoderVerdicts, settleDecoderVerdicts).
 
 import type { CatalogPhoto } from "@/catalog/types";
-import { LEGACY_FILE_READING } from "@/catalog/file-reading";
+import { decodedVersion, olderVersion } from "@/catalog/decoded-as";
 import {
   acceptsVerdict,
   answeringChain,
@@ -34,7 +34,6 @@ import {
   type ExtensionChainEntry,
 } from "@/catalog/image-decoders";
 import {
-  DECODER_ID,
   decoderMarkerId,
   deleteCachedPreview,
   hasDecodeMarker,
@@ -44,8 +43,10 @@ import {
   writeDecoderVerdict,
 } from "@/raw/raw-cache";
 
-type KeyedPhoto = Pick<CatalogPhoto, "relPath" | "fileSize" | "rotation" | "sourceKey" | "fileRevision" | "fileReading">;
-type FilePhoto = Pick<CatalogPhoto, "relPath" | "fileSize">;
+const LIBRAW: ChainEntry = { id: "libraw", owner: "core", label: "Built-in" };
+
+type FilePhoto = Pick<CatalogPhoto, "relPath" | "fileSize"> & Partial<Pick<CatalogPhoto, "id" | "decodedAs">>;
+type KeyedPhoto = FilePhoto & Pick<CatalogPhoto, "rotation" | "sourceKey" | "fileRevision">;
 
 const plainNameOf = (photo: KeyedPhoto): string =>
   photo.sourceKey === undefined ? photo.relPath : `/source/${photo.sourceKey}`;
@@ -64,9 +65,10 @@ export function rawDecoders(photo: FilePhoto): readonly ChainEntry[] {
 
 /** What reads the photo's RAW, for keys of its decodes: "" while libraw leads
  *  (image-decoders.ts chainSignature), or once every decoder ahead of it has
- *  declined the photo. */
+ *  declined the photo. libraw is named by the version the photo is read as
+ *  (decoded-as.ts), so an edited photo keeps its decode when libraw is updated. */
 export function rawSignature(photo: FilePhoto): string {
-  return signatureOf(rawDecoders(photo));
+  return signatureOf(rawDecoders(photo), decodedVersion(photo));
 }
 
 /** The decoders ahead of libraw that check files first and haven't answered
@@ -121,16 +123,17 @@ export function photoCacheKey(photo: KeyedPhoto): string {
   return keyOf(photo, rawSignature(photo));
 }
 
-/** The photo's key for what the decoders `signature` names make of it. A RAW read as
- *  3.3.0 read it (file-reading.ts) has decodes and markers of its own. */
+/** The photo's key for what the decoders `signature` names make of it. */
 function keyOf(photo: KeyedPhoto, signature = ""): string {
-  const older = photo.fileReading === LEGACY_FILE_READING ? ["older"] : [];
-  return rawCacheKey(nameOf(photo), photo.fileSize, photo.rotation ?? 0, [...(signature ? [signature] : []), ...older].join(":"));
+  return rawCacheKey(nameOf(photo), photo.fileSize, photo.rotation ?? 0, signature);
 }
 
-/** The key the decoders' markers on the photo are kept under, whichever leads. */
+/** The key the decoders' markers on the photo are kept under, whichever leads. A photo
+ *  read as an earlier version of its decoder has markers of its own: what one version
+ *  can't read, another may. */
 export function photoMarkerKey(photo: KeyedPhoto): string {
-  return keyOf(photo);
+  const version = olderVersion(photo);
+  return keyOf(photo, version === undefined ? "" : `as:${version}`);
 }
 
 const OF_CONTENTS = /^(?:@([0-9a-z.]+))?:(\d+):\d+(?::|$)/;
@@ -144,15 +147,22 @@ export function isEarlierDecode(key: string, photo: KeyedPhoto): boolean {
 }
 
 /** What a reimport or a removal drops of the photo's kept decodes: its cache
- *  entry under the chain it has now, under its format's whole chain and under
- *  libraw's, and the markers and answers of libraw and of every decoder that
+ *  entry under the chain it has now, under its format's whole chain (libraw as the
+ *  photo is read and as it runs) and under libraw's, and the markers and answers of libraw and of every decoder that
  *  reads its format. */
 export function photoDecodeKeys(photo: KeyedPhoto): { entries: string[]; decoders: string[] } {
   const format = formatOf(photo.relPath);
   const whole = format?.raw ? decoderChain(format.id) : [];
-  const chained = keyOf(photo, signatureOf(whole));
-  const entries = [...new Set([photoCacheKey(photo), chained, photoMarkerKey(photo)])];
-  const decoders = [...new Set([...whole.map(decoderMarkerId), DECODER_ID])];
+  const entries = [
+    ...new Set([
+      photoCacheKey(photo),
+      keyOf(photo, signatureOf(whole)),
+      keyOf(photo, signatureOf(whole, decodedVersion(photo))),
+      photoMarkerKey(photo),
+      keyOf(photo),
+    ]),
+  ];
+  const decoders = [...new Set([...whole.map(decoderMarkerId), decoderMarkerId(LIBRAW)])];
   return { entries, decoders };
 }
 

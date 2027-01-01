@@ -213,9 +213,9 @@ describe("decoders a format waits for", () => {
     expect(missingLeadOwners("heif")).toEqual(["ext.a", "ext.c"]);
   });
 
-  it("names none when core's decoder leads, or no order is saved", () => {
-    useSettings.setState({ decoderOrder: { heif: ["heif", "ext.a/fast"] } });
-    expect(missingLeadOwners("heif")).toEqual([]);
+  it("names the extension that holds Safelight's own, and none where core decodes", () => {
+    useSettings.setState({ decoderOrder: { heif: ["heif", "ext.a/fast"], jpeg: ["browser", "ext.a/fast"] } });
+    expect(missingLeadOwners("heif")).toEqual(["safelight.heif"]);
     expect(missingLeadOwners("jpeg")).toEqual([]);
   });
 });

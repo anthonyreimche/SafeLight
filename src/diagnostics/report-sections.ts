@@ -126,7 +126,6 @@ export const REPORTED_SETTINGS = [
   "rawCacheEnabled",
   "rawCachePrefetch",
   "rawCacheMaxEdge",
-  "fujifilmRawDecode",
   "developMaxEdge",
   "developDynamicDetail",
   "gpuSourceCacheBytes",

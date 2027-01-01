@@ -29,6 +29,7 @@ export function isPreview(image: DecodedImage): boolean {
 
 /** Why the canvas shows a preview of the photo for good, in the words of its corner. */
 export function previewReason(fallback: Fallback | null | undefined): CoreKey | null {
+  if (fallback?.noDecoder) return "develop.reason.decoderOff";
   if (fallback?.unsupported) return "develop.reason.rawUnsupported";
   if (fallback?.timedOut) return "develop.reason.rawSlow";
   if (fallback?.outOfMemory) return "develop.reason.memory";

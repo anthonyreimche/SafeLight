@@ -14,6 +14,7 @@ import {
   withDecoderOrder,
   type DecoderFormat,
 } from "@/catalog/image-decoders";
+import { isOfficialDecoder, officialDecoder } from "@/catalog/official-decoders";
 import { rebuildFormatPreviews } from "@/modules/library/format-rebuild";
 import { getExtensionName } from "@/extensions/param-registry";
 import { getSettings, updateSettings, useSettings } from "@/state/settings-store";
@@ -74,7 +75,9 @@ function FormatRow({ format }: { format: DecoderFormat }) {
         <span className="text-[10px] text-text-muted">{format.extensions.join(" ")}</span>
         <ol className="flex flex-col gap-1">
           {chain.map((entry, index) => {
-            const decoder = isExtensionEntry(entry) ? extensionLabel(entry.owner, entry.label) : t("prefs.fileFormats.builtIn");
+            // Safelight's own decoder may be an extension's too (official-decoders.ts).
+            const provided = isExtensionEntry(entry) ? entry : isOfficialDecoder(entry.id) ? officialDecoder(entry.id) : null;
+            const decoder = provided ? extensionLabel(provided.owner, provided.label) : t("prefs.fileFormats.builtIn");
             return (
               <li
                 key={entry.id}
@@ -82,9 +85,7 @@ function FormatRow({ format }: { format: DecoderFormat }) {
               >
                 <span className="min-w-0 flex-1 truncate">
                   {decoder}
-                  {isExtensionEntry(entry) && (
-                    <span className="ml-1.5 text-[10px] text-text-muted">{getExtensionName(entry.owner)}</span>
-                  )}
+                  {provided && <span className="ml-1.5 text-[10px] text-text-muted">{getExtensionName(provided.owner)}</span>}
                 </span>
                 {chain.length > 1 && index === 0 && (
                   <span className="text-[10px] text-text-muted">{t("prefs.fileFormats.triedFirst")}</span>

@@ -20,7 +20,7 @@ export function extensionPage(extensionId: string): string | null {
   if (extensionId === CORE_EXTENSION_ID) return null;
   const listed = useRunningPlugins
     .getState()
-    .instances.some((i) => i.id === extensionId && (i.source === "builtin" || i.source === "installed"));
+    .instances.some((i) => i.id === extensionId && ["builtin", "installed", "bundled"].includes(i.source));
   const installed = !!useInstalledPlugins.getState().ids?.includes(extensionId);
   return listed || installed ? extensionId : (officialExtension(extensionId)?.repo ?? null);
 }
