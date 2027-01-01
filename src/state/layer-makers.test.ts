@@ -104,6 +104,7 @@ describe("the edit a layer was made from", () => {
       key({ exposure: 1 }),
       key({}, { "acme.tone.amount": 2 }),
       key({}, { "acme.tone.points": [1, 2] }),
+      key({}, { "acme.tone:state": { mode: "off" } }),
       key({ masks: [mask({ adj: { ...mask().adj, exposure: 1 } })] }),
       key({ masks: [mask({ bag: { "acme.tone.amount": 2 } })] }),
     ];
@@ -117,6 +118,7 @@ describe("the edit a layer was made from", () => {
       key({ straighten: 3, crop: { x: 0.1, y: 0.1, width: 0.5, height: 0.5 }, grain, vignette }),
       key({}, { "acme.grain.amount": 3 }),
       key({}, { "acme.look.f.one": { on: true } }),
+      key({}, { "acme.grain:state": { mode: "off" } }),
       key({}, { "core.layers": [{ id: "x" }] }),
     ])
       expect(same).toBe(key());
