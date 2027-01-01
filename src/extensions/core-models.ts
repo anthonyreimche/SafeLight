@@ -9,7 +9,7 @@
 
 import type { DevelopParams } from "@/catalog/types";
 import { DEVELOP_CONTROLS, controlDefault, developControl, type DevelopControl } from "@/catalog/develop-controls";
-import { UPDATE_PROCESSING_LABEL } from "@/catalog/process-version";
+import { translatedLabels } from "@/i18n";
 import {
   TEMPERATURE_MAX_K,
   TEMPERATURE_MIN_K,
@@ -39,8 +39,8 @@ export const WHITE_BALANCE_MODEL: WhiteBalanceModel = Object.freeze({
   kelvinFromGains: kelvinFromWhiteBalanceGains,
 });
 
-export const DEVELOP_LABELS: { readonly updateProcessing: string } = Object.freeze({
-  updateProcessing: UPDATE_PROCESSING_LABEL,
+export const DEVELOP_LABELS: { readonly updateProcessing: string } = translatedLabels({
+  updateProcessing: "photos.menu.updateProcessing",
 });
 
 function controlInfo(c: DevelopControl): DevelopControlInfo {

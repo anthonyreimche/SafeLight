@@ -5,6 +5,7 @@
 
 import { useEffect } from "react";
 import type { AppModule } from "@/catalog/types";
+import { useT } from "@/i18n";
 import { useUIStore } from "@/state/ui-store";
 import { useCatalogStore } from "@/state/catalog-store";
 import { useProjectStore } from "@/project/project-store";
@@ -41,6 +42,7 @@ function renderModule(module: AppModule) {
 }
 
 export function App() {
+  const t = useT();
   const activeModule = useUIStore((s) => s.activeModule);
   const detached = useUIStore((s) => s.detached);
   const loadCatalog = useCatalogStore((s) => s.loadCatalog);
@@ -122,13 +124,13 @@ export function App() {
         <AppShell module={activeModule}>
           <div className="flex flex-1 flex-col items-center justify-center text-center text-text-muted">
             <p className="text-sm">
-              {moduleLabel(activeModule)} is open in a separate window.
+              {t("window.openElsewhere", { module: moduleLabel(activeModule) })}
             </p>
             <button
               onClick={() => attachModule(activeModule)}
               className="mt-3 rounded bg-surface-3 px-3 py-1 text-[11px] text-text-secondary hover:bg-surface-4 hover:text-text-primary"
             >
-              Bring it back
+              {t("window.bringBack")}
             </button>
           </div>
         </AppShell>

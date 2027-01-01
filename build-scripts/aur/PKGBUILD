@@ -1,0 +1,70 @@
+# Maintainer: Anthony Reimche <anthonyreimche plus safelight at gmail dot com>
+
+# Kept at https://github.com/anthonyreimche/SafeLight/tree/main/build-scripts/aur
+# pkgver and sha256sums are set there for each release by build-scripts/publish-aur.mjs.
+
+pkgname=safelight-bin
+pkgver=3.3.0
+pkgrel=1
+pkgdesc='Fast RAW photo editor'
+arch=('x86_64')
+url='https://github.com/anthonyreimche/SafeLight'
+license=('GPL-3.0-only')
+depends=(
+  'alsa-lib'
+  'at-spi2-core'
+  'cairo'
+  'dbus'
+  'expat'
+  'glib2'
+  'glibc'
+  'gtk3'
+  'libcups'
+  'libgcc'
+  'libglvnd'
+  'libx11'
+  'libxcb'
+  'libxcomposite'
+  'libxdamage'
+  'libxext'
+  'libxfixes'
+  'libxkbcommon'
+  'libxrandr'
+  'mesa'
+  'nspr'
+  'nss'
+  'pango'
+  'systemd-libs'
+  'xdg-utils'
+)
+optdepends=(
+  'libnotify: desktop notifications'
+  'libsecret: keep extension sign-ins in the desktop keyring'
+)
+provides=("safelight=$pkgver")
+conflicts=('safelight')
+options=('!strip' '!debug')
+source=("$url/releases/download/v$pkgver/safelight-$pkgver.pacman")
+noextract=("safelight-$pkgver.pacman")
+sha256sums=('04a87d7e1fe0505cbf4cd95fa575d9a3c523dc88cd1a0a916e2fb8dbca4f156c')
+
+package() {
+  bsdtar -xf "safelight-$pkgver.pacman" -C "$pkgdir" opt usr/share/applications
+
+  # The release has one 1024 px icon, a size Arch's icon themes never look for.
+  install -d "$pkgdir/usr/share/pixmaps"
+  bsdtar -xOf "safelight-$pkgver.pacman" usr/share/icons/hicolor/1024x1024/apps/safelight.png \
+    > "$pkgdir/usr/share/pixmaps/safelight.png"
+
+  # Chromium's sandbox needs this where the kernel has no user namespaces, such as linux-hardened.
+  chmod 4755 "$pkgdir/opt/Safelight/chrome-sandbox"
+
+  install -d "$pkgdir/usr/bin"
+  ln -s /opt/Safelight/safelight "$pkgdir/usr/bin/safelight"
+
+  install -d "$pkgdir/usr/share/licenses/$pkgname"
+  local file
+  for file in LICENSE NOTICE THIRD-PARTY-NOTICES.md; do
+    ln -s "/opt/Safelight/resources/$file" "$pkgdir/usr/share/licenses/$pkgname/$file"
+  done
+}

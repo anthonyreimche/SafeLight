@@ -201,6 +201,7 @@ import { expandName, renderFolder, renderName, unknownTokens } from "@/catalog/n
 import { t } from "@/i18n";
 import { nameTokensIn } from "@/i18n/name-tokens";
 import { librarySourcesAPI } from "./library-sources-api";
+import { registerFileType, unregisterFileType } from "@/catalog/file-types";
 import { registerImageDecoder, unregisterImageDecoder, useDecoders } from "@/catalog/image-decoders";
 import { keptDirectoriesAPI } from "./kept-directories";
 import { networkAPI } from "./network";
@@ -911,6 +912,8 @@ export function makeScopedAPI(
       registerDecoder: (decoder) => registerImageDecoder(extensionId, decoder),
       unregisterDecoder: (id) => unregisterImageDecoder(extensionId, id),
       useDecoders,
+      registerFileType: (type) => registerFileType(extensionId, type),
+      unregisterFileType: (id) => unregisterFileType(extensionId, id),
       readMetadata,
       isSupportedName,
       isRawName,

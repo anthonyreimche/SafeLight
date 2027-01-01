@@ -7,7 +7,8 @@
 // from its default branch when it publishes none (plugin-releases.cjs decides
 // which). Versions come from the registry index whenever it lists the repo, so
 // update checks cost no API call; release lists are read from the API only when
-// the store shows them or an older version is installed, and are kept on disk.
+// the store shows them or the index doesn't name the version asked for, and are
+// kept on disk.
 
 const fs = require("node:fs");
 const path = require("node:path");
@@ -16,13 +17,13 @@ const zlib = require("node:zlib");
 const { validRepo } = require("../window-policy.cjs");
 const { readTextWithin } = require("../registry-entry.cjs");
 const {
-  compareSemver,
   createReleaseListCache,
   findRelease,
   isSemver,
   mustContainFor,
   normaliseReleases,
   rateLimitMessage,
+  registryRelease,
   remoteFromRegistry,
   remoteFromReleases,
   safeEntries,
@@ -255,6 +256,7 @@ function createReleases({ net, userData, fileWriter, registryVersionsFor, appVer
         });
     return withRunnable({
       remote,
+      registry,
       appVersion: appVersion(),
       prerelease,
       releaseList: async () =>
@@ -292,13 +294,7 @@ function createReleases({ net, userData, fileWriter, registryVersionsFor, appVer
   async function fetchReleaseManifest(repo, version) {
     if (!validRepo(repo) || !isSemver(version)) return null;
     const registry = await registryVersionsFor(repo);
-    const named =
-      registry && registry.latest
-        ? [registry.latest, registry.prerelease].find(
-            (r) => r && r.tag && compareSemver(r.version, version) === 0
-          )
-        : null;
-    let tag = named ? named.tag : null;
+    let tag = registryRelease(registry, version)?.tag ?? null;
     if (!tag) {
       const list = await releaseLists.get(repo, { mustContain: mustContainFor(registry) });
       const hit = findRelease(list, version);

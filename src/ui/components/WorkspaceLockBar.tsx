@@ -7,6 +7,7 @@
 // and, while a history checkout's are in use, puts the installed ones back.
 // The look of core's other bars (ExtensionNotices); the text stays selectable.
 
+import { sentences, useT, type Translate } from "@/i18n";
 import { keepMineWhileOpen, useWorkspaceLock } from "@/workspace/apply";
 import type { LockSwap } from "@/workspace/plan";
 import { DismissButton } from "./DismissButton";
@@ -16,37 +17,40 @@ const buttonCls =
 const barCls =
   "sl-enter-rise flex flex-wrap items-center justify-center gap-3 border-t border-border bg-surface-2 px-4 py-2 text-[11px] text-text-secondary shadow-(--shadow-overlay)";
 
-const describeSwap = ({ entry, installed }: LockSwap): string =>
-  `${entry.name} ${entry.version} (${installed ? `you have ${installed}` : "not installed"})`;
+function describeSwap(t: Translate, { entry, installed }: LockSwap): string {
+  const extension = `${entry.name} ${entry.version}`;
+  return installed ? t("workspace.ask.swap", { extension, installed }) : t("workspace.ask.swapMissing", { extension });
+}
 
 export function WorkspaceLockBar() {
+  const t = useT();
   const ask = useWorkspaceLock((s) => s.ask);
   const live = useWorkspaceLock((s) => s.live);
 
   if (ask)
     return (
-      <div role="alertdialog" aria-label="Workspace extension versions" className={barCls}>
+      <div role="alertdialog" aria-label={t("workspace.ask.label")} className={barCls}>
         <span className="min-w-0 select-text text-text-primary">
-          “{ask.name}” was made with other extension versions: {ask.swaps.map(describeSwap).join(", ")}.
+          {t("workspace.ask", { name: ask.name, versions: ask.swaps.map((s) => describeSwap(t, s)).join(", ") })}
         </span>
         {ask.refusals.length > 0 && (
-          <span className="min-w-0 select-text text-text-muted">{ask.refusals.map((r) => r.text).join(" ")}</span>
+          <span className="min-w-0 select-text text-text-muted">{sentences(ask.refusals.map((r) => r.text))}</span>
         )}
         <button
           type="button"
           className={buttonCls}
-          title="Use these versions while this workspace is open. Your installed versions come back when you leave it, and edits made meanwhile are written by these versions."
+          title={t("workspace.ask.use.tooltip")}
           onClick={() => ask.answer(true)}
         >
-          Use these
+          {t("workspace.ask.use")}
         </button>
         <button
           type="button"
           className={buttonCls}
-          title="Keep the versions you have installed"
+          title={t("workspace.ask.keep.tooltip")}
           onClick={() => ask.answer(false)}
         >
-          Keep mine
+          {t("workspace.ask.keep")}
         </button>
         <DismissButton onClick={() => ask.answer(false)} />
       </div>
@@ -57,15 +61,15 @@ export function WorkspaceLockBar() {
     return (
       <div role="status" className={barCls}>
         <span className="min-w-0 select-text text-text-primary">
-          Using {swapped} extension {swapped === 1 ? "version" : "versions"} from “{live.name}”.
+          {t("workspace.live", { count: swapped, name: live.name })}
         </span>
         <button
           type="button"
           className={buttonCls}
-          title="Stop using them and put your installed versions back"
+          title={t("workspace.live.putBack.tooltip")}
           onClick={() => void keepMineWhileOpen()}
         >
-          Put mine back
+          {t("workspace.live.putBack")}
         </button>
       </div>
     );

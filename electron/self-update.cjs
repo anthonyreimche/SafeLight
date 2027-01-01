@@ -19,6 +19,7 @@ const path = require("node:path");
 const { Readable, Transform } = require("node:stream");
 const { pipeline } = require("node:stream/promises");
 const { say } = require("./language.cjs");
+const { inOwnSnap } = require("./snap.cjs");
 
 const SAFELIGHT_REPO = "anthonyreimche/SafeLight";
 
@@ -54,9 +55,7 @@ function selfInstallMethod({ platform, arch, execPath, env, osRelease, canWrite,
   if (platform === "darwin") return { kind: "installer", ext: ".dmg", arch };
   if (platform !== "linux") return null;
   if (env.FLATPAK_ID) return null;
-  // snapd updates a snap from its store. $SNAP alone isn't enough: what another
-  // snap starts, such as an editor's terminal, inherits that snap's.
-  if (env.SNAP && String(execPath).startsWith(`${env.SNAP}/`)) return { kind: "store" };
+  if (inOwnSnap(execPath, env)) return { kind: "store" };
   // The next launch runs $APPIMAGE itself, so the new one has to take its
   // place, which needs its folder to be writable.
   if (env.APPIMAGE && !startedByPackage) {

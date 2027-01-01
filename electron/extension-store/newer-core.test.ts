@@ -35,6 +35,12 @@ const REGISTRY = {
     { fullName: "acme/older", latest: latest("acme/older", "2.0.0", "3.3.1") },
     { fullName: "acme/none", latest: latest("acme/none", "1.0.0", "3.3.1") },
     { fullName: "acme/unread", latest: latest("acme/unread", "1.0.0", "3.3.1") },
+    {
+      fullName: "acme/listed",
+      latest: latest("acme/listed", "2.0.0", "3.3.1"),
+      older: [latest("acme/listed", "1.5.0", "3.2.0"), latest("acme/listed", "1.0.0", "2.6.0")],
+    },
+    { fullName: "acme/listed-none", latest: latest("acme/listed-none", "1.0.0", "3.3.1"), older: [] },
   ],
 };
 const kit = (id: string, ...repos: string[]) => ({ id, name: id, extensions: repos.map((repo) => ({ repo, name: repo })) });
@@ -76,6 +82,38 @@ describe("a search result", () => {
     expect(results.find((r) => r.fullName === "acme/none")?.versions).toEqual({
       latest: { version: "1.0.0", tag: "v1.0.0", from: "release", minAppVersion: "3.3.1" },
     });
+    expect(results.find((r) => r.fullName === "acme/listed")?.versions).toEqual({
+      latest: { version: "2.0.0", tag: "v2.0.0", from: "release", minAppVersion: "3.3.1" },
+    });
+  });
+});
+
+describe("the version that runs here", () => {
+  const askedGitHub = (asked: string[]) => asked.filter((url) => !url.endsWith("/registry.json"));
+
+  it("comes from the registry's older versions, with nothing asked of GitHub", async () => {
+    const { store, asked } = storeOn("3.3.0");
+    expect(await store.fetchRemoteManifest("acme/listed")).toMatchObject({ version: "2.0.0", compatible: "1.5.0" });
+    expect(await store.fetchRemoteManifest("acme/listed-none")).toMatchObject({ compatible: null });
+    expect(askedGitHub(asked)).toEqual([]);
+  });
+
+  it("is the older one on a much older Safelight", async () => {
+    const { store, asked } = storeOn("3.0.0");
+    expect(await store.fetchRemoteManifest("acme/listed")).toMatchObject({ compatible: "1.0.0" });
+    expect(askedGitHub(asked)).toEqual([]);
+  });
+
+  it("is asked of GitHub once when the registry doesn't list the older versions", async () => {
+    const { store, asked } = storeOn("3.3.0");
+    expect(await store.fetchRemoteManifest("acme/older")).toMatchObject({ compatible: "1.4.0" });
+    expect(asked.filter((url) => url.includes("api.github.com"))).toHaveLength(1);
+  });
+
+  it("finds an older release's tag for its manifest without asking for the list", async () => {
+    const { store, asked } = storeOn("3.3.0");
+    await store.fetchReleaseManifest("acme/listed", "1.5.0").catch(() => null);
+    expect(asked.filter((url) => url.includes("api.github.com"))).toEqual([]);
   });
 });
 

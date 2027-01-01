@@ -19,6 +19,7 @@ const pkg = JSON.parse(readFileSync(`${ROOT}package.json`, "utf8")) as {
     rpm: { executableArgs: string[] };
     pacman: { executableArgs: string[] };
     flatpak: { finishArgs: string[] };
+    snapcraft: { base: string; core24: { confinement: string; plugs: unknown[]; environment: Record<string, string> } };
     linux: { mimeTypes: string[] };
   };
 };
@@ -71,6 +72,33 @@ describe("flatpak package", () => {
         "--filesystem=/mnt",
       ]),
     );
+  });
+});
+
+describe("snap package", () => {
+  const { core24 } = pkg.build.snapcraft;
+
+  // The Snap Store doesn't grant classic confinement for reaching files anywhere.
+  it("stays confined and reaches photos at home and on external drives", () => {
+    expect(core24.confinement).toBe("strict");
+    expect(core24.plugs).toEqual(expect.arrayContaining(["home", "removable-media"]));
+  });
+
+  // Naming any plug drops the ones electron-builder would add, and Chromium
+  // doesn't start without browser-support. As an object asking for allow-sandbox
+  // the store would turn the snap away.
+  it("lets Chromium, the extension library and sign-ins work", () => {
+    expect(core24.plugs).toEqual(
+      expect.arrayContaining(["browser-support", "network", "network-bind", "audio-playback"]),
+    );
+  });
+});
+
+describe("snap trash", () => {
+  // On KDE Electron runs kioclient, which a snap doesn't have; gio hands the
+  // photo to the desktop, so it lands in the person's own Trash.
+  it("moves photos to the trash with gio on every desktop", () => {
+    expect(pkg.build.snapcraft.core24.environment).toEqual({ ELECTRON_TRASH: "gio" });
   });
 });
 

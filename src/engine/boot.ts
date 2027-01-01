@@ -15,6 +15,7 @@ import { initExtensionHost } from "@/extensions/host";
 import { isExtensionDisabled, isPluginRunning, useExternalPluginsSettled } from "@/extensions/loader";
 import { startFailureText, useStartFailures } from "@/extensions/start-failures";
 import { bannedReasonForManifest } from "@/extensions/trust";
+import { tEnglish } from "@/i18n";
 import { speakOnly } from "@/i18n/languages";
 import { claimPrivileged, privilegedGpu } from "@/native/privileged";
 import { ENGINE_PROTOCOL, type EngineExtensionState } from "./protocol";
@@ -60,7 +61,7 @@ export async function extensionStates(): Promise<EngineExtensionState[]> {
     const started = isPluginRunning(id);
     if (started || isExtensionDisabled(id)) return { id, version, started };
     const failure = useStartFailures.getState()[id];
-    const reason = bannedReasonForManifest(manifest) ?? (failure ? startFailureText(failure) : null);
+    const reason = bannedReasonForManifest(manifest) ?? (failure ? startFailureText(tEnglish, failure) : null);
     return { id, version, started, error: reason ?? "didn't start; see the log" };
   });
 }

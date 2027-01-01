@@ -6,11 +6,15 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { recordError } from "@/diagnostics/error-log";
 import type { ReportCrash } from "@/diagnostics/report-sections";
+import { tEnglish, useT, type CoreKey, type Translate } from "@/i18n";
 import { openReportIssue } from "./report-issue-store";
 
+type PartOf<K> = K extends `crash.${infer Part}` ? Exclude<Part, "notice" | "report"> : never;
+
 interface ErrorBoundaryProps {
-  /** Names what crashed in the notice, e.g. `Panel "core.histogram"`. */
-  what: string;
+  /** What crashed, with `id`, as the notice names it: Panel "core.histogram". */
+  part: PartOf<CoreKey>;
+  id: string;
   /** Classes for the notice that replaces the crashed subtree. */
   className: string;
   /** For a spot too small for the notice, such as a thumbnail badge: a "!" with
@@ -31,6 +35,42 @@ const messageOf = (error: unknown): string => (error instanceof Error ? error.me
 const linesOf = (text: string | null | undefined): string[] =>
   (text ?? "").split("\n").filter((l) => l.trim() !== "");
 
+/** What crashed and why, on one line. */
+const crashText = (t: Translate, part: ErrorBoundaryProps["part"], id: string, error: unknown): string =>
+  t("crash.notice", { part: t(`crash.${part}`, { id }), error: messageOf(error) });
+
+function CrashNotice({
+  part,
+  id,
+  error,
+  className,
+  compact,
+  onReport,
+}: Pick<ErrorBoundaryProps, "part" | "id" | "className" | "compact"> & { error: unknown; onReport: () => void }) {
+  const t = useT();
+  const text = crashText(t, part, id, error);
+  if (compact)
+    return (
+      <div className={className} title={text}>
+        !
+      </div>
+    );
+  return (
+    <div className={className}>
+      {text}{" "}
+      {/* Takes the pointer itself: the Develop canvas's overlay slot is click-through. */}
+      <button
+        type="button"
+        onClick={onReport}
+        style={{ pointerEvents: "auto" }}
+        className="underline hover:text-text-primary"
+      >
+        {t("crash.report")}
+      </button>
+    </div>
+  );
+}
+
 // Contains a render error in extension-supplied UI, which would otherwise
 // unmount the whole window: the subtree is replaced by "<what> crashed:
 // <message>" and a Report this link. A new `key` gives the subtree a fresh start.
@@ -44,19 +84,23 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, { error: unknow
   static getDerivedStateFromError(error: unknown) {
     return { error };
   }
+  /** What crashed, in English for the log and the report. */
+  private what(): string {
+    return tEnglish(`crash.${this.props.part}`, { id: this.props.id });
+  }
   componentDidCatch(error: unknown, info: ErrorInfo) {
     const message = messageOf(error);
     const stack = error instanceof Error ? error.stack : undefined;
     const componentStack = info.componentStack ?? undefined;
     this.crash = {
-      what: this.props.what,
+      what: this.what(),
       message,
       ...(stack ? { stack } : {}),
       ...(componentStack ? { componentStack } : {}),
     };
     recordError(
       "exception",
-      `${this.props.what} crashed: ${message}`,
+      crashText(tEnglish, this.props.part, this.props.id, error),
       [
         ...linesOf(stack).slice(0, STACK_FRAMES),
         "Component stack:",
@@ -67,34 +111,24 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, { error: unknow
   private report = () => {
     const message = messageOf(this.state.error);
     void openReportIssue({
-      title: `${this.props.what} crashed: ${message}`.slice(0, 200),
-      crash: this.crash ?? { what: this.props.what, message },
+      title: crashText(tEnglish, this.props.part, this.props.id, this.state.error).slice(0, 200),
+      crash: this.crash ?? { what: this.what(), message },
     });
   };
   render() {
-    if (this.state.error && this.props.compact) {
-      return (
-        <div className={this.props.className} title={`${this.props.what} crashed: ${messageOf(this.state.error)}`}>
-          !
-        </div>
-      );
-    }
+    const { part, id, className, compact, frame } = this.props;
     if (this.state.error) {
       const notice = (
-        <div className={this.props.className}>
-          {this.props.what} crashed: {messageOf(this.state.error)}{" "}
-          {/* Takes the pointer itself: the Develop canvas's overlay slot is click-through. */}
-          <button
-            type="button"
-            onClick={this.report}
-            style={{ pointerEvents: "auto" }}
-            className="underline hover:text-text-primary"
-          >
-            Report this
-          </button>
-        </div>
+        <CrashNotice
+          part={part}
+          id={id}
+          error={this.state.error}
+          className={className}
+          compact={compact}
+          onReport={this.report}
+        />
       );
-      return this.props.frame ? this.props.frame(notice) : notice;
+      return frame && !compact ? frame(notice) : notice;
     }
     return this.props.children;
   }

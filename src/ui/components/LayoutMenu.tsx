@@ -77,7 +77,7 @@ export function LayoutMenu() {
               </MenuItem>
             ))}
             {sections.map(({ id, component: Section }) => (
-              <ErrorBoundary key={boundaryKey(id, Section)} what={`Layout menu "${id}"`} className="px-3 text-[11px] text-danger">
+              <ErrorBoundary key={boundaryKey(id, Section)} part="layoutMenu" id={id} className="px-3 text-[11px] text-danger">
                 <MenuSeparator />
                 <Section close={close} />
               </ErrorBoundary>

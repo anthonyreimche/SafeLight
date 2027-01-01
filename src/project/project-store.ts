@@ -12,6 +12,8 @@ import type { CatalogPhoto } from "@/catalog/types";
 import { catalogStorage, setCatalogStorage } from "@/catalog/storage";
 import { closeOpenPhoto } from "@/state/develop-store";
 import { developView, holdDevelopView, type DevelopView } from "@/modules/develop/develop-view";
+import { hasFileType } from "@/catalog/file-type-names";
+import { onFileTypesChanged } from "@/catalog/file-types";
 import { verifyPermission } from "@/catalog/permissions";
 import { photoById, setLastProjectOpener, useCatalogStore } from "@/state/catalog-store";
 import { useUIStore } from "@/state/ui-store";
@@ -76,7 +78,7 @@ import { CatalogSwapError } from "./catalog-swap";
 import { photoDataWritten } from "@/state/photo-blob-store";
 import { refreshStoredThumbnails } from "@/state/edited-thumbnail";
 import { watchFolderReturn } from "./folder-return";
-import { SourceUnavailableError, onSourceBack, sourceOffline, sourceRefOf, stopSourceRoot } from "./library-sources";
+import { SourceUnavailableError, onSourceBack, sourceOffline, sourceRefOf, stopSourceRoot, takenFrom } from "./library-sources";
 import { getSettings } from "@/state/settings-store";
 import {
   addRecentProject,
@@ -600,6 +602,20 @@ function keeperOf(root: FileSystemDirectoryHandle): ((openOn: string | null) => 
   if (!isNativeFS() || !fs || rootPath === null || typeof fs.externalCatalogDir !== "function") return null;
   const base = getSettings().externalCatalogDir.trim() || null;
   return (openOn) => keepHere(fs, rootPath, base, openOn);
+}
+
+/** The files the open project's scan left out, counted by extension. */
+let leftOut: Record<string, number> = {};
+
+/** Open the project again, showing what it shows now, once an extension covers
+ *  files its scan left out (file-types.ts): one installed or turned on since. */
+async function takeInFileTypes(): Promise<void> {
+  await untilOpened();
+  const { root, folderAway, openProject } = useProjectStore.getState();
+  if (!root || folderAway || !Object.keys(leftOut).some((ext) => hasFileType(ext))) return;
+  leftOut = {};
+  reopening = { shown: shownPhotos() };
+  await openProject(root);
 }
 
 async function keepOpenProject(): Promise<boolean> {
@@ -1126,6 +1142,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         ? t("project.notice.sourceOffline", { name: handle.name })
         : null;
       if (offline) notices.push(offline);
+      leftOut = opened.skipped;
       notices.push(...describeSkippedFormats(opened.skipped));
       if (notices.length > 0) set({ storageNotice: sentences(notices) });
       if (offline) {
@@ -1376,6 +1393,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     forgetFolderWatch();
     leaveCatalog();
     openOn = null;
+    leftOut = {};
     set({
       root: null,
       name: "",
@@ -1399,7 +1417,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     const gen = openGen;
     const seq = ++treeRefreshSeq;
     try {
-      const { tree } = await scanProject(root, isSupportedName);
+      const { tree } = await scanProject(root, takenFrom(root, isSupportedName));
       if (gen === openGen && seq === treeRefreshSeq && get().root === root)
         set({ tree: shownTree(tree, useCatalogStore.getState().photos) });
     } catch (e) {
@@ -1622,6 +1640,8 @@ export function watchOsOpen(): void {
   bridge.onRequest(() => void open());
   void open();
 }
+
+onFileTypesChanged(() => void takeInFileTypes());
 
 // Mirror folder-selection changes to localStorage (debounced by value) so the
 // choice persists across restarts. Registered once, after the store exists; the

@@ -7,6 +7,7 @@
 // or a release that failed). Retry tries the missing ones again; the next
 // launch would too.
 
+import { useT } from "@/i18n";
 import { retryEssentials, useEssentialsMigration } from "@/extensions/essentials-migration";
 import { ESSENTIALS_KIT_ID } from "@/extensions/official-extensions";
 import { openExtensionsOnKit } from "./extensions-dialog-store";
@@ -14,6 +15,7 @@ import { openExtensionsOnKit } from "./extensions-dialog-store";
 export const openEssentials = () => openExtensionsOnKit(ESSENTIALS_KIT_ID);
 
 export function EssentialsNotice() {
+  const t = useT();
   const failed = useEssentialsMigration((s) => s.status === "failed");
   if (!failed) return null;
   return (
@@ -21,18 +23,18 @@ export function EssentialsNotice() {
       <span className="text-danger" aria-hidden="true">
         ⚠
       </span>
-      <span className="text-text-primary">Some essentials couldn't be installed.</span>
+      <span className="text-text-primary">{t("essentials.failed")}</span>
       <button
         onClick={() => void retryEssentials()}
         className="rounded bg-slider-fill px-2.5 py-1 text-[11px] font-medium text-on-accent hover:opacity-90"
       >
-        Retry
+        {t("welcome.install.retry")}
       </button>
       <button
         onClick={openEssentials}
         className="rounded border border-border px-2.5 py-1 text-[11px] text-text-primary hover:bg-surface-3"
       >
-        Manage extensions
+        {t("extensions.manage")}
       </button>
     </div>
   );

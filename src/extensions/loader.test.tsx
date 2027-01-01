@@ -67,6 +67,7 @@ import { THEME_STORAGE_KEY, useThemeStore } from "./themes";
 import { keptVersion, setKept, usePins } from "./pins";
 import { getExtSetting, setExtSetting } from "./ext-settings";
 import { isInstanceLive, startInstance, stopInstances } from "./instance";
+import { tEnglish } from "@/i18n";
 import { startFailureText, useStartFailures } from "./start-failures";
 
 vi.mock("./plugin-module", () => ({ importPluginModule: vi.fn() }));
@@ -1902,8 +1903,8 @@ describe("an installed extension that needs a newer Safelight", () => {
     expect(isPluginRunning(ID)).toBe(false);
     expect(OTHER_SHEET in useRegistry.getState().stylesheets).toBe(true);
     const failure = useStartFailures.getState()[ID];
-    expect(failure).toEqual({ reason: "needs app", message: "Needs Safelight 99.0.0 or newer" });
-    expect(startFailureText(failure)).toBe("Needs Safelight 99.0.0 or newer");
+    expect(failure).toEqual({ reason: "needs app", message: "Needs Safelight 99.0.0 or newer", version: "99.0.0" });
+    expect(startFailureText(tEnglish, failure)).toBe("Needs Safelight 99.0.0 or newer");
   });
 
   it.each([
