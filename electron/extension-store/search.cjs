@@ -25,11 +25,13 @@ const SEARCH_TTL_MS = 15 * 60 * 1000; // results turn over slowly; 15 min is ple
 
 const withoutZips = ({ zips, ...version }) => version;
 
-/** A registry record's versions as the store window gets them. */
-const cardVersions = (versions) =>
-  versions && versions.latest
-    ? Object.fromEntries(Object.entries(versions).map(([which, v]) => [which, withoutZips(v)]))
-    : versions;
+/** A registry record's versions as the store window gets them: the newest, which
+ *  say whether to ask for an older one. */
+function cardVersions(versions) {
+  if (!versions || !versions.latest) return versions;
+  const { latest, prerelease } = versions;
+  return { latest: withoutZips(latest), ...(prerelease ? { prerelease: withoutZips(prerelease) } : {}) };
+}
 
 /**
  * @param {{
