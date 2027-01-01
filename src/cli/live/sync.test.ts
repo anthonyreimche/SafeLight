@@ -22,18 +22,6 @@ async function tempDir(): Promise<string> {
   return dir;
 }
 
-function until(check: () => boolean, ms = 3000): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const started = Date.now();
-    const poll = () => {
-      if (check()) resolve();
-      else if (Date.now() - started > ms) reject(new Error("timed out"));
-      else setTimeout(poll, 10);
-    };
-    poll();
-  });
-}
-
 describe("watching the catalogue", () => {
   it("tells once, 150 ms after a burst of events on the catalogue file, and not for other files", () => {
     vi.useFakeTimers();
@@ -67,11 +55,47 @@ describe("watching the catalogue", () => {
     const stop = watchCatalogue(dir, () => { changes++; }, { debounceMs: 20 });
 
     await writeFile(path.join(dir, "catalog.json"), '{"a":1}');
-    await until(() => changes === 1);
+    await vi.waitFor(() => expect(changes).toBe(1), { timeout: 4_000, interval: 10 });
     stop();
     await writeFile(path.join(dir, "catalog.json"), '{"a":2}');
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(changes).toBe(1);
+  });
+
+  // macOS starts a watch in the background, and says nothing of what changed before it ran.
+  it("tells of a change the watch started too late to see, once", async () => {
+    vi.useFakeTimers();
+    const dir = await tempDir();
+    await writeFile(path.join(dir, "catalog.json"), "{}");
+    const changed = vi.fn();
+    const stop = watchCatalogue(dir, changed, { watch: () => ({ close: () => {} }) });
+
+    await writeFile(path.join(dir, "catalog.json"), '{"a":1}');
+    vi.advanceTimersByTime(60_000);
+    expect(changed).toHaveBeenCalledTimes(1);
+    stop();
+  });
+
+  it("tells once of a change the watch did see, and of none when nothing changed", async () => {
+    vi.useFakeTimers();
+    const dir = await tempDir();
+    await writeFile(path.join(dir, "catalog.json"), "{}");
+    let emit: (file: string | null) => void = () => {};
+    const watch: Watch = (_dir, onEvent) => {
+      emit = onEvent;
+      return { close: () => {} };
+    };
+    const quiet = vi.fn();
+    watchCatalogue(dir, quiet, { watch });
+    const changed = vi.fn();
+    watchCatalogue(dir, changed, { watch });
+
+    vi.advanceTimersByTime(900);
+    expect(quiet).not.toHaveBeenCalled();
+    await writeFile(path.join(dir, "catalog.json"), '{"a":1}');
+    emit("catalog.json");
+    vi.advanceTimersByTime(60_000);
+    expect(changed).toHaveBeenCalledTimes(1);
   });
 
   it("stamps the catalogue by its time and size, and has none for a folder without one", async () => {

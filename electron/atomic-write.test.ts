@@ -136,7 +136,11 @@ describe("createAtomicWriter", () => {
   it("drain() waits for a write still in flight", async () => {
     const target = path.join(dir, "catalog.json");
     const held = gate();
-    const { fsp: holding, calls } = renames(() => held.opened);
+    const reached = gate();
+    const { fsp: holding } = renames(() => {
+      reached.open();
+      return held.opened;
+    });
     const writer = createAtomicWriter({ fsp: holding, randomId, retry: fastRetry });
     await writer.drain();
 
@@ -145,7 +149,7 @@ describe("createAtomicWriter", () => {
     const drain = writer.drain().then(() => {
       drained = true;
     });
-    await vi.waitFor(() => expect(calls.length).toBe(1));
+    await reached.opened;
     expect(drained).toBe(false);
 
     held.open();
@@ -158,7 +162,11 @@ describe("createAtomicWriter", () => {
     const target = path.join(dir, "catalog.json");
     const first = gate();
     const second = gate();
-    const { fsp: holding, calls } = renames((_to, n) => (n === 1 ? first.opened : second.opened));
+    const reached = [gate(), gate()];
+    const { fsp: holding } = renames((_to, n) => {
+      reached[n - 1].open();
+      return n === 1 ? first.opened : second.opened;
+    });
     const writer = createAtomicWriter({ fsp: holding, randomId, retry: fastRetry });
 
     const writes = [writer.write(target, bytes("1")), writer.write(target, bytes("2"))];
@@ -166,10 +174,10 @@ describe("createAtomicWriter", () => {
     const drain = writer.drain().then(() => {
       drained = true;
     });
-    await vi.waitFor(() => expect(calls.length).toBe(1));
+    await reached[0].opened;
     first.open();
     await writes[0];
-    await vi.waitFor(() => expect(calls.length).toBe(2));
+    await reached[1].opened;
     expect(drained).toBe(false);
 
     second.open();
