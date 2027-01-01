@@ -71,11 +71,8 @@ export function hexOfColour(css: string): string | null {
   return toHexColor(resolved);
 }
 
-/** The same colour with nothing of it showing. */
-function clearHex(hex: string): string {
-  const rgb = hex.length === 4 ? hex.slice(1).replace(/./g, "$&$&") : hex.slice(-6);
-  return `#00${rgb}`;
-}
+/** Black, because Windows adds even a fully transparent colour to what is behind it. */
+const SEE_THROUGH = "#00000000";
 
 interface OverlayEntry {
   bgVar: string;
@@ -86,7 +83,7 @@ function applyOverlay({ bgVar, clear }: OverlayEntry, uiScale: number): void {
   const cs = getComputedStyle(document.documentElement);
   const bg = hexOfColour(cs.getPropertyValue(bgVar).trim());
   const fg = hexOfColour(cs.getPropertyValue("--color-text-secondary").trim());
-  if (bg && fg) void window.safelightNative?.titlebar?.setOverlay(clear ? clearHex(bg) : bg, fg, uiScale);
+  if (bg && fg) void window.safelightNative?.titlebar?.setOverlay(clear ? SEE_THROUGH : bg, fg, uiScale);
 }
 
 // Every mounted bar in mount order; the last one owns the overlay. A layer

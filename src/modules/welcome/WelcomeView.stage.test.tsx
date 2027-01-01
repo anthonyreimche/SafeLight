@@ -95,7 +95,7 @@ describe("welcome-background", () => {
     render(<WelcomeView />);
     expect(setOverlay).toHaveBeenLastCalledWith("#525252", "#d0d0d0", 1);
     addBackground();
-    expect(setOverlay).toHaveBeenLastCalledWith("#00525252", "#d0d0d0", 1);
+    expect(setOverlay).toHaveBeenLastCalledWith("#00000000", "#d0d0d0", 1);
     act(() => unregisterExtension(EXT));
     expect(setOverlay).toHaveBeenLastCalledWith("#525252", "#d0d0d0", 1);
     document.documentElement.removeAttribute("style");

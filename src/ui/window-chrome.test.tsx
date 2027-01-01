@@ -81,14 +81,12 @@ describe("useTitleBarOverlay", () => {
     expect(setOverlay).toHaveBeenLastCalledWith(hex, TEXT, 1);
   });
 
-  it.each([
-    ["#101010", "#00101010"],
-    ["#abc", "#00aabbcc"],
-    ["rgba(16, 32, 48, 0.5)", "#00102030"],
-  ])("lets what is behind the buttons show when asked, over %s", (css, hex) => {
+  // Windows adds the colour of a see-through patch to what lies behind it, so
+  // only black leaves that as it is: a clear #f4f4f4 turned magenta into cyan.
+  it.each(["#101010", "#f4f4f4", "rgba(16, 32, 48, 0.5)"])("lets what is behind the buttons show when asked, over %s", (css) => {
     document.documentElement.style.setProperty("--color-surface-0", css);
     render(<Bar bgVar="--color-surface-0" clear />);
-    expect(setOverlay).toHaveBeenLastCalledWith(hex, TEXT, 1);
+    expect(setOverlay).toHaveBeenLastCalledWith("#00000000", TEXT, 1);
   });
 
   it("gives the solid patch back when nothing is behind it any more", () => {
