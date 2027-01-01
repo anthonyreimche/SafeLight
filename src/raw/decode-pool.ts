@@ -211,6 +211,14 @@ function recycleHeavy(): void {
   }
 }
 
+/** Ends the instances a big frame left holding its heap now, for work that needs the
+ *  memory more, when the pool is idle; while it decodes, they stay. */
+export function endHeavyInstances(): void {
+  if (heavy.size === 0 || free.length !== pool.length) return;
+  stopRecycleTimer();
+  recycleHeavy();
+}
+
 /** `peakBytes` is the most of the instance's heap the decode just finished may
  *  have needed; a big one marks the instance for recycling. */
 export function releaseInstance(inst: LibRawInstance, peakBytes = 0): void {

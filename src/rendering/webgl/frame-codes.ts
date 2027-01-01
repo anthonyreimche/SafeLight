@@ -7,7 +7,7 @@
 // of, and the way out for an 8-bit frame larger than the canvas's own buffer
 // (WebGLRenderer.canvasHoldsFrame), which would hold only a corner of it.
 
-import type { Sharpen } from "./export-draw";
+import type { Sharpen, TakeRows } from "./export-draw";
 import type { WebGLRenderer } from "./renderer";
 
 /** 16-bit codes, RGBA, top-down. */
@@ -35,6 +35,18 @@ export function frameCodes(
   }
   const capture = renderer.captureCodes16();
   return capture && { ...capture, reduced: false };
+}
+
+/** frameCodes' frame handed to `take` a band of rows at a time, so that nothing holds
+ *  all of it: for a file made of fewer bits. Null in the same cases, bar a frame too
+ *  large for one array. */
+export function frameRows(
+  renderer: WebGLRenderer,
+  signedOutput: boolean,
+  sharpen: Sharpen | undefined,
+  take: TakeRows,
+): { width: number; height: number } | null {
+  return signedOutput ? renderer.exportRows(take, { sharpen }) : renderer.captureRows16(take);
 }
 
 /** 16-bit codes as the 8-bit ones nearest them. */

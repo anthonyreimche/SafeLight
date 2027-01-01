@@ -24,12 +24,19 @@ import { TRANSFORM_PASS_VALID_UNIFORM, isTransformPrepass, prepassStageOf } from
 import { stagesForTransform } from "./transform-stages";
 import {
   EXPORT_TARGETS,
+  bandsOf,
   drawExport,
+  wholeExport,
+  type Band,
+  type BandedFrame,
   type ExportFramebuffer,
   type ExportPixels,
   type ExportPixelsOptions,
+  type ExportTarget,
   type Sharpen,
+  type TakeRows,
 } from "./export-draw";
+import { BandRows } from "./band-rows";
 import { SCRATCH_UNIT, created, drainErrors, ranOutOfMemory, readCaps, setSampling, type Caps } from "./gl-resources";
 import {
   FILL_EDGE,
@@ -300,9 +307,13 @@ interface DrawTarget {
   fbo: WebGLFramebuffer | null;
   w: number;
   h: number;
-  /** Where the draw's row 0 falls in the framebuffer: a chain drawn in bands
-   *  (drawChain) draws a band into a carry of its own rows. */
+  /** Where the draw's row 0 falls in the framebuffer: below it, for a band drawn
+   *  into a framebuffer of its own rows (drawChain's carries, drawRows). */
   offsetY?: number;
+  /** The rows of the draw the framebuffer holds, when that isn't all from row 0. */
+  rows?: number;
+  /** The rows a chain may carry at a time, where the draw is a band. */
+  carryRows?: number;
 }
 
 
@@ -539,9 +550,21 @@ export interface WebGLRendererOpts {
    *  own: a stage set past them is drawn as a chain of programs. For tests,
    *  which draw a chain where the GPU would take the set whole. */
   programLimits?: ShaderCost;
+  /** Every frame is drawn once, at the size of its photo (an export's renderer), so
+   *  nothing of that size is kept that the draw itself doesn't read: the canvas has
+   *  no multisampling or depth, and shrinks when it can't hold the frame, a frame owed
+   *  as codes and a split program's carry are drawn in bands where that draws every
+   *  pixel the same (band-rows.ts), and the passes' working targets go before the frame
+   *  is drawn. Defaults to off. */
+  drawsOnce?: boolean;
+  /** The rows a frame owed as codes is drawn and read back in at a time. An even
+   *  number; for tests, which draw small frames. By default all of them, or with
+   *  drawsOnce as few as draw the same. */
+  exportBandRows?: number;
   /** The most rows a split program's carry holds: a taller frame is drawn in
-   *  bands. Unbounded by default, when a refused carry halves the band; for
-   *  tests, which draw in bands where the GPU would give the whole carry. */
+   *  bands. By default it holds as many as exportBandRows does, and a refused carry
+   *  halves the band; for tests, which draw in bands where the GPU would give the
+   *  whole carry. */
   maxCarryRows?: number;
   /** The most bytes the stages' shared result array may take before each
    *  result keeps a texture of its own (samplerBudgetFor). 1 GiB by default;
@@ -599,7 +622,10 @@ export class WebGLRenderer {
   private readonly programLimits: ShaderCost;
   private readonly programLimitsGiven: boolean;
   // WebGLRendererOpts.maxCarryRows and resultArrayBytes.
-  private readonly maxCarryRows: number;
+  private readonly maxCarryRows: number | undefined;
+  private readonly drawsOnce: boolean;
+  private readonly exportBandRows: number | undefined;
+  private readonly bands: BandRows;
   private readonly resultArrayBytes: number;
   // Whether this context can draw a chain: float targets for the carry, and
   // enough draw buffers for its layers.
@@ -900,6 +926,8 @@ export class WebGLRenderer {
     const gl = canvas.getContext("webgl2", {
       premultipliedAlpha: false,
       preserveDrawingBuffer: true,
+      // The frame is one quad: there are no edges to smooth, and no depth.
+      ...(opts?.drawsOnce ? { antialias: false, depth: false } : {}),
     }) as WebGL2RenderingContext | null;
     if (!gl) {
       throw new Error("WebGL2 not supported");
@@ -929,7 +957,10 @@ export class WebGLRenderer {
     this.samplerBudget = caps.textureUnits - DEVELOP_SAMPLERS;
     this.programLimits = opts?.programLimits ?? { samplers: caps.textureUnits, rows: caps.fragmentUniformVectors };
     this.programLimitsGiven = opts?.programLimits !== undefined;
-    this.maxCarryRows = opts?.maxCarryRows ?? Infinity;
+    this.drawsOnce = opts?.drawsOnce ?? false;
+    this.exportBandRows = opts?.exportBandRows;
+    this.maxCarryRows = opts?.maxCarryRows;
+    this.bands = new BandRows(gl, (vs, fs) => createProgram(gl, vs, fs, "a band trial"));
     this.resultArrayBytes = opts?.resultArrayBytes ?? RESULT_ARRAY_BYTES;
     this.maxDrawBuffers = gl.getParameter(gl.MAX_DRAW_BUFFERS);
     this.carryTargets = new CarryTargets(gl);
@@ -945,7 +976,7 @@ export class WebGLRenderer {
       note: (path, note) => this.noteReducedPrecision(path, note),
       builds,
       draws: opts?.onStageBuild ? this.stageDraws(opts.onStageBuild) : undefined,
-    }, { checkpoints: opts?.keepPassCheckpoints ?? false });
+    }, { checkpoints: opts?.keepPassCheckpoints ?? false, dropsWorking: this.drawsOnce });
     this.windowRunner = new PrepassRunner(gl, caps.colorBufferFloat, {
       drawSplit: (index, srcTex, applyRetouch, target) => this.drawSplit(index, srcTex, applyRetouch, target),
       note: (path, note) => this.noteReducedPrecision(path, note),
@@ -1285,6 +1316,7 @@ export class WebGLRenderer {
    *  off at its edges. Ask before drawing a frame that is owed at its size, and
    *  draw one it doesn't hold beside it (frameCodes). */
   get canvasHoldsFrame(): boolean {
+    if (this.offCanvas) return false;
     return this.gl.drawingBufferWidth >= this.canvas.width && this.gl.drawingBufferHeight >= this.canvas.height;
   }
 
@@ -1325,6 +1357,16 @@ export class WebGLRenderer {
     this.releaseSource();
     const source = "kind" in image && image.kind === "float16" ? this.averagedSource(image, sourceEdge) : image;
     this.adoptSource({ ...this.buildSource(source, sourceEdge, isFallbackPreview, true), maxEdge: outputEdge });
+  }
+
+  /** Frees what the last frame was drawn from and with, of the size of its photo: the
+   *  source, and its passes' results. The next photo needs the memory to be decoded,
+   *  long before it replaces them. Draws nothing until the next source. */
+  releaseFrame(): void {
+    this.releaseSource();
+    this.patchedSource.dispose();
+    this.prepass.releaseResults();
+    this.carryTargets.release();
   }
 
   private averagedSource(image: Float16Source, maxEdge: number): SourceImage | AveragedSource {
@@ -2128,10 +2170,25 @@ export class WebGLRenderer {
     this.sizeCanvas(width, height);
   }
 
+  // The frame a drawsOnce renderer's canvas was too small for, and let go of.
+  private offCanvas: { w: number; h: number } | null = null;
+
+  // The size a frame read back as codes is drawn at.
+  private codesSize(): { w: number; h: number } {
+    return this.offCanvas ?? { w: this.canvas.width, h: this.canvas.height };
+  }
+
   private sizeCanvas(w: number, h: number): void {
     this.frameSize = { w, h };
+    if (this.offCanvas?.w === w && this.offCanvas.h === h) return;
+    this.offCanvas = null;
     const known = this.fitted?.frame.w === w && this.fitted.frame.h === h ? this.fitted.to : null;
     this.setCanvasSize(known ?? { w, h });
+    if (this.drawsOnce && !this.contextLost && !this.canvasHoldsFrame) {
+      this.offCanvas = { w, h };
+      this.setCanvasSize({ w: 1, h: 1 });
+      return;
+    }
     if (known || !this.fitCanvas || this.canvasHoldsFrame || this.contextLost) return;
     // Chromium scales the buffer to the canvas's shape.
     const to = { w: this.gl.drawingBufferWidth, h: this.gl.drawingBufferHeight };
@@ -2639,10 +2696,14 @@ export class WebGLRenderer {
     return keys;
   }
 
+  // What the last frame's develop draw read: drawRows draws more of it.
+  private lastOutput: { srcTex: WebGLTexture; applyRetouch: boolean } | null = null;
+
   // The frame's develop draw into its target. The first a program makes at each
   // size is waited on, with the extension stages in it said before and after,
   // so a draw that takes the graphics driver down is pinned on them.
   private drawOutput(srcTex: WebGLTexture, applyRetouch: boolean): void {
+    this.lastOutput = { srcTex, applyRetouch };
     const target = this.outputTarget();
     const report = this.reportStage;
     const program = this.developProgram();
@@ -3690,11 +3751,14 @@ export class WebGLRenderer {
     const gl = this.gl;
     const masks = this.params?.masks.length ?? 0;
     const most = Math.max(...this.links.map((l) => (l.carryOut ? maxCarryLayers(l.carryOut) : 1)));
-    const band = this.carryBand(target, most, upTo >= 2 ? 2 : 1);
+    const first = -(target.offsetY ?? 0);
+    const held = Math.min(target.rows ?? target.h, target.h - first);
+    const carried = this.maxCarryRows ?? target.carryRows ?? this.rowsAtATime(target, 1);
+    const band = this.carryBand(target.w, Math.min(held, carried), most, upTo >= 2 ? 2 : 1);
     try {
-      for (let y0 = 0; y0 < target.h; y0 += band) {
-        const rows = Math.min(band, target.h - y0);
-        const banded = rows < target.h;
+      for (let y0 = first; y0 < first + held; y0 += band) {
+        const rows = Math.min(band, first + held - y0);
+        const banded = rows < held;
         this.forEachLink((link, i) => {
           if (!link || i > upTo) return;
           let into = target;
@@ -3710,11 +3774,11 @@ export class WebGLRenderer {
           if (link.carryIn) {
             gl.uniform1i(this.uniforms[CARRY_SAMPLER], SCRATCH_UNIT);
             gl.uniform1i(this.uniforms[CARRY_LAYERS_UNIFORM], carryLayers(link.carryIn, masks));
-            gl.uniform2i(this.uniforms[CARRY_ORIGIN_UNIFORM], 0, into === target ? y0 : 0);
+            gl.uniform2i(this.uniforms[CARRY_ORIGIN_UNIFORM], 0, into === target ? y0 - first : 0);
           }
           if (banded && into === target) {
             gl.enable(gl.SCISSOR_TEST);
-            gl.scissor(0, y0, target.w, rows);
+            gl.scissor(0, y0 - first, target.w, rows);
           }
           this.bindLinkTextures(link);
           draw(into);
@@ -3742,13 +3806,12 @@ export class WebGLRenderer {
     gl.activeTexture(gl.TEXTURE0);
   }
 
-  // The rows a chain's carry holds at `target`'s width: every row when the GPU
-  // gives the carry arrays at that size, else half as many, and so on down to
-  // one row. Held to WebGLRendererOpts.maxCarryRows.
-  private carryBand(target: DrawTarget, layers: number, slots: 1 | 2): number {
-    let band = Math.min(target.h, this.maxCarryRows);
-    while (!this.carryTargets.reserve(target.w, band, layers, slots)) {
-      if (band <= 1) throw new Error(`the develop program's carry can't be allocated at ${target.w}×${band}`);
+  // The rows a chain's carry holds at width `w`: `rows` when the GPU gives the
+  // carry arrays at that size, else half as many, and so on down to one row.
+  private carryBand(w: number, rows: number, layers: number, slots: 1 | 2): number {
+    let band = rows;
+    while (!this.carryTargets.reserve(w, band, layers, slots)) {
+      if (band <= 1) throw new Error(`the develop program's carry can't be allocated at ${w}×${band}`);
       band = Math.ceil(band / 2);
     }
     return band;
@@ -3839,16 +3902,42 @@ export class WebGLRenderer {
     return { data: topDown(raw, w, h), width: w, height: h };
   }
 
-  /** captureFloatFrame's frame as 16-bit codes (quantise16), read back in bands
-   *  rather than as a float copy of the whole frame. Null in the same cases. */
+  /** captureFloatFrame's frame as 16-bit codes (quantise16), with no float copy of the
+   *  whole frame. Null in the same cases. */
   captureCodes16(): { data: Uint16Array; width: number; height: number } | null {
+    const frame = this.codesFrame();
+    const whole = frame && wholeExport(frame, (take) => this.drawCodes(frame, take));
+    return whole && { data: whole.data, width: whole.width, height: whole.height };
+  }
+
+  /** captureCodes16's frame handed to `take` in bands, so nothing holds all of it. */
+  captureRows16(take: TakeRows): { width: number; height: number } | null {
+    const frame = this.codesFrame();
+    return frame && this.drawCodes(frame, take) && { width: frame.w, height: frame.h };
+  }
+
+  private codesFrame(): BandedFrame | null {
     if (!this.hasImage || !this.params || !this.caps.colorBufferFloat) return null;
+    // Size the canvas exactly as a normal render would (crop-capped).
     this.syncPipeline();
     this.resize();
-    const w = this.canvas.width;
-    const h = this.canvas.height;
-    const data = this.readback.floatCodes(w, h, this.gl.RGBA16F, (fbo) => this.drawRedirected({ fbo, w, h }));
-    return data && { data, width: w, height: h };
+    return this.bandedFrame(this.codesSize(), 1);
+  }
+
+  private drawCodes(frame: BandedFrame, take: TakeRows): ExportTarget | null {
+    return drawExport(
+      this.gl,
+      frame,
+      ["float16"],
+      (fbo, _kind, drawn) => {
+        for (const band of bandsOf(frame.h, frame.bandRows)) {
+          this.drawRows(fbo, band, band.y0 === 0, frame);
+          if (!drawn(band)) return false;
+        }
+        return true;
+      },
+      take,
+    );
   }
 
   /** The current frame as floats at the frame's own size, RGBA, top-down, in
@@ -3925,17 +4014,40 @@ export class WebGLRenderer {
    *  always has, with no source, when no target can be allocated, or when the
    *  frame is too large to read back. */
   exportPixels(opts: ExportPixelsOptions = {}): ExportPixels | null {
+    const frame = this.signedFrame(opts.sharpen);
+    return frame && wholeExport(frame, (take) => this.drawSigned(frame, take, opts));
+  }
+
+  /** exportPixels' frame handed to `take` in bands, so nothing holds all of it, and
+   *  the target it was drawn into. */
+  exportRows(take: TakeRows, opts: ExportPixelsOptions = {}): { width: number; height: number; target: ExportTarget } | null {
+    const frame = this.signedFrame(opts.sharpen);
+    const target = frame && this.drawSigned(frame, take, opts);
+    return target && { width: frame.w, height: frame.h, target };
+  }
+
+  private signedFrame(sharpen: Sharpen | undefined): BandedFrame | null {
     if (!this.hasImage || !this.params || !this.signedOutputFor(this.params)) return null;
     this.syncPipeline();
     this.resize();
-    const w = this.canvas.width;
-    const h = this.canvas.height;
-    const { sharpen } = opts;
-    return drawExport(this.gl, w, h, opts.targets ?? EXPORT_TARGETS, (fbo, kind) => {
-      if (sharpen) return this.sharpenInto(sharpen, { fbo, kind });
-      this.drawRedirected({ fbo, w, h, measure: "output" });
-      return true;
-    });
+    return this.bandedFrame(this.codesSize(), sharpen ? 3 : 1);
+  }
+
+  private drawSigned(frame: BandedFrame, take: TakeRows, { targets, sharpen }: ExportPixelsOptions): ExportTarget | null {
+    return drawExport(
+      this.gl,
+      frame,
+      targets ?? EXPORT_TARGETS,
+      (fbo, kind, drawn) => {
+        if (sharpen) return this.sharpenInto(sharpen, frame, { fbo, kind }, drawn);
+        for (const band of bandsOf(frame.h, frame.bandRows)) {
+          this.drawRows(fbo, band, band.y0 === 0, frame, "output");
+          if (!drawn(band)) return false;
+        }
+        return true;
+      },
+      take,
+    );
   }
 
   /** The current frame for an 8-bit export, sharpened on the signed colour and
@@ -3950,19 +4062,26 @@ export class WebGLRenderer {
     }
     this.syncPipeline();
     this.resize();
-    return this.sharpenInto(sharpen, null);
+    return this.sharpenInto(sharpen, this.bandedFrame(this.codesSize(), 3), null);
   }
 
-  // The frame at the canvas's size, sharpened into an export target, or into
-  // the canvas for null. False when there's no float texture for `c`.
-  private sharpenInto(sharpen: Sharpen, target: ExportFramebuffer | null): boolean {
+  // The frame sharpened into an export target, or into the canvas for null
+  // (drawSharpened).
+  private sharpenInto(
+    sharpen: Sharpen,
+    frame: BandedFrame,
+    target: ExportFramebuffer | null,
+    drawn?: (band: Band) => boolean,
+  ): boolean {
     const gl = this.gl;
-    const w = this.canvas.width;
-    const h = this.canvas.height;
+    let first = true;
     try {
       return this.readback.sharpened(
-        { w, h, sharpen, target },
-        (fbo) => this.drawRedirected({ fbo, w, h, measure: "pre-output" }),
+        { ...frame, sharpen, target },
+        (fbo, band) => {
+          this.drawRows(fbo, band, first, frame, "pre-output");
+          first = false;
+        },
         (uniforms) => {
           // An export reads the canvas back through toBlob and drawImage, which
           // convert out of its tag, so a frame encoded for sRGB must say so.
@@ -3972,6 +4091,7 @@ export class WebGLRenderer {
           }
           this.bindOutputSpace(false, uniforms);
         },
+        drawn,
       );
     } finally {
       this.bindFrameState();
@@ -4070,6 +4190,46 @@ export class WebGLRenderer {
 
   // Draws a frame through render() into the redirect's target instead of the
   // canvas. A probe's patch and a measurement leave out the view's overlays.
+  // `band` of a w×h redirected frame into a framebuffer of its own rows. The `first`
+  // drawn draws the frame: its passes run, and its state is bound. Those after it,
+  // with no other frame between, are the one draw again. Every pixel computes what
+  // it would in a whole frame, as in a banded chain.
+  private drawRows(
+    fbo: WebGLFramebuffer,
+    band: Band,
+    first: boolean,
+    { w, h, bandRows }: BandedFrame,
+    measure?: CapturePoint,
+  ): void {
+    const redirect: Redirect = { w, h, measure, fbo, offsetY: -band.y0, rows: band.rows, carryRows: bandRows };
+    if (first || !this.lastOutput) return this.drawRedirected(redirect);
+    try {
+      this.redirect = redirect;
+      this.drawDevelop(this.lastOutput.srcTex, this.lastOutput.applyRetouch, redirect);
+    } finally {
+      this.redirect = null;
+      this.gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+    }
+  }
+
+  // The frame a draw as codes makes, in bands. `drawn` is how many bands each draw
+  // takes in: three for sharpening, which reads past a band's edges.
+  private bandedFrame(size: { w: number; h: number }, drawn: number): BandedFrame {
+    return { ...size, bandRows: this.rowsAtATime(size, drawn) };
+  }
+
+  // The rows a w×h frame may be drawn in at a time with every pixel the same: all of
+  // them when a stage in the develop program goes by its pixel's place in the
+  // framebuffer.
+  private rowsAtATime({ w, h }: { w: number; h: number }, drawn: number): number {
+    if (!this.drawsOnce && this.exportBandRows === undefined) return h;
+    if (this.currentStages().some((s) => `${s.glsl}${s.helpers ?? ""}`.includes("gl_FragCoord"))) return h;
+    if (this.exportBandRows !== undefined) return this.exportBandRows;
+    const rows = this.bands.rowsFor(w, h, drawn);
+    if (this.program) this.gl.useProgram(this.program);
+    return rows;
+  }
+
   private drawRedirected(redirect: Redirect): void {
     try {
       this.redirect = redirect;
@@ -4388,6 +4548,7 @@ export class WebGLRenderer {
     gl.deleteTexture(this.maskTexture);
     // Histogram targets and the sharpening and box-filter programs.
     this.readback.dispose();
+    this.bands.dispose();
     if (this.vao) gl.deleteVertexArray(this.vao);
     if (this.quadBuf) gl.deleteBuffer(this.quadBuf);
     // Prepass framework: ping-pong targets, per-stage results, pass programs.

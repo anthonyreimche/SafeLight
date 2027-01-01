@@ -18,7 +18,8 @@ import { loadSavedEdit, type SavedEdit } from "@/catalog/edit-params";
 import { catchUpOnLearned } from "@/catalog/decode-learned";
 import { EXIF_HEAD_BYTES, readExifEntries } from "@/catalog/exif";
 import { serializeExifTiff, type RawExifIfds } from "@/catalog/exif-block";
-import { frameCodes, narrowCodes } from "@/rendering/webgl/frame-codes";
+import type { Sharpen } from "@/rendering/webgl/export-draw";
+import { frameCodes, frameRows, narrowCodes } from "@/rendering/webgl/frame-codes";
 import { WebGLRenderer } from "@/rendering/webgl/renderer";
 import { stageOfCopy } from "@/rendering/webgl/mask-stage-instances";
 import { recordStageFailure } from "@/rendering/render-bridge/stage-failures";
@@ -32,6 +33,7 @@ import { getExtensionName } from "@/extensions/param-registry";
 import { extensionsStarting } from "@/extensions/startup";
 import { isRawName } from "@/catalog/photo-names";
 import { CUT_SHORT_HEAD_BYTES, isCutShort } from "@/raw/cut-short";
+import { endHeavyInstances } from "@/raw/decode-pool";
 import { averageFrameDown } from "@/raw/frame-bridge";
 import { freeBuffer } from "@/raw/free-buffer";
 import { OutOfMemoryError, isOutOfMemory } from "@/raw/out-of-memory";
@@ -378,9 +380,10 @@ async function canvasToBlob(canvas: HTMLCanvasElement, format: ExportFormat, qua
   throw new OutOfMemoryError();
 }
 
-/** A 2D context, which the browser refuses only for want of memory. */
+/** A 2D context, which the browser refuses only for want of memory. It is read back
+ *  once, so it stays off the graphics card, which would hold it a second time. */
 function context2d(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
-  const ctx = canvas.getContext("2d");
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
   if (!ctx) throw new OutOfMemoryError();
   return ctx;
 }
@@ -435,6 +438,22 @@ function canvasOf({ data, width, height }: Pixels8): HTMLCanvasElement {
   c.height = height;
   context2d(c).putImageData(new ImageData(data, width, height), 0, 0);
   return c;
+}
+
+/** The frame on a 2D canvas, a band of rows at a time, for one the renderer's own
+ *  canvas can't hold. Null when the graphics card can't draw it. */
+function drawnBeside(renderer: WebGLRenderer, signedOutput: boolean, sharpen: Sharpen | undefined): HTMLCanvasElement | null {
+  const c = document.createElement("canvas");
+  let ctx: CanvasRenderingContext2D | null = null;
+  const drawn = frameRows(renderer, signedOutput, sharpen, ({ data, top, rows, width, height }) => {
+    if (!ctx) {
+      c.width = width;
+      c.height = height;
+      ctx = context2d(c);
+    }
+    ctx.putImageData(new ImageData(narrowCodes(data), width, rows), 0, top);
+  });
+  return drawn && c;
 }
 
 /** 16-bit codes, RGBA, top-down, encoded for the export space. */
@@ -823,13 +842,14 @@ interface PreparedPhoto {
 
 const discarded = new WeakSet<DecodedImage>();
 
-/** Lets go of an image nothing draws again, once. A RAW's decode is left to the
- *  garbage collector, as the cache may still be writing it. */
+/** Lets go of an image nothing draws again, once. An entry of the RAW cache is left
+ *  to the garbage collector, as the cache may still be writing it; it has its own
+ *  copy of a decode from the start (workerWriteCachedPreview). */
 function discardImage(image: DecodedImage | null): void {
   if (!image || discarded.has(image)) return;
   discarded.add(image);
   if (image.kind === "bitmap") image.bitmap.close();
-  else if (image.kind === "float16" && image.displayReferred) freeBuffer(image.data.buffer);
+  else if (image.kind === "float" || image.displayReferred) freeBuffer(image.data.buffer);
 }
 
 /** What decoding a batch's photos depends on: the size asked for, and whether
@@ -1207,6 +1227,8 @@ async function drawOne(
   renderer.setAsShotTemperature(photo.exif.colorTemperature ?? 6500);
   renderer.setExportImage(source.kind === "bitmap" ? source.bitmap : source, sourceEdge, requestEdge, isFallback);
   if (last) discardImage(image);
+  // The frame needs the gigabytes a large RAW's decode left the decoder holding.
+  endHeavyInstances();
   const bag = bagPatch ? { ...saved.paramBag, ...bagPatch } : saved.paramBag;
   renderer.setContributedParams(windowFrameBag(saved.params, bag, photo.id));
   setPhotoParams(renderer, saved.params);
@@ -1237,6 +1259,7 @@ async function drawOne(
   let degradedTo8Bit = false;
   if (asks16Bit(settings)) {
     const rendered = frameCodes(renderer, signedOutput, sharpen);
+    if (rendered && last) renderer.releaseFrame();
     await failIfDrawLost(renderer);
     signal?.throwIfAborted();
     if (rendered) {
@@ -1269,11 +1292,12 @@ async function drawOne(
     if (!sharpened) renderer.render();
     if (renderer.ranOutOfMemory()) throw new OutOfMemoryError();
   } else {
-    const codes = frameCodes(renderer, signedOutput, sharpen);
+    const beside = drawnBeside(renderer, signedOutput, sharpen);
     await failIfDrawLost(renderer);
-    if (!codes) throw new MessageError("export.reason.tooLarge");
-    frame = canvasOf(narrowed(codes));
+    if (!beside) throw new MessageError("export.reason.tooLarge");
+    frame = beside;
   }
+  if (last) renderer.releaseFrame();
   await failIfDrawLost(renderer);
   signal?.throwIfAborted();
   const drawn = sharpen && !sharpened ? applyOutputSharpening(frame, sharpen.amount, sharpen.radius) : frame;
@@ -1338,6 +1362,7 @@ async function makeBatchRenderer(
       // installed stage at once can pass what the GPU's uniforms hold, and
       // the stages last in line went missing from every photo (#296).
       skipDormantStages: true,
+      drawsOnce: true,
       // Listed for the Extensions window and an issue report, as the live
       // view's are.
       onStageQuarantined: recordStageFailure,
@@ -1398,6 +1423,8 @@ function loseContext(canvas: HTMLCanvasElement): void {
 function releaseBatch(made: { renderer: WebGLRenderer; canvas: HTMLCanvasElement }): void {
   made.renderer.dispose();
   loseContext(made.canvas);
+  // A canvas keeps its buffer for as long as it is its size, its context lost or not.
+  made.canvas.width = made.canvas.height = 0;
 }
 
 /** The persisted default export settings (Preferences ▸ Export) as a ready-to-

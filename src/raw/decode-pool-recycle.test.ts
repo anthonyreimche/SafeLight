@@ -36,6 +36,7 @@ vi.mock("libraw-wasm", () => ({
 import {
   acquireInstance,
   disposeDecodePool,
+  endHeavyInstances,
   releaseInstance,
   warmDecodePool,
 } from "./decode-pool";
@@ -124,6 +125,23 @@ describe("recycling an instance that decoded a big frame", () => {
 
     expect(h.ended).toHaveLength(3);
     expect(h.fewestAlive).toBeGreaterThanOrEqual(3);
+  });
+
+  it("ends it at once for work that needs its memory, unless the pool is decoding", async () => {
+    await warmDecodePool();
+    const big = await take();
+    const other = await take();
+    releaseInstance(big, BIG);
+    endHeavyInstances();
+    expect(h.ended).toEqual([]);
+
+    releaseInstance(other);
+    endHeavyInstances();
+    expect(h.ended).toEqual([big]);
+    expect(h.made).toBe(4);
+
+    await vi.advanceTimersByTimeAsync(IDLE_MS * 2);
+    expect(h.ended).toEqual([big]);
   });
 
   it("never recycles small decodes", async () => {

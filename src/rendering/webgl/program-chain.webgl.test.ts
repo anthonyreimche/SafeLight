@@ -261,6 +261,15 @@ describe("a develop program drawn as a chain", () => {
     expect(worstDifference(whole, banded)).toBeLessThan(HALF);
   });
 
+  it("draws a frame owed in bands of rows as one drawn whole, whatever its carry holds", () => {
+    const codes = (opts: WebGLRendererOpts) => draw({ programLimits: TIGHT, ...opts }, PARAMS, (r) => r.captureCodes16()!.data);
+    const whole = codes({});
+    for (const maxCarryRows of [3, 4, 64]) {
+      const banded = codes({ exportBandRows: 4, maxCarryRows });
+      expect(banded.filter((v, i) => v !== whole[i]), `a carry of ${maxCarryRows} rows`).toHaveLength(0);
+    }
+  });
+
   it("draws in bands when the GPU refuses a carry of the whole frame", () => {
     const { gl } = glHarness();
     const texStorage3D = gl.texStorage3D;
