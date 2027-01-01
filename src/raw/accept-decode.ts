@@ -19,6 +19,8 @@ export interface DecodeVerdict {
   use: boolean;
   /** `use`, and the decode is not marginal (inferred dimensions). */
   cache: boolean;
+  /** Earlier versions turned this decode down, for a photo taken in black and white. */
+  newly?: true;
   /** For a decode it uses: the camera match against the preview. Absent
    *  without a preview, or with one that gives no usable match. */
   match?: CameraMatch;
@@ -39,8 +41,10 @@ export async function acceptDecode(
   sampled?: PreviewSample,
 ): Promise<DecodeVerdict> {
   const sample = preview ? await (sampled ?? samplePreview(preview)) : null;
-  const use = !sample || rawColorMatchesPreview(upright, sample);
+  const balance = sample && previewBalance(upright, sample);
+  const use = !balance || balance.ok;
   const verdict: DecodeVerdict = { use, cache: use && !decode.suspicious };
+  if (use && balance?.loose) verdict.newly = true;
   if (use && sample) {
     const match = cameraMatch(lumaSamples(upright), lumaSamples(sample));
     if (match) verdict.match = match;
@@ -72,21 +76,32 @@ export interface BalanceComparison {
   rgFactor: number;
   bgFactor: number;
   ok: boolean;
+  /** `ok` by the wider limit of a grey preview alone. */
+  loose?: true;
 }
 
 /**
  * Compares two images' R/G and B/G balance and flags a mismatch when either
- * ratio differs by 2x or more. That catches the LibRaw <0.21 Canon EOS R bug
- * (wrong colour matrix, badly shifted R/B gains) without rejecting legitimate
- * warm or cool shots. A preview channel that reads back empty or not as a
- * number leaves nothing to compare against, so the decode stands: some Mesa
- * drivers read every pixel back as zero, which says nothing about the decode.
+ * ratio differs by 2x or more (4x from a preview in black and white). That
+ * catches the LibRaw <0.21 Canon EOS R bug (wrong colour matrix, badly shifted
+ * R/B gains) without rejecting legitimate warm or cool shots. A preview channel
+ * that reads back empty or not as a number leaves nothing to compare against, so
+ * the decode stands: some Mesa drivers read every pixel back as zero, which says
+ * nothing about the decode.
  */
 /** The decode's channels that are negative in a good share of its pixels:
  *  colour outside sRGB (the deep blue of a stage light carries negative red),
  *  which the decode keeps and the camera's JPEG maps into its gamut. Their
  *  means then say nothing of the decode's balance. */
 export type OutOfGamut = ReadonlySet<"r" | "g" | "b">;
+
+const FURTHEST = 2;
+// A preview taken in black and white shows no colours to go by: a decode is then
+// held against grey, which a scene in warm light is well off (#581). Across the
+// sample RAWs the furthest was 4.6 times off, a stage under blue light; the next 2.7.
+const FURTHEST_FROM_GREY = 4;
+/** How far apart a grey preview's channels may come out of its JPEG, in linear light. */
+const GREY_SPREAD = 0.004;
 
 // The share of sampled pixels a channel must be negative in to count. Across the
 // sample RAWs it was at most 9.4 %; a deep blue Nikon D7000 frame whose decode
@@ -97,6 +112,7 @@ export function compareBalance(
   raw: ChannelMeans,
   preview: ChannelMeans,
   outOfGamut?: OutOfGamut,
+  greyPreview = false,
 ): BalanceComparison {
   const rg = raw.g || 1e-6;
   const pg = preview.g || 1e-6;
@@ -109,20 +125,26 @@ export function compareBalance(
   const comparable = [preview.r, preview.g, preview.b].every((m) => Number.isFinite(m) && m > 0);
   // A ratio with a channel the decode holds outside sRGB is left out (see
   // OutOfGamut).
-  const rgOk = rgFactor < 2.0 || !!outOfGamut?.has("r") || !!outOfGamut?.has("g");
-  const bgOk = bgFactor < 2.0 || !!outOfGamut?.has("b") || !!outOfGamut?.has("g");
-  const ok = !comparable || (rgOk && bgOk);
-  return { rawRG, preRG, rawBG, preBG, rgFactor, bgFactor, ok };
+  const within = (limit: number): boolean =>
+    (rgFactor < limit || !!outOfGamut?.has("r") || !!outOfGamut?.has("g")) &&
+    (bgFactor < limit || !!outOfGamut?.has("b") || !!outOfGamut?.has("g"));
+  const close = !comparable || within(FURTHEST);
+  const loose = !close && greyPreview && within(FURTHEST_FROM_GREY);
+  return { rawRG, preRG, rawBG, preBG, rgFactor, bgFactor, ok: close || loose, ...(loose ? { loose } : {}) };
 }
 
 // Compare the decoded RAW float image's channel balance against the embedded
 // JPEG preview's sample (the camera's own rendering — always colour-correct).
-// Returns true when the decode looks plausible, false when it should be rejected.
-function rawColorMatchesPreview(raw: Pixels, pf: Pixels): boolean {
-  // Mean R/G/B of the JPEG preview (linear after inverse-sRGB in bitmapToFloat).
+// Null when either has no pixels to compare.
+function previewBalance(raw: Pixels, pf: Pixels): BalanceComparison | null {
+  // Mean R/G/B of the JPEG preview (linear after inverse-sRGB in bitmapToFloat),
+  // and whether it is in black and white.
   let pR = 0, pG = 0, pB = 0;
+  let grey = true;
   for (let i = 0; i < pf.data.length; i += 4) {
-    pR += pf.data[i]; pG += pf.data[i + 1]; pB += pf.data[i + 2];
+    const r = pf.data[i], g = pf.data[i + 1], b = pf.data[i + 2];
+    pR += r; pG += g; pB += b;
+    grey &&= Math.max(r, g, b) - Math.min(r, g, b) <= GREY_SPREAD;
   }
   const pN = pf.data.length / 4;
 
@@ -139,7 +161,7 @@ function rawColorMatchesPreview(raw: Pixels, pf: Pixels): boolean {
     if (raw.data[i + 2] < 0) nB++;
   }
 
-  if (!rN || !pN) return true;
+  if (!rN || !pN) return null;
   const outOfGamut = new Set(
     ([["r", nR], ["g", nG], ["b", nB]] as const).flatMap(([c, k]) => (k >= OUT_OF_GAMUT_SHARE * rN ? [c] : [])),
   );
@@ -147,6 +169,7 @@ function rawColorMatchesPreview(raw: Pixels, pf: Pixels): boolean {
     { r: rR / rN, g: rG / rN, b: rB / rN },
     { r: pR / pN, g: pG / pN, b: pB / pN },
     outOfGamut,
+    grey,
   );
 
   console.info(
@@ -156,5 +179,5 @@ function rawColorMatchesPreview(raw: Pixels, pf: Pixels): boolean {
     ` (×${balance.bgFactor.toFixed(2)})`,
   );
 
-  return balance.ok;
+  return balance;
 }

@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Safelight press kit</title>
+<meta name="description" content="For writing about Safelight, the free, open source RAW photo editor: screenshots, descriptions to copy, facts, the logo and a contact.">
+<meta property="og:title" content="Safelight press kit">
+<meta property="og:description" content="For writing about Safelight, the free, open source RAW photo editor: screenshots, descriptions to copy, facts, the logo and a contact.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="shots/og-cover.jpg">
+<meta name="theme-color" content="#F3ECE0">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="fonts/afacad.css">
+<style>
+/* The photographer page's two inks on paper. The page runs in the order of the piece somebody is writing:
+   a picture, the words, the facts, more pictures, the logo, who to ask. The words are set as large as they
+   are short, so the length that fits is seen before it is read. */
+:root{
+  --paper:#F3ECE0;--ink:#16110F;--lamp:#E5172F;--blush:#F0BDB9;
+  --pad:clamp(20px,4.4vw,72px);
+  --gap:clamp(14px,1.7vw,26px);
+  --field:clamp(64px,7.4vw,120px);
+}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:'Afacad',system-ui,sans-serif;font-size:20px;line-height:1.45;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;overflow-x:clip}
+img{display:block;max-width:100%;height:auto}
+a{color:inherit;text-underline-offset:5px;text-decoration-thickness:2px}
+h1,h2,h3,p,figure,dl,dd{margin:0}
+[hidden]{display:none!important}
+:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.on-ink :focus-visible{outline-color:var(--paper)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
+.wrap{max-width:1440px;margin:0 auto;padding:0 var(--pad)}
+.cols{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--gap)}
+.h2{font-weight:700;font-size:clamp(44px,6vw,96px);line-height:.9;letter-spacing:-.035em;text-wrap:balance}
+.lede{font-size:21px;line-height:1.45;max-width:30em}
+.on-ink{background:var(--ink);color:var(--paper)}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:56px;padding:0 28px;border:3px solid var(--ink);background:var(--ink);color:var(--paper);font:inherit;font-weight:700;font-size:19px;line-height:1;text-decoration:none;cursor:pointer;transition:background-color 120ms ease-out,color 120ms ease-out}
+.btn:hover{background:transparent;color:var(--ink)}
+.btn-small{min-height:44px;padding:0 20px;font-size:17px}
+.btn-paper{background:var(--paper);color:var(--ink);border-color:var(--paper)}
+.btn-paper:hover{background:transparent;color:var(--paper)}
+.take{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px}
+.spec{font-size:17px;line-height:1.3}
+
+/* Nav */
+.nav-in{display:flex;align-items:center;justify-content:space-between;gap:16px;height:76px}
+.brand{display:inline-flex;align-items:center;gap:10px;min-height:44px;font-weight:700;font-size:22px;text-decoration:none}
+.brand img{height:36px;width:auto}
+.nav-links{display:flex;flex-wrap:wrap;gap:4px 28px;font-size:18px}
+.nav-links a{min-height:44px;display:inline-flex;align-items:center;text-decoration:none}
+.nav-links a:hover{text-decoration:underline}
+@media (max-width:720px){.nav-in{height:auto;flex-wrap:wrap;padding-top:10px;padding-bottom:10px}.nav-links{order:3;width:100%;justify-content:center}}
+
+/* Title, and the way to take the lot. */
+.top{align-items:end;row-gap:28px;padding-top:clamp(20px,3.4vw,56px);padding-bottom:clamp(32px,4vw,64px)}
+.top h1{grid-column:1/8;font-weight:700;font-size:clamp(68px,13.4vw,212px);line-height:.8;letter-spacing:-.05em;margin-left:-.04em}
+.top-side{grid-column:8/13;display:flex;flex-direction:column;gap:20px}
+@media (max-width:900px){.top h1,.top-side{grid-column:1/-1}}
+
+/* Pictures: each is a real window, with its caption, its size and its file. */
+.lead{padding:var(--field) 0 var(--field)}
+.lead img,.more img{width:100%}
+.cap{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:14px 32px;margin-top:18px}
+.cap h3,.cap h2{font-weight:700;font-size:clamp(24px,2.2vw,32px);line-height:1.05;letter-spacing:-.015em}
+.more{padding:var(--field) 0}
+.more .cap{flex-direction:column;align-items:flex-start;gap:12px}
+.more-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(40px,4.4vw,72px) var(--gap);margin-top:clamp(36px,4.4vw,72px)}
+.credit{grid-column:8/13}
+.head-row{align-items:end;row-gap:22px}
+.head-row .h2{grid-column:1/8}
+@media (max-width:820px){.more-grid{grid-template-columns:minmax(0,1fr)}.head-row .h2,.credit{grid-column:1/-1}}
+
+/* Words */
+.one{background:var(--lamp);padding:var(--field) 0}
+.len{grid-column:1/4;display:flex;flex-direction:column;align-items:flex-start;gap:14px}
+.len h2,.len h3{font-weight:700;font-size:clamp(24px,2.2vw,32px);line-height:1.05;letter-spacing:-.015em}
+.say{grid-column:4/13}
+.one .say{font-weight:700;font-size:clamp(34px,5vw,78px);line-height:.98;letter-spacing:-.035em;text-wrap:balance}
+.words{padding:0 0 var(--field)}
+.words .cols{padding:clamp(28px,3.4vw,52px) 0;row-gap:18px}
+.words .cols+.cols{border-top:3px solid var(--ink)}
+.para{font-size:clamp(23px,2.35vw,34px);line-height:1.25;letter-spacing:-.01em;max-width:29em}
+.long{font-size:21px;line-height:1.45;max-width:34em}
+.long p+p{margin-top:.9em}
+@media (max-width:900px){.len,.say{grid-column:1/-1}.len{flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between}.one .cols{row-gap:24px}}
+
+/* Facts */
+.facts{background:var(--blush);padding:var(--field) 0}
+.facts dl{margin-top:clamp(30px,3.6vw,56px);border-bottom:3px solid var(--ink)}
+.try{margin-top:var(--field)}
+.fact{align-items:baseline;padding:13px 0 15px;border-top:1px solid var(--ink)}
+.fact:first-child{border-top-width:3px}
+.fact dt{grid-column:1/4;font-weight:700;font-size:22px;line-height:1.2;letter-spacing:-.01em}
+.fact dd{grid-column:4/13;max-width:36em}
+.facts dd a{font-weight:700}
+@media (max-width:760px){.fact dt,.fact dd{grid-column:1/-1}}
+
+/* Logo, on the two grounds it will meet. */
+.logo{display:grid;grid-template-columns:1fr 1fr}
+.logo figure{display:grid;place-items:center;padding:clamp(36px,5vw,84px)}
+.logo .on-lamp{background:var(--lamp)}
+.logo img{width:min(100%,420px)}
+.logo-text{padding-top:clamp(36px,4.4vw,72px);padding-bottom:var(--field)}
+.logo-text .h2{grid-column:1/6}
+.logo-side{grid-column:7/13;display:flex;flex-direction:column;gap:24px;justify-content:center}
+@media (max-width:820px){.logo-text .h2,.logo-side{grid-column:1/-1}.logo-side{margin-top:24px}}
+
+/* Who to ask */
+.ask{padding:var(--field) 0}
+.ask .lede{margin-top:clamp(18px,2vw,30px)}
+.mail{display:inline-block;margin-top:clamp(28px,4vw,60px);font-weight:700;font-size:clamp(25px,6.35vw,96px);line-height:1.05;letter-spacing:-.04em;text-decoration-thickness:.05em;text-underline-offset:.14em}
+.mail:hover{text-decoration-color:var(--lamp)}
+
+footer{border-top:1px solid color-mix(in srgb,var(--paper) 30%,transparent)}
+.foot{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:32px;padding-top:40px;padding-bottom:56px}
+.foot-brand{display:flex;align-items:center;gap:16px;font-size:17px;line-height:1.4}
+.foot-brand img{height:60px;width:auto}
+.foot-links{display:flex;flex-wrap:wrap;gap:0 24px;font-size:17px}
+.foot-links a{min-height:44px;display:inline-flex;align-items:center;text-decoration:none}
+.foot-links a:hover{text-decoration:underline}
+.foot-links a[aria-current]{text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:8px}
+</style>
+</head>
+<body>
+
+<nav class="nav">
+<div class="wrap nav-in sl-nav">
+<a class="brand" href="index.html" aria-label="Safelight home"><img src="img/logo-icon.png" alt="">Safelight</a>
+<div class="nav-links sl-nav-links">
+<a href="index.html">Photographers</a>
+<a href="developers.html">Developers</a>
+<a href="labs.html">Labs</a>
+</div>
+<a class="btn btn-small" href="download.html">Download</a>
+</div>
+</nav>
+
+<main>
+<header class="wrap cols top">
+<h1>Press kit</h1>
+<div class="top-side">
+<p class="lede">For anyone writing or filming about Safelight. Take the pictures, copy the words, check the facts. The photographs are by Anthony Reimche: please credit them.</p>
+<p class="take"><a class="btn" href="press/safelight-press-kit.zip" download>Download it all</a> <span class="spec">ZIP, 6.8 MB</span></p>
+<p>Questions go to <a href="mailto:anthonyreimche@gmail.com">anthonyreimche@gmail.com</a>.</p>
+</div>
+</header>
+
+<section class="lead on-ink" aria-labelledby="p1">
+<div class="wrap">
+<figure>
+<img src="img/press-develop.webp" width="2880" height="1800" alt="Safelight's Develop view: noodles hung out to dry in a courtyard, with masking, healing, presets and history on the left, a histogram and tone tools on the right, and a strip of photos below">
+<figcaption class="cap">
+<h2 id="p1">Editing a photo</h2>
+<span class="take"><a class="btn btn-small btn-paper" href="press/safelight-develop.jpg" download aria-label="Download the picture: Editing a photo">Download</a> <span class="spec">JPEG, 3200 × 2000, 1.2 MB</span></span>
+</figcaption>
+</figure>
+</div>
+</section>
+
+<section class="one" aria-labelledby="w1">
+<div class="wrap cols">
+<div class="len"><h2 id="w1">In one line</h2><button type="button" class="btn btn-small" data-copy="line" hidden>Copy</button></div>
+<p class="say" id="line" data-words>Safelight is a free, open source RAW photo editor where every tool can be kept, replaced or removed.</p>
+</div>
+</section>
+
+<section class="words" aria-label="Longer descriptions">
+<div class="wrap">
+<div class="cols">
+<div class="len"><h2>In a paragraph</h2><button type="button" class="btn btn-small" data-copy="paragraph" hidden>Copy</button></div>
+<p class="say para" id="paragraph" data-words>Safelight is a free, open source RAW photo editor for Windows, macOS and Linux. It opens with a full set of familiar tools, and each one can be moved, replaced or turned off. New tools come from the open source extension library, so photographers can swap a tool without switching editors. There is no account, and photos stay on the photographer's own computer.</p>
+</div>
+<div class="cols">
+<div class="len"><h2>In more depth</h2><button type="button" class="btn btn-small" data-copy="longer" hidden>Copy</button></div>
+<div class="say long" id="longer" data-words>
+<p>With most photo editors, the maker decides what's in the box. Safelight is a lean core plus real extensions, so the photographer decides. The tools for tone, colour, masking and export, and even the photo library, are extensions. Each one can be moved, replaced or turned off, and a tool that's turned off is gone from the screen instead of buried in a menu.</p>
+<p>It's ready the day it's installed, with familiar tools in place and starter kits for different ways of shooting. When a better tool comes along, it goes in beside the ones already there, and layouts, shortcuts and finished edits stay as they were. Originals are never touched, and an update to Safelight never changes an old edit.</p>
+<p>Safelight was started by photographer Anthony Reimche and is open for anyone to extend. It's free under the GPL v3, for Windows, macOS and Linux.</p>
+</div>
+</div>
+</div>
+</section>
+
+<section class="facts" aria-labelledby="f1">
+<div class="wrap">
+<h2 id="f1" class="h2">Facts</h2>
+<dl>
+<div class="cols fact"><dt>What it is</dt><dd>A RAW photo editor and photo library, installed on the computer.</dd></div>
+<div class="cols fact"><dt>Price</dt><dd>Free. No subscription, no paid edition and no account.</dd></div>
+<div class="cols fact"><dt>Systems</dt><dd>Windows, macOS (Apple Silicon and Intel) and Linux.</dd></div>
+<div class="cols fact"><dt>First release</dt><dd>June 2026.</dd></div>
+<div class="cols fact"><dt data-now>Newest release</dt><dd><span id="newest"></span><a class="see" href="https://github.com/anthonyreimche/SafeLight/releases" target="_blank" rel="noopener">Release notes</a></dd></div>
+<div class="cols fact"><dt>Licence</dt><dd>Open source under the GPL v3. <a href="https://github.com/anthonyreimche/SafeLight" target="_blank" rel="noopener">github.com/anthonyreimche/SafeLight</a></dd></div>
+<div class="cols fact"><dt>Extensions</dt><dd>More than 150 in the open source extension library, all free. <a class="see" href="extensions.html">Browse them</a></dd></div>
+<div class="cols fact"><dt>Languages</dt><dd>English, French, German, Simplified Chinese and Traditional Chinese.</dd></div>
+<div class="cols fact"><dt>Made by</dt><dd>Anthony Reimche, with extensions by other photographers and developers.</dd></div>
+<div class="cols fact"><dt>The name</dt><dd>Safelight, one word with one capital, after the red lamp photographers print by.</dd></div>
+</dl>
+</div>
+<div class="wrap try">
+<h2 class="h2">Before you try it</h2>
+<dl>
+<div class="cols fact"><dt>Installing</dt><dd>Windows and macOS warn about the download the first time, because it isn't registered with Microsoft or Apple. The <a href="https://github.com/anthonyreimche/SafeLight/blob/main/docs/user/installation.md#troubleshooting" target="_blank" rel="noopener">install guide</a> has the steps.</dd></div>
+<div class="cols fact"><dt>First launch</dt><dd>Connect to the internet once, so Safelight can fetch its standard tools. After that it works offline.</dd></div>
+<div class="cols fact"><dt>Graphics</dt><dd>It needs graphics that support WebGL2.</dd></div>
+<div class="cols fact"><dt>AI</dt><dd>Safelight is built with help from AI coding tools. It has no AI features of its own, and an extension that uses AI should say so. <a class="see" href="https://github.com/anthonyreimche/SafeLight/blob/main/AI.md" target="_blank" rel="noopener">How AI is used</a></dd></div>
+</dl>
+</div>
+</section>
+
+<section class="more on-ink" aria-labelledby="p2">
+<div class="wrap">
+<div class="cols head-row">
+<h2 id="p2" class="h2">More pictures</h2>
+<p class="lede credit">They're free to use in coverage of Safelight. Please credit “Photographs by Anthony Reimche”.</p>
+</div>
+<div class="more-grid">
+<figure>
+<img src="img/press-few.webp" width="1600" height="1000" loading="lazy" alt="Safelight in a light theme: a close-up of a lotus flower filling the window, with only a histogram and one panel of sliders beside it">
+<figcaption class="cap">
+<h3>A few tools, one screen</h3>
+<span class="take"><a class="btn btn-small btn-paper" href="press/safelight-few-tools.jpg" download aria-label="Download the picture: A few tools, one screen">Download</a> <span class="spec">JPEG, 3200 × 2000, 0.7 MB</span></span>
+</figcaption>
+</figure>
+<figure>
+<img src="img/press-deep.webp" width="1600" height="1000" loading="lazy" alt="Safelight in a dark blue theme: dolphins in deep water, with a vectorscope and colour wheels on the left, a tone curve and colour mixing on the right">
+<figcaption class="cap">
+<h3>Every tool for the deep edits</h3>
+<span class="take"><a class="btn btn-small btn-paper" href="press/safelight-deep-edits.jpg" download aria-label="Download the picture: Every tool for the deep edits">Download</a> <span class="spec">JPEG, 3200 × 2000, 1.4 MB</span></span>
+</figcaption>
+</figure>
+<figure>
+<img src="img/press-library.webp" width="1600" height="1000" loading="lazy" alt="Safelight's Library: a grid of photos with folders, filters and keywords on the left, and one photo's details and export settings on the right">
+<figcaption class="cap">
+<h3>The photo library</h3>
+<span class="take"><a class="btn btn-small btn-paper" href="press/safelight-library.jpg" download aria-label="Download the picture: The photo library">Download</a> <span class="spec">JPEG, 3200 × 2000, 0.8 MB</span></span>
+</figcaption>
+</figure>
+<figure>
+<img src="img/press-extensions.webp" width="1600" height="1000" loading="lazy" alt="The open source extension library inside Safelight: categories on the left, and a grid of tools with switches and Install buttons">
+<figcaption class="cap">
+<h3>The open source extension library</h3>
+<span class="take"><a class="btn btn-small btn-paper" href="press/safelight-extension-library.jpg" download aria-label="Download the picture: The open source extension library">Download</a> <span class="spec">JPEG, 3200 × 2000, 0.6 MB</span></span>
+</figcaption>
+</figure>
+</div>
+</div>
+</section>
+
+<section aria-labelledby="l1">
+<div class="logo">
+<figure><img src="press/safelight-logo.svg" width="512" height="429" loading="lazy" alt="The Safelight logo: a red light bulb with Safelight written across it in white script"></figure>
+<figure class="on-lamp"><img src="press/safelight-logo.svg" width="512" height="429" loading="lazy" alt="The same logo on red"></figure>
+</div>
+<div class="wrap cols logo-text">
+<h2 id="l1" class="h2">Logo</h2>
+<div class="logo-side">
+<p class="lede">The black outline is part of it, so it holds on any background. Please don't redraw, recolour or crop it.</p>
+<p class="take"><a class="btn btn-small" href="press/safelight-logo.svg" download aria-label="Download the logo as SVG">SVG</a> <span class="spec">Any size, 0.2 MB</span></p>
+<p class="take"><a class="btn btn-small" href="press/safelight-logo.png" download aria-label="Download the logo as PNG">PNG</a> <span class="spec">Transparent, 2400 × 2009, 1.8 MB</span></p>
+</div>
+</div>
+</section>
+</main>
+
+<section class="ask on-ink" aria-labelledby="a1">
+<div class="wrap">
+<h2 id="a1" class="h2">Something missing?</h2>
+<p class="lede">Write to Anthony Reimche, who makes Safelight.</p>
+<a class="mail" href="mailto:anthonyreimche@gmail.com">anthonyreimche@gmail.com</a>
+</div>
+</section>
+
+<footer class="on-ink">
+<div class="wrap foot">
+<div class="foot-brand">
+<img src="img/logo-icon.png" alt="Safelight">
+<span>A lean core plus the open source extension library.<br>Named for the red lamp photographers print by.<br>Photographs by Anthony Reimche.</span>
+</div>
+<div class="foot-links">
+<a href="index.html">Photographers</a>
+<a href="developers.html">Developers</a>
+<a href="labs.html">Labs</a>
+<a href="press.html" aria-current="page">Press kit</a>
+<a href="https://github.com/anthonyreimche/SafeLight/blob/main/docs/user/README.md" target="_blank" rel="noopener">Manual</a>
+<a href="https://github.com/anthonyreimche/SafeLight" target="_blank" rel="noopener">GitHub</a>
+<a href="https://github.com/anthonyreimche/SafeLight/blob/main/PRIVACY.md" target="_blank" rel="noopener">Privacy</a>
+</div>
+</div>
+</footer>
+<p class="sr" role="status" id="said"></p>
+
+<script>
+(function () {
+  "use strict";
+  // Where the clipboard is out of reach the words are selected instead.
+  var said = document.getElementById("said");
+  document.querySelectorAll("[data-copy]").forEach(function (button) {
+    var words = document.getElementById(button.getAttribute("data-copy"));
+    var paragraphs = words.querySelectorAll("p");
+    var text = Array.prototype.map.call(paragraphs.length ? paragraphs : [words], function (p) { return p.textContent.trim(); }).join("\n\n");
+    function say(label, sentence) {
+      button.textContent = label;
+      said.textContent = sentence;
+      setTimeout(function () { button.textContent = "Copy"; said.textContent = ""; }, 1800);
+    }
+    function select() {
+      window.getSelection().selectAllChildren(words);
+      say("Selected", "The words are selected. Copy them from here.");
+    }
+    button.hidden = false;
+    button.addEventListener("click", function () {
+      if (!navigator.clipboard || !navigator.clipboard.writeText) return select();
+      navigator.clipboard.writeText(text).then(function () { say("Copied", "Copied to the clipboard."); }, select);
+    });
+  });
+
+  fetch("https://api.github.com/repos/anthonyreimche/SafeLight/releases/latest")
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (r) {
+      if (!r || typeof r.tag_name !== "string") return;
+      var day = new Date(r.published_at).toLocaleDateString("en-CA", { day: "numeric", month: "long", year: "numeric" });
+      document.getElementById("newest").textContent = r.tag_name.replace(/^v/, "") + ", " + day + ". ";
+    })
+    .catch(function () {});
+})();
+</script>
+</body>
+</html>

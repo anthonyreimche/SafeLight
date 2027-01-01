@@ -13,7 +13,7 @@
 import type { CatalogPhoto, CropRect } from "@/catalog/types";
 import { photoExportBase } from "@/catalog/copy-name";
 import { hasRunningFileType } from "@/catalog/file-types";
-import { loadPhotoImage, type DecodedImage } from "@/catalog/load-image";
+import { loadPhotoImage, type DecodedImage, type Shortfall } from "@/catalog/load-image";
 import { loadSavedEdit, type SavedEdit } from "@/catalog/edit-params";
 import { catchUpOnLearned } from "@/catalog/decode-learned";
 import { EXIF_HEAD_BYTES, readExifEntries } from "@/catalog/exif";
@@ -34,7 +34,7 @@ import { isRawName } from "@/catalog/photo-names";
 import { CUT_SHORT_HEAD_BYTES, isCutShort } from "@/raw/cut-short";
 import { averageFrameDown } from "@/raw/frame-bridge";
 import { freeBuffer } from "@/raw/free-buffer";
-import { isOutOfMemory } from "@/raw/out-of-memory";
+import { OutOfMemoryError, isOutOfMemory } from "@/raw/out-of-memory";
 import type { Float16Source } from "@/rendering/source-sample";
 import { settlePendingMetadata } from "@/modules/library/import-passes";
 import { CORE_EXTENSION_ID } from "@/extensions/core-extension";
@@ -43,7 +43,7 @@ import type { ExportFrame, ExportProcessorContext, ExportProcessorContribution }
 import { getSettings } from "@/state/settings-store";
 import { probeGraphics } from "@/state/graphics-store";
 import { buildExportIfds, embedExif, type ExportIfds } from "./exif-write";
-import { encodePng16 } from "./png16";
+import { encodePng16, nextTask } from "./png16";
 import { applyOutputSharpening } from "./sharpen";
 import { encodeTiff } from "./tiff";
 import { photoGeometry } from "@/rendering/photo-geometry";
@@ -259,6 +259,13 @@ function failIfContextLost(renderer: WebGLRenderer): void {
   if (renderer.contextLost) throw new MessageError("export.reason.graphicsReset");
 }
 
+/** failIfContextLost for a frame just drawn: the browser calls a context lost
+ *  from a task of its own, which a draw and its read-back can finish ahead of. */
+async function failIfDrawLost(renderer: WebGLRenderer): Promise<void> {
+  await nextTask();
+  failIfContextLost(renderer);
+}
+
 /** The Export panel's line on a finished batch: how many photos it exported,
  *  and any that fell short of what was asked. */
 export function exportStatus(result: ExportResult): string {
@@ -359,12 +366,23 @@ export function exportExtension(format: ExportFormat, blobType: string): string 
   return processed && blobType !== format ? processed : EXTENSION[format];
 }
 
-function canvasToBlob(
-  canvas: HTMLCanvasElement,
-  format: ExportFormat,
-  quality: number,
-): Promise<Blob | null> {
-  return new Promise((resolve) => canvas.toBlob(resolve, format, quality));
+const WEBP_MAX_EDGE = 16383;
+
+/** The canvas as a file. The browser answers with nothing, and no reason, for a
+ *  size the format can't hold and for one there is no memory to encode. */
+async function canvasToBlob(canvas: HTMLCanvasElement, format: ExportFormat, quality: number): Promise<Blob> {
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, format, quality));
+  if (blob) return blob;
+  if (format === "image/webp" && Math.max(canvas.width, canvas.height) > WEBP_MAX_EDGE)
+    throw new MessageError("export.reason.webpTooLarge", { max: String(WEBP_MAX_EDGE) });
+  throw new OutOfMemoryError();
+}
+
+/** A 2D context, which the browser refuses only for want of memory. */
+function context2d(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new OutOfMemoryError();
+  return ctx;
 }
 
 // ICC bytes for a file this module writes itself (TIFF, 16-bit PNG), or
@@ -387,7 +405,7 @@ function readCanvas(source: HTMLCanvasElement): Pixels8 {
   const c = document.createElement("canvas");
   c.width = source.width;
   c.height = source.height;
-  const ctx = c.getContext("2d")!;
+  const ctx = context2d(c);
   ctx.drawImage(source, 0, 0);
   return { data: ctx.getImageData(0, 0, c.width, c.height).data, width: c.width, height: c.height };
 }
@@ -415,7 +433,7 @@ function canvasOf({ data, width, height }: Pixels8): HTMLCanvasElement {
   const c = document.createElement("canvas");
   c.width = width;
   c.height = height;
-  c.getContext("2d")!.putImageData(new ImageData(data, width, height), 0, 0);
+  context2d(c).putImageData(new ImageData(data, width, height), 0, 0);
   return c;
 }
 
@@ -791,9 +809,9 @@ const lostItsEnd = ({ handle, head }: SourceHead): Promise<boolean> =>
  *  touches no renderer, so the next photo's can be made while this one renders. */
 interface PreparedPhoto {
   saved: SavedEdit;
-  /** Null when the photo can't be decoded. Its size stands, but its pixels are
-   *  gone once every job draws a source averaged from them. */
-  image: DecodedImage | null;
+  /** Its size stands, but its pixels are gone once every job draws a source
+   *  averaged from them. */
+  image: DecodedImage;
   /** The source averaged down to what each long edge asked for needs, by that edge;
    *  none for one drawn from `image` itself. */
   averaged?: ReadonlyMap<number | null, Float16Source>;
@@ -867,6 +885,12 @@ function unfitReason(image: DecodedImage): string | null {
   if (fallback?.offline) return t("project.originalUnavailable");
   if (fallback ? fallback.from === "embedded" && fallback.unsupported : image.standIn?.by === "decoder") return null;
   return t(why.timedOut ? "export.reason.timedOut" : "project.originalUnreadable");
+}
+
+/** The error a photo nothing could be loaded for fails with. */
+function unreadError(why: Shortfall | undefined): Error {
+  if (why?.outOfMemory) return new OutOfMemoryError();
+  return new MessageError(why?.timedOut ? "export.reason.timedOut" : "project.originalUnreadable");
 }
 
 /** The long edge a `w` × `h` source is held at to draw `crop` of it at `longEdge`
@@ -943,8 +967,18 @@ async function preparePhoto(
 
   // Same decode as Develop: full-res RAW float when available (gets the
   // base tone curve), else the 8-bit bitmap — so exports match what's on screen.
-  const image = await loadPhotoImage(photo, { minEdge, signal, repeatable: true, ...(computes ? { sample: true } : {}) });
-  if (!image) return { saved: withValues(saved, openPhotoComputedValues(photo.id)), image, sourceExif: null };
+  let unread: Shortfall | undefined;
+  const image = await loadPhotoImage(photo, {
+    minEdge,
+    signal,
+    repeatable: true,
+    onUnread: (why) => (unread = why),
+    ...(computes ? { sample: true } : {}),
+  });
+  if (!image) {
+    signal.throwIfAborted();
+    throw unreadError(unread);
+  }
   try {
     // A decode learns it; a cached one doesn't, and the import may have left it.
     if (photo.exif.colorTemperature == null) {
@@ -1113,7 +1147,7 @@ async function renderOne(
   // The batch renderer keeps the stages it was built with, so one turned off
   // since fails the photo rather than drawing without its texture.
   const named = frameStageBag(saved.params, bag, photo.id);
-  const needed = prepared.image ? needStageVariants(named, { fixedStages: true }) : null;
+  const needed = needStageVariants(named, { fixedStages: true });
   const lease = needed && (await needed);
   try {
     signal?.throwIfAborted();
@@ -1154,7 +1188,6 @@ async function drawOne(
     startedBy,
   };
   const { saved, image, sourceExif } = prepared;
-  if (!image) return { blob: null, width: 0, height: 0, degradedTo8Bit: false, reducedPrecision: false };
   const failure = unfitReason(image);
   if (failure) return { blob: null, width: 0, height: 0, degradedTo8Bit: false, reducedPrecision: false, failure };
   const { w, h } = sizeOf(image);
@@ -1204,7 +1237,7 @@ async function drawOne(
   let degradedTo8Bit = false;
   if (asks16Bit(settings)) {
     const rendered = frameCodes(renderer, signedOutput, sharpen);
-    failIfContextLost(renderer);
+    await failIfDrawLost(renderer);
     signal?.throwIfAborted();
     if (rendered) {
       const pixelProcessors = processorsWith("processPixels", run);
@@ -1231,15 +1264,17 @@ async function drawOne(
   let sharpened = signedOutput;
   let frame = canvas;
   if (renderer.canvasHoldsFrame) {
+    renderer.ranOutOfMemory();
     sharpened = signedOutput && sharpen !== undefined && renderer.renderSharpened(sharpen);
     if (!sharpened) renderer.render();
+    if (renderer.ranOutOfMemory()) throw new OutOfMemoryError();
   } else {
     const codes = frameCodes(renderer, signedOutput, sharpen);
-    failIfContextLost(renderer);
+    await failIfDrawLost(renderer);
     if (!codes) throw new MessageError("export.reason.tooLarge");
     frame = canvasOf(narrowed(codes));
   }
-  failIfContextLost(renderer);
+  await failIfDrawLost(renderer);
   signal?.throwIfAborted();
   const drawn = sharpen && !sharpened ? applyOutputSharpening(frame, sharpen.amount, sharpen.radius) : frame;
   const hooked = await hookDrawn(drawn, processorsWith("processPixels", run), colorSpace, run);
@@ -1254,7 +1289,6 @@ async function drawOne(
   }
   const raw = await canvasToBlob(hooked ? canvasOf(hooked) : drawn, settings.format, settings.quality);
   failIfContextLost(renderer);
-  if (!raw) return { blob: null, width: 0, height: 0, degradedTo8Bit, reducedPrecision: false };
   const profiled = await embedColorProfile(raw, colorSpace);
   const unprofiled = colorSpace !== "srgb" && profiled === raw;
   const tagged = exifIfds ? await embedExif(profiled, serializeExifTiff(exifIfds)) : profiled;
@@ -1442,8 +1476,12 @@ export async function renderPhotosToBlobs(
   // A stop lets go of the decodes under way, the one of the photo in flight too.
   const stopDecodes = () => ahead.release();
   signal?.addEventListener("abort", stopDecodes, { once: true });
+  const underWay = noteExport();
+  const begin = (i: number) => underWay.at({ filename: photos[i].filename, at: i + 1, total: photos.length });
+  if (photos.length > 0) begin(0);
   const made = await makeBatchRenderer(settings, photos[0], ahead, options?.paramBag);
   if ("unavailable" in made) {
+    underWay.end({ failed: true });
     signal?.removeEventListener("abort", stopDecodes);
     ahead.release();
     return photos.map((photo) => noImage(photo, made.unavailable));
@@ -1488,12 +1526,14 @@ export async function renderPhotosToBlobs(
       return noImage(photo, errorReason(e));
     }
   };
+  let failed = false;
   // The photo being drawn when the signal fired: the batch's renderer is let go
   // of once it stops, at its next step.
   let unfinished: Promise<RenderedPhoto> | null = null;
   try {
     for (let i = 0; i < photos.length; i++) {
       if (signal?.aborted) break;
+      begin(i);
       const rendering = renderAt(i);
       const rendered = await unlessStopped(rendering, signal);
       if (rendered === STOPPED) {
@@ -1501,6 +1541,7 @@ export async function renderPhotosToBlobs(
         break;
       }
       out.push(rendered);
+      failed ||= !rendered.blob;
       onProgress?.({ done: i + 1, total: photos.length, filename: rendered.photo.filename });
       if (renderer.contextLost) {
         blameLostContext();
@@ -1509,6 +1550,7 @@ export async function renderPhotosToBlobs(
       }
     }
   } finally {
+    underWay.end({ failed });
     signal?.removeEventListener("abort", stopDecodes);
     const finish = () => {
       ahead.release();
@@ -1615,6 +1657,10 @@ class JobRun {
     } catch (e) {
       console.warn("[export] the folder can't be listed; checking each name as it is written:", e);
     }
+  }
+
+  get anyFailed(): boolean {
+    return this.failed.length > 0;
   }
 
   fail(photo: CatalogPhoto, reason: string): void {
@@ -1803,8 +1849,12 @@ async function exportJobs(
   const starting = extensionsStarting(startedBy);
   if (starting && !(await starting)) return failAll(t("export.starting"));
   const ahead = new DecodeAhead(photos, decodeNeedsOf(jobs), signal, startedBy);
+  const underWay = noteExport();
+  const begin = (i: number) => underWay.at({ filename: photos[i].filename, at: i + 1, total: photos.length });
+  begin(0);
   const made = await makeBatchRenderer(jobs[0].settings, photos[0], ahead);
   if ("unavailable" in made) {
+    underWay.end({ failed: true });
     ahead.release();
     return failAll(made.unavailable);
   }
@@ -1822,7 +1872,6 @@ async function exportJobs(
   // The draw in flight when the signal fired: the batch's renderer is let go of
   // once it stops, at its next step.
   let unfinished: Promise<void> | null = null;
-  const underWay = noteExport();
 
   try {
     for (const run of runs) await run.readFolder();
@@ -1833,7 +1882,7 @@ async function exportJobs(
         break;
       }
       const photo = photos[i];
-      underWay.at({ filename: photo.filename, at: i + 1, total: photos.length });
+      begin(i);
       let prepared: PreparedPhoto | null = null;
       let unprepared: string | undefined;
       const taking = ahead.take(i);
@@ -1930,7 +1979,7 @@ async function exportJobs(
       }
     }
   } finally {
-    underWay.end();
+    underWay.end({ failed: runs.some((run) => run.anyFailed) });
     signal?.removeEventListener("abort", stopDecodes);
     const finish = () => {
       ahead.release();
