@@ -47,7 +47,7 @@ function ihdr(width: number, height: number): Bytes {
 // The event loop's next task: a message, since browsers hold a nested 0 ms
 // timer to 4 ms. The port is closed on delivery, which always comes: an open
 // one keeps Node's event loop alive.
-function nextTask(): Promise<void> {
+export function nextTask(): Promise<void> {
   return new Promise((resolve) => {
     const { port1, port2 } = new MessageChannel();
     port1.onmessage = () => {
