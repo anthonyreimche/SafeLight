@@ -37,7 +37,7 @@ vi.mock("./libraw-wasm-adapter", () => ({
 import { decodeRawToBitmap, decodeRawToFloat } from "./decode";
 
 const EXTENSION = "ext.raw/fast@1.2.0";
-const LIBRAW = "libraw-0.22.1+4";
+const LIBRAW = "libraw-0.22.1+5";
 
 const raw = (name: string): File => new File([name], name, { lastModified: 1 });
 

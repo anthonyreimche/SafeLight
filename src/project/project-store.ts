@@ -1213,10 +1213,14 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
           (p, change) => useCatalogStore.getState().mergeRebuiltPhoto(p.id, change),
           passes,
         );
-        // Background: settle how the TIFFs, PNGs and netpbm files of an earlier version are read.
+        // Background: settle how the TIFFs, PNGs, netpbm files and some RAWs of an earlier version are read.
         void settleFileReadings(
           rest,
-          (p, change) => useCatalogStore.getState().mergeRebuiltPhoto(p.id, change),
+          (p, change) => {
+            useCatalogStore.getState().mergeRebuiltPhoto(p.id, change);
+            // An edited photo turned another way keeps no preview made before.
+            if (change.rotation !== undefined && !change.thumbnailBlob) refreshStoredThumbnails([p.id], { force: true });
+          },
           passes,
         );
         // Background: once the capture times and the changed files are in, as all of

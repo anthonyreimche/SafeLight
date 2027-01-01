@@ -8,6 +8,7 @@
 // extract the largest *decodable* embedded JPEG so RAW files import and display.
 
 import photoTypes from "../../electron/photo-types.json";
+import { x3fPicture } from "./x3f-preview";
 
 export const RAW_EXTENSIONS: ReadonlySet<string> = new Set(Object.keys(photoTypes.raw));
 
@@ -263,41 +264,40 @@ export async function extractRawPreviewDecoded(
   bytes?: ArrayBuffer,
 ): Promise<DecodedRawPreview | null> {
   const u8 = new Uint8Array(bytes ?? (await file.arrayBuffer()));
-  const candidates = collectJpegs(u8);
+  const target = opts?.targetLongEdge;
 
-  for (const { start, end } of candidates) {
-    const blob = sensorNativeJpeg(u8, start, end);
-    // Downscale during decode when the frame size is known and above the
-    // target — a 10 MP camera preview shrinks to grid size without ever
-    // materializing full-resolution pixels.
-    const dims = jpegDimensions(u8, start);
-    const target = opts?.targetLongEdge;
-    const long = dims ? Math.max(dims.width, dims.height) : 0;
-    const resize =
-      dims && target && long > target
-        ? {
-            resizeWidth: Math.round((dims.width * target) / long),
-            resizeHeight: Math.round((dims.height * target) / long),
-            resizeQuality: "medium" as const,
-          }
-        : undefined;
-    try {
-      const bitmap = await createImageBitmap(blob, {
-        imageOrientation: "none",
-        ...resize,
-      });
-      return {
-        blob,
-        bitmap,
-        width: dims?.width ?? bitmap.width,
-        height: dims?.height ?? bitmap.height,
-      };
-    } catch {
-      // Not a decodable baseline JPEG — try the next candidate.
-    }
+  for (const { start, end } of collectJpegs(u8)) {
+    // Not every candidate is a decodable baseline JPEG: the next one may be.
+    const decoded = await decodePreview(sensorNativeJpeg(u8, start, end), jpegDimensions(u8, start), target);
+    if (decoded) return decoded;
   }
+  const picture = await x3fPicture(u8);
+  return picture && decodePreview(picture.blob, picture, target);
+}
 
-  return null;
+/** `blob` decoded, or null when it can't be. Downscaled as it decodes when its size
+ *  is known and above the target: a 10 MP camera preview shrinks to grid size
+ *  without ever materializing full-resolution pixels. */
+async function decodePreview(
+  blob: Blob,
+  dims: { width: number; height: number } | null,
+  target: number | undefined,
+): Promise<DecodedRawPreview | null> {
+  const long = dims ? Math.max(dims.width, dims.height) : 0;
+  const resize =
+    dims && target && long > target
+      ? {
+          resizeWidth: Math.round((dims.width * target) / long),
+          resizeHeight: Math.round((dims.height * target) / long),
+          resizeQuality: "medium" as const,
+        }
+      : undefined;
+  try {
+    const bitmap = await createImageBitmap(blob, { imageOrientation: "none", ...resize });
+    return { blob, bitmap, width: dims?.width ?? bitmap.width, height: dims?.height ?? bitmap.height };
+  } catch {
+    return null;
+  }
 }
 
 /** Blob-only variant for callers that decode later themselves (load-image). */

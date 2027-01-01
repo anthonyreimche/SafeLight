@@ -56,8 +56,12 @@ vi.mock("./decode-pool", () => {
   };
 });
 
+vi.mock("./sony-srf", () => ({ srfGains: vi.fn(() => null) }));
+
 import { decodeRawFloatViaLibRaw, extractRawMetadata } from "./libraw-wasm-adapter";
 import type { DecodeFailure, RawFloatImage } from "./decode";
+import { srfGains, type FourGains } from "./sony-srf";
+import { buildTiff, field, TYPE } from "./tiff.test-support";
 
 const MIB = 1024 * 1024;
 const rawBytes = (size = 2 * MIB): ArrayBuffer => new ArrayBuffer(size);
@@ -455,5 +459,86 @@ describe("decodeRawFloatViaLibRaw", () => {
 
     expect(image?.data[1]).toBeCloseTo(1, 2);
     expect(image?.rawExposureBias).toBe(-2);
+  });
+});
+
+/** A 2 MiB RAW whose EXIF orientation is `orientation`. */
+function oriented(orientation: number): ArrayBuffer {
+  const bytes = new Uint8Array(2 * MIB);
+  bytes.set(new Uint8Array(buildTiff([{ fields: [field(0x0112, TYPE.SHORT, orientation)] }])));
+  return bytes.buffer;
+}
+
+// LibRaw reads the 0 as a quarter turn to the left.
+describe("a RAW whose EXIF orientation is 0", () => {
+  const quarterTurned = { width: 2602, height: 3908, raw_width: 3944, raw_height: 2622 };
+  const flips = () => h.settings.map((settings) => settings?.userFlip);
+
+  it("has the frame its sensor does", async () => {
+    h.metadata = quarterTurned;
+
+    expect((await extractRawMetadata(oriented(0)))?.frame).toEqual({ width: 3908, height: 2602 });
+    expect((await extractRawMetadata(oriented(8)))?.frame).toEqual({ width: 2602, height: 3908 });
+  });
+
+  it("is decoded as its sensor lies, and the next file as its own EXIF says", async () => {
+    await decodeRawFloatViaLibRaw(oriented(0));
+    await decodeRawFloatViaLibRaw(oriented(8));
+
+    expect(flips()).toEqual([0, -1]);
+  });
+
+  it("stays turned for a photo edited that way", async () => {
+    await decodeRawFloatViaLibRaw(oriented(0), { olderReading: true });
+
+    expect(flips()).toEqual([-1]);
+  });
+});
+
+describe("a Fujifilm RAW that names no exposure shift", () => {
+  beforeEach(() => {
+    h.metadata = { width: 2, height: 2, fuji: { ExpoMidPointShift: -999, DevelopmentDynamicRange: 65535, AutoDynamicRange: 65535 } };
+    h.pixels = litPixelFrame(code(0.5));
+  });
+
+  it("is decoded as it was exposed", async () => {
+    const image = await decodedImage();
+
+    expect(firstPixel(image)).toEqual([0.5, 0.5, 0.5].map((v) => expect.closeTo(v, 2)));
+    expect(image.rawExposureBias).toBeUndefined();
+    expect(await extractRawMetadata(rawBytes())).not.toHaveProperty("rawExposureBias", -999);
+  });
+
+  it("comes out as it did for a photo edited on the camera's preview, whose look nothing of it can change", async () => {
+    const image = await decodeRawFloatViaLibRaw(rawBytes(), { olderReading: true });
+
+    expect(firstPixel(image).every(Number.isFinite)).toBe(false);
+    expect(image).not.toHaveProperty("rawExposureBias", -999);
+  });
+});
+
+describe("a RAW whose four-colour balance the file gives", () => {
+  const gains: FourGains = [1.5, 1, 2, 1.4];
+
+  beforeEach(() => {
+    vi.mocked(srfGains).mockReturnValue(gains);
+    h.metadata = { width: 2, height: 2, color_data: { cam_mul: [0, 1, 0, 0], pre_mul: [2.1, 0.9, 1.2, 1.2] } };
+    h.pixels = litPixelFrame(code(0.25));
+  });
+  afterEach(() => {
+    vi.mocked(srfGains).mockReturnValue(null);
+  });
+
+  it("is balanced by it, the white point it lowers restored", async () => {
+    expect(firstPixel(await decodedImage())).toEqual([0.5, 0.5, 0.5].map((v) => expect.closeTo(v, 2)));
+    expect(h.settings[0]).toMatchObject({ useCameraWb: false, userMul: gains });
+  });
+
+  it("is left to libraw for a photo edited on that, and the next file to its camera", async () => {
+    await decodeRawFloatViaLibRaw(rawBytes(), { olderReading: true });
+    vi.mocked(srfGains).mockReturnValue(null);
+    await decodeRawFloatViaLibRaw(rawBytes());
+
+    for (const settings of h.settings) expect(settings).toMatchObject({ useCameraWb: true, userMul: [0, 0, 0, 0] });
   });
 });

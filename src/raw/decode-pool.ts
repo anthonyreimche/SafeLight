@@ -78,6 +78,9 @@ export interface DecodeRequest extends DecodePriority {
   /** Also build the develop-preview cache entry for the frame, its preview
    *  downscaled to this long edge, off the main thread (raw-cache.ts). */
   cacheEdge?: number;
+  /** Read the file as Safelight 3.3.0 did, for a photo edited on that
+   *  (catalog/file-reading.ts readsRawAsBefore). */
+  olderReading?: boolean;
   /** Asked once libraw has answered a request whose `signal` fired meanwhile:
    *  the caller that has taken the decode over since, if one has (decode.ts). Its
    *  frame is then built for that caller instead of being dropped. */

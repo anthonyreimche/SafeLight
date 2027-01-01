@@ -384,7 +384,7 @@ describe("acceptDecode and the camera's exposure", () => {
   });
 
   it("leaves it out for a decode it rejects", async () => {
-    expect(await acceptDecode({}, gradedDecode([3, 1, 1]), preview)).toEqual({ use: false, cache: false });
+    expect(await acceptDecode({}, gradedDecode([5, 1, 1]), preview)).toEqual({ use: false, cache: false });
   });
 });
 
@@ -420,5 +420,34 @@ describe("the colour check on a decode with colour outside sRGB", () => {
     h.previewRgb = [60, 70, 200];
     const deepBlue = mixed([0.005, 0.06, 0.6], [-0.05, 0.05, 0.6], 1 / 16);
     expect(await acceptDecode({}, deepBlue, preview)).toMatchObject({ use: false });
+  });
+});
+
+// A camera set to black and white shows a grey preview of a RAW that keeps its
+// colours: nothing to go by but how far from grey a picture ever is.
+describe("the colour check against a preview in black and white", () => {
+  const grey: [number, number, number] = [100, 100, 100];
+  const wood: [number, number, number] = [1.5, 1, 0.37];
+
+  it("takes a scene in warm light, and says that earlier versions didn't", async () => {
+    h.previewRgb = grey;
+    expect(await acceptDecode({}, flatDecode(grey, wood), preview)).toMatchObject({ use: true, cache: true, newly: true });
+  });
+
+  it("says nothing of it for a decode that was taken all along", async () => {
+    h.previewRgb = grey;
+    expect(await acceptDecode({}, flatDecode(grey, [1.5, 1, 0.8]), preview)).not.toHaveProperty("newly");
+  });
+
+  it("still turns down one no light would give", async () => {
+    h.previewRgb = grey;
+    for (const gain of [[4, 1, 1], [1, 1, 0.25], [1, 0.2, 1], [NaN, NaN, NaN]] as [number, number, number][]) {
+      expect(await acceptDecode({}, flatDecode(grey, gain), preview)).toEqual({ use: false, cache: false });
+    }
+  });
+
+  it("holds a decode to the preview's colours where a few pixels have some", async () => {
+    h.previewPixel = (i) => (i === 0 ? [110, 100, 90] : grey);
+    expect(await acceptDecode({}, flatDecode(grey, wood), preview)).toMatchObject({ use: false });
   });
 });
