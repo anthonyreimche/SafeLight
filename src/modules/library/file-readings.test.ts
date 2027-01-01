@@ -12,6 +12,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CURRENT_FILE_READING, LEGACY_FILE_READING } from "@/catalog/file-reading";
 import { decodedVersion } from "@/catalog/decoded-as";
+import { officialDecoder } from "@/catalog/official-decoders";
 import { installMemoryStorage, photo as fixture, snapshot } from "@/catalog/stored-edit.fixtures";
 import { catalogStorage, setCatalogStorage } from "@/catalog/storage";
 import type { CatalogPhoto } from "@/catalog/types";
@@ -38,7 +39,7 @@ vi.mock("./import-decode", async (importOriginal) => {
       isRawFile(args[0]) ? { bitmap: { width: 40, height: 20, close() {} }, oriented: false } : actual.decodeImportBitmap(...args),
   };
 });
-import { settleFileReadings } from "./import-passes";
+import { repairMissingPreviews, settleFileReadings } from "./import-passes";
 
 const RGBA16 = Uint16Array.from({ length: 4 * 2 * 4 }, (_, i) => i * 999);
 const tiff = (bitDepth: 8 | 16, space?: "srgb" | "prophoto-rgb") =>
@@ -97,6 +98,23 @@ afterEach(() => {
   setCatalogStorage(null);
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+});
+
+describe("a TIFF an earlier version couldn't open", () => {
+  it("is read in full at the first open, and never at 8 bits", async () => {
+    frame = undefined;
+    const unread = photo("a.tif", tiff(16), { width: 0, height: 0, decodeError: "This kind of TIFF file isn't supported." });
+    installMemoryStorage();
+    useCatalogStore.setState({ photos: [unread] });
+    const ask = vi.spyOn(officialDecoder("tiff")!.decoder, "decode");
+    const changes: RebuiltChange[] = [];
+    await repairMissingPreviews([unread], (_, change) => changes.push(change));
+
+    expect(changes).toEqual([
+      expect.objectContaining({ width: 4, height: 2, decodeError: undefined, fileReading: CURRENT_FILE_READING }),
+    ]);
+    expect(ask.mock.calls.map(([, request]) => request.eightBit)).toEqual([undefined]);
+  });
 });
 
 describe("settleFileReadings", () => {

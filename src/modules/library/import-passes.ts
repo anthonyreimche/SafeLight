@@ -123,12 +123,14 @@ export async function repairMissingPreviews(
     try {
       const raw = isRawFile({ name: photo.filename } as File);
       if (raw && (await unsupportedByEvery(photo))) continue;
+      // Never shown, so it has no older reading whose look it must keep.
+      const unread = photo.fileReading === undefined && hasFileReading(photo.filename);
       const file = await readPicture(photo.fileHandle!, signal);
       if (signal?.aborted) return;
       const bytes = await rawBytesOf(file);
       const decoded = storable(
         await decodeImportBitmap(
-          file, photo.exif.orientation, request, undefined, photo.relPath, bytes, readsOwnCodes(photo),
+          file, photo.exif.orientation, request, undefined, photo.relPath, bytes, unread || readsOwnCodes(photo),
         ),
       );
       if (!decoded) continue; // still can't — try again next open
@@ -161,6 +163,7 @@ export async function repairMissingPreviews(
         height,
         rotation,
         decodeError: undefined, // a preview built this time — clear the marker
+        ...(unread ? { fileReading: CURRENT_FILE_READING } : {}),
       }, DERIVED_AGAIN);
       if (updated) onRepaired?.(updated.photo, updated.change);
 
