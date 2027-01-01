@@ -38,7 +38,12 @@ beforeEach(() => {
   userData = fs.mkdtempSync(path.join(os.tmpdir(), "slu-included-"));
   fs.writeFileSync(path.join(userData, "extension-state.json"), JSON.stringify({ version: 1, disabled: [] }));
 });
-afterEach(() => fs.rmSync(userData, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }));
+// What the store keeps of its answers may still be written as a test ends.
+afterEach(() =>
+  fs.promises.rm(userData, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch((e: unknown) => {
+    if (process.platform !== "win32") throw e;
+  }),
+);
 
 it("lists one after the installed extensions, until a version of it is installed", async () => {
   install("acme.tool", "2.0.0");
