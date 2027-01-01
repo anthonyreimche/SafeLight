@@ -42,7 +42,8 @@ import { useDevelopStore } from "./develop-store";
 import { noteRecentPreview } from "@/project/recent-edits";
 import { isStoredPreview, standsForPhoto } from "./fallback-rules";
 import { dropFinish, finishPreview, type FinishOutcome } from "./finish-preview";
-import { isFinished, onFinishedTurned } from "./finished-name";
+import { lacksDrawablePart, undrawableParts } from "./drawn-without";
+import { isFinished, lackingName, onFinishedTurned } from "./finished-name";
 import { previewParts } from "./finished-preview";
 import { frameCropFor, framedPreviewEdit, previewNamesEdit, wholeFrame } from "./framed-preview";
 import { PREVIEW_JPEG_QUALITY } from "./preview-picture";
@@ -289,11 +290,19 @@ async function renderAndStore(
   const fingerprint = editFingerprint(params, paramBag ?? {});
   const previewEdit = frameCrop ? framedPreviewEdit(fingerprint, frameCrop) : fingerprint;
   const look = { asShotTemperature, maxEdge, bag };
+  const undrawable = () => undrawableParts(params, paramBag ?? {}, asShotTemperature);
+  const lacking = undrawable();
 
   const blob = await drawPreview(bridge, photo, { ...look, params: drawn, encoding: { quality: PREVIEW_JPEG_QUALITY } });
   if (!blob) return;
 
-  const store = (preview: Blob, shows: string) => storePreview(photo, preview, shows, storage, leaving);
+  // An extension may stop or start meanwhile: the preview then lacks its part, as
+  // far as can be told, and one that is back already has it drawn again.
+  const store = async (preview: Blob, shows: string) => {
+    const name = lackingName(shows, [...new Set([...lacking, ...undrawable()])].sort());
+    const outcome = await storePreview(photo, preview, name, storage, leaving);
+    return outcome ?? (!leaving && lacksDrawablePart(name) ? "outdated" : undefined);
+  };
   if (previewParts(photoId, params, paramBag ?? {}).length === 0) {
     if ((await store(blob, previewEdit)) === "outdated") await run(photoId, params, asShotTemperature, paramBag);
     return;

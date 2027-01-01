@@ -880,7 +880,7 @@ api.registerThumbnailFinisher({
 - `finish` gets the photo as its thumbnail shows it, cropped, and its edit. Change `picture.data` in place and return nothing, or return a picture, which may have another size: it is shown whole, scaled down to the thumbnail size when larger. Transparent pixels show as black.
 - It runs in the background, one photo at a time, once the edit has settled and Develop is still. `signal` aborts when the photo's edit changes, when the person goes on working in Develop (core asks again later) and after a minute. Stop your work then; core asks nothing more of a finisher that goes on after that until it ends.
 - A throw, a minute without an answer or something that isn't a picture leaves the thumbnail without your part, with one warning in the console. You aren't asked again for that photo until its edit or your `describe` changes, or you register the finisher again, such as once the person has set up the program it runs.
-- Only thumbnails that are drawn anyway are finished: after an edit, a paste or a turn, and when a photo whose thumbnail is out of date opens in Develop. Installing your extension or changing a setting never redraws a folder.
+- Only thumbnails that are drawn anyway are finished: after an edit, a paste or a turn, and when a photo whose thumbnail is out of date opens in Develop. Installing your extension or changing a setting never redraws a folder; when your extension is turned back on, only the thumbnails drawn while it was off, of photos whose edit holds your keys, are drawn again.
 - Finishers run in registration order, each on the picture the one before returned.
 - Needs Safelight 3.4.0: set `minAppVersion`.
 
