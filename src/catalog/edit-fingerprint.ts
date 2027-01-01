@@ -27,8 +27,8 @@ function canonicalJson(value: unknown): string {
   });
 }
 
-// cyrb53's mixing on two 32-bit lanes, all 64 bits kept.
-function hash64(text: string): string {
+/** A short hash of `text`: cyrb53's mixing on two 32-bit lanes, all 64 bits kept. */
+export function hash64(text: string): string {
   let h1 = 0xdeadbeef;
   let h2 = 0x41c6ce57;
   for (let i = 0; i < text.length; i++) {

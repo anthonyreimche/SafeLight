@@ -35,6 +35,7 @@ Every `register*` call, one line each, with a link to its full reference. Everyt
 | [`registerGridFilter`](../api/contributions.md#gridfiltercontribution) | A predicate that narrows the Library grid |
 | [`registerLibrarySort`](../api/contributions.md#librarysortcontribution) | A sort order in the Library toolbar |
 | [`registerLibraryGrouping`](../api/contributions.md#librarygroupingcontribution) | A way to group the Library's photos under headings (3.3.1) |
+| [`registerThumbnailFinisher`](../api/contributions.md#thumbnailfinishercontribution) / `unregisterThumbnailFinisher` | Your part in the thumbnails of photos whose look you make outside the render stages, such as a filter run by a program (3.4.0) |
 | [`registerGridMenuItem`](../api/contributions.md#gridmenuitemcontribution) | An action in the Library right-click menu |
 | [`registerPresetImporter`](../api/contributions.md#presetimportercontribution) | A reader for other apps' preset files in the Presets panel |
 

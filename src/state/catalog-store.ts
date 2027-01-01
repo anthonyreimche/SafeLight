@@ -20,6 +20,7 @@ import { CURRENT_FILE_READING } from "@/catalog/file-reading";
 import { rotateBlob, normalizeRotation } from "@/catalog/orient";
 import { mapLimit } from "@/project/fs";
 import { broadcast, WINDOW_ID } from "./broadcast";
+import { noteTurned, turnedName } from "./finished-name";
 import { revokePreviewUrl } from "./preview-urls";
 import { emitMetadataChange, emitPhotoRemove } from "@/extensions/registry";
 import { t } from "@/i18n";
@@ -548,7 +549,7 @@ export const useCatalogStore = create<CatalogState>((set, get) => {
             height: swap ? current.width : current.height,
             thumbnailBlob: t.blob ?? current.thumbnailBlob,
             thumbnailUrl: t.blob ? URL.createObjectURL(t.blob) : current.thumbnailUrl,
-            previewEdit: t.from.previewEdit,
+            previewEdit: turnedName(t.from.previewEdit),
           };
           if (current.thumbnailUrl && current.thumbnailUrl !== turn.thumbnailUrl)
             revokePreviewUrl(current.thumbnailUrl);
@@ -579,6 +580,7 @@ export const useCatalogStore = create<CatalogState>((set, get) => {
     // putPhotos waited for each turned preview to be stored, so the other windows
     // can reload them now; this one already holds them and ignores its echo.
     for (const id of updates.keys()) announce("update", id);
+    noteTurned(updates.values());
   };
 
   // Take a metadata step back or make it again, written like the change it was.

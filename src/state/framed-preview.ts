@@ -17,6 +17,7 @@ import { useRegistry } from "@/extensions/registry";
 import { WHOLE_IMAGE, geometryKeys, imageGeometry } from "@/rendering/geometry";
 import { deriveStageValues } from "@/rendering/stage-derive";
 import { paramsForDerive, windowDeriveContext } from "@/rendering/window-derive";
+import { comingPreview, finishedPreviewEdit, previewParts } from "./finished-preview";
 import { getSettings } from "./settings-store";
 
 const MARK = "|crop:";
@@ -64,11 +65,22 @@ export function frameCropFor(params: DevelopParams): CropRect | null {
 /** The params a whole-frame preview of `params` is drawn with. */
 export const wholeFrame = (params: DevelopParams): DevelopParams => ({ ...params, crop: { ...WHOLE_IMAGE } });
 
-/** The name of the preview the grid wants for an edit, under the preference. */
-export function wantedPreviewEdit(params: DevelopParams, paramBag: Record<string, unknown>): string {
+/** The name of the preview the grid wants for an edit of `photoId`: finished by
+ *  the extensions with a part in it, which work on the crop's result, or else
+ *  framed as the preference asks. */
+export function wantedPreviewEdit(photoId: string, params: DevelopParams, paramBag: Record<string, unknown>): string {
   const fingerprint = editFingerprint(params, paramBag);
+  const parts = previewParts(photoId, params, paramBag);
+  if (parts.length > 0) return finishedPreviewEdit(fingerprint, parts);
   const crop = frameCropFor(params);
   return crop ? framedPreviewEdit(fingerprint, crop) : fingerprint;
+}
+
+/** Whether `photo`'s stored preview, or the one being finished for it, is the
+ *  one the grid wants for an edit. */
+export function previewNamesEdit(photo: CatalogPhoto, params: DevelopParams, paramBag: Record<string, unknown>): boolean {
+  const wanted = wantedPreviewEdit(photo.id, params, paramBag);
+  return photo.previewEdit === wanted || comingPreview(photo.id) === wanted;
 }
 
 /** Whether `photo`'s stored preview is the one the grid wants for `edit`: one
@@ -76,5 +88,5 @@ export function wantedPreviewEdit(params: DevelopParams, paramBag: Record<string
  *  while the history sits at its Original. */
 export function previewIsWanted(photo: CatalogPhoto, edit: OpenEdit): boolean {
   if (photo.previewEdit === undefined) return edit.historyIndex === 0;
-  return photo.previewEdit === wantedPreviewEdit(edit.params, edit.paramBag);
+  return previewNamesEdit(photo, edit.params, edit.paramBag);
 }

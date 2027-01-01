@@ -9,8 +9,8 @@
 // switch only the extensions that add interface (panels, tools, themes) and
 // never one that changes how a photo looks or exports.
 
-/** "pixels": it has registered a processing stage, a display transform or an
- *  export processor at some point. "interface": it has run without doing so. */
+/** "pixels": it has registered a processing stage, a display transform, an
+ *  export processor or a thumbnail finisher at some point. "interface": it has run without doing so. */
 export type ExtensionKind = "interface" | "pixels";
 
 const KINDS_KEY = "sl_ext_kinds";

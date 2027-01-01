@@ -36,6 +36,7 @@ import type {
   StylesheetContribution,
   ThemeContribution,
   ThumbnailBadgeContribution,
+  ThumbnailFinisherContribution,
   TopBarButtonContribution,
   UniformDeclaration,
   WindowContribution,
@@ -140,6 +141,9 @@ export interface RegisteredLibrarySort extends LibrarySortContribution {
 export interface RegisteredThumbnailBadge extends ThumbnailBadgeContribution {
   extensionId: string;
 }
+export interface RegisteredThumbnailFinisher extends ThumbnailFinisherContribution {
+  extensionId: string;
+}
 export interface RegisteredStylesheet extends StylesheetContribution {
   extensionId: string;
 }
@@ -195,6 +199,9 @@ export interface RegistryState {
   libraryGroupings: Record<string, RegisteredLibraryGrouping>;
   /** Keyed by contribution id. Badges drawn on grid and Filmstrip thumbnails. */
   thumbnailBadges: Record<string, RegisteredThumbnailBadge>;
+  /** Keyed by contribution id, in registration order. Steps run on the
+   *  thumbnails of the photos they name (state/finished-preview.ts). */
+  thumbnailFinishers: Record<string, RegisteredThumbnailFinisher>;
   /** Keyed by contribution id, in registration order. CSS applied to every
    *  window after the core styles (see stylesheets.ts). */
   stylesheets: Record<string, RegisteredStylesheet>;
@@ -230,6 +237,7 @@ export const useRegistry = create<RegistryState>(() => ({
   librarySorts: {},
   libraryGroupings: {},
   thumbnailBadges: {},
+  thumbnailFinishers: {},
   stylesheets: {},
   modules: {},
   commands: {},
@@ -258,6 +266,7 @@ interface ContributionOf {
   librarySorts: LibrarySortContribution;
   libraryGroupings: LibraryGroupingContribution;
   thumbnailBadges: ThumbnailBadgeContribution;
+  thumbnailFinishers: ThumbnailFinisherContribution;
   stylesheets: StylesheetContribution;
   modules: ModuleContribution;
   commands: CommandContribution & { id: string };
@@ -563,6 +572,20 @@ const KINDS: { [K in IdKind]: KindSpec<K> } = {
   librarySorts: { call: "registerLibrarySort" },
   libraryGroupings: { call: "registerLibraryGrouping" },
   thumbnailBadges: { call: "registerThumbnailBadge" },
+  thumbnailFinishers: {
+    call: "registerThumbnailFinisher",
+    vet: (extensionId, c, claim) => {
+      if (typeof c.describe !== "function" || typeof c.finish !== "function") {
+        console.warn(
+          `[extensions] ${extensionId}: thumbnail finisher "${c.id}" needs describe and finish as functions; registerThumbnailFinisher ignored`,
+        );
+        return null;
+      }
+      if (!claim()) return null;
+      noteRendersPixels(extensionId);
+      return c;
+    },
+  },
   stylesheets: { call: "registerStylesheet" },
   modules: {
     call: "registerModule",
@@ -1251,6 +1274,14 @@ export function registerThumbnailBadge(extensionId: string, c: ThumbnailBadgeCon
 
 export function unregisterThumbnailBadge(extensionId: string, id: string): void {
   unregisterKind("thumbnailBadges", extensionId, id);
+}
+
+export function registerThumbnailFinisher(extensionId: string, c: ThumbnailFinisherContribution): void {
+  registerKind("thumbnailFinishers", extensionId, c);
+}
+
+export function unregisterThumbnailFinisher(extensionId: string, id: string): void {
+  unregisterKind("thumbnailFinishers", extensionId, id);
 }
 
 /** Reactive, order-sorted list of the badges extensions draw on thumbnails. */

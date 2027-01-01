@@ -39,7 +39,10 @@ import { computedParamsOf, normalizeParamBag, withoutComputedParams } from "@/ex
 import { photoById, useCatalogStore } from "./catalog-store";
 import { regenerateEditedThumbnail, type LeftPhoto } from "./edited-thumbnail";
 import { recordRecentEdit } from "@/project/recent-edits";
+import { dropFinish } from "./finish-preview";
 import { previewIsWanted } from "./framed-preview";
+import type { OpenEdit } from "@/hooks/preview-shows-edit";
+import { extensionsStarting } from "@/extensions/startup";
 import { getRenderBridge } from "@/rendering/render-bridge";
 import { hasLiveView } from "@/rendering/render-bridge/live-status";
 import { settlePendingMetadata } from "@/modules/library/import-passes";
@@ -460,6 +463,7 @@ function refreshThumbnailWhenQuiet(
   asShotTemperature: number,
   paramBag: Record<string, unknown>,
 ): void {
+  dropFinish(photoId);
   quietThumbnails.get(photoId)?.cancel();
   let over = false;
   const polling = new AbortController();
@@ -488,6 +492,26 @@ function renewWaitingThumbnail(
 ): void {
   const waiting = quietThumbnails.get(photoId);
   if (waiting) Object.assign(waiting, { params, asShotTemperature, paramBag });
+}
+
+/** Draw the grid preview of the photo Develop opens on `edit` again unless it is
+ *  the one the grid wants. At launch that is known once the extensions have
+ *  started, which the edit's values and who finishes its preview come from. */
+async function redrawUnwantedPreview(
+  photoId: string,
+  edit: OpenEdit,
+  history: EditSnapshot[],
+  asShotTemperature: number,
+): Promise<void> {
+  const starting = extensionsStarting();
+  if (starting) {
+    await starting;
+    // A step taken meanwhile draws its own.
+    const open = useDevelopStore.getState();
+    if (open.photoId !== photoId || open.history !== history || open.historyIndex !== edit.historyIndex) return;
+  }
+  const photo = photoById(useCatalogStore.getState().photos, photoId);
+  if (photo && !previewIsWanted(photo, edit)) refreshThumbnailWhenQuiet(photoId, edit.params, asShotTemperature, edit.paramBag);
 }
 
 /** Draw the thumbnail a photo's last commit left waiting. Resolves with nothing
@@ -824,9 +848,7 @@ export const useDevelopStore = create<DevelopState>()((set, get, store) => ({
       // A grid preview left behind by an edit made outside Develop, or framed before
       // Preferences ▸ Library ▸ Cropped photos changed, is drawn again from the edit
       // opened, and at once if the photo is left unchanged.
-      const opening = photoById(useCatalogStore.getState().photos, photoId);
-      if (leaving && opening && !previewIsWanted(opening, { ...look, historyIndex: index }))
-        refreshThumbnailWhenQuiet(photoId, look.params, asShot, look.paramBag);
+      if (leaving) void redrawUnwantedPreview(photoId, { ...look, historyIndex: index }, stack, asShot);
       set({
         photoId,
         asShotTemperature: asShot,

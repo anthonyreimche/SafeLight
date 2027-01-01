@@ -27,6 +27,7 @@ import type {
   SlotContribution,
   StylesheetContribution,
   ThumbnailBadgeContribution,
+  ThumbnailFinisherContribution,
   ThemeContribution,
   TopBarButtonContribution,
   WindowContribution,
@@ -92,6 +93,9 @@ export interface RegisteredLibrarySort extends LibrarySortContribution {
 export interface RegisteredThumbnailBadge extends ThumbnailBadgeContribution {
   extensionId: string;
 }
+export interface RegisteredThumbnailFinisher extends ThumbnailFinisherContribution {
+  extensionId: string;
+}
 export interface RegisteredStylesheet extends StylesheetContribution {
   extensionId: string;
 }
@@ -142,6 +146,9 @@ export interface RegistryState {
   libraryGroupings: Record<string, RegisteredLibraryGrouping>;
   /** Keyed by contribution id. Badges drawn on grid and Filmstrip thumbnails. */
   thumbnailBadges: Record<string, RegisteredThumbnailBadge>;
+  /** Keyed by contribution id, in registration order. Steps run on the
+   *  thumbnails of the photos they name. */
+  thumbnailFinishers: Record<string, RegisteredThumbnailFinisher>;
   /** Keyed by contribution id, in registration order. CSS applied to every
    *  window after the core styles. */
   stylesheets: Record<string, RegisteredStylesheet>;
