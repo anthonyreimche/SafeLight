@@ -7,7 +7,7 @@
 // Markdown component (React elements, never HTML).
 
 import { useEffect, useState } from "react";
-import { useLanguage, useT, type LanguageCode } from "@/i18n";
+import { intlLocales, useLanguage, useT, type LanguageCode } from "@/i18n";
 import type { ExtensionRelease } from "./types";
 import { Markdown } from "./Markdown";
 import { loadReleases, useExtStoreUI } from "./store-ui";
@@ -17,7 +17,7 @@ import { TextSkeleton } from "./StoreSkeletons";
 const dateOf = (iso: string, language: LanguageCode): string => {
   const ms = Date.parse(iso);
   return Number.isFinite(ms)
-    ? new Date(ms).toLocaleDateString(language === "en" ? "en-CA" : language, { year: "numeric", month: "short", day: "numeric" })
+    ? new Date(ms).toLocaleDateString(intlLocales(language), { year: "numeric", month: "short", day: "numeric" })
     : "";
 };
 

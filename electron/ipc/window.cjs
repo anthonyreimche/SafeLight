@@ -22,10 +22,24 @@ const TRAFFIC_LIGHT_HEIGHT = 14;
  *   saveMaterial?: (material: "acrylic" | "mica" | null) => void,
  *   isSoftware?: () => boolean,
  *   chooseLanguage?: (setting: unknown) => void,
+ *   languageFiles?: () => Promise<string[]>,
+ *   keepLanguage?: (code: unknown, text: unknown) => void,
+ *   forgetLanguage?: (code: unknown) => void,
  *   appWindows: ReturnType<typeof import("../app-windows.cjs").createAppWindows>,
  * }} deps
  */
-function windowChannels({ appVersion, BrowserWindow, takeOsOpen, saveMaterial, isSoftware, chooseLanguage, appWindows }) {
+function windowChannels({
+  appVersion,
+  BrowserWindow,
+  takeOsOpen,
+  saveMaterial,
+  isSoftware,
+  chooseLanguage,
+  languageFiles,
+  keepLanguage,
+  forgetLanguage,
+  appWindows,
+}) {
   return [
     {
       channel: "app:version",
@@ -87,6 +101,22 @@ function windowChannels({ appVersion, BrowserWindow, takeOsOpen, saveMaterial, i
       channel: "window:setLanguage",
       privileged: true,
       handler: (_e, setting) => chooseLanguage?.(setting),
+    },
+    // The languages added from a file, which word those prompts too.
+    {
+      channel: "window:languageFiles",
+      privileged: true,
+      handler: () => languageFiles?.() ?? [],
+    },
+    {
+      channel: "window:keepLanguage",
+      privileged: true,
+      handler: (_e, code, text) => keepLanguage?.(code, text),
+    },
+    {
+      channel: "window:forgetLanguage",
+      privileged: true,
+      handler: (_e, code) => forgetLanguage?.(code),
     },
     // Privileged so only core opens the app's pop-outs (app-windows.cjs).
     {

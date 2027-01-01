@@ -15,7 +15,9 @@ import type { ColorSpaceId } from "@/rendering/color-space";
 import type { UpdateChannel } from "@/update/update-checker";
 import type { CoreKey } from "@/i18n/catalogue";
 import {
-  isLanguageCode,
+  canonicalTag,
+  isLanguageTag,
+  markPageLanguage,
   resolveLanguage,
   systemLanguages,
   type LanguageSetting,
@@ -137,7 +139,8 @@ export interface AppSettings {
   // ── Interface ──────────────────────────────────────────────────────────
   /** The interface's language: "system" (the default) follows the system's
    *  languages when Safelight has one of them, else English; or a language's
-   *  code (src/i18n/languages.ts). Extensions follow it too (api.i18n). */
+   *  BCP 47 code, such as "fr" or one added from a file. Extensions follow it
+   *  too (api.i18n). */
   language: LanguageSetting;
   /** Whole-UI zoom (0.8–2.0). Applied as CSS zoom on <body>. Doubles as the
    *  "scale beyond 100%" accessibility control — the px-based typography scales
@@ -643,7 +646,8 @@ function validSetting(key: keyof AppSettings, value: unknown): unknown {
   if (key === "windowSizes") return isPlainObject(value) ? validWindowSizes(value) : undefined;
   if (key === "developMaxZoom") return DEVELOP_MAX_ZOOMS.find((z) => z === value);
   if (key === "thumbnailCrop") return THUMBNAIL_CROPS.find((c) => c === value);
-  if (key === "language") return value === "system" || isLanguageCode(value) ? value : undefined;
+  // A language added from a file is known only once its file is read.
+  if (key === "language") return value === "system" || (isLanguageTag(value) && canonicalTag(value) === value) ? value : undefined;
   if (key === "chipStyle") return CHIP_STYLES.find((c) => c === value);
   if (key === "workspaceLockSwap") return WORKSPACE_LOCK_SWAPS.find((c) => c === value);
   if (key === "workspaceLockScope") return WORKSPACE_LOCK_SCOPES.find((c) => c === value);
@@ -709,7 +713,7 @@ export const useSettings = create<AppSettings>(() => load());
 export const getSettings = (): AppSettings => useSettings.getState();
 
 function applySideEffects(s: AppSettings): void {
-  document.documentElement.lang = resolveLanguage(s.language, systemLanguages());
+  markPageLanguage(resolveLanguage(s.language, systemLanguages()));
   // CSS zoom scales the whole px-based UI cleanly in Chromium.
   (document.body.style as CSSStyleDeclaration & { zoom: string }).zoom =
     s.uiScale === 1 ? "" : String(s.uiScale);

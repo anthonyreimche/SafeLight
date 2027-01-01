@@ -193,6 +193,16 @@ html.sl-material {
   opacity: 0.6;
 }
 
+/* A right-to-left language added from a file (src/i18n/languages.ts): the panels
+   keep their left-to-right places, and each text runs its own way in them, so a
+   full stop or a number lands on the right side of its sentence. */
+.sl-rtl-text body {
+  text-align: left;
+}
+.sl-rtl-text body * {
+  unicode-bidi: plaintext;
+}
+
 /* Always-on baseline keyboard focus indicator (WCAG 2.4.7). :focus-visible only
    matches keyboard/programmatic focus, so pointer clicks don't get a ring. The
    opt-in "Strong focus indicator" thickens this further (rule below). */

@@ -284,6 +284,12 @@ export interface NativeWindowBridge {
   setMaterial(material: "acrylic" | "mica" | null): Promise<boolean>;
   /** Tells the main process the language setting, for its own prompts and errors. */
   setLanguage(setting: string): Promise<void>;
+  /** The language files the person added, as text (src/i18n/language-file.ts).
+   *  Absent, with the two below, on older Electron builds. */
+  languageFiles?(): Promise<string[]>;
+  /** Keeps a language file for `code`, in place of an earlier one. */
+  keepLanguage?(code: string, text: string): Promise<void>;
+  forgetLanguage?(code: string): Promise<void>;
   /** Opens the pop-out, or brings it forward when it is open already. The main
    *  process opens it: a page that opened it itself would hold its object. */
   openApp(kind: "module", module: string): Promise<void>;

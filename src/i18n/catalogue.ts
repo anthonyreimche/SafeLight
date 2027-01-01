@@ -8,7 +8,7 @@
 // CoreKey type, so a call naming a key that doesn't exist fails the type check.
 
 import type { Message } from "./format";
-import type { LanguageCode } from "./languages";
+import type { BuiltInLanguage } from "./languages";
 import actions from "./locales/actions";
 import common from "./locales/common";
 import controls from "./locales/controls";
@@ -18,6 +18,7 @@ import dock from "./locales/dock";
 import exporting from "./locales/export";
 import extensions from "./locales/extensions";
 import kit from "./locales/kit";
+import language from "./locales/language";
 import naming from "./locales/naming";
 import notices from "./locales/notices";
 import palette from "./locales/palette";
@@ -35,7 +36,7 @@ import welcome from "./locales/welcome";
 import workspace from "./locales/workspace";
 
 // A new area goes in both: the spread keeps English's key types.
-const AREAS = [common, settings, shell, dialogs, dock, extensions, store, kit, controls, naming, preferences, prefsInterface, prefsLibrary, prefsMore, project, photos, exporting, welcome, notices, develop, shortcuts, workspace, actions, palette];
+const AREAS = [common, settings, shell, dialogs, dock, extensions, store, kit, controls, naming, preferences, prefsInterface, prefsLibrary, prefsMore, project, photos, exporting, welcome, notices, develop, shortcuts, workspace, actions, palette, language];
 const ENGLISH = {
   ...common.en,
   ...settings.en,
@@ -61,6 +62,7 @@ const ENGLISH = {
   ...workspace.en,
   ...actions.en,
   ...palette.en,
+  ...language.en,
 };
 
 /** A key of the core catalogue. */
@@ -68,11 +70,11 @@ export type CoreKey = keyof typeof ENGLISH & string;
 
 export type CoreTable = Partial<Record<CoreKey, Message>>;
 
-const merged = (code: LanguageCode): CoreTable =>
+const merged = (code: BuiltInLanguage): CoreTable =>
   AREAS.reduce<CoreTable>((table, area) => ({ ...table, ...area[code] }), {});
 
-/** Each language's table. English is typed whole: every key is there. */
-export const CATALOGUES: { en: typeof ENGLISH } & Record<LanguageCode, CoreTable> = {
+/** The table of each language Safelight comes with. English is typed whole: every key is there. */
+export const CATALOGUES: { en: typeof ENGLISH } & Record<BuiltInLanguage, CoreTable> = {
   en: ENGLISH,
   fr: merged("fr"),
   de: merged("de"),
