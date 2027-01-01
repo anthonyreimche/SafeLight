@@ -1,6 +1,6 @@
 {
-  "libraw": "0.22.1",
-  "wasm": "6485db88334b6dbc87d539dcc504c017d10dbfe34f5a1a502ed6af344660e129",
+  "libraw": "0.22.3",
+  "wasm": "23445cfc53477d6a073da8fe1e1a70687f3c352a9b5cd0b99400d0741e98cd68",
   "cameras": [
     "Adobe Digital Negative (DNG)",
     "AgfaPhoto DC-833m",
