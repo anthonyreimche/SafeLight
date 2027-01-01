@@ -116,6 +116,10 @@ export interface ImageDecodeRequest {
   /** The photo's EXIF orientation tag (1 to 8), when known. Core turns an image
    *  that answers `oriented: false` by it. Needs Safelight 3.4.0. */
   orientation?: number;
+  /** An earlier version of your decoder to read the file as, one of your
+   *  `readsAs`: the photo was edited on its output. Without it, read the file as
+   *  your decoder does now. Needs Safelight 3.4.0. */
+  readAs?: string;
   /** The file's bytes, yours to change or hand to a Worker: cheaper than
    *  `file.arrayBuffer()`, as Safelight may hold them already. Each call gives a
    *  buffer of its own. Needs Safelight 3.4.0. */
@@ -287,6 +291,12 @@ export interface ImageDecoderContribution {
    *  RAW cache) are filed under it, so a new version decodes afresh. Default
    *  "1". */
   version?: string;
+  /** The earlier versions this one can still read files as, such as
+   *  ["0.22.1+4"]: a photo edited on one of them is asked for as it
+   *  (ImageDecodeRequest.readAs) and looks the same, until its person chooses
+   *  Update processing. For Safelight's own decoders, whose version a photo keeps
+   *  (CatalogPhoto.decodedAs). Needs Safelight 3.4.0. */
+  readsAs?: readonly string[];
   /** The file extensions it reads, such as [".heic", ".heif"] or [".cr3"]:
    *  only extensions Safelight already imports. */
   extensions: readonly string[];

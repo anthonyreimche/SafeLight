@@ -20,6 +20,7 @@ import { MemoryFs, fsaDirectoryHandle } from "@/project/memory-fs.test-support";
 import { ProjectStorage } from "@/project/project-storage";
 import { storageDeps } from "@/project/storage-deps";
 import { useCatalogStore } from "./catalog-store";
+import { startFakeLibRaw, stopFakeLibRaw } from "@/raw/fake-libraw.test-support";
 import { followCatalogRecords } from "./catalog-sync";
 import { useDevelopStore } from "./develop-store";
 
@@ -64,6 +65,7 @@ beforeEach(() => {
 
 afterEach(() => {
   stopFollowing();
+  stopFakeLibRaw();
   setCatalogStorage(null);
   for (const storage of storages.splice(0)) storage.close();
   vi.useRealTimers();
@@ -163,5 +165,31 @@ describe("the catalogue store", () => {
     await b.putPhoto({ ...mine, rating: 2 });
 
     expect(inStore(OTHER)?.rating).toBe(0);
+  });
+});
+
+describe("the decoder version a first edit is made on", () => {
+  const notes = (storage: ProjectStorage) => [OPEN, OTHER].map((id) => storage.heldPhoto(id)?.decodedAs);
+
+  it("is noted on the photo in every window, as its storage stores the edit", async () => {
+    startFakeLibRaw(async () => null, { version: "0.22.3+1" });
+    const { a, b } = await twoWindows();
+
+    await b.putEditState(brighter(OPEN));
+
+    expect(inStore(OPEN)?.decodedAs).toBe("libraw@0.22.3+1");
+    expect(notes(b)).toEqual(["libraw@0.22.3+1", undefined]);
+    await vi.waitFor(() => expect(notes(a)).toEqual(["libraw@0.22.3+1", undefined]));
+  });
+
+  it("stays when a later version runs", async () => {
+    startFakeLibRaw(async () => null, { version: "0.22.3+1" });
+    const { b } = await twoWindows();
+    await b.putEditState(brighter(OPEN));
+    startFakeLibRaw(async () => null, { version: "0.23.0+1" });
+
+    await b.putEditState(edit(OPEN, [...brighter(OPEN).stack, snapshot("Contrast", { contrast: 5 })]));
+
+    expect(inStore(OPEN)?.decodedAs).toBe("libraw@0.22.3+1");
   });
 });

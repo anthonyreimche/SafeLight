@@ -680,6 +680,7 @@ interface ImageDecoderContribution {
   concurrency?: number;           // 3.4.0: decodes at once, 1 to 8, default 1
   runsToEnd?: boolean;            // 3.4.0: a decode can't be stopped once it runs
   warm?(): void | Promise<void>;  // 3.4.0: get ready, called when idle after a project opens
+  readsAs?: readonly string[];    // 3.4.0: earlier versions it can still read files as
 }
 
 interface RawImageInfo { width?; height?; asShotMultipliers?; colorTemperature?; rawExposureBias? }   // 3.4.0
@@ -707,6 +708,7 @@ interface ImageDecodeRequest {
   asShotMultipliers?: readonly [number, number, number];   // RAW: balance by these
   background: boolean;
   orientation?: number;           // 3.4.0: the photo's EXIF orientation, when known
+  readAs?: string;                // 3.4.0: one of your readsAs, for a photo edited on it
   read(): Promise<ArrayBuffer>;   // 3.4.0: the file's bytes, yours to transfer
   extendTime(ms: number): void;   // 3.4.0: up to 10 minutes in all, counted from the start
   signal: AbortSignal;
@@ -731,6 +733,7 @@ A decoder reads a format Safelight already imports, in place of Safelight's own 
 - **Failures that may pass (3.2.7).** `null` and any ordinary throw mark the file as one this version of your decoder can't read, once two launches agree. For a failure that may pass (a Worker that didn't start, a model download that failed), throw an error with `transient: true`, such as `Object.assign(new Error(message), { transient: true })`: the next decoder is tried now and nothing is remembered. Running out of memory (a `RangeError`) counts as transient too.
 - **Scheduling.** Core runs one decode at a time per decoder, interactive requests (the photo open in Develop, an export) ahead of `background` ones (grid previews, the RAW cache). A decode past its time limit, or one core no longer needs, is abandoned with its `signal` aborted, and the next one starts, so stop promptly when it fires. `decode` runs in the window, so do the work in a Worker of your own and transfer the result back.
 - **What uses it.** Develop, exports, headless renders, edited thumbnails and grid previews. A RAW's embedded camera preview, its metadata (frame size, as-shot white balance at import, from the first decoder with `readInfo`) and the colour check of a decode against that preview stay Safelight's.
+- **Versions of Safelight's own decoders (3.4.0).** A photo read by a decoder that comes with Safelight, such as LibRaw Decoder, keeps the version its edits were made on (`CatalogPhoto.decodedAs`, `"libraw@0.22.1+4"`). A newer version that lists it in `readsAs` is asked for it in `readAs`, and its decodes are kept under that version; without `readAs`, and for a version it doesn't list, it reads the file as it does now. Update processing moves the photo to the version that runs. Another extension's decoder is never asked for an earlier version.
 - **Formats.** Only extensions Safelight imports are taken; others are left out with a warning, and a decoder left with none is refused. A file type Safelight doesn't import can't be added this way yet.
 - **Non-RAW answers.** `rgba8` is 8-bit sRGB. `linear` is linear light in Rec. 709 primaries at D65, display-referred (1 is the file's white), nothing clipped: colour past Rec. 709 as negative channels, as `registerInputProfiles` delivers it. Either way input profiles don't apply to your decode. A decode reduced to `targetEdge` gives the image's full `sourceWidth`/`sourceHeight`, so the catalogue records the photo's own size. A HEIF answer must be upright (`oriented: true`): its own rotation and mirror are authoritative.
 - **RAW answers.** Only `linear`, scene-referred as Safelight's own RAW decode is: the camera's black subtracted and its matrix applied, balanced at `request.asShotMultipliers` when given (else at the camera's, returned in `asShotMultipliers` and `colorTemperature`), scaled so the least amplified channel saturates at 1, nothing clipped, no tone curve, gamma, auto-brightening or baseline exposure (Safelight adds its own). Report a Fujifilm DR mode's `rawExposureBias` after making up for it. A reduced decode gives the frame's `sourceWidth`/`sourceHeight`; when `fullSize` is true it is refused.

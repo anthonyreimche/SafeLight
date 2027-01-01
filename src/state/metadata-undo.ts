@@ -44,6 +44,7 @@ export interface PhotoChange {
   flag?: Swap<FlagStatus>;
   colorLabel?: Swap<ColorLabel>;
   fileReading?: Swap<number | undefined>;
+  decodedAs?: Swap<string | undefined>;
   /** The keywords the step put on the photo, and those it took off. */
   keywords?: { added: string[]; removed: string[] };
 }
@@ -94,6 +95,7 @@ export function photoChange(before: CatalogPhoto, after: CatalogPhoto): PhotoCha
   if (before.flag !== after.flag) change.flag = { from: before.flag, to: after.flag };
   if (before.colorLabel !== after.colorLabel) change.colorLabel = { from: before.colorLabel, to: after.colorLabel };
   if (before.fileReading !== after.fileReading) change.fileReading = { from: before.fileReading, to: after.fileReading };
+  if (before.decodedAs !== after.decodedAs) change.decodedAs = { from: before.decodedAs, to: after.decodedAs };
   const added = after.keywords.filter((k) => !before.keywords.includes(k));
   const removed = before.keywords.filter((k) => !after.keywords.includes(k));
   if (added.length > 0 || removed.length > 0) change.keywords = { added, removed };
@@ -109,6 +111,7 @@ export function withChange(photo: CatalogPhoto, change: PhotoChange, direction: 
   if (change.flag) next.flag = end(change.flag);
   if (change.colorLabel) next.colorLabel = end(change.colorLabel);
   if (change.fileReading) next.fileReading = end(change.fileReading);
+  if (change.decodedAs) next.decodedAs = end(change.decodedAs);
   if (change.keywords) {
     const { added, removed } = change.keywords;
     const [put, take] = direction === "undo" ? [removed, added] : [added, removed];

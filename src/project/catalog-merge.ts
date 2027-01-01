@@ -68,7 +68,7 @@ export interface MergeOptions {
 
 /** What the app works out by itself or reads from the file, so neither side's is a
  *  choice of the person's: the newer is taken. */
-const DERIVED: ReadonlySet<PhotoGroup> = new Set(["location", "file", "decodeError", "fileReading", "created"]);
+const DERIVED: ReadonlySet<PhotoGroup> = new Set(["location", "file", "decodeError", "fileReading", "decodedAs", "created"]);
 
 /** Whether what differs in `group` between two versions of a photo was worked out by
  *  the app. The shape is the person's only when they turned the photo: the frame

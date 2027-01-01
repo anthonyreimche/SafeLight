@@ -35,6 +35,9 @@ export function officialDecoderOf(extensionId: string, id: string): OfficialDeco
   return isOfficialDecoder(id) && officialOwner(id) === extensionId ? id : null;
 }
 
+/** Whether extension `id` provides one of these decoders. */
+export const isOfficialOwner = (id: string): boolean => Object.values(OFFICIAL).some(({ extension }) => extension === id);
+
 const running = new Map<OfficialDecoderId, ExtensionChainEntry>();
 const arrivals = new Set<() => void>();
 
@@ -42,7 +45,10 @@ export const officialDecoder = (id: OfficialDecoderId): ExtensionChainEntry | nu
 
 export function setOfficialDecoder(id: OfficialDecoderId, entry: ExtensionChainEntry | null): void {
   if (!entry) running.delete(id);
-  else running.set(id, entry);
+  else {
+    running.set(id, entry);
+    keepVersion(id, entry.version);
+  }
   for (const heard of [...arrivals]) heard();
 }
 
@@ -69,11 +75,47 @@ async function arrivalOf(id: OfficialDecoderId, starting: Promise<unknown>): Pro
   }
 }
 
-const versionOf = (id: OfficialDecoderId): string => officialDecoder(id)?.version ?? OFFICIAL[id].unnamedVersion;
+const lastVersionKey = (id: OfficialDecoderId): string => `safelight.decoder-version.${id}`;
 
-/** How a key of a kept decode names decoder `id` as it runs now. */
-export const decoderKeyName = (id: string): string =>
-  isOfficialDecoder(id) && versionOf(id) !== OFFICIAL[id].unnamedVersion ? `${id}@${versionOf(id)}` : id;
+/** The version decoder `id` was at when it last ran on this computer, so keys made
+ *  before the extensions have started, or while it is off, name what it kept. */
+function lastVersion(id: OfficialDecoderId): string | null {
+  try {
+    return globalThis.localStorage?.getItem(lastVersionKey(id)) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function keepVersion(id: OfficialDecoderId, version: string): void {
+  try {
+    if (lastVersion(id) !== version) globalThis.localStorage?.setItem(lastVersionKey(id), version);
+  } catch {
+    // Without storage the keys name it once it runs.
+  }
+}
+
+/** The version core last held: what made every decode, and every edit, that names none. */
+export const unnamedVersionOf = (id: OfficialDecoderId): string => OFFICIAL[id].unnamedVersion;
+
+/** The version decoder `id` is at, or was when it last ran. */
+export const versionOf = (id: OfficialDecoderId): string =>
+  officialDecoder(id)?.version ?? lastVersion(id) ?? unnamedVersionOf(id);
+
+/** `version`, when decoder `id` runs at another and can still read files as it. */
+export function earlierVersion(id: OfficialDecoderId, version: string | undefined): string | undefined {
+  const entry = officialDecoder(id);
+  if (version === undefined || !entry || entry.version === version) return undefined;
+  return entry.decoder.readsAs?.includes(version) ? version : undefined;
+}
+
+/** How a key of a kept decode names decoder `id` reading as `version`, the one it
+ *  is at by default. */
+export function decoderKeyName(id: string, version?: string): string {
+  if (!isOfficialDecoder(id)) return id;
+  const at = version ?? versionOf(id);
+  return at === unnamedVersionOf(id) ? id : `${id}@${at}`;
+}
 
 /** The id the markers of decoder `id` are kept under: a verdict is on one version. */
 export const officialMarkerId = (id: OfficialDecoderId): string => `${id}-${versionOf(id)}`;

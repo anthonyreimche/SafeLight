@@ -8,6 +8,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadSavedEdit } from "@/catalog/edit-params";
 import { photoSourceKey, type DecodedImage } from "@/catalog/load-image";
+import { decodedVersion } from "@/catalog/decoded-as";
+import { startFakeLibRaw, stopFakeLibRaw } from "@/raw/fake-libraw.test-support";
 import type { CatalogStorage } from "@/catalog/storage";
 import { freshParams, type CatalogPhoto, type DevelopParams, type EditState } from "@/catalog/types";
 import type { ExportSettings, RenderedPhoto } from "@/modules/export/export-image";
@@ -82,6 +84,7 @@ function fakeProject(photos: CatalogPhoto[], edits: EditState[], previews: Recor
   const storage: CatalogStorage = {
     ...writes,
     getEditState: async (id) => edits.find((e) => e.photoId === id),
+    heldEditState: (id) => edits.find((e) => e.photoId === id),
     close: vi.fn(),
   };
   const readPreview = vi.fn(async (id: string) => previews[id] ?? null);
@@ -310,6 +313,27 @@ describe("a preview", () => {
 
     expect((called("setParams")[0][0] as DevelopParams).temperature).toBe(5200);
     expect(project.wrote()).toBe(0);
+  });
+
+  it("reads an edited RAW as the decoder version it was edited on", async () => {
+    startFakeLibRaw(async () => null, { version: "0.22.3+1", readsAs: ["0.22.1+4"] });
+    try {
+      const project = fakeProject([photo("a"), photo("b")], [editOf("a", { exposure: 1 })]);
+      const read: (string | undefined)[] = [];
+      const loadImage = vi.fn(async (shown: CatalogPhoto) => {
+        read.push(decodedVersion(shown));
+        return DECODED;
+      });
+      const engine = session({ openProject: project.openProject, bridge: () => fakeBridge().bridge, loadImage });
+      const req = { id: 1, type: "preview" as const, project: PROJECT, width: 40, height: 20, encoding: "png" as const };
+
+      await engine.preview({ ...req, photoId: "a" }, recordingOut().out);
+      await engine.preview({ ...req, photoId: "b" }, recordingOut().out);
+
+      expect(read).toEqual(["0.22.1+4", "0.22.3+1"]);
+    } finally {
+      stopFakeLibRaw();
+    }
   });
 
   it("fails as a decode error when the photo can't be read, and for a photo not in the catalogue", async () => {

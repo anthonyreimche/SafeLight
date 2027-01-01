@@ -7,6 +7,7 @@ import { useEffect, type ReactNode } from "react";
 import { DevelopCanvas } from "./DevelopCanvas";
 import { MissingAdjustmentsNotice } from "./MissingAdjustmentsNotice";
 import { MissingOriginalNotice } from "./MissingOriginalNotice";
+import { EarlierDecoderNotice } from "./EarlierDecoderNotice";
 import { UndecodedPhotoNotice } from "./UndecodedPhotoNotice";
 import { Slot } from "@/extensions/Slot";
 import { CanvasNoticeCard, CanvasNoticeStack } from "@/ui/components/CanvasNotice";
@@ -95,6 +96,7 @@ export function DevelopStage({ zoom, onZoomChange, empty }: DevelopStageProps) {
             </div>
             <MissingOriginalNotice />
             <UndecodedPhotoNotice />
+            <EarlierDecoderNotice />
             <MissingAdjustmentsNotice />
           </CanvasNoticeStack>
           {editError !== null && (

@@ -21,5 +21,10 @@ export async function decodeByLibRaw(
 ): Promise<RawFloatImage | DecodeFailure> {
   const decoder = officialDecoder("libraw");
   if (!decoder) return { failure: "transient", reason: "the RAW decoder isn't running", noDecoder: true };
-  return decodeWithExtension(decoder, file, name, request, read);
+  const decoded = await decodeWithExtension(decoder, file, name, request, read);
+  if (request?.readAs === undefined || !("failure" in decoded) || decoded.failure !== "unsupported") return decoded;
+  // The version the photo's edits name can't read the file, so they were made on the
+  // camera's preview: the one that runs may know the camera.
+  const { readAs: _readAs, ...asItRuns } = request;
+  return decodeWithExtension(decoder, file, name, asItRuns, read);
 }

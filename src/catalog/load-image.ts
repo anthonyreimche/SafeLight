@@ -44,6 +44,7 @@ import { convertInputFrame, readFilePicture } from "@/raw/frame-bridge";
 import { mayHoldOwnCodes } from "@/raw/file-probe";
 import type { CodeDecoder } from "@/raw/profile-frame";
 import { catchUpOnLearned, fileReadAgainSince, hasCameraMatch, learnedMatch, rememberLearned, rememberSourceFrame, type DecodeLearned } from "./decode-learned";
+import { readAsOf } from "./decoded-as";
 import { readsOwnCodes } from "./file-reading";
 import { readPicture } from "./file-types";
 import { inputProfileKey, resolveInputTransform } from "./input-profiles";
@@ -210,7 +211,8 @@ const rawCacheReaches = (minEdge = 0): boolean => getSettings().rawCacheMaxEdge 
 
 /** What to ask of the decode of `photo`'s RAW: the manual turns baked in, the
  *  cache entry built if this load will write one, the edge it may stop at, the
- *  photo's orientation and white balance when known, and the decoders to pass by.
+ *  photo's orientation and white balance when known, the decoder version its edits
+ *  were made on, and the decoders to pass by.
  *  `cached`: the entry this load found for the photo, if any. */
 function decodeRequestFor(
   photo: CatalogPhoto,
@@ -234,6 +236,7 @@ function decodeRequestFor(
     ...(targetEdge ? { targetEdge } : {}),
     ...(orientation !== undefined ? { orientation } : {}),
     ...(asShotMultipliers ? { asShotMultipliers } : {}),
+    ...readAsOf(photo),
     ...(ruledOut ? { ruledOut } : {}),
   };
 }

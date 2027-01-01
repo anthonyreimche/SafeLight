@@ -19,7 +19,6 @@
 // file's chain (answeringChain), so its keys stay as they would be without it.
 
 import { useSyncExternalStore } from "react";
-import photoTypes from "../../electron/photo-types.json";
 import type {
   DecodedImageResult,
   ImageDecodeRequest,
@@ -27,6 +26,7 @@ import type {
   ImageDecoderInfo,
   RawImageInfo,
 } from "@/extensions/api/library";
+import { DECODER_FORMATS, FORMAT_BY_EXTENSION, FORMAT_BY_ID, type CoreDecoderId, type DecoderFormat } from "./decoder-formats";
 import {
   decoderKeyName,
   isOfficialDecoder,
@@ -40,47 +40,7 @@ import { MAX_DECODE_PIXELS } from "@/raw/decode-limits";
 import { isOutOfMemory } from "@/raw/out-of-memory";
 import { getSettings, useSettings } from "@/state/settings-store";
 
-export type CoreDecoderId = "browser" | "tiff" | "netpbm" | "heif" | "libraw";
-
-export interface DecoderFormat {
-  id: string;
-  label: string;
-  extensions: readonly string[];
-  raw: boolean;
-  core: CoreDecoderId;
-}
-
-const STANDARD_FORMATS: readonly DecoderFormat[] = [
-  { id: "jpeg", label: "JPEG", extensions: [".jpg", ".jpeg"], raw: false, core: "browser" },
-  { id: "png", label: "PNG", extensions: [".png"], raw: false, core: "browser" },
-  { id: "webp", label: "WebP", extensions: [".webp"], raw: false, core: "browser" },
-  { id: "avif", label: "AVIF", extensions: [".avif"], raw: false, core: "browser" },
-  { id: "tiff", label: "TIFF", extensions: [".tif", ".tiff"], raw: false, core: "tiff" },
-  { id: "netpbm", label: "NetPBM", extensions: [".ppm", ".pgm", ".pbm", ".pnm"], raw: false, core: "netpbm" },
-  { id: "heif", label: "HEIC / HEIF", extensions: [".heic", ".heif", ".hif"], raw: false, core: "heif" },
-];
-
-const RAW_FORMATS: readonly DecoderFormat[] = Object.keys(photoTypes.raw).map((ext) => ({
-  id: ext.slice(1),
-  label: ext.slice(1).toUpperCase(),
-  extensions: [ext],
-  raw: true,
-  core: "libraw",
-}));
-
-/** Every format a decoder can be ordered for: the standard ones, then one per
- *  RAW extension. */
-export const DECODER_FORMATS: readonly DecoderFormat[] = [...STANDARD_FORMATS, ...RAW_FORMATS];
-
-const FORMAT_BY_EXTENSION = new Map(
-  DECODER_FORMATS.flatMap((format) => format.extensions.map((ext) => [ext, format] as const)),
-);
-const FORMAT_BY_ID = new Map(DECODER_FORMATS.map((format) => [format.id, format]));
-
-/** The format of the file named `name`, by its extension, or null. */
-export function formatOf(name: string): DecoderFormat | null {
-  return FORMAT_BY_EXTENSION.get(getExtension(name)) ?? null;
-}
+export { DECODER_FORMATS, formatOf, type CoreDecoderId, type DecoderFormat } from "./decoder-formats";
 
 export interface CoreChainEntry {
   id: CoreDecoderId;
@@ -153,13 +113,15 @@ export function chainSignature(formatId: string): string {
   return signatureOf(decoderChain(formatId));
 }
 
-/** What `chain` decodes with, as chainSignature says it. */
-export function signatureOf(chain: readonly ChainEntry[]): string {
+/** What `chain` decodes with, as chainSignature says it. `version`: the one core's
+ *  decoder reads the photo as, when that isn't the version it is at
+ *  (decoded-as.ts). */
+export function signatureOf(chain: readonly ChainEntry[], version?: string): string {
   const coreAt = chain.findIndex((entry) => entry.owner === "core");
   if (coreAt < 0) return "";
   const names = chain
     .slice(0, coreAt + 1)
-    .map((entry) => (isExtensionEntry(entry) ? `${entry.id}@${entry.version}` : decoderKeyName(entry.id)));
+    .map((entry) => (isExtensionEntry(entry) ? `${entry.id}@${entry.version}` : decoderKeyName(entry.id, version)));
   return names.length === 1 && names[0] === chain[0].id ? "" : names.join(">");
 }
 
@@ -353,6 +315,10 @@ export function registerImageDecoder(extensionId: string, contribution: ImageDec
     warn(extensionId, `decoder "${c.id}" reads no format Safelight imports; registerDecoder ignored`);
     return;
   }
+  if (c.readsAs !== undefined && !(Array.isArray(c.readsAs) && c.readsAs.every((v) => typeof v === "string"))) {
+    warn(extensionId, `decoder "${c.id}": readsAs isn't a list of versions; registerDecoder ignored`);
+    return;
+  }
   const id = `${extensionId}/${c.id}`;
   const entry: ExtensionChainEntry = {
     id,
@@ -437,6 +403,7 @@ export interface ExtensionDecodeRequest {
   asShotMultipliers?: readonly [number, number, number];
   background: boolean;
   orientation?: number;
+  readAs?: string;
   /** The file's bytes in a buffer of the decoder's own; read from the file without it. */
   read?: () => Promise<ArrayBuffer>;
   signal?: AbortSignal;
@@ -624,6 +591,7 @@ async function attempt<T>(
     ...(request.asShotMultipliers ? { asShotMultipliers: request.asShotMultipliers } : {}),
     background: request.background,
     ...(request.orientation !== undefined ? { orientation: request.orientation } : {}),
+    ...(request.readAs !== undefined ? { readAs: request.readAs } : {}),
     read: request.read ?? (() => file.arrayBuffer()),
     extendTime: (ms) => {
       const longer = Math.min(MOST_TIME_MS, Number(ms));

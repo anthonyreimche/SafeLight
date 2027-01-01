@@ -9,6 +9,7 @@
 
 import { create } from "zustand";
 import type { CatalogPhoto } from "@/catalog/types";
+import { settleDecodedAs } from "@/catalog/settle-decoded-as";
 import { catalogStorage, setCatalogStorage } from "@/catalog/storage";
 import { closeOpenPhoto } from "@/state/develop-store";
 import { developView, holdDevelopView, type DevelopView } from "@/modules/develop/develop-view";
@@ -1212,6 +1213,10 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
           rest,
           (p, change) => useCatalogStore.getState().mergeRebuiltPhoto(p.id, change),
           passes,
+        );
+        // Background: note the decoder version the edits of an earlier Safelight were made on.
+        void settleDecodedAs(passes).catch((error: unknown) =>
+          console.warn("[project] the decoder versions of edited photos couldn't be noted:", error),
         );
         // Background: settle how the TIFFs, PNGs and netpbm files of an earlier version are read.
         void settleFileReadings(
