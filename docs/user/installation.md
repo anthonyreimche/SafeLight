@@ -156,7 +156,7 @@ node build-scripts/package-mac.mjs
 
 ### Linux packages
 
-electron-builder targets: `deb`, `rpm`, `pacman`, `AppImage`, `flatpak`. Output goes to `release/` (or `release/linux/` when built through the Windows wrappers).
+electron-builder targets: `deb`, `rpm`, `pacman`, `AppImage`, `flatpak`, `snap`. Output goes to `release/` (or `release/linux/` when built through the Windows wrappers).
 
 #### On Linux (native)
 
@@ -169,19 +169,20 @@ electron-builder targets: `deb`, `rpm`, `pacman`, `AppImage`, `flatpak`. Output 
 | `pacman` | `bsdtar` — `sudo apt install libarchive-tools` (or `pacman -S libarchive`) |
 | `AppImage` | none (FUSE 2 needed only to *run* the result) |
 | `flatpak` | `flatpak` + `flatpak-builder`, plus the runtimes below |
+| `snap` | `snapcraft` + LXD, set up as below. Not part of `npm run build:linux` |
 
 **Build a single target directly:**
 
 ```bash
 npm run build
 npm run icon
-npx electron-builder --linux deb        # or rpm / pacman / AppImage / flatpak
+npx electron-builder --linux deb        # or rpm / pacman / AppImage / flatpak / snap
 ```
 
 Or use the shared helper, which also handles the per-target tooling checks:
 
 ```bash
-bash build-scripts/linux-build.sh deb   # deb | rpm | pacman | AppImage | flatpak
+bash build-scripts/linux-build.sh deb   # deb | rpm | pacman | AppImage | flatpak | snap
 ```
 
 **Flatpak one-time setup:**
@@ -195,6 +196,16 @@ flatpak install -y flathub \
   org.electronjs.Electron2.BaseApp//26.08
 ```
 
+**Snap one-time setup**, on Ubuntu (sign out and in again afterwards, so the last line takes effect):
+
+```bash
+sudo snap install snapcraft --classic
+sudo snap install lxd && sudo lxd init --auto
+sudo usermod -aG lxd $USER
+```
+
+Install the snap you built with `sudo snap install --dangerous ./safelight_<version>_amd64.snap`; the flag is for a snap that didn't come from the store.
+
 #### On Windows (via WSL2)
 
 Linux targets can't be packaged natively on Windows, so the wrappers run electron-builder inside **WSL2**. **Prerequisites:** WSL2 (`wsl --install`) with a distro that has `rsync` (and Node 20+ — the script bootstraps Node 22 via nvm if yours is older).
@@ -206,6 +217,7 @@ Double-click any of:
 - `build-scripts\build-linux-arch-pacman.bat`
 - `build-scripts\build-linux-appimage.bat`
 - `build-scripts\build-linux-flatpak.bat`
+- `build-scripts\build-linux-snap.bat`
 
 Sources are rsynced to a native ext4 directory inside WSL (`~/.cache/safelight-linux-build`) so the Linux `node_modules` never collides with the Windows one; the finished package is copied back to `release/linux/`, and a build log is written to `release/linux-build-<target>.log`.
 
