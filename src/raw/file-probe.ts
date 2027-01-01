@@ -10,13 +10,21 @@
 import { embeddedInkColour, embeddedInputColour, readsAsSrgb } from "@/rendering/input-colour";
 import { isDeepPng, isDeepPngHead, PNG_HEADER_BYTES } from "./png-codes";
 import { isDeepNetpbmHead, isNetpbmName, NETPBM_HEADER_BYTES } from "./netpbm";
-import type { CodeDecoder } from "./profile-frame";
-import { isTiffName } from "./tiff-image";
-import { PHOTOMETRIC } from "./tiff-samples";
+import { getExtension } from "./raw-preview";
+
+/** What gives a file's codes to read its colour from: the browser (JPEG, PNG, WebP,
+ *  AVIF), or the decoder of a TIFF or netpbm file. */
+export type CodeDecoder = "browser" | "tiff" | "netpbm";
 
 /** Bytes `[start, end)` of the file, fewer where it ends. */
 export type ReadRange = (start: number, end: number) => Promise<Uint8Array>;
 
+const TIFF_EXTENSIONS: ReadonlySet<string> = new Set([".tif", ".tiff"]);
+
+export const isTiffName = (name: string): boolean => TIFF_EXTENSIONS.has(getExtension(name));
+
+const CIELAB = 8;
+const ICCLAB = 9;
 const BITS_PER_SAMPLE = 258;
 const PHOTOMETRIC_KIND = 262;
 const SAMPLES_PER_PIXEL = 277;
@@ -63,7 +71,7 @@ async function tiffLosesAt8Bits(read: ReadRange): Promise<boolean> {
           if (bits > 8) return true;
         } else if (tag === PHOTOMETRIC_KIND) {
           const kind = ifd.getUint16(entry + 8, le);
-          if (kind === PHOTOMETRIC.cieLab || kind === PHOTOMETRIC.iccLab) return true;
+          if (kind === CIELAB || kind === ICCLAB) return true;
         } else if (tag === SAMPLES_PER_PIXEL) {
           channels = ifd.getUint16(entry + 8, le);
         } else if (tag === PLANAR_CONFIGURATION) {

@@ -33,6 +33,7 @@ vi.mock("@/state/settings-store", () => ({
 }));
 
 import { encodeTiff } from "@/modules/export/tiff";
+import { startCarriedDecoders, stopCarriedDecoders } from "@/raw/carried-decoders.test-support";
 import { decodeImportBitmap, workerThumb } from "./import-decode";
 
 const bitmap = (width: number, height: number) => ({ width, height, close() {} }) as ImageBitmap;
@@ -54,7 +55,8 @@ const rgba = (width: number, height: number, oriented: boolean): DecodedImageRes
 const registerHeic = (answer: DecodedImageResult | null): void =>
   registerImageDecoder("safelight.heif", { id: "heif", label: "libheif", version: "1.23.5+1", extensions: [".heic"], decode: async () => answer });
 
-beforeEach(() => {
+beforeEach(async () => {
+  await startCarriedDecoders();
   h.decoderOrder = {};
   h.browserDecodes = 0;
   h.codesThumb.mockReset();
@@ -70,6 +72,7 @@ beforeEach(() => {
 afterEach(() => {
   dropImageDecoders("ext.a");
   dropImageDecoders("safelight.heif");
+  stopCarriedDecoders();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });

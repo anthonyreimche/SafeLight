@@ -18,7 +18,7 @@ import type { HalfFrame } from "./profile-frame";
 
 /** A file's samples as it holds them, rows top-down. */
 export interface CodesImage {
-  data: Uint8Array | Uint16Array;
+  data: Uint8Array | Uint8ClampedArray | Uint16Array | Float32Array;
   width: number;
   height: number;
   /** Red, green and blue first; fewer than three are grey first. */

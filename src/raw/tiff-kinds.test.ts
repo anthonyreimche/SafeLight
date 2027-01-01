@@ -3,21 +3,23 @@
 // attribution-preservation term (GPL v3 §7b) — see LICENSE. This notice must
 // be preserved in derived versions.
 
-// TIFFs whose samples UTIF doesn't give whole: planes apart, floating point in
-// tiles through a predictor, and CMYK and Lab, each written out here strip by
-// strip or tile by tile, or by another encoder (sharp).
+// TIFFs of every kind through their decoder and core's colour: planes apart, floating
+// point in tiles through a predictor, 10 to 14 bits a sample, and CMYK and Lab, each
+// written out here strip by strip or tile by tile, or by another encoder (sharp).
 
+import { deflateSync } from "node:zlib";
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 import { lutIccProfile, inkXyz } from "@/rendering/icc.test-support";
 import { buildIccProfile } from "@/rendering/color-space";
 import { PCS_TO_REC709 } from "@/rendering/input-colour";
+import { codesFrom } from "./carried-decoders.test-support";
 import { codesFrame, readFileCodes, type FileCodes } from "./file-codes";
 import { halfBits, halfToFloat32 } from "./half-float";
 import { buildTiffWithTrailer, field, TYPE, type Field } from "./tiff.test-support";
 
-type Kind = "u8" | "u16" | "f16" | "f32";
-const BYTES: Record<Kind, number> = { u8: 1, u16: 2, f16: 2, f32: 4 };
+type Kind = "u8" | "u10" | "u12" | "u14" | "u16" | "f16" | "f32";
+const BITS: Record<Kind, number> = { u8: 8, u10: 10, u12: 12, u14: 14, u16: 16, f16: 16, f32: 32 };
 
 interface PageSpec {
   width: number;
@@ -37,11 +39,18 @@ interface PageSpec {
   /** How many of the strips or tiles the file says it holds; all of them without. */
   listed?: number;
   extra?: Field[];
+  compression?: "deflate";
 }
 
 /** A row's samples as they are stored, `stride` to a pixel. */
 function storedRow(values: readonly number[], stride: number, { kind, predictor, littleEndian = true }: PageSpec): number[] {
-  const size = BYTES[kind];
+  const bits = BITS[kind];
+  if (bits % 8 !== 0) {
+    // Packed end to end, the highest bit first, and each row filled up to a byte.
+    const packed = values.map((v) => v.toString(2).padStart(bits, "0")).join("");
+    return packed.match(/.{1,8}/g)!.map((byte) => parseInt(byte.padEnd(8, "0"), 2));
+  }
+  const size = bits / 8;
   const view = new DataView(new ArrayBuffer(values.length * size));
   const write = (i: number, v: number, le: boolean) => {
     if (kind === "f32") view.setFloat32(i * 4, v, le);
@@ -83,7 +92,7 @@ function pageOf(spec: PageSpec): Blob {
           }
           part.push(...storedRow(row, each, spec));
         }
-        parts.push(part);
+        parts.push(spec.compression ? [...deflateSync(Uint8Array.from(part))] : part);
       }
     }
   }
@@ -105,8 +114,8 @@ function pageOf(spec: PageSpec): Blob {
   const fields = (at: number) => [
     field(256, TYPE.LONG, width),
     field(257, TYPE.LONG, height),
-    field(258, TYPE.SHORT, ...Array<number>(channels).fill(BYTES[kind] * 8)),
-    field(259, TYPE.SHORT, 1),
+    field(258, TYPE.SHORT, ...Array<number>(channels).fill(BITS[kind])),
+    field(259, TYPE.SHORT, spec.compression ? 8 : 1),
     field(262, TYPE.SHORT, spec.photometric ?? (channels >= 3 ? 2 : 1)),
     field(277, TYPE.SHORT, channels),
     field(284, TYPE.SHORT, planar ? 2 : 1),
@@ -120,7 +129,61 @@ function pageOf(spec: PageSpec): Blob {
   return new Blob([buildTiffWithTrailer([{ fields: fields(trailerOffset) }], { littleEndian, trailer }).buffer]);
 }
 
-const read = (file: Blob) => readFileCodes(file, "tiff");
+/** A JPEG of one flat colour whose three channels are stored as they are, without
+ *  a word on what they are: a quantization step of 8 at the mean alone, and Huffman
+ *  tables that hold just what that takes. */
+function flatJpeg(width: number, height: number, pixel: readonly number[]): number[] {
+  const STEP = 8;
+  const segment = (marker: number, ...body: number[]) => [0xff, marker, (body.length + 2) >> 8, (body.length + 2) & 255, ...body];
+  // Codes of 4 bits for the lengths 0 to 11, and of one bit for the end of a block.
+  const means = [0, 0, 0, 12, ...Array<number>(12).fill(0), ...Array.from({ length: 12 }, (_, i) => i)];
+  const rest = [1, ...Array<number>(15).fill(0), 0];
+  let bits = "";
+  const last = [0, 0, 0];
+  for (let block = 0; block < Math.ceil(width / 8) * Math.ceil(height / 8); block++) {
+    pixel.forEach((v, c) => {
+      const mean = Math.round(((v - 128) * 8) / STEP);
+      const step = mean - last[c];
+      last[c] = mean;
+      const size = step === 0 ? 0 : Math.floor(Math.log2(Math.abs(step))) + 1;
+      bits += size.toString(2).padStart(4, "0");
+      if (size > 0) bits += (step > 0 ? step : step + 2 ** size - 1).toString(2).padStart(size, "0");
+      bits += "0";
+    });
+  }
+  const scan = bits.match(/.{1,8}/g)!.map((byte) => parseInt(byte.padEnd(8, "1"), 2)).flatMap((byte) => (byte === 255 ? [255, 0] : [byte]));
+  return [
+    ...[0xff, 0xd8],
+    ...segment(0xdb, 0, ...Array<number>(64).fill(STEP)),
+    ...segment(0xc0, 8, height >> 8, height & 255, width >> 8, width & 255, 3, ...[0, 1, 2].flatMap((id) => [id, 0x11, 0])),
+    ...segment(0xc4, 0x00, ...means, 0x10, ...rest),
+    ...segment(0xda, 3, ...[0, 1, 2].flatMap((id) => [id, 0]), 0, 63, 0),
+    ...scan,
+    ...[0xff, 0xd9],
+  ];
+}
+
+function jpegPage(width: number, height: number, pixel: readonly number[], photometric: number): Blob {
+  const trailer = Uint8Array.from(flatJpeg(width, height, pixel));
+  const fields = (at: number) => [
+    field(256, TYPE.LONG, width),
+    field(257, TYPE.LONG, height),
+    field(258, TYPE.SHORT, 8, 8, 8),
+    field(259, TYPE.SHORT, 7),
+    field(262, TYPE.SHORT, photometric),
+    field(273, TYPE.LONG, at),
+    field(277, TYPE.SHORT, 3),
+    field(278, TYPE.LONG, height),
+    field(279, TYPE.LONG, trailer.length),
+  ];
+  const { trailerOffset } = buildTiffWithTrailer([{ fields: fields(0) }], { littleEndian: true, trailer });
+  return new Blob([buildTiffWithTrailer([{ fields: fields(trailerOffset) }], { littleEndian: true, trailer }).buffer]);
+}
+
+const read = async (file: Blob) => {
+  const from = await codesFrom(file, "tiff");
+  return from && readFileCodes(from);
+};
 
 /** The frame's pixels, linear Rec.709, as one run of r, g, b. */
 function light(codes: FileCodes | null): number[] {
@@ -178,6 +241,35 @@ describe("a TIFF whose channels are planes apart", () => {
     const samples = [1, 2, 3, 4, 5, 6];
 
     expect(await read(pageOf({ width: 2, height: 1, channels: 3, kind: "u16", samples, planar: true, listed: 2 }))).toBeNull();
+  });
+});
+
+describe("a TIFF of 10, 12 or 14 bits a sample", () => {
+  const kinds = ["u10", "u12", "u14"] as const;
+
+  it.each(
+    LAYOUTS.flatMap((layout) => kinds.flatMap((kind) => [true, false].flatMap((littleEndian) => [true, false].map((planar) => ({ ...layout, kind, littleEndian, planar }))))),
+  )("is read at its own depth, on the scale of 16 bits: %j", async (layout) => {
+    const top = 2 ** BITS[layout.kind] - 1;
+    const samples = ramp(3, top);
+    const codes = await read(pageOf({ width: WIDTH, height: HEIGHT, channels: 3, samples, ...layout }));
+
+    expect(codes).toMatchObject({ width: WIDTH, height: HEIGHT, channels: 3, bits: 16 });
+    expect(furthest(codes!.data, samples.map((v) => (v * 65535) / top))).toBeLessThanOrEqual(0.5);
+  });
+
+  it("is grey too, its white where the file puts it", async () => {
+    const page = (photometric: number) => pageOf({ width: 3, height: 1, channels: 1, kind: "u12", photometric, samples: [0, 2048, 4095] });
+
+    expect([...(await read(page(1)))!.data]).toEqual([0, 32776, 65535]);
+    expect([...(await read(page(0)))!.data]).toEqual([65535, 32759, 0]);
+  });
+
+  it("unpacks what is compressed", async () => {
+    const samples = ramp(3, 4095);
+    const page = pageOf({ width: WIDTH, height: HEIGHT, channels: 3, kind: "u12", samples, compression: "deflate" });
+
+    expect(furthest((await read(page))!.data, samples.map((v) => (v * 65535) / 4095))).toBeLessThanOrEqual(0.5);
   });
 });
 
@@ -300,6 +392,18 @@ describe("a Lab TIFF", () => {
 
       expect(furthest(light(codes), rec709(xyz))).toBeLessThan(within);
     }
+  });
+
+  it.each([CIELAB, ICCLAB])("is read when it is compressed as JPEG: kind %i", async (photometric) => {
+    // Three channels no JPEG file says the meaning of, as TIFF writers store Lab.
+    const pixel = photometric === CIELAB ? [128, 60, 30] : [128, 188, 88];
+    const samples = Array.from({ length: 24 * 40 * 3 }, (_, i) => pixel[i % 3]);
+    const whole = await read(pageOf({ width: 24, height: 40, channels: 3, kind: "u8", photometric, samples }));
+    const jpeg = await read(jpegPage(24, 40, pixel, photometric));
+
+    expect(jpeg).toMatchObject({ width: 24, height: 40, channels: 3, bits: 8 });
+    expect(furthest(jpeg!.data, samples)).toBeLessThanOrEqual(1);
+    expect(furthest(light(jpeg), light(whole))).toBeLessThan(0.01);
   });
 
   it("is read when its channels are said to be signed", async () => {

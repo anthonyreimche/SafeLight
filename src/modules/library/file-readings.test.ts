@@ -16,6 +16,7 @@ import { catalogStorage, setCatalogStorage } from "@/catalog/storage";
 import type { CatalogPhoto } from "@/catalog/types";
 import { encodePng16 } from "@/modules/export/png16";
 import { encodeTiff } from "@/modules/export/tiff";
+import { startCarriedDecoders, stopCarriedDecoders } from "@/raw/carried-decoders.test-support";
 import { buildIccProfile } from "@/rendering/color-space";
 import { useCatalogStore, type RebuiltChange } from "@/state/catalog-store";
 
@@ -57,7 +58,8 @@ async function settle(photos: CatalogPhoto[], ...edited: string[]): Promise<Map<
   return changes;
 }
 
-beforeEach(() => {
+beforeEach(async () => {
+  await startCarriedDecoders();
   reads = 0;
   vi.stubGlobal("ImageData", class {
     width: number;
@@ -76,6 +78,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  stopCarriedDecoders();
   setCatalogStorage(null);
   vi.unstubAllGlobals();
   vi.restoreAllMocks();

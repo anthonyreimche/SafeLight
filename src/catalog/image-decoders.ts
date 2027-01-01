@@ -371,11 +371,13 @@ export function dropImageDecoders(extensionId: string): void {
   if (dropped) changed();
 }
 
+type OwnedCodes = Uint8Array<ArrayBuffer> | Uint8ClampedArray<ArrayBuffer> | Uint16Array<ArrayBuffer> | Float32Array<ArrayBuffer>;
+
 /** A decoder's image on a buffer core holds alone. */
 export type OwnedDecodedImage =
   | (Extract<DecodedImageResult, { kind: "rgba8" }> & { data: Uint8ClampedArray<ArrayBuffer> })
   | (Extract<DecodedImageResult, { kind: "linear" }> & { data: Float32Array<ArrayBuffer> })
-  | (Extract<DecodedImageResult, { kind: "codes" }> & { data: Uint8Array<ArrayBuffer> | Uint16Array<ArrayBuffer> })
+  | (Extract<DecodedImageResult, { kind: "codes" }> & { data: OwnedCodes })
   | (Extract<DecodedImageResult, { kind: "samples" }> & { data: Uint8Array<ArrayBuffer> | Uint16Array<ArrayBuffer> });
 
 /** A decoder's failed answer. `declined`: its `accepts` passed the file on, so
@@ -413,6 +415,7 @@ export interface ExtensionDecodeRequest {
   background: boolean;
   orientation?: number;
   readAs?: string;
+  eightBit?: boolean;
   /** The file's bytes in a buffer of the decoder's own; read from the file without it. */
   read?: () => Promise<ArrayBuffer>;
   signal?: AbortSignal;
@@ -509,17 +512,26 @@ function samplesProblem(image: SamplesImage, format: DecoderFormat, request: Ext
 
 type CodesImage = Extract<DecodedImageResult, { kind: "codes" }>;
 
-function codesProblem({ width, height, channels, bitDepth, data: samples, oriented }: CodesImage, format: DecoderFormat): string | null {
-  if (format.id !== "heif") return "answered a file's own codes for a format Safelight doesn't read them of";
-  const data: unknown = samples;
-  if (!(data instanceof Uint8Array) && !(data instanceof Uint16Array))
-    return "answered codes that aren't in a Uint8Array or a Uint16Array";
-  if (![1, 3, 4].includes(channels)) return `answered ${String(channels)} samples to a pixel`;
-  if (!Number.isInteger(bitDepth) || bitDepth < 1 || bitDepth > data.BYTES_PER_ELEMENT * 8)
+/** The formats whose own codes core reads (raw/file-codes.ts, raw/pixel-job.ts). */
+const CODE_FORMATS: ReadonlySet<string> = new Set(["heif", "tiff", "netpbm"]);
+const COLOUR_MODELS = { rgb: 1, cmyk: 4, lab: 3, "icc-lab": 3 } as const;
+
+function codesProblem(image: CodesImage, format: DecoderFormat): string | null {
+  const { width, height, channels, bitDepth, colourModel = "rgb", icc, alpha } = image;
+  if (!CODE_FORMATS.has(format.id)) return "answered a file's own codes for a format Safelight doesn't read them of";
+  const data: unknown = image.data;
+  const float = data instanceof Float32Array;
+  if (!float && !(data instanceof Uint8Array) && !(data instanceof Uint8ClampedArray) && !(data instanceof Uint16Array))
+    return "answered codes that aren't in a typed array of 8 or 16 bits or of floats";
+  if (!Object.hasOwn(COLOUR_MODELS, colourModel)) return `answered codes of an unknown kind "${String(colourModel)}"`;
+  if (!Number.isInteger(channels) || channels < COLOUR_MODELS[colourModel]) return `answered ${String(channels)} samples to a pixel`;
+  if (float ? bitDepth !== 32 : !Number.isInteger(bitDepth) || bitDepth < 1 || bitDepth > data.BYTES_PER_ELEMENT * 8)
     return `answered codes of ${String(bitDepth)} bits in samples of ${data.BYTES_PER_ELEMENT * 8}`;
   if (data.length !== width * height * channels)
     return `answered ${data.length} codes where ${width}×${height} takes ${width * height * channels}`;
-  return oriented === true ? null : NOT_UPRIGHT;
+  if (icc !== undefined && !(icc instanceof Uint8Array)) return "answered a profile that isn't in a Uint8Array";
+  if (alpha !== undefined && !(Number.isInteger(alpha) && alpha >= 0 && alpha < channels)) return `answered alpha in sample ${String(alpha)}`;
+  return format.id !== "heif" || image.oriented === true ? null : NOT_UPRIGHT;
 }
 
 /** `image` holding a buffer of its own: a view into a larger buffer, or into
@@ -530,7 +542,8 @@ function owned(image: DecodedImageResult): OwnedDecodedImage {
   const whole = data.byteOffset === 0 && data.byteLength === buffer.byteLength ? buffer : null;
   const own = whole instanceof ArrayBuffer ? whole : null;
   if (image.kind === "rgba8") return { ...image, data: own ? new Uint8ClampedArray(own) : new Uint8ClampedArray(data) };
-  if (image.kind === "samples" || image.kind === "codes") {
+  if (image.kind === "codes") return { ...image, data: (own ? image.data : image.data.slice()) as OwnedCodes };
+  if (image.kind === "samples") {
     const Samples = image.data instanceof Uint16Array ? Uint16Array : Uint8Array;
     return { ...image, data: own ? new Samples(own) : new Samples(image.data) };
   }
@@ -619,6 +632,7 @@ async function attempt<T>(
     background: request.background,
     ...(request.orientation !== undefined ? { orientation: request.orientation } : {}),
     ...(request.readAs !== undefined ? { readAs: request.readAs } : {}),
+    ...(request.eightBit ? { eightBit: true } : {}),
     read: request.read ?? (() => file.arrayBuffer()),
     extendTime: (ms) => {
       const longer = Math.min(MOST_TIME_MS, Number(ms));

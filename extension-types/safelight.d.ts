@@ -136,6 +136,10 @@ export interface ImageDecodeRequest {
     /** The photo's EXIF orientation tag (1 to 8), when known. Core turns an image
      *  that answers `oriented: false` by it. Needs Safelight 3.4.0. */
     orientation?: number;
+    /** Answer a TIFF's or NetPBM file's samples at 8 bits whatever it holds, without
+     *  its `icc`: the photo was edited when Safelight read it so. Needs Safelight
+     *  3.4.0. */
+    eightBit?: boolean;
     /** An earlier version of your decoder to read the file as, one of your
      *  `readsAs`: the photo was edited on its output. Without it, read the file as
      *  your decoder does now. Needs Safelight 3.4.0. */
@@ -248,17 +252,30 @@ export type DecodedImageResult = DecodedFileNotes & ({
     sizeLimited?: boolean;
 } | {
     /** A non-RAW file's samples as it holds them, for core to read through the
-     *  colour the file itself names, off the window's thread: a HEIF's NCLX
-     *  codes or ICC profile. HEIF only. Needs Safelight 3.4.0. */
+     *  file's own colour (or an input profile), off the window's thread. For
+     *  HEIF, TIFF and NetPBM. Needs Safelight 3.4.0. */
     kind: "codes";
     width: number;
     height: number;
-    /** Rows from the top, `channels` samples to a pixel: 1 for grey, 3, or 4
-     *  with the fourth ignored. */
-    data: Uint8Array | Uint16Array;
-    channels: 1 | 3 | 4;
-    /** How many bits of a sample are its code, 1 to 16: 10 puts white at 1023. */
+    /** Rows from the top, `channels` samples to a pixel: the colour first (one
+     *  for grey, three, or a CMYK's four inks), then any others. Floating-point
+     *  samples in a Float32Array, 1 as white. A Uint8ClampedArray of RGBA is
+     *  shown as it is when it needs no `icc`. */
+    data: Uint8Array | Uint8ClampedArray | Uint16Array | Float32Array;
+    channels: number;
+    /** How many bits of a sample are its code, 1 to 16 (10 puts white at 1023),
+     *  or 32 for floating point. */
     bitDepth: number;
+    /** What the samples are: "rgb" (the default, grey included), "cmyk", or
+     *  CIELAB with a and b as signed numbers ("lab") or offset as ICC profiles
+     *  have them ("icc-lab"). */
+    colourModel?: "rgb" | "cmyk" | "lab" | "icc-lab";
+    /** The ICC profile the file carries for these samples. A HEIF needs none:
+     *  core reads its colour from the file. */
+    icc?: Uint8Array;
+    /** Which of a pixel's samples is its alpha, if it isn't multiplied into the
+     *  colour: a pixel at 0 is then black. */
+    alpha?: number;
     /** A HEIF image must be upright, its own rotation applied. */
     oriented: boolean;
     sourceWidth?: number;

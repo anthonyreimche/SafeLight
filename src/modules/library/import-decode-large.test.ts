@@ -3,8 +3,8 @@
 // attribution-preservation term (GPL v3 §7b) — see LICENSE. This notice must
 // be preserved in derived versions.
 
-// TIFF and Netpbm thumbnails go to the import worker, and whole-file decodes
-// of big non-RAW images run two at a time however many files the import reads
+// A PNG's thumbnail goes to the import worker and a TIFF's to its decoder's, and
+// whole-file decodes of big non-RAW images run two at a time however many files the import reads
 // at once. Files are stand-ins carrying a name and a size.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -37,15 +37,12 @@ vi.mock("./import-thumb-pool", () => ({
   },
 }));
 
-vi.mock("@/raw/tiff-image", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/raw/tiff-image")>()),
-  decodeTiff: () => decoding(bitmap),
-}));
-
 vi.mock("@/state/settings-store", () => ({
   getSettings: () => ({ previewSource: "auto", thumbMaxEdge: 640 }),
+  useSettings: { subscribe: () => () => {} },
 }));
 
+import { dropImageDecoders, registerImageDecoder } from "@/catalog/image-decoders";
 import { decodeImportBitmap, workerThumb } from "./import-decode";
 
 const MIB = 2 ** 20;
@@ -74,6 +71,16 @@ async function drain<T>(pending: Promise<T>[]): Promise<T[]> {
 }
 
 beforeEach(() => {
+  const codes = { kind: "codes" as const, width: 4, height: 3, channels: 4, bitDepth: 8, oriented: false };
+  registerImageDecoder("safelight.tiff", {
+    id: "tiff",
+    label: "TIFF",
+    extensions: [".tif"],
+    concurrency: 8,
+    decode: () => decoding({ ...codes, data: new Uint8ClampedArray(4 * 3 * 4) }),
+  });
+  vi.stubGlobal("ImageData", class {});
+  vi.stubGlobal("createImageBitmap", async () => bitmap);
   h.toWorker = [];
   h.running = 0;
   h.peak = 0;
@@ -81,22 +88,25 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  dropImageDecoders("safelight.tiff");
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
 describe("workerThumb", () => {
-  it("hands TIFF and Netpbm files to the import worker", async () => {
+  it("hands a PNG to the import worker, and leaves a TIFF or Netpbm file to its decoder", async () => {
     const results = await drain([
+      workerThumb(fileOf("shot.png", MIB), undefined),
       workerThumb(fileOf("scan.tif", MIB), undefined),
       workerThumb(fileOf("frame.ppm", MIB), undefined),
     ]);
 
-    expect(h.toWorker).toEqual(["scan.tif", "frame.ppm"]);
-    expect(results.every((r) => r?.ok)).toBe(true);
+    expect(h.toWorker).toEqual(["shot.png"]);
+    expect(results.map((r) => r?.ok)).toEqual([true, undefined, undefined]);
   });
 
   it("hands over big non-RAW files two at a time", async () => {
-    const files = Array.from({ length: 8 }, (_, i) => fileOf(`scan-${i}.tif`, 200 * MIB));
+    const files = Array.from({ length: 8 }, (_, i) => fileOf(`scan-${i}.png`, 200 * MIB));
 
     const results = await drain(files.map((f) => workerThumb(f, undefined)));
 
@@ -105,7 +115,7 @@ describe("workerThumb", () => {
   });
 
   it("leaves small files unthrottled", async () => {
-    const files = Array.from({ length: 4 }, (_, i) => fileOf(`small-${i}.tif`, MIB));
+    const files = Array.from({ length: 4 }, (_, i) => fileOf(`small-${i}.png`, MIB));
 
     await drain(files.map((f) => workerThumb(f, undefined)));
 
@@ -117,7 +127,7 @@ describe("decodeImportBitmap", () => {
   it("decodes big non-RAW files inline two at a time", async () => {
     const files = Array.from({ length: 8 }, (_, i) => fileOf(`scan-${i}.tif`, 200 * MIB));
 
-    const results = await drain(files.map((f) => decodeImportBitmap(f, undefined)));
+    const results = await drain(files.map((f) => decodeImportBitmap(f, undefined, undefined, undefined, undefined, undefined, false)));
 
     expect(h.peak).toBe(2);
     expect(results).toEqual(files.map(() => ({ bitmap, oriented: false })));

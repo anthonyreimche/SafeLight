@@ -77,8 +77,11 @@ and require their copyright notice be preserved:
 - **React**, **react-dom**, **react-router-dom** — Copyright (C) Meta Platforms, Inc. MIT License.
 - **Zustand** — Copyright (C) Paul Henschel / Poimandres. MIT License.
 - **dockview / dockview-core** — Copyright (C) mathuo. MIT License.
-- **utif2** — Copyright (C) Ivan Kuckir (Photopea). MIT License.
-- **pako** — Copyright (C) Vitaly Puzrin, Andrei Tuputcyn. MIT License AND Zlib License.
+
+**utif2** (Copyright (C) Ivan Kuckir, Photopea, MIT License) and **pako** (Copyright (C)
+Vitaly Puzrin, Andrei Tuputcyn, MIT License AND Zlib License) read TIFFs in the TIFF
+Decoder extension, a copy of which comes with Safelight
+(`dist/bundled-extensions/safelight.tiff/`, with their licences in `THIRD-PARTY-NOTICES.md`).
 
 **Project history (main process).** `isomorphic-git` ships in `node_modules`
 inside the app and runs in the main process, with the packages it uses:

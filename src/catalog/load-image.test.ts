@@ -11,6 +11,7 @@
 // hand-offs and their order are under test.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { dropImageDecoders, registerImageDecoder } from "./image-decoders";
 import type { CatalogPhoto } from "./types";
 import { CAMERA_MATCH_VERSION } from "@/raw/camera-match";
 import type { DecodeFailure, RawFloatImage } from "@/raw/decode";
@@ -56,8 +57,8 @@ const h = vi.hoisted(() => ({
   /** What the 8-bit RAW decode returns. */
   bitmapDecodeResult: (): Promise<{ bitmap: ImageBitmap; oriented: boolean } | null> =>
     Promise.resolve(null),
-  /** What the netpbm and TIFF decoders return. */
-  plainResult: (): Promise<ImageBitmap | null> => Promise.resolve(null),
+  /** The size the netpbm and TIFF decoders answer, or null for a file they can't read. */
+  plainResult: null as [number, number] | null,
   /** Which of those two decoders ran, in order. */
   plainDecoders: [] as string[],
   /** Each blob handed to the image decoder, with the orientation it asked for. */
@@ -150,22 +151,6 @@ vi.mock("@/raw/raw-preview", async (importOriginal) => ({
     if (!blob) return null;
     const bitmap = await createImageBitmap(blob, { imageOrientation: "none" });
     return { blob, bitmap, width: bitmap.width, height: bitmap.height };
-  },
-}));
-
-vi.mock("@/raw/netpbm", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/raw/netpbm")>()),
-  decodeNetpbm: () => {
-    h.plainDecoders.push("netpbm");
-    return h.plainResult();
-  },
-}));
-
-vi.mock("@/raw/tiff-image", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/raw/tiff-image")>()),
-  decodeTiff: () => {
-    h.plainDecoders.push("tiff");
-    return h.plainResult();
   },
 }));
 
@@ -297,15 +282,26 @@ class TurnedCanvas {
   }
 }
 
+class FakeImageData {
+  readonly width: number;
+  readonly height: number;
+  constructor(_data: Uint8ClampedArray, width: number, height: number) {
+    this.width = width;
+    this.height = height;
+  }
+}
+
 /** Fakes the image decoder: `decode` answers every blob; a turned canvas comes
  *  back at its own size, with its turn recorded. */
 function stubBitmapDecoder(
   decode: (src: Blob) => ImageBitmap | Promise<ImageBitmap>,
 ): void {
   vi.stubGlobal("OffscreenCanvas", TurnedCanvas);
+  vi.stubGlobal("ImageData", FakeImageData);
   vi.stubGlobal(
     "createImageBitmap",
-    async (src: Blob | TurnedCanvas, opts?: ImageBitmapOptions) => {
+    async (src: Blob | TurnedCanvas | FakeImageData, opts?: ImageBitmapOptions) => {
+      if (src instanceof FakeImageData) return bitmapOf(src.width, src.height);
       if (src instanceof TurnedCanvas) {
         h.turns.push(src.turnedBy);
         return bitmapOf(src.width, src.height);
@@ -386,7 +382,21 @@ beforeEach(() => {
   h.catalog = [];
   h.bitmapDecodes = 0;
   h.bitmapDecodeResult = () => Promise.resolve(null);
-  h.plainResult = () => Promise.resolve(null);
+  h.plainResult = null;
+  for (const [id, ext] of [["tiff", ".tif"], ["netpbm", ".ppm"]] as const) {
+    registerImageDecoder(`safelight.${id}`, {
+      id,
+      label: id,
+      extensions: [ext],
+      decode: async () => {
+        h.plainDecoders.push(id);
+        if (!h.plainResult) return null;
+        const [width, height] = h.plainResult;
+        const data = new Uint8ClampedArray(width * height * 4);
+        return { kind: "codes", width, height, data, channels: 4, bitDepth: 8, oriented: false };
+      },
+    });
+  }
   h.plainDecoders = [];
   h.bitmapRequests = [];
   h.turns = [];
@@ -404,6 +414,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  for (const id of ["tiff", "netpbm"]) dropImageDecoders(`safelight.${id}`);
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -1283,7 +1294,7 @@ describe("loadPhotoImage for a photo that is not a RAW", () => {
   });
 
   it("decodes a TIFF through the TIFF decoder", async () => {
-    h.plainResult = () => Promise.resolve(bitmapOf(3000, 2000));
+    h.plainResult = [3000, 2000];
 
     const image = await loadPhotoImage(photoOf("SCAN.TIF"));
 
@@ -1294,7 +1305,7 @@ describe("loadPhotoImage for a photo that is not a RAW", () => {
   });
 
   it("decodes a netpbm file through the netpbm decoder", async () => {
-    h.plainResult = () => Promise.resolve(bitmapOf(640, 480));
+    h.plainResult = [640, 480];
 
     const image = await loadPhotoImage(photoOf("LOGO.PPM"));
 
@@ -1591,20 +1602,18 @@ describe("loadPhotoImage reading a non-RAW photo through its input profile", () 
 
     expect(image).toMatchObject({ width: 2, height: 3 });
     const [{ job, priority }] = conversions.jobs;
-    expect(job).toMatchObject({ decoder: "browser", transform: SRGB_LIKE, turn: 90, targetEdge: 1280 });
-    expect(job.source).toBeInstanceOf(Blob);
+    expect(job).toMatchObject({ transform: SRGB_LIKE, turn: 90, targetEdge: 1280 });
+    expect(job.from.file).toBeInstanceOf(Blob);
     expect(priority).toEqual({ background: true, signal });
   });
 
-  it("decodes a TIFF and a netpbm file with their own decoders, from the file itself", async () => {
+  it("converts what a TIFF's and a netpbm file's own decoders answer", async () => {
+    h.plainResult = [3, 2];
     await loadPhotoImage(photoOf("SCAN.TIF"));
     await loadPhotoImage(photoOf("LOGO.PPM"));
 
-    expect(conversions.jobs.map(({ job }) => [job.decoder, (job.source as File).name])).toEqual([
-      ["tiff", "SCAN.TIF"],
-      ["netpbm", "LOGO.PPM"],
-    ]);
-    expect(h.plainDecoders).toEqual([]);
+    expect(conversions.jobs.map(({ job }) => job.from.codes)).toMatchObject([{ width: 3, height: 2 }, { width: 3, height: 2 }]);
+    expect(h.plainDecoders).toEqual(["tiff", "netpbm"]);
   });
 
   it("leaves the photo to the browser when the resolver answers null", async () => {

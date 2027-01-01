@@ -12,9 +12,24 @@ import { encodePng16 } from "@/modules/export/png16";
 import { encodeTiff } from "@/modules/export/tiff";
 import { buildIccProfile, pngChunk } from "@/rendering/color-space";
 import { grayIccProfile, lutIccProfile } from "@/rendering/icc.test-support";
-import { codesFrame, codesPicture, codesThumb, readFileCodes, readFilePreview, type FileCodes } from "./file-codes";
+import { codesFrom } from "./carried-decoders.test-support";
+import * as fileCodes from "./file-codes";
+import { codesFrame, codesPicture, codesThumb, type FileCodes } from "./file-codes";
 import { halfBits, halfToFloat32 } from "./half-float";
 import { field, TYPE, buildTiffWithTrailer, type Field } from "./tiff.test-support";
+
+type Decoder = Parameters<typeof codesFrom>[1];
+
+/** A file's codes as its decoder and core read them together. */
+async function readFileCodes(file: Blob, decoder: Decoder): Promise<FileCodes | null> {
+  const from = await codesFrom(file, decoder);
+  return from && fileCodes.readFileCodes(from);
+}
+
+async function readFilePreview(file: Blob | ArrayBuffer, decoder: Decoder, maxEdge: number): Promise<fileCodes.FilePreview | null> {
+  const from = await codesFrom(file instanceof Blob ? file : new Blob([file]), decoder, { targetEdge: maxEdge });
+  return from && fileCodes.readFilePreview(from, maxEdge);
+}
 
 const srgbDecode = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
 

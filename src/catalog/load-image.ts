@@ -10,8 +10,7 @@ import {
   isRawFile,
   sensorNativeImage,
 } from "@/raw/raw-preview";
-import { decodeNetpbm } from "@/raw/netpbm";
-import { decodeTiff } from "@/raw/tiff-image";
+import { rgbaBitmap, type CodesFrom } from "@/raw/file-codes";
 import { decodeRawToBitmap, decodeRawToFloat, decodeUnderWay, type RawDecodeRequest } from "@/raw/decode";
 import { worthKeeping, type DecodeFailure } from "@/raw/decode-result";
 import { acceptDecode, matchCameraPreview } from "@/raw/accept-decode";
@@ -41,8 +40,7 @@ import {
 } from "@/raw/raw-cache";
 import { getSettings } from "@/state/settings-store";
 import { convertInputFrame, readFilePicture } from "@/raw/frame-bridge";
-import { mayHoldOwnCodes } from "@/raw/file-probe";
-import type { CodeDecoder } from "@/raw/profile-frame";
+import { mayHoldOwnCodes, type CodeDecoder } from "@/raw/file-probe";
 import { catchUpOnLearned, fileReadAgainSince, hasCameraMatch, learnedMatch, rememberLearned, rememberSourceFrame, type DecodeLearned } from "./decode-learned";
 import { decodedVersion, readAsOf } from "./decoded-as";
 import { readsOwnCodes } from "./file-reading";
@@ -65,11 +63,12 @@ import {
   signatureOf,
   UNNAMED_FORMAT_DECODER,
   type ChainEntry,
+  type ExtensionChainEntry,
 } from "./image-decoders";
 import { earlierVersion, isOfficialDecoder, officialDecoder, officialDecoderComing } from "./official-decoders";
 import { convertCodesFrame, convertLinearFrame } from "@/raw/pixel-bridge";
 import type { HalfFrame } from "@/raw/profile-frame";
-import { isOutOfMemory } from "@/raw/out-of-memory";
+import { isOutOfMemory, OutOfMemoryError } from "@/raw/out-of-memory";
 
 /** Why a load's first choice gave nothing. */
 interface Shortfall {
@@ -826,72 +825,121 @@ async function decodeNonRawWith(
   opts: LoadImageOptions | undefined,
   note: NoteFailure,
 ): Promise<DecodedImage | null> {
-  const background = opts?.background ?? false;
-  const signal = opts?.signal;
-  const rotation = photo.rotation ?? 0;
-  const targetEdge = opts?.targetEdge;
   const decoder = runningDecoder(entry);
-  if (decoder) {
-    const readAs = isOfficialDecoder(entry.id) ? earlierVersion(entry.id, readAsOf(photo).readAs) : undefined;
-    const outcome = await runExtensionDecoder(decoder, file, {
+  if (decoder) return decodeByExtension(decoder, entry.id, photo, file, opts, note);
+  if (entry.id !== "browser") return null;
+  let source: Blob | undefined;
+  const read = async () => ({ file: (source ??= await sensorNativeImage(file)) });
+  return codesImage(photo, file, read, await hasOwnCodes(photo, file, "browser"), opts, note);
+}
+
+/** A non-RAW photo by an extension's decoder, one of Safelight's own (`id`) included. */
+async function decodeByExtension(
+  decoder: ExtensionChainEntry,
+  id: string,
+  photo: CatalogPhoto,
+  file: File,
+  opts: LoadImageOptions | undefined,
+  note: NoteFailure,
+): Promise<DecodedImage | null> {
+  const official = isOfficialDecoder(id);
+  const readAs = official ? earlierVersion(id, readAsOf(photo).readAs) : undefined;
+  const codeFormat = formatOf(file.name)?.id;
+  const readsCodes = codeFormat === "tiff" || codeFormat === "netpbm";
+  const targetEdge = opts?.targetEdge;
+  const priority = { background: opts?.background ?? false, ...(opts?.signal ? { signal: opts.signal } : {}) };
+  const ask = (own: boolean) =>
+    runExtensionDecoder(decoder, file, {
       name: file.name,
-      ...(targetEdge ? { targetEdge } : {}),
+      // Safelight's own would take a smaller copy the file carries for it.
+      ...(targetEdge && !(official && readsCodes) ? { targetEdge } : {}),
       fullSize: false,
-      background,
       ...(readAs === undefined ? {} : { readAs }),
-      ...(signal ? { signal } : {}),
+      ...(readsCodes && !own ? { eightBit: true } : {}),
+      ...priority,
     });
-    if (!outcome.ok) {
-      if (outcome.timedOut || outcome.transient) note({ ...brokeOff(outcome.reason), timedOut: outcome.timedOut ?? false });
-      return null;
-    }
-    const image = outcome.image;
-    if (image.kind === "samples") return null;
-    const turn = image.oriented ? manualRotation(rotation, photo.exif?.orientation) : rotation;
-    if (image.kind === "linear" || image.kind === "codes") {
-      const shape = { ...(targetEdge ? { targetEdge } : {}), turn, background, ...(signal ? { signal } : {}) };
-      const converted =
-        image.kind === "codes"
-          ? await convertCodesFrame(image, file, shape)
-          : await convertLinearFrame(image.data, image.width, image.height, shape);
-      if (!converted.ok) return null;
-      const frame = { ...displayReferred(converted.frame), ...(converted.hdr ? { hdrShownAsSdr: true as const } : {}) };
-      const full = fullFrame(
-        { ...image, halfSize: (image.sourceWidth ?? 0) > image.width },
-        { width: frame.width, height: frame.height },
-      );
-      return frame.fullWidth && full.width > frame.fullWidth
-        ? { ...frame, fullWidth: full.width, fullHeight: full.height }
-        : frame;
-    }
-    try {
-      const raw = await createImageBitmap(new ImageData(image.data, image.width, image.height));
-      const upright = await rotateBitmap(raw, turn);
-      if (upright !== raw) raw.close();
-      return { kind: "bitmap", bitmap: upright };
-    } catch {
-      return null;
-    }
+  const ownDepth = readsCodes && (await hasOwnCodes(photo, file, codeFormat));
+  const outcome = await ask(ownDepth);
+  if (!outcome.ok && official && outcome.outOfMemory) throw new OutOfMemoryError();
+  if (!outcome.ok && !(ownDepth && official && !outcome.aborted)) {
+    if (outcome.timedOut || outcome.transient) note({ ...brokeOff(outcome.reason), timedOut: outcome.timedOut ?? false });
+    return null;
   }
-  if (!isCodeDecoder(entry.id)) return null;
-  const ownDepth = await hasOwnCodes(photo, file, entry.id);
-  const converted = await convertedImage(photo, file, entry.id, ownDepth, opts, note);
+  if (readsCodes && (!outcome.ok || outcome.image.kind === "codes")) {
+    let first = outcome.ok && outcome.image.kind === "codes" ? outcome.image : null;
+    return codesImage(
+      photo,
+      file,
+      async (own) => {
+        // Each reading is handed to a worker, so the next is asked for again.
+        const held = own === ownDepth ? first : null;
+        first = null;
+        if (held) return { codes: held };
+        const again = await ask(own);
+        if (!again.ok && again.outOfMemory) throw new OutOfMemoryError();
+        return again.ok && again.image.kind === "codes" ? { codes: again.image } : null;
+      },
+      ownDepth,
+      opts,
+      note,
+    );
+  }
+  if (!outcome.ok || outcome.image.kind === "samples") return null;
+  const { image } = outcome;
+  const rotation = photo.rotation ?? 0;
+  const turn = image.oriented ? manualRotation(rotation, photo.exif?.orientation) : rotation;
+  if (image.kind === "linear" || image.kind === "codes") {
+    const shape = { ...(targetEdge ? { targetEdge } : {}), turn, ...priority };
+    const converted =
+      image.kind === "codes"
+        ? await convertCodesFrame(image, file, shape)
+        : await convertLinearFrame(image.data, image.width, image.height, shape);
+    if (!converted.ok) return null;
+    const frame = { ...displayReferred(converted.frame), ...(converted.hdr ? { hdrShownAsSdr: true as const } : {}) };
+    const full = fullFrame(
+      { ...image, halfSize: (image.sourceWidth ?? 0) > image.width },
+      { width: frame.width, height: frame.height },
+    );
+    return frame.fullWidth && full.width > frame.fullWidth
+      ? { ...frame, fullWidth: full.width, fullHeight: full.height }
+      : frame;
+  }
+  return uprightBitmap(rgbaBitmap(image), turn).catch(() => null);
+}
+
+async function uprightBitmap(decoding: Promise<ImageBitmap>, turn: number): Promise<DecodedImage> {
+  const raw = await decoding;
+  const upright = await rotateBitmap(raw, turn);
+  if (upright !== raw) raw.close();
+  return { kind: "bitmap", bitmap: upright };
+}
+
+/** The codes of a file, at its own bit depth or at 8 bits; null when they can't be
+ *  had. The browser's file is the same for both. */
+type ReadCodes = (own: boolean) => Promise<CodesFrom | null>;
+
+/** A photo whose file's codes are read through a colour: its input profile's, else, at
+ *  its own bit depth (`ownDepth`), the file's own, else sRGB at 8 bits. */
+async function codesImage(
+  photo: CatalogPhoto,
+  file: File,
+  read: ReadCodes,
+  ownDepth: boolean,
+  opts: LoadImageOptions | undefined,
+  note: NoteFailure,
+): Promise<DecodedImage | null> {
+  const signal = opts?.signal;
+  const converted = await convertedImage(photo, file, read, ownDepth, opts, note);
   if (converted || signal?.aborted) return converted;
   if (ownDepth) {
-    const own = await ownImage(photo, file, entry.id, opts, note);
+    const own = await ownImage(photo, read, opts, note);
     if (own || signal?.aborted) return own;
   }
   try {
-    const raw =
-      entry.id === "netpbm"
-        ? await decodeNetpbm(file)
-        : entry.id === "tiff"
-          ? await decodeTiff(file)
-          : await createImageBitmap(await sensorNativeImage(file), { imageOrientation: "none" });
-    if (!raw) return null;
-    const upright = await rotateBitmap(raw, rotation);
-    if (upright !== raw) raw.close();
-    return { kind: "bitmap", bitmap: upright };
+    const from = await read(false);
+    if (!from) return null;
+    const decoding = from.codes ? rgbaBitmap(from.codes) : createImageBitmap(from.file, { imageOrientation: "none" });
+    return await uprightBitmap(decoding, photo.rotation ?? 0);
   } catch (e) {
     if (isOutOfMemory(e)) throw e;
     return null;
@@ -903,22 +951,21 @@ async function decodeNonRawWith(
  *  decode. Running out of memory throws: at 8 bits its colours would be others. */
 async function ownImage(
   photo: CatalogPhoto,
-  file: File,
-  decoder: CodeDecoder,
+  read: ReadCodes,
   opts: LoadImageOptions | undefined,
   note: NoteFailure,
 ): Promise<DecodedImage | null> {
   const turn = photo.rotation ?? 0;
   try {
-    const picture = await readFilePicture(
-      { source: file, decoder, turn, ...(opts?.targetEdge ? { targetEdge: opts.targetEdge } : {}) },
-      { background: opts?.background, signal: opts?.signal },
-    );
+    const from = await read(true);
+    const picture =
+      from &&
+      (await readFilePicture(
+        { from, turn, ...(opts?.targetEdge ? { targetEdge: opts.targetEdge } : {}) },
+        { background: opts?.background, signal: opts?.signal },
+      ));
     if (!picture) return null;
-    if (picture.frame) return displayReferred(picture.frame);
-    const upright = await rotateBitmap(picture.bitmap, turn);
-    if (upright !== picture.bitmap) picture.bitmap.close();
-    return { kind: "bitmap", bitmap: upright };
+    return picture.frame ? displayReferred(picture.frame) : await uprightBitmap(Promise.resolve(picture.bitmap), turn);
   } catch (e) {
     if (isOutOfMemory(e)) throw e;
     if (!opts?.signal?.aborted) console.warn("[load] reading the file at its own bit depth failed; decoding at 8 bits:", e);
@@ -934,7 +981,7 @@ async function ownImage(
 async function convertedImage(
   photo: CatalogPhoto,
   file: File,
-  decoder: CodeDecoder,
+  read: ReadCodes,
   ownDepth: boolean,
   opts: LoadImageOptions | undefined,
   note: NoteFailure,
@@ -942,15 +989,10 @@ async function convertedImage(
   const transform = await resolveInputTransform(photo, file);
   if (!transform || opts?.signal?.aborted) return null;
   try {
+    const from = await read(ownDepth);
+    if (!from) return null;
     const frame = await convertInputFrame(
-      {
-        source: decoder === "browser" ? await sensorNativeImage(file) : file,
-        decoder,
-        transform,
-        turn: photo.rotation ?? 0,
-        ownDepth,
-        ...(opts?.targetEdge ? { targetEdge: opts.targetEdge } : {}),
-      },
+      { from, transform, turn: photo.rotation ?? 0, ownDepth, ...(opts?.targetEdge ? { targetEdge: opts.targetEdge } : {}) },
       { background: opts?.background, signal: opts?.signal },
     );
     return displayReferred(frame);
