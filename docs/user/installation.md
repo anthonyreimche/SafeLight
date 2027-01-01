@@ -57,7 +57,7 @@ On Linux, some software installers refuse an older package than the one installe
 
 **To run** (any prebuilt app):
 
-- A GPU with **WebGL2** — all image processing is GPU-accelerated.
+- A GPU with **WebGL2** — all image processing is GPU-accelerated. [System requirements](system-requirements.md) has the system versions, the memory Safelight took when it was measured, and advice for computers with integrated graphics.
 - For the **browser** version: a recent Chromium-based browser (Chrome, Edge, Opera, Brave). Safelight depends on the File System Access API for project folders, so Firefox and Safari are not supported for full functionality.
 
 **To build from source:**

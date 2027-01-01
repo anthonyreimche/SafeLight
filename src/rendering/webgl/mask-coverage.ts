@@ -24,13 +24,45 @@ import {
 
 export const BAKE_SIZE = 768; // coverage resolution; soft shapes tolerate downscaling
 
+/** How far past each of the photo's edges a bake may reach, as shares of the
+ *  photo's own width and height. No fill reaches further than the last. */
+const PAST_STEPS = [0, 1 / 8, 1 / 4, 1 / 2] as const;
+
+/** How far past the photo's edges its strokes need a bake to reach, for a frame
+ *  that shows what lies there: the least of PAST_STEPS that holds them. */
+export function strokesReachPast(items: readonly { dabs: readonly BrushDab[] }[], imageAspect: number): number {
+  let past = 0;
+  for (const { dabs } of items) {
+    // A tip's corners reach past the disc it replaces.
+    const reach = dabs.some((d) => d.tip !== undefined) ? Math.SQRT2 : 1;
+    for (const { x, y, radius } of dabs) {
+      const ry = radius * reach;
+      const rx = ry / imageAspect;
+      past = Math.max(past, rx - x, x + rx - 1, ry - y, y + ry - 1);
+    }
+  }
+  return PAST_STEPS.find((step) => past <= step) ?? PAST_STEPS[PAST_STEPS.length - 1];
+}
+
+/** The edge of a bake that reaches `past` the photo's edges: the photo's own
+ *  part keeps its size in it. */
+export const bakeSize = (past: number): number => BAKE_SIZE * (1 + 2 * past);
+
+/** `item` where its dabs lie in a bake that reaches `past` the photo's edges. */
+export function inBake<D extends BrushDab>(item: { id: string; dabs: D[] }, past: number): { id: string; dabs: D[] } {
+  if (past === 0) return item;
+  const across = 1 + 2 * past;
+  const dabs = item.dabs.map((d) => ({ ...d, x: (d.x + past) / across, y: (d.y + past) / across, radius: d.radius / across }));
+  return { ...item, dabs };
+}
+
 export interface CoverageItem {
   id: string;
   dabs: BrushDab[]; // each dab carries its own feather (0..1)
 }
 
 export interface CoverageResult {
-  data: Uint8Array; // RGBA, BAKE_SIZE x BAKE_SIZE
+  data: Uint8Array; // RGBA, size x size
   size: number;
   channelOf: Record<string, number>; // item id -> channel 0..3
   /** The pixels that differ from the result the same baker gave before: the
@@ -571,9 +603,9 @@ const COVERAGE: StrokeAccumulator<BrushDab, Float32Array> = {
 
 type ItemBake = StrokeBake<BrushDab, Float32Array>;
 
-function packChannel(out: Uint8Array, ch: number, total: Float32Array, box: PixelBox): void {
+function packChannel(out: Uint8Array, size: number, ch: number, total: Float32Array, box: PixelBox): void {
   for (let y = box.y; y < box.y + box.h; y++) {
-    for (let i = y * BAKE_SIZE + box.x, end = i + box.w; i < end; i++) {
+    for (let i = y * size + box.x, end = i + box.w; i < end; i++) {
       out[i * 4 + ch] = Math.round(total[i] * 255);
     }
   }
@@ -591,11 +623,14 @@ export class CoverageBaker {
   private aspect = Number.NaN;
   private tips = -1;
   private baked = new Map<string, ItemBake>();
+  private size = BAKE_SIZE;
   private atlas: { data: Uint8Array; ids: string[] } | null = null;
-  private readonly context = lazyBakeContext();
+  private context = lazyBakeContext();
 
-  bake(items: CoverageItem[], imageAspect: number): CoverageResult | null {
-    const list = items.slice(0, MAX_BRUSH_MASKS);
+  /** `past`: how far the atlas reaches past each of the photo's edges, one of
+   *  strokesReachPast's. */
+  bake(items: CoverageItem[], imageAspect: number, past = 0): CoverageResult | null {
+    const list = items.slice(0, MAX_BRUSH_MASKS).map((item) => inBake(item, past));
     if (list.length === 0) {
       this.forget();
       return null;
@@ -605,6 +640,12 @@ export class CoverageBaker {
     const tips = brushTipsGeneration();
     if (aspect !== this.aspect || tips !== this.tips) this.forget();
     this.tips = tips;
+    const size = bakeSize(past);
+    if (size !== this.size) {
+      this.forget();
+      this.size = size;
+      this.context = lazyBakeContext(size);
+    }
     try {
       return this.bakeList(list, aspect);
     } catch (err) {
@@ -614,16 +655,17 @@ export class CoverageBaker {
   }
 
   private bakeList(list: CoverageItem[], aspect: number): CoverageResult | null {
+    const { size } = this;
     const ids = list.map((item) => item.id);
     // Items under one id can't each be continued from their own last bake.
     if (new Set(ids).size !== ids.length) this.forget();
     const last = this.atlas;
     // Another set or order of items moves channels, so every one is written again.
     const whole = !last || last.ids.length !== ids.length || last.ids.some((id, i) => id !== ids[i]);
-    const data = whole ? new Uint8Array(BAKE_SIZE * BAKE_SIZE * 4) : last.data;
+    const data = whole ? new Uint8Array(size * size * 4) : last.data;
     const kept = new Map<string, ItemBake>();
     const channelOf: Record<string, number> = {};
-    let changed: PixelBox | null = whole ? WHOLE_BAKE : null;
+    let changed: PixelBox | null = whole ? wholeBake(size) : null;
     for (const [ch, item] of list.entries()) {
       const result = bakeStrokes(COVERAGE, item.dabs, this.baked.get(item.id), aspect, this.context);
       if (!result) {
@@ -632,14 +674,14 @@ export class CoverageBaker {
       }
       kept.set(item.id, result.bake);
       channelOf[item.id] = ch;
-      const box = whole ? WHOLE_BAKE : result.changed;
-      if (box) packChannel(data, ch, result.bake.total, box);
+      const box = whole ? wholeBake(size) : result.changed;
+      if (box) packChannel(data, size, ch, result.bake.total, box);
       if (!whole) changed = unionBox(changed, box);
     }
     this.baked = kept;
     this.atlas = { data, ids };
     this.aspect = aspect;
-    return { data, size: BAKE_SIZE, channelOf, changed };
+    return { data, size, channelOf, changed };
   }
 
   /** Bakes the next items from scratch. */

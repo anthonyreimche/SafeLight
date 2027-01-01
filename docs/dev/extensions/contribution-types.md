@@ -49,7 +49,7 @@ Every `register*` call, one line each, with a link to its full reference. Everyt
 
 | Call | Adds |
 |---|---|
-| [`registerKeybinding`](../api/contributions.md#keyactioncontribution) | An action the user can rebind in Preferences ▸ Shortcuts |
+| [`registerKeybinding`](../api/contributions.md#keyactioncontribution) | An action the user can rebind in Preferences ▸ Shortcuts and find in the command palette |
 | [`registerSettings`](../api/contributions.md#settingscontribution) | A settings section: declared fields or your own component |
 
 Beyond `register*`, the API can render photos headlessly, add records, copy edit stacks and share values between extensions. See [State Stores & Data APIs](../api/stores.md).

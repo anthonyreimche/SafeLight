@@ -14,6 +14,7 @@ import { updateSettings, useSettings } from "@/state/settings-store";
 import { btnCls, labelCls, ToggleField, usePrefFilter, usePrefHit } from "@/ui/preferences/fields";
 import type { PrefSection } from "@/ui/preferences/section-model";
 import { t, useT, type CoreKey } from "@/i18n";
+import { actionName } from "@/i18n/action-names";
 
 // Fixed viewport gestures shown (read-only) at the bottom of the Shortcuts
 // section. [combo, description].
@@ -60,7 +61,7 @@ export function ShortcutsSection() {
   );
   usePrefHit(
     !!filter &&
-      (KEY_ACTIONS.some((a) => matches(a.label)) || extVisible.length > 0 || fixedVisible.length > 0),
+      (KEY_ACTIONS.some((a) => matches(actionName(a, t))) || extVisible.length > 0 || fixedVisible.length > 0),
   );
 
   return (
@@ -78,14 +79,14 @@ export function ShortcutsSection() {
       )}
       {CATEGORIES.map(({ category, label }) => {
         const acts = KEY_ACTIONS.filter(
-          (a) => a.category === category && matches(a.label),
+          (a) => a.category === category && matches(actionName(a, t)),
         );
         if (acts.length === 0) return null;
         return (
           <div key={category}>
             <div className={labelCls}>{t(label)}</div>
             <table className="mt-1 w-full text-[11px]">
-              <tbody>{acts.map(bindingRow)}</tbody>
+              <tbody>{acts.map((a) => bindingRow({ id: a.id, label: actionName(a, t) }))}</tbody>
             </table>
           </div>
         );

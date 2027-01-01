@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { shortcutsSection } from "./Shortcuts";
 import { setExtensionName } from "@/extensions/param-registry";
+import { updateSettings } from "@/state/settings-store";
 import {
   registerExtensionAction,
   useExtensionActions,
@@ -91,6 +92,16 @@ describe("Shortcuts", () => {
     renderSection();
     expect(field("Show grid").title).toMatch(/Toggle colour assessment has these keys/);
     expect(field("Toggle colour assessment").title).not.toMatch(/has these keys/);
+  });
+
+  it("names Safelight's own actions in the language in use", () => {
+    updateSettings({ language: "fr" });
+    try {
+      renderSection();
+      expect(screen.getByText("Annuler la retouche")).toBeTruthy();
+    } finally {
+      updateSettings({ language: "system" });
+    }
   });
 
   it("leaves rows without a clash unmarked", () => {
