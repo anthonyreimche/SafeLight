@@ -5,7 +5,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { CatalogPhoto, ExifData } from "@/catalog/types";
-import type { RawMetadata } from "@/raw/libraw-wasm-adapter";
+import type { RawMetadata } from "@/raw/raw-decoder";
 import type { RebuiltChange } from "@/state/catalog-store";
 import type { NativeFsBridge } from "@/extensions/types";
 import { MemoryFs } from "@/project/memory-fs.test-support";
@@ -184,15 +184,16 @@ vi.mock("@/raw/accept-decode", () => ({
   },
 }));
 
-vi.mock("@/raw/libraw-wasm-adapter", () => ({
-  extractRawMetadata: async (_buffer: ArrayBuffer, request?: unknown) => {
+vi.mock("@/raw/raw-decoder", () => ({
+  readRawInfo: async (file: File, request?: unknown, bytes?: ArrayBuffer) => {
+    if (!bytes) await file.arrayBuffer();
     h.libRawReads++;
     h.metaRequests.push(request);
     return h.rawMeta;
   },
+  rawDecodesAtOnce: () => 2,
+  warmRawDecoder: async () => {},
 }));
-
-vi.mock("@/raw/decode-pool", () => ({ decodePoolSize: () => 2, warmDecodePool: async () => {} }));
 
 vi.mock("@/raw/raw-cache", () => ({
   librawMarkerId: () => "libraw",

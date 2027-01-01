@@ -81,7 +81,7 @@ vi.mock("@/git/hooks", () => ({
   setHistoryHooks: () => {},
 }));
 vi.mock("@/state/detach", () => ({ detachedModule: () => null }));
-vi.mock("@/raw/decode-pool", () => ({ warmDecodePool: async () => {} }));
+vi.mock("@/raw/raw-decoder", () => ({ warmRawDecoder: async () => {} }));
 vi.mock("@/modules/library/import-photos", () => ({
   preDecodeRawsForCache: async () => {},
   readMissingCaptureTimes: async () => {},

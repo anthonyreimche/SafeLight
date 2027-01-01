@@ -19,7 +19,9 @@ offer of source.
 ## RAW decoding — LibRaw (via `libraw-wasm`)
 
 RAW files are decoded by a WebAssembly build of **LibRaw**
-(`src/raw/vendor/libraw-wasm/`, bundled into `dist/`). LibRaw is licensed under
+in the LibRaw Decoder extension, a copy of which comes with Safelight
+(`dist/bundled-extensions/safelight.libraw/`, with LibRaw's own licences and
+notice in `dist/libraw-*/`). LibRaw is licensed under
 your choice of the **GNU LGPL v2.1** or the **CDDL v1.0**. LibRaw incorporates
 code derived from **dcraw** by Dave Coffin, distributed under dcraw's own terms.
 

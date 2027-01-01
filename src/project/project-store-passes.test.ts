@@ -46,7 +46,7 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock("@/state/detach", () => ({ detachedModule: () => h.detached }));
-vi.mock("@/raw/decode-pool", () => ({ warmDecodePool: async () => {} }));
+vi.mock("@/raw/raw-decoder", () => ({ warmRawDecoder: async () => {} }));
 vi.mock("@/modules/library/import-photos", () => ({
   repairMissingPreviews: async (photos: { id: string }[], _onRepaired: unknown, signal?: AbortSignal) => {
     h.given.repair = photos.map((p) => p.id);

@@ -39,7 +39,6 @@
     "electron": "^45.2.3",
     "electron-builder": "^26.18.0",
     "jsdom": "^29.1.1",
-    "libraw-wasm": "^1.4.0",
     "playwright": "^1.62.0",
     "png-to-ico": "^3.0.1",
     "react": "^19.2.7",

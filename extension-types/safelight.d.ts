@@ -5496,10 +5496,6 @@ export interface AppSettings {
      *  formats. A format left out tries Safelight's own decoder first. Since
      *  3.2.6. */
     decoderOrder: Record<string, string[]>;
-    /** How Fujifilm RAWs are decoded: "best", LibRaw's three-pass X-Trans
-     *  interpolation, or "faster", one pass in about half the time.
-     *  Preferences ▸ Performance. Since 3.2.9. */
-    fujifilmRawDecode: "best" | "faster";
     /** Where a project's .safelight working folder lives: beside the photos, or
      *  under externalCatalogDir. */
     catalogLocation: "in-folder" | "external";

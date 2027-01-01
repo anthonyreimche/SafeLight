@@ -94,14 +94,14 @@ vi.mock("@/raw/accept-decode", () => ({
   acceptDecode: async () => ({ use: true, cache: true }),
 }));
 
-vi.mock("@/raw/libraw-wasm-adapter", () => ({
-  extractRawMetadata: async (_buffer: ArrayBuffer, request?: Request) => {
+vi.mock("@/raw/raw-decoder", () => ({
+  readRawInfo: async (_file: File, request?: Request) => {
     h.metadataReads.push(request);
     return undefined;
   },
+  rawDecodesAtOnce: () => 3,
+  warmRawDecoder: async () => {},
 }));
-
-vi.mock("@/raw/decode-pool", () => ({ decodePoolSize: () => 3, warmDecodePool: async () => {} }));
 
 vi.mock("@/raw/raw-cache", () => ({
   librawMarkerId: () => "libraw",

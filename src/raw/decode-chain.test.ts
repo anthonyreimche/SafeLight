@@ -26,8 +26,9 @@ const h = vi.hoisted(() => ({
   extensionAnswer: null as ((request: ImageDecodeRequest) => Promise<DecodedImageResult | null>) | null,
 }));
 
-vi.mock("./libraw-wasm-adapter", () => ({
-  decodeRawFloatViaLibRaw: async (buffer: ArrayBuffer) => {
+vi.mock("./libraw-decode", () => ({
+  decodeByLibRaw: async (_file: Blob, _name: string, _request: unknown, read: () => Promise<ArrayBuffer>) => {
+    const buffer = await read();
     h.libraw.push(new TextDecoder().decode(buffer));
     if (!h.librawAnswer) throw new Error("no answer set");
     return h.librawAnswer();

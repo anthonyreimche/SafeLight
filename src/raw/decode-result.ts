@@ -61,6 +61,8 @@ export interface DecodeFailure {
   timedOut?: boolean;
   /** The computer had no memory left for it. */
   outOfMemory?: boolean;
+  /** No decoder for it is running: the extension that has it is off or didn't start. */
+  noDecoder?: boolean;
   /** The decoder leaves the file to the next one: nothing failed. */
   declined?: boolean;
   /** Unsupported because the frame ran libraw out of memory even at half

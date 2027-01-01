@@ -8,7 +8,7 @@
 
 import { decodeRawToFloat, decodeRawToBitmap, type DecodeFailure } from "@/raw/decode";
 import { readRawInfo, type RawMetadata } from "@/raw/raw-decoder";
-import type { DecodeRequest } from "@/raw/decode-pool";
+import type { DecodeRequest } from "@/raw/decode-request";
 import { encodeSrgb8, readFileThumb } from "@/raw/frame-bridge";
 import { mayHoldOwnCodes } from "@/raw/file-probe";
 import type { CodeDecoder } from "@/raw/profile-frame";
@@ -38,7 +38,7 @@ import { processThumb } from "./import-thumb-pool";
 // Bake a linear Float32 RGBA buffer down to an 8-bit sRGB ImageBitmap. The
 // thumbnail fallback when a RAW has no embedded preview AND decodeRawToBitmap
 // can't handle its compression (it reads uncompressed CFA only): the float path
-// (the person's RAW decoders, libraw-wasm by default) still decodes it, so we sRGB-encode that here rather than drop
+// (the person's RAW decoders, libraw by default) still decodes it, so we sRGB-encode that here rather than drop
 // the file. HDR values above 1.0 are clamped. The encode runs in the frame
 // worker, which takes the buffer.
 async function floatToBitmap(
@@ -94,7 +94,7 @@ function looksDegenerate(data: Float32Array, width: number, height: number): boo
 //
 // The decode chain is decodeRawToBitmap (in-house uncompressed CFA, while
 // libraw leads the format's decoders) then the float decode (the format's
-// decoders in the person's order, libraw-wasm for every compression) baked
+// decoders in the person's order, libraw for every compression) baked
 // to sRGB. `oriented` is true when the returned pixels are already EXIF-upright,
 // so the caller must NOT rotate again. Camera embedded previews are oriented HERE
 // from the master RAW's EXIF Orientation (decoded sensor-native, then rotated via
@@ -288,7 +288,7 @@ export async function decodeImportBitmap(
     }
 
     // The bitmap decoder couldn't handle this RAW's compression. The float decode
-    // (libraw-wasm) handles every compression, so generate the thumbnail from it —
+    // (libraw) handles every compression, so generate the thumbnail from it —
     // unless the render looks degenerate (near-black/flat) and we still hold a
     // camera preview, in which case that trustworthy preview wins.
     // The thumbnail needs no more than its own edge, so the decode may stop at

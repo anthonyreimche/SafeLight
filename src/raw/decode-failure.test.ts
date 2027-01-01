@@ -14,8 +14,8 @@ const libraw = vi.hoisted(() => ({
   answer: { failure: "unsupported", reason: "imageData returned undefined" } as DecodeFailure,
 }));
 
-vi.mock("./libraw-wasm-adapter", () => ({
-  decodeRawFloatViaLibRaw: async () => libraw.answer,
+vi.mock("./libraw-decode", () => ({
+  decodeByLibRaw: async () => libraw.answer,
 }));
 
 import { decodeRawToFloat } from "./decode";

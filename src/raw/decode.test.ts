@@ -14,22 +14,17 @@ import { TYPE, buildTiffWithTrailer, field, type Field, type IfdSpec } from "./t
 const libraw = vi.hoisted(() => ({
   /** Whether each libraw decode was asked for as background work. */
   background: [] as (boolean | undefined)[],
-  /** Whether each libraw decode was handed its buffer to keep. */
-  transfers: [] as (boolean | undefined)[],
+  /** The buffer each libraw decode read. */
+  read: [] as ArrayBuffer[],
   /** Holds each libraw decode until it settles. */
   gate: Promise.resolve(),
 }));
 
-// The in-house path is what these tests exercise; libraw is a Worker-only
-// decoder and can't run here, as anywhere without one.
-vi.mock("./libraw-wasm-adapter", () => ({
-  decodeRawFloatViaLibRaw: async (
-    _buffer: ArrayBuffer,
-    priority?: { background?: boolean },
-    transfer?: boolean,
-  ) => {
+// The in-house path is what these tests exercise; libraw answers nothing.
+vi.mock("./libraw-decode", () => ({
+  decodeByLibRaw: async (_file: Blob, _name: string, priority: { background?: boolean } | undefined, read: () => Promise<ArrayBuffer>) => {
     libraw.background.push(priority?.background);
-    libraw.transfers.push(transfer);
+    libraw.read.push(await read());
     await libraw.gate;
     return { failure: "transient" as const };
   },
@@ -158,7 +153,7 @@ describe("decodeRawToFloat in-house path on a damaged header", () => {
 // reads it off the disk again.
 describe("the bytes a decode reads", () => {
   beforeEach(() => {
-    libraw.transfers = [];
+    libraw.read = [];
   });
 
   it("decodes from the bytes it is handed without reading the file", async () => {
@@ -180,32 +175,44 @@ describe("the bytes a decode reads", () => {
     expect(reads).not.toHaveBeenCalled();
   });
 
+  /** `file`, and the buffer a decode read it into. */
+  function watched(file: Blob): { file: Blob; buffer(): Promise<ArrayBuffer> } {
+    const reads = vi.spyOn(file, "arrayBuffer");
+    return { file, buffer: async () => reads.mock.results[0].value as Promise<ArrayBuffer> };
+  }
+
   it("hands libraw the bytes it read when the in-house path can't take the file", async () => {
-    await decodeRawToFloat(new Blob(["raw"]));
-    expect(libraw.transfers).toEqual([true]);
+    const { file, buffer } = watched(new Blob(["raw"]));
+    await decodeRawToFloat(file);
+    expect(libraw.read[0]).toBe(await buffer());
   });
 
   it("hands libraw a copy when the in-house path may need the bytes after it", async () => {
-    await decodeRawToFloat(dng([], plane(51)));
-    expect(libraw.transfers).toEqual([false]);
+    const { file, buffer } = watched(dng([], plane(51)));
+    await decodeRawToFloat(file);
+    expect(libraw.read[0]).not.toBe(await buffer());
+    expect(libraw.read[0]).toEqual(await buffer());
   });
 
   it("hands libraw a copy of bytes its caller keeps", async () => {
     const file = new Blob(["raw"]);
-    await decodeRawToFloat(file, undefined, undefined, await file.arrayBuffer());
-    expect(libraw.transfers).toEqual([false]);
+    const bytes = await file.arrayBuffer();
+    await decodeRawToFloat(file, undefined, undefined, bytes);
+    expect(libraw.read[0]).not.toBe(bytes);
+    expect(libraw.read[0]).toEqual(bytes);
   });
 
   it("reads through the reader it is handed, keeping the bytes for its caller", async () => {
     const file = new File(["raw"], "a.NEF");
     const reads = vi.spyOn(file, "arrayBuffer");
-    const reader = vi.fn(() => new Blob(["raw"]).arrayBuffer());
+    const bytes = await new Blob(["raw"]).arrayBuffer();
+    const reader = vi.fn(async () => bytes);
 
     await decodeRawToFloat(file, undefined, undefined, reader);
 
     expect(reader).toHaveBeenCalledTimes(1);
     expect(reads).not.toHaveBeenCalled();
-    expect(libraw.transfers).toEqual([false]);
+    expect(libraw.read[0]).not.toBe(bytes);
   });
 
   it("never calls the reader of a file background work passes over", async () => {

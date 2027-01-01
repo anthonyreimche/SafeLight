@@ -142,7 +142,7 @@ export async function fillEntries(
   let done = 0;
   let refusedInARow = 0;
   let giveUp = false;
-  // Sized by the pool below, which "Cache all now" can reach before it warms up.
+  // Sized by the decoder below, which "Cache all now" can reach before it is ready.
   await warmRawDecoder();
 
   const decodeOne = async (photo: CatalogPhoto): Promise<void> => {
@@ -171,10 +171,10 @@ export async function fillEntries(
     }
   };
 
-  // Bounded concurrency: one fewer than the persistent decode pool (default 3),
-  // whose last instance background work never gets (see decode-pool.ts); one
+  // Bounded concurrency: one fewer than the decoder runs at once (LibRaw's:
+  // 3), as background work never gets its last place (see image-decoders.ts); one
   // more decode would only hold its file's bytes while it waited. Each full-res
-  // float decode holds ~380 MB, but the pool caps total instances so memory
+  // float decode holds ~380 MB, but the decoder caps how many run so memory
   // stays bounded. Workers yield between files for the UI thread.
   const limit = Math.min(Math.max(1, rawDecodesAtOnce() - 1), todo.length);
   let next = 0;

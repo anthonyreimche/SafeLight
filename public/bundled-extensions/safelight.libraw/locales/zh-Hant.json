@@ -1,0 +1,7 @@
+{
+  "LibRaw Decoder": "LibRaw 解碼器",
+  "Fujifilm RAW decoding": "富士 RAW 解碼",
+  "How Fujifilm RAW files are decoded. Best gives X-Trans photos their finest detail. Faster opens and exports them in about half the time, with a small loss of fine detail that is rarely visible. Applies to photos decoded from now on; a photo already in the develop cache keeps its decode.": "富士 RAW 檔案的解碼方式。「最佳」為 X-Trans 照片保留最精細的細節。「較快」開啟和匯出約快一倍，細微細節略有損失，但很少能察覺。適用於從現在起解碼的照片；已在沖印快取中的照片保留原有解碼。",
+  "Best": "最佳",
+  "Faster": "較快"
+}

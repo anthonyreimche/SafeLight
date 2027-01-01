@@ -1,0 +1,7 @@
+{
+  "LibRaw Decoder": "Décodeur LibRaw",
+  "Fujifilm RAW decoding": "Décodage RAW Fujifilm",
+  "How Fujifilm RAW files are decoded. Best gives X-Trans photos their finest detail. Faster opens and exports them in about half the time, with a small loss of fine detail that is rarely visible. Applies to photos decoded from now on; a photo already in the develop cache keeps its decode.": "La façon dont les fichiers RAW Fujifilm sont décodés. Meilleur donne aux photos X-Trans leurs détails les plus fins. Plus rapide les ouvre et les exporte en environ deux fois moins de temps, avec une légère perte de détails fins rarement visible. S'applique aux photos décodées à partir de maintenant ; une photo déjà dans le cache de développement garde son décodage.",
+  "Best": "Meilleur",
+  "Faster": "Plus rapide"
+}

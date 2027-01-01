@@ -18,7 +18,6 @@ import { useExternalPluginsSettled } from "@/extensions/loader";
 import { useDevelopStore } from "@/state/develop-store";
 import { useGraphics } from "@/state/graphics-store";
 
-vi.mock("libraw-wasm", () => ({ default: class {} }));
 
 class FakeWorker {
   static instances: FakeWorker[] = [];

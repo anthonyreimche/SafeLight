@@ -123,7 +123,7 @@ Your interface should fit your work, not the other way around.
 
 ### RAW support
 
-Safelight supports a broad range of camera formats, including NEF, CR2, CR3, ARW, DNG, ORF, RAF and RW2, with additional formats supported through libraw-wasm and an in-house linear-float decoder. [Supported cameras](docs/user/supported-cameras.md) lists them.
+Safelight supports a broad range of camera formats, including NEF, CR2, CR3, ARW, DNG, ORF, RAF and RW2, with additional formats supported through LibRaw and an in-house linear-float decoder. [Supported cameras](docs/user/supported-cameras.md) lists them.
 
 When necessary, Safelight falls back to the embedded camera preview.
 

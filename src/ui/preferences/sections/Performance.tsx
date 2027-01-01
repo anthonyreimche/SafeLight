@@ -14,7 +14,6 @@ import {
   useSettings,
   type AppSettings,
   type DevelopMaxZoom,
-  type FujifilmRawDecode,
 } from "@/state/settings-store";
 import { btnCls, Field, MultiOptionRow, OptionRow, ToggleField } from "@/ui/preferences/fields";
 import type { PrefSection } from "@/ui/preferences/section-model";
@@ -145,19 +144,6 @@ export function PerformanceSection() {
         checked={s.developPrefetchNeighbors}
         onChange={(v) => updateSettings({ developPrefetchNeighbors: v })}
       />
-      <Field
-        label={t("prefs.performance.fujifilm")}
-        hint={t("prefs.performance.fujifilm.hint")}
-      >
-        <OptionRow<FujifilmRawDecode>
-          value={s.fujifilmRawDecode}
-          options={[
-            { value: "best", label: t("prefs.performance.fujifilm.best") },
-            { value: "faster", label: t("prefs.performance.fujifilm.faster") },
-          ]}
-          onChange={(v) => updateSettings({ fujifilmRawDecode: v })}
-        />
-      </Field>
       <ToggleField
         label={t("prefs.performance.highBitDepth")}
         hint={t("prefs.performance.highBitDepth.hint")}
@@ -180,6 +166,6 @@ export const performanceSection: PrefSection = {
     return t("prefs.section.performance");
   },
   group: "General",
-  keywords: ["integrated graphics", "slow", "gpu memory", "laptop", "dynamic", "zoom", "fujifilm", "x-trans", "raf", "decode", "export"],
+  keywords: ["integrated graphics", "slow", "gpu memory", "laptop", "dynamic", "zoom"],
   render: () => <PerformanceSection />,
 };

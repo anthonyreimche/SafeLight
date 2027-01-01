@@ -621,10 +621,10 @@ describe("validation", () => {
     expect(persisted()).toMatchObject({ developDynamicDetail: false });
   });
 
-  it("defaults fujifilmRawDecode to best, keeps faster and refuses anything else", async () => {
-    expect((await boot("{}")).getSettings().fujifilmRawDecode).toBe("best");
-    expect((await boot('{"fujifilmRawDecode":"faster"}')).getSettings().fujifilmRawDecode).toBe("faster");
-    expect((await boot('{"fujifilmRawDecode":"fastest"}')).getSettings().fujifilmRawDecode).toBe("best");
+  it("keeps a preference that moved to an extension, for an earlier Safelight to read again", async () => {
+    const { updateSettings } = await boot('{"fujifilmRawDecode":"faster"}');
+    updateSettings({ uiScale: 1.25 });
+    expect(JSON.parse(localStorage.getItem("sl_settings_v1") ?? "{}")).toMatchObject({ fujifilmRawDecode: "faster", uiScale: 1.25 });
   });
 
   it("keeps a key from a newer build through a load and save", async () => {
