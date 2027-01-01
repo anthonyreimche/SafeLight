@@ -1,7 +1,7 @@
 {
   "id": "safelight.libraw",
   "name": "LibRaw Decoder",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Opens RAW photos from most cameras with LibRaw 0.22.1. It comes with Safelight; install another version here to go back to an earlier LibRaw or to try a newer one.",
   "author": "Anthony Reimche",
   "main": "dist/index.js",
