@@ -107,6 +107,8 @@ export default {
   "prefs.extensions.open": "打开扩展…",
 
   "prefs.updates.openReleasePage": "打开发布页面",
+  "prefs.updates.openSnapStore": "打开 Snap Store",
+  "prefs.updates.byMicrosoftStore": "此 Safelight 由 Microsoft Store 保持更新。",
   "prefs.updates.viewRelease": "查看发布",
   "prefs.updates.downloading": "正在下载…",
   "prefs.updates.restarting": "正在重启…",

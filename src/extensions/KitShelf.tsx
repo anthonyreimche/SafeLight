@@ -6,15 +6,17 @@
 // The Browse home's Starter kits shelf: a card per kit with something left to
 // install. A card opens the kit's page.
 
+import { useT } from "@/i18n";
 import type { StarterKit } from "@/modules/welcome/setup/kits";
 import { KitGlyph } from "@/modules/welcome/setup/KitGlyph";
 import { SectionLabel } from "./StoreCards";
 
 export function KitShelf({ kits, onOpen }: { kits: StarterKit[]; onOpen: (id: string) => void }) {
+  const t = useT();
   if (kits.length === 0) return null;
   return (
     <div>
-      <SectionLabel>Starter kits</SectionLabel>
+      <SectionLabel>{t("store.shelf.kits")}</SectionLabel>
       <div className="mt-1 flex gap-2 overflow-x-auto pb-1">
         {kits.map((k) => (
           <button
@@ -26,7 +28,7 @@ export function KitShelf({ kits, onOpen }: { kits: StarterKit[]; onOpen: (id: st
             <span className="min-w-0">
               <span className="block truncate font-medium text-text-primary">{k.name}</span>
               <span className="block text-text-muted">
-                {k.extensions.length} {k.extensions.length === 1 ? "extension" : "extensions"}
+                {t("welcome.kits.extensionCount", { count: k.extensions.length })}
               </span>
             </span>
           </button>

@@ -100,9 +100,11 @@ export interface ExportJob {
  *    Colours and detail may differ;
  *  - "smaller": a frame smaller than the size asked for, the whole one being too
  *    large for this computer to read or draw;
+ *  - "still": the picture an extension gives of a file that isn't a photo, such
+ *    as a video clip (api.library.registerFileType);
  *  - "incomplete": what could be read of a RAW whose file is cut short on disk:
  *    part of the photo may be missing, or it is the camera's preview. */
-export type StandInKind = "preview" | "decoder" | "smaller" | "incomplete";
+export type StandInKind = "preview" | "decoder" | "smaller" | "still" | "incomplete";
 
 export interface ExportResult {
   exported: number;

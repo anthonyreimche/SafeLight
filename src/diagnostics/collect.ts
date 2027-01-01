@@ -30,6 +30,7 @@ import { useDevelopStore } from "@/state/develop-store";
 import { useUIStore } from "@/state/ui-store";
 import { detachedModule } from "@/state/detach";
 import { DEFAULT_SETTINGS, getSettings } from "@/state/settings-store";
+import { tEnglish } from "@/i18n";
 import { stageFailureNote, stageFailuresOf, useStageFailures } from "@/rendering/render-bridge/stage-failures";
 import { readErrorLog, syncNativeCrashes } from "./error-log";
 import { readEnvironment, readGraphics } from "./environment";
@@ -79,9 +80,9 @@ function problemsOf(id: string): string[] {
   const callback = useCallbackFailures.getState()[id];
   const stages = stageFailuresOf(id, useStageFailures.getState(), useRegistry.getState().processingStages);
   return [
-    ...(start ? [startFailureText(start)] : []),
-    ...stages.map(stageFailureNote),
-    ...(callback ? [callbackFailureText(callback)] : []),
+    ...(start ? [startFailureText(tEnglish, start)] : []),
+    ...stages.map((s) => stageFailureNote(tEnglish, s)),
+    ...(callback ? [callbackFailureText(tEnglish, callback)] : []),
   ];
 }
 
@@ -100,7 +101,7 @@ async function extensionFacts(): Promise<ExtensionFacts> {
       running: isPluginRunning(m.id),
       trust: verificationStatus(repoFor(m), m.version),
       rendersPixels: rendersPixels(m.id),
-      problems: [...(upd?.failed ? [updateNote(m.version, upd)] : []), ...problemsOf(m.id)],
+      problems: [...(upd?.failed ? [updateNote(tEnglish, m.version, upd)] : []), ...problemsOf(m.id)],
     };
   });
   const dev: ExtensionRow[] = useDevFolder.getState().items.map((item) => ({

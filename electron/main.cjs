@@ -43,6 +43,7 @@ const path = require("node:path");
 const fs = require("node:fs");
 const crypto = require("node:crypto");
 const os = require("node:os");
+const { snapUserData } = require("./snap.cjs");
 const { readMaterial, windowOptions, writeMaterial } = require("./window-material.cjs");
 const { createLanguageSetting, say, speak } = require("./language.cjs");
 const { macMenu } = require("./mac-menu.cjs");
@@ -133,6 +134,12 @@ const { ipcChannels, registerIpc } = require("./ipc/index.cjs");
 // auto-DevTools) there. No effect on the electron-builder Win/Mac/Linux builds.
 const isDev = !app.isPackaged && process.env.SAFELIGHT_PACKAGED !== "1";
 const DIST = path.join(__dirname, "..", "dist");
+
+const snapData = snapUserData(process.execPath, process.env);
+if (snapData) {
+  fs.mkdirSync(snapData, { recursive: true });
+  app.setPath("userData", snapData);
+}
 
 // Processes that died this launch, for Report an issue.
 const crashLog = createCrashLog();
@@ -560,6 +567,7 @@ function updateHost() {
     execPath: process.execPath,
     env: appEnv(),
     startedByPackage: outdatedPackage !== null,
+    windowsStore: process.windowsStore === true,
     osRelease,
     canWrite: (dir) => {
       try {

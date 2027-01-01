@@ -45,6 +45,7 @@ import { mayHoldOwnCodes } from "@/raw/file-probe";
 import type { CodeDecoder } from "@/raw/profile-frame";
 import { catchUpOnLearned, fileReadAgainSince, hasCameraMatch, learnedMatch, rememberLearned, rememberSourceFrame, type DecodeLearned } from "./decode-learned";
 import { readsOwnCodes } from "./file-reading";
+import { readPicture } from "./file-types";
 import { inputProfileKey, resolveInputTransform } from "./input-profiles";
 import { isSourceFile, sourceOriginalHeld } from "@/project/library-sources";
 import {
@@ -519,7 +520,7 @@ export async function loadPhotoImage(
   let original: File | null = null;
   if (photo.fileHandle && (await verifyPermission(photo.fileHandle))) {
     try {
-      const file = await photo.fileHandle.getFile();
+      const file = await readPicture(photo.fileHandle, signal);
       if (signal?.aborted) return null;
       if (!isRaw) original = file;
       else {
@@ -966,7 +967,7 @@ async function convertedImage(
 async function readOriginal(photo: CatalogPhoto): Promise<File | null> {
   if (!photo.fileHandle || !(await verifyPermission(photo.fileHandle))) return null;
   try {
-    return await photo.fileHandle.getFile();
+    return await readPicture(photo.fileHandle);
   } catch {
     return null;
   }

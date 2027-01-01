@@ -257,6 +257,43 @@ export interface RawImageInfo {
     rawExposureBias?: number;
 }
 
+/** The still picture of a file that isn't a photo (FileTypeContribution). */
+export interface FileStill {
+    /** The picture at its full size, as a PNG, JPEG, WebP or AVIF in sRGB, the
+     *  right way up; null for a file you can't make one of, which is then in the
+     *  Library without a picture. */
+    image: Blob | null;
+    /** The file's own type, such as "video/mp4", kept as the photo's `mimeType`. */
+    mimeType: string;
+    /** When it was made (ms since the epoch), for the photo's date. Default the
+     *  file's modification time. */
+    taken?: number;
+    /** What else the Library shows of a photo, such as its camera. */
+    exif?: Partial<ExifData>;
+}
+
+/** A kind of file that isn't a photo and stands in the Library as one, such as
+ *  a video clip (see api.library.registerFileType). */
+export interface FileTypeContribution {
+    /** Globally unique, e.g. "my-ext.clip". */
+    id: string;
+    /** What such a file is called, such as "Video". */
+    label: string;
+    /** The file extensions it covers, such as [".mp4", ".mov"]. One Safelight
+     *  opens itself, or another extension's type covers, is left out with a
+     *  warning. */
+    extensions: readonly string[];
+    /** The still of the file behind `handle`, asked for when it is imported,
+     *  opened in Develop, exported or previewed again, several files at a time.
+     *  Read the file with `api.files.readRange`: it can be far larger than
+     *  memory. Give the same picture each time, as the person's edit is made on
+     *  it. Null for a file that isn't of your kind after all, which is then in the
+     *  Library without a picture, as with a null `image`. */
+    still(handle: FileSystemFileHandle, request: {
+        signal: AbortSignal;
+    }): Promise<FileStill | null>;
+}
+
 /** A decoder an extension offers for formats Safelight already reads (see
  *  api.library.registerDecoder). */
 export interface ImageDecoderContribution {
@@ -4420,6 +4457,19 @@ export interface SafelightAPI {
         /** React hook: every decoder, Safelight's then extensions', with the
          *  formats each reads. Needs Safelight 3.2.6. */
         useDecoders(): readonly ImageDecoderInfo[];
+        /** Show a kind of file Safelight doesn't open in the Library, such as video
+         *  clips. Each file is a photo record as any other: the project scan imports
+         *  it, it is rated, sorted, stacked, moved and renamed, and its
+         *  `fileHandle` is the file itself. Its picture is the still you give:
+         *  the grid shows it, Develop opens and edits it, and an export writes it,
+         *  saying so. `mimeType` tells such a photo from the others. Registering an
+         *  id you hold replaces it. A project open already is read again to find the
+         *  files. While your extension is off they show as missing originals, with
+         *  their ratings and edits kept. See FileTypeContribution. Needs Safelight
+         *  3.4.0. */
+        registerFileType(type: FileTypeContribution): void;
+        /** Take back a file type you registered. Needs Safelight 3.4.0. */
+        unregisterFileType(id: string): void;
         /** The EXIF and XMP Safelight reads when it imports a file, read before it
          *  is imported (to name it, sort it or file it by date): `exif`, the
          *  capture time as `dateCreated` (else the file's modification time), the
@@ -5875,7 +5925,8 @@ export interface NativeUpdatesBridge {
      *  opened, or restarting once an AppImage has been replaced. */
     install(repo: string, tag: string): Promise<void>;
     /** What this copy can offer for a release with these asset names: install
-     *  it, replace itself and restart (an AppImage), or its release page (no
+     *  it, replace itself and restart (an AppImage), the store that updates it
+     *  (a snap, or a copy from the Microsoft Store), or its release page (no
      *  asset for this platform and processor, or a copy that can't install
      *  itself: Flatpak, Nix, Arch, an AppImage in a folder it can't write, a
      *  non-package Linux install). Optional: absent in older Electron builds. */
@@ -5886,7 +5937,7 @@ export interface NativeUpdatesBridge {
     outdatedPackage?(): Promise<string | null>;
 }
 
-export type UpdateSupport = "install" | "restart" | "release-page";
+export type UpdateSupport = "install" | "restart" | "store" | "microsoft-store" | "release-page";
 
 /** Window capture for the Report an issue dialogue. Privileged so extensions
  *  can't take silent captures of the whole window. */
@@ -8156,9 +8207,11 @@ export interface ExportJob {
  *    Colours and detail may differ;
  *  - "smaller": a frame smaller than the size asked for, the whole one being too
  *    large for this computer to read or draw;
+ *  - "still": the picture an extension gives of a file that isn't a photo, such
+ *    as a video clip (api.library.registerFileType);
  *  - "incomplete": what could be read of a RAW whose file is cut short on disk:
  *    part of the photo may be missing, or it is the camera's preview. */
-export type StandInKind = "preview" | "decoder" | "smaller" | "incomplete";
+export type StandInKind = "preview" | "decoder" | "smaller" | "still" | "incomplete";
 
 export interface ExportResult {
     exported: number;

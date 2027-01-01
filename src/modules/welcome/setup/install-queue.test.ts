@@ -323,14 +323,14 @@ describe("needsRestart", () => {
 describe("caller wording", () => {
   it("points the store's skip reasons at the extension's page", async () => {
     const unconfirmed = deps({
-      where: "its page",
+      where: "page",
       checkReview: async () => ({ verified: true, reviewedVersion: null, stale: false, confirmed: false }),
     });
     expect((await installOne(row("acme/one"), unconfirmed)).detail).toBe(
       "Couldn't confirm the reviewed version right now. You can install it from its page.",
     );
     const stale = deps({
-      where: "its page",
+      where: "page",
       checkReview: async () => ({ verified: true, reviewedVersion: "1.0.0", stale: true, confirmed: true }),
     });
     expect((await installOne(row("acme/one"), stale)).detail).toBe(
@@ -342,7 +342,7 @@ describe("caller wording", () => {
     vi.useFakeTimers();
     const run = runSetupInstalls(
       [row("acme/a"), row("acme/b"), row("acme/c")],
-      deps({ where: "its page", install: vi.fn(never) }),
+      deps({ where: "page", install: vi.fn(never) }),
       () => {},
     );
     await vi.advanceTimersByTimeAsync(5_000);

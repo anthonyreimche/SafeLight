@@ -12,6 +12,7 @@
 
 import type { ComponentType } from "react";
 import { create } from "zustand";
+import { useT } from "@/i18n";
 import { Dialog } from "@/ui/components/Dialog";
 import { ErrorBoundary } from "@/ui/components/ErrorBoundary";
 import { trackSubscription } from "./guard";
@@ -58,14 +59,16 @@ export function ExtensionDialogHost() {
 }
 
 function OpenedDialog({ entry }: { entry: OpenDialog }) {
+  const t = useT();
   const { component: Content, close } = entry;
   return (
     <ErrorBoundary
-      what={`Dialogue from "${entry.extensionId}"`}
+      part="dialog"
+      id={entry.extensionId}
       className="text-[11px] text-danger"
       frame={(notice) => (
         <Dialog
-          title="Extension dialogue"
+          title={t("extensions.dialog")}
           onClose={close}
           footer={
             <button
@@ -73,7 +76,7 @@ function OpenedDialog({ entry }: { entry: OpenDialog }) {
               className="rounded bg-surface-2 px-3 py-1 text-[11px] text-text-secondary hover:bg-surface-3"
               onClick={close}
             >
-              Close
+              {t("common.close")}
             </button>
           }
         >

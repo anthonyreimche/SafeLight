@@ -1,0 +1,37 @@
+name: Arch package
+
+# Moves safelight-bin in the Arch User Repository to a release once it stops being a
+# pre-release, so Arch users get a version after it has been marked Latest, not while it is
+# still being checked. Does nothing until the AUR_SSH_KEY secret exists (AUTOMATION.md, "Arch
+# package").
+#
+# A release GitHub Actions publishes itself starts no workflow. For one of those, or to send a
+# fix to the package alone, use Actions ▸ Arch package ▸ Run workflow with the release's tag.
+
+on:
+  release:
+    types: [released]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag, such as v3.4.0
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arch-package
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Update safelight-bin
+        run: node build-scripts/publish-aur.mjs "$TAG"
+        env:
+          TAG: ${{ inputs.tag || github.event.release.tag_name }}
+          AUR_SSH_KEY: ${{ secrets.AUR_SSH_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}

@@ -10,6 +10,7 @@
 // the slot.
 
 import { memo, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useT } from "@/i18n";
 import { ErrorBoundary } from "@/ui/components/ErrorBoundary";
 import { Popover } from "@/ui/components/Popover";
 import { boundaryKey } from "./guard";
@@ -23,7 +24,7 @@ const ONE_LINE_SLOTS: ReadonlySet<SlotName> = new Set(["develop-toolbar"]);
 
 function SlotItem({ item: { id, component: C } }: { item: RegisteredSlot }) {
   return (
-    <ErrorBoundary key={boundaryKey(id, C)} what={`Slot item "${id}"`} className="text-[11px] text-danger">
+    <ErrorBoundary key={boundaryKey(id, C)} part="slotItem" id={id} className="text-[11px] text-danger">
       <C />
     </ErrorBoundary>
   );
@@ -49,6 +50,7 @@ export const Slot = memo(function Slot({ name, fallback = null }: { name: SlotNa
  *  button lists it in a card. Items keep their place on the line, so the hidden
  *  copies stay mounted and are measured again as the bar's room changes. */
 function OneLineSlot({ items }: { items: RegisteredSlot[] }) {
+  const t = useT();
   const rowRef = useRef<HTMLDivElement>(null);
   const moreRef = useRef<HTMLSpanElement>(null);
   const [hidden, setHidden] = useState<string[]>([]);
@@ -107,8 +109,8 @@ function OneLineSlot({ items }: { items: RegisteredSlot[] }) {
           <StatusButton
             expanded={open}
             aria-haspopup="dialog"
-            aria-label="More status bar tools"
-            title={`More tools: ${overflow.length} that don't fit the bar`}
+            aria-label={t("extensions.slot.more")}
+            title={t("extensions.slot.more.tooltip", { count: overflow.length })}
             onClick={() => setOpen((o) => !o)}
           >
             »
@@ -116,7 +118,7 @@ function OneLineSlot({ items }: { items: RegisteredSlot[] }) {
           <Popover
             open={open}
             onClose={() => setOpen(false)}
-            ariaLabel="More status bar tools"
+            ariaLabel={t("extensions.slot.more")}
             anchor={moreRef}
             placement="top-end"
             width={200}

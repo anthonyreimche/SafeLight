@@ -12,6 +12,8 @@
 // uppercased ("G", ",", "["), named keys as-is ("Tab", "ArrowLeft", "Delete").
 
 import { create } from "zustand";
+import { t } from "@/i18n";
+import { actionName } from "@/i18n/action-names";
 import { extensionLabel, onAnyExtensionLanguageChange } from "@/i18n/extension-messages";
 
 export type ActionCategory = "General" | "Develop" | "Library";
@@ -23,6 +25,7 @@ export type KeyActionKind = "press" | "hold" | "wheel";
 
 export interface KeyAction {
   id: string;
+  /** Its English name; actionName (i18n/action-names.ts) is the one shown. */
   label: string;
   category: ActionCategory;
   /** Default combo. */
@@ -189,7 +192,7 @@ export function listBindings(): BindingInfo[] {
   return [
     ...KEY_ACTIONS.map((a): BindingInfo => ({
       id: a.id,
-      label: a.label,
+      label: actionName(a, t),
       category: a.category,
       combo: overrides[a.id] ?? a.def,
       kind: a.kind ?? "press",
@@ -292,7 +295,7 @@ onAnyExtensionLanguageChange((extensionId) =>
   }),
 );
 
-const actionName = (a: { id: string; extensionId?: string }): string => `${a.extensionId ?? "Safelight"} ("${a.id}")`;
+const actionAndOwner = (a: { id: string; extensionId?: string }): string => `${a.extensionId ?? "Safelight"} ("${a.id}")`;
 
 /** Name, for the extension's developer, every other action on `combo` and the
  *  one that has the keys (keysHolder). All stay registered. */
@@ -304,8 +307,8 @@ function warnIfComboHeld(extensionId: string, id: string, combo: string): void {
   const holder = keysHolder(combo, overrides);
   if (!holder) return;
   console.warn(
-    `[extensions] ${extensionId}: "${id}" defaults to ${combo}, which ${held.map(actionName).join(", ")} already uses. ` +
-      `${actionName(holder)} has the key: the person's own keys come first, then Safelight's, ` +
+    `[extensions] ${extensionId}: "${id}" defaults to ${combo}, which ${held.map(actionAndOwner).join(", ")} already uses. ` +
+      `${actionAndOwner(holder)} has the key: the person's own keys come first, then Safelight's, ` +
       `then official or verified extensions', then by extension id. Rebind one in Preferences ▸ Shortcuts to use both.`,
   );
 }
@@ -848,7 +851,7 @@ function liveCombos(overrides: Record<string, string>): LiveCombo[] {
   return [
     ...KEY_ACTIONS.map((a) => ({
       id: a.id,
-      label: a.label,
+      label: actionName(a, t),
       category: a.category,
       combo: overrides[a.id] ?? a.def,
       global: false,
@@ -857,7 +860,7 @@ function liveCombos(overrides: Record<string, string>): LiveCombo[] {
     // under their action's id so an alias collision surfaces too.
     ...KEY_ACTIONS.flatMap((a) =>
       a.altDef !== undefined && overrides[a.id] === undefined
-        ? [{ id: a.id, label: a.label, category: a.category, combo: a.altDef, global: false }]
+        ? [{ id: a.id, label: actionName(a, t), category: a.category, combo: a.altDef, global: false }]
         : [],
     ),
     ...Array.from(useExtensionActions.getState().actions.values()).map((e) => ({

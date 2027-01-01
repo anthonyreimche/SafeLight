@@ -150,6 +150,15 @@ describe("when it appears", () => {
     expect(banner()).toBeNull();
   });
 
+  // A version can be on GitHub for days before the Store has it.
+  it("never looks for a release the Microsoft Store will bring", async () => {
+    mocks.updates = { install: vi.fn(), support: vi.fn(async () => "microsoft-store" as const) };
+    serve(release(NEWER));
+    await mount();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(banner()).toBeNull();
+  });
+
   it("retires a banner already on screen when the preference is turned off", async () => {
     serve(release(NEWER));
     await mount();
@@ -313,6 +322,19 @@ describe("acting on it", () => {
     await settle();
     expect(banner()?.textContent).toContain("Restarting…");
     expect(banner()?.textContent).not.toContain("software installer");
+  });
+
+  it("sends a snap to its store instead of downloading anything", async () => {
+    const user = userEvent.setup();
+    const bridge = desktop("store");
+    serve(release(NEWER));
+    await mount();
+
+    expect(screen.getByRole("button", { name: "View release" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Download" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Open Snap Store" }));
+    expect(window.open).toHaveBeenCalledWith("https://snapcraft.io/safelight", "_blank", "noopener,noreferrer");
+    expect(bridge.install).not.toHaveBeenCalled();
   });
 
   it.each([

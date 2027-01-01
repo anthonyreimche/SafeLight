@@ -7,22 +7,24 @@
 // Markdown component (React elements, never HTML).
 
 import { useEffect, useState } from "react";
+import { useLanguage, useT, type LanguageCode } from "@/i18n";
 import type { ExtensionRelease } from "./types";
 import { Markdown } from "./Markdown";
 import { loadReleases, useExtStoreUI } from "./store-ui";
 import { sameVersion } from "./release-picks";
 import { TextSkeleton } from "./StoreSkeletons";
 
-const dateOf = (iso: string): string => {
-  const t = Date.parse(iso);
-  return Number.isFinite(t)
-    ? new Date(t).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })
+const dateOf = (iso: string, language: LanguageCode): string => {
+  const ms = Date.parse(iso);
+  return Number.isFinite(ms)
+    ? new Date(ms).toLocaleDateString(language === "en" ? "en-CA" : language, { year: "numeric", month: "short", day: "numeric" })
     : "";
 };
 
 /** One section per release that has notes, headed by version and date.
  *  Renders nothing when none of them has notes. */
 export function ReleaseNotes({ releases, repo }: { releases: ExtensionRelease[]; repo: string }) {
+  const language = useLanguage();
   const shown = releases.filter((r) => r.notes.trim());
   if (shown.length === 0) return null;
   return (
@@ -31,7 +33,7 @@ export function ReleaseNotes({ releases, repo }: { releases: ExtensionRelease[];
         <section key={r.tag}>
           <div className="mb-1 flex items-baseline gap-2 text-[11px]">
             <span className="font-medium text-text-primary">{r.version}</span>
-            {r.publishedAt && <span className="text-text-muted">{dateOf(r.publishedAt)}</span>}
+            {r.publishedAt && <span className="text-text-muted">{dateOf(r.publishedAt, language)}</span>}
           </div>
           <Markdown source={r.notes} repo={repo} branch={r.tag} />
         </section>
@@ -43,6 +45,7 @@ export function ReleaseNotes({ releases, repo }: { releases: ExtensionRelease[];
 /** A "What's new" toggle for one pending update: loads the repo's releases
  *  when opened and shows the target release's notes. */
 export function UpdateNotes({ repo, version }: { repo: string; version: string }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const releases = useExtStoreUI((s) => s.releases[repo]);
   useEffect(() => {
@@ -57,12 +60,12 @@ export function UpdateNotes({ repo, version }: { repo: string; version: string }
         aria-expanded={open}
         className="text-[10px] text-text-muted hover:text-text-primary"
       >
-        {open ? "▾" : "▸"} What's new
+        {open ? "▾" : "▸"} {t("store.detail.whatsNew")}
       </button>
       {open &&
         (releases?.status === "error" ? (
           <div className="text-[10px] text-text-muted">
-            Couldn't load release notes: {releases.error}
+            {t("store.detail.notesFailed", { error: releases.error })}
           </div>
         ) : releases?.status !== "ready" ? (
           <div className="mt-1">
@@ -73,7 +76,7 @@ export function UpdateNotes({ repo, version }: { repo: string; version: string }
             <ReleaseNotes releases={target} repo={repo} />
           </div>
         ) : (
-          <div className="text-[10px] text-text-muted">No release notes for {version}.</div>
+          <div className="text-[10px] text-text-muted">{t("store.detail.noNotes", { version })}</div>
         ))}
     </div>
   );
