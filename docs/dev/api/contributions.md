@@ -853,6 +853,37 @@ api.registerThumbnailBadge({
 
 The component renders once per visible cell, so keep it cheap: read your own state through a hook that selects just this photo's answer. A badge that throws shows a "!" whose tooltip says why, and the cell carries on. Needs Safelight 3.2.6.
 
+## `ThumbnailFinisherContribution`
+
+```typescript
+interface ThumbnailFinisherContribution {
+  id: string;
+  describe(edit: { params: DevelopParams; paramBag: Readonly<Record<string, unknown>> }): string | null;
+  finish(
+    picture: { data: Uint8ClampedArray; width: number; height: number }, // RGBA, top-down, sRGB
+    context: { photo: CatalogPhoto; edit: ThumbnailEdit; signal: AbortSignal },
+  ): Promise<ThumbnailPicture | void>;
+}
+```
+
+Finishes the thumbnails of photos whose look your extension makes outside the render stages, as [`processPixels`](#exportprocessorcontribution) does for an export: a filter run by a program, or a frame. A look made by a [stage](#processingstagecontribution--gpu-stage) needs none of this, since core draws stages on thumbnails. Register it with `api.registerThumbnailFinisher` and take it back with `api.unregisterThumbnailFinisher(id)`.
+
+```typescript
+api.registerThumbnailFinisher({
+  id: "my-ext.mat",
+  describe: ({ paramBag }) => (paramBag["my-ext.mat"] ? JSON.stringify(paramBag["my-ext.mat"]) : null),
+  finish: async (picture, { edit, signal }) => addMat(picture, edit.paramBag["my-ext.mat"], signal),
+});
+```
+
+- `describe` says what you would do to the thumbnail of a photo with this edit, as any text, or `null` for a photo you leave alone. Those are drawn and stored as if you weren't there. Put in the text all your result depends on, your own settings included: two edits with the same text are taken to look the same. Core calls it often, so answer at once and without side effects.
+- `finish` gets the photo as its thumbnail shows it, cropped, and its edit. Change `picture.data` in place and return nothing, or return a picture, which may have another size: it is shown whole, scaled down to the thumbnail size when larger. Transparent pixels show as black.
+- It runs in the background, one photo at a time, once the edit has settled and Develop is still. `signal` aborts when the photo's edit changes, when the person goes on working in Develop (core asks again later) and after a minute. Stop your work then; core asks nothing more of a finisher that goes on after that until it ends.
+- A throw, a minute without an answer or something that isn't a picture leaves the thumbnail without your part, with one warning in the console. You aren't asked again for that photo until its edit or your `describe` changes, or you register the finisher again, such as once the person has set up the program it runs.
+- Only thumbnails that are drawn anyway are finished: after an edit, a paste or a turn, and when a photo whose thumbnail is out of date opens in Develop. Installing your extension or changing a setting never redraws a folder.
+- Finishers run in registration order, each on the picture the one before returned.
+- Needs Safelight 3.4.0: set `minAppVersion`.
+
 ## `GridMenuItemContribution`
 
 ```typescript

@@ -2440,6 +2440,54 @@ export interface ThumbnailBadgeContribution {
     order?: number;
 }
 
+/** A photo's picture as its thumbnail shows it: RGBA, top-down, sRGB, 8 bits a
+ *  channel. */
+export interface ThumbnailPicture {
+    data: Uint8ClampedArray;
+    width: number;
+    height: number;
+}
+
+/** The edit a thumbnail shows. */
+export interface ThumbnailEdit {
+    params: DevelopParams;
+    paramBag: Readonly<Record<string, unknown>>;
+}
+
+export interface ThumbnailFinisherContext {
+    photo: CatalogPhoto;
+    edit: ThumbnailEdit;
+    /** Aborts when the result is no longer wanted: the photo's edit changed, the
+     *  person is working in Develop (core asks again later), or the time is up.
+     *  Stop the work then. */
+    signal: AbortSignal;
+}
+
+/** Finishes the thumbnail of a photo whose look your extension makes outside
+ *  the render stages, as an export processor does for an export, such as a
+ *  filter run by a program. Core draws the thumbnail, hands it over once the
+ *  edit has settled, and stores what comes back. Finishers run in registration
+ *  order, each on what the one before returned, one photo at a time in the
+ *  background. Re-registering the same id replaces it, and photos it failed on
+ *  are tried again. Needs Safelight 3.4.0. */
+export interface ThumbnailFinisherContribution {
+    /** Globally unique, e.g. "my-ext.look". */
+    id: string;
+    /** What you would do to the thumbnail of a photo with `edit`, as any text, or
+     *  null for a photo you leave alone, which then costs nothing. Two edits or
+     *  two settings of yours with the same text get the same picture: put in it
+     *  all your result depends on. A thumbnail finished under another text is
+     *  drawn again when its photo is next edited or opened in Develop. Called
+     *  often, so answer at once. */
+    describe(edit: ThumbnailEdit): string | null;
+    /** Change `picture.data` in place and return nothing, or return a picture,
+     *  which may have another size (a frame): it is shown whole, scaled down to
+     *  the thumbnail size when larger. Transparent pixels show as black. A throw,
+     *  or not finishing within a minute, leaves the thumbnail without your part
+     *  until the edit changes. */
+    finish(picture: ThumbnailPicture, context: ThumbnailFinisherContext): Promise<ThumbnailPicture | void>;
+}
+
 /** An icon button in the main window's top bar, beside the built-in icons, e.g.
  *  to open an extension's own store. Re-registering the same id replaces it;
  *  disabling the extension removes it. Needs Safelight 3.2.6. */
@@ -2714,6 +2762,13 @@ export interface SafelightAPI {
     registerThumbnailBadge(c: ThumbnailBadgeContribution): void;
     /** Remove a thumbnail badge this extension registered (by id). */
     unregisterThumbnailBadge(id: string): void;
+    /** Finish the thumbnails of photos whose look you make outside the render
+     *  stages (see ThumbnailFinisherContribution). Re-registering the same id
+     *  replaces it. Needs Safelight 3.4.0. */
+    registerThumbnailFinisher(c: ThumbnailFinisherContribution): void;
+    /** Remove a thumbnail finisher this extension registered (by id). Thumbnails
+     *  it finished stay until their photos are edited or opened in Develop. */
+    unregisterThumbnailFinisher(id: string): void;
     /** Keep project data of yours that isn't in the catalogue (your collections,
      *  a keyword tree) in the open project's history: `read` gives its value for
      *  the open project as JSON, or null for none, when a commit is made, and
@@ -10502,6 +10557,10 @@ export interface RegisteredThumbnailBadge extends ThumbnailBadgeContribution {
     extensionId: string;
 }
 
+export interface RegisteredThumbnailFinisher extends ThumbnailFinisherContribution {
+    extensionId: string;
+}
+
 export interface RegisteredStylesheet extends StylesheetContribution {
     extensionId: string;
 }
@@ -10557,6 +10616,9 @@ export interface RegistryState {
     libraryGroupings: Record<string, RegisteredLibraryGrouping>;
     /** Keyed by contribution id. Badges drawn on grid and Filmstrip thumbnails. */
     thumbnailBadges: Record<string, RegisteredThumbnailBadge>;
+    /** Keyed by contribution id, in registration order. Steps run on the
+     *  thumbnails of the photos they name. */
+    thumbnailFinishers: Record<string, RegisteredThumbnailFinisher>;
     /** Keyed by contribution id, in registration order. CSS applied to every
      *  window after the core styles. */
     stylesheets: Record<string, RegisteredStylesheet>;

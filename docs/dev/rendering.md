@@ -86,6 +86,7 @@ Most pixel work is done with a processing stage, and the phase you pick depends 
 | Warp the image (lens distortion, liquify) | a stage | `geometry` |
 | Replace the tone mapper and the whole scene-to-screen rendering | [`registerPipeline`](api/contributions.md#pipelinecontribution--display-transform) | replaces step 6 |
 | Change the exported file's pixels (mats, watermarks) | [`registerExportProcessor`](api/contributions.md#exportprocessorcontribution) with `processPixels` | after step 8, export only |
+| Show on thumbnails what you do to an export's pixels | [`registerThumbnailFinisher`](api/contributions.md#thumbnailfinishercontribution) | after step 8, thumbnails only |
 | Read the rendered image (scopes, analysis) | [`api.develop.captureFrame`](api/stores.md#apidevelop) | none |
 
 If you're not sure, start with a single stage without passes in `scene-linear` or `display-adjust`. [Your first extension](extensions/first-extension.md) builds one with a panel. [Colour Correction](https://github.com/anthonyreimche/Colour-Correction) is a small real example: one `display-adjust` stage and the panel that drives it.

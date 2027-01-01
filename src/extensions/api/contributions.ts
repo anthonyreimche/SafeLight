@@ -6,7 +6,7 @@
 // Extension contribution shapes: what a plugin registers through the SafelightAPI.
 
 import type { ComponentType } from "react";
-import type { BrushDab, CatalogPhoto, ModuleId } from "@/catalog/types";
+import type { BrushDab, CatalogPhoto, DevelopParams, ModuleId } from "@/catalog/types";
 import type { ParamScope } from "./develop";
 
 export type { ModuleId };
@@ -1885,6 +1885,58 @@ export interface ThumbnailBadgeContribution {
   /** Place in the row, lower = further from the corner. Default 100; core's
    *  file type and flag sit nearest the corner. */
   order?: number;
+}
+
+// ---------------------------------------------------------------------------
+// Thumbnail finishers (an effect made outside the render stages, on thumbnails)
+// ---------------------------------------------------------------------------
+
+/** A photo's picture as its thumbnail shows it: RGBA, top-down, sRGB, 8 bits a
+ *  channel. */
+export interface ThumbnailPicture {
+  data: Uint8ClampedArray;
+  width: number;
+  height: number;
+}
+
+/** The edit a thumbnail shows. */
+export interface ThumbnailEdit {
+  params: DevelopParams;
+  paramBag: Readonly<Record<string, unknown>>;
+}
+
+export interface ThumbnailFinisherContext {
+  photo: CatalogPhoto;
+  edit: ThumbnailEdit;
+  /** Aborts when the result is no longer wanted: the photo's edit changed, the
+   *  person is working in Develop (core asks again later), or the time is up.
+   *  Stop the work then. */
+  signal: AbortSignal;
+}
+
+/** Finishes the thumbnail of a photo whose look your extension makes outside
+ *  the render stages, as an export processor does for an export, such as a
+ *  filter run by a program. Core draws the thumbnail, hands it over once the
+ *  edit has settled, and stores what comes back. Finishers run in registration
+ *  order, each on what the one before returned, one photo at a time in the
+ *  background. Re-registering the same id replaces it, and photos it failed on
+ *  are tried again. Needs Safelight 3.4.0. */
+export interface ThumbnailFinisherContribution {
+  /** Globally unique, e.g. "my-ext.look". */
+  id: string;
+  /** What you would do to the thumbnail of a photo with `edit`, as any text, or
+   *  null for a photo you leave alone, which then costs nothing. Two edits or
+   *  two settings of yours with the same text get the same picture: put in it
+   *  all your result depends on. A thumbnail finished under another text is
+   *  drawn again when its photo is next edited or opened in Develop. Called
+   *  often, so answer at once. */
+  describe(edit: ThumbnailEdit): string | null;
+  /** Change `picture.data` in place and return nothing, or return a picture,
+   *  which may have another size (a frame): it is shown whole, scaled down to
+   *  the thumbnail size when larger. Transparent pixels show as black. A throw,
+   *  or not finishing within a minute, leaves the thumbnail without your part
+   *  until the edit changes. */
+  finish(picture: ThumbnailPicture, context: ThumbnailFinisherContext): Promise<ThumbnailPicture | void>;
 }
 
 // ---------------------------------------------------------------------------

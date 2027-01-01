@@ -40,6 +40,7 @@ import type {
   StylesheetContribution,
   ThemeContribution,
   ThumbnailBadgeContribution,
+  ThumbnailFinisherContribution,
   TopBarButtonContribution,
   WindowContribution,
 } from "./contributions";
@@ -305,6 +306,13 @@ export interface SafelightAPI {
   registerThumbnailBadge(c: ThumbnailBadgeContribution): void;
   /** Remove a thumbnail badge this extension registered (by id). */
   unregisterThumbnailBadge(id: string): void;
+  /** Finish the thumbnails of photos whose look you make outside the render
+   *  stages (see ThumbnailFinisherContribution). Re-registering the same id
+   *  replaces it. Needs Safelight 3.4.0. */
+  registerThumbnailFinisher(c: ThumbnailFinisherContribution): void;
+  /** Remove a thumbnail finisher this extension registered (by id). Thumbnails
+   *  it finished stay until their photos are edited or opened in Develop. */
+  unregisterThumbnailFinisher(id: string): void;
   /** Keep project data of yours that isn't in the catalogue (your collections,
    *  a keyword tree) in the open project's history: `read` gives its value for
    *  the open project as JSON, or null for none, when a commit is made, and
