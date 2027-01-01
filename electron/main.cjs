@@ -45,7 +45,7 @@ const crypto = require("node:crypto");
 const os = require("node:os");
 const { snapUserData } = require("./snap.cjs");
 const { readMaterial, windowOptions, writeMaterial } = require("./window-material.cjs");
-const { createLanguageSetting, say, speak } = require("./language.cjs");
+const { createLanguageSetting, keepLanguagesIn, say, speak } = require("./language.cjs");
 const { macMenu } = require("./mac-menu.cjs");
 const {
   isRuntimeGpuCrash,
@@ -511,6 +511,7 @@ const materialSystem = () => ({
 });
 const materialOptions = () => windowOptions(readMaterial(materialFile()), materialSystem());
 
+const languageFiles = keepLanguagesIn(path.join(userData(), "languages"));
 const languageSetting = createLanguageSetting({
   file: path.join(userData(), "language"),
   systemLanguages: () => app.getPreferredSystemLanguages(),
@@ -524,6 +525,16 @@ function setMenu() {
 
 function chooseLanguage(setting) {
   if (languageSetting.choose(setting)) setMenu();
+}
+
+function keepLanguage(code, text) {
+  languageFiles.keep(code, text);
+  setMenu();
+}
+
+function forgetLanguage(code) {
+  languageFiles.forget(code);
+  setMenu();
 }
 
 const pluginsDir = () => path.join(userData(), "plugins");
@@ -674,6 +685,9 @@ async function registerIpcChannels() {
     extensionConnectHosts,
     gpuBackendState,
     chooseLanguage,
+    languageFiles: languageFiles.texts,
+    keepLanguage,
+    forgetLanguage,
     saveMaterial: (material) => writeMaterial(materialFile(), material),
     isSoftware: () => backend === SOFTWARE_BACKEND,
     setSoftwareRendering,

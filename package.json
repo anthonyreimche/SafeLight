@@ -108,6 +108,7 @@
       "electron/ipc/window.cjs",
       "electron/issue-link.cjs",
       "electron/kept-folders.cjs",
+      "electron/language-files.cjs",
       "electron/language.cjs",
       "electron/locales/de.json",
       "electron/locales/en.json",

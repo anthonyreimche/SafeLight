@@ -9,7 +9,7 @@
 import { useEffect } from "react";
 import { Markdown } from "@/extensions/Markdown";
 import { Button } from "@/extensions/ui-kit";
-import { useLanguage, useT, type LanguageCode } from "@/i18n";
+import { intlLocales, useLanguage, useT, type LanguageCode } from "@/i18n";
 import { ModalWindow } from "@/ui/components/ModalWindow";
 import { pushEscapeHandler } from "@/ui/escape-stack";
 import { openUrl } from "@/update/update-checker";
@@ -22,7 +22,7 @@ const BOX =
 const dateOf = (iso: string, language: LanguageCode): string => {
   const ms = Date.parse(`${iso}T12:00:00`);
   return Number.isFinite(ms)
-    ? new Date(ms).toLocaleDateString(language === "en" ? "en-CA" : language, { year: "numeric", month: "short", day: "numeric" })
+    ? new Date(ms).toLocaleDateString(intlLocales(language), { year: "numeric", month: "short", day: "numeric" })
     : "";
 };
 

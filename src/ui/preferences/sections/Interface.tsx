@@ -4,7 +4,6 @@
 // be preserved in derived versions.
 
 import { t, useT, type CoreKey } from "@/i18n";
-import { useLanguageOptions } from "@/i18n/language-options";
 import { useRegistry } from "@/extensions/registry";
 import { applyTheme, useThemeStore } from "@/extensions/themes";
 import { detachedModule } from "@/state/detach";
@@ -35,6 +34,7 @@ import {
 } from "@/ui/preferences/fields";
 import { closePreferences } from "@/ui/preferences/preferences-store";
 import type { PrefSection } from "@/ui/preferences/section-model";
+import { LanguageField } from "./LanguageField";
 import { LayoutField } from "./LayoutField";
 
 export function InterfaceSection() {
@@ -237,24 +237,6 @@ function CanvasSurroundField() {
         />
       </div>
     </div>
-  );
-}
-
-function LanguageField() {
-  const t = useT();
-  const language = useSettings((s) => s.language);
-  const options = useLanguageOptions();
-  return (
-    <Field label={t("language.label")}>
-      <Select
-        value={language}
-        onChange={(v) => updateSettings({ language: options.find((o) => o.value === v)?.value })}
-        ariaLabel={t("language.label")}
-        title={t("language.tooltip")}
-        className="w-full"
-        options={options}
-      />
-    </Field>
   );
 }
 

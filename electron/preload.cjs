@@ -184,6 +184,9 @@ const privileged = {
     setMaterial: (material) =>
       ipcRenderer.invoke("window:setMaterial", typeof material === "string" ? material : null),
     setLanguage: (setting) => ipcRenderer.invoke("window:setLanguage", String(setting)),
+    languageFiles: () => ipcRenderer.invoke("window:languageFiles"),
+    keepLanguage: (code, text) => ipcRenderer.invoke("window:keepLanguage", String(code), String(text)),
+    forgetLanguage: (code) => ipcRenderer.invoke("window:forgetLanguage", String(code)),
     // The app's pop-outs, opened by the main process: a page that opens a
     // window holds its object and could claim this bridge there first.
     openApp: (kind, module) =>

@@ -37,7 +37,8 @@ function pluralCategory(count: number, language: string): string {
   let rules = pluralRules.get(language);
   if (!rules) {
     try {
-      rules = new Intl.PluralRules(language);
+      // English's rules for a language Intl doesn't know, not the computer's.
+      rules = new Intl.PluralRules([language, "en"]);
     } catch {
       rules = new Intl.PluralRules("en");
     }
