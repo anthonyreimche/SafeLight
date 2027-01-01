@@ -7802,8 +7802,9 @@ export interface LayersAPI {
     useMissing(): readonly string[];
     /** The photo as it reaches its layers, whole, at most `maxEdge` px on its long
      *  edge and 16.7 million pixels. Without `maxEdge` it is as large as Develop
-     *  holds the open photo, at most 4096 px, which comes at once; a larger one, or
-     *  one of another photo, is decoded first, which takes seconds for a RAW. Null
+     *  holds the open photo, at most 4096 px: the first of a session takes a few
+     *  seconds, the next ones come at once. A larger one, or one of another photo,
+     *  is decoded first, which takes seconds for a RAW. Null
      *  when it can't be drawn; rejects while no extension that draws layers is on
      *  (drawnBy). */
     input(options?: LayerPhoto & {

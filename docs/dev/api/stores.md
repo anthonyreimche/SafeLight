@@ -413,7 +413,7 @@ const id = await api.layers.add(await dream(input.image, 3), { name: "Dream", fr
 await api.layers.replace(id, await dream(input.image, 5), { from: input, recipe: { amount: 5 } });
 ```
 
-- `input()` is as large as Develop holds the open photo, up to 4096 px, and comes at once. Ask for more with `maxEdge`, up to 16.7 million pixels: the photo is then decoded first, which takes seconds for a RAW.
+- `input()` is as large as Develop holds the open photo, up to 4096 px. The first of a session takes a few seconds while its program is built; the next ones come at once. Ask for more with `maxEdge`, up to 16.7 million pixels: the photo is then decoded first, which takes seconds for a RAW.
 - `input.image` is an `ImageData` of the whole photo, before its crop, straighten, Transform and lens correction. Hand the input back as `from`, so the picture is laid over the whole photo at whatever size it came out, and follows every later change of the crop.
 - Without `from`, the picture is taken to be of the photo as its crop and Transform show it now, which is what `captureFrame` and an export give you. It stays over that part. With a lens correction it may sit slightly off.
 - A picture is an `ImageData`, an `ImageBitmap` or a `Blob`. It is kept as an 8-bit PNG in sRGB, and made smaller past 16.7 million pixels.

@@ -180,11 +180,18 @@ function changed(): void {
 // The variant the live view's first picture of a photo's layers waits for.
 const FIRST_PICTURE_MS = 1_000;
 let awaited: { asked: string; timer: ReturnType<typeof setTimeout> } | null = null;
+let tookTooLong: string | null = null;
 
 function awaitFirst(asked: string): void {
-  if (awaited?.asked === asked) return;
+  if (awaited?.asked === asked || tookTooLong === asked) return;
   stopAwaiting();
-  awaited = { asked, timer: setTimeout(() => (stopAwaiting(asked), changed()), FIRST_PICTURE_MS) };
+  tookTooLong = null;
+  const giveUp = (): void => {
+    tookTooLong = asked;
+    stopAwaiting(asked);
+    changed();
+  };
+  awaited = { asked, timer: setTimeout(giveUp, FIRST_PICTURE_MS) };
 }
 
 function stopAwaiting(asked = awaited?.asked): void {
@@ -233,12 +240,12 @@ export function liveLayersBag(bag: Record<string, unknown>): Record<string, unkn
     if (layersIn(bag).length === 0) shown.delete(key);
     const owner = typeof name === "string" ? layersVariant(name)?.owner : undefined;
     if (typeof name !== "string" || owner === undefined || stageTextureProviderOwner(key) === undefined) continue;
-    if (failed.has(`${key}#${name}`)) continue;
     if (holdsStageVariant(key, name)) {
       const keys = [key, ...Object.values(layersUniformKeys(key))];
       shown.set(key, { owner, name, entries: Object.fromEntries(keys.map((k) => [k, bag[k]])) });
       continue;
     }
+    if (failed.has(`${key}#${name}`)) continue;
     want(key, name);
     const last = shown.get(key);
     if (last?.owner === owner && holdsStageVariant(key, last.name)) out = { ...out, ...last.entries };

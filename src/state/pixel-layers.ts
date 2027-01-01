@@ -33,7 +33,7 @@ import { BLEND_MODES } from "@/rendering/blend-modes";
 import { WHOLE_IMAGE } from "@/rendering/geometry";
 import { geometryOf } from "@/rendering/photo-geometry";
 import { getRenderBridge } from "@/rendering/render-bridge";
-import { liveSourceIsFinal } from "@/rendering/render-bridge/live-status";
+import { hasLiveView, liveSourceIsFinal } from "@/rendering/render-bridge/live-status";
 import { mat3Mul } from "@/rendering/transform";
 import { layersTexture } from "@/rendering/webgl/stage-layers";
 import { photoById, useCatalogStore } from "./catalog-store";
@@ -284,14 +284,6 @@ export function layersDrawnBy(): { id: string; name: string } | null {
 /** As large as Develop holds a layer (SHARED_LAYERS_EDGE). */
 const DEFAULT_INPUT_EDGE = 4096;
 
-/** The long edge of the photo's own source the live view holds, or null while it
- *  holds none of photo `photoId`. */
-function heldEdge(photoId: string): number | null {
-  if (!isOpen(photoId) || !liveSourceIsFinal()) return null;
-  const { width, height } = useDevelopStore.getState().sourceSize;
-  return Math.max(width, height) || null;
-}
-
 /** The photo as it reaches its layers, whole, at most `maxEdge` px on its long
  *  edge (left out: as large as Develop holds the open photo) and never more than a
  *  layer may hold: what to make a layer from. Null when the photo can't be drawn.
@@ -301,24 +293,26 @@ export async function layerInput({ photoId, maxEdge }: LayerPhoto & { maxEdge?: 
   const stage = drawingStage(useRegistry.getState().processingStages);
   if (!stage) throw new MessageError("develop.layers.notDrawn");
   const edit = await editOf(photo);
-  const aspect = photo.width > 0 && photo.height > 0 ? Math.max(photo.width, photo.height) / Math.min(photo.width, photo.height) : 1;
-  const asked = maxEdge ?? Math.min(DEFAULT_INPUT_EDGE, heldEdge(photo.id) ?? DEFAULT_INPUT_EDGE);
-  const edge = Math.floor(Math.min(asked, Math.sqrt(MAX_LAYER_PIXELS * aspect)));
-  const source = (await liveStageSource(photo, edit, stage.id, edge)) ?? (await renderPhotoStageSource(photo.id, edit.params, withoutLayers(edit.paramBag), stage.id, edge));
+  const [long, short] = photo.width > photo.height ? [photo.width, photo.height] : [photo.height, photo.width];
+  const edge = Math.floor(Math.min(maxEdge ?? DEFAULT_INPUT_EDGE, Math.sqrt(MAX_LAYER_PIXELS * (short > 0 ? long / short : 1))));
+  const live = await liveStageSource(photo.id, edit, stage.id, edge);
+  const enough = live && (maxEdge === undefined || Math.max(live.width, live.height) >= Math.min(edge, long));
+  const source = enough ? live : await renderPhotoStageSource(photo.id, edit.params, withoutLayers(edit.paramBag), stage.id, edge);
   if (!source) return null;
   return { photoId: photo.id, key: layerInputKey(edit), image: new ImageData(source.data, source.width, source.height) };
 }
 
-/** The open photo's from the source the view holds, when that is the photo's own,
- *  as large as asked, and the view draws the edit as it is stored. */
-async function liveStageSource(photo: CatalogPhoto, { params }: Edit, stage: string, edge: number): Promise<StageSource | null> {
-  const held = heldEdge(photo.id);
-  if (held === null) return null;
-  const { sourceSize, bypassedPanels, previewParams } = useDevelopStore.getState();
-  const own = Math.max(sourceSize.fullWidth, sourceSize.fullHeight);
-  if (held < Math.min(edge, own) || previewParams !== null || Object.values(bypassedPanels).some(Boolean)) return null;
+const OWN_SOURCE_MS = 3_000;
+
+/** The open photo's from the source the view holds, no larger than that is, once
+ *  it is the photo's own: one just opened is still waiting for it. Null when that
+ *  doesn't come, or the view draws something other than the edit as it is stored. */
+async function liveStageSource(photoId: string, { params }: Edit, stage: string, edge: number): Promise<StageSource | null> {
+  const until = performance.now() + OWN_SOURCE_MS;
+  const ours = (): boolean => isOpen(photoId) && hasLiveView();
+  while (ours() && !liveSourceIsFinal() && performance.now() < until) await new Promise((resolve) => setTimeout(resolve, 50));
+  const { bypassedPanels, previewParams } = useDevelopStore.getState();
+  if (!ours() || !liveSourceIsFinal() || previewParams !== null || Object.values(bypassedPanels).some(Boolean)) return null;
   const source = await getRenderBridge().captureStageSource(params, stage, edge);
-  return isOpen(photo.id) ? source : null;
+  return isOpen(photoId) ? source : null;
 }
-
-

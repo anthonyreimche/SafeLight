@@ -158,16 +158,18 @@ it("has the live view wait for a photo's first layers alone, and not for long", 
   show();
   expect(awaitsFirstLayers()).toBe(true);
   await vi.waitFor(() => expect(awaitsFirstLayers()).toBe(false));
-  stop();
   await addLayer("acme", solid(2, 2, [8, 8, 8, 255]), { from });
-  liveLayersBag(bag());
+  show();
   expect(awaitsFirstLayers()).toBe(false);
   liveLayersBag({});
   setCatalogStorage({ ...catalogStorage(), getPhotoBlob: () => new Promise(() => {}) });
   s().setDynParam(LAYERS_KEY, [{ ...open()[0], pixels: { id: "d".repeat(32), width: 2, height: 2 } }]);
-  liveLayersBag(bag());
+  show();
   expect(awaitsFirstLayers()).toBe(true);
   await vi.waitFor(() => expect(awaitsFirstLayers()).toBe(false), { timeout: 2_000 });
+  show();
+  expect(awaitsFirstLayers()).toBe(false);
+  stop();
 });
 
 it("holds the live view's layers while they are hidden, and lets them go with the photo", async () => {

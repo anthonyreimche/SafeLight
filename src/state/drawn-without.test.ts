@@ -44,8 +44,10 @@ import { useExternalPluginsSettled } from "@/extensions/startup";
 import type { ProcessingStageContribution } from "@/extensions/types";
 import { previewShowsEdit } from "@/hooks/preview-shows-edit";
 import { registerMaskComponentKind, unregisterMaskComponentKindsOf } from "@/rendering/mask-component-kinds";
+import { LAYERS_KEY } from "@/catalog/pixel-layers";
+import { LAYERS_STAGE } from "@/rendering/webgl/stage-layers.fixtures";
 import { useCatalogStore } from "./catalog-store";
-import { watchReturnedParts } from "./drawn-without";
+import { lacksDrawablePart, undrawableParts, watchReturnedParts } from "./drawn-without";
 import { refreshStoredThumbnails, regenerateEditedThumbnail } from "./edited-thumbnail";
 import { previewFrameCrop, previewIsWanted } from "./framed-preview";
 import { useSettings } from "./settings-store";
@@ -203,6 +205,17 @@ describe("a preview drawn while an extension its edit uses is off", () => {
     turnOn();
     await pass(5000);
     expect(drawn()).toEqual(["a"]);
+  });
+
+  it("is drawn again when whatever draws its pixel layers is back, and lacks nothing while it is on", async () => {
+    const layers = { [LAYERS_KEY]: [{ id: "l", name: "", by: "x", visible: true, opacity: 1, blend: 0, turn: 0, pixels: { id: "a".repeat(32), width: 1, height: 1 } }] };
+    await edit("a", look(), layers);
+    drawn();
+    registerProcessingStage(EXT, LAYERS_STAGE);
+    await pass(5000);
+    expect(drawn()).toEqual(["a"]);
+    expect(lacksDrawablePart(shown("a").previewEdit)).toBe(false);
+    expect(undrawableParts(look(), layers, ASSHOT)).toEqual([]);
   });
 
   it("is drawn again when the kind of one of its mask components is back", async () => {
