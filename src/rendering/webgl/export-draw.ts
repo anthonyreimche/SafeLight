@@ -141,6 +141,13 @@ export function targetFormat(gl: WebGL2RenderingContext, target: ExportTarget): 
 // rather than a second whole frame at twice the codes' size.
 const BAND_ROWS = 64;
 
+// A row of floats as codes. On its own, so that it is compiled for this alone: it
+// runs for every sample of a full-size frame.
+function quantiseRow(floats: Float32Array, codes: Uint16Array): void {
+  const samples = floats.length;
+  for (let i = 0; i < samples; i++) codes[i] = quantise16(floats[i]);
+}
+
 // The bottom w×h of the bound target as 16-bit codes, top-down: readPixels hands
 // the rows back bottom-up. A float target is quantized with quantise16. `codes`
 // holds exactly that many.
@@ -163,9 +170,8 @@ function readCodes(gl: WebGL2RenderingContext, read: number, w: number, h: numbe
     const rows = Math.min(BAND_ROWS, h - y);
     gl.readPixels(0, y, w, rows, gl.RGBA, gl.FLOAT, band);
     for (let r = 0; r < rows; r++) {
-      const from = r * stride;
       const to = (h - 1 - y - r) * stride;
-      for (let i = 0; i < stride; i++) codes[to + i] = quantise16(band[from + i]);
+      quantiseRow(band.subarray(r * stride, (r + 1) * stride), codes.subarray(to, to + stride));
     }
   }
 }
