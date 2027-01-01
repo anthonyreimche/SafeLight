@@ -8,6 +8,7 @@
 // (frame-job.ts), with what the decoder reported of the photo.
 
 import { runExtensionDecoder, type ExtensionChainEntry, type OwnedDecodedImage } from "@/catalog/image-decoders";
+import { isOfficialOwner } from "@/catalog/official-decoders";
 import { normalizeRotation, orientationToRotation } from "@/catalog/orient";
 import type { DecodeRequest } from "./decode-request";
 import type { DecodeFailure, RawFloatImage } from "./decode-result";
@@ -25,6 +26,9 @@ export interface RawDecodeRequest extends DecodeRequest {
    *  that isn't upright is turned upright by it along with `turn`, so the frame
    *  and its cache entry come out as libraw's do. */
   orientation?: number;
+  /** The version of Safelight's own decoder to read the file as, when it isn't the
+   *  one that runs (catalog/decoded-as.ts). Another extension's decoder isn't told. */
+  readAs?: string;
   /** Decoders whose final verdict on the file is "unsupported", by marker id
    *  (raw-cache.ts decoderMarkerId): the decode passes them by. */
   ruledOut?: ReadonlySet<string>;
@@ -80,6 +84,7 @@ export async function decodeWithExtension(
   request: RawDecodeRequest | undefined,
   read?: () => Promise<ArrayBuffer>,
 ): Promise<RawFloatImage | DecodeFailure> {
+  const readAs = isOfficialOwner(entry.owner) ? request?.readAs : undefined;
   const outcome = await runExtensionDecoder(entry, file, {
     name,
     ...(request?.targetEdge ? { targetEdge: request.targetEdge } : {}),
@@ -89,6 +94,7 @@ export async function decodeWithExtension(
     ...(request?.asShotMultipliers ? { asShotMultipliers: request.asShotMultipliers } : {}),
     background: request?.background ?? false,
     ...(request?.orientation !== undefined ? { orientation: request.orientation } : {}),
+    ...(readAs !== undefined ? { readAs } : {}),
     ...(read ? { read } : {}),
     ...(request?.signal ? { signal: request.signal } : {}),
   });

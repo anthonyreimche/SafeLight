@@ -80,6 +80,12 @@ export interface CatalogPhoto {
    *  3.3.1 not looked at yet, which reads as 1, and on every other format. Needs
    *  Safelight 3.3.1. */
   fileReading?: number;
+  /** Which version of Safelight's own decoder the photo's edits were made on
+   *  (decoded-as.ts), as "<decoder>@<version>": "libraw@0.22.1+4". The photo is
+   *  read as that version, where the one that runs can (ImageDecoderContribution.
+   *  readsAs), until Update processing moves it on. Undefined on a photo without
+   *  edits, which is read by the version that runs. Needs Safelight 3.4.0. */
+  decodedAs?: string;
   /** Names the contents of the photo's file, and moves when the file is read
    *  again (Re-import, api.library.importInPlace, or an open that finds it saved
    *  since) with others in it, or opens at another size (file-revision.ts):

@@ -29,6 +29,7 @@ import {
 import type { ChainEntry } from "./image-decoders";
 import { cutSourceSample } from "@/rendering/source-sample";
 import { getSettings } from "@/state/settings-store";
+import { readAsOf } from "./decoded-as";
 import { fileReadAgainSince, rememberLearned, hasCameraMatch, learnedMatch } from "./decode-learned";
 import { emitCacheEntryFilled } from "./cache-events";
 import { isSourceFile, sourceOriginalHeld } from "@/project/library-sources";
@@ -123,6 +124,7 @@ async function decodeIntoCache(
       ...(turn ? { turn } : {}),
       ...(orientation !== undefined ? { orientation } : {}),
       ...(asShotMultipliers ? { asShotMultipliers } : {}),
+      ...readAsOf(photo),
       ...(ruledOut ? { ruledOut } : {}),
     },
     photo.relPath,

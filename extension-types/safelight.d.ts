@@ -136,6 +136,10 @@ export interface ImageDecodeRequest {
     /** The photo's EXIF orientation tag (1 to 8), when known. Core turns an image
      *  that answers `oriented: false` by it. Needs Safelight 3.4.0. */
     orientation?: number;
+    /** An earlier version of your decoder to read the file as, one of your
+     *  `readsAs`: the photo was edited on its output. Without it, read the file as
+     *  your decoder does now. Needs Safelight 3.4.0. */
+    readAs?: string;
     /** The file's bytes, yours to change or hand to a Worker: cheaper than
      *  `file.arrayBuffer()`, as Safelight may hold them already. Each call gives a
      *  buffer of its own. Needs Safelight 3.4.0. */
@@ -305,6 +309,12 @@ export interface ImageDecoderContribution {
      *  RAW cache) are filed under it, so a new version decodes afresh. Default
      *  "1". */
     version?: string;
+    /** The earlier versions this one can still read files as, such as
+     *  ["0.22.1+4"]: a photo edited on one of them is asked for as it
+     *  (ImageDecodeRequest.readAs) and looks the same, until its person chooses
+     *  Update processing. For Safelight's own decoders, whose version a photo keeps
+     *  (CatalogPhoto.decodedAs). Needs Safelight 3.4.0. */
+    readsAs?: readonly string[];
     /** The file extensions it reads, such as [".heic", ".heif"] or [".cr3"]:
      *  only extensions Safelight already imports. */
     extensions: readonly string[];
@@ -469,6 +479,12 @@ export interface CatalogPhoto {
      *  3.3.1 not looked at yet, which reads as 1, and on every other format. Needs
      *  Safelight 3.3.1. */
     fileReading?: number;
+    /** Which version of Safelight's own decoder the photo's edits were made on
+     *  (decoded-as.ts), as "<decoder>@<version>": "libraw@0.22.1+4". The photo is
+     *  read as that version, where the one that runs can (ImageDecoderContribution.
+     *  readsAs), until Update processing moves it on. Undefined on a photo without
+     *  edits, which is read by the version that runs. Needs Safelight 3.4.0. */
+    decodedAs?: string;
     /** Names the contents of the photo's file, and moves when the file is read
      *  again (Re-import, api.library.importInPlace, or an open that finds it saved
      *  since) with others in it, or opens at another size (file-revision.ts):
@@ -5224,7 +5240,7 @@ export type LoadedPreview = Blob & {
 };
 
 /** What a background rebuild of a photo changed (see mergeRebuiltPhoto). */
-export type RebuiltChange = Partial<Pick<CatalogPhoto, "thumbnailBlob" | "thumbnailUrl" | "previewEdit" | "width" | "height" | "rotation" | "exif" | "decodeError" | "fileSize" | "mimeType" | "dateCreated" | "metadataPending" | "undatedBy" | "fileReading" | "fileRevision" | "fileModified" | "fileHash">>;
+export type RebuiltChange = Partial<Pick<CatalogPhoto, "thumbnailBlob" | "thumbnailUrl" | "previewEdit" | "width" | "height" | "rotation" | "exif" | "decodeError" | "fileSize" | "mimeType" | "dateCreated" | "metadataPending" | "undatedBy" | "fileReading" | "decodedAs" | "fileRevision" | "fileModified" | "fileHash">>;
 
 export interface CatalogState {
     photos: CatalogPhoto[];
@@ -5292,6 +5308,15 @@ export interface CatalogState {
      *  profiles from now on, as one undo step. Update processing does this and
      *  draws the photos again. Needs Safelight 3.3.1. */
     readInFull: (ids: string[]) => Promise<void>;
+    /** Read the photos by the version of Safelight's decoder that runs, rather than
+     *  the one their edits were made on, as one undo step. Update processing does
+     *  this and draws the photos again. Needs Safelight 3.4.0. */
+    readByCurrentDecoder: (ids: string[]) => Promise<void>;
+    /** Core's own: note the decoder version the photos' edits were made on, by photo
+     *  id. Needs Safelight 3.4.0. */
+    noteDecodedAs: (notes: ReadonlyMap<string, string>) => Promise<void>;
+    /** Core's own: show such notes the storage made already. Needs Safelight 3.4.0. */
+    showDecodedAs: (notes: ReadonlyMap<string, string>) => void;
     setRating: (id: string, rating: number) => Promise<void>;
     setColorLabel: (id: string, label: ColorLabel) => Promise<void>;
     setFlag: (id: string, flag: FlagStatus) => Promise<void>;
@@ -11980,7 +12005,7 @@ export type BandWeight = (distance: number, radius: number) => number;
  *  storage's origin, which orders two changes stamped at the same time. */
 export type ChangeStamp = [at: number, by: string];
 
-export type PhotoGroup = "location" | "shape" | "file" | "rating" | "colorLabel" | "flag" | "keywords" | "decodeError" | "copyName" | "stack" | "inputProfile" | "fileReading" | "created";
+export type PhotoGroup = "location" | "shape" | "file" | "rating" | "colorLabel" | "flag" | "keywords" | "decodeError" | "copyName" | "stack" | "inputProfile" | "fileReading" | "decodedAs" | "created";
 
 /** A photo record's stamps, by group. */
 export type PhotoStamps = Partial<Record<PhotoGroup, ChangeStamp>>;

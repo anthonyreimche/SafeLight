@@ -15,6 +15,7 @@ import { encodeFrameHalves, encodeFrameLuma } from "@/raw/frame-bridge";
 import { NATIVE_FRAME_MAX_PIXELS, NATIVE_RGB_MAX_PIXELS, type NativeFrame } from "@/raw/native-frame";
 import { isSourceFile, sourceOriginalHeld } from "@/project/library-sources";
 import { manualRotation, normalizeRotation } from "./orient";
+import { readAsOf } from "./decoded-as";
 import { verifyPermission } from "./permissions";
 
 /** A photo's RAW decoded at full size: half-float linear luminance, one per
@@ -62,6 +63,7 @@ export async function decodeNativeFrame(
     ...(turn ? { turn } : {}),
     ...(orientation !== undefined ? { orientation } : {}),
     ...(asShotMultipliers ? { asShotMultipliers } : {}),
+    ...readAsOf(photo),
   };
   try {
     const f = await decodeRawToFloat(file, request, photo.relPath);

@@ -55,7 +55,7 @@ import {
   type ChainEntry,
   type ExtensionChainEntry,
 } from "@/catalog/image-decoders";
-import { officialDecoderComing } from "@/catalog/official-decoders";
+import { earlierVersion, officialDecoderComing } from "@/catalog/official-decoders";
 import { normalizeRotation, orientationToRotation } from "@/catalog/orient";
 import { noteUndecoded } from "@/catalog/undecoded";
 import type { DecodeRequest } from "./decode-request";
@@ -107,7 +107,7 @@ const LIBRAW: ChainEntry = { id: "libraw", owner: "core", label: "Built-in" };
  *  the photo's orientation too. */
 function askedOf(request: RawDecodeRequest | undefined, chain: RawChain): string {
   const asked = [request?.targetEdge ?? 0, request?.turn ?? 0, request?.cacheEdge ?? 0].join(":");
-  if (!chain.entries.some(isExtension)) return asked;
+  if (!chain.entries.some(isExtension)) return chain.signature ? `${asked}:${chain.signature}` : asked;
   return `${asked}:${orientationToRotation(request?.orientation)}:${chain.signature}`;
 }
 
@@ -162,12 +162,13 @@ interface RawChain {
 }
 
 /** The decoders that read the RAW named `name` of `size` bytes, without
- *  those known to decline it; libraw alone for a name no RAW format claims. */
-function rawChain(name: string, size: number): RawChain {
+ *  those known to decline it; libraw alone for a name no RAW format claims.
+ *  `readAs`: the version libraw reads it as, when that isn't the one that runs. */
+function rawChain(name: string, size: number, readAs?: string): RawChain {
   const format = formatOf(name);
   const entries = format?.raw ? answeringChain(format.id, name, size) : [];
   if (!format?.raw || entries.length === 0) return { entries: [LIBRAW], signature: "" };
-  return { entries, signature: signatureOf(entries) };
+  return { entries, signature: signatureOf(entries, readAs) };
 }
 
 /** Ask the decoders ahead of libraw that check files first whether they read
@@ -202,7 +203,9 @@ export async function decodeRawToFloat(
   // Its version is part of what the decode is kept under.
   const coming = officialDecoderComing("libraw");
   if (coming) await coming;
-  const chain = rawChain(name, file.size);
+  const readAs = earlierVersion("libraw", request?.readAs);
+  if (request?.readAs !== readAs) request = { ...request, readAs };
+  const chain = rawChain(name, file.size, readAs);
   const ruledOut = request?.ruledOut;
   const tried = ruledOut ? chain.entries.filter((entry) => !ruledOut.has(decoderMarkerId(entry))) : chain.entries;
   const decoders = { tried, extended: chain.entries.some(isExtension), signature: chain.signature };

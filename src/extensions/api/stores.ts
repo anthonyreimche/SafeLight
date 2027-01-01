@@ -206,6 +206,7 @@ export type RebuiltChange = Partial<
     | "metadataPending"
     | "undatedBy"
     | "fileReading"
+    | "decodedAs"
     | "fileRevision"
     | "fileModified"
     | "fileHash"
@@ -274,6 +275,15 @@ export interface CatalogState {
    *  profiles from now on, as one undo step. Update processing does this and
    *  draws the photos again. Needs Safelight 3.3.1. */
   readInFull: (ids: string[]) => Promise<void>;
+  /** Read the photos by the version of Safelight's decoder that runs, rather than
+   *  the one their edits were made on, as one undo step. Update processing does
+   *  this and draws the photos again. Needs Safelight 3.4.0. */
+  readByCurrentDecoder: (ids: string[]) => Promise<void>;
+  /** Core's own: note the decoder version the photos' edits were made on, by photo
+   *  id. Needs Safelight 3.4.0. */
+  noteDecodedAs: (notes: ReadonlyMap<string, string>) => Promise<void>;
+  /** Core's own: show such notes the storage made already. Needs Safelight 3.4.0. */
+  showDecodedAs: (notes: ReadonlyMap<string, string>) => void;
 
   setRating: (id: string, rating: number) => Promise<void>;
   setColorLabel: (id: string, label: ColorLabel) => Promise<void>;
