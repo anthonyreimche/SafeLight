@@ -20,6 +20,7 @@ import {
 } from "./update-checker";
 import type { UpdateSupport } from "@/extensions/types";
 import { DismissButton } from "@/ui/components/DismissButton";
+import { SnapStoreButton } from "./SnapStoreButton";
 
 
 // Re-check cadence while the app stays open. Matches the extension poll.
@@ -137,6 +138,7 @@ function BannerInstall({
           View release
         </button>
       )}
+      {support === "store" && <SnapStoreButton className="px-2.5 py-1 text-[11px]" />}
       {(support === "install" || support === "restart") &&
         (dlState === "downloading" ? (
           <span className="text-[11px] text-text-muted">Downloading…</span>

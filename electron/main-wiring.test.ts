@@ -1095,6 +1095,19 @@ describe("outdated launcher", () => {
   });
 });
 
+describe("a copy from the Microsoft Store", () => {
+  // Data written to AppData first would be deleted with the app.
+  it("has its data folder before anything asks where that is", () => {
+    const set = MAIN.indexOf('require("./store-copy.cjs").useStoreDataFolder(app, process);');
+    expect(set).toBeGreaterThan(0);
+    expect(MAIN.indexOf('getPath("userData")')).toBeGreaterThan(set);
+  });
+
+  it("tells the updater the Store updates it", () => {
+    expect(MAIN).toMatch(/windowsStore: process\.windowsStore === true,/);
+  });
+});
+
 // Electron denies whatever this handler doesn't grant: with "fullscreen" left
 // out, F and a slideshow's full screen did nothing (#439).
 describe("permissions the app's pages are granted", () => {

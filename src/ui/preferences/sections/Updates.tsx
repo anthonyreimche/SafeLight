@@ -13,11 +13,13 @@ import {
   installVersion,
   openUrl,
   resolveCurrentVersion,
+  updatedByMicrosoftStore,
   updateSupportFor,
   type CheckResult,
   type ReleaseEntry,
   type UpdateChannel,
 } from "@/update/update-checker";
+import { SnapStoreButton } from "@/update/SnapStoreButton";
 import { btnCls, Field, OptionRow, ToggleField } from "@/ui/preferences/fields";
 import type { PrefSection } from "@/ui/preferences/section-model";
 import { isPrerelease } from "@/update/semver";
@@ -25,14 +27,17 @@ import { t, useT } from "@/i18n";
 
 /** View release + Download where this copy can install the release (Update &
  *  restart where it replaces itself), or one Open release page button where
- *  it can't. `goBackTo` names the earlier version an install would go back to. */
+ *  it can't. `goBackTo` names the earlier version an install would go back to.
+ *  `inHistory` leaves out the store, which only has the newest version. */
 function ReleaseActions({
   release,
   goBackTo,
+  inHistory = false,
   className = "",
 }: {
   release: Pick<ReleaseEntry, "tag" | "releasesUrl" | "assetNames">;
   goBackTo?: string;
+  inHistory?: boolean;
   className?: string;
 }) {
   const t = useT();
@@ -70,6 +75,7 @@ function ReleaseActions({
       >
         {t("prefs.updates.viewRelease")}
       </button>
+      {support === "store" && !inHistory && <SnapStoreButton className="shrink-0 px-2 py-0.5 text-[10px]" />}
       {(support === "install" || support === "restart") &&
         (state === "downloading" ? (
           <span className="shrink-0 text-[10px] text-text-muted">{t("prefs.updates.downloading")}</span>
@@ -201,6 +207,17 @@ export function UpdatesSection() {
   const [releases, setReleases] = useState<ReleaseEntry[] | null>(null);
   const [loadingReleases, setLoadingReleases] = useState(false);
   const [releasesError, setReleasesError] = useState<string | null>(null);
+  const [byStore, setByStore] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    void updatedByMicrosoftStore().then((is) => {
+      if (alive) setByStore(is);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const checkNow = async (on: UpdateChannel) => {
     setChecking(true);
@@ -230,43 +247,49 @@ export function UpdatesSection() {
 
   return (
     <div className="flex flex-col gap-4">
-      <ToggleField
-        label={t("prefs.updates.checkOnStartup")}
-        hint={t("prefs.updates.checkOnStartup.hint")}
-        checked={checkForUpdates}
-        onChange={(v) => updateSettings({ checkForUpdates: v })}
-      />
+      {byStore ? (
+        <p className="text-[11px] text-text-secondary">{t("prefs.updates.byMicrosoftStore")}</p>
+      ) : (
+        <>
+          <ToggleField
+            label={t("prefs.updates.checkOnStartup")}
+            hint={t("prefs.updates.checkOnStartup.hint")}
+            checked={checkForUpdates}
+            onChange={(v) => updateSettings({ checkForUpdates: v })}
+          />
 
-      <Field
-        label={t("prefs.updates.channel")}
-        hint={t("prefs.updates.channel.hint")}
-      >
-        <OptionRow<UpdateChannel>
-          value={channel}
-          options={[
-            { value: "all", label: t("prefs.updates.channel.all") },
-            { value: "stable", label: t("prefs.updates.channel.stable") },
-          ]}
-          onChange={(v) => void pickChannel(v)}
-        />
-      </Field>
+          <Field
+            label={t("prefs.updates.channel")}
+            hint={t("prefs.updates.channel.hint")}
+          >
+            <OptionRow<UpdateChannel>
+              value={channel}
+              options={[
+                { value: "all", label: t("prefs.updates.channel.all") },
+                { value: "stable", label: t("prefs.updates.channel.stable") },
+              ]}
+              onChange={(v) => void pickChannel(v)}
+            />
+          </Field>
 
-      <div className="border-t border-border-subtle pt-3" />
+          <div className="border-t border-border-subtle pt-3" />
 
-      <Field label={t("prefs.updates.manualCheck")}>
-        <button
-          onClick={() => void checkNow(channel)}
-          disabled={checking}
-          className={btnCls}
-        >
-          {checking ? t("prefs.updates.checking") : t("prefs.updates.checkNow")}
-        </button>
-        {result && (
-          <div className="mt-2">
-            <CheckResultBadge result={result} onDismiss={() => setResult(null)} />
-          </div>
-        )}
-      </Field>
+          <Field label={t("prefs.updates.manualCheck")}>
+            <button
+              onClick={() => void checkNow(channel)}
+              disabled={checking}
+              className={btnCls}
+            >
+              {checking ? t("prefs.updates.checking") : t("prefs.updates.checkNow")}
+            </button>
+            {result && (
+              <div className="mt-2">
+                <CheckResultBadge result={result} onDismiss={() => setResult(null)} />
+              </div>
+            )}
+          </Field>
+        </>
+      )}
 
       <div className="border-t border-border-subtle pt-3" />
 
@@ -308,7 +331,7 @@ export function UpdatesSection() {
                   </span>
                 )}
                 {r.opensSavedWork ? (
-                  <ReleaseActions release={r} className="ml-auto" />
+                  <ReleaseActions release={r} inHistory className="ml-auto" />
                 ) : (
                   <div className="ml-auto flex shrink-0 items-center gap-2">
                     <span className="text-[10px] text-text-muted" title={t("prefs.updates.cantOpen", { release: r.version })}>
