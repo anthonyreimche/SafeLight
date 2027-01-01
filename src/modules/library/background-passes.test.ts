@@ -68,8 +68,7 @@ vi.mock("@/raw/raw-preview", async (importOriginal) => ({
       : null,
 }));
 
-vi.mock("@/raw/netpbm", () => ({ isNetpbmName: () => false, decodeNetpbm: async () => null }));
-vi.mock("@/raw/tiff-image", () => ({ isTiffName: () => false, decodeTiff: async () => null }));
+vi.mock("@/raw/netpbm", () => ({ isNetpbmName: () => false }));
 vi.mock("./import-thumb-task", () => ({
   createThumbnail: async () => {
     h.thumbnails++;
