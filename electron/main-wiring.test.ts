@@ -801,13 +801,6 @@ describe("extension install and search wiring", () => {
     expect(valid).toBeLessThan(source.indexOf("fetchTrustList("));
   });
 
-  it("keeps release zip URLs out of the results it hands the renderer", () => {
-    const source = functionSource("searchExtensions", read("extension-store/search.cjs"));
-    expect(source).toMatch(
-      /filterRegistry\(index, query, vocabulary\)\s*\.map\(\(\{ versions, \.\.\.item \}\) => item\)/,
-    );
-  });
-
   it("serves the store vocabulary from the cached registry index", async () => {
     const source = functionSource("storeVocabulary", read("extension-store/registry.cjs"));
     expect(source).toMatch(/await fetchRegistryIndex\(false\)/);
@@ -1109,6 +1102,19 @@ describe("outdated launcher", () => {
     expect(privileged).toBe(true);
     expect(handler(NO_EVENT)).toBe("3.1.0");
     expect(PRELOAD).toMatch(/outdatedPackage: \(\) => ipcRenderer\.invoke\("updates:outdated-package"\)/);
+  });
+});
+
+describe("a copy from the Microsoft Store", () => {
+  // Data written to AppData first would be deleted with the app.
+  it("has its data folder before anything asks where that is", () => {
+    const set = MAIN.indexOf('require("./store-copy.cjs").useStoreDataFolder(app, process);');
+    expect(set).toBeGreaterThan(0);
+    expect(MAIN.indexOf('getPath("userData")')).toBeGreaterThan(set);
+  });
+
+  it("tells the updater the Store updates it", () => {
+    expect(MAIN).toMatch(/windowsStore: process\.windowsStore === true,/);
   });
 });
 

@@ -17,8 +17,6 @@ import { FlaggedBadge, VerifiedBadge } from "./TrustBadges";
 import { useExtStoreUI } from "./store-ui";
 import { useRunningPlugins } from "./running-plugins";
 import { categoriesOf, typeOf } from "./store-categories";
-import { installBlock, runnableVersion } from "./release-picks";
-import { useLatestRemote } from "./use-latest-remote";
 import { Switch } from "@/ui/components/Switch";
 import { ContextMenu, type ContextMenuEntry } from "@/ui/components/ContextMenu";
 import { DiscontinuedBar } from "./DiscontinuedBar";
@@ -217,12 +215,6 @@ export function ExtensionCard({
   );
   const verified = useIsVerified(result.fullName);
   const banned = useBannedReason(result.fullName);
-  // A latest this build can't run gives way to the newest version that does;
-  // with none, the extension doesn't exist here and the card isn't drawn.
-  const owned = installed || !!manage;
-  const registryBlock = installBlock(result.versions, __APP_VERSION__);
-  const remote = useLatestRemote(result.fullName, registryBlock !== null && !owned);
-  const runsHere = owned || registryBlock === null || !!runnableVersion(remote, __APP_VERSION__);
   const cardRef = useRef<HTMLDivElement>(null);
   const owner = result.fullName.split("/")[0];
   const avatar = result.avatarUrl ?? `https://github.com/${owner}.png?size=120`;
@@ -285,8 +277,6 @@ export function ExtensionCard({
     // Mount-only: index is the position at first paint; re-filtering remounts.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  if (!runsHere) return null;
 
   const controls = manage ? (
       <div className="flex shrink-0 items-center gap-1.5">

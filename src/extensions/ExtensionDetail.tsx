@@ -15,13 +15,11 @@ import type { ExtensionManifest, ExtensionSearchResult } from "./types";
 import { useExtStoreUI, loadRepoMeta, loadReadme, loadReleases, updateNote } from "./store-ui";
 import {
   LATEST,
-  appBlock,
-  installBlock,
   latestFull,
+  noVersionHere,
   releaseBlock,
   releasesBetween,
   runnableReleases,
-  runnableVersion,
   sameVersion,
   versionChoices,
 } from "./release-picks";
@@ -262,12 +260,9 @@ export function ExtensionDetail({
   const expanded = useContext(StoreExpanded);
 
   // What Install fetches for an extension not yet installed: the newest
-  // version that runs here. When none does, the button greys out instead of
-  // failing (the registry's record says so before the repo's latest lands).
-  const installBlocked = runnableVersion(latestRemote, __APP_VERSION__)
-    ? null
-    : (installBlock(target.search?.versions, __APP_VERSION__) ??
-      appBlock(latestRemote?.minAppVersion, __APP_VERSION__));
+  // version that runs here. When none does, the page says why in the button's
+  // place (the registry's record knows before the repo's latest lands).
+  const installBlocked = noVersionHere(target.search?.versions, latestRemote, __APP_VERSION__);
 
   // The version picker: LATEST follows new releases, any other value is a
   // version to install.
@@ -520,17 +515,16 @@ export function ExtensionDetail({
         {!target.installed && repo && !banned && !chosen && installBlocked && (
           <span className="text-[11px] text-text-muted">{installBlocked}</span>
         )}
-        {!target.installed && repo && !banned && !chosen && (
+        {!target.installed && repo && !banned && !chosen && !installBlocked && (
           <button
-            disabled={busy !== null || pending.has(repo) || installBlocked !== null}
+            disabled={busy !== null || pending.has(repo)}
             onClick={() => onInstall(repo)}
             title={
-              installBlocked ??
-              (vstatus === "verified"
+              vstatus === "verified"
                 ? "A maintainer code-reviewed this at a point in time — not a guarantee of safety. Runs with full access to your photos, metadata and files."
                 : vstatus === "stale"
                   ? "The verified review covered an earlier version; this version is newer and has not been reviewed. Runs with full access — install at your own risk."
-                  : "Not reviewed — third-party code that runs with full access to your photos, metadata and files. Install at your own risk.")
+                  : "Not reviewed — third-party code that runs with full access to your photos, metadata and files. Install at your own risk."
             }
             className="rounded bg-slider-fill px-3 py-1 text-[11px] font-medium text-on-accent hover:opacity-90 disabled:opacity-40"
           >

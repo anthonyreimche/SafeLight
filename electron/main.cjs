@@ -567,6 +567,7 @@ function updateHost() {
     execPath: process.execPath,
     env: appEnv(),
     startedByPackage: outdatedPackage !== null,
+    windowsStore: process.windowsStore === true,
     osRelease,
     canWrite: (dir) => {
       try {
