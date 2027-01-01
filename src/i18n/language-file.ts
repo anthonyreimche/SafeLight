@@ -109,10 +109,13 @@ function nameOf(value: unknown, code: string): string {
 }
 
 function jsonOf(text: string): unknown {
+  const json = text.replace(/^\uFEFF/, "");
   try {
-    return JSON.parse(text.replace(/^\uFEFF/, ""));
+    return JSON.parse(json);
   } catch (e) {
-    const line = e instanceof Error ? /\bline (\d+)/.exec(e.message)?.[1] : undefined;
+    // V8 says where as a position, and only for some mistakes.
+    const at = e instanceof Error ? /\bposition (\d+)/.exec(e.message)?.[1] : undefined;
+    const line = at && json.slice(0, Number(at)).split("\n").length;
     throw line ? new MessageError("languageFile.notJsonLine", { line }) : new MessageError("languageFile.notJson");
   }
 }
