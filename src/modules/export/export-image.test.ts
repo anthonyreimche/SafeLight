@@ -15,6 +15,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AMOUNT, TWICE, derivedStage } from "@/state/render-look.fixtures";
 import { parseExif } from "@/catalog/exif";
+import { dropFileTypes, registerFileType } from "@/catalog/file-types";
 import type { DecodedImage } from "@/catalog/load-image";
 import type { CatalogPhoto, DevelopParams, ExifData } from "@/catalog/types";
 import { CURRENT_PROCESS_VERSION, LEGACY_PROCESS_VERSION, normalizeParams } from "@/catalog/types";
@@ -433,7 +434,10 @@ vi.mock("@/raw/frame-bridge", () => ({
     return { data: new Uint16Array(0), width: Math.round(width * scale), height: Math.round(height * scale) };
   },
 }));
-vi.mock("@/extensions/startup", () => ({ extensionsStarting: (startedBy?: string) => h.starting(startedBy) }));
+vi.mock("@/extensions/startup", async (original) => ({
+  ...(await original<typeof import("@/extensions/startup")>()),
+  extensionsStarting: (startedBy?: string) => h.starting(startedBy),
+}));
 vi.mock("@/modules/library/import-passes", () => ({
   settlePendingMetadata: async (ids: string[]) => {
     h.catalog = h.catalog.map((p) =>
@@ -3214,6 +3218,18 @@ describe("an export with several jobs", () => {
       const [rendered, whole] = await renderPhotosToBlobs([photo("a"), photo("b")], SETTINGS);
       expect(rendered).toMatchObject({ blob: expect.any(Blob), standIn: "preview" });
       expect(whole).not.toHaveProperty("standIn");
+    });
+
+    it("exports the still of a file that isn't a photo, and says so", async () => {
+      registerFileType("ext.clips", { id: "clip", label: "Video", extensions: [".mov"], still: async () => null });
+      try {
+        const clip = { ...photo("b"), filename: "b.mov" };
+        const out = await exportPhotos([clip], FOLDER, undefined, folder());
+        expect(out).toMatchObject({ exported: 1, standIns: [{ filename: "b.mov", used: "still" }] });
+        expect(exportStatus(out)).toContain("Exported as still pictures (these files aren't photos): b.mov.");
+      } finally {
+        dropFileTypes("ext.clips");
+      }
     });
 
     it.each([

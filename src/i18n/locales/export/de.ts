@@ -34,6 +34,7 @@ export default {
   "export.photos.more": { one: "{count} weiteres", other: "{count} weitere" },
   "export.standIn.preview": "Aus der Kameravorschau exportiert (Safelight kann das RAW noch nicht öffnen): {photos}.",
   "export.standIn.smaller": "Kleiner als gewünscht exportiert (zu groß, um auf diesem Computer vollständig gelesen oder gerendert zu werden): {photos}.",
+  "export.standIn.still": "Als Standbilder exportiert (diese Dateien sind keine Fotos): {photos}.",
   "export.standIn.decoder": "Mit einem Ersatzdecoder exportiert (der übliche ist fehlgeschlagen, Farben und Details können abweichen): {photos}.",
   "export.standIn.incomplete": "Aus dem lesbaren Teil exportiert (die Datei ist auf dem Datenträger abgeschnitten, ein Teil des Fotos kann fehlen): {photos}.",
   "export.starting": "Die Erweiterungen von Safelight werden noch gestartet. Versuchen Sie es gleich noch einmal.",

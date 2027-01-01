@@ -34,6 +34,7 @@ export default {
   "export.photos.more": { other: "另外 {count} 张" },
   "export.standIn.preview": "使用相机预览导出（Safelight 尚无法打开该 RAW）：{photos}。",
   "export.standIn.smaller": "导出尺寸小于所要求的尺寸（照片过大，这台电脑无法完整读取或渲染）：{photos}。",
+  "export.standIn.still": "已导出为静态图片（这些文件不是照片）：{photos}。",
   "export.standIn.decoder": "使用备用解码器导出（常用解码器失败，颜色和细节可能有所不同）：{photos}。",
   "export.standIn.incomplete": "使用可读取的部分导出（磁盘上的文件不完整，照片可能缺少一部分）：{photos}。",
   "export.starting": "Safelight 的扩展仍在启动。请稍后重试。",

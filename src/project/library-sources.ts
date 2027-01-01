@@ -20,7 +20,9 @@
 //   refused.
 
 import { create } from "zustand";
+import { hasFileType } from "@/catalog/file-type-names";
 import type { ExifData } from "@/catalog/types";
+import { getExtension } from "@/raw/raw-preview";
 import type {
   LibrarySourceContribution,
   LibrarySourceFolder,
@@ -195,6 +197,13 @@ function fileOf(handle: unknown): Filed[typeof FILE] | null {
 
 export function isSourceRoot(handle: unknown): boolean {
   return stateOf(handle) !== null;
+}
+
+/** Which file names a scan of `root` takes in, of those `isSupported` does: an
+ *  extension's file types (file-types.ts) are for folders on disk alone, as a
+ *  source's file comes over the network whole. */
+export function takenFrom(root: unknown, isSupported: (name: string) => boolean): (name: string) => boolean {
+  return isSourceRoot(root) ? (name) => isSupported(name) && !hasFileType(getExtension(name)) : isSupported;
 }
 
 export function isSourceFile(handle: unknown): boolean {
