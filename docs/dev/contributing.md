@@ -10,6 +10,8 @@ By opening a pull request you confirm you have the right to contribute the work 
 
 AI-assisted contributions are welcome if you understand every line, test it, and say in the pull request that AI helped. See [AI use](../../AI.md).
 
+Everyone who takes part follows the [code of conduct](../../CODE_OF_CONDUCT.md). [Governance](../../GOVERNANCE.md) explains who decides what goes into the core.
+
 ## Development Setup
 
 1. Fork and clone the repository
