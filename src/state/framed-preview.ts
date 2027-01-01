@@ -18,6 +18,8 @@ import { WHOLE_IMAGE, geometryKeys, imageGeometry } from "@/rendering/geometry";
 import { deriveStageValues } from "@/rendering/stage-derive";
 import { paramsForDerive, windowDeriveContext } from "@/rendering/window-derive";
 import { comingPreview, finishedPreviewEdit, previewParts } from "./finished-preview";
+import { lacksDrawablePart } from "./drawn-without";
+import { withoutLacks } from "./finished-name";
 import { getSettings } from "./settings-store";
 
 const MARK = "|crop:";
@@ -77,10 +79,13 @@ export function wantedPreviewEdit(photoId: string, params: DevelopParams, paramB
 }
 
 /** Whether `photo`'s stored preview, or the one being finished for it, is the
- *  one the grid wants for an edit. */
+ *  one the grid wants for an edit. One drawn without an extension that was off
+ *  is, until that extension is back. */
 export function previewNamesEdit(photo: CatalogPhoto, params: DevelopParams, paramBag: Record<string, unknown>): boolean {
   const wanted = wantedPreviewEdit(photo.id, params, paramBag);
-  return photo.previewEdit === wanted || comingPreview(photo.id) === wanted;
+  if (comingPreview(photo.id) === wanted) return true;
+  const stored = photo.previewEdit;
+  return stored !== undefined && withoutLacks(stored) === wanted && !lacksDrawablePart(stored);
 }
 
 /** Whether `photo`'s stored preview is the one the grid wants for `edit`: one

@@ -49,7 +49,9 @@ import { editFingerprint } from "@/catalog/edit-fingerprint";
 import { setCatalogStorage, type CatalogStorage } from "@/catalog/storage";
 import { photo } from "@/catalog/stored-edit.fixtures";
 import { normalizeParams } from "@/catalog/types";
+import { ESSENTIAL_ADJUSTMENTS } from "@/extensions/essential-params";
 import { registerProcessingStage, registerThumbnailFinisher, unregisterExtension } from "@/extensions/registry";
+import { useRunningPlugins } from "@/extensions/running-plugins";
 import { previewShowsEdit } from "@/hooks/preview-shows-edit";
 import { essentialStages } from "@/rendering/webgl/essential-stages.fixtures";
 import { useCatalogStore } from "./catalog-store";
@@ -122,6 +124,7 @@ beforeEach(() => {
   writes = [];
   edits.clear();
   setCatalogStorage(storage);
+  useRunningPlugins.setState({ ids: ESSENTIAL_ADJUSTMENTS.map((e) => e.id) });
   useCatalogStore.setState({ photos: ["a", "b", "c"].map((id) => ({ ...photo(id), thumbnailBlob: new Blob(["old"]) })) });
   useDevelopStore.setState({ photoId: null });
   bridge.quiet = Promise.resolve();

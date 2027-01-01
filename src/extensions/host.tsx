@@ -174,6 +174,7 @@ import { getLocalPhotoData, getPhotoData, putLocalPhotoData, putPhotoData } from
 import { readEmbeddedPreview } from "@/catalog/embedded-preview";
 import { applyBagPatch } from "@/catalog/stored-edit";
 import { applyParamPatches, settledLook } from "@/catalog/param-patches";
+import { watchReturnedParts } from "@/state/drawn-without";
 import { refreshStoredThumbnails } from "@/state/edited-thumbnail";
 import { requestThumbnail } from "@/state/thumbnail-loader";
 import {
@@ -1027,8 +1028,12 @@ export function initExtensionHost(): void {
   initWorkspaceLock();
   connectGitHistory();
   initStagePrewarm();
-  // One window redraws the edited thumbnails a resolver change leaves stale.
-  if (windowRole() === "main") watchInputProfiles();
+  // One window redraws the edited thumbnails a resolver change leaves stale, and
+  // those drawn without an extension that is back.
+  if (windowRole() === "main") {
+    watchInputProfiles();
+    watchReturnedParts(refreshStoredThumbnails);
+  }
   initSettingsMirror();
   // Load external plugins, then quietly check them for updates (and auto-update
   // if the user opted in). The check is gated on a setting and rate-limited.
