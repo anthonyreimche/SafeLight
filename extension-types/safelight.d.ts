@@ -509,9 +509,9 @@ export interface CatalogPhoto {
     inputProfile?: string;
     /** How a TIFF's or PNG's codes are read (file-reading.ts): 1 at 8 bits a
      *  channel with a TIFF's profile unread, on a photo edited that way; 2 at the
-     *  file's bit depth and through its profile. Undefined on a photo from before
-     *  3.3.1 not looked at yet, which reads as 1, and on every other format. Needs
-     *  Safelight 3.3.1. */
+     *  file's bit depth and through its profile. On a RAW, 2 once its record fits how
+     *  3.4.0 reads it. Undefined on a photo from before that isn't settled, and on every
+     *  other format. Needs Safelight 3.3.1. */
     fileReading?: number;
     /** Which version of Safelight's own decoder the photo's edits were made on
      *  (decoded-as.ts), as "<decoder>@<version>": "libraw@0.22.1+4". The photo is
@@ -2407,7 +2407,7 @@ export interface GridMenuItemContribution {
  *  left; a contribution whose root element has `data-canvas-beside="above"`
  *  stacks them in a column instead, the contribution on top. Size the root
  *  with a flex basis, such as `flex: "0 0 50%"`. Needs Safelight 3.2.8. */
-export type SlotName = "library-toolbar" | "library-subbar" | "develop-toolbar" | "develop-canvas-overlay" | "develop-canvas-beside" | "develop-detail" | "develop-photo-metadata";
+export type SlotName = "welcome-background" | "welcome-toolbar" | "library-toolbar" | "library-subbar" | "develop-toolbar" | "develop-canvas-overlay" | "develop-canvas-beside" | "develop-detail" | "develop-photo-metadata";
 
 export interface SlotContribution {
     /** Globally unique, e.g. "my-ext.search-bar". */
@@ -4708,6 +4708,14 @@ export interface SafelightAPI {
         /** Recolour them to the CSS colour variable behind the calling bar while
          *  it is mounted, following theme changes. React hook. */
         useOverlay(bgVar: string): void;
+    };
+    /** The welcome screen, for a component in its `welcome-background` or
+     *  `welcome-toolbar` slot: the cards' places and what the pointer does, in the
+     *  background layer's layout pixels. Needs Safelight 3.4.0. */
+    welcome: {
+        /** React hook: the stage, one object for as long as the screen shows; null
+         *  in any other component. */
+        useStage(): WelcomeStage | null;
     };
     /** The open project's history, a real git repository: commits, diffs per
      *  photo and setting, checkouts and merges written back as ordinary edits,
@@ -7595,6 +7603,53 @@ export interface ImageModelsAPI {
     }, shape: MaskShape, options?: {
         signal?: AbortSignal;
     }): Promise<Uint8Array>;
+}
+
+// src/extensions/api/welcome.ts
+
+/** A card on the welcome screen, in the background layer's layout pixels. */
+export interface WelcomeCard {
+    /** The same for as long as the project is listed. */
+    id: string;
+    /** "empty" is the plate behind "No recent projects". */
+    kind: "project" | "empty";
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    /** Of its corners. */
+    radius: number;
+    /** The project's cover, or null. Good for as long as the card is listed. */
+    coverUrl: string | null;
+}
+
+export interface WelcomePointer {
+    /** "tap" is a click that landed on no card and no control. */
+    type: "move" | "down" | "up" | "leave" | "tap";
+    x: number;
+    y: number;
+    /** The card under the pointer, or null. */
+    cardId: string | null;
+    /** Whether the main button is held. */
+    pressed: boolean;
+    /** Takes the press under way: the click that ends it opens no card and is no tap. */
+    claim(): void;
+}
+
+/** One object for as long as the welcome screen shows. Read its fields when you draw. */
+export interface WelcomeStage {
+    readonly width: number;
+    readonly height: number;
+    /** How far down the header reaches; 0 on a screen without one. */
+    readonly headerHeight: number;
+    /** Device pixels to a layout pixel: the display's scale times the Interface scale. */
+    readonly pixelRatio: number;
+    /** The cards at least partly in view, in the order they are listed. Any size and
+     *  place: don't count on rows. Empty until the list is read. */
+    readonly cards: readonly WelcomeCard[];
+    /** After the list, the scroll position, the size or a scale changed. Returns the unsubscribe. */
+    onChange(listener: () => void): () => void;
+    onPointer(listener: (event: WelcomePointer) => void): () => void;
 }
 
 // src/catalog/develop-params.ts
