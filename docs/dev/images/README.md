@@ -6,12 +6,12 @@ Plain app screenshots only: real Safelight windows, the stock Safelight Neutral 
 |---|---|---|
 | `dev-folder.webp` | Extensions ▸ Dev with the tutorial extension loaded: path, Change, Rescan, Clear, the row's status and Reload | first-extension.md |
 | `faded-film-panel.jpg` | The tutorial's Faded Film panel over a photo, Strong preset applied | first-extension.md |
-| `pipeline-tab.png` | Developer Tools ▸ Pipeline with the tutorial stage in `display-adjust` | debugging.md |
-| `stage-error.png` | The Console after a GLSL typo in the tutorial stage | debugging.md |
+| `pipeline-tab.webp` | Developer Tools ▸ Pipeline with the tutorial stage in `display-adjust` | debugging.md |
+| `stage-error.webp` | The Console after a GLSL typo in the tutorial stage | debugging.md |
 | `grid-menu-item.jpg` | Library right-click menu, extension items in the last group | recipes.md |
 | `store-page.webp` | An extension's listing page (Enlarger) | publishing.md |
 
-`dev-folder.webp` and `store-page.webp` were taken from Safelight 3.4.0 on 2027-01-01, the others from 3.2.0 on 2026-11-03, with the tutorial's two files loaded through the dev folder exactly as the page gives them.
+The WebP pictures were taken from Safelight 3.4.0 on 2027-01-01 and 2027-01-02, the others from 3.2.0 on 2026-11-03, with the tutorial's two files loaded through the dev folder exactly as the page gives them.
 
 Still to record:
 
