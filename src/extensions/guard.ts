@@ -22,7 +22,16 @@ export const EXTENSION_TIMEOUT_MS = 15_000;
 export const CATALOG_HOOK_TIMEOUT_MS = 60_000;
 
 /** What guardExtension rejects with when the work ran out of time. */
-export class ExtensionTimeoutError extends Error {}
+export class ExtensionTimeoutError extends Error {
+  /** Resolves once the work ends after all, however it ends: never for work
+   *  that hangs. */
+  readonly ended: Promise<void>;
+
+  constructor(message: string, ended: Promise<void>) {
+    super(message);
+    this.ended = ended;
+  }
+}
 
 /** Run `run` for extension `id`, resolving with what it returns. A throw, a
  *  rejection or not finishing within `ms` (an ExtensionTimeoutError) rejects
@@ -35,13 +44,13 @@ export function guardExtension<T>(
 ): Promise<T> {
   const controller = new AbortController();
   return new Promise<T>((resolve, reject) => {
+    const work = new Promise<T>((started) => started(run(controller.signal)));
     const timer = setTimeout(() => {
       controller.abort();
-      reject(new ExtensionTimeoutError(`${id} did not finish within ${ms / 1000} s`));
+      const ended = work.then(() => {}, () => {});
+      reject(new ExtensionTimeoutError(`${id} did not finish within ${ms / 1000} s`, ended));
     }, ms);
-    new Promise<T>((started) => started(run(controller.signal)))
-      .then(resolve, reject)
-      .finally(() => clearTimeout(timer));
+    work.then(resolve, reject).finally(() => clearTimeout(timer));
   });
 }
 
