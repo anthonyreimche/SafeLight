@@ -375,6 +375,32 @@ describe.each(BUILDS)("ProjectStorage ($label)", (cfg) => {
     expect(p.fs.tree(`${p.slPath}/previews`)).toEqual([]);
   });
 
+  it("dates photos imported together in the order of the scan, whichever is read first", async () => {
+    const names = ["a.jpg", "b.jpg", "trip/c.jpg", "trip/d.jpg"];
+    const p = mount(cfg, Object.fromEntries(names.map((n) => [n, n])));
+    const read = names.map(() => {
+      let done = () => {};
+      return { promise: new Promise<void>((resolve) => (done = resolve)), resolve: () => done() };
+    });
+    let clock = Date.now();
+    // Each file waits for the one after it, so the last is read first.
+    const importPhoto: ProjectStorageDeps["importPhoto"] = async (fileHandle, directoryHandle) => {
+      const at = names.findIndex((n) => n.endsWith(fileHandle.name));
+      await read[at + 1]?.promise;
+      read[at].resolve();
+      return { ...photoRecord(fileHandle.name), filename: fileHandle.name, fileHandle, directoryHandle, dateImported: ++clock };
+    };
+
+    const before = Date.now();
+    const opened = await ProjectStorage.open(p.root, { ...storageDeps, importPhoto });
+    openCatalogs.push(opened.storage);
+
+    const byImport = [...opened.photos].sort((x, y) => x.dateImported - y.dateImported);
+    expect(byImport.map((x) => x.relPath)).toEqual(names);
+    expect(new Set(byImport.map((x) => x.dateImported)).size).toBe(names.length);
+    expect(byImport[0].dateImported).toBeGreaterThanOrEqual(before);
+  });
+
   it("saves a catalogue that carries no handles, blobs or object URLs", async () => {
     const p = mount(cfg, THREE);
     const opened = await open(p);

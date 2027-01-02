@@ -938,6 +938,10 @@ export class ProjectStorage implements CatalogStorage {
         scan.files.flatMap((f) => (known.has(f) || !inScope(f) || tombstoned(f) ? [] : [f])),
       );
       const newTotal = counted.size;
+      // Several are read at once and finish in any order, so a new photo is dated by
+      // its place in the scan, a millisecond apart, and sorting by import keeps to it.
+      const importedFrom = Date.now();
+      const placeOf = new Map([...counted].map((f, place) => [f, place]));
       let newDone = 0;
       onProgress?.(0, newTotal);
 
@@ -994,6 +998,7 @@ export class ProjectStorage implements CatalogStorage {
             ...built,
             relPath: f.path,
             folder: folderOf(f.path),
+            dateImported: importedFrom + (placeOf.get(f) ?? 0),
           };
           // Adopt a sidecar (ratings/labels + develop maps) that travelled with
           // the file from another project, so the data follows the photo. The
