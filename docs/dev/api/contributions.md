@@ -100,7 +100,7 @@ interface ProcessingStageContribution {
   transform?: string;         // 3.2.7: runs only with this display transform, see below
   keepsDetail?: boolean;      // 3.2.4: keeps Dynamic's detail on, see below
   fillsFrame?: boolean;       // 3.3.1: a geometry stage that draws past the photo's edge, see below
-  redrawsSource?: boolean;    // 3.4.0: the passes redraw the photo's source ahead of everything, see below
+  redrawsSource?: boolean;    // 3.4.1: the passes redraw the photo's source ahead of everything, see below
   edgeResult?: EdgeResult;    // 3.3.1: how the passes' result carries on past the photo's edge, see below
   windowSafe?: boolean;       // 3.2.9: runs on a native window when zoomed in, see below
   plainSource?: boolean;      // 3.2.6: the decode without the camera look, see below
@@ -537,7 +537,7 @@ api.registerProcessingStage({
 - Give `dormantWhen`, or a copy of every photo is made. A zoomed-in view stays at the size Develop holds while the stage is at work, as it does under Heal.
 - The stage has no inline `glsl`, and can't have a `mask`, `space`, `produces`, `consumes`, `viewOnly`, `anchor` or `reads: "current"`; its passes can't `keep`, name a `region` or call `fetchInput` or `readDecoded`.
 - `api.develop.readSource` reads the photo as these stages leave it, to work out what to draw.
-- Needs Safelight 3.4.0. Older builds run the passes and throw the result away: set `minAppVersion`.
+- Needs Safelight 3.4.1. Older builds run the passes and throw the result away: set `minAppVersion`.
 
 ### Past the photo's edge: `fillsFrame`
 

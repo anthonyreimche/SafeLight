@@ -1471,7 +1471,7 @@ export interface ProcessingStageContribution {
    *  with `mask`, `space`, `produces`, `consumes`, `viewOnly`, `anchor`, `reads:
    *  "current"` and with passes that `keep`, name a `region` or call `fetchInput`
    *  or `readDecoded`. `api.develop.readSource` reads what they leave. Needs
-   *  Safelight 3.4.0; older builds run the passes and throw the result away. */
+   *  Safelight 3.4.1; older builds run the passes and throw the result away. */
   redrawsSource?: boolean;
   /** For a stage with passes that read a pixel's neighbourhood (a blur, a local
    *  contrast): how its result carries on past the photo's edge, where a

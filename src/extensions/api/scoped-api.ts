@@ -1109,7 +1109,7 @@ export interface SafelightAPI {
      *  it. Its place doesn't change with the crop, the angle or a lens
      *  correction. Null while no photo is open, between photos, without float
      *  render targets and for an empty part. Each call hands over a copy. Needs
-     *  Safelight 3.4.0. */
+     *  Safelight 3.4.1. */
     readSource(options?: SourceReadOptions): Promise<SourceRead | null>;
     /** Drive the Develop-canvas cursor while a tool is active. Pass a registered
      *  cursor id (built-in token or one from registerCursor), an inline spec, or

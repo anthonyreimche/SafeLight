@@ -2092,7 +2092,7 @@ export interface ProcessingStageContribution {
      *  with `mask`, `space`, `produces`, `consumes`, `viewOnly`, `anchor`, `reads:
      *  "current"` and with passes that `keep`, name a `region` or call `fetchInput`
      *  or `readDecoded`. `api.develop.readSource` reads what they leave. Needs
-     *  Safelight 3.4.0; older builds run the passes and throw the result away. */
+     *  Safelight 3.4.1; older builds run the passes and throw the result away. */
     redrawsSource?: boolean;
     /** For a stage with passes that read a pixel's neighbourhood (a blur, a local
      *  contrast): how its result carries on past the photo's edge, where a
@@ -3599,7 +3599,7 @@ export interface SafelightAPI {
          *  it. Its place doesn't change with the crop, the angle or a lens
          *  correction. Null while no photo is open, between photos, without float
          *  render targets and for an empty part. Each call hands over a copy. Needs
-         *  Safelight 3.4.0. */
+         *  Safelight 3.4.1. */
         readSource(options?: SourceReadOptions): Promise<SourceRead | null>;
         /** Drive the Develop-canvas cursor while a tool is active. Pass a registered
          *  cursor id (built-in token or one from registerCursor), an inline spec, or
