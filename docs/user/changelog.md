@@ -60,6 +60,7 @@ All notable changes to Safelight are documented in this file.
 - **Vote for the features you want** — add a 👍 to the first post of a request on GitHub, and it counts towards what gets built next (#427). The roadmap page on GitHub links to the open requests, most votes first.
 
 ### Fixed
+- **The user guide says which version it covers** — the top of the [User Guide](user-guide.md) names the Safelight release it's for (#644). The guide opens at the newest release, so with an older Safelight you could read about something yours doesn't have.
 - **Bursts stay in the order you shot them** — sorting the Library by **Date created** mixed up photos taken in the same second. They now go by the camera's fractions of a second, and by file name when it records none.
 - **Turn an extension off from its page** — the page of an installed extension shows its **Disable** and **Settings** buttons again. They had gone missing.
 - **You can see that an adjustment is getting ready** — the first time you use some adjustments, the photo can take a few seconds to change while the graphics card prepares them. The thin bar along the top of the photo now shows until it does.

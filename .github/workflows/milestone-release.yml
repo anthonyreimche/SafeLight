@@ -8,8 +8,9 @@ name: Milestone Release
 #   - package.json version must already match the milestone title
 #   - docs/user/changelog.md must already have the version's section: run
 #     `node build-scripts/changelog.mjs stamp vX.Y.Z` and merge it with the
-#     version bump. main's ruleset takes changes only through pull requests,
-#     so this workflow can't commit the stamp itself.
+#     version bump. The same command fills in the version at the top of
+#     docs/user/user-guide.md. main's ruleset takes changes only through pull
+#     requests, so this workflow can't commit the stamp itself.
 #
 # Re-closing a milestone is safe: platforms whose artifacts are already uploaded
 # to the release are skipped; only missing platforms are rebuilt.
@@ -64,14 +65,14 @@ jobs:
 
       # The app bundles docs/user/changelog.md and shows the running version's
       # section after an update, so the section has to be in the tagged commit.
-      - name: Verify the changelog has this release
+      # The user guide names the release it covers.
+      - name: Verify the changelog and user guide have this release
         run: |
           TAG="${{ steps.version.outputs.tag }}"
-          if ! node build-scripts/changelog.mjs notes "$TAG" > /dev/null; then
-            echo "::error::docs/user/changelog.md has no section for $TAG. Run 'node build-scripts/changelog.mjs stamp $TAG', merge it into ${{ github.event.repository.default_branch }}, then close the milestone again."
+          if ! node build-scripts/changelog.mjs check "$TAG"; then
+            echo "::error::docs/user/changelog.md or docs/user/user-guide.md isn't stamped for $TAG. Run 'node build-scripts/changelog.mjs stamp $TAG', merge it into ${{ github.event.repository.default_branch }}, then close the milestone again."
             exit 1
           fi
-          echo "Changelog has $TAG."
 
       - name: Create and push git tag (skip if already exists)
         run: |
