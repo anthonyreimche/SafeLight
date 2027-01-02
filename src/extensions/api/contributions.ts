@@ -1449,6 +1449,30 @@ export interface ProcessingStageContribution {
    *  Needs Safelight 3.3.1; older builds leave those places blank. */
   fillsFrame?: boolean;
 
+  /** The stage's passes redraw the photo's source, ahead of Heal and everything
+   *  after it: what their last draw leaves stands in for the decoded photo, for
+   *  the develop frame, every other stage's passes, the masks, thumbnails and
+   *  exports alike. For a tool that takes something out of the photo, so no
+   *  blur, sharpening or mask still sees it. Such a stage has no inline glsl
+   *  (`glsl: ""`), and its passes differ from others':
+   *  - `c`, `readPrev` and `readSource` give the source's values as they are
+   *    stored, and `c` is stored back the same way. `uSrcLinear` is true when they
+   *    are proportional to light, as a RAW's are, with whites above 1 and
+   *    colours below 0 kept; false when they are display-encoded, as a JPEG's are.
+   *    A pixel the pass leaves as it was stays exactly the photo's.
+   *  - They draw at the size the source is held at: Develop's render resolution,
+   *    a thumbnail's, or the full size in an export. Work in shares of the photo,
+   *    or measure with `1.0 / uTexel`.
+   *  - `vUv` and `readPrev`'s places run from the photo's top left, uncropped.
+   *  The phase must be "decode". Stages that set this run in their usual order,
+   *  each on what the one before it left. While one is at work, a zoomed-in
+   *  view stays at the size Develop holds, as it does under Heal. Give
+   *  `dormantWhen`, or the copy is made for every photo. Needs passes; refused
+   *  with `mask`, `space`, `produces`, `consumes`, `viewOnly`, `anchor`, `reads:
+   *  "current"` and with passes that `keep`, name a `region` or call `fetchInput`
+   *  or `readDecoded`. `api.develop.readSource` reads what they leave. Needs
+   *  Safelight 3.4.1; older builds run the passes and throw the result away. */
+  redrawsSource?: boolean;
   /** For a stage with passes that read a pixel's neighbourhood (a blur, a local
    *  contrast): how its result carries on past the photo's edge, where a
    *  `fillsFrame` stage draws a copy. The passes run on the photo alone, so the

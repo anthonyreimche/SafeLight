@@ -123,6 +123,7 @@ import {
   developMaskInputKey,
   captureDevelopFrame,
   captureDevelopRegion,
+  readDevelopSource,
   readDevelopSourceSample,
   renderDevelopPhotoFloatFrame,
   renderDevelopPhotoFrame,
@@ -696,6 +697,7 @@ export function makeScopedAPI(
       renderPhotoFloatFrame: (photoId, params, options) =>
         renderDevelopPhotoFloatFrame(photoId, params, { ...options, startedBy: extensionId }),
       readSourceSample: readDevelopSourceSample,
+      readSource: readDevelopSource,
       setCanvasCursor: (cursor, opts) =>
         setCanvasCursor(
           extensionId,

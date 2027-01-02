@@ -20,7 +20,8 @@ import {
 } from "./float-frame";
 import type { SourceSample, StoredSample } from "./source-sample";
 import type { RegionPixels, RegionRequest } from "./region-capture";
-import type { DetailGain, WindowCut } from "@/raw/native-frame";
+import type { DetailGain, FrameRect, WindowCut } from "@/raw/native-frame";
+import type { SourceRead } from "./webgl/source-read";
 import { setSourcePixels } from "./source-pixels";
 import {
   RenderTransport, type AvailabilityCallback, type RendererAvailability, type WorkerAnswer,
@@ -360,6 +361,9 @@ export class RenderBridge {
         break;
       case "sourceSample":
         requests.answer(requests.sourceSamples, msg.reqId, msg.sample);
+        break;
+      case "sourceRead":
+        requests.answer(requests.sourceReads, msg.reqId, msg.read);
         break;
       case "probed":
         requests.answer(requests.probes, msg.reqId, msg.rgb);
@@ -817,6 +821,20 @@ export class RenderBridge {
       const reqId = this.requests.nextId();
       this.requests.expect(this.requests.sourceSamples, reqId, resolve, () => null);
       this.post({ cmd: "readSourceSample", reqId });
+    });
+  }
+
+  /** The part `rect` (source UV) of the source the live frame develops from, as
+   *  it is stored, at most `maxEdge` on the long edge: what the stages that
+   *  redraw the source left, ahead of Heal and every edit. Null when there is
+   *  nothing to read, or when disposed. */
+  readSource(rect: FrameRect, maxEdge: number): Promise<SourceRead | null> {
+    if (this.transport.disposed) return Promise.resolve(null);
+    return new Promise<SourceRead | null>((resolve) => {
+      const reqId = this.requests.nextId();
+      this.requests.expect(this.requests.sourceReads, reqId, resolve, () => null);
+      flushStageSync();
+      this.post({ cmd: "readSource", reqId, rect, maxEdge });
     });
   }
 

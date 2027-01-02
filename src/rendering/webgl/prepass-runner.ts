@@ -854,6 +854,34 @@ export class PrepassRunner {
     this.dropInput();
   }
 
+  /** What `stage`'s result of `frame` depends on. */
+  signatureOf(stage: PrepassStage, frame: PrepassFrame): string {
+    return prefixSig(stage, frame, frame.srcSig, stage.passes.length - 1);
+  }
+
+  /** Draws `stage`'s passes from the frame's source straight into `target`, a
+   *  framebuffer of the frame's size, keeping no result of its own: what a stage
+   *  that redraws the source is drawn with. Takes the ping-pong pair only for
+   *  passes of more than one draw. False, and the stage told of in refusedStages
+   *  or failedPasses, when it couldn't be drawn. */
+  drawOnto(stage: PrepassStage, frame: PrepassFrame, target: WebGLFramebuffer): boolean {
+    this.failures = [];
+    this.overflowed = [];
+    this.refused = [];
+    if (stageDraws(stage, frame.bag) > 1 && !this.ensurePingPong(frame.w, frame.h)) {
+      this.refusedTarget(stage.stageId, "ping-pong pair");
+      return false;
+    }
+    try {
+      return this.drawStagePasses(stage, null, frame.srcSig, frame, target);
+    } catch (err) {
+      this.fail(stage, err);
+      return false;
+    } finally {
+      if (this.dropsWorking) this.dropPingPong();
+    }
+  }
+
   /** Frees every result and working target. */
   releaseResults(): void {
     for (const t of this.resultTargets.values()) this.deleteTarget(t);

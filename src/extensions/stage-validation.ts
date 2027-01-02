@@ -547,6 +547,35 @@ export function dormancyIgnored(
   return null;
 }
 
+/** What a stage that redraws the source can't declare, or null. It is drawn
+ *  ahead of the develop program, so nothing that lives in the program fits it. */
+function redrawsSourceError(c: ProcessingStageContribution): string | null {
+  const redraws: unknown = c.redrawsSource;
+  if (redraws === undefined) return null;
+  if (typeof redraws !== "boolean") return `redrawsSource must be true or false, got ${formatValue(redraws)}`;
+  if (!redraws) return null;
+  if (c.phase !== "decode") return "a stage that redraws the source must be in the decode phase";
+  const passes = c.passes ?? [];
+  if (passes.length === 0) return "a stage that redraws the source draws it with its passes, and this one has none";
+  if (c.glsl.trim() !== "") return "a stage that redraws the source has no inline glsl: its passes do the work";
+  const named = passes.map((p) => `${p.glsl}${p.helpers ?? ""}`).join("\n");
+  const refused: [string, boolean][] = [
+    ["a mask", c.mask !== undefined],
+    ["a space", c.space !== undefined],
+    ["produces", (c.produces?.length ?? 0) > 0],
+    ["consumes", (c.consumes?.length ?? 0) > 0],
+    ["viewOnly", c.viewOnly === true],
+    ["an anchor", c.anchor !== undefined],
+    ['reads "current"', c.reads === "current"],
+    ["a pass with keep", passes.some((p) => p.keep === true)],
+    ["a pass with a region", passes.some((p) => p.region !== undefined)],
+    ["a pass that calls fetchInput", /\bfetchInput\b/.test(named)],
+    ["a pass that calls readDecoded", /\breadDecoded\b/.test(named)],
+  ];
+  const what = refused.find(([, declared]) => declared)?.[0];
+  return what ? `a stage that redraws the source can't declare ${what}` : null;
+}
+
 /** Runtime check of the stage's contract, and of who may register it: ids under
  *  "core." and the built-in denoiser's belong to the core extension, so any other
  *  `extensionId` is refused them. Without one, the stage is checked as an
@@ -694,6 +723,9 @@ export function checkStageContract(
     if (fillsFrame && c.phase !== "geometry")
       return fail("only a geometry stage decides where a pixel is read from, so only one can set fillsFrame");
   }
+
+  const redraws = redrawsSourceError(c);
+  if (redraws) return fail(redraws);
 
   const edgeResult = edgeResultError(c);
   if (edgeResult) return fail(edgeResult);

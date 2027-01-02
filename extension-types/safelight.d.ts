@@ -2070,6 +2070,30 @@ export interface ProcessingStageContribution {
      *  Develop holds while the stage is at work, so copy and photo are as sharp.
      *  Needs Safelight 3.3.1; older builds leave those places blank. */
     fillsFrame?: boolean;
+    /** The stage's passes redraw the photo's source, ahead of Heal and everything
+     *  after it: what their last draw leaves stands in for the decoded photo, for
+     *  the develop frame, every other stage's passes, the masks, thumbnails and
+     *  exports alike. For a tool that takes something out of the photo, so no
+     *  blur, sharpening or mask still sees it. Such a stage has no inline glsl
+     *  (`glsl: ""`), and its passes differ from others':
+     *  - `c`, `readPrev` and `readSource` give the source's values as they are
+     *    stored, and `c` is stored back the same way. `uSrcLinear` is true when they
+     *    are proportional to light, as a RAW's are, with whites above 1 and
+     *    colours below 0 kept; false when they are display-encoded, as a JPEG's are.
+     *    A pixel the pass leaves as it was stays exactly the photo's.
+     *  - They draw at the size the source is held at: Develop's render resolution,
+     *    a thumbnail's, or the full size in an export. Work in shares of the photo,
+     *    or measure with `1.0 / uTexel`.
+     *  - `vUv` and `readPrev`'s places run from the photo's top left, uncropped.
+     *  The phase must be "decode". Stages that set this run in their usual order,
+     *  each on what the one before it left. While one is at work, a zoomed-in
+     *  view stays at the size Develop holds, as it does under Heal. Give
+     *  `dormantWhen`, or the copy is made for every photo. Needs passes; refused
+     *  with `mask`, `space`, `produces`, `consumes`, `viewOnly`, `anchor`, `reads:
+     *  "current"` and with passes that `keep`, name a `region` or call `fetchInput`
+     *  or `readDecoded`. `api.develop.readSource` reads what they leave. Needs
+     *  Safelight 3.4.1; older builds run the passes and throw the result away. */
+    redrawsSource?: boolean;
     /** For a stage with passes that read a pixel's neighbourhood (a blur, a local
      *  contrast): how its result carries on past the photo's edge, where a
      *  `fillsFrame` stage draws a copy. The passes run on the photo alone, so the
@@ -3569,6 +3593,14 @@ export interface SafelightAPI {
          *  Each call hands over a fresh copy, about 16 MB. Needs Safelight 3.1.0;
          *  on older builds it is undefined. */
         readSourceSample(): Promise<SourceSample | null>;
+        /** A part of the source the open photo develops from, ahead of Heal and
+         *  every edit, as floats at the size Develop holds it or smaller: what a
+         *  stage that sets `redrawsSource` is handed, with what such stages drew into
+         *  it. Its place doesn't change with the crop, the angle or a lens
+         *  correction. Null while no photo is open, between photos, without float
+         *  render targets and for an empty part. Each call hands over a copy. Needs
+         *  Safelight 3.4.1. */
+        readSource(options?: SourceReadOptions): Promise<SourceRead | null>;
         /** Drive the Develop-canvas cursor while a tool is active. Pass a registered
          *  cursor id (built-in token or one from registerCursor), an inline spec, or
          *  a raw CSS value; pass null to clear. Higher `priority` wins when several
@@ -4959,6 +4991,12 @@ export interface ExtensionSearchResult {
     keywords?: string[];
     /** Screenshot URLs (https) from the extension's manifest. */
     screenshots?: string[];
+    /** The first moving picture in the extension's description (https), from the
+     *  registry build. */
+    clip?: string;
+    /** The first still picture in the extension's description (https), from the
+     *  registry build. Badges don't count. */
+    shot?: string;
     /** "owner/repo" extensions it pairs well with, linked both ways by the
      *  registry build. */
     worksWith?: string[];
@@ -8562,6 +8600,36 @@ export interface InputProfileResolver {
      *  PNG through the profile it carries, any other file as sRGB. A
      *  throw, an answer later than 3 s or an invalid transform counts as null. */
     resolve(photo: InputProfilePhoto, file: Blob): Promise<InputTransform | null>;
+}
+
+/** What api.develop.readSource reads. */
+export interface SourceReadOptions {
+    /** The part of the uncropped photo, each from 0 to 1 across it, `y` down from
+     *  its top; all of it when left out. */
+    rect?: {
+        x: number;
+        y: number;
+        width: number;
+        height: number;
+    };
+    /** The long edge in pixels, 1280 when left out and 4096 at most; a part with
+     *  fewer pixels is never enlarged. */
+    maxEdge?: number;
+}
+
+/** A part of the source a photo develops from (api.develop.readSource). */
+export interface SourceRead {
+    /** RGBA floats, rows from the top, nothing clipped; alpha is 1. */
+    data: Float32Array;
+    width: number;
+    height: number;
+    /** Whether the values are proportional to light, as a RAW's are (linear
+     *  Rec.709 with its white balance as shot, before the baseline tone); false
+     *  for a photo kept display-encoded, as an 8-bit JPEG is. The same as
+     *  `uSrcLinear` in a stage that sets `redrawsSource`. */
+    linear: boolean;
+    /** False while the camera preview stands in for the photo's own decode. */
+    finalSource: boolean;
 }
 
 // src/extensions/api/export.ts

@@ -59,12 +59,13 @@ export class PatchedSource {
    *  read the patched pixels. `drawPatch` draws into the bound framebuffer and
    *  leaves TEXTURE0 active. False when no patched copy could be made, so the
    *  caller falls back to the in-shader retouch. */
-  bake(w: number, h: number, variant: ShaderVariant, drawPatch: () => void): boolean {
-    if (!this.prepare(w, h, variant)) return false;
+  bake(w: number, h: number, variant: ShaderVariant, drawPatch: (fbo: WebGLFramebuffer) => void): boolean {
+    if (!this.prepare(w, h, variant) || !this.fbo) return false;
     const gl = this.gl;
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
     gl.viewport(0, 0, this.w, this.h);
-    drawPatch();
+    drawPatch(this.fbo);
+    gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.tex);
     // getError stalls the pipeline, so it runs only for the first mipmap after
     // each 16-bit (re)allocation rather than on every retouched frame.

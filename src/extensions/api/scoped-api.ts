@@ -68,6 +68,8 @@ import type {
   CapturePoint,
   DevelopControlInfo,
   DevelopedPixels,
+  SourceRead,
+  SourceReadOptions,
   FloatCaptureOptions,
   FloatFrame,
   InputProfileResolver,
@@ -1101,6 +1103,14 @@ export interface SafelightAPI {
      *  Each call hands over a fresh copy, about 16 MB. Needs Safelight 3.1.0;
      *  on older builds it is undefined. */
     readSourceSample(): Promise<import("@/rendering/source-sample").SourceSample | null>;
+    /** A part of the source the open photo develops from, ahead of Heal and
+     *  every edit, as floats at the size Develop holds it or smaller: what a
+     *  stage that sets `redrawsSource` is handed, with what such stages drew into
+     *  it. Its place doesn't change with the crop, the angle or a lens
+     *  correction. Null while no photo is open, between photos, without float
+     *  render targets and for an empty part. Each call hands over a copy. Needs
+     *  Safelight 3.4.1. */
+    readSource(options?: SourceReadOptions): Promise<SourceRead | null>;
     /** Drive the Develop-canvas cursor while a tool is active. Pass a registered
      *  cursor id (built-in token or one from registerCursor), an inline spec, or
      *  a raw CSS value; pass null to clear. Higher `priority` wins when several

@@ -890,6 +890,30 @@ describe("fillsFrame", () => {
   });
 });
 
+describe("redrawsSource", () => {
+  const pass = { glsl: "c = c;" };
+  const errorOf = (over: object) =>
+    checkStageContract(withFields({ phase: "decode", glsl: "", passes: [pass], redrawsSource: true, ...over })).error;
+
+  it("takes a decode stage whose passes do the work", () => {
+    expect(errorOf({})).toBeNull();
+    expect(errorOf({ uniforms: [{ key: "on", glslType: "float", default: 0 }], dormantWhen: { on: 0 } })).toBeNull();
+  });
+
+  it("refuses what has no place ahead of the develop program", () => {
+    expect(errorOf({ redrawsSource: 1 })).toMatch(/redrawsSource must be true or false/);
+    expect(errorOf({ phase: "scene-linear" })).toMatch(/decode phase/);
+    expect(errorOf({ passes: [] })).toMatch(/has none/);
+    expect(errorOf({ glsl: "lin *= 2.0;" })).toMatch(/no inline glsl/);
+    expect(errorOf({ mask: { maskable: true } })).toMatch(/a mask/);
+    expect(errorOf({ space: { encoding: "linear" } })).toMatch(/a space/);
+    expect(errorOf({ reads: "current" })).toMatch(/reads "current"/);
+    expect(errorOf({ viewOnly: true })).toMatch(/viewOnly/);
+    expect(errorOf({ passes: [{ glsl: "c = fetchInput(ivec2(0));" }] })).toMatch(/fetchInput/);
+    expect(errorOf({ passes: [{ glsl: "c = c;", keep: true }] })).toMatch(/keep/);
+  });
+});
+
 describe("edgeResult", () => {
   const blur = { passes: [{ glsl: "c = c;" }], uniforms: [{ key: "reach", glslType: "float", default: 0 }, { key: "on", glslType: "bool", default: false }] };
   const errorOf = (edgeResult: unknown, over = {}) => checkStageContract(withFields({ ...blur, ...over, edgeResult })).error;

@@ -53,6 +53,8 @@ import {
   type UploadedSource,
 } from "./source-cache";
 import { PatchedSource } from "./patched-source";
+import { RedrawnSource, type Redrawn } from "./redrawn-source";
+import { sourceCopyProgram, type SourceCopy, type SourceRead } from "./source-read";
 import {
   PrepassRunner,
   WHOLE_RECT,
@@ -88,7 +90,9 @@ import { isMaskInstance, maskInstances, stageOfCopy, type MaskInstances } from "
 import {
   RESULT_ARRAY_UNIFORM,
   VIEW_STAGES_UNIFORM,
+  buildSourceStages,
   buildStageInjection,
+  redrawsSource,
   dormantRule,
   resultRectUniform,
   hasInput,
@@ -713,6 +717,12 @@ export class WebGLRenderer {
   // The multi-pass prepass framework (prepass-runner.ts) and the stage set's prepass stages.
   private readonly prepass: PrepassRunner;
   private prepassStages: PrepassStage[] = [];
+  private sourceStagesMemo: { key: string; stages: readonly PrepassStage[] } | null = null;
+  private readonly redrawnSource: RedrawnSource;
+  // This frame's source as the stages that redraw it left it; null while none does.
+  private redrawn: Redrawn | null = null;
+  // What readSource draws with.
+  private sourceCopy: SourceCopy | null = null;
   // Whether the core NR block steps aside (uSkipCoreNR) for a stage that
   // replaces it, and whether it runs in place of a denoiser that can't, both
   // decided with the program in syncPipeline.
@@ -1002,6 +1012,14 @@ export class WebGLRenderer {
       builds,
       draws: opts?.onStageBuild ? this.stageDraws(opts.onStageBuild) : undefined,
     }, { programs: this.prepass.programs });
+    this.redrawnSource = new RedrawnSource(gl, caps, new PrepassRunner(gl, caps.colorBufferFloat, {
+      drawSplit: () => {
+        throw new Error("a stage that redraws the source reads nothing a split draws");
+      },
+      note: (path, note) => this.noteReducedPrecision(path, note),
+      builds,
+      draws: opts?.onStageBuild ? this.stageDraws(opts.onStageBuild) : undefined,
+    }, { dropsWorking: true }));
 
     this.setupQuad();
 
@@ -1041,11 +1059,16 @@ export class WebGLRenderer {
     return this.prepass.drawCounts;
   }
 
+  /** How many times the stages that redraw the source did so, since construction. */
+  get sourceRedraws(): number {
+    return this.redrawnSource.redraws;
+  }
+
   /** The stages the last frame was drawn without: prepass stages that were
    *  active but had no texture unit left for their result (their inline glsl
    *  read another's), and mask copies a program couldn't be built with. */
   get overflowedStages(): readonly string[] {
-    const overflowed = this.prepass.overflowedStages;
+    const overflowed = [...this.redrawnSource.drawnWithout, ...this.prepass.overflowedStages];
     return this.droppedCopies.length > 0 ? [...overflowed, ...this.droppedCopies] : overflowed;
   }
 
@@ -1054,7 +1077,7 @@ export class WebGLRenderer {
    *  out of texture units, or are mask copies a program couldn't hold: too
    *  many effects at once, whatever the size. */
   get overflowedForSize(): readonly string[] {
-    return this.prepass.refusedStages;
+    return [...this.redrawnSource.drawnWithout, ...this.prepass.refusedStages];
   }
 
   /** The extension stages the last frame was drawn without that its params call
@@ -1234,6 +1257,70 @@ export class WebGLRenderer {
       }
     }
     return { active, sig: parts.join("|") };
+  }
+
+  /** The stages that redraw the source (redrawsSource), as this stage set and
+   *  the quarantine leave them. */
+  private sourceStages(): readonly PrepassStage[] {
+    const stages = this.stagesFor(this.variant).filter(redrawsSource);
+    const key = stages.map(stageKey).join("|");
+    if (this.sourceStagesMemo?.key !== key) this.sourceStagesMemo = { key, stages: buildSourceStages(stages) };
+    return this.sourceStagesMemo.stages;
+  }
+
+  /** Whether this frame develops from a copy of the source with something drawn
+   *  into it, which the native frame under it lacks. */
+  private repaintsSource(bag: Readonly<Record<string, unknown>>): boolean {
+    if (this.patchOf(bag).active) return true;
+    return this.redrawnSource.atWork(this.sourceStages(), { bag, viewStages: false }).length > 0;
+  }
+
+  /** Has the stages that redraw the source draw this frame's (redrawn). False
+   *  when one failed to and is quarantined, so the frame starts again. */
+  private redrawSource(p: DevelopParams): boolean {
+    const stages = this.sourceStages();
+    if (stages.length === 0) {
+      this.redrawn = null;
+      return true;
+    }
+    const size = { w: this.imageWidth, h: this.imageHeight };
+    this.redrawn = this.redrawnSource.redraw(stages, {
+      ...this.prepassFrame(this.imageTexture, size, `e${this.sourceEpoch}`, false, p, false),
+      // Their passes read and write the texels as they are stored.
+      linear: this.linear || this.isFallbackPreview,
+      isFallbackPreview: false,
+      baseCurve: 0,
+    });
+    return !this.quarantineFailedPasses(this.redrawnSource.failures);
+  }
+
+  /** What the frame develops from: the bound source, or its copy as the stages
+   *  that redraw it left it. */
+  private get developSource(): { tex: WebGLTexture; size: { w: number; h: number }; sig: string } {
+    const r = this.redrawn;
+    return r
+      ? { tex: r.tex, size: { w: r.w, h: r.h }, sig: `e${this.sourceEpoch}|r${r.sig}` }
+      : { tex: this.imageTexture, size: { w: this.imageWidth, h: this.imageHeight }, sig: `e${this.sourceEpoch}` };
+  }
+
+  /** The source this frame develops from, the part of it `rect` covers (source
+   *  UV), as floats at most `maxEdge` on the long edge and never enlarged: the
+   *  texels as they are stored, rows from the top. Null with no source or no
+   *  float render targets. */
+  readSource(rect: Readonly<FrameRect>, maxEdge: number): SourceRead | null {
+    if (!this.hasImage || !this.params || !this.caps.colorBufferFloat) return null;
+    const { tex, size } = this.developSource;
+    const { width, height } = measureSize(rect.w * size.w, rect.h * size.h, maxEdge);
+    const gl = this.gl;
+    const copy = (this.sourceCopy ??= sourceCopyProgram(gl));
+    const data = this.readback.floatPixels(width, height, gl.RGBA32F, (fbo) => {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      gl.viewport(0, 0, width, height);
+      copy.draw(tex, rect);
+    });
+    this.bindFrameState();
+    if (!data) return null;
+    return { data, width, height, linear: this.linear || this.isFallbackPreview, finalSource: !this.isFallbackPreview };
   }
 
   /** The atlas texture `qk` baked from `value`'s items for this image: the
@@ -1722,7 +1809,7 @@ export class WebGLRenderer {
     if (!this.linear || this.isFallbackPreview || this.displayReferred) return null;
     if (shaderVariantFor(p.processVersion, this.newestVersion).version < 2) return null;
     const bag = this.frameBag();
-    if (this.patchOf(bag).active || rebuildsSource(this.rebuilders, this.prepassStages, bag)) return null;
+    if (this.repaintsSource(bag) || rebuildsSource(this.rebuilders, this.prepassStages, bag)) return null;
     const geometry = imageGeometry(bag, geometryKeys(this.currentStages()), this.imageAspect);
     if (this.showsFill(roi, geometry, bag)) return null;
     return detailView({
@@ -1930,7 +2017,7 @@ export class WebGLRenderer {
     if (!this.linear || this.isFallbackPreview || this.displayReferred) return null;
     if (shaderVariantFor(p.processVersion, this.newestVersion).version < 2) return null;
     const bag = this.frameBag();
-    if (this.patchOf(bag).active) return null;
+    if (this.repaintsSource(bag)) return null;
     const stages = this.prepassStages;
     const frame = { stages, bag, copySlots: this.maskCopies().slots, viewStages: this.drawsViewStages };
     const atWork = this.prepass.stagesAtWork(frame);
@@ -2939,8 +3026,7 @@ export class WebGLRenderer {
    *  the whole frame): it is quarantined as a stage whose own glsl doesn't
    *  build is. True when one was, and the frame must be drawn again without it.
    *  A lost context fails every pass, which says nothing of the stage. */
-  private quarantineFailedPasses(): boolean {
-    const failures = this.prepass.failedPasses;
+  private quarantineFailedPasses(failures: readonly { stageId: string; error: unknown }[] = this.prepass.failedPasses): boolean {
     if (failures.length === 0 || this.gl.isContextLost()) return false;
     const stages = this.stagesFor(this.variant);
     const failing: FailingStage<ProcessingStageContribution>[] = [];
@@ -3559,6 +3645,8 @@ export class WebGLRenderer {
     // programs in turn (program-chain.ts). The links' textures are this frame's
     // alone: a result the frame doesn't draw may have gone with the last photo.
     this.linkTextures.clear();
+    if (!this.redrawSource(p)) return this.render(options);
+    const source = this.developSource;
     this.forEachLink(() => this.bindProgramState(overlays, p));
     const bag = this.frameBag();
     const viewStages = overlays && this.drawsViewStages;
@@ -3586,7 +3674,7 @@ export class WebGLRenderer {
         this.prepassFrame(
           developed,
           { w: devW, h: devH },
-          `e${this.sourceEpoch}|p${patch.sig}` +
+          `${source.sig}|p${patch.sig}` +
             `|${variantKey(this.variant)}:${this.patchedSource.format}`,
           false,
           p,
@@ -3600,12 +3688,11 @@ export class WebGLRenderer {
     } else {
       // No retouch (or no offscreen target): single pass. The in-shader retouch
       // is the fallback when the framebuffer can't be created.
-      const imageSize = { w: this.imageWidth, h: this.imageHeight };
-      this.prepass.run(this.prepassFrame(this.imageTexture, imageSize, `e${this.sourceEpoch}`, hasRetouch, p, viewStages));
+      this.prepass.run(this.prepassFrame(source.tex, source.size, source.sig, hasRetouch, p, viewStages));
       if (this.quarantineFailedPasses()) return this.render(options);
       if (windowed && windowPrepass && this.runWindow(windowed, windowPrepass)) this.frameWindow = windowed;
       else if (windowed) this.wantsWindow = true;
-      this.drawOutput(this.imageTexture, hasRetouch);
+      this.drawOutput(source.tex, hasRetouch);
     }
   }
 
@@ -3617,7 +3704,7 @@ export class WebGLRenderer {
     gl.useProgram(this.developProgram());
 
     gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.imageTexture);
+    gl.bindTexture(gl.TEXTURE_2D, this.developSource.tex);
     gl.uniform1i(u.uImage, 0);
 
     // The tag tells the compositor how to read the canvas. An export frame
@@ -3754,7 +3841,7 @@ export class WebGLRenderer {
     // Keep unit 4 (uDevelopedSrc, and uDetail from version 2) pointed at a valid
     // texture; a draw with the detail gain binds the gain there itself.
     gl.activeTexture(gl.TEXTURE4);
-    gl.bindTexture(gl.TEXTURE_2D, this.imageTexture);
+    gl.bindTexture(gl.TEXTURE_2D, this.developSource.tex);
     gl.uniform1i(u.uDevelopedSrc, 4);
     gl.uniform1i(u.uDetail, DETAIL_UNIT);
     gl.uniform1i(u.uWinTex, DETAIL_UNIT);
@@ -4374,7 +4461,7 @@ export class WebGLRenderer {
 
     // Re-bind the source image on unit 0 so the shader samples it correctly
     gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.imageTexture);
+    gl.bindTexture(gl.TEXTURE_2D, this.developSource.tex);
     // Top-down, as the Hough line detector expects.
     const data = this.readback.downscaled(w, h);
 
@@ -4593,7 +4680,7 @@ export class WebGLRenderer {
     // with an active prepass result is registered). Detach those units first.
     for (const pu of this.links.length > 0 ? linkFreeUnits(this.caps.combinedTextureUnits) : this.prepassUnitPool()) {
       gl.activeTexture(gl.TEXTURE0 + pu);
-      gl.bindTexture(gl.TEXTURE_2D, this.imageTexture);
+      gl.bindTexture(gl.TEXTURE_2D, this.developSource.tex);
     }
     // The first link's stage textures (Heal's among them), which later links
     // may have bound others over.
@@ -4603,7 +4690,7 @@ export class WebGLRenderer {
     // uImage is two sampler types on one unit, which fails the draw.
     this.bindResultArray();
     gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.imageTexture); // read the original source
+    gl.bindTexture(gl.TEXTURE_2D, this.developSource.tex); // read the source as it was before the retouch
     gl.uniform1i(u.uImage, 0);
     gl.uniform1i(u.uPatchPass, 1);
     gl.drawArrays(gl.TRIANGLES, 0, 6);
@@ -4618,6 +4705,8 @@ export class WebGLRenderer {
     gl.deleteTexture(this.noSource);
     this.clearNativeFrame();
     this.patchedSource.dispose();
+    this.redrawnSource.dispose();
+    this.sourceCopy?.dispose();
     this.carryTargets.release();
     gl.deleteTexture(this.maskTexture);
     // Histogram targets and the sharpening and box-filter programs.
