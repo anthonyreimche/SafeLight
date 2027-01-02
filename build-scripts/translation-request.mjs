@@ -3,9 +3,9 @@
 // attribution-preservation term (GPL v3 §7b) — see LICENSE. This notice must
 // be preserved in derived versions.
 
-// Translations sent in: the issue form people attach their language file to (also
-// opened from the website's Translate page), and what becomes of one. A new or
-// edited issue runs translations.yml in two jobs, as the file is a stranger's:
+// Translations sent in: the issue form the website's Translate page fills in, or
+// people attach their language file to, and what becomes of one. A new or edited
+// issue runs translations.yml in two jobs, as the texts are a stranger's:
 //
 //   --check <plan>  reads the form and the file, with no token and no right to
 //                   change anything: what to answer, or the files of a pull request
@@ -16,8 +16,17 @@
 // file are the app's own (site/translation-rules.js, from src/i18n).
 //
 //   --write-form    writes .github/ISSUE_TEMPLATE from FORM, which a test compares
+//
+// One that came by email is for the maintainer to run, with the same checks:
+//
+//   --mail <file>…  the mail's text, its language file, or both: makes a branch of
+//                   main for a pull request, and touches nothing else. --credit
+//                   "Name" and --licence stand in for what a mail's text says
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import "../site/translation-rules.js";
 
@@ -39,31 +48,32 @@ export const FORM = {
   name: "Send in a translation",
   description: "A new language for Safelight, or corrections to one it has.",
   intro:
-    "Attach the language file you saved in Safelight, under **Preferences ▸ Interface ▸ Language**. " +
-    `[How to translate](${GUIDE}) says how to fill it in, and [this page](${PAGE}) checks it before you send it.\n\n` +
+    `Write your translation on [the Translate page](${PAGE}), and it fills in this form for you. ` +
+    `A language file you saved in Safelight works too: [how to translate](${GUIDE}).\n\n` +
     "A reply here says within a few minutes what was taken and what can't be used. A maintainer then adds it to Safelight, and it comes with the next release.",
   fields: [
     { id: "language", type: "input", label: "Language", placeholder: "Polish", required: true },
     {
+      id: "corrections",
+      type: "textarea",
+      label: "Corrections",
+      description: "A few texts, as the Translate page writes them. Leave it empty when you attach a file.",
+      render: "text",
+      required: false,
+    },
+    {
       id: "file",
       type: "upload",
       label: "Language file",
-      description: "The .json file, one only. To send a newer one, edit this issue and put it in place of the first.",
+      description: "For a whole language: the .json file, one only. To send a newer one, edit this issue and put it in place of the first.",
       accept: ".json,.txt",
-      required: true,
+      required: false,
     },
     {
       id: "credit",
       type: "input",
       label: "Name for the credits",
       description: "Shown in Safelight and on its website. Leave it empty to be named by your GitHub account.",
-      required: false,
-    },
-    {
-      id: "reader",
-      type: "checkboxes",
-      label: "Your language",
-      option: "I grew up with this language, and have read all of Safelight's texts in it",
       required: false,
     },
     {
@@ -97,6 +107,7 @@ export function renderForm() {
     out.push(`  - type: ${field.type}`, `    id: ${field.id}`, "    attributes:", `      label: ${q(field.label)}`);
     if (field.description) out.push(`      description: ${q(field.description)}`);
     if (field.placeholder) out.push(`      placeholder: ${q(field.placeholder)}`);
+    if (field.render) out.push(`      render: ${field.render}`);
     if (field.type === "checkboxes") out.push("      options:", `        - label: ${q(field.option)}`, `          required: ${field.required}`);
     else {
       out.push("    validations:", `      required: ${field.required}`);
@@ -124,15 +135,25 @@ contact_links:
 export const isTranslation = (issue) =>
   (issue.labels ?? []).some((l) => (l?.name ?? l) === FORM.label) || String(issue.title ?? "").startsWith(FORM.titlePrefix.trim());
 
+const CODE_BLOCK = /^```text\n([\s\S]*?)\n```$/m;
+
 /** The form's fields by id. GitHub writes each as a "### <label>" heading and its
- *  answer. The first of a heading counts, so a note can't answer for another field. */
+ *  answer, the corrections as a block of code. The first of a heading counts, so a
+ *  note can't answer for another field. */
 export function fieldsOf(body) {
   const answers = new Map();
-  const parts = String(body ?? "").replace(/\r\n?/g, "\n").split(/^### +(.+?) *$/m);
+  let block = "";
+  const plain = String(body ?? "")
+    .replace(/\r\n?/g, "\n")
+    .replace(CODE_BLOCK, (_, code) => {
+      block = code;
+      return "";
+    });
+  const parts = plain.split(/^### +(.+?) *$/m);
   for (let i = 1; i < parts.length; i += 2) if (!answers.has(parts[i])) answers.set(parts[i], parts[i + 1].trim());
   return Object.fromEntries(
-    FORM.fields.map(({ id, type, label }) => {
-      const answer = answers.get(label) ?? "";
+    FORM.fields.map(({ id, type, label, render }) => {
+      const answer = (render && block) || (answers.get(label) ?? "");
       if (type === "checkboxes") return [id, /^- \[[xX]\]/m.test(answer)];
       return [id, answer === "_No response_" ? "" : answer];
     }),
@@ -153,7 +174,7 @@ export function attachmentIn(answer) {
   });
   if (files.length > 1) throw new Unusable("There is more than one file. Leave only the newest one under **Language file**.");
   if (files.length === 0)
-    throw new Unusable("There is no language file attached. Drop the .json file Safelight saved into the box under **Language file**.");
+    throw new Unusable("There is no language file attached. Drop the .json file into the box under **Language file**.");
   return files[0];
 }
 
@@ -181,11 +202,27 @@ export async function download(address, fetchFrom = fetch) {
     if (size > rules.MAX_FILE_BYTES) throw new Unusable(TOO_LARGE);
     parts.push(part);
   }
+  return decoded(Buffer.concat(parts));
+}
+
+function decoded(bytes) {
   try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(parts));
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   } catch {
     throw new Unusable("The file isn't saved as UTF-8. Save it again with that encoding; most text editors have it under **Save as**.");
   }
+}
+
+/** The language file in `text`: the corrections of a form or a mail. */
+function correctionsIn(text) {
+  let sent;
+  try {
+    sent = rules.readSentText(text);
+  } catch (e) {
+    throw e instanceof rules.LanguageFileError ? e : new Unusable(e.message);
+  }
+  if (!sent.corrections) throw new Unusable("The corrections don't say which language they are for. Let the Translate page write them, and change nothing but the texts after “New”.");
+  return sent.corrections;
 }
 
 // ── What is in the repository ────────────────────────────────────────────────
@@ -195,16 +232,36 @@ const SYSTEM_LIST = "electron/locales/index.cjs";
 const areaFile = (area, code) => `src/i18n/locales/${area}/${code}.ts`;
 const systemFile = (code) => `electron/locales/${code}.json`;
 
-const read = (path) => readFileSync(new URL(path, ROOT), "utf8").replace(/\r\n/g, "\n");
-const readIf = (path) => (existsSync(new URL(path, ROOT)) ? read(path) : null);
-const areas = () => readdirSync(new URL("src/i18n/locales/", ROOT)).sort();
+/** The repository as it is checked out here. */
+const CHECKOUT = {
+  read: (path) => (existsSync(new URL(path, ROOT)) ? readFileSync(new URL(path, ROOT), "utf8").replace(/\r\n/g, "\n") : null),
+  areas: () => readdirSync(new URL("src/i18n/locales/", ROOT)).sort(),
+};
 
-const ownTexts = (code) => ({
-  texts: Object.assign({}, ...areas().map((area) => rules.readLocale(readIf(areaFile(area, code)) ?? "{}"))),
-  systemTexts: rules.readLocale(readIf(systemFile(code)) ?? "{}"),
+/** The repository as it is in `commit`, whatever is checked out. */
+export function atCommit(commit, git) {
+  const paths = git(["ls-tree", "-r", "--name-only", commit, "--", "src/i18n/locales", LANGUAGE_LIST, "electron/locales"]).toString().trim().split("\n");
+  const all = git(["cat-file", "--batch"], paths.map((path) => `${commit}:${path}\n`).join(""));
+  const files = new Map();
+  let at = 0;
+  for (const path of paths) {
+    const start = all.indexOf(10, at) + 1;
+    const end = start + Number(all.toString("utf8", at, start).trim().split(" ").at(-1));
+    files.set(path, all.toString("utf8", start, end));
+    at = end + 1;
+  }
+  return {
+    read: (path) => files.get(path) ?? null,
+    areas: () => [...new Set(paths.flatMap((path) => /^src\/i18n\/locales\/([^/]+)\//.exec(path)?.[1] ?? []))].sort(),
+  };
+}
+
+const ownTexts = (repository, code) => ({
+  texts: Object.assign({}, ...repository.areas().map((area) => rules.readLocale(repository.read(areaFile(area, code)) ?? "{}"))),
+  systemTexts: rules.readLocale(repository.read(systemFile(code)) ?? "{}"),
 });
 
-const languages = () => rules.readLocale(read(LANGUAGE_LIST));
+const languages = (repository) => rules.readLocale(repository.read(LANGUAGE_LIST));
 
 // ── What a file becomes ──────────────────────────────────────────────────────
 
@@ -221,41 +278,36 @@ export const creditOf = (answer, login) =>
 const englishName = (code) => new Intl.DisplayNames(["en-CA"], { type: "language" }).of(code) ?? code;
 
 /** The language's line in the list, with what this file changes of it. */
-function listed(file, has, { credit, reader }) {
-  const { code, name, community, needsReader, translators = [] } = has ?? { code: file.code, name: file.name, community: true, needsReader: true };
-  return {
-    code,
-    name,
-    community,
-    needsReader: reader ? undefined : needsReader,
-    translators: [...new Set([...translators, credit])].slice(0, MAX_CREDITS),
-  };
+function listed(file, has, credit) {
+  const { code, name, community, translators = [] } = has ?? { code: file.code, name: file.name, community: true };
+  const named = [...new Set([...translators, credit])].filter(Boolean).slice(0, MAX_CREDITS);
+  return { code, name, community, translators: named.length > 0 ? named : undefined };
 }
 
 /** The files a pull request changes, by path. */
-function filesFor(file, sent, language) {
+function filesFor(repository, file, sent, language) {
   const { code } = file;
   const from = (name) => new Map(sent.texts.filter((text) => text.from === name).map((text) => [text.key, text.after]));
   const files = {};
   const texts = from("texts");
-  for (const area of areas()) {
-    const source = read(areaFile(area, rules.SOURCE_LANGUAGE));
+  for (const area of repository.areas()) {
+    const source = repository.read(areaFile(area, rules.SOURCE_LANGUAGE));
     const order = Object.keys(rules.readLocale(source));
     const mine = new Map(order.filter((key) => texts.has(key)).map((key) => [key, texts.get(key)]));
     if (mine.size === 0) continue;
     const path = areaFile(area, code);
-    const current = readIf(path);
+    const current = repository.read(path);
     files[path] = current === null ? rules.newLocale(source.split("\n\n", 1)[0], mine) : rules.withTexts(current, mine, order);
   }
   const system = from("systemTexts");
-  const order = Object.keys(rules.readLocale(read(systemFile(rules.SOURCE_LANGUAGE))));
-  const current = readIf(systemFile(code));
+  const order = Object.keys(rules.readLocale(repository.read(systemFile(rules.SOURCE_LANGUAGE))));
+  const current = repository.read(systemFile(code));
   if (current === null) {
     files[systemFile(code)] = `${JSON.stringify(Object.fromEntries(order.filter((key) => system.has(key)).map((key) => [key, system.get(key)])), null, 2)}\n`;
     const key = /^[a-z]+$/.test(code) ? code : q(code);
-    files[SYSTEM_LIST] = read(SYSTEM_LIST).replace(/\n\};\n$/, `\n  ${key}: require("./${code}.json"),\n};\n`);
+    files[SYSTEM_LIST] = repository.read(SYSTEM_LIST).replace(/\n\};\n$/, `\n  ${key}: require("./${code}.json"),\n};\n`);
   } else if (system.size > 0) files[systemFile(code)] = rules.withTexts(current, system, order);
-  const list = read(LANGUAGE_LIST);
+  const list = repository.read(LANGUAGE_LIST);
   const updated = rules.withLanguage(list, language);
   if (updated !== list) files[LANGUAGE_LIST] = updated;
   return files;
@@ -302,23 +354,24 @@ function leftOut(sent) {
 const ADDRESS = /https?:|www\./i;
 const inForms = (message) => (typeof message === "string" ? message : Object.values(message).join(" "));
 
-function pullRequest(file, sent, language, { number, login, notes, reader }) {
+/** The pull request's words. `from` says who sent it, `issue` is the one it closes,
+ *  and the table of texts takes `room` characters. */
+function pullRequest(file, sent, language, { from, credit, notes, issue }, room = 30_000) {
   const { review, texts } = sent;
   const name = `${englishName(file.code)} (${file.code})`;
   const asks = texts.filter((text) => text.key.startsWith("consent."));
   const addresses = texts.filter((text) => ADDRESS.test(inForms(text.after)) && !ADDRESS.test(inForms(text.english)));
   const keys = (list) => fitted(list.map((text) => `\`${text.key}\``), 4000, (n) => `${n} more`).join(", ");
   const body = [
-    `Sent in by @${login} in #${number}.`,
+    from,
     "",
     `- Language: ${name}, which calls itself ${shown(language.name)}`,
-    `- Credit: ${shown(language.translators.at(-1))}`,
+    `- Credit: ${credit ? shown(credit) : "none asked for"}`,
     sent.language
       ? `- Texts: ${count(texts.length, "changed or added text")}`
       : `- Texts: ${count(texts.length, "text")}; ${review.done.toLocaleString("en-CA")} of ${review.total.toLocaleString("en-CA")} are complete (${Math.floor((review.done / review.total) * 100)}%)`,
   ];
   if (sent.sameAsEnglish > 0) body.push(`- Say just what the English says: ${sent.sameAsEnglish}`);
-  if (reader) body.push("- The sender grew up with the language and has read all of it, so it no longer asks for a reader.");
   if (asks.length > 0) body.push("", "> [!IMPORTANT]", `> These ask whether an extension may do something, and wrong words could trick someone: ${keys(asks)}`);
   if (addresses.length > 0) body.push("", "> [!WARNING]", `> These have a web address the English doesn't: ${keys(addresses)}`);
   if (notes) body.push("", "<details><summary>Notes from the sender</summary>", "", shown(notes.slice(0, 4000)), "", "</details>");
@@ -329,7 +382,7 @@ function pullRequest(file, sent, language, { number, login, notes, reader }) {
       "| --- | --- | --- | --- |",
       ...fitted(
         texts.map(({ key, english, before, after }) => `| \`${key}\` | ${shownMessage(english)} | ${before === undefined ? "" : shownMessage(before)} | ${shownMessage(after)} |`),
-        30_000,
+        room,
         (n) => `| ${n} more, in the files | | | |`,
       ),
     );
@@ -338,9 +391,8 @@ function pullRequest(file, sent, language, { number, login, notes, reader }) {
     "Before merging:",
     "- [ ] The texts are translations: no advertising, no insults, nothing that misleads",
     "- [ ] If someone else speaks the language, they agree (a 👍 is enough; not required)",
-    "",
-    `Closes #${number}`,
   );
+  if (issue) body.push("", `Closes #${issue}`);
   return {
     title: sent.language ? `Correct ${name}: ${count(texts.length, "text")}` : `Add ${name}, translated by the community`,
     body: body.join("\n"),
@@ -349,48 +401,163 @@ function pullRequest(file, sent, language, { number, login, notes, reader }) {
 
 const again = ["", `Edit this issue to put it right, and it is checked again. [This page](${PAGE}) checks a file before you send it.`];
 
-/** What to do about `issue`: the answer, and a pull request when its file can go in. */
+/** What `file` comes to in `repository`: what to say of it, and when it can go in,
+ *  the files that change and the pull request's words. */
+function judged(repository, file, { credit, ...sender }) {
+  const has = languages(repository).find((l) => l.code === file.code);
+  if (RESERVED.includes(file.code)) throw new Unusable(`Safelight can't keep a file named \`${file.code}\` on Windows. A maintainer will look at this one.`);
+  const sent = rules.judgeSent(file, ownTexts(repository, rules.SOURCE_LANGUAGE), has && { language: has, texts: ownTexts(repository, file.code) });
+  const name = `${englishName(file.code)} (\`${file.code}\`)`;
+  if (sent.needed > 0)
+    return {
+      says: [
+        `This is ${name}, with ${sent.review.done.toLocaleString("en-CA")} of Safelight's own ${sent.review.total.toLocaleString("en-CA")} texts. A new language comes with Safelight from ${Math.round(rules.SHIPS_FROM * 100)}%, so **${count(sent.needed, "more text")}** to go. Until then, anyone can add the file to their own Safelight.`,
+        ...leftOut(sent),
+      ],
+    };
+  const extensions = Object.keys(file.extensions).length;
+  const others =
+    extensions > 0
+      ? ["", `The file also has texts for ${count(extensions, "extension")}. Each extension keeps its texts in its own repository, so they aren't taken from here yet. They go on working in your own Safelight.`]
+      : [];
+  if (sent.texts.length === 0)
+    return { says: [`This is ${name}, and nothing in it differs from what Safelight says now.`, ...leftOut(sent), ...others] };
+  const language = listed(file, has, credit);
+  return {
+    taken: `This is ${name}: **${count(sent.texts.length, has ? "changed or added text" : "text")}**`,
+    says: [...leftOut(sent), ...others],
+    files: filesFor(repository, file, sent, language),
+    pullRequest: (room) => pullRequest(file, sent, language, { credit, ...sender }, room),
+  };
+}
+
+const LICENCE_MISSING = "Safelight can only take texts it may share under its licence.";
+
+/** What to do about `issue`: the answer, and a pull request when its texts can go in. */
 export async function planFor(issue, fetchText = download) {
   const answer = (...lines) => ({ comment: [MARKER, ...lines].join("\n") });
   try {
-    const { file: attached, credit, reader, licence, notes } = fieldsOf(issue.body);
-    const address = attachmentIn(attached);
-    if (!licence) throw new Unusable("The box under **Licence** isn't ticked. Safelight can only take texts it may share under its licence.");
-    const file = rules.parseLanguageFile(await fetchText(address));
-    const has = languages().find((l) => l.code === file.code);
-    if (RESERVED.includes(file.code)) throw new Unusable(`Safelight can't keep a file named \`${file.code}\` on Windows. A maintainer will look at this one.`);
-    const sent = rules.judgeSent(file, ownTexts(rules.SOURCE_LANGUAGE), has && { language: has, texts: ownTexts(file.code) });
-    const name = `${englishName(file.code)} (\`${file.code}\`)`;
-    const extensions = Object.keys(file.extensions).length;
-    const others =
-      extensions > 0
-        ? ["", `The file also has texts for ${count(extensions, "extension")}. Each extension keeps its texts in its own repository, so they aren't taken from here yet. They go on working in your own Safelight.`]
-        : [];
-    if (sent.needed > 0)
-      return answer(
-        `Thank you. This is ${name}, with ${sent.review.done.toLocaleString("en-CA")} of Safelight's own ${sent.review.total.toLocaleString("en-CA")} texts. A new language comes with Safelight from ${Math.round(rules.SHIPS_FROM * 100)}%, so **${count(sent.needed, "more text")}** to go. Until then, anyone can add your file to their own Safelight.`,
-        ...leftOut(sent),
-        ...again,
-      );
-    if (sent.texts.length === 0)
-      return answer(`This is ${name}, and nothing in it differs from what Safelight says now.`, ...leftOut(sent), ...others, ...again);
-    const language = listed(file, has, { credit: creditOf(credit, issue.user.login), reader });
-    const files = filesFor(file, sent, language);
+    const { corrections, file: attached, credit, licence, notes } = fieldsOf(issue.body);
+    if (corrections && attached) throw new Unusable("There are corrections and a file. Leave one of them: **Corrections** or **Language file**.");
+    const address = corrections ? null : attachmentIn(attached);
+    if (!licence) throw new Unusable(`The box under **Licence** isn't ticked. ${LICENCE_MISSING}`);
+    const file = address === null ? correctionsIn(corrections) : rules.parseLanguageFile(await fetchText(address));
+    const { taken, says, files, pullRequest } = judged(CHECKOUT, file, {
+      credit: creditOf(credit, issue.user.login),
+      notes,
+      from: `Sent in by @${issue.user.login} in #${issue.number}.`,
+      issue: issue.number,
+    });
+    if (!files) return answer(`Thank you. ${says[0]}`, ...says.slice(1), ...again);
     return {
       ...answer(
-        `Thank you. This is ${name}: **${count(sent.texts.length, has ? "changed or added text" : "text")}** in ${PULL_REQUEST}. Once a maintainer merges it, it comes with the next release, and this issue closes.`,
-        ...leftOut(sent),
-        ...others,
+        `Thank you. ${taken} in ${PULL_REQUEST}. Once a maintainer merges it, it comes with the next release, and this issue closes.`,
+        ...says,
         "",
-        "To send a newer file, edit this issue and put it in place of the first. The pull request follows.",
+        "To send a newer translation, edit this issue. The pull request follows.",
       ),
       code: file.code,
-      pullRequest: pullRequest(file, sent, language, { number: issue.number, login: issue.user.login, notes, reader }),
+      pullRequest: pullRequest(),
       files,
     };
   } catch (e) {
     if (e instanceof Unusable || e instanceof rules.LanguageFileError) return answer(`This translation can't go in yet: ${e.message}`, ...again);
     throw e;
+  }
+}
+
+// ── A mail ───────────────────────────────────────────────────────────────────
+
+/** What a mail holds. Each of `texts` is its text or the file it came with. */
+export function mailed(texts, { credit = "", licensed = false } = {}) {
+  const isFile = (text) => /^\uFEFF?\s*\{/.test(text);
+  const files = texts.filter(isFile);
+  const mails = texts.filter((text) => !isFile(text));
+  if (files.length > 1 || mails.length > 1) throw new Unusable("One mail at a time: its text, its language file, or both.");
+  const said = mails[0] === undefined ? { credit: "", licensed: false } : rules.readSentText(mails[0]);
+  const file = files[0] === undefined ? correctionsIn(mails[0]) : rules.parseLanguageFile(files[0]);
+  if (!licensed && !said.licensed)
+    throw new Unusable(`${LICENCE_MISSING} The mail has to say: “${rules.LICENCE_SENTENCE}” Give its text too, or add --licence when it does.`);
+  return { file, credit: creditOf(credit || said.credit, "") };
+}
+
+/** What becomes of a mail in `repository`, checked as the workflow's plans are. */
+export function planForMail(repository, texts, options) {
+  const { file, credit } = mailed(texts, options);
+  const { taken, says, files, pullRequest } = judged(repository, file, { credit, from: "Sent in by email." });
+  if (!files) throw new Unusable(says.join("\n"));
+  checkedPlan({ comment: MARKER, code: file.code, files, pullRequest: pullRequest() });
+  return { code: file.code, says: [taken, ...says].join("\n"), files, pullRequest };
+}
+
+/** The most GitHub takes of an address. */
+const MAX_ADDRESS = 7500;
+
+/** The page that opens a pull request for `branch` with its words filled in, and as
+ *  much of the table as fits. */
+export function compareLink(branch, pullRequest) {
+  const link = (words) => `https://github.com/${REPO}/compare/main...${branch}?${new URLSearchParams({ expand: "1", ...words })}`;
+  const links = [30_000, 4000, 2000, 1000, 0].map((room) => link(pullRequest(room)));
+  return links.find((address) => address.length <= MAX_ADDRESS) ?? link({ title: pullRequest(0).title });
+}
+
+/** One commit of `files` on `base`, on a new branch. It is made in an index of its
+ *  own, so what is checked out, staged or changed stays as it is. */
+export function makeBranch(git, { base, code, files, title }) {
+  const taken = git(["for-each-ref", "--format=%(refname)", "refs/heads/translation", "refs/remotes/origin/translation"]).toString();
+  const name = (n) => `translation/mail-${code}${n > 1 ? `-${n}` : ""}`;
+  let n = 1;
+  while (taken.split("\n").some((ref) => ref.endsWith(`/${name(n)}`))) n++;
+  const folder = mkdtempSync(join(tmpdir(), "safelight-translation-"));
+  try {
+    const index = { GIT_INDEX_FILE: join(folder, "index") };
+    git(["read-tree", base], "", index);
+    for (const [path, content] of Object.entries(files)) {
+      const blob = git(["hash-object", "-w", "--stdin"], content).toString().trim();
+      git(["update-index", "--add", "--cacheinfo", `100644,${blob},${path}`], "", index);
+    }
+    const tree = git(["write-tree"], "", index).toString().trim();
+    const commit = git(["commit-tree", tree, "-p", base, "-F", "-"], `${title}\n`).toString().trim();
+    git(["update-ref", `refs/heads/${name(n)}`, commit, ""]);
+    return name(n);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+}
+
+/** git in this repository: no shell, so nothing in an argument is run. */
+export const gitIn = (folder) => (args, input = "", env = {}) =>
+  execFileSync("git", args, { cwd: folder, input, env: { ...process.env, ...env }, maxBuffer: 1 << 28, stdio: ["pipe", "pipe", "inherit"] });
+
+function readSent(path) {
+  if (statSync(path).size > rules.MAX_FILE_BYTES) throw new Unusable(TOO_LARGE);
+  return decoded(readFileSync(path));
+}
+
+function mail(args) {
+  const options = {};
+  const paths = [];
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === "--licence") options.licensed = true;
+    else if (args[i] === "--credit") options.credit = args[++i];
+    else paths.push(args[i]);
+  }
+  if (paths.length === 0) throw new Error("--mail <the mail's text or its file>…");
+  const git = gitIn(ROOT);
+  try {
+    const texts = paths.map(readSent);
+    git(["fetch", "--quiet", "origin", "main"]);
+    const base = git(["rev-parse", "FETCH_HEAD"]).toString().trim();
+    const plan = planForMail(atCommit(base, git), texts, options);
+    const { title } = plan.pullRequest(0);
+    const branch = makeBranch(git, { base, code: plan.code, files: plan.files, title });
+    console.log(
+      `${plan.says}\n\nThe branch ${branch} is ready. Read it, push it, and open its pull request:\n\n  git diff origin/main...${branch}\n  git push origin ${branch}\n  ${compareLink(branch, plan.pullRequest)}`,
+    );
+  } catch (e) {
+    if (!(e instanceof Unusable || e instanceof rules.LanguageFileError)) throw e;
+    console.error(`This translation can't go in yet: ${e.message}`);
+    process.exitCode = 1;
   }
 }
 
@@ -539,9 +706,10 @@ function writeForm() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const [mode, path] = process.argv.slice(2);
+  const [mode, path, ...more] = process.argv.slice(2);
   if (mode === "--check") await check(path);
   else if (mode === "--send") await send(path);
+  else if (mode === "--mail") mail([path, ...more].filter((arg) => arg !== undefined));
   else if (mode === "--write-form") writeForm();
-  else throw new Error("--check <plan>, --send <plan> or --write-form");
+  else throw new Error("--check <plan>, --send <plan>, --mail <file>… or --write-form");
 }

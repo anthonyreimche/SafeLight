@@ -14,16 +14,14 @@ export interface ShippedLanguage {
   name: string;
   /** Sent in from outside, and shown in English where it has nothing. */
   community?: true;
-  /** Nobody who grew up with it has read it yet. */
-  needsReader?: true;
   /** Who translated or corrected it, as they want to be named. */
   translators?: readonly string[];
 }
 
 export const LANGUAGES = [
   { code: "en", name: "English" },
-  { code: "fr", name: "Français", needsReader: true },
-  { code: "de", name: "Deutsch", needsReader: true },
-  { code: "zh-Hans", name: "简体中文", needsReader: true },
-  { code: "zh-Hant", name: "繁體中文", needsReader: true },
+  { code: "fr", name: "Français" },
+  { code: "de", name: "Deutsch" },
+  { code: "zh-Hans", name: "简体中文" },
+  { code: "zh-Hant", name: "繁體中文" },
 ] as const satisfies readonly ShippedLanguage[];

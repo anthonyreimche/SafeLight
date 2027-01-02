@@ -99,9 +99,7 @@
 		"language.saveTexts": "Save texts to translate…",
 		"language.saveTexts.title": "Pick a language to save a file with Safelight's texts, and those of the extensions that are on, each in English with a place for its translation. Texts that are missing, or whose English has changed, come first.",
 		"language.send": "Send a translation…",
-		"language.send.title": "Check your file on Safelight's website and send it in, so your translation comes with Safelight for everyone.",
-		"language.send.needed": "No native speaker has read these yet, so corrections to them help most: {languages}.",
-		"language.note.needsReader": "No native speaker has read this translation yet. If you are one, you can correct it in Preferences, under Interface.",
+		"language.send.title": "Write or correct Safelight's texts on its website, or open your file there, and send them in, so they come with Safelight for everyone.",
 		"language.note.community": "Translated by the community: {names}.",
 		"language.note.corrected": "Corrected by {names}.",
 		"language.files": "Language files",
@@ -250,7 +248,10 @@
 	*  Safelight can use; the texts themselves are judged by reviewText. */
 	function parseLanguageFile(text) {
 		if (text.length > 8388608) throw new LanguageFileError("languageFile.tooLarge");
-		const data = jsonOf(text);
+		return languageFileOf(jsonOf(text));
+	}
+	/** The language file `data`, read from JSON or from text, holds. */
+	function languageFileOf(data) {
 		if (!isObject(data) || typeof data.safelightLanguage !== "number") throw new LanguageFileError("languageFile.notOne");
 		if (data.safelightLanguage > FORMAT) throw new LanguageFileError("languageFile.newer");
 		const code = canonicalTag(data.code);
@@ -359,6 +360,72 @@
 			message,
 			state: !(typeof english !== "string" && typeof message !== "string") || countingForms(language).every((form) => Object.hasOwn(message, form)) ? "done" : "missing"
 		};
+	}
+	/** The empty place for a translation of `english`: with plural forms, one for
+	*  each form `language` counts with and each exact number English words apart. */
+	function languageTemplate(english, language) {
+		if (typeof english === "string") return isBlank(english) ? english : "";
+		const exact = Object.keys(english).filter((form) => form.startsWith("="));
+		return Object.fromEntries([...exact, ...countingForms(language)].map((form) => [form, ""]));
+	}
+	var LEFT_TO_DO = [
+		"refused",
+		"missing",
+		"changed",
+		"done"
+	];
+	function written$1(source, language, explain) {
+		const { english, entry, shipped } = source;
+		const { state, problem } = reviewText(english, entry, language);
+		if (state === "missing" && shipped !== void 0) return ["done", {
+			english,
+			translation: shipped
+		}];
+		const template = languageTemplate(english, language);
+		const given = entry?.translation;
+		if (state === "refused" && problem) return [state, {
+			english,
+			translation: given,
+			problem: explain(problem)
+		}];
+		if (state === "missing" && isObject(given) && isObject(template)) return [state, {
+			english,
+			translation: {
+				...template,
+				...given
+			}
+		}];
+		if (state === "missing" || given === void 0) return [state, {
+			english,
+			translation: shipped ?? template
+		}];
+		return [state, state === "changed" ? {
+			english,
+			translation: given,
+			was: entry?.was ?? entry?.english
+		} : {
+			english,
+			translation: given
+		}];
+	}
+	/** The texts as a file holds them, what is left to do first. */
+	function section(sources, language, explain) {
+		const entries = sources.map((source) => [source.key, ...written$1(source, language, explain)]);
+		return Object.fromEntries(LEFT_TO_DO.flatMap((state) => entries.filter((e) => e[1] === state).map(([key, , entry]) => [key, entry])));
+	}
+	/** A language file to translate in, or to go on translating in. */
+	function languageFileText(file) {
+		const { code, name, about, madeWith, explain } = file;
+		return `${JSON.stringify({
+			safelightLanguage: FORMAT,
+			about,
+			code,
+			name,
+			madeWith,
+			texts: section(file.texts, code, explain),
+			systemTexts: section(file.systemTexts, code, explain),
+			extensions: Object.fromEntries(Object.entries(file.extensions).map(([id, sources]) => [id, section(sources, code, explain)]))
+		}, null, 2)}\n`;
 	}
 	//#endregion
 	//#region src/i18n/locale-source.ts
@@ -502,6 +569,101 @@ ${[...texts].map(([key, message]) => `  ${quoted(key)}: ${written(message)},\n`)
 		return has ? source.slice(0, has.start) + line + source.slice(has.end) : `${source.slice(0, list.end - 1)}  ${line},\n${source.slice(list.end - 1)}`;
 	}
 	//#endregion
+	//#region src/i18n/other-languages.ts
+	/** Languages to offer for a translation, in the app and on the website; any other
+	*  code works too. */
+	var OTHER_LANGUAGES = "af ar az be bg bn bs ca cs cy da el en-GB en-US eo es es-419 et eu fa fi fil fr-CA ga gl gu he hi hr hu hy id is it ja ka kk km kn ko lo lt lv mk ml mn mr ms my nb ne nl nn pa pl pt-BR pt-PT ro ru si sk sl sq sr-Cyrl sr-Latn sv sw ta te th tr uk ur uz vi zh-Hant-HK zu".split(" ");
+	//#endregion
+	//#region src/i18n/sent-as-text.ts
+	/** What a sender agrees to. A mail has it in its text. */
+	var LICENCE_SENTENCE = "These texts are mine to share, and may be used under Safelight's licence, the GPL v3.";
+	var TITLE = "Corrections for Safelight:";
+	var END = "[end]";
+	var CREDIT = "Name for the credits:";
+	var LINE_BREAK = "↵";
+	var EDGE_SPACE = "␣";
+	var onOneLine = (text) => text.replace(/^ | $/g, EDGE_SPACE).replace(/\n/g, LINE_BREAK);
+	var asItWas = (line) => line.trim().replaceAll(EDGE_SPACE, " ").replaceAll(LINE_BREAK, "\n");
+	var linesOf = (label, message) => typeof message === "string" ? [`${label}: ${onOneLine(message)}`] : Object.entries(message).map(([form, text]) => `${label} (${form}): ${onOneLine(text ?? "")}`);
+	function correctionsText({ code, name }, texts) {
+		const blocks = texts.map(({ key, english, after }) => [
+			`[${key}]`,
+			...linesOf("English", english),
+			...linesOf("New", after)
+		].join("\n"));
+		return [
+			`${TITLE} ${name} (${code})`,
+			...blocks,
+			END
+		].join("\n\n");
+	}
+	/** The whole text of a mail around `body`: the corrections, or what is attached. */
+	var mailText = ({ credit, body }) => [body, [credit && `${CREDIT} ${credit}`, LICENCE_SENTENCE].filter(Boolean).join("\n")].join("\n\n");
+	var HEAD = /^Corrections for Safelight: (.+) \(([A-Za-z0-9-]+)\)$/;
+	var KEY = /^\[([\w.-]+)\]$/;
+	var FIELD = /^(English|New)(?: \(([a-z]+|=\d+)\))?: ?(.*)$/;
+	var WHOLE = "";
+	var UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}\u3000-\u303F\uFF00-\uFFEF]/u;
+	var joined = (line, next) => line.endsWith(" ") || UNSPACED.test(line.slice(-1)) && UNSPACED.test(next.slice(0, 1)) ? line + next : `${line} ${next}`;
+	var messageOf = (forms) => {
+		const whole = forms.get(WHOLE);
+		return whole === void 0 ? Object.fromEntries([...forms].map(([form, line]) => [form, asItWas(line)])) : asItWas(whole);
+	};
+	function correctionsIn(lines) {
+		const start = lines.findIndex((line) => HEAD.test(line.trim()));
+		const [, name, code] = HEAD.exec(lines[start]?.trim() ?? "") ?? [];
+		if (!code) return null;
+		const written = /* @__PURE__ */ new Map();
+		let text = null;
+		let open = null;
+		for (const line of lines.slice(start + 1)) {
+			const said = line.trim();
+			if (said === END) {
+				const entries = Object.fromEntries([...written].map(([key, { english, translation }]) => [key, {
+					english: messageOf(english),
+					translation: messageOf(translation)
+				}]));
+				return languageFileOf({
+					safelightLanguage: 1,
+					code,
+					name,
+					texts: entries,
+					systemTexts: entries
+				});
+			}
+			const key = KEY.exec(said)?.[1];
+			const [, label, form = WHOLE, value = ""] = FIELD.exec(line.trimStart()) ?? [];
+			const forms = label && text ? label === "New" ? text.translation : text.english : void 0;
+			if (key !== void 0) {
+				text = {
+					english: /* @__PURE__ */ new Map(),
+					translation: /* @__PURE__ */ new Map()
+				};
+				written.set(key, text);
+				open = null;
+			} else if (said === "") open = null;
+			else if (forms && !forms.has(form)) {
+				forms.set(form, value);
+				open = {
+					forms,
+					form
+				};
+			} else if (open) open.forms.set(open.form, joined(open.forms.get(open.form) ?? "", line.trimStart()));
+		}
+		throw new Error(`The corrections were cut short: the line ${END} at their end is missing.`);
+	}
+	/** What someone sent as text: a mail, or the corrections alone. Throws when they
+	*  are cut short or are for a language Safelight can't take. */
+	function readSentText(sent) {
+		const lines = sent.replace(/^\uFEFF/, "").split(/\r\n?|\n/).map((line) => line.replace(/^(?:> ?)+/, ""));
+		const credit = lines.findLast((line) => line.startsWith(CREDIT));
+		return {
+			corrections: correctionsIn(lines),
+			credit: credit?.slice(21).trim() ?? "",
+			licensed: lines.join(" ").replace(/\s+/g, " ").includes(LICENCE_SENTENCE)
+		};
+	}
+	//#endregion
 	//#region src/i18n/language-review.ts
 	var entryOf = (entries, key) => Object.hasOwn(entries, key) ? entries[key] : void 0;
 	/** Judge `file` against `english`. With `corrects`, it changes a language
@@ -586,19 +748,41 @@ ${[...texts].map(([key, message]) => `  ${quoted(key)}: ${written(message)},\n`)
 	}
 	//#endregion
 	//#region src/i18n/translation-rules.ts
+	/** The folders of src/i18n/locales, as a page can't list them. */
+	var AREAS = "actions common controls develop dialogs dock export extensions kit language naming notices palette photos preferences prefs-interface prefs-library prefs-more project settings shell shortcuts store welcome workspace".split(" ");
+	var problemText = (problem) => remarkInEnglish(problemRemark(problem));
 	var TRANSLATION_RULES = {
-		AREAS: "actions common controls develop dialogs dock export extensions kit language naming notices palette photos preferences prefs-interface prefs-library prefs-more project settings shell shortcuts store welcome workspace".split(" "),
+		ABOUT: [
+			"write",
+			"quotes",
+			"braces",
+			"plurals",
+			"order",
+			"load"
+		].map((about) => remarkInEnglish({ key: `languageFile.about.${about}` })),
+		AREAS,
+		LICENCE_SENTENCE,
 		MAX_FILE_BYTES,
+		OTHER_LANGUAGES,
 		SHIPS_FROM,
 		SOURCE_LANGUAGE: "en",
 		LanguageFileError,
 		canonicalTag,
+		correctionsText,
 		judgeSent,
+		languageFileOf,
+		languageFileText,
+		languageTemplate,
+		mailText,
 		newLocale,
+		ownName,
 		parseLanguageFile,
 		/** Why a text can't be used, in English. */
-		problemText: (problem) => remarkInEnglish(problemRemark(problem)),
+		problemText,
 		readLocale,
+		readSentText,
+		reviewText,
+		sameMessage,
 		withLanguage,
 		withTexts
 	};

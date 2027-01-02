@@ -7,7 +7,7 @@ labels: ["translation"]
 body:
   - type: markdown
     attributes:
-      value: "Attach the language file you saved in Safelight, under **Preferences ▸ Interface ▸ Language**. [How to translate](https://github.com/anthonyreimche/SafeLight/blob/main/docs/user/user-guide.md#adding-or-correcting-a-language) says how to fill it in, and [this page](https://anthonyreimche.github.io/SafeLight/site/translate.html) checks it before you send it.\n\nA reply here says within a few minutes what was taken and what can't be used. A maintainer then adds it to Safelight, and it comes with the next release."
+      value: "Write your translation on [the Translate page](https://anthonyreimche.github.io/SafeLight/site/translate.html), and it fills in this form for you. A language file you saved in Safelight works too: [how to translate](https://github.com/anthonyreimche/SafeLight/blob/main/docs/user/user-guide.md#adding-or-correcting-a-language).\n\nA reply here says within a few minutes what was taken and what can't be used. A maintainer then adds it to Safelight, and it comes with the next release."
   - type: input
     id: language
     attributes:
@@ -15,13 +15,21 @@ body:
       placeholder: "Polish"
     validations:
       required: true
+  - type: textarea
+    id: corrections
+    attributes:
+      label: "Corrections"
+      description: "A few texts, as the Translate page writes them. Leave it empty when you attach a file."
+      render: text
+    validations:
+      required: false
   - type: upload
     id: file
     attributes:
       label: "Language file"
-      description: "The .json file, one only. To send a newer one, edit this issue and put it in place of the first."
+      description: "For a whole language: the .json file, one only. To send a newer one, edit this issue and put it in place of the first."
     validations:
-      required: true
+      required: false
       accept: ".json,.txt"
   - type: input
     id: credit
@@ -30,13 +38,6 @@ body:
       description: "Shown in Safelight and on its website. Leave it empty to be named by your GitHub account."
     validations:
       required: false
-  - type: checkboxes
-    id: reader
-    attributes:
-      label: "Your language"
-      options:
-        - label: "I grew up with this language, and have read all of Safelight's texts in it"
-          required: false
   - type: checkboxes
     id: licence
     attributes:
