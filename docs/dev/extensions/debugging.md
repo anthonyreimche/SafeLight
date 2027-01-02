@@ -12,7 +12,7 @@
 
 Until Safelight 3.2.0 it was built in. If you're on an older version, switch it on with **Show** on **Installed** instead.
 
-![The Pipeline tab: the Faded Film stage listed in display-adjust, between the masks' display values and the Effects stages](../images/pipeline-tab.png)
+![The Pipeline tab: the Faded Film stage listed in display-adjust, between the masks' display values and the Effects stages](../images/pipeline-tab.webp)
 
 The panel has seven tabs:
 
@@ -50,7 +50,7 @@ Network access works as for an installed extension: `permissions.network` origin
 
 - **A GLSL error.** The stage is left out of the image and the rest of the photo still renders. The **Console** and **Issues** tabs show `[render-worker] <name>: stage "…" failed to compile and is off until it changes`, with the compiler's message. For an installed extension, its card in the Extensions window says so too. Fix the code and reload.
 
-  ![The Console tab with the error: [render-worker] Faded Film: stage "com.example.faded-film.stage" failed to compile and is off until it changes (ERROR: 0:2139: 'filmHashTypo' : no matching overloaded function found)](../images/stage-error.png)
+  ![The Console tab with the error: [render-worker] Faded Film: stage "com.example.faded-film.stage" failed to compile and is off until it changes (ERROR: 0:1422: 'filmHashTypo' : no matching overloaded function found)](../images/stage-error.webp)
 - **The graphics driver gives up on it.** Some shaders compile on one graphics backend and take the driver down on another: Direct3D 11 on Windows can lose the graphics context over large local arrays indexed in loops, with no compiler message at all. Safelight then turns the stage off and names it: the extension's row says it took the graphics driver down, and the next start draws without it instead of crashing again. Test on Windows if you can. Keep per-pixel code small: work out anything that depends only on your settings (a spline's tangents, a lookup table) in your panel or your stage's values, not in every pixel. Turn the extension off and on to try a fix; a new version of the stage is tried by itself.
 - **It compiles but does nothing.** Open the **Pipeline** tab and check your stage is listed in the phase you expect. Then check the values: a panel that writes a key the stage doesn't declare (a typo in `"{stage id}.{key}"`) changes nothing. The **Console** tab shows `console.log` from your code.
 - **It changes photos it shouldn't.** Every installed stage runs on every photo. At its default values it must leave the image exactly as it was, so wrap your maths in an `if` on the uniforms.
