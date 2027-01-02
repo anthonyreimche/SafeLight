@@ -1,6 +1,8 @@
 # User Guide
 
-This guide covers Safelight's two modules — **Library** and **Develop** — plus exporting, the dockable workspace, and customization. Defaults follow familiar, industry-standard conventions wherever one exists.
+This guide covers Safelight 3.3.0. If yours is missing something described here, it may need a newer version.
+
+The guide describes Safelight's two modules — **Library** and **Develop** — plus exporting, the dockable workspace, and customization. Defaults follow familiar, industry-standard conventions wherever one exists.
 
 ## Projects
 
