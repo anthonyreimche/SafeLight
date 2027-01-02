@@ -31,7 +31,7 @@ describe("text on accent fills", () => {
     "../preferences/fields.tsx",
     "./ShortcutField.tsx",
     "../preferences/sections/LayoutField.tsx",
-    "../preferences/sections/Updates.tsx",
+    "../../update/ReleaseActions.tsx",
     "../../update/UpdateBanner.tsx",
   ])("%s puts text-on-accent on accent fills", (file) => {
     const src = read(file);
