@@ -55,6 +55,8 @@ export class RedrawnSource {
     this.without = [];
     const atWork = this.atWork(stages, frame);
     if (atWork.length === 0) {
+      // Each copy is as large as the source, and most photos need none.
+      if (this.held) for (const copy of this.copies) copy.dispose();
       this.held = null;
       return null;
     }
