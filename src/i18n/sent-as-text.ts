@@ -90,9 +90,13 @@ function correctionsIn(lines: readonly string[]): LanguageFile | null {
   throw new Error(`The corrections were cut short: the line ${END} at their end is missing.`);
 }
 
+/** Far more than the website lets anyone paste. */
+const MAX_SENT = 100_000;
+
 /** What someone sent as text: a mail, or the corrections alone. Throws when they
  *  are cut short or are for a language Safelight can't take. */
 export function readSentText(sent: string): { corrections: LanguageFile | null; credit: string; licensed: boolean } {
+  if (sent.length > MAX_SENT) throw new Error("The text is too long for a few corrections. Send a language file instead.");
   const lines = sent
     .replace(/^\uFEFF/, "")
     .split(/\r\n?|\n/)

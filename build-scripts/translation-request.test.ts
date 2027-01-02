@@ -474,6 +474,7 @@ describe("a mail", () => {
   test.each([
     ["hello", /which language/],
     [words("The file is attached."), /which language/],
+    ["x\n".repeat(200_000), /too long/],
     [WRITTEN, /mine to share/],
     [words(WRITTEN.replaceAll("Renoncer", "Annuler")), /nothing in it differs/],
     [words(WRITTEN.replaceAll("(fr)", "(hsb)")), /80%/],

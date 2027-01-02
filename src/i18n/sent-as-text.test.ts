@@ -83,6 +83,13 @@ New (other): {count} Texte
     expect(() => readSentText(whole.slice(0, whole.indexOf("[end]")))).toThrow(/\[end\]/);
   });
 
+  test("of a length nobody pastes are refused before they are read", () => {
+    const endless = `Corrections for Safelight: Deutsch (de)\n[common.cancel]\nNew: a\n${"b\n".repeat(200_000)}[end]`;
+    const start = performance.now();
+    expect(() => readSentText(endless)).toThrow(/too long/);
+    expect(performance.now() - start).toBeLessThan(200);
+  });
+
   test("for no language are refused as a file is", () => {
     expect(() => readSentText(correctionsText({ code: "en", name: "English" }, TEXTS))).toThrow(/texts are in English/);
   });

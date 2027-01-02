@@ -652,9 +652,12 @@ ${[...texts].map(([key, message]) => `  ${quoted(key)}: ${written(message)},\n`)
 		}
 		throw new Error(`The corrections were cut short: the line ${END} at their end is missing.`);
 	}
+	/** Far more than the website lets anyone paste. */
+	var MAX_SENT = 1e5;
 	/** What someone sent as text: a mail, or the corrections alone. Throws when they
 	*  are cut short or are for a language Safelight can't take. */
 	function readSentText(sent) {
+		if (sent.length > MAX_SENT) throw new Error("The text is too long for a few corrections. Send a language file instead.");
 		const lines = sent.replace(/^\uFEFF/, "").split(/\r\n?|\n/).map((line) => line.replace(/^(?:> ?)+/, ""));
 		const credit = lines.findLast((line) => line.startsWith(CREDIT));
 		return {

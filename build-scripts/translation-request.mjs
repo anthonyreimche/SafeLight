@@ -213,14 +213,17 @@ function decoded(bytes) {
   }
 }
 
-/** The language file in `text`: the corrections of a form or a mail. */
-function correctionsIn(text) {
-  let sent;
+/** What a form or a mail says in its text. */
+function readText(text) {
   try {
-    sent = rules.readSentText(text);
+    return rules.readSentText(text);
   } catch (e) {
     throw e instanceof rules.LanguageFileError ? e : new Unusable(e.message);
   }
+}
+
+/** The language file in `sent`, as readText gives it. */
+function correctionsIn(sent) {
   if (!sent.corrections) throw new Unusable("The corrections don't say which language they are for. Let the Translate page write them, and change nothing but the texts after “New”.");
   return sent.corrections;
 }
@@ -441,7 +444,7 @@ export async function planFor(issue, fetchText = download) {
     if (corrections && attached) throw new Unusable("There are corrections and a file. Leave one of them: **Corrections** or **Language file**.");
     const address = corrections ? null : attachmentIn(attached);
     if (!licence) throw new Unusable(`The box under **Licence** isn't ticked. ${LICENCE_MISSING}`);
-    const file = address === null ? correctionsIn(corrections) : rules.parseLanguageFile(await fetchText(address));
+    const file = address === null ? correctionsIn(readText(corrections)) : rules.parseLanguageFile(await fetchText(address));
     const { taken, says, files, pullRequest } = judged(CHECKOUT, file, {
       credit: creditOf(credit, issue.user.login),
       notes,
@@ -474,8 +477,8 @@ export function mailed(texts, { credit = "", licensed = false } = {}) {
   const files = texts.filter(isFile);
   const mails = texts.filter((text) => !isFile(text));
   if (files.length > 1 || mails.length > 1) throw new Unusable("One mail at a time: its text, its language file, or both.");
-  const said = mails[0] === undefined ? { credit: "", licensed: false } : rules.readSentText(mails[0]);
-  const file = files[0] === undefined ? correctionsIn(mails[0]) : rules.parseLanguageFile(files[0]);
+  const said = readText(mails[0] ?? "");
+  const file = files[0] === undefined ? correctionsIn(said) : rules.parseLanguageFile(files[0]);
   if (!licensed && !said.licensed)
     throw new Unusable(`${LICENCE_MISSING} The mail has to say: “${rules.LICENCE_SENTENCE}” Give its text too, or add --licence when it does.`);
   return { file, credit: creditOf(credit || said.credit, "") };
