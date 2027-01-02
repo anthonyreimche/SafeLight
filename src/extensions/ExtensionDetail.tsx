@@ -218,8 +218,8 @@ export function ExtensionDetail({
     if (repo) void loadRepoMeta(repo);
   }, [repo]);
   useEffect(() => {
-    if (repo && branch) void loadReadme(repo, branch);
-  }, [repo, branch]);
+    if (repo && branch && !isCore) void loadReadme(repo, branch);
+  }, [repo, branch, isCore]);
   useEffect(() => {
     if (repo) void loadReleases(repo);
   }, [repo]);
@@ -389,7 +389,8 @@ export function ExtensionDetail({
   );
 
   const body =
-    !repo ? (
+    // Safelight's README presents the whole app, and is written for GitHub's page.
+    !repo || isCore ? (
       <div className="text-[11px] text-text-muted">
         {t(target.locked ? "store.detail.builtIn" : "store.detail.noRepo")}
       </div>
@@ -454,7 +455,7 @@ export function ExtensionDetail({
   const hasLists = [alike, inPrimary, companions, fromAuthor].some((l) => l.length > 0);
   // The README's own pictures make the strip of screenshots say things twice.
   // Until the README is in there is no telling, so the strip waits for it.
-  const readmeDue = !!repo && hasGithubBridge && meta?.status !== "error" && (!readme || readme.status === "loading");
+  const readmeDue = !!repo && !isCore && hasGithubBridge && meta?.status !== "error" && (!readme || readme.status === "loading");
   const readmePictures = readme?.status === "ready" && !!readme.data && hasPictures(readme.data);
 
   const canRefresh = (!banned && !!releaseList?.length) || allReleases?.length === 0;

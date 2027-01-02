@@ -216,6 +216,20 @@ describe("ExtensionDetail Uninstall", () => {
   });
 });
 
+describe("ExtensionDetail for Safelight itself", () => {
+  it("says it is part of Safelight, in place of the project's README", () => {
+    const readme = vi.fn();
+    vi.stubGlobal("safelightNative", { github: { repoMeta: vi.fn(), readme } });
+    useExtStoreUI.setState({
+      meta: { "ann/app": { status: "ready", data: { defaultBranch: "main" } as never } },
+      readme: { "ann/app": { status: "ready", data: '<p align="center">Make the editor your own</p>' } },
+    });
+    mount(null, { ...target, repo: "ann/app", id: CORE_EXTENSION_ID, manifest: undefined, version: "3.4.0", locked: true });
+    screen.getByText("A built-in extension — part of Safelight's core.");
+    expect(screen.queryByText(/Make the editor your own/)).toBeNull();
+  });
+});
+
 describe("ExtensionDetail buttons", () => {
   const shown = (row: Element) => [...row.querySelectorAll("button")].map((b) => b.getAttribute("aria-label") ?? b.textContent);
 
