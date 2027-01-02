@@ -54,9 +54,14 @@ const AREAS = [
 ];
 
 const EXTENSION_TITLE = /^\s*#?\s*extension\s*:/i;
+// The Translation form's (translation-request.mjs), which brings its own pull
+// request: a note in it about a wrong word is no bug report.
+const TRANSLATION_TITLE = /^\s*translation\s*:/i;
 
 /** What an issue is, from its title and body. */
 export function classify({ title, body }) {
+  if (TRANSLATION_TITLE.test(title))
+    return { types: ["type: enhancement"], areas: [], priority: "medium", size: "Patch", extension: false, status: "Backlog" };
   const text = `${title}\n${stripDiagnostics(body ?? "")}`;
   const has = matcher(text);
 

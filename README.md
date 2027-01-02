@@ -200,7 +200,7 @@ Additional information: [Extension Safety & Terms](EXTENSIONS.md) · [AI Use](AI
 
 Safelight is an open-source project, and contributions are welcome.
 
-Code, extensions, documentation, bug reports and feedback all help. See the [contribution guide](docs/dev/contributing.md) to get started.
+Code, extensions, [translations](https://anthonyreimche.github.io/SafeLight/site/translate.html), documentation, bug reports and feedback all help. See the [contribution guide](docs/dev/contributing.md) to get started.
 
 Contributions follow the standard inbound = outbound model: contributions are licensed under GPL v3, and contributors retain their copyright. No separate agreement is required.
 

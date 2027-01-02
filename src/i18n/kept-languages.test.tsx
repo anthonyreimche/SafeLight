@@ -20,6 +20,7 @@ import {
   watchAddedLanguages,
 } from "./kept-languages";
 import { parseLanguageFile } from "./language-file";
+import type { ShippedLanguage } from "./language-list";
 import { useLanguageChoice } from "./language-options";
 
 const kept = vi.hoisted(() => new Map<string, string>());
@@ -32,6 +33,12 @@ vi.mock("@/native/privileged", async (original) => ({
   ...(await original<typeof import("@/native/privileged")>()),
   privilegedWindow: () => bridge,
 }));
+
+// Without the languages people sent in: Polish may be one of them by now.
+vi.mock("@/i18n/language-list", async (original) => {
+  const list = await original<typeof import("@/i18n/language-list")>();
+  return { ...list, LANGUAGES: list.LANGUAGES.filter((l: ShippedLanguage) => !l.community) };
+});
 
 const polish = (texts: Record<string, unknown> = {}, over: Record<string, unknown> = {}) =>
   JSON.stringify({

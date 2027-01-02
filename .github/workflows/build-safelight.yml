@@ -1,7 +1,9 @@
 name: build-safelight
 
-# Runs on every PR and push to main or a week branch to verify the build works on all platforms
+# Runs on every PR and push to main or a week branch to verify the build works on all platforms.
+# The Translations workflow starts it on the branches it makes, as GitHub runs nothing for those.
 on:
+  workflow_dispatch:
   pull_request:
     branches: [main, 'week/**']
   push:

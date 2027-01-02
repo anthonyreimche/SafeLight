@@ -14,6 +14,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { placeholders } from "../src/i18n/format";
+import type { ShippedLanguage } from "../src/i18n/language-list";
 import { LANGUAGES, resolveLanguage as interfaceLanguage } from "../src/i18n/languages";
 
 // Loaded as the main process loads them, so they share one language.cjs: an
@@ -33,13 +34,39 @@ const english = table("en");
 const speaking = (code: string) => speak(() => code);
 afterEach(() => speaking("en"));
 
-describe.each(LANGUAGES.map((l) => l.code))("the %s messages", (code) => {
+const LANGUAGE_LIST: readonly ShippedLanguage[] = LANGUAGES;
+
+describe.each(LANGUAGE_LIST)("the $code messages", ({ code, community }) => {
   it("cover the English ones, with the same placeholders", () => {
     const messages = table(code);
-    expect(Object.keys(messages)).toEqual(Object.keys(english));
+    const keys = Object.keys(english).filter((key) => !community || key in messages);
+    expect(Object.keys(messages)).toEqual(keys);
     for (const [key, message] of Object.entries(messages)) {
       expect(message, key).toMatch(/\S/);
       expect(placeholders(message), key).toEqual(placeholders(english[key]));
+    }
+  });
+});
+
+describe("the languages", () => {
+  const tables = load("./locales/index.cjs");
+
+  it("are those of the interface", () => {
+    expect(Object.keys(tables)).toEqual(LANGUAGE_LIST.map((l) => l.code));
+  });
+
+  it("sent in from outside show the English beside what gives an extension more", () => {
+    tables.pl = { "consent.allow": "Nie pozwalaj", "crash.quit": "Zakończ" };
+    try {
+      speaking("pl");
+      expect(say("consent.allow")).toBe(`Nie pozwalaj (${english["consent.allow"]})`);
+      expect(say("crash.quit")).toBe("Zakończ");
+      for (const { code, community } of LANGUAGE_LIST) {
+        speaking(code);
+        expect(say("consent.allow").endsWith(`(${english["consent.allow"]})`), code).toBe(community === true);
+      }
+    } finally {
+      delete tables.pl;
     }
   });
 });

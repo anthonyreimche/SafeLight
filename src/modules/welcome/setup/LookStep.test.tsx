@@ -9,6 +9,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { LANGUAGES } from "@/i18n/language-list";
 import { useDisabledExtensions } from "@/extensions/loader";
 import { ACCESSIBILITY_EXTENSION_ID } from "@/extensions/official-extensions";
 import { registerTheme, unregisterExtension } from "@/extensions/registry";
@@ -75,11 +76,7 @@ describe("LookStep", () => {
     const languages = within(group("Language")).getAllByRole("radio") as HTMLInputElement[];
     expect(languages.map((r) => r.closest("label")?.textContent?.replace("✓", ""))).toEqual([
       "System (English)",
-      "English",
-      "Français",
-      "Deutsch",
-      "简体中文",
-      "繁體中文",
+      ...LANGUAGES.map((l) => l.name),
     ]);
     expect(radio("System (English)").checked).toBe(true);
   });

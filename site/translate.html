@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en" class="no-script">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Translate · Safelight</title>
+<meta name="description" content="Put Safelight into your language, or correct one it has. Check your language file here, then send it in.">
+<meta property="og:title" content="Translate · Safelight">
+<meta property="og:description" content="Put Safelight into your language, or correct one it has. Check your language file here, then send it in.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://anthonyreimche.github.io/SafeLight/site/translate.html">
+<meta property="og:image" content="https://anthonyreimche.github.io/SafeLight/site/shots/og-yours.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#f6efdc">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="fonts/afacad.css">
+<link rel="stylesheet" href="look.css">
+<style>
+/* One box for the file, and what was found in it. Below it, how to make one. */
+.part{padding:32px var(--pad) 40px;border-bottom:1px solid var(--line);scroll-margin-top:64px}
+.part:last-child{border-bottom:0}
+.part h2{overflow-wrap:anywhere;font-weight:700;font-size:44px;line-height:1;letter-spacing:-.035em;text-wrap:balance}
+.part p{max-width:36em;margin-top:10px;text-wrap:pretty}
+.part .spec,.spec{color:var(--quiet);font-size:18px}
+.drop{display:grid;justify-items:start;gap:6px;min-height:260px;align-content:center;padding:32px var(--pad);background:var(--head);border-bottom:1px solid var(--line);cursor:pointer}
+.drop b{font-size:44px;line-height:1;letter-spacing:-.035em}
+.drop .cta{margin-top:14px}
+.drop:hover .cta{background:color-mix(in srgb,var(--accent) 88%,var(--text))}
+.drop.over{background:var(--accent);color:var(--on)}
+.drop.over .spec{color:inherit}
+.drop.over .cta{background:var(--on);color:var(--accent)}
+.drop:focus-within{outline:3px solid var(--accent);outline-offset:-3px}
+.found{scroll-margin-top:64px}
+.found h2+p{font-size:25px;line-height:1.3}
+.bar{position:relative;height:14px;max-width:36em;margin-top:18px;background:var(--raised)}
+.bar i{position:absolute;inset:0 auto 0 0;background:var(--accent)}
+.bar b{position:absolute;top:-5px;bottom:-5px;width:2px;background:var(--text)}
+.bar span{position:absolute;top:22px;translate:-50%;color:var(--quiet);font-size:17px;line-height:1}
+.bar+p{margin-top:38px}
+.bar+.cta{margin-top:48px}
+.found .cta{margin-top:20px}
+.found h3{margin-top:28px;font-weight:700;font-size:22px;line-height:1.15}
+.refused{max-width:44em;max-height:420px;margin:10px 0 0;padding:0;overflow-y:auto;list-style:none;scrollbar-width:thin;scrollbar-color:var(--raised) transparent}
+.refused li{padding:10px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.refused span{display:block;color:var(--quiet);font-size:18px}
+.steps{display:grid;gap:0;margin:20px 0 0;padding:0;list-style:none;counter-reset:step}
+.steps li{display:grid;grid-template-columns:44px minmax(0,1fr);padding:12px 0;border-top:1px solid var(--line);counter-increment:step}
+.steps li::before{content:counter(step);font-weight:700;font-size:25px;line-height:1.1}
+.steps p{margin:0}
+.languages{margin:0;padding:0;list-style:none}
+.languages li{padding:9px 0;border-bottom:1px solid var(--line)}
+.languages li:last-child{border-bottom:0}
+.languages b{display:block;font-size:20px}
+.languages span{color:var(--quiet);font-size:17px}
+.side .reach>h2{font-weight:700;font-size:18px}
+/* Beside the file, the side's own button sends it in. */
+@media (min-width:1061px){.found .send{display:none}}
+@media (max-width:1060px){.split .reach{order:3;border-top:1px solid var(--line)}.part h2,.drop b{font-size:38px}.found h2+p{font-size:22px}.drop{min-height:220px}}
+.no-script .drop{display:none}
+</style>
+</head>
+<body data-skin="solar-light" data-controls="stock">
+<nav class="nav" aria-label="Main">
+<a class="brand" href="index.html" aria-label="Safelight home"><img src="img/logo-icon.png" alt="" width="57" height="34">Safelight</a>
+<div class="nav-links">
+<a href="extensions.html">Extensions</a>
+<a href="https://github.com/anthonyreimche/SafeLight/blob/main/docs/user/README.md" target="_blank" rel="noopener">Manual</a>
+<a href="developers.html">Developers</a>
+</div>
+<a class="cta" href="download.html">Download</a>
+</nav>
+
+<header class="top">
+<h1><span class="half-title">More <em>native</em>,</span> <span class="half-title">less <em>naive</em>.</span></h1>
+<p>Put Safelight into your language, or correct a word in one it has. Your texts then come with Safelight for everyone.</p>
+</header>
+
+<div class="split">
+<main class="main">
+<label class="drop" id="drop">
+<b>Drop your language file here</b>
+<span class="spec">It's checked on this page and isn't sent anywhere.</span>
+<span class="cta">Choose the file</span>
+<input class="sr" id="file" type="file" accept=".json,.txt,application/json,text/plain" aria-label="Your language file">
+</label>
+<section class="part found" id="found" aria-live="polite" tabindex="-1" hidden></section>
+<section class="part" id="how" aria-labelledby="how-title">
+<h2 id="how-title">How to translate</h2>
+<ol class="steps">
+<li><p>In Safelight, open <b>Preferences ▸ Interface</b> and choose <b>Save texts to translate…</b> under <b>Language</b>. You get a file with every text in English and a place for its translation.</p></li>
+<li><p>Open it in a text editor and write between the quotation marks after <b>"translation"</b>. Names in braces, such as <b>{name}</b>, stay as they are. You can stop anywhere: an empty text shows in English.</p></li>
+<li><p>Load it with <b>Add from a file…</b> to see your words in place, as often as you like.</p></li>
+<li><p>Check it here and send it in with the form on GitHub, which needs a free account. A reply there says what was taken. Edit the form to send a newer file.</p></li>
+</ol>
+<p>The <a href="https://github.com/anthonyreimche/SafeLight/blob/main/docs/user/user-guide.md#adding-or-correcting-a-language" target="_blank" rel="noopener">manual</a> has the details.</p>
+</section>
+<section class="part" id="after" aria-labelledby="after-title">
+<h2 id="after-title">What becomes of it</h2>
+<p>A new language comes with Safelight once 80% of Safelight's own texts are translated. The rest shows in English. Corrections can be as small as one word.</p>
+<p>Your name stands beside the language, here and in Safelight, and the texts are shared under Safelight's licence, the GPL v3.</p>
+<p>Each extension keeps its texts with its own code. Those in your file work in your own Safelight, but don't go in from here yet.</p>
+</section>
+</main>
+
+<div class="side">
+<div class="reach">
+<h2>Languages</h2>
+<ul class="languages" id="languages">
+<li><b lang="en">English</b><span>What the others are translated from</span></li>
+<li><b lang="fr">Français</b><span>Not read by a native speaker yet</span></li>
+<li><b lang="de">Deutsch</b><span>Not read by a native speaker yet</span></li>
+<li><b lang="zh-Hans">简体中文</b><span>Not read by a native speaker yet</span></li>
+<li><b lang="zh-Hant">繁體中文</b><span>Not read by a native speaker yet</span></li>
+</ul>
+<p class="with">If one of these is yours, reading it and putting it right helps the most. Any other language is welcome too.</p>
+</div>
+<div class="get">
+<a class="cta" id="send" href="https://github.com/anthonyreimche/SafeLight/issues/new?template=translation.yml" target="_blank" rel="noopener">Send it in on GitHub</a>
+<small id="send-says">It opens a form. Attach your file there.</small>
+</div>
+</div>
+</div>
+
+<footer class="foot">
+<p>Tools come and go. The safelight stays on.</p>
+<ul>
+<li class="small-only"><a href="extensions.html">Extensions</a></li>
+<li class="small-only"><a href="https://github.com/anthonyreimche/SafeLight/blob/main/docs/user/README.md" target="_blank" rel="noopener">Manual</a></li>
+<li class="small-only"><a href="developers.html">Developers</a></li>
+<li><a href="press.html">Press</a></li>
+<li><a href="translate.html" aria-current="page">Translate</a></li>
+<li><a href="registry.html">Registry</a></li>
+<li><a href="https://github.com/anthonyreimche/SafeLight" target="_blank" rel="noopener">GitHub</a></li>
+<li><a href="https://github.com/anthonyreimche/SafeLight/blob/main/PRIVACY.md" target="_blank" rel="noopener">Privacy</a></li>
+</ul>
+</footer>
+
+<script src="look.js"></script>
+<script src="translation-rules.js"></script>
+<script src="translate.js"></script>
+</body>
+</html>

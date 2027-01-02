@@ -12,14 +12,10 @@
 
 const fs = require("node:fs");
 const { createLanguageFiles } = require("./language-files.cjs");
+const TABLES = require("./locales/index.cjs");
 
-const TABLES = {
-  en: require("./locales/en.json"),
-  fr: require("./locales/fr.json"),
-  de: require("./locales/de.json"),
-  "zh-Hans": require("./locales/zh-Hans.json"),
-  "zh-Hant": require("./locales/zh-Hant.json"),
-};
+/** The languages Safelight was translated into by its makers; the others were sent in. */
+const OWN_LANGUAGES = ["en", "fr", "de", "zh-Hans", "zh-Hant"];
 
 /** The setting that follows the computer's languages. */
 const SYSTEM = "system";
@@ -83,18 +79,20 @@ function speak(resolve) {
   current = resolve;
 }
 
-// A question that gives an extension more than it has. Words from a file could
-// say anything there, or swap the two answers, so the English stands beside them.
+// A question that gives an extension more than it has. Words from a stranger, in a
+// file or sent in, could say anything there, or swap the two answers, so the
+// English stands beside them.
 const PERMISSION = /^consent\./;
 const LONG_TEXT = /\.(?:detail|plain)$/;
 
 function messageFor(key) {
   const english = TABLES.en[key] ?? key;
   for (const code of prefixes(current())) {
-    const text = added.table(code)[key];
-    if (text !== undefined)
-      return !PERMISSION.test(key) ? text : LONG_TEXT.test(key) ? `${text}\n\n${english}` : `${text} (${english})`;
-    if (isBuiltIn(code) && TABLES[code][key] !== undefined) return TABLES[code][key];
+    const fromFile = added.table(code)[key];
+    const text = fromFile ?? (isBuiltIn(code) ? TABLES[code][key] : undefined);
+    if (text === undefined) continue;
+    if (!PERMISSION.test(key) || (fromFile === undefined && OWN_LANGUAGES.includes(code))) return text;
+    return LONG_TEXT.test(key) ? `${text}\n\n${english}` : `${text} (${english})`;
   }
   return english;
 }

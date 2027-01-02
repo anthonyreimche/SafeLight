@@ -29,6 +29,12 @@ describe("classify", () => {
     expect(result.types).not.toContain("type: bug");
   });
 
+  test("takes a translation sent in for what it is, whatever its notes say", () => {
+    const body = "### Notes\n\nThe German for crash was wrong, and the slider's text is missing.";
+    expect(classify({ title: "Translation: German", body })).toMatchObject({ types: ["type: enhancement"], priority: "medium", size: "Patch", status: "Backlog" });
+    expect(classify({ title: "Translations are missing in the export panel", body: "" }).types).toContain("type: bug");
+  });
+
   test("sends bugs to Ready and requests to Backlog", () => {
     expect(classify({ title: "The app crashes on start", body: "" }).status).toBe("Ready");
     expect(classify({ title: "The histogram shows the wrong colours", body: "" }).status).toBe("Ready");

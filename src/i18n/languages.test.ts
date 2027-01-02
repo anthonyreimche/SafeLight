@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { ShippedLanguage } from "./language-list";
 import {
   isLanguageCode,
   LANGUAGES,
@@ -8,8 +9,10 @@ import {
 } from "./languages";
 
 describe("LANGUAGES", () => {
-  it("lists English, French, German and both Chinese scripts, each named in itself", () => {
-    expect(LANGUAGES.map((l) => [l.code, l.name])).toEqual([
+  it("lists English, French, German and both Chinese scripts first, each named in itself", () => {
+    const own = LANGUAGES.filter((l: ShippedLanguage) => !l.community);
+    expect(LANGUAGES.slice(0, own.length)).toEqual(own);
+    expect(own.map((l) => [l.code, l.name])).toEqual([
       ["en", "English"],
       ["fr", "Français"],
       ["de", "Deutsch"],

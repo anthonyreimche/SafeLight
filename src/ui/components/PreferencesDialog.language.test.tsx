@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { openPreferences, PreferencesDialog } from "./PreferencesDialog";
+import { LANGUAGES } from "@/i18n/language-list";
 import { resetSettings, useSettings } from "@/state/settings-store";
 
 class SilentChannel {
@@ -46,11 +47,7 @@ describe("Preferences ▸ Interface ▸ Language", () => {
     await user.click(screen.getByRole("combobox", { name: "Language" }));
     expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
       "System (English)",
-      "English",
-      "Français",
-      "Deutsch",
-      "简体中文",
-      "繁體中文",
+      ...LANGUAGES.map((l) => l.name),
     ]);
   });
 

@@ -9,6 +9,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { setLanguageFiles } from "@/i18n/added-languages";
+import { LANGUAGES, type ShippedLanguage } from "@/i18n/language-list";
 import { resetSettings, updateSettings, useSettings } from "@/state/settings-store";
 import { ConfirmDialogHost } from "@/ui/components/ConfirmDialog";
 import { LanguageField } from "./LanguageField";
@@ -34,6 +35,12 @@ vi.mock("@/native/privileged", async (original) => {
     privilegedWindow: () => window,
     privilegedFs: () => fs,
   };
+});
+
+// Without the languages people sent in: Polish may be one of them by now.
+vi.mock("@/i18n/language-list", async (original) => {
+  const list = await original<typeof import("@/i18n/language-list")>();
+  return { ...list, LANGUAGES: list.LANGUAGES.filter((l: ShippedLanguage) => !l.community) };
 });
 
 beforeEach(() => {
@@ -111,4 +118,17 @@ it("saves the texts of the language a person picks", async () => {
   const [name, text] = disk.saved[0];
   expect(name).toBe("safelight-de.json");
   expect(JSON.parse(text).texts["common.cancel"]).toEqual({ english: "Cancel", translation: "Abbrechen" });
+});
+
+it("says which languages no native speaker has read, and leads to the page that takes a translation", () => {
+  const { unmount } = render(<LanguageField />);
+  const link = screen.getByRole("link", { name: "Send a translation…" });
+  expect(link.getAttribute("href")).toMatch(/\/site\/translate\.html$/);
+  for (const { name, needsReader } of LANGUAGES as readonly ShippedLanguage[]) expect(link.title.includes(name)).toBe(needsReader === true);
+  expect(screen.getByRole("combobox", { name: "Language" }).title).not.toMatch(/native speaker/);
+  unmount();
+
+  updateSettings({ language: "de" });
+  render(<LanguageField />);
+  expect(screen.getByRole("combobox", { name: "Sprache" }).title).toMatch(/aufgewachsen/);
 });

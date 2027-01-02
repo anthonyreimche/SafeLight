@@ -1,14 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { CATALOGUES } from "./catalogue";
 import { isMessage, placeholders } from "./format";
-import { LANGUAGES } from "./languages";
+import { LANGUAGES, type ShippedLanguage } from "./language-list";
+import { SYSTEM_TEXTS } from "./system-texts";
+
+const LANGUAGE_LIST: readonly ShippedLanguage[] = LANGUAGES;
 
 const english = CATALOGUES.en;
 const englishKeys = Object.keys(english).sort();
 
 describe("the core catalogue", () => {
   it("has a table for every language Safelight offers", () => {
-    expect(Object.keys(CATALOGUES).sort()).toEqual(LANGUAGES.map((l) => l.code).sort());
+    const codes = LANGUAGES.map((l) => l.code).sort();
+    expect(Object.keys(CATALOGUES).sort()).toEqual(codes);
+    expect(Object.keys(SYSTEM_TEXTS).sort()).toEqual(codes);
   });
 
   it("defines each key in one area only", () => {
@@ -30,15 +35,22 @@ describe("the core catalogue", () => {
         expect(isMessage(message), `${code} ${key}`).toBe(true);
   });
 
-  for (const { code } of LANGUAGES.filter((l) => l.code !== "en")) {
+  for (const { code, community, translators } of LANGUAGE_LIST.filter((l) => l.code !== "en")) {
     describe(code, () => {
-      const table: Record<string, unknown> = CATALOGUES[code];
+      const table: Record<string, unknown> = CATALOGUES[code as keyof typeof CATALOGUES];
 
-      it("translates every English key and no other", () => {
+      // One sent in comes with most texts (SHIPS_FROM), and shows English for those
+      // Safelight gains after it.
+      it(`translates ${community ? "only" : "every"} English key${community ? "s" : " and no other"}`, () => {
         const keys = Object.keys(table).sort();
-        expect(englishKeys.filter((k) => !keys.includes(k)), "missing").toEqual([]);
+        if (!community) expect(englishKeys.filter((k) => !keys.includes(k)), "missing").toEqual([]);
         expect(keys.filter((k) => !englishKeys.includes(k)), "unknown").toEqual([]);
       });
+
+      if (community)
+        it("names who translated it", () => {
+          expect(translators?.length).toBeGreaterThan(0);
+        });
 
       it("keeps the English placeholders", () => {
         for (const key of englishKeys) {
