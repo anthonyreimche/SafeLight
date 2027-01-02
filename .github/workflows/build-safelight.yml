@@ -59,7 +59,14 @@ jobs:
   webgl-test:
     # The renderer needs a real WebGL2 context, so these run in Playwright's
     # Chromium rather than node. One platform is enough — this covers the
-    # shader/renderer contract, not OS-specific behaviour.
+    # shader/renderer contract, not OS-specific behaviour. Each computer runs one
+    # file at a time (see vitest.webgl.config.ts), 25 minutes of them in all, so
+    # four share them: every file runs on exactly one.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    name: webgl-test (${{ matrix.part }} of 4)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -76,7 +83,7 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Run WebGL tests
-        run: npm run test:webgl
+        run: npm run test:webgl -- --shard=${{ matrix.part }}/4
 
   nix-build:
     # NixOS support: build the flake package so it can't silently break.
