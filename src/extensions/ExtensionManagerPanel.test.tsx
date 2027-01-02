@@ -616,6 +616,19 @@ describe("ExtensionManagerPanel categories", () => {
     }
   });
 
+  it("fetches a card's picture only as the card comes into view", async () => {
+    catalog.push(pictured("acme/pictured", 5));
+    try {
+      const user = userEvent.setup();
+      mountStore();
+      await openCategory(user, "Detail and repair");
+      await screen.findByText("pictured");
+      expect(pictureOn("pictured")?.getAttribute("loading")).toBe("lazy");
+    } finally {
+      catalog.pop();
+    }
+  });
+
   it("carries Popular on from where Featured stops", async () => {
     const many = Array.from({ length: 14 }, (_, i) => pictured(`acme/tool-${i}`, 100 - i));
     useTrust.setState({ list: { verified: many.map((m) => m.fullName), reviewed: {}, repos: [], owners: [], reason: {} }, loadedAt: 1, flagged: [] });

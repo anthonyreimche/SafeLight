@@ -395,6 +395,7 @@ export function ExtensionCard({
               <img
                 src={resolved.url}
                 alt=""
+                loading="lazy"
                 referrerPolicy="no-referrer"
                 className="absolute inset-0 h-full w-full"
                 style={{
