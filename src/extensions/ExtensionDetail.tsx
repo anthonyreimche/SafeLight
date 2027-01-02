@@ -447,7 +447,7 @@ export function ExtensionDetail({
             onClick={() => related.onAuthor(owner)}
             className="text-text-secondary underline underline-offset-2 hover:text-text-primary"
           >
-            {t("store.updates.seeAll", { count: byOwner.length + 1 })}
+            {t("store.updates.seeAll", { count: byOwner.length + (offered.some((r) => r.fullName.toLowerCase() === repo?.toLowerCase()) ? 1 : 0) })}
           </button>,
         )}
     </>

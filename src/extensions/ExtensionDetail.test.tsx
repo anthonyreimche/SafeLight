@@ -630,6 +630,11 @@ describe("ExtensionDetail store links", () => {
     }
   });
 
+  it("counts an author's work without an open page that isn't part of it", () => {
+    mountRelated({ results: results.filter((r) => r !== self) });
+    screen.getByRole("button", { name: "See all 2" });
+  });
+
   it("has no picture over the description beside the list, and lets it bring its own", () => {
     useExtStoreUI.setState({
       meta: { "acme/warp": { status: "ready", data: { defaultBranch: "main", ownerAvatarUrl: "https://e.com/ann.png" } as never } },
