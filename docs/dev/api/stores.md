@@ -1264,3 +1264,31 @@ api.variables.subscribe("map.overlays", (s) => drawOverlays(s.value));
 api.variables.register("map.overlays", { initial: {} });
 api.variables.update<Record<string, unknown>>("map.overlays", (o) => ({ ...o, "gps-track": { label: "ride.gpx", geojson } }));
 ```
+
+## `api.welcome` (3.4.0)
+
+Where the welcome screen's cards are and what the pointer does, for a component in its `welcome-background` or `welcome-toolbar` slot.
+
+```typescript
+function Snow() {
+  const stage = api.welcome.useStage(); // null anywhere but in a welcome slot
+  const canvas = React.useRef<HTMLCanvasElement>(null);
+  React.useEffect(() => {
+    if (!stage || !canvas.current) return;
+    const loop = startSnow(canvas.current, () => stage.cards);
+    const stopMoves = stage.onChange(loop.redraw);
+    const stopPointer = stage.onPointer((e) => e.type === "tap" && loop.gust(e.x, e.y));
+    return () => { stopMoves(); stopPointer(); loop.stop(); };
+  }, [stage]);
+  return <canvas ref={canvas} style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }} />;
+}
+```
+
+- Everything is in the layer's layout pixels. Multiply by `pixelRatio` for a canvas's own size.
+- The stage is one object for as long as the screen shows. Read `cards` when you draw; `onChange` tells you when they moved.
+- `cards` has those at least partly in view. Don't count on rows, equal sizes or a header: the layout may change, and one day an extension may bring its own. With no projects it holds one of kind `"empty"`, the plate behind "No recent projects".
+- A card's `coverUrl` works for as long as the card is listed.
+- A `tap` is a click on neither a card nor a control. Every other click is the card's.
+- `claim()` takes the press under way, for a drag that may start on a card. Its click then opens nothing. Claim only once the pointer has really moved.
+- The header is a window drag area, so the pointer `leave`s when it goes there.
+- Honour **Reduce motion** (`api.stores.useSettings`), and stop when your component unmounts: that is when a project opens.

@@ -22,5 +22,6 @@ export * from "./api/commands";
 export * from "./api/git";
 export * from "./api/image-models";
 export * from "./api/layers";
+export * from "./api/welcome";
 // What a decoder throws when it has no image (api.library.registerDecoder).
 export type { DecodeError, TransientDecodeError } from "./api/library";
