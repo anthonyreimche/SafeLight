@@ -29,6 +29,11 @@ import { extensionLabel } from "@/i18n/extension-messages";
 
 export const DEFAULT_EDGE = 0;
 export const DEFAULT_FEATHER = 10;
+/** What a kind that covers what is around its find starts from. A mask that
+ *  only reaches half its strength at the find's edge leaves a rim of untouched
+ *  background there: this one reaches a little over the edge, and softens less. */
+const AROUND_EDGE = 3;
+const AROUND_FEATHER = 3;
 /** The share of the photo a mask must cover, at more than half, for its model
  *  to have found something. */
 export const FOUND_SHARE = 0.001;
@@ -61,8 +66,13 @@ export interface MaskKindValues {
 const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
 const finiteOr = (v: unknown, fallback: number) => (typeof v === "number" && Number.isFinite(v) ? v : fallback);
 
+/** What a new component of a kind starts from, and its sliders go back to. */
+const startOf = (invert: boolean): MaskKindValues =>
+  invert ? { edge: AROUND_EDGE, feather: AROUND_FEATHER } : { edge: DEFAULT_EDGE, feather: DEFAULT_FEATHER };
+
 // raw is a mask component's persisted values bag: it may come from presets,
-// sidecars or older files, so every field is checked here.
+// sidecars or older files, so every field is checked here. One left out reads
+// the same for every kind, as it always has, so a kept mask never changes.
 export function normalizeValues(raw: Record<string, unknown>): MaskKindValues {
   return {
     edge: Math.round(clamp(finiteOr(raw.edge, DEFAULT_EDGE), -100, 100)),
@@ -298,7 +308,13 @@ export function createModelMaskKinds(deps: ModelMaskKindDeps) {
     return t("maskKind.tip.join", { first, second: t(gpu ? "maskKind.tip.runsGpu" : "maskKind.tip.runs") });
   }
 
-  function controlsFor(group: KindGroup, owner: string, label: string, finds: string): ComponentType<MaskComponentControlsProps> {
+  function controlsFor(
+    group: KindGroup,
+    owner: string,
+    label: string,
+    finds: string,
+    start: MaskKindValues,
+  ): ComponentType<MaskComponentControlsProps> {
     return function ModelMaskControls({ values, setValues, commit }: MaskComponentControlsProps) {
       const t = useT();
       useLanguage();
@@ -327,7 +343,7 @@ export function createModelMaskKinds(deps: ModelMaskKindDeps) {
               min={-100}
               max={100}
               step={1}
-              defaultValue={DEFAULT_EDGE}
+              defaultValue={start.edge}
               onChange={(v) => setValues({ edge: v })}
               onCommit={() => commit(`${label} Edge`)}
             />
@@ -338,7 +354,7 @@ export function createModelMaskKinds(deps: ModelMaskKindDeps) {
               min={0}
               max={100}
               step={1}
-              defaultValue={DEFAULT_FEATHER}
+              defaultValue={start.feather}
               onChange={(v) => setValues({ feather: v })}
               onCommit={() => commit(`${label} Feather`)}
             />
@@ -394,7 +410,8 @@ export function createModelMaskKinds(deps: ModelMaskKindDeps) {
       }
       const invert = kind.invert === true;
       const target = group;
-      const Controls = controlsFor(target, owner.id, kind.label, finds);
+      const start = startOf(invert);
+      const Controls = controlsFor(target, owner.id, kind.label, finds, start);
       const entry: Held = { owner: owner.id, name: kind.name, label: kind.label, sha256: model.sha256, group: target, Controls };
       target.kinds.add(kind.name);
       held.set(typeOf(owner.id, kind.name), entry);
@@ -404,7 +421,7 @@ export function createModelMaskKinds(deps: ModelMaskKindDeps) {
         label: kind.label,
         ...(kind.icon !== undefined ? { icon: kind.icon } : {}),
         commitLabel: kind.label,
-        create: () => ({ edge: DEFAULT_EDGE, feather: DEFAULT_FEATHER }),
+        create: () => ({ ...start }),
         Controls,
         coverage: (req) => target.coverage(req, invert),
       });

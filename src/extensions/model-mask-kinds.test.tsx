@@ -190,6 +190,14 @@ describe("registerMaskKind", () => {
     expect(kind.markers).toBeUndefined();
   });
 
+  // At Edge 0 and Feather 10 half of a bright background's light stays beside
+  // the subject once the mask darkens it: a rim all round.
+  it("starts a kind that covers what is around the find over its edge, at Edge 3 and Feather 3", () => {
+    const r = rig();
+    r.kinds.register(SB, BACKGROUND);
+    expect(r.registered.get("select-background.background")!.create()).toEqual({ edge: 3, feather: 3 });
+  });
+
   it("refuses a model or a `finds` that is wrong, registering nothing", () => {
     const r = rig();
     expect(() => r.kinds.register(SS, { ...SUBJECT, model: { ...MODEL, inputSize: 7 } })).toThrow(TypeError);
@@ -312,6 +320,14 @@ describe("a kind's panel", () => {
     feather.onCommit?.();
     expect(patches).toEqual([{ edge: 30 }, { feather: 5 }]);
     expect(commits).toEqual(["Select Subject Edge", "Select Subject Feather"]);
+  });
+
+  it("has the sliders go back to what the kind starts from", async () => {
+    const r = rig();
+    r.kinds.register(SB, BACKGROUND);
+    draw(r.registered.get("select-background.background")!, { edge: -20, feather: 15 });
+    await act(async () => {});
+    expect(sliders.slice(-2).map((s) => s.defaultValue)).toEqual([3, 3]);
   });
 
   it("lays its parts out 6 px apart, the sliders 2", async () => {
