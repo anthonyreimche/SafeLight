@@ -19,6 +19,8 @@ import { EssentialsNotice } from "./EssentialsNotice";
 import { SupersededNotice } from "./SupersededNotice";
 import { ShortcutClashNotice } from "./ShortcutClashNotice";
 import { usePluginRunning } from "@/extensions/loader";
+import { useNewUpdates } from "@/extensions/seen-updates";
+import { useDownloads } from "@/state/downloads";
 import { DEVTOOLS_EXTENSION_ID } from "@/extensions/official-extensions";
 import { detachDevtools } from "@/extensions/devtools/detach";
 import { dragBarStyle, noDragStyle, useTitleBarOverlay } from "@/ui/window-chrome";
@@ -135,6 +137,60 @@ function PreferencesButton() {
   );
 }
 
+// The tags on the corner of the Extensions icon, in the theme's accent. Neutral's
+// accent is close to the bar's own grey, so each has an outline in the colour the
+// theme pairs with its accent.
+const tagCls = "pointer-events-none absolute";
+
+function UpdatesTag() {
+  return (
+    <span
+      aria-hidden="true"
+      data-tag="updates"
+      className={`${tagCls} top-0.5 right-1 h-2 w-2 rounded-full bg-accent ring-1 ring-on-accent`}
+    />
+  );
+}
+
+function DownloadingTag() {
+  return (
+    <svg
+      aria-hidden="true"
+      data-tag="downloading"
+      viewBox="0 0 12 12"
+      width="12"
+      height="12"
+      strokeWidth="2"
+      strokeLinejoin="round"
+      paintOrder="stroke"
+      className={`${tagCls} sl-breathe top-0 right-0.5 fill-accent stroke-on-accent`}
+    >
+      <path d="M4.5 1.5h3v4h3L6 10.5 1.5 5.5h3z" />
+    </svg>
+  );
+}
+
+function ExtensionsButton() {
+  const t = useT();
+  const downloading = useDownloads((s) => s.running.length > 0);
+  const updates = useNewUpdates();
+  const name = t("shell.extensions");
+  const news = downloading
+    ? t("prefs.updates.downloading")
+    : updates > 0 && t("store.updates.available", { count: updates });
+  return (
+    <button
+      onClick={openExtensions}
+      title={news ? `${name} · ${news}` : name}
+      aria-label={name}
+      className={`relative ${iconBtnCls}`}
+    >
+      <BlocksIcon />
+      {downloading ? <DownloadingTag /> : updates > 0 && <UpdatesTag />}
+    </button>
+  );
+}
+
 export function TopBar() {
   useTitleBarOverlay("--color-surface-1"); // bar bg in both the app and detached branches
   const t = useT();
@@ -222,9 +278,7 @@ export function TopBar() {
         <LayoutMenu />
         <div className="mx-1 h-4 w-px bg-border" />
         <PreferencesButton />
-        <button onClick={openExtensions} title={t("shell.extensions")} aria-label={t("shell.extensions")} className={iconBtnCls}>
-          <BlocksIcon />
-        </button>
+        <ExtensionsButton />
         <ReportIssueButton className={iconBtnCls} />
         {devtoolsEnabled && (
           <button

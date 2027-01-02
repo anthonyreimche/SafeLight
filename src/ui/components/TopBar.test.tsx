@@ -13,6 +13,12 @@ import { TopBar } from "./TopBar";
 import { ConfirmDialogHost } from "./ConfirmDialog";
 import { useProjectStore } from "@/project/project-store";
 import { registerTopBarButton, unregisterExtension } from "@/extensions/registry";
+import { usePins } from "@/extensions/pins";
+import { useSeenUpdates } from "@/extensions/seen-updates";
+import { useExtStoreUI, type ExtUpdateInfo } from "@/extensions/store-ui";
+import { trackDownload, useDownloads } from "@/state/downloads";
+import { dismissVersion, useCoreUpdate } from "@/update/update-checker";
+import { closeExtensions, ExtensionsDialog } from "./ExtensionsDialog";
 
 const closeProject = vi.fn();
 const original = useProjectStore.getState().closeProject;
@@ -122,5 +128,112 @@ describe("extension top-bar buttons", () => {
     renderBar();
     act(() => unregisterExtension("acme"));
     expect(screen.queryByRole("button", { name: "Filter store" })).toBeNull();
+  });
+});
+
+// A dot on the Extensions button says something new can be updated since the
+// window was last open; an arrow takes its place while something downloads.
+describe("the Extensions button", () => {
+  const update = (latestTag: string, over: Partial<ExtUpdateInfo> = {}): ExtUpdateInfo => ({
+    latestTag,
+    hasUpdate: true,
+    failed: null,
+    checkedAt: 0,
+    ...over,
+  });
+  const core = (version: string) => ({
+    update: { version, tag: `v${version}`, releasesUrl: "", assetNames: [] },
+    skipped: null,
+  });
+  const button = () => screen.getByRole("button", { name: "Extensions" });
+  const tag = () => button().querySelector("[data-tag]");
+  const shows = () => tag()?.getAttribute("data-tag") ?? null;
+
+  beforeEach(() => {
+    localStorage.clear();
+    useExtStoreUI.setState({ updates: {} });
+    useCoreUpdate.setState({ update: null, skipped: null });
+    useSeenUpdates.setState({ seen: {} });
+    useDownloads.setState({ running: [] });
+    usePins.setState({ pins: {} });
+  });
+  afterEach(() => act(closeExtensions));
+
+  const mount = () =>
+    render(
+      <>
+        <TopBar />
+        <ExtensionsDialog />
+      </>,
+    );
+
+  it("is plain with nothing to say", () => {
+    useExtStoreUI.setState({ updates: { "acme.a": update("1.0.0", { hasUpdate: false }) } });
+    mount();
+    expect(shows()).toBeNull();
+    expect(button().getAttribute("title")).toBe("Extensions");
+  });
+
+  it("marks updates until the window is opened, and again for a newer one", async () => {
+    useExtStoreUI.setState({ updates: { "acme.a": update("1.1.0"), "acme.b": update("2.0.0") } });
+    const { unmount } = mount();
+    expect(shows()).toBe("updates");
+    expect(button().getAttribute("title")).toBe("Extensions · 2 updates available");
+
+    await userEvent.click(button());
+    act(closeExtensions);
+    expect(shows()).toBeNull();
+
+    act(() => useExtStoreUI.setState({ updates: { "acme.a": update("1.2.0"), "acme.b": update("2.0.0") } }));
+    expect(button().getAttribute("title")).toBe("Extensions · 1 update available");
+    unmount();
+    expect(JSON.parse(localStorage.getItem("sl_ext_updates_seen")!)).toEqual({ "acme.a": "1.1.0", "acme.b": "2.0.0" });
+  });
+
+  it("takes an update found while the window is open as seen", async () => {
+    mount();
+    await userEvent.click(button());
+    act(() => useExtStoreUI.setState({ updates: { "acme.a": update("1.1.0") } }));
+    act(closeExtensions);
+    expect(shows()).toBeNull();
+  });
+
+  it("marks a new Safelight too, unless that version was skipped", () => {
+    useCoreUpdate.setState(core("99.0.0"));
+    mount();
+    expect(shows()).toBe("updates");
+    act(() => dismissVersion("99.0.0"));
+    expect(shows()).toBeNull();
+  });
+
+  it("leaves out an extension kept at its version, and an update that didn't start here", () => {
+    usePins.setState({ pins: { "acme.kept": "1.0.0" } });
+    useExtStoreUI.setState({
+      updates: {
+        "acme.kept": update("1.1.0"),
+        "acme.broken": update("2.0.0", { failed: { version: "2.0.0", error: "boom" } }),
+      },
+    });
+    mount();
+    expect(shows()).toBeNull();
+  });
+
+  it("shows a download in the dot's place while it runs", async () => {
+    useExtStoreUI.setState({ updates: { "acme.a": update("1.1.0") } });
+    mount();
+    let finish: () => void = () => {};
+    act(() => void trackDownload("acme/a", new Promise<void>((resolve) => (finish = resolve))));
+    expect(shows()).toBe("downloading");
+    expect(button().getAttribute("title")).toBe("Extensions · Downloading…");
+    await act(async () => finish());
+    expect(shows()).toBe("updates");
+  });
+
+  it("draws both in the theme's accent", () => {
+    useExtStoreUI.setState({ updates: { "acme.a": update("1.1.0") } });
+    mount();
+    expect(tag()?.getAttribute("class")).toContain("bg-accent");
+    act(() => useDownloads.setState({ running: ["acme/a"] }));
+    expect(tag()?.getAttribute("class")).toContain("fill-accent");
   });
 });

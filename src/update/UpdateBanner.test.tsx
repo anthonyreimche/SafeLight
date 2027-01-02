@@ -12,9 +12,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useDownloads } from "@/state/downloads";
 import { useSettings } from "@/state/settings-store";
 import type { NativeUpdatesBridge } from "@/extensions/types";
-import { getDismissedVersion } from "./update-checker";
+import { getDismissedVersion, installVersion } from "./update-checker";
 import { UpdateBanner } from "./UpdateBanner";
 
 const mocks = vi.hoisted(() => ({ updates: null as NativeUpdatesBridge | null }));
@@ -68,6 +69,7 @@ const banner = () => screen.queryByRole("status");
 
 beforeEach(() => {
   mocks.updates = null;
+  useDownloads.setState({ running: [] });
   localStorage.clear();
   useSettings.setState({ checkForUpdates: true, updateChannel: "stable" });
   fetchMock = vi.fn();
@@ -285,6 +287,22 @@ describe("acting on it", () => {
   });
 
   // A Linux package goes to the software installer and Safelight stays open.
+  it("shows a download started in the Extensions window", async () => {
+    let finish: () => void = () => {};
+    desktop("install").install.mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
+    serve(release(NEWER));
+    await mount();
+    let taken: Promise<unknown> = Promise.resolve();
+    act(() => void (taken = installVersion(`v${NEWER}`)));
+    expect(banner()?.textContent).toContain("Downloading…");
+    await settle();
+    await act(async () => {
+      finish();
+      await taken;
+    });
+    screen.getByRole("button", { name: "Download" });
+  });
+
   it("says where the package went once it has opened", async () => {
     const user = userEvent.setup();
     desktop("install");

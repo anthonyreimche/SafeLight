@@ -28,6 +28,7 @@ import type {
   ExtensionManifest,
   ExtensionSearchResult,
   NativePluginsBridge,
+  NativeUpdatesBridge,
   ProcessingStageContribution,
   TrustList,
 } from "@/extensions/types";
@@ -37,6 +38,8 @@ import { useCallbackFailures } from "./guard";
 import { useStartFailures } from "./start-failures";
 import { stageSignature } from "@/rendering/webgl/stage-injection";
 import { useSettings } from "@/state/settings-store";
+import { usePreferencesStore } from "@/ui/preferences/preferences-store";
+import { useCoreUpdate } from "@/update/update-checker";
 import { resetSetupForTests } from "@/modules/welcome/setup/setup-store";
 import { useCatalogStore } from "@/state/catalog-store";
 import { catalogStorage, setCatalogStorage } from "@/catalog/storage";
@@ -52,9 +55,11 @@ vi.mock("./plugin-module", () => ({
 }));
 
 let privilegedBridge: NativePluginsBridge | null = null;
+let updatesBridge: NativeUpdatesBridge | null = null;
 vi.mock("@/native/privileged", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/native/privileged")>()),
   privilegedPlugins: () => privilegedBridge,
+  privilegedUpdates: () => updatesBridge,
 }));
 
 let installBridge: Mock;
@@ -1240,7 +1245,7 @@ describe("ExtensionManagerPanel Browse filters", () => {
 
   const cardNames = () =>
     screen
-      .getAllByTitle(/ \d+\.\d+\.\d+$/)
+      .getAllByTitle(/ \d+\.\d+\.\d+(-\S+)?$/)
       .map((b) => b.textContent);
 
   it("has no Installed tab; Browse shows All by default", async () => {
@@ -1358,6 +1363,198 @@ describe("ExtensionManagerPanel Browse filters", () => {
 });
 
 // The browser build has no store, but its built-ins are still managed under Browse.
+// Safelight's own entry updates, goes back and opens its settings like the
+// extensions around it.
+describe("ExtensionManagerPanel Safelight's own entry", () => {
+  const REPO = "anthonyreimche/SafeLight";
+  const NEWER = "99.0.0";
+  // The first release that opens today's catalogues is 3.2.5.
+  const OLDER = "3.2.12";
+  const TOO_OLD = "3.1.0";
+  const ghRelease = (version: string) => ({
+    tag_name: `v${version}`,
+    html_url: `https://github.com/${REPO}/releases/tag/v${version}`,
+    body: `Notes for ${version}`,
+    draft: false,
+    prerelease: false,
+    assets: [{ name: `Safelight.Setup.${version}.exe` }],
+  });
+  const storeRelease = (version: string) => ({
+    version,
+    tag: `v${version}`,
+    prerelease: false,
+    publishedAt: "",
+    notes: `Notes for ${version}`,
+    htmlUrl: "",
+  });
+  const waiting = {
+    update: {
+      version: NEWER,
+      tag: `v${NEWER}`,
+      releasesUrl: ghRelease(NEWER).html_url,
+      assetNames: [`Safelight.Setup.${NEWER}.exe`],
+    },
+    skipped: null,
+  };
+
+  let install: Mock;
+  let versions: string[];
+  beforeEach(() => {
+    install = vi.fn(async () => {});
+    updatesBridge = { install, support: async () => "install" };
+    versions = [__APP_VERSION__, OLDER, TOO_OLD];
+    useCoreUpdate.setState({ update: null, skipped: null });
+    useExtStoreUI.setState({ updates: {}, releases: {}, meta: {}, readme: {} });
+    usePreferencesStore.setState({ open: false, target: undefined });
+    vi.stubGlobal("safelightNative", {
+      plugins: {
+        list: async () => [],
+        search: async () => [],
+        releases: async () => versions.map(storeRelease),
+      },
+      releases: { fetch: async () => versions.map(ghRelease) },
+    });
+    vi.stubGlobal("open", vi.fn());
+  });
+  afterEach(() => {
+    updatesBridge = null;
+    useCoreUpdate.setState({ update: null, skipped: null });
+  });
+
+  const mountInstalled = async () => {
+    const user = userEvent.setup();
+    mountStore();
+    await user.click(screen.getByRole("radio", { name: "Installed" }));
+    await screen.findByText("Safelight Core");
+    return user;
+  };
+  const openVersions = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(screen.getByRole("button", { name: "Safelight Core options" }));
+    await user.click(screen.getByRole("menuitem", { name: "Change version…" }));
+    return screen.findByRole("combobox", { name: "Version" });
+  };
+
+  it("names the running version, and has no Update while it is the latest", async () => {
+    await mountInstalled();
+    expect(screen.getByRole("button", { name: "Safelight Core" }).getAttribute("title")).toBe(
+      `Safelight Core ${__APP_VERSION__}`,
+    );
+    expect(screen.queryByRole("button", { name: "Update" })).toBeNull();
+  });
+
+  it("opens its update settings from the card's menu", async () => {
+    const user = await mountInstalled();
+    const options = screen.getByRole("button", { name: "Safelight Core options" });
+    expect(options.getAttribute("title")).toBe("Settings and versions");
+    await user.click(options);
+    await user.click(screen.getByRole("menuitem", { name: "Settings" }));
+    expect(usePreferencesStore.getState()).toMatchObject({ open: true, target: "Updates" });
+  });
+
+  it("updates from its card, which says so while it downloads", async () => {
+    let finish: () => void = () => {};
+    install.mockImplementation(() => new Promise<void>((resolve) => (finish = resolve)));
+    useCoreUpdate.setState(waiting);
+    const user = await mountInstalled();
+    const update = within(cardOf("Safelight Core")).getByRole("button", { name: "Update" });
+    expect(update.getAttribute("title")).toBe(`v${NEWER} is available`);
+    await user.click(update);
+    await within(cardOf("Safelight Core")).findByText("Downloading…");
+    expect(install).toHaveBeenCalledWith(REPO, `v${NEWER}`);
+    expect(screen.queryByRole("button", { name: "Update" })).toBeNull();
+    await act(async () => finish());
+    await screen.findByText("Opened in your software installer");
+  });
+
+  it("says why an update failed, and can try again", async () => {
+    install.mockRejectedValue(new Error("The download stopped sending data."));
+    useCoreUpdate.setState(waiting);
+    const user = await mountInstalled();
+    await user.click(screen.getByRole("button", { name: "Update" }));
+    expect((await screen.findByRole("status")).textContent).toContain("The download stopped sending data.");
+    screen.getByRole("button", { name: "Update" });
+  });
+
+  it("opens the release page where this copy can't install one", async () => {
+    updatesBridge = { install, support: async () => "release-page" };
+    useCoreUpdate.setState(waiting);
+    const user = await mountInstalled();
+    await user.click(screen.getByRole("button", { name: "Update" }));
+    await waitFor(() =>
+      expect(window.open).toHaveBeenCalledWith(waiting.update.releasesUrl, "_blank", "noopener,noreferrer"),
+    );
+    expect(install).not.toHaveBeenCalled();
+  });
+
+  it("comes first among the updates on the home page, and is listed and counted under Updates", async () => {
+    versions = [NEWER, __APP_VERSION__];
+    useCoreUpdate.setState(waiting);
+    const user = userEvent.setup();
+    mountStore();
+    await screen.findByText("Safelight Core");
+    within(cardOf("Safelight Core")).getByRole("button", { name: "Update" });
+    const tab = screen.getByRole("button", { name: /^Updates/ });
+    expect(tab.textContent).toBe("Updates1");
+    await user.click(tab);
+    screen.getByText("1 update available", { selector: "div.uppercase" });
+    screen.getByText(`New version ${NEWER} available`);
+    // Updating Safelight closes it, so it is never part of updating the rest.
+    expect(screen.queryByRole("button", { name: /^Update all/ })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Update" }));
+    await waitFor(() => expect(install).toHaveBeenCalledWith(REPO, `v${NEWER}`));
+  });
+
+  it("looks for a newer Safelight as Updates opens, and again when asked", async () => {
+    const fetch = vi.fn(async (_repo: string, _fresh?: boolean) => [NEWER, __APP_VERSION__].map(ghRelease));
+    vi.stubGlobal("safelightNative", { plugins: { list: async () => [] }, releases: { fetch } });
+    const user = userEvent.setup();
+    mountStore();
+    await user.click(screen.getByRole("button", { name: /^Updates/ }));
+    await screen.findByText(`New version ${NEWER} available`);
+    expect(fetch).toHaveBeenLastCalledWith(REPO, false);
+    await user.click(screen.getByRole("button", { name: "Check for updates" }));
+    expect(fetch).toHaveBeenLastCalledWith(REPO, true);
+  });
+
+  it("lists a skipped version without counting it", async () => {
+    versions = [NEWER, __APP_VERSION__];
+    useCoreUpdate.setState({ ...waiting, skipped: NEWER });
+    const user = userEvent.setup();
+    mountStore();
+    const tab = screen.getByRole("button", { name: /^Updates/ });
+    expect(tab.textContent).toBe("Updates");
+    await user.click(tab);
+    screen.getByText(`New version ${NEWER} available`);
+  });
+
+  it("goes back to an earlier version from its page", async () => {
+    const user = await mountInstalled();
+    const picker = await openVersions(user);
+    await user.click(picker);
+    await user.click(await screen.findByRole("option", { name: OLDER }));
+    await user.click(await screen.findByRole("button", { name: `Go back to v${OLDER}` }));
+    await waitFor(() => expect(install).toHaveBeenCalledWith(REPO, `v${OLDER}`));
+  });
+
+  it("says when an earlier version can't open what this one saved, and doesn't offer it", async () => {
+    const user = await mountInstalled();
+    await user.click(await openVersions(user));
+    await user.click(await screen.findByRole("option", { name: TOO_OLD }));
+    await screen.findByText("Can't open your catalogues");
+    expect(screen.queryByRole("button", { name: /^Go back/ })).toBeNull();
+  });
+
+  it("offers the newest version on its page, with what it brings", async () => {
+    versions = [NEWER, __APP_VERSION__, OLDER];
+    const user = await mountInstalled();
+    await openVersions(user);
+    await user.click(await screen.findByRole("button", { name: "Download" }));
+    expect(install).toHaveBeenCalledWith(REPO, `v${NEWER}`);
+    screen.getByText(`Notes for ${NEWER}`);
+    expect(screen.queryByText(`Notes for ${OLDER}`)).toBeNull();
+  });
+});
+
 describe("ExtensionManagerPanel without the desktop app", () => {
   beforeEach(() => {
     vi.stubGlobal("safelightNative", undefined);

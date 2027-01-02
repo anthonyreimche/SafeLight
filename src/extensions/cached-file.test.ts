@@ -16,6 +16,7 @@ vi.mock("@/native/privileged", () => ({ privilegedNet: () => h.net }));
 
 import { networkAPI } from "./network";
 import { onCachedFileReady } from "./cached-file";
+import { useDownloads } from "@/state/downloads";
 
 const SHA = "7ce5e6dd5ca4496bab5b995dc14b6c5218d48f75c0abbb5c90093473614c033f";
 const SPEC = { url: "https://huggingface.co/m/resolve/abc/model.onnx", sha256: SHA, bytes: 10, name: "Sky model" };
@@ -108,6 +109,16 @@ describe("api.network.cachedFile", () => {
       [10, 10],
     ]);
     expect(listeners.size).toBe(0);
+  });
+
+  it("counts as one of Safelight's downloads while it runs", async () => {
+    let finish: (r: NativeFileResult) => void = () => {};
+    bridge({ download: () => new Promise((resolve) => (finish = resolve)) });
+    const done = networkAPI("ai-select").cachedFile(SPEC).download();
+    await vi.waitFor(() => expect(useDownloads.getState().running).toEqual(["ai-select"]));
+    finish({ ok: true });
+    await done;
+    expect(useDownloads.getState().running).toEqual([]);
   });
 
   it("names each download uniquely, so another window's never shares its id", async () => {

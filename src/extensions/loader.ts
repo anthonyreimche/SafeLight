@@ -37,6 +37,7 @@ import { useExtStoreUI, type ExtUpdateInfo } from "./store-ui";
 import { importPluginModule } from "./plugin-module";
 import { getSettings } from "@/state/settings-store";
 import { privilegedPlugins } from "@/native/privileged";
+import { trackDownload } from "@/state/downloads";
 import {
   loadTrustList,
   bannedReasonForManifest,
@@ -1046,7 +1047,7 @@ async function performInstall(
 ): Promise<ExtensionManifest> {
   const plugins = privilegedPlugins();
   if (!plugins) throw new MessageError("extensions.failure.needsDesktop");
-  const manifest = await (version ? plugins.install(spec, version) : plugins.install(spec));
+  const manifest = await trackDownload(spec, version ? plugins.install(spec, version) : plugins.install(spec));
   const { id } = manifest;
   ticket.id = id;
   if (expectedId !== undefined && id !== expectedId) {

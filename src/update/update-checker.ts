@@ -7,14 +7,17 @@
 // against the latest tag on the GitHub releases API and stores whether the
 // user has dismissed a particular version so the banner doesn't reappear.
 
+import { create } from "zustand";
 import { t } from "@/i18n";
 import { opensSavedWork } from "@/project/saved-formats";
 import { isSemver, isNewer, isPrerelease, compareSemver } from "./semver";
 import { privilegedUpdates } from "@/native/privileged";
+import { trackDownload, useDownloads } from "@/state/downloads";
 import type { UpdateSupport } from "@/extensions/types";
 
 export const REPO = "anthonyreimche/SafeLight";
 const API_URL = `https://api.github.com/repos/${REPO}/releases?per_page=20`;
+const SNAP_STORE_URL = "https://snapcraft.io/safelight";
 const DISMISS_KEY = "sl_update_dismissed_v1";
 
 /**
@@ -158,10 +161,26 @@ export function getDismissedVersion(): string | null {
 
 /** Persist the dismissed version so the banner won't reappear for it. */
 export function dismissVersion(version: string): void {
+  useCoreUpdate.setState({ skipped: version });
   try {
     localStorage.setItem(DISMISS_KEY, version);
   } catch {}
 }
+
+interface CoreUpdate {
+  /** The newer release the last check found, or null. */
+  update: UpdateInfo | null;
+  /** The version the user skipped, or null. */
+  skipped: string | null;
+}
+
+/** What is known of an update for Safelight itself, whichever check found it.
+ *  The Extensions window offers it beside the extensions' own. */
+export const useCoreUpdate = create<CoreUpdate>(() => ({ update: null, skipped: getDismissedVersion() }));
+
+/** The update to point out: none once the user skipped that version. */
+export const offeredCoreUpdate = ({ update, skipped }: CoreUpdate): UpdateInfo | null =>
+  update && update.version !== skipped ? update : null;
 
 /** Resolve the running app version.
  *  In Electron, reads live from package.json via IPC so version changes in
@@ -195,6 +214,14 @@ export async function checkForUpdateFull(
   channel: UpdateChannel = "stable",
   fresh = false,
 ): Promise<CheckResult> {
+  const result = await compareWithLatest(channel, fresh);
+  // A check that couldn't read GitHub's answer leaves what an earlier one found.
+  if (result.kind !== "network-error" && result.kind !== "parse-error")
+    useCoreUpdate.setState({ update: result.kind === "update-available" ? result.info : null });
+  return result;
+}
+
+async function compareWithLatest(channel: UpdateChannel, fresh: boolean): Promise<CheckResult> {
   const [outcome, runningVersion, outdatedPackage] = await Promise.all([
     fetchReleases(fresh),
     resolveCurrentVersion(),
@@ -269,13 +296,21 @@ export async function fetchAllReleases(): Promise<ReleaseEntry[]> {
  * runs the installer, then quits. Throws if not in Electron, on error, or for an
  * earlier release that can't open what this version saves.
  */
-export async function installVersion(tag: string): Promise<void> {
+export const installVersion = (tag: string): Promise<void> => trackDownload(downloadOf(tag), install(tag));
+
+async function install(tag: string): Promise<void> {
   const updates = privilegedUpdates();
   if (!updates) throw new Error("In-app install is only available in the desktop app.");
   if (!keepsWorkOpenable(tag, await resolveCurrentVersion()))
     throw new Error(t("prefs.updates.cantOpen", { release: tag.replace(/^v/, "") }));
   await updates.install(REPO, tag);
 }
+
+const downloadOf = (tag: string): string => `${REPO}@${tag}`;
+
+/** Whether the release `tag` is downloading, wherever that was started. */
+export const useReleaseDownloading = (tag: string | undefined): boolean =>
+  useDownloads((s) => tag !== undefined && s.running.includes(downloadOf(tag)));
 
 /**
  * What the banner can offer for `info` here: an in-app install or its release
@@ -291,6 +326,24 @@ export async function updateSupportFor(info: Pick<UpdateInfo, "assetNames">): Pr
   }
 }
 
+/**
+ * Take `update` the way this copy can: install it, which closes or restarts
+ * Safelight on most systems, or open the page that has it. Rejects with why the
+ * install failed.
+ */
+export async function takeUpdate(
+  update: Pick<UpdateInfo, "tag" | "releasesUrl" | "assetNames">,
+): Promise<"installed" | "opened"> {
+  const support = await updateSupportFor(update);
+  if (support === "install" || support === "restart") {
+    await installVersion(update.tag);
+    return "installed";
+  }
+  if (support === "store") openSnapStore();
+  else openUrl(update.releasesUrl);
+  return "opened";
+}
+
 /** Whether the Microsoft Store updates this copy, which then never looks for a release itself. */
 export async function updatedByMicrosoftStore(): Promise<boolean> {
   return (await updateSupportFor({ assetNames: [] })) === "microsoft-store";
@@ -298,13 +351,15 @@ export async function updatedByMicrosoftStore(): Promise<boolean> {
 
 /**
  * Startup check: returns UpdateInfo only when a newer, un-dismissed release
- * exists. Returns null for every other outcome (silently).
+ * exists. Returns null for every other outcome (silently). `fresh` asks GitHub
+ * again rather than the release list kept from an earlier check.
  */
 export async function checkForUpdate(
   channel: UpdateChannel = "stable",
+  fresh = false,
 ): Promise<UpdateInfo | null> {
   if (await updatedByMicrosoftStore()) return null;
-  const result = await checkForUpdateFull(channel);
+  const result = await checkForUpdateFull(channel, fresh);
   if (result.kind !== "update-available") return null;
   const { info } = result;
   if (getDismissedVersion() === info.version) return null;
@@ -315,6 +370,8 @@ export async function checkForUpdate(
 export function openUrl(url: string): void {
   window.open(url, "_blank", "noopener,noreferrer");
 }
+
+export const openSnapStore = (): void => openUrl(SNAP_STORE_URL);
 
 /**
  * Manual check: returns the full `CheckResult` so the UI can surface

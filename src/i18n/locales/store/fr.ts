@@ -44,6 +44,7 @@ export default {
   "store.changeVersion": "Changer de version…",
   "store.options": "Options de {name}",
   "store.options.tooltip": "Réglages, versions et désinstallation",
+  "store.options.tooltip.noUninstall": "Réglages et versions",
   "store.core": "Intégrée",
   "store.workspaceVersion": "Espace de travail {version}",
   "store.workspaceVersion.tooltip": "L'espace de travail ouvert utilise la version {version} à la place de {installed} jusqu'à ce que vous le quittiez",

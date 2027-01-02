@@ -32,6 +32,7 @@ import { CORE_EXTENSION_ID } from "./core-extension";
 import { BUILTIN_EXTENSIONS, type BuiltinExtension } from "./builtin";
 import { EXTENSION_TIMEOUT_MS } from "./guard";
 import { rememberSource } from "./sources";
+import { useDownloads } from "@/state/downloads";
 import { useExtStoreUI, type ExtUpdateInfo } from "./store-ui";
 import { updateSettings } from "@/state/settings-store";
 import { useUIStore } from "@/state/ui-store";
@@ -164,6 +165,19 @@ const bootWith = async (mod: Partial<ExtensionModule>) => {
   await loadExternalPlugins();
   expect(live()).toBe(true);
 };
+
+// The Extensions button shows that something is downloading.
+it("counts an install as a download until its files are here", async () => {
+  await bootWith(bundle());
+  let finish: (m: ExtensionManifest) => void = () => {};
+  install.mockImplementation(() => new Promise((resolve) => (finish = resolve)));
+  serve({ "2.0.0": bundle() });
+  const updated = updateExtension("acme/widget", "2.0.0", ID);
+  await vi.waitFor(() => expect(useDownloads.getState().running).toEqual(["acme/widget"]));
+  finish(manifest("2.0.0"));
+  await updated;
+  expect(useDownloads.getState().running).toEqual([]);
+});
 
 describe("classifyUpdate", () => {
   const now = 1_000;

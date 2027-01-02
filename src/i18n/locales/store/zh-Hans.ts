@@ -44,6 +44,7 @@ export default {
   "store.changeVersion": "更改版本…",
   "store.options": "{name} 的选项",
   "store.options.tooltip": "设置、版本和卸载",
+  "store.options.tooltip.noUninstall": "设置和版本",
   "store.core": "核心",
   "store.workspaceVersion": "工作区 {version}",
   "store.workspaceVersion.tooltip": "当前打开的工作区使用版本 {version} 代替 {installed}，直到你离开该工作区",

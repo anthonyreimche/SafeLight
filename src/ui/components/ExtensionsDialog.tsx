@@ -12,6 +12,7 @@
 import { useEffect } from "react";
 import { ExtensionManagerPanel } from "@/extensions/ExtensionManagerPanel";
 import { StoreExpanded } from "@/extensions/StoreCards";
+import { useMarkUpdatesSeen } from "@/extensions/seen-updates";
 import { getSettings, updateSettings, useSettings } from "@/state/settings-store";
 import { useT } from "@/i18n";
 import { ModalWindow } from "@/ui/components/ModalWindow";
@@ -33,6 +34,7 @@ export function ExtensionsDialog() {
   const open = useExtensionsOpen((s) => s.open);
   const maximized = useSettings((s) => s.extensionsMaximized);
   const t = useT();
+  useMarkUpdatesSeen(open);
   // Esc closes the dialogue, via the shared modal stack (topmost first).
   useEffect(() => {
     if (!open) return;

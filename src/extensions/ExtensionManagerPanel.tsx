@@ -41,6 +41,16 @@ import { bundledManifest, isBundledCopy, listExtensions } from "./bundled";
 import { shownMessage, useT, type CoreKey, type Translate } from "@/i18n";
 import { DEVTOOLS_EXTENSION_ID } from "./official-extensions";
 import { BUILTIN_EXTENSIONS } from "./builtin";
+import { CORE_EXTENSION_ID } from "./core-extension";
+import { countsAsUpdate } from "./seen-updates";
+import {
+  checkForUpdate,
+  offeredCoreUpdate,
+  REPO as CORE_REPO,
+  takeUpdate,
+  useCoreUpdate,
+  useReleaseDownloading,
+} from "@/update/update-checker";
 import { useRegistry } from "./registry";
 import { useSettings } from "@/state/settings-store";
 import { Select } from "@/ui/components/Select";
@@ -217,6 +227,10 @@ export function ExtensionManagerPanel() {
   const openDetail = useExtStoreUI((s) => s.openDetail);
   const back = useExtStoreUI((s) => s.back);
   const pins = usePins((s) => s.pins);
+  const coreUpdate = useCoreUpdate((s) => s.update);
+  const coreCounts = useCoreUpdate(offeredCoreUpdate) !== null;
+  const coreDownloading = useReleaseDownloading(coreUpdate?.tag);
+  const updateChannel = useSettings((s) => s.updateChannel);
   const expanded = useContext(StoreExpanded);
   // Update rows: one column in the pop-up, as many as fit when
   // the window is maximized.
@@ -264,10 +278,11 @@ export function ExtensionManagerPanel() {
       {note.text}
     </div>
   );
-  // The settings button deep-links into Preferences ▸ Extensions.
+  // The settings button deep-links into Preferences ▸ Extensions, or for
+  // Safelight itself, Preferences ▸ Updates.
   const openSettings = (id: string) => {
     closeExtensions();
-    openPreferences(id);
+    openPreferences(id === CORE_EXTENSION_ID ? "Updates" : id);
   };
   const [section, setSection] = useState<StoreSection>("Browse");
   const searchSeq = useRef(0);
@@ -350,6 +365,9 @@ export function ExtensionManagerPanel() {
     if (section !== "Updates") return;
     for (const m of list) void checkExtensionUpdate(m);
   }, [section, list]);
+  useEffect(() => {
+    if (section === "Updates" && native?.releases) void checkForUpdate(updateChannel);
+  }, [section, native, updateChannel]);
 
   const reload = () => {
     setMsg(null);
@@ -533,6 +551,16 @@ export function ExtensionManagerPanel() {
     }
   };
 
+  const updateCore = async () => {
+    if (!coreUpdate) return;
+    setMsg(null);
+    try {
+      if ((await takeUpdate(coreUpdate)) === "installed") setMsg(t("prefs.updates.openedInInstaller"));
+    } catch (e) {
+      failMsg(e);
+    }
+  };
+
   const [updatingAll, setUpdatingAll] = useState<{ settled: number; total: number } | null>(null);
   const updateAll = async (targets: ExtensionManifest[]) => {
     const total = targets.length;
@@ -616,10 +644,11 @@ export function ExtensionManagerPanel() {
     const upd = updates[m.id];
     return !!upd?.hasUpdate && !!upd.latestTag && !!repoFor(m);
   });
-  const installable = pending.filter((m) => {
-    const upd = updates[m.id]!;
-    return upd.failed?.version !== upd.latestTag && !pins[m.id];
-  });
+  const installable = pending.filter((m) => countsAsUpdate(updates[m.id]!, !!pins[m.id]));
+  // Safelight's own update is listed and counted with them, but updating it
+  // closes the app, so Update all leaves it out.
+  const pendingCount = pending.length + (coreUpdate ? 1 : 0);
+  const waitingCount = installable.length + (coreCounts ? 1 : 0);
 
   // Verified lookups for the grid subscribe to the trust store: on a first
   // launch the registry can land after the search results, and the filters
@@ -654,7 +683,7 @@ export function ExtensionManagerPanel() {
     ...BUILTIN_EXTENSIONS.map((b) => ({
       result: localResult(b.id, b.name, b.description),
       id: b.id,
-      version: b.version,
+      version: __APP_VERSION__, // built-ins are part of the app
       repo: null,
       locked: !!b.locked,
     })),
@@ -662,6 +691,7 @@ export function ExtensionManagerPanel() {
   const ownedByKey = new Map(ownedEntries.map((e) => [e.result.fullName.toLowerCase(), e]));
   const ownedOf = (r: ExtensionSearchResult) => ownedByKey.get(r.fullName.toLowerCase());
   const canUpdate = (e: OwnedEntry) => {
+    if (e.id === CORE_EXTENSION_ID) return coreUpdate !== null;
     const upd = updates[e.id];
     return !!e.manifest && !!e.repo && !!upd?.hasUpdate && !!upd.latestTag;
   };
@@ -673,14 +703,13 @@ export function ExtensionManagerPanel() {
   const manageFor = (r: ExtensionSearchResult): CardManage | undefined => {
     const e = ownedOf(r);
     if (!e) return undefined;
+    const isCore = e.id === CORE_EXTENSION_ID;
     const on = e.locked || enabled(e.id);
     const removable = !!e.manifest && !e.locked && !isBundledCopy(e.manifest);
     const menu: ContextMenuEntry[] = [];
-    if (extSettings[e.id] && on) menu.push({ label: t("store.settings"), onClick: () => openSettings(e.id) });
-    if (e.repo) {
-      const repo = e.repo;
-      menu.push({ label: t("store.changeVersion"), onClick: () => openDetail(repo) });
-    }
+    if ((extSettings[e.id] || isCore) && on) menu.push({ label: t("store.settings"), onClick: () => openSettings(e.id) });
+    const versionsOn = isCore && native ? e.id : e.repo;
+    if (versionsOn) menu.push({ label: t("store.changeVersion"), onClick: () => openDetail(versionsOn) });
     if (removable) {
       if (menu.length > 0) menu.push("separator");
       menu.push({ label: t("store.uninstall"), danger: true, disabled: busy !== null, onClick: () => void remove(e.id) });
@@ -692,7 +721,9 @@ export function ExtensionManagerPanel() {
       locked: e.locked,
       local: !e.repo,
       discontinued: discontinuedOf(e.repo),
-      onUpdate: canUpdate(e) ? () => void update(e.id, e.repo!) : undefined,
+      onUpdate: !canUpdate(e) ? undefined : isCore ? () => void updateCore() : () => void update(e.id, e.repo!),
+      updateTip: isCore && coreUpdate ? t("prefs.updates.available", { version: coreUpdate.version }) : undefined,
+      updating: isCore && coreDownloading,
       onToggle: () => toggle(e.id, !on),
       menu,
       onInstallReplacement: installReplacement,
@@ -799,7 +830,13 @@ export function ExtensionManagerPanel() {
   // the user never sees a labelled blank shelf.
   const shelves = (() => {
     if (!shelfView || !filtered) return null;
-    const waiting = ownedView === "all" ? ownedEntries.filter(canUpdate).map((e) => e.result) : [];
+    const waiting =
+      ownedView === "all"
+        ? ownedEntries
+            .filter(canUpdate)
+            .sort((a, b) => Number(b.id === CORE_EXTENSION_ID) - Number(a.id === CORE_EXTENSION_ID))
+            .map((e) => e.result)
+        : [];
     const featured = filtered
       .filter((r) => allowlisted(r) && !!r.thumbnail?.custom)
       .sort(byPopularity)
@@ -849,15 +886,17 @@ export function ExtensionManagerPanel() {
     }
     const builtin = BUILTIN_EXTENSIONS.find((b) => b.id === sel);
     if (builtin) {
+      const isCore = builtin.id === CORE_EXTENSION_ID;
       return {
-        repo: null,
+        repo: isCore && native ? CORE_REPO : null,
         id: builtin.id,
+        version: __APP_VERSION__,
         name: builtin.name,
         description: builtin.description,
         installed: true,
         enabled: builtin.locked || enabled(builtin.id),
         locked: !!builtin.locked,
-        hasSettings: !!extSettings[builtin.id],
+        hasSettings: isCore || !!extSettings[builtin.id],
       };
     }
     const manifest = list.find((m) => m.id === sel);
@@ -911,6 +950,26 @@ export function ExtensionManagerPanel() {
       </div>
     );
   };
+
+  const coreRow = coreUpdate && (
+    <div className="flex flex-col gap-0.5">
+      <ExtensionRow
+        id={CORE_EXTENSION_ID}
+        name={nameOf(CORE_EXTENSION_ID)}
+        version={__APP_VERSION__}
+        description={t("store.updates.new", { version: coreUpdate.version })}
+        enabled
+        locked
+        busy={busy !== null}
+        hasSettings
+        onOpen={() => openDetail(CORE_EXTENSION_ID)}
+        onUpdate={() => void updateCore()}
+        updating={coreDownloading}
+        onSettings={() => openSettings(CORE_EXTENSION_ID)}
+      />
+      <UpdateNotes repo={CORE_REPO} version={coreUpdate.version} />
+    </div>
+  );
 
   // ── Detail view ────────────────────────────────────────────────────────────
   if (target) {
@@ -968,7 +1027,7 @@ export function ExtensionManagerPanel() {
         ]}
         section={section}
         onSection={setSection}
-        badges={{ Updates: installable.length }}
+        badges={{ Updates: waitingCount }}
         categories={!!native}
         counts={counts}
         showOther={showOther || browse === OTHER.slug}
@@ -983,8 +1042,8 @@ export function ExtensionManagerPanel() {
             <div className="flex flex-col gap-3">
               <div className="flex items-center justify-between gap-2">
                 <SectionLabel>
-                  {installable.length > 0
-                    ? t("store.updates.available", { count: installable.length })
+                  {waitingCount > 0
+                    ? t("store.updates.available", { count: waitingCount })
                     : t("store.nav.updates")}
                 </SectionLabel>
                 <div className="flex items-center gap-1.5">
@@ -1004,6 +1063,7 @@ export function ExtensionManagerPanel() {
                     onClick={() => {
                       setMsg(null);
                       for (const m of list) void checkExtensionUpdate(m, true);
+                      if (native?.releases) void checkForUpdate(updateChannel, true);
                     }}
                     disabled={busy !== null}
                     title={t("store.updates.check")}
@@ -1015,12 +1075,15 @@ export function ExtensionManagerPanel() {
                 </div>
               </div>
 
-              {pending.length === 0 ? (
+              {pendingCount === 0 ? (
                 <div className="text-text-muted">
                   {t("store.updates.none")}
                 </div>
               ) : (
-                <div className={rows}>{pending.map(updateRow)}</div>
+                <div className={rows}>
+                  {coreRow}
+                  {pending.map(updateRow)}
+                </div>
               )}
 
             </div>
@@ -1137,8 +1200,8 @@ export function ExtensionManagerPanel() {
                         key={sh.id}
                         title={sh.title}
                         more={
-                          sh.id === "updates" && pending.length > UPDATES_SHOWN
-                            ? { label: t("store.updates.seeAll", { count: pending.length }), onOpen: () => setSection("Updates") }
+                          sh.id === "updates" && pendingCount > UPDATES_SHOWN
+                            ? { label: t("store.updates.seeAll", { count: pendingCount }), onOpen: () => setSection("Updates") }
                             : undefined
                         }
                         items={sh.items}
@@ -1286,6 +1349,7 @@ function ExtensionRow({
   hasSettings,
   onOpen,
   onUpdate,
+  updating = false,
   onSettings,
   onToggle,
   onUninstall,
@@ -1302,8 +1366,11 @@ function ExtensionRow({
   hasSettings: boolean;
   onOpen: () => void;
   onUpdate?: () => void;
+  /** The update is downloading: the row says so in the button's place. */
+  updating?: boolean;
   onSettings: () => void;
-  onToggle: () => void;
+  /** Absent for one that is always on. */
+  onToggle?: () => void;
   onUninstall?: () => void;
 }) {
   const t = useT();
@@ -1343,7 +1410,8 @@ function ExtensionRow({
         <FailureNotes id={id} />
       </button>
       <div className="flex shrink-0 items-center gap-1.5 pt-0.5">
-        {onUpdate && (
+        {updating && <span className="text-[10px] text-text-muted">{t("prefs.updates.downloading")}</span>}
+        {onUpdate && !updating && (
           <button
             disabled={busy}
             onClick={onUpdate}
@@ -1364,7 +1432,7 @@ function ExtensionRow({
             ⚙
           </button>
         )}
-        {!locked && (
+        {onToggle && (
           <Switch
             checked={enabled}
             ariaLabel={t("store.enableNamed", { name })}

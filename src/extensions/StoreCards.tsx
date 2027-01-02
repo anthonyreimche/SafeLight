@@ -126,6 +126,10 @@ export interface CardManage {
   discontinued: Discontinued | null;
   /** Present when a newer release can be installed. */
   onUpdate?: () => void;
+  /** The Update button's tooltip, in place of the usual one. */
+  updateTip?: string;
+  /** Its update is downloading: the card says so in the button's place. */
+  updating?: boolean;
   onToggle: () => void;
   /** The ⚙ menu, also shown on a right-click: settings, versions, uninstall. */
   menu: ContextMenuEntry[];
@@ -261,11 +265,12 @@ export function ExtensionCard({
   const controls = manage ? (
       <div className="flex shrink-0 items-center gap-1.5">
         {banned && <FlaggedBadge reason={banned} />}
-        {manage.onUpdate && (
+        {manage.updating && <span className="text-[10px] text-text-muted">{t("prefs.updates.downloading")}</span>}
+        {manage.onUpdate && !manage.updating && (
           <button
             disabled={disabled}
             onClick={manage.onUpdate}
-            title={t("store.update.tooltip")}
+            title={manage.updateTip ?? t("store.update.tooltip")}
             className="rounded px-1.5 py-0.5 text-[10px] font-medium text-black hover:opacity-90 disabled:opacity-40"
             style={{ background: "var(--color-rating)" }}
           >
@@ -289,7 +294,7 @@ export function ExtensionCard({
             }}
             aria-label={t("store.options", { name })}
             aria-haspopup="menu"
-            title={t("store.options.tooltip")}
+            title={t(manage.onUninstall ? "store.options.tooltip" : "store.options.tooltip.noUninstall")}
             className="rounded px-1 py-0.5 text-text-muted hover:bg-surface-4 hover:text-text-primary"
           >
             ⚙

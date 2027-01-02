@@ -12,6 +12,7 @@ import type { ExtensionFile } from "@/extensions/types";
 import { useUserLayouts, workspaceLock } from "@/extensions/dock";
 import { moduleEntry } from "@/extensions/registry";
 import { privilegedPlugins } from "@/native/privileged";
+import { trackDownload } from "@/state/downloads";
 
 const CHUNK = 0x8000;
 
@@ -37,7 +38,10 @@ export async function workspaceExtensionFile(layoutId: string, extensionId: stri
   if (!entry.sha256) throw new Error(`${entry.name} ${entry.version} has no fixed file to carry.`);
   const bridge = privilegedPlugins()?.locked;
   if (!bridge) throw new Error("Requires the desktop app.");
-  const zip = await bridge.zip({ id: extensionId, version: entry.version, repo: entry.repo, sha256: entry.sha256 });
+  const zip = await trackDownload(
+    extensionId,
+    bridge.zip({ id: extensionId, version: entry.version, repo: entry.repo, sha256: entry.sha256 }),
+  );
   return { id: extensionId, version: entry.version, sha256: entry.sha256, zip: toBase64(zip) };
 }
 

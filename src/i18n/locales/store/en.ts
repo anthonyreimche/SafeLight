@@ -41,6 +41,7 @@ export default {
   "store.changeVersion": "Change version…",
   "store.options": "{name} options",
   "store.options.tooltip": "Settings, versions and uninstall",
+  "store.options.tooltip.noUninstall": "Settings and versions",
   "store.core": "Core",
   "store.workspaceVersion": "Workspace {version}",
   "store.workspaceVersion.tooltip": "The workspace open now uses version {version} in place of {installed} until you leave it",

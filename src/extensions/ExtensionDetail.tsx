@@ -45,8 +45,9 @@ import { LoadingDots } from "@/ui/components/LoadingDots";
 import { Markdown } from "./Markdown";
 import { AllowedSockets } from "./AllowedSockets";
 import { AllowedPrograms } from "./AllowedPrograms";
-import { openUrl } from "@/update/update-checker";
-import { meetsMinimum } from "@/update/semver";
+import { fetchAllReleases, openUrl, type ReleaseEntry } from "@/update/update-checker";
+import { ReleaseChoice } from "@/update/ReleaseActions";
+import { isNewer, meetsMinimum } from "@/update/semver";
 import { DiscontinuedBar } from "./DiscontinuedBar";
 import { isDiscontinued, type Discontinued } from "./discontinued";
 
@@ -58,6 +59,8 @@ export interface DetailTarget {
   /** Extension id (manifest id or built-in id). Absent only for a not-yet-
    *  installed repo result. Gates the enable/disable + settings actions. */
   id?: string;
+  /** A built-in's version, which has no manifest to say it. */
+  version?: string;
   name: string;
   description?: string;
   author?: string;
@@ -133,6 +136,36 @@ function LinkBtn({ label, url }: { label: string; url: string }) {
   );
 }
 
+/** Updating Safelight itself to `version`, or going back to it. */
+function CoreVersionActions({ version, installed }: { version: string; installed: string }) {
+  const [releases, setReleases] = useState<ReleaseEntry[]>([]);
+  useEffect(() => {
+    let alive = true;
+    fetchAllReleases().then(
+      (list) => {
+        if (alive) setReleases(list);
+      },
+      (e) => console.warn("[update] couldn't read Safelight's releases:", e),
+    );
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const release = releases.find((r) => sameVersion(r.version, version));
+  const earlier = isNewer(version, installed);
+  return (
+    release && (
+      <ReleaseChoice
+        key={release.tag}
+        release={release}
+        goBackTo={earlier ? release.version : undefined}
+        inHistory={earlier}
+        size="large"
+      />
+    )
+  );
+}
+
 export function ExtensionDetail({
   target,
   busy,
@@ -148,6 +181,7 @@ export function ExtensionDetail({
   const t = useT();
   const language = useLanguage();
   const { repo } = target;
+  const isCore = target.id === CORE_EXTENSION_ID;
   // Compare the installed version against the reviewed version: a verified repo
   // whose installed code is newer than what was reviewed shows as "stale".
   const vstatus = useVerificationStatus(repo, target.manifest?.version ?? null);
@@ -179,9 +213,9 @@ export function ExtensionDetail({
   // may be repo-relative (ExtensionManifest.icon), so resolve it like a README
   // image instead of pointing an <img> at the app origin.
   const manifestIcon = target.manifest?.icon;
-  // Safelight's own entry has no repository, so its icon comes with the app.
+  // Safelight's own icon comes with the app.
   const iconCandidates = [
-    target.id === CORE_EXTENSION_ID ? coreIcon : null,
+    isCore ? coreIcon : null,
     manifestIcon ? resolveUrl(manifestIcon, "img", repo ?? undefined, branch) : null,
     repoMeta?.ogImageUrl ?? null,
     repoMeta?.ownerAvatarUrl ?? null,
@@ -235,7 +269,7 @@ export function ExtensionDetail({
   const hasGithubBridge = !!window.safelightNative?.github;
 
   const id = target.manifest?.id;
-  const installedVersion = target.manifest?.version ?? null;
+  const installedVersion = target.manifest?.version ?? target.version ?? null;
   // A newer version that runs here exists in the repo.
   const pendingUpdate =
     update?.hasUpdate && update.latestTag && repo && installedVersion ? update : null;
@@ -244,23 +278,14 @@ export function ExtensionDetail({
 
   // The repo's latest, with the newest version that runs here when it can't.
   // Releases made for a newer Safelight don't exist on this build, so every
-  // list below waits for it and leaves them out.
-  const latestRemote = useLatestRemote(repo, true);
+  // list below waits for it and leaves them out. Any release of Safelight itself
+  // runs, so its page waits for nothing.
+  const latestRemote = useLatestRemote(repo, !isCore);
   const allReleases = releases?.status === "ready" ? releases.data : null;
   const releaseList =
-    allReleases && latestRemote !== undefined ? runnableReleases(allReleases, latestRemote, __APP_VERSION__) : null;
+    allReleases && (isCore || latestRemote !== undefined) ? runnableReleases(allReleases, latestRemote, __APP_VERSION__) : null;
 
-  // What an update brings, or the latest release before install.
-  const pendingTag = pendingUpdate?.latestTag ?? null;
   const latest = releaseList ? latestFull(releaseList) : null;
-  const whatsNew = !releaseList
-    ? []
-    : pendingTag && installedVersion
-      ? releasesBetween(releaseList, installedVersion, pendingTag)
-      : !target.installed && latest
-        ? [latest]
-        : [];
-
   const kept = usePins((s) => (id ? (s.pins[id] ?? null) : null));
   // A version a workspace keeps (#332), running in place of the installed one.
   const workspaceVersion = useRunningPlugins(
@@ -289,6 +314,15 @@ export function ExtensionDetail({
     : target.installed && !pendingUpdate && latest && !sameVersion(latest.version, installedVersion)
       ? latest.version
       : null;
+  // What an update brings, or the latest release before install.
+  const pendingTag = pendingUpdate?.latestTag ?? (isCore ? switchTo : null);
+  const whatsNew = !releaseList
+    ? []
+    : pendingTag && installedVersion
+      ? releasesBetween(releaseList, installedVersion, pendingTag)
+      : !target.installed && latest
+        ? [latest]
+        : [];
   // The release a switch installs is read at its tag first, so one this build
   // can't run (or a broken one) is explained, not tried.
   const [switchRelease, setSwitchRelease] = useState<{
@@ -298,7 +332,7 @@ export function ExtensionDetail({
   } | null>(null);
   useEffect(() => {
     const manifestAt = window.safelightNative?.plugins?.manifestAt;
-    if (!repo || !switchTo || !manifestAt) return;
+    if (!repo || !switchTo || !manifestAt || isCore) return;
     let alive = true;
     manifestAt(repo, switchTo)
       .then((m) => {
@@ -308,7 +342,7 @@ export function ExtensionDetail({
     return () => {
       alive = false;
     };
-  }, [repo, switchTo]);
+  }, [repo, switchTo, isCore]);
   const blockedBy =
     switchTo && switchRelease?.repo === repo && switchRelease.version === switchTo
       ? releaseBlock(t, switchTo, switchRelease.manifest, __APP_VERSION__)
@@ -443,9 +477,9 @@ export function ExtensionDetail({
                 {t("store.core")}
               </span>
             )}
-            {target.installed && target.manifest && (
+            {target.installed && installedVersion && (
               <span className="text-[10px] text-text-muted">
-                v{target.manifest.version}
+                v{installedVersion}
               </span>
             )}
             {target.bundled && (
@@ -586,7 +620,11 @@ export function ExtensionDetail({
               disabled={busy !== null}
             />
             {refreshVersions}
+            {switchTo && isCore && installedVersion && (
+              <CoreVersionActions version={switchTo} installed={installedVersion} />
+            )}
             {switchTo &&
+              !isCore &&
               (blockedBy ? (
                 <span className="text-[11px] text-text-muted">{blockedBy}</span>
               ) : (

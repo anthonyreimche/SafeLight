@@ -11,6 +11,7 @@
 import type { CachedFile, CachedFileSpec } from "./api/network";
 import type { NativeFileProgress, NativeFileResult, NativeNetBridge } from "./api/native-bridge";
 import { privilegedNet } from "@/native/privileged";
+import { trackDownload } from "@/state/downloads";
 
 const SHA256 = /^[0-9a-f]{64}$/;
 
@@ -76,8 +77,8 @@ function start(bridge: FileBridge, extensionId: string, file: ReturnType<typeof 
     if (p.downloadId === downloadId) for (const cb of listeners) cb(p.received, p.total);
   });
   const entry: Running = { done: Promise.resolve(), downloadId, waiting: 0, listeners };
-  entry.done = bridge
-    .fileDownload(extensionId, downloadId, { url: file.url, sha256: file.sha256, bytes: file.bytes })
+  const files = bridge.fileDownload(extensionId, downloadId, { url: file.url, sha256: file.sha256, bytes: file.bytes });
+  entry.done = trackDownload(extensionId, files)
     .then((result) => {
       if ("error" in result) throw downloadFailure(file.name, result.error);
       for (const listener of readyListeners) listener(file.sha256);
