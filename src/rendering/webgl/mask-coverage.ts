@@ -137,7 +137,7 @@ export interface StrokeRun<D extends BrushDab = BrushDab> {
 
 /** Where splitting an item's dabs into runs stood after its last dab, so dabs
  *  added later split as they would among all of them. */
-interface RunCursor<D extends BrushDab> {
+export interface RunCursor<D extends BrushDab> {
   legacy: boolean;
   tip?: string;
   angle?: number;
@@ -145,7 +145,7 @@ interface RunCursor<D extends BrushDab> {
   last: StrokeRun<D> | null;
 }
 
-const RUN_START: RunCursor<never> = { legacy: true, last: null };
+export const RUN_START: RunCursor<never> = { legacy: true, last: null };
 
 // Splits an item's dabs into the strokes that composite one over another. A
 // stroke starts at a strokeStart dab, and a marked stroke also splits where
@@ -156,7 +156,7 @@ const RUN_START: RunCursor<never> = { legacy: true, last: null };
 //
 // Splits `added`, the dabs after those `cursor` has seen: `continues` when the
 // first run returned carries on the cursor's last run.
-function strokeRuns<D extends BrushDab>(
+export function strokeRuns<D extends BrushDab>(
   cursor: RunCursor<D>,
   added: D[],
   splits?: (prev: D, next: D) => boolean,

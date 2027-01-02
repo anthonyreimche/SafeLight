@@ -5,97 +5,20 @@
 
 // A brush tool's painted area over the photo (api.develop.BrushMaskTint), in
 // the red core tints a hovered mask's coverage in. It is drawn on screen from
-// the dabs with the coverage bake's rules for feather, flow, erase and an
-// edge-aware dab's stencil, so it follows a stroke at once; the bake's
-// coverage stays the exact one. Opacity is folded into each dab's alpha
-// rather than capped per stroke, and the canvas is shown at the tint's
-// strength, so a dab a stroke adds is drawn over what the canvas holds and
-// nothing else is drawn again.
+// the dabs by the coverage bake's rules (brush-tint.ts), so it follows a
+// stroke at once and is as strong as the coverage is; only the dabs a stroke
+// adds are drawn. The canvas holds the coverage as grey, which the filter
+// turns into the tint's colour at that alpha.
 
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import type { BrushDab } from "@/catalog/types";
-import { edgeShapeAlpha, edgeStencilLevels, type EdgeStencil } from "@/catalog/brush-edge";
-import { useDevelopOverlay, type DevelopOverlayState, type OverlayRect } from "@/extensions/develop-host";
+import { useDevelopOverlay, type DevelopOverlayState } from "@/extensions/develop-host";
 import { MASK_TINT, MASK_TINT_STRENGTH } from "@/rendering/mask-tint";
+import { brushTipsGeneration } from "@/rendering/webgl/brush-tips";
+import { BrushTint } from "./brush-tint";
 
-const TINT_BYTES = MASK_TINT.map((c) => Math.round(c * 255));
-const RGB = TINT_BYTES.join(", ");
-
-// Below this a disc is no wider than a pixel's anti-aliasing.
-const MIN_RADIUS_PX = 0.3;
-
-// Pixels across the largest edge-aware dab's shape: past it the shape is stretched.
-const MAX_SHAPE_PX = 512;
-
-/** An edge-aware dab's tint: its feathered disc times its stencil, in the
- *  tint's colour, about a pixel a screen pixel across its square. */
-function edgeTint(stencil: EdgeStencil, feather: number, r: number): HTMLCanvasElement | null {
-  const px = Math.min(MAX_SHAPE_PX, Math.max(2, Math.ceil(2 * r)));
-  const canvas = document.createElement("canvas");
-  canvas.width = px;
-  canvas.height = px;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return null;
-  const alpha = edgeShapeAlpha(stencil, feather, px);
-  const image = ctx.createImageData(px, px);
-  for (let i = 0; i < alpha.length; i++) {
-    image.data[i * 4] = TINT_BYTES[0];
-    image.data[i * 4 + 1] = TINT_BYTES[1];
-    image.data[i * 4 + 2] = TINT_BYTES[2];
-    image.data[i * 4 + 3] = alpha[i];
-  }
-  ctx.putImageData(image, 0, 0);
-  return canvas;
-}
-
-interface Geometry {
-  toScreen: NonNullable<DevelopOverlayState["toScreen"]>;
-  radiusToScreen: NonNullable<DevelopOverlayState["radiusToScreen"]>;
-  /** The photo on screen: a dab past its edge tints only the part on the photo. */
-  rect: OverlayRect | null;
-}
-
-const sameRect = (a: OverlayRect | null, b: OverlayRect | null): boolean =>
-  a === b || (a !== null && b !== null && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h);
-
-function paintDabs(ctx: CanvasRenderingContext2D, dabs: readonly BrushDab[], geo: Geometry): void {
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.save();
-  if (geo.rect) {
-    ctx.beginPath();
-    ctx.rect(geo.rect.x, geo.rect.y, geo.rect.w, geo.rect.h);
-    ctx.clip();
-  }
-  for (const dab of dabs) {
-    const r = geo.radiusToScreen(dab.radius);
-    if (!(r >= MIN_RADIUS_PX)) continue;
-    const { x, y } = geo.toScreen(dab.x, dab.y);
-    const core = Math.max(0, Math.min(1, 1 - dab.feather));
-    const flow = dab.flow ?? 1;
-    const alpha = Math.max(0, Math.min(1, flow * (dab.erase ? 1 : (dab.opacity ?? 1))));
-    const stencil = edgeStencilLevels(dab.edge);
-    if (stencil) {
-      const shape = edgeTint(stencil, dab.feather, r);
-      if (!shape) continue;
-      ctx.globalAlpha = alpha;
-      ctx.globalCompositeOperation = dab.erase ? "destination-out" : "source-over";
-      ctx.drawImage(shape, x - r, y - r, 2 * r, 2 * r);
-      ctx.globalAlpha = 1;
-      continue;
-    }
-    const grad = ctx.createRadialGradient(x, y, 0, x, y, r);
-    grad.addColorStop(0, `rgba(${RGB}, ${alpha})`);
-    grad.addColorStop(core, `rgba(${RGB}, ${alpha})`);
-    grad.addColorStop(1, `rgba(${RGB}, 0)`);
-    ctx.globalCompositeOperation = dab.erase ? "destination-out" : "source-over";
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.restore();
-  ctx.globalCompositeOperation = "source-over";
-}
+const [RED, GREEN, BLUE] = MASK_TINT;
+const GREY_TO_TINT = `0 0 0 0 ${RED}  0 0 0 0 ${GREEN}  0 0 0 0 ${BLUE}  1 0 0 0 0`;
 
 /** The dabs `next` adds to a tint showing `shown`: the tail past it when every
  *  shown dab is still in place, as a growing stroke leaves them; null when the
@@ -104,6 +27,19 @@ function addedDabs(shown: readonly BrushDab[], next: readonly BrushDab[]): reado
   if (next.length < shown.length) return null;
   for (let i = 0; i < shown.length; i++) if (next[i] !== shown[i]) return null;
   return next.slice(shown.length);
+}
+
+/** What the tint was last drawn with. */
+interface Shown {
+  tint: BrushTint;
+  canvas: HTMLCanvasElement;
+  dabs: readonly BrushDab[];
+  toScreen: DevelopOverlayState["toScreen"];
+  nonce: number;
+  imageAspect: number;
+  tips: number;
+  w: number;
+  h: number;
 }
 
 export interface BrushMaskTintProps {
@@ -115,55 +51,56 @@ export interface BrushMaskTintProps {
 }
 
 export function BrushMaskTint({ dabs, opacity = MASK_TINT_STRENGTH }: BrushMaskTintProps) {
-  const { nonce, toScreen, radiusToScreen, rect } = useDevelopOverlay();
+  const { nonce, toScreen, radiusToScreen, rect, imageAspect } = useDevelopOverlay();
   const ref = useRef<HTMLCanvasElement>(null);
-  const shown = useRef<{
-    canvas: HTMLCanvasElement;
-    dabs: readonly BrushDab[];
-    geo: Geometry;
-    nonce: number;
-    w: number;
-    h: number;
-  } | null>(null);
+  const shown = useRef<Shown | null>(null);
+  const filter = `brush-tint-${useId().replace(/\W/g, "")}`;
 
   useEffect(() => {
-    const el = ref.current;
-    if (!el || !toScreen || !radiusToScreen) return;
-    const w = Math.max(1, Math.round(el.clientWidth));
-    const h = Math.max(1, Math.round(el.clientHeight));
-    if (el.width !== w || el.height !== h) {
-      el.width = w;
-      el.height = h;
-    }
-    const ctx = el.getContext("2d");
-    if (!ctx) return;
-    const geo = { toScreen, radiusToScreen, rect };
-    const last = shown.current;
-    const same =
-      last !== null &&
-      last.canvas === el &&
-      last.nonce === nonce &&
-      last.geo.toScreen === toScreen &&
-      last.geo.radiusToScreen === radiusToScreen &&
-      sameRect(last.geo.rect, rect) &&
-      last.w === w &&
-      last.h === h;
+    const canvas = ref.current;
+    if (!canvas || !toScreen) return;
+    const last = shown.current?.canvas === canvas ? shown.current : null;
+    const tint = last?.tint ?? new BrushTint(canvas);
+    const now = {
+      toScreen,
+      nonce,
+      imageAspect,
+      tips: brushTipsGeneration(),
+      w: Math.max(1, Math.round(canvas.clientWidth)),
+      h: Math.max(1, Math.round(canvas.clientHeight)),
+    };
+    const same = last !== null && (Object.keys(now) as (keyof typeof now)[]).every((key) => Object.is(last[key], now[key]));
     const added = same ? addedDabs(last.dabs, dabs) : null;
-    if (!added) {
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.globalCompositeOperation = "source-over";
-      ctx.clearRect(0, 0, w, h);
-    }
-    paintDabs(ctx, added ?? dabs, geo);
-    shown.current = { canvas: el, dabs, geo, nonce, w, h };
-  }, [dabs, nonce, toScreen, radiusToScreen, rect]);
+    if (!added) tint.reset(now.w, now.h);
+    tint.add(added ?? dabs, { toScreen, imageAspect });
+    shown.current = { tint, canvas, dabs, ...now };
+  }, [dabs, nonce, toScreen, imageAspect]);
 
   if (!toScreen || !radiusToScreen) return null;
   return (
-    <canvas
-      ref={ref}
-      aria-hidden
-      style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none", opacity }}
-    />
+    <>
+      <svg aria-hidden width={0} height={0} style={{ position: "absolute" }}>
+        <filter id={filter} x="0" y="0" width="1" height="1" colorInterpolationFilters="sRGB">
+          <feColorMatrix type="matrix" values={GREY_TO_TINT} />
+        </filter>
+      </svg>
+      <canvas
+        ref={ref}
+        aria-hidden
+        style={{
+          position: "absolute",
+          inset: 0,
+          width: "100%",
+          height: "100%",
+          pointerEvents: "none",
+          filter: `url(#${filter})`,
+          // A dab past the photo's edge tints only the part on the photo.
+          ...(rect && {
+            clipPath: `inset(${rect.y}px calc(100% - ${rect.x + rect.w}px) calc(100% - ${rect.y + rect.h}px) ${rect.x}px)`,
+          }),
+          opacity,
+        }}
+      />
+    </>
   );
 }
