@@ -4959,6 +4959,12 @@ export interface ExtensionSearchResult {
     keywords?: string[];
     /** Screenshot URLs (https) from the extension's manifest. */
     screenshots?: string[];
+    /** The first moving picture in the extension's description (https), from the
+     *  registry build. */
+    clip?: string;
+    /** The first still picture in the extension's description (https), from the
+     *  registry build. Badges don't count. */
+    shot?: string;
     /** "owner/repo" extensions it pairs well with, linked both ways by the
      *  registry build. */
     worksWith?: string[];
@@ -7706,7 +7712,8 @@ export interface ImageModelsAPI {
     /** Register a mask component kind drawn from what `kind.model` finds, in
      *  one call: Masking lists it and makes it at once from its menus (there is
      *  nothing to place), with Edge (-100 to 100, from 0) and Feather (0 to 100,
-     *  from 10) in its panel, each an undo step. The first time, the panel
+     *  from 10) in its panel, each an undo step; an inverted kind starts at 3
+     *  and 3, over the edge of what is found. The first time, the panel
      *  offers the model's download (its tooltip gives the size, names every
      *  installed kind that shares the file, and says where it runs); it then
      *  says while the model looks at the open photo, when it found nothing
