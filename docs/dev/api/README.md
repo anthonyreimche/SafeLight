@@ -88,6 +88,7 @@ Notes:
 | `extensions` | `openStore(category?)` opens the Extensions window, on a category's list if given. `useSettled()` (hook) is true once the installed extensions have finished starting at launch; wait for it before calling another extension's data missing. Needs Safelight 3.2.8. |
 | `accessibility` | `useKeyboardCanvasEditing()`: whether an on-image tool should show number fields instead of drag handles. `activate()` / `deactivate()` are for the Accessibility extension. |
 | `titleBar` | `useOverlay(bgVar)` recolours the window controls over a custom title bar. |
+| `welcome` | `useStage()`: the welcome screen's cards and pointer, for its two slots. [`api.welcome`](stores.md#apiwelcome-340) |
 | `git` | The open project's history, for an extension that declares `permissions.git`; undefined otherwise. See [Project history](git.md) (3.2.10). |
 | `variables` | `register`, `get`, `subscribe`, `set`, `update`. Named JSON values shared by every extension and window. Needs Safelight 3.0.1. See [`api.variables`](stores.md#apivariables-shared-variables). |
 

@@ -58,8 +58,8 @@ export function toHexColor(css: string): string | null {
 
 const alphaFirst = (rgb: string, alpha: string) => (alpha === "ff" ? `#${rgb}` : `#${alpha}${rgb}`);
 
-/** Any CSS colour the browser understands, resolved to hex through a probe. */
-function resolveHex(css: string): string | null {
+/** Any CSS colour the browser understands as hex, alpha first when it is translucent. */
+export function hexOfColour(css: string): string | null {
   const direct = toHexColor(css);
   if (direct || !css) return direct;
   const probe = document.createElement("span");
@@ -71,18 +71,26 @@ function resolveHex(css: string): string | null {
   return toHexColor(resolved);
 }
 
-function applyOverlay(bgVar: string, uiScale: number): void {
+/** Black, because Windows adds even a fully transparent colour to what is behind it. */
+const SEE_THROUGH = "#00000000";
+
+interface OverlayEntry {
+  bgVar: string;
+  clear: boolean;
+}
+
+function applyOverlay({ bgVar, clear }: OverlayEntry, uiScale: number): void {
   const cs = getComputedStyle(document.documentElement);
-  const bg = resolveHex(cs.getPropertyValue(bgVar).trim());
-  const fg = resolveHex(cs.getPropertyValue("--color-text-secondary").trim());
-  if (bg && fg) void window.safelightNative?.titlebar?.setOverlay(bg, fg, uiScale);
+  const bg = hexOfColour(cs.getPropertyValue(bgVar).trim());
+  const fg = hexOfColour(cs.getPropertyValue("--color-text-secondary").trim());
+  if (bg && fg) void window.safelightNative?.titlebar?.setOverlay(clear ? SEE_THROUGH : bg, fg, uiScale);
 }
 
 // Every mounted bar in mount order; the last one owns the overlay. A layer
 // over a bar (the welcome setup over the app) hands it back when it unmounts.
 // A commit runs every cleanup before any setup, so a theme change refills the
 // stack in tree order and the later sibling ends on top again.
-const overlayStack: { bgVar: string }[] = [];
+const overlayStack: OverlayEntry[] = [];
 
 /**
  * Recolor the native window-controls overlay (Windows/Linux) so the min/max/close
@@ -91,8 +99,10 @@ const overlayStack: { bgVar: string }[] = [];
  * share one window but use different surfaces). Re-runs on theme change so the
  * colours keep tracking the active theme, and sends the Interface scale so the
  * native controls grow with the bar. On macOS only the traffic lights move.
+ * `clear` leaves the patch see-through, for a surface with something drawn
+ * behind its header.
  */
-export function useTitleBarOverlay(bgVar: string): void {
+export function useTitleBarOverlay(bgVar: string, { clear = false }: { clear?: boolean } = {}): void {
   // Subscribing to the active theme id re-fires the effect after a theme switch,
   // once applyTheme has written the new CSS vars onto :root.
   const activeId = useThemeStore((s) => s.activeId);
@@ -100,13 +110,13 @@ export function useTitleBarOverlay(bgVar: string): void {
   useEffect(() => {
     document.documentElement.style.setProperty("--ui-scale", String(uiScale));
     // Its own object, so two bars on the same var stay separate entries.
-    const entry = { bgVar };
+    const entry = { bgVar, clear };
     overlayStack.push(entry);
-    applyOverlay(bgVar, uiScale);
+    applyOverlay(entry, uiScale);
     return () => {
       overlayStack.splice(overlayStack.indexOf(entry), 1);
       const top = overlayStack.at(-1);
-      if (top) applyOverlay(top.bgVar, uiScale);
+      if (top) applyOverlay(top, uiScale);
     };
-  }, [bgVar, activeId, uiScale]);
+  }, [bgVar, clear, activeId, uiScale]);
 }

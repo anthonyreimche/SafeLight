@@ -198,6 +198,7 @@ import { PHOTO_DRAG } from "@/modules/library/photo-drag";
 import { selectByClick } from "@/modules/library/select-by-click";
 import { isFilterActive, RATING_OP_SYMBOLS } from "@/modules/library/visible-photos";
 import { readMetadata } from "@/modules/library/read-metadata";
+import { useWelcomeStage } from "@/modules/welcome/stage-context";
 import { isRawName, isSupportedName } from "@/catalog/photo-names";
 import { fileFormat } from "@/catalog/decoder-formats";
 import { onMemoryCards, useMemoryCards } from "@/project/memory-cards";
@@ -981,6 +982,7 @@ export function makeScopedAPI(
     },
     accessibility: { activate: activateAccessibility, deactivate: deactivateAccessibility, useKeyboardCanvasEditing },
     titleBar: { useOverlay: useTitleBarOverlay },
+    welcome: { useStage: useWelcomeStage },
     devtools: extensionId === DEVTOOLS_EXTENSION_ID ? devtoolsAPI() : undefined,
     git: mayUseGit(extensionId) ? gitFor(extensionId) : undefined,
     variables: variableRegistry().scoped(extensionId),

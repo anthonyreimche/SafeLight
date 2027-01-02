@@ -8,7 +8,9 @@
 // re-import), which is why launch lands here instead of auto-reopening the last
 // project.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useSlot } from "@/extensions/registry";
+import { Slot } from "@/extensions/Slot";
 import { useT, type Translate } from "@/i18n";
 import { useProjectStore } from "@/project/project-store";
 import {
@@ -22,6 +24,10 @@ import { Skeleton } from "@/ui/components/Skeleton";
 import { useDelayedFlag } from "@/ui/use-delayed-flag";
 import { reducedMotion } from "@/ui/reduced-motion";
 import { EASE_OUT, MOTION_MS } from "@/ui/motion";
+import { keepCardsClear } from "./clip";
+import { useSetupStore } from "./setup/setup-store";
+import { createWelcomeStage, type WelcomeStageHandle } from "./stage";
+import { WelcomeStageProvider } from "./stage-context";
 
 function timeAgo(ts: number, t: Translate): string {
   const s = Math.floor((Date.now() - ts) / 1000);
@@ -71,12 +77,15 @@ function RecentCard({
   card: c,
   index,
   opening,
+  staged,
   onOpen,
   onRemove,
 }: {
   card: Card;
   index: number;
   opening: boolean;
+  /** An extension draws behind the cards and needs to know where they are. */
+  staged: boolean;
   onOpen: () => void;
   onRemove: () => void;
 }) {
@@ -110,6 +119,7 @@ function RecentCard({
   return (
     <div ref={ref} className="group relative">
       <button
+        data-welcome-card={staged ? c.id : undefined}
         onClick={onOpen}
         disabled={opening}
         title={c.path ?? c.name}
@@ -164,7 +174,15 @@ function RecentCard({
 }
 
 export function WelcomeView() {
-  useTitleBarOverlay("--color-surface-0"); // welcome view sits on surface-0
+  const covered = useSetupStore((s) => s.phase === "open");
+  const hasBackground = useSlot("welcome-background").length > 0 && !covered;
+  const hasTools = useSlot("welcome-toolbar").length > 0 && !covered;
+  const staged = hasBackground || hasTools;
+  useTitleBarOverlay("--color-surface-0", { clear: hasBackground }); // welcome view sits on surface-0
+  const rootRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLElement>(null);
+  const layerRef = useRef<HTMLDivElement>(null);
+  const [handle, setHandle] = useState<WelcomeStageHandle | null>(null);
   const t = useT();
   const openProjectPicker = useProjectStore((s) => s.openProjectPicker);
   const openRecent = useProjectStore((s) => s.openRecent);
@@ -174,81 +192,128 @@ export function WelcomeView() {
   const showSkeletons = useDelayedFlag(cards === null);
 
   useEffect(() => {
-    const urls: string[] = [];
     let alive = true;
     void listRecentProjects().then((list) => {
-      if (!alive) return;
-      setCards(
-        list.map((p) => {
-          const coverUrl = p.cover ? URL.createObjectURL(p.cover) : null;
-          if (coverUrl) urls.push(coverUrl);
-          return { ...p, coverUrl };
-        }),
-      );
+      if (alive) setCards(list.map((p) => ({ ...p, coverUrl: p.cover ? URL.createObjectURL(p.cover) : null })));
     });
     return () => {
       alive = false;
-      for (const u of urls) URL.revokeObjectURL(u);
     };
   }, [recentsRevision]);
+
+  // A cover's URL lasts as long as its card is listed: an extension may be reading it (api.welcome).
+  const coverUrls = useRef<ReadonlySet<string>>(new Set());
+  useEffect(() => {
+    const listed = new Set((cards ?? []).flatMap((c) => c.coverUrl ?? []));
+    for (const url of coverUrls.current) if (!listed.has(url)) URL.revokeObjectURL(url);
+    coverUrls.current = listed;
+  }, [cards]);
+  useEffect(
+    () => () => {
+      for (const url of coverUrls.current) URL.revokeObjectURL(url);
+    },
+    [],
+  );
+
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    const header = headerRef.current;
+    if (!staged || !root) return;
+    const made = createWelcomeStage({ root, header });
+    setHandle(made);
+    return () => {
+      made.dispose();
+      setHandle(null);
+    };
+  }, [staged]);
+
+  useLayoutEffect(() => {
+    handle?.setCovers(new Map((cards ?? []).map((c) => [c.id, c.coverUrl])));
+  }, [handle, cards, hasBackground]);
+
+  useLayoutEffect(() => {
+    if (handle && layerRef.current) return keepCardsClear(layerRef.current, handle.stage);
+  }, [handle, hasBackground]);
 
   const remove = async (id: string) => {
     await removeRecentProject(id);
     setCards((cs) => (cs ? cs.filter((c) => c.id !== id) : cs));
   };
 
-  return (
-    <div className="flex h-full flex-col bg-surface-0 text-text-primary">
-      <header
-        className="flex h-[38px] shrink-0 items-center justify-between px-8"
-        style={dragBarStyle}
+  const emptyList = (
+    <>
+      <p className="text-sm">{t("welcome.recent.empty")}</p>
+      <button
+        onClick={() => void openProjectPicker()}
+        className="rounded bg-surface-3 px-3 py-1.5 text-xs text-text-secondary hover:bg-surface-4 hover:text-text-primary"
       >
-        <div className="flex items-baseline gap-3">
-          <span className="text-sm font-semibold tracking-[0.3em] text-text-secondary">
-            SAFELIGHT
-          </span>
-          <span className="text-xs text-text-muted">{t("welcome.recent.title")}</span>
-        </div>
-        <div className="flex items-center gap-2" style={noDragStyle}>
-          <ReportIssueButton className="rounded px-2 py-1 text-text-secondary transition-colors hover:text-text-primary" />
-          <button
-            onClick={() => void openProjectPicker()}
-            disabled={opening}
-            className="rounded bg-slider-fill px-4 py-1.5 text-xs font-medium text-on-accent hover:opacity-90 disabled:opacity-60"
-          >
-            {t("welcome.openFolder")}
-          </button>
-        </div>
-      </header>
+        {t("welcome.recent.getStarted")}
+      </button>
+    </>
+  );
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-8 pb-10">
-        {cards === null ? (
-          showSkeletons ? <SkeletonCards /> : null
-        ) : cards.length === 0 ? (
-          <div className="flex h-full flex-col items-center justify-center gap-3 text-text-muted">
-            <p className="text-sm">{t("welcome.recent.empty")}</p>
-            <button
-              onClick={() => void openProjectPicker()}
-              className="rounded bg-surface-3 px-3 py-1.5 text-xs text-text-secondary hover:bg-surface-4 hover:text-text-primary"
-            >
-              {t("welcome.recent.getStarted")}
-            </button>
-          </div>
-        ) : (
-          <div className={GRID}>
-            {cards.map((c, i) => (
-              <RecentCard
-                key={c.id}
-                card={c}
-                index={i}
-                opening={opening}
-                onOpen={() => void openRecent(c)}
-                onRemove={() => void remove(c.id)}
-              />
-            ))}
+  return (
+    <WelcomeStageProvider value={handle?.stage ?? null}>
+      <div ref={rootRef} className={`${staged ? "relative " : ""}flex h-full flex-col bg-surface-0 text-text-primary`}>
+        {hasBackground && handle && (
+          <div ref={layerRef} aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+            <Slot name="welcome-background" />
           </div>
         )}
+        <header
+          ref={headerRef}
+          className={`${staged ? "relative " : ""}flex h-[38px] shrink-0 items-center justify-between px-8`}
+          style={dragBarStyle}
+        >
+          <div className="flex items-baseline gap-3">
+            <span className="text-sm font-semibold tracking-[0.3em] text-text-secondary">
+              SAFELIGHT
+            </span>
+            <span className="text-xs text-text-muted">{t("welcome.recent.title")}</span>
+          </div>
+          <div className="flex items-center gap-2" style={noDragStyle}>
+            {hasTools && <Slot name="welcome-toolbar" />}
+            <ReportIssueButton className="rounded px-2 py-1 text-text-secondary transition-colors hover:text-text-primary" />
+            <button
+              onClick={() => void openProjectPicker()}
+              disabled={opening}
+              className="rounded bg-slider-fill px-4 py-1.5 text-xs font-medium text-on-accent hover:opacity-90 disabled:opacity-60"
+            >
+              {t("welcome.openFolder")}
+            </button>
+          </div>
+        </header>
+
+        <div className={`${staged ? "relative " : ""}min-h-0 flex-1 overflow-y-auto px-8 pb-10`}>
+          {cards === null ? (
+            showSkeletons ? <SkeletonCards /> : null
+          ) : cards.length === 0 ? (
+            <div className="flex h-full flex-col items-center justify-center gap-3 text-text-muted">
+              {hasBackground ? (
+                <div data-welcome-card="" className="flex flex-col items-center gap-3 rounded-lg border border-border bg-surface-0 px-8 py-6">
+                  {emptyList}
+                </div>
+              ) : (
+                emptyList
+              )}
+            </div>
+          ) : (
+            <div className={GRID}>
+              {cards.map((c, i) => (
+                <RecentCard
+                  key={c.id}
+                  card={c}
+                  index={i}
+                  opening={opening}
+                  staged={staged}
+                  onOpen={() => void openRecent(c)}
+                  onRemove={() => void remove(c.id)}
+                />
+              ))}
+            </div>
+          )}
+        </div>
       </div>
-    </div>
+    </WelcomeStageProvider>
   );
 }

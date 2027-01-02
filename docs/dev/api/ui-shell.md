@@ -220,6 +220,8 @@ interface SlotContribution {
 | `develop-canvas-beside` | Beside the Develop canvas while a photo is open; the canvas shrinks to the room left. A row with your component on the left; give its root `data-canvas-beside="above"` to stack it above the canvas instead. Size it with a flex basis, such as `flex: "0 0 50%"`. Needs Safelight 3.2.8 |
 | `develop-detail` | The Detail panel's Noise Reduction area. **Replaces** the built-in sliders |
 | `develop-photo-metadata` | The Develop status bar, after the open photo's flag, rating, colour label and keyword count. One status-bar-sized control, such as a keyword editor. Needs Safelight 3.2.8 |
+| `welcome-background` | Behind the header and the cards of the welcome screen, as large as it is. Clicks go through it and screen readers pass it over, so it's for decoration. [`api.welcome`](stores.md#apiwelcome-340) says where the cards are. On a translucent theme the cards are cut out of it. Needs Safelight 3.4.0 |
+| `welcome-toolbar` | The welcome screen's header, before **Report an issue**. One button-sized control. Needs Safelight 3.4.0 |
 
 `api.unregisterSlot(id)` removes a slot contribution, e.g. a denoiser's `develop-detail` controls when it is off, so the built-in sliders return.
 

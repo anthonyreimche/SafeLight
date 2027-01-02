@@ -140,6 +140,7 @@ import type { HistorySection } from "@/git/sections";
 import type { SecretsAPI } from "./secrets";
 import type { LayersAPI } from "./layers";
 import type { LibrarySourceContribution, LibrarySourceEntry } from "./sources";
+import type { WelcomeStage } from "./welcome";
 import type { DevelopOverlayState } from "../develop-host";
 
 export interface SafelightAPI {
@@ -2360,6 +2361,14 @@ export interface SafelightAPI {
     /** Recolour them to the CSS colour variable behind the calling bar while
      *  it is mounted, following theme changes. React hook. */
     useOverlay(bgVar: string): void;
+  };
+  /** The welcome screen, for a component in its `welcome-background` or
+   *  `welcome-toolbar` slot: the cards' places and what the pointer does, in the
+   *  background layer's layout pixels. Needs Safelight 3.4.0. */
+  welcome: {
+    /** React hook: the stage, one object for as long as the screen shows; null
+     *  in any other component. */
+    useStage(): WelcomeStage | null;
   };
   /** The open project's history, a real git repository: commits, diffs per
    *  photo and setting, checkouts and merges written back as ordinary edits,
