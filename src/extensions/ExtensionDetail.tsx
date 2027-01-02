@@ -3,14 +3,15 @@
 // attribution-preservation term (GPL v3 §7b) — see LICENSE. This notice must
 // be preserved in derived versions.
 
-// Detail "store page" for one extension, shown inside the Extensions window when
-// a card or installed row is clicked. For a repo-backed extension it pulls the
+// Detail "store page" for one extension, shown beside the list in the Extensions
+// window when a card or row is clicked, or over all of it. Beside the list it
+// has no picture of its own: the README brings the extension's. For a repo-backed extension it pulls the
 // GitHub README + metadata (stars, license, last-updated, issues/discussions
 // links) through the native bridge and renders the README with the dependency-
 // free Markdown component. Built-in extensions have no repo, so they show a
 // local-only page (no README fetch, no install/uninstall).
 
-import { useContext, useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { ExtensionManifest, ExtensionSearchResult, RemoteManifest } from "./types";
 import { intlLocales, useLanguage, useT, type LanguageCode, type Translate } from "@/i18n";
 import { useExtStoreUI, useStoreVocabulary, loadRepoMeta, loadReadme, loadReleases, updateNote } from "./store-ui";
@@ -36,7 +37,9 @@ import { AiBadge } from "./AiBadge";
 import { aiUseOf } from "./ai-use";
 import { VerifiedBadge, FlaggedBadge } from "./TrustBadges";
 import { categoriesOf, moreFromAuthor, moreInCategory, moreInGroup, typeOf, worksWithOf } from "./store-categories";
-import { NOTHING_PENDING, SHELF_LIMIT, Shelf, StoreExpanded } from "./StoreCards";
+import { NOTHING_PENDING } from "./StoreCards";
+import { StoreRow } from "./StoreRow";
+import { hasPictures, withoutTitle } from "./readme-text";
 import { Screenshots } from "./Screenshots";
 import { CORE_EXTENSION_ID } from "./core-extension";
 import coreIcon from "./safelight-icon.webp";
@@ -45,8 +48,9 @@ import { LoadingDots } from "@/ui/components/LoadingDots";
 import { Markdown } from "./Markdown";
 import { AllowedSockets } from "./AllowedSockets";
 import { AllowedPrograms } from "./AllowedPrograms";
-import { openUrl } from "@/update/update-checker";
-import { meetsMinimum } from "@/update/semver";
+import { fetchAllReleases, openUrl, type ReleaseEntry } from "@/update/update-checker";
+import { ReleaseChoice } from "@/update/ReleaseActions";
+import { isNewer, meetsMinimum } from "@/update/semver";
 import { DiscontinuedBar } from "./DiscontinuedBar";
 import { isDiscontinued, type Discontinued } from "./discontinued";
 
@@ -58,6 +62,8 @@ export interface DetailTarget {
   /** Extension id (manifest id or built-in id). Absent only for a not-yet-
    *  installed repo result. Gates the enable/disable + settings actions. */
   id?: string;
+  /** A built-in's version, which has no manifest to say it. */
+  version?: string;
   name: string;
   description?: string;
   author?: string;
@@ -82,9 +88,12 @@ export interface RelatedLists {
   results: ExtensionSearchResult[];
   isInstalled: (r: ExtensionSearchResult) => boolean;
   onOpen: (repo: string) => void;
-  onInstall: (repo: string, r: ExtensionSearchResult) => void;
-  /** Open a category page in Browse. */
+  /** List a category alone. */
   onCategory: (slug: string) => void;
+  /** List a group alone. */
+  onGroup: (slug: string) => void;
+  /** List one developer's work alone. */
+  onAuthor: (login: string) => void;
 }
 
 interface Props {
@@ -102,7 +111,15 @@ interface Props {
   onInstallReplacement?: (repo: string) => void;
   /** Absent outside the store (and in tests): no chips, Works with or More shelves. */
   related?: RelatedLists;
+  /** In the narrow panel beside the list, in place of the whole window. */
+  beside?: boolean;
 }
+
+/** Centres the page's content over the whole window. */
+const PAGE = "mx-auto w-full max-w-[62rem]";
+
+/** How many a list of related extensions shows. */
+const RELATED_LIMIT = 4;
 
 function relTime(t: Translate, language: LanguageCode, iso: string): string {
   const then = iso ? new Date(iso).getTime() : 0;
@@ -133,6 +150,36 @@ function LinkBtn({ label, url }: { label: string; url: string }) {
   );
 }
 
+/** Updating Safelight itself to `version`, or going back to it. */
+function CoreVersionActions({ version, installed }: { version: string; installed: string }) {
+  const [releases, setReleases] = useState<ReleaseEntry[]>([]);
+  useEffect(() => {
+    let alive = true;
+    fetchAllReleases().then(
+      (list) => {
+        if (alive) setReleases(list);
+      },
+      (e) => console.warn("[update] couldn't read Safelight's releases:", e),
+    );
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const release = releases.find((r) => sameVersion(r.version, version));
+  const earlier = isNewer(version, installed);
+  return (
+    release && (
+      <ReleaseChoice
+        key={release.tag}
+        release={release}
+        goBackTo={earlier ? release.version : undefined}
+        inHistory={earlier}
+        size="large"
+      />
+    )
+  );
+}
+
 export function ExtensionDetail({
   target,
   busy,
@@ -144,10 +191,12 @@ export function ExtensionDetail({
   onSettings,
   onInstallReplacement,
   related,
+  beside = false,
 }: Props) {
   const t = useT();
   const language = useLanguage();
   const { repo } = target;
+  const isCore = target.id === CORE_EXTENSION_ID;
   // Compare the installed version against the reviewed version: a verified repo
   // whose installed code is newer than what was reviewed shows as "stale".
   const vstatus = useVerificationStatus(repo, target.manifest?.version ?? null);
@@ -169,8 +218,8 @@ export function ExtensionDetail({
     if (repo) void loadRepoMeta(repo);
   }, [repo]);
   useEffect(() => {
-    if (repo && branch) void loadReadme(repo, branch);
-  }, [repo, branch]);
+    if (repo && branch && !isCore) void loadReadme(repo, branch);
+  }, [repo, branch, isCore]);
   useEffect(() => {
     if (repo) void loadReleases(repo);
   }, [repo]);
@@ -179,10 +228,11 @@ export function ExtensionDetail({
   // may be repo-relative (ExtensionManifest.icon), so resolve it like a README
   // image instead of pointing an <img> at the app origin.
   const manifestIcon = target.manifest?.icon;
-  // Safelight's own entry has no repository, so its icon comes with the app.
+  // Safelight's own icon comes with the app.
   const iconCandidates = [
-    target.id === CORE_EXTENSION_ID ? coreIcon : null,
+    isCore ? coreIcon : null,
     manifestIcon ? resolveUrl(manifestIcon, "img", repo ?? undefined, branch) : null,
+    target.search?.thumbnail?.custom ? target.search.thumbnail.url : null,
     repoMeta?.ogImageUrl ?? null,
     repoMeta?.ownerAvatarUrl ?? null,
   ].filter((u): u is string => !!u);
@@ -217,25 +267,33 @@ export function ExtensionDetail({
         .filter((u): u is string => !!u);
   const offerable = (r: ExtensionSearchResult) =>
     !isDiscontinued(r) && (!onlyVerified || isVerifiedIn(trust, r.fullName));
+  const offered = related ? related.results.filter((r) => related.isInstalled(r) || offerable(r)) : [];
   const companions = related && listing ? worksWithOf(listing, related.results).filter(offerable) : [];
-  const browsable = related ? related.results.filter((r) => !related.isInstalled(r) && offerable(r)) : [];
-  const fromAuthor = related && repo ? moreFromAuthor(browsable, repo, SHELF_LIMIT) : [];
   const primary = categories[0] ?? null;
   // The others that do the same job, to compare it with; an index without
   // groups falls back to the whole category.
-  const job = vocabulary.groups?.find((g) => g.slug === listing?.groups?.[0]) ?? null;
-  const alike = related && repo && job ? moreInGroup(browsable, repo, job.slug, SHELF_LIMIT) : [];
+  const jobs = (listing?.groups ?? []).flatMap((slug) => vocabulary.groups?.find((g) => g.slug === slug) ?? []);
+  const job = jobs[0] ?? null;
+  const alike = related && repo && job ? moreInGroup(offered, repo, job.slug, RELATED_LIMIT) : [];
   const inPrimary =
     related && repo && primary && alike.length === 0
-      ? moreInCategory(browsable, repo, primary.slug, vocabulary, SHELF_LIMIT)
+      ? moreInCategory(offered, repo, primary.slug, vocabulary, RELATED_LIMIT)
       : [];
+  // What they don't have yet first, and nothing listed above already.
+  const owner = repo?.split("/")[0] ?? null;
+  const byOwner = related && repo ? moreFromAuthor(offered, repo, offered.length) : [];
+  const listedAbove = new Set([...companions, ...alike, ...inPrimary].map((r) => r.fullName));
+  const fromAuthor = byOwner
+    .filter((r) => !listedAbove.has(r.fullName))
+    .sort((a, b) => Number(related?.isInstalled(a)) - Number(related?.isInstalled(b)))
+    .slice(0, RELATED_LIMIT);
 
   // README/metadata come through the native github bridge; absent in the plain
   // browser build and older Electron, where the fetches no-op (no perpetual spin).
   const hasGithubBridge = !!window.safelightNative?.github;
 
   const id = target.manifest?.id;
-  const installedVersion = target.manifest?.version ?? null;
+  const installedVersion = target.manifest?.version ?? target.version ?? null;
   // A newer version that runs here exists in the repo.
   const pendingUpdate =
     update?.hasUpdate && update.latestTag && repo && installedVersion ? update : null;
@@ -244,29 +302,19 @@ export function ExtensionDetail({
 
   // The repo's latest, with the newest version that runs here when it can't.
   // Releases made for a newer Safelight don't exist on this build, so every
-  // list below waits for it and leaves them out.
-  const latestRemote = useLatestRemote(repo, true);
+  // list below waits for it and leaves them out. Any release of Safelight itself
+  // runs, so its page waits for nothing.
+  const latestRemote = useLatestRemote(repo, !isCore);
   const allReleases = releases?.status === "ready" ? releases.data : null;
   const releaseList =
-    allReleases && latestRemote !== undefined ? runnableReleases(allReleases, latestRemote, __APP_VERSION__) : null;
+    allReleases && (isCore || latestRemote !== undefined) ? runnableReleases(allReleases, latestRemote, __APP_VERSION__) : null;
 
-  // What an update brings, or the latest release before install.
-  const pendingTag = pendingUpdate?.latestTag ?? null;
   const latest = releaseList ? latestFull(releaseList) : null;
-  const whatsNew = !releaseList
-    ? []
-    : pendingTag && installedVersion
-      ? releasesBetween(releaseList, installedVersion, pendingTag)
-      : !target.installed && latest
-        ? [latest]
-        : [];
-
   const kept = usePins((s) => (id ? (s.pins[id] ?? null) : null));
   // A version a workspace keeps (#332), running in place of the installed one.
   const workspaceVersion = useRunningPlugins(
     (s) => s.instances.find((i) => i.id === id && i.source === "locked")?.version ?? null,
   );
-  const expanded = useContext(StoreExpanded);
 
   // What Install fetches for an extension not yet installed: the newest
   // version that runs here. When none does, the page says why in the button's
@@ -289,6 +337,15 @@ export function ExtensionDetail({
     : target.installed && !pendingUpdate && latest && !sameVersion(latest.version, installedVersion)
       ? latest.version
       : null;
+  // What an update brings, or the latest release before install.
+  const pendingTag = pendingUpdate?.latestTag ?? (isCore ? switchTo : null);
+  const whatsNew = !releaseList
+    ? []
+    : pendingTag && installedVersion
+      ? releasesBetween(releaseList, installedVersion, pendingTag)
+      : !target.installed && latest
+        ? [latest]
+        : [];
   // The release a switch installs is read at its tag first, so one this build
   // can't run (or a broken one) is explained, not tried.
   const [switchRelease, setSwitchRelease] = useState<{
@@ -298,7 +355,7 @@ export function ExtensionDetail({
   } | null>(null);
   useEffect(() => {
     const manifestAt = window.safelightNative?.plugins?.manifestAt;
-    if (!repo || !switchTo || !manifestAt) return;
+    if (!repo || !switchTo || !manifestAt || isCore) return;
     let alive = true;
     manifestAt(repo, switchTo)
       .then((m) => {
@@ -308,7 +365,7 @@ export function ExtensionDetail({
     return () => {
       alive = false;
     };
-  }, [repo, switchTo]);
+  }, [repo, switchTo, isCore]);
   const blockedBy =
     switchTo && switchRelease?.repo === repo && switchRelease.version === switchTo
       ? releaseBlock(t, switchTo, switchRelease.manifest, __APP_VERSION__)
@@ -331,21 +388,9 @@ export function ExtensionDetail({
     </button>
   );
 
-  // README, Works with and the More shelves, placed by the layout below.
-  const worksWith = related && companions.length > 0 && (
-    <Shelf
-      title={t("store.detail.worksWith")}
-      items={companions}
-      thumbs={{}}
-      busy={busy}
-      pending={pending}
-      onOpen={related.onOpen}
-      onInstall={related.onInstall}
-      isInstalled={related.isInstalled}
-    />
-  );
   const body =
-    !repo ? (
+    // Safelight's README presents the whole app, and is written for GitHub's page.
+    !repo || isCore ? (
       <div className="text-[11px] text-text-muted">
         {t(target.locked ? "store.detail.builtIn" : "store.detail.noRepo")}
       </div>
@@ -364,55 +409,76 @@ export function ExtensionDetail({
         {t("store.detail.readmeFailed", { error: readme.error })}
       </div>
     ) : readme.data ? (
-      <Markdown source={readme.data} repo={repo} branch={branch} />
+      <Markdown source={withoutTitle(readme.data)} repo={repo} branch={branch} />
     ) : (
       <div className="text-[11px] text-text-muted">
         {t("store.detail.noReadme")}
       </div>
     );
-  const moreShelves = related && repo && (fromAuthor.length > 0 || alike.length > 0 || inPrimary.length > 0) && (
+  const relatedList = (title: string, items: ExtensionSearchResult[], more?: ReactNode) =>
+    related &&
+    items.length > 0 && (
+      <section>
+        <div className="mb-1 flex items-baseline gap-2">
+          <h3 className="text-[13px] font-semibold text-text-primary">{title}</h3>
+          {more}
+        </div>
+        {items.map((r) => (
+          <StoreRow
+            key={r.fullName}
+            result={r}
+            installed={related.isInstalled(r)}
+            onOpen={() => related.onOpen(r.fullName)}
+          />
+        ))}
+      </section>
+    );
+  const lists = (
     <>
-      {job && alike.length > 0 && (
-        <Shelf
-          title={t("store.detail.moreFor", { job: job.label })}
-          items={alike}
-          thumbs={{}}
-          busy={busy}
-          pending={pending}
-          onOpen={related.onOpen}
-          onInstall={related.onInstall}
-        />
-      )}
-      {fromAuthor.length > 0 && (
-        <Shelf
-          title={t("store.detail.moreFrom", { author: repo.split("/")[0] })}
-          items={fromAuthor}
-          thumbs={{}}
-          busy={busy}
-          pending={pending}
-          onOpen={related.onOpen}
-          onInstall={related.onInstall}
-        />
-      )}
-      {primary && inPrimary.length > 0 && (
-        <Shelf
-          title={t("store.detail.moreIn", { category: primary.label })}
-          items={inPrimary}
-          thumbs={{}}
-          busy={busy}
-          pending={pending}
-          onOpen={related.onOpen}
-          onInstall={related.onInstall}
-        />
-      )}
+      {job && relatedList(t("store.detail.moreFor", { job: job.label }), alike)}
+      {primary && relatedList(t("store.detail.moreIn", { category: primary.label }), inPrimary)}
+      {relatedList(t("store.detail.worksWith"), companions)}
+      {owner &&
+        related &&
+        relatedList(
+          t("store.detail.moreFrom", { author: owner }),
+          fromAuthor,
+          <button
+            onClick={() => related.onAuthor(owner)}
+            className="text-text-secondary underline underline-offset-2 hover:text-text-primary"
+          >
+            {t("store.updates.seeAll", { count: byOwner.length + (offered.some((r) => r.fullName.toLowerCase() === repo?.toLowerCase()) ? 1 : 0) })}
+          </button>,
+        )}
     </>
+  );
+  const hasLists = [alike, inPrimary, companions, fromAuthor].some((l) => l.length > 0);
+  // The README's own pictures make the strip of screenshots say things twice.
+  // Until the README is in there is no telling, so the strip waits for it.
+  const readmeDue = !!repo && !isCore && hasGithubBridge && meta?.status !== "error" && (!readme || readme.status === "loading");
+  const readmePictures = readme?.status === "ready" && !!readme.data && hasPictures(readme.data);
+
+  const canRefresh = (!banned && !!releaseList?.length) || allReleases?.length === 0;
+  const canToggle = target.installed && !!target.id && !target.locked;
+  const canSet = target.installed && !!target.id && target.hasSettings && target.enabled;
+  const canUninstall = target.installed && !!id && !target.locked && !target.bundled && !target.discontinued;
+
+  // Before the README when it is what an update brings, else after it.
+  const releaseNews = repo && whatsNew.some((r) => r.notes.trim()) && (
+    <div className="my-3 max-h-64 overflow-y-auto rounded bg-surface-2/50 px-2.5 py-2 [overflow-wrap:anywhere]">
+      <div className="mb-1.5 flex items-center justify-between gap-2">
+        <span className="text-[11px] font-medium text-text-secondary">{t("store.detail.whatsNew")}</span>
+        <LinkBtn label={t("store.detail.link.releases")} url={`https://github.com/${repo}/releases`} />
+      </div>
+      <ReleaseNotes releases={whatsNew} repo={repo} />
+    </div>
   );
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       {/* Header */}
-      <div className="flex items-start gap-3 border-b border-border-subtle p-3">
-        <div
+      <div className={`flex items-start gap-3 px-3.5 pt-2.5 ${beside ? "" : PAGE}`}>
+        {!beside && <div
           className={`h-12 shrink-0 overflow-hidden rounded bg-surface-2 ${
             icon && icon !== repoMeta?.ownerAvatarUrl ? "aspect-[2/1]" : "w-12"
           }`}
@@ -426,12 +492,12 @@ export function ExtensionDetail({
               onError={() => setIconIdx((i) => i + 1)}
             />
           )}
-        </div>
+        </div>}
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <span className="truncate text-[13px] font-semibold text-text-primary">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+            <h2 className="min-w-0 truncate text-[17px] font-semibold leading-snug text-text-primary">
               {target.name}
-            </span>
+            </h2>
             {badge && (
               <span className="rounded bg-surface-3 px-1 py-px text-[9px] uppercase tracking-wider text-text-muted">
                 {badge.label}
@@ -443,9 +509,9 @@ export function ExtensionDetail({
                 {t("store.core")}
               </span>
             )}
-            {target.installed && target.manifest && (
+            {target.installed && installedVersion && (
               <span className="text-[10px] text-text-muted">
-                v{target.manifest.version}
+                v{installedVersion}
               </span>
             )}
             {target.bundled && (
@@ -481,265 +547,250 @@ export function ExtensionDetail({
               )
             )}
           </div>
-          <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10px] text-text-muted">
-            {author && <span>{t("store.detail.by", { author })}</span>}
-            {stars > 0 && <span>★ {stars}</span>}
-            {repoMeta?.updatedAt && <span>{t("store.detail.updated", { when: relTime(t, language, repoMeta.updatedAt) })}</span>}
-            {license && <span>{license}</span>}
-            {repoMeta && repoMeta.openIssues > 0 && (
-              <span>{t("store.detail.openIssues", { count: repoMeta.openIssues })}</span>
-            )}
-          </div>
-          {description && (
-            <div className="mt-1 text-[11px] text-text-secondary">{description}</div>
-          )}
-          {related && categories.length > 0 && (
-            <div className="mt-1 flex flex-wrap gap-1">
-              {categories.map((c) => (
-                <button
-                  key={c.slug}
-                  onClick={() => related.onCategory(c.slug)}
-                  className="rounded-full bg-surface-2 px-2 py-0.5 text-[10px] text-text-secondary hover:bg-surface-3 hover:text-text-primary"
-                >
-                  {c.label}
-                </button>
-              ))}
-            </div>
-          )}
-          {appTooOld && (
-            <div className="mt-1 text-[10px]" style={{ color: "var(--color-rating)" }}>
-              {t("store.versions.needsAppUpdate", { version: minApp })}
-            </div>
-          )}
+          {author &&
+            (owner && related ? (
+              <button
+                onClick={() => related.onAuthor(owner)}
+                title={t("store.detail.allBy", { author: owner })}
+                className="text-[11px] text-text-secondary underline underline-offset-2 hover:text-text-primary"
+              >
+                {author}
+              </button>
+            ) : (
+              <span className="text-[11px] text-text-secondary">{t("store.detail.by", { author })}</span>
+            ))}
         </div>
       </div>
 
-      {target.discontinued && (
-        <div className="border-b border-border-subtle px-3 py-2">
-          <DiscontinuedBar
-            discontinued={target.discontinued}
-            busy={busy !== null}
-            onInstallReplacement={onInstallReplacement}
-            onUninstall={target.installed && id && !target.locked && !target.bundled ? () => onUninstall(id) : undefined}
-          />
-        </div>
-      )}
-
-      {/* Action bar */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-border-subtle px-3 py-2">
-        {!target.installed && repo && banned && (
-          <span
-            title={banned}
-            className="rounded bg-danger px-3 py-1 text-[11px] font-medium text-on-danger"
-          >
-            {t("store.detail.blocked", { reason: banned })}
-          </span>
-        )}
-        {!target.installed && repo && !banned && !chosen && installBlocked && (
-          <span className="text-[11px] text-text-muted">{installBlocked}</span>
-        )}
-        {!target.installed && repo && !banned && !chosen && !installBlocked && (
-          <button
-            disabled={busy !== null || pending.has(repo)}
-            onClick={() => onInstall(repo)}
-            title={
-              vstatus === "verified"
-                ? t("store.install.verified.tooltip")
-                : vstatus === "stale"
-                  ? t("store.install.stale.tooltip")
-                  : t("store.install.unverified.tooltip")
-            }
-            className="rounded bg-slider-fill px-3 py-1 text-[11px] font-medium text-on-accent hover:opacity-90 disabled:opacity-40"
-          >
-            {pending.has(repo) ? (
-              <LoadingDots label={t("store.checking")} />
-            ) : busy === repo
-              ? t("welcome.install.installing")
-              : vstatus === "verified"
-                ? t("store.install")
-                : vstatus === "stale"
-                  ? t("store.installUnreviewed")
-                  : t("store.installUnverified")}
-          </button>
-        )}
-        {target.installed && pendingUpdate && id && repo && !chosen && (
-          <>
-            {updateNoteText && (
-              <span className="text-[11px] text-text-muted">{updateNoteText}</span>
-            )}
+      {/* Stays in view with the name while the page below scrolls: getting a
+          version on one line, managing the extension on the next. */}
+      <div className={`flex flex-col gap-2 border-b border-border-subtle px-3.5 py-2 ${beside ? "" : PAGE}`}>
+        <div className="flex flex-wrap items-center gap-2 empty:hidden">
+          {!target.installed && repo && banned && (
+            <span
+              title={banned}
+              className="rounded bg-danger px-3 py-1 text-[11px] font-medium text-on-danger"
+            >
+              {t("store.detail.blocked", { reason: banned })}
+            </span>
+          )}
+          {!target.installed && repo && !banned && !chosen && installBlocked && (
+            <span className="text-[11px] text-text-muted">{installBlocked}</span>
+          )}
+          {!target.installed && repo && !banned && !chosen && !installBlocked && (
             <button
-              disabled={busy !== null}
-              onClick={() => onUpdate(id, repo)}
+              disabled={busy !== null || pending.has(repo)}
+              onClick={() => onInstall(repo)}
+              title={
+                vstatus === "verified"
+                  ? t("store.install.verified.tooltip")
+                  : vstatus === "stale"
+                    ? t("store.install.stale.tooltip")
+                    : t("store.install.unverified.tooltip")
+              }
               className="rounded bg-slider-fill px-3 py-1 text-[11px] font-medium text-on-accent hover:opacity-90 disabled:opacity-40"
             >
-              {busy === id ? t("store.updating") : t("store.updateTo", { version: pendingUpdate.latestTag ?? "" })}
+              {pending.has(repo) ? (
+                <LoadingDots label={t("store.checking")} />
+              ) : busy === repo
+                ? t("welcome.install.installing")
+                : vstatus === "verified"
+                  ? t("store.install")
+                  : vstatus === "stale"
+                    ? t("store.installUnreviewed")
+                    : t("store.installUnverified")}
             </button>
-          </>
-        )}
-        {repo && !banned && releaseList && releaseList.length > 0 && (
-          <>
-            <Select
-              value={choice}
-              onChange={setChoice}
-              options={versionChoices(t, releaseList, installedVersion)}
-              ariaLabel={t("store.versions")}
-              disabled={busy !== null}
-            />
-            {refreshVersions}
-            {switchTo &&
-              (blockedBy ? (
-                <span className="text-[11px] text-text-muted">{blockedBy}</span>
-              ) : (
-                <button
-                  disabled={busy !== null}
-                  onClick={() => onInstall(repo, switchTo)}
-                  className="rounded bg-slider-fill px-3 py-1 text-[11px] font-medium text-on-accent hover:opacity-90 disabled:opacity-40"
-                >
-                  {busy === repo
-                    ? t("welcome.install.installing")
-                    : target.installed
-                      ? t("store.versions.switchTo", { version: switchTo })
-                      : t("store.installNamed", { name: switchTo })}
-                </button>
-              ))}
-          </>
-        )}
-        {repo && allReleases && allReleases.length === 0 && (
-          <>
-            <span className="text-[11px] text-text-muted">
-              {t("store.versions.none")}
-            </span>
-            {refreshVersions}
-          </>
-        )}
-        {repo && releases?.status === "error" && (
-          <span className="text-[11px] text-text-muted">{t("store.versions.unavailable", { error: releases.error })}</span>
-        )}
-        {target.installed && target.id && !target.locked && (
-          <button
-            disabled={busy !== null}
-            onClick={() => onToggle(target.id!, !target.enabled)}
-            className="rounded bg-surface-3 px-2.5 py-1 text-[11px] text-text-secondary hover:bg-surface-4 hover:text-text-primary disabled:opacity-40"
-          >
-            {t(target.enabled ? "store.disable" : "store.enable")}
-          </button>
-        )}
-        {target.installed && target.id && target.hasSettings && target.enabled && (
-          <button
-            onClick={() => onSettings(target.id!)}
-            className="rounded bg-surface-3 px-2.5 py-1 text-[11px] text-text-secondary hover:bg-surface-4 hover:text-text-primary"
-          >
-            {t("store.settings")}
-          </button>
-        )}
-        <div className="flex-1" />
-        {repoMeta && <LinkBtn label={t("store.detail.link.repo")} url={repoMeta.htmlUrl} />}
-        {repoMeta?.hasIssues && (
-          <LinkBtn label={t("store.detail.link.issues")} url={`${repoMeta.htmlUrl}/issues`} />
-        )}
-        {repoMeta?.hasDiscussions && (
-          <LinkBtn label={t("store.detail.link.discussions")} url={`${repoMeta.htmlUrl}/discussions`} />
-        )}
-        {homepage && <LinkBtn label={t("store.detail.link.homepage")} url={homepage} />}
-        {target.installed && id && !target.locked && !target.bundled && !target.discontinued && (
-          <button
-            disabled={busy !== null}
-            onClick={() => onUninstall(id)}
-            title={t("store.uninstall.tooltip")}
-            className="rounded px-2 py-1 text-[10px] text-text-muted hover:bg-surface-3 hover:text-text-primary disabled:opacity-40"
-          >
-            {t("store.uninstall")}
-          </button>
+          )}
+          {target.installed && pendingUpdate && id && repo && !chosen && (
+            <>
+              {updateNoteText && (
+                <span className="text-[11px] text-text-muted">{updateNoteText}</span>
+              )}
+              <button
+                disabled={busy !== null}
+                onClick={() => onUpdate(id, repo)}
+                className="rounded bg-slider-fill px-3 py-1 text-[11px] font-medium text-on-accent hover:opacity-90 disabled:opacity-40"
+              >
+                {busy === id ? t("store.updating") : t("store.updateTo", { version: pendingUpdate.latestTag ?? "" })}
+              </button>
+            </>
+          )}
+          {repo && !banned && releaseList && releaseList.length > 0 && (
+            <>
+              <Select
+                value={choice}
+                onChange={setChoice}
+                options={versionChoices(t, releaseList, installedVersion)}
+                ariaLabel={t("store.versions")}
+                disabled={busy !== null}
+              />
+              {switchTo && isCore && installedVersion && (
+                <CoreVersionActions version={switchTo} installed={installedVersion} />
+              )}
+              {switchTo &&
+                !isCore &&
+                (blockedBy ? (
+                  <span className="text-[11px] text-text-muted">{blockedBy}</span>
+                ) : (
+                  <button
+                    disabled={busy !== null}
+                    onClick={() => onInstall(repo, switchTo)}
+                    className="rounded bg-slider-fill px-3 py-1 text-[11px] font-medium text-on-accent hover:opacity-90 disabled:opacity-40"
+                  >
+                    {busy === repo
+                      ? t("welcome.install.installing")
+                      : target.installed
+                        ? t("store.versions.switchTo", { version: switchTo })
+                        : t("store.installNamed", { name: switchTo })}
+                  </button>
+                ))}
+            </>
+          )}
+          {repo && allReleases && allReleases.length === 0 && (
+            <span className="text-[11px] text-text-muted">{t("store.versions.none")}</span>
+          )}
+          {repo && releases?.status === "error" && (
+            <span className="text-[11px] text-text-muted">{t("store.versions.unavailable", { error: releases.error })}</span>
+          )}
+          {canRefresh && refreshVersions}
+        </div>
+        {(canToggle || canSet || canUninstall) && (
+          <div data-manage="" className="flex flex-wrap items-center gap-2">
+            {canToggle && (
+              <button
+                disabled={busy !== null}
+                onClick={() => onToggle(target.id!, !target.enabled)}
+                className="rounded bg-surface-3 px-2.5 py-1 text-[11px] text-text-secondary hover:bg-surface-4 hover:text-text-primary disabled:opacity-40"
+              >
+                {t(target.enabled ? "store.disable" : "store.enable")}
+              </button>
+            )}
+            {canSet && (
+              <button
+                onClick={() => onSettings(target.id!)}
+                className="rounded bg-surface-3 px-2.5 py-1 text-[11px] text-text-secondary hover:bg-surface-4 hover:text-text-primary"
+              >
+                {t("store.settings")}
+              </button>
+            )}
+            {canUninstall && (
+              <button
+                disabled={busy !== null}
+                onClick={() => onUninstall(id!)}
+                title={t("store.uninstall.tooltip")}
+                className="rounded bg-surface-3 px-2.5 py-1 text-[11px] text-text-secondary hover:bg-danger hover:text-on-danger disabled:opacity-40"
+              >
+                {t("store.uninstall")}
+              </button>
+            )}
+          </div>
         )}
       </div>
 
-      {target.manifest?.permissions &&
-        (target.manifest.permissions.network?.length ||
-          target.manifest.permissions.userOrigins ||
-          target.manifest.permissions.userSockets ||
-          target.manifest.permissions.programs ||
-          target.manifest.permissions.commands ||
-          target.manifest.permissions.reason) && (
-          <div className="border-b border-border-subtle px-3 py-2 text-[11px]">
-            <div className="mb-0.5 font-medium text-text-secondary">{t("store.permissions")}</div>
-            {target.manifest.permissions.network?.length ? (
-              <div className="text-text-muted">
-                {t("store.permissions.network")}{" "}
-                <span className="text-text-primary">
-                  {target.manifest.permissions.network.join(", ")}
-                </span>
-              </div>
-            ) : null}
-            {target.manifest.permissions.userOrigins && (
-              <div className="text-text-muted">
-                {t("store.permissions.userOrigins")}
-              </div>
-            )}
-            {target.manifest.permissions.userSockets && (
-              <AllowedSockets extensionId={id} installed={!!target.installed} />
-            )}
-            {target.manifest.permissions.programs && (
-              <AllowedPrograms extensionId={id} installed={!!target.installed} />
-            )}
-            {target.manifest.permissions.commands && (
-              <div className="text-text-muted">
-                {t("store.permissions.commands")}
-              </div>
-            )}
-            {target.manifest.permissions.reason && (
-              <div className="mt-0.5 text-text-muted">
-                {target.manifest.permissions.reason}
-              </div>
-            )}
-            <div className="mt-1 text-[10px] text-text-muted">
-              {t("store.permissions.note")}
+      {/* It takes no position class: an enlarged screenshot (absolute inset-0)
+          resolves to the root and covers the page. */}
+      <div className={`min-h-0 flex-1 overflow-y-auto px-3.5 pb-5 pt-2.5 ${beside ? "" : PAGE}`}>
+        <div className={beside || !hasLists ? "" : "grid grid-cols-[minmax(0,1fr)_15rem] gap-7"}>
+          <div className={`min-w-0 ${beside ? "" : "max-w-[42rem]"}`}>
+            {description && <p className="mb-1.5 text-[11px] font-medium text-text-primary">{description}</p>}
+            <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-text-muted">
+              {listing?.downloads !== undefined && listing.downloads > 0 && (
+                <span>{t("store.detail.installs", { count: listing.downloads })}</span>
+              )}
+              {stars > 0 && <span>★ {stars}</span>}
+              {repoMeta?.updatedAt && <span>{t("store.detail.updated", { when: relTime(t, language, repoMeta.updatedAt) })}</span>}
+              {license && <span>{license}</span>}
+              {repoMeta && repoMeta.openIssues > 0 && (
+                <span>{t("store.detail.openIssues", { count: repoMeta.openIssues })}</span>
+              )}
+              {related &&
+                (jobs.length > 0 ? jobs : categories).map((c) => (
+                  <button
+                    key={c.slug}
+                    onClick={() => (jobs.length > 0 ? related.onGroup(c.slug) : related.onCategory(c.slug))}
+                    className="rounded-full bg-surface-2 px-2 py-0.5 text-text-secondary hover:bg-surface-3 hover:text-text-primary"
+                  >
+                    {c.label}
+                  </button>
+                ))}
             </div>
-          </div>
-        )}
-
-      {/* One scroller below the action bar, so screenshots and Works with can't
-          squeeze the README. It takes no position class: the enlarged
-          screenshot (absolute inset-0) resolves to the root and covers the page. */}
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        {shots.length > 0 && <Screenshots urls={shots} />}
-
-        {repo && whatsNew.some((r) => r.notes.trim()) && (
-          <div className="max-h-64 overflow-y-auto border-b border-border-subtle px-3 py-2">
-            <div className="mb-1.5 flex items-center justify-between gap-2">
-              <span className="text-[11px] font-medium text-text-secondary">{t("store.detail.whatsNew")}</span>
-              <LinkBtn label={t("store.detail.link.releases")} url={`https://github.com/${repo}/releases`} />
-            </div>
-            <ReleaseNotes releases={whatsNew} repo={repo} />
-          </div>
-        )}
-
-        {expanded ? (
-          // Maximized: the README keeps a readable measure, and the related
-          // shelves stack in a column beside it instead of above and below.
-          <div className="flex items-start gap-6 px-6 py-4">
-            <div className="min-w-0 max-w-[60rem] flex-1">{body}</div>
-            {(worksWith || moreShelves) && (
-              <aside className="flex w-[23rem] shrink-0 flex-col gap-4">
-                {worksWith}
-                {moreShelves}
-              </aside>
+            {appTooOld && (
+              <div className="mb-3 text-[10px]" style={{ color: "var(--color-rating)" }}>
+                {t("store.versions.needsAppUpdate", { version: minApp })}
+              </div>
             )}
-          </div>
-        ) : (
-          <>
-            {worksWith && <div className="border-b border-border-subtle px-3 py-2">{worksWith}</div>}
+            {target.discontinued && (
+              <div className="mb-3">
+                <DiscontinuedBar
+                  discontinued={target.discontinued}
+                  busy={busy !== null}
+                  onInstallReplacement={onInstallReplacement}
+                  onUninstall={target.installed && id && !target.locked && !target.bundled ? () => onUninstall(id) : undefined}
+                />
+              </div>
+            )}
 
-            {/* README / body */}
-            <div className="p-3">
-              {body}
-              {moreShelves && (
-                <div className="mt-4 flex flex-col gap-4 border-t border-border-subtle pt-3">
-                  {moreShelves}
+            {target.manifest?.permissions &&
+              (target.manifest.permissions.network?.length ||
+                target.manifest.permissions.userOrigins ||
+                target.manifest.permissions.userSockets ||
+                target.manifest.permissions.programs ||
+                target.manifest.permissions.commands ||
+                target.manifest.permissions.reason) && (
+                <div className="mb-3 rounded bg-surface-2/50 px-2.5 py-2 text-[11px]">
+                  <div className="mb-0.5 font-medium text-text-secondary">{t("store.permissions")}</div>
+                  {target.manifest.permissions.network?.length ? (
+                    <div className="text-text-muted">
+                      {t("store.permissions.network")}{" "}
+                      <span className="text-text-primary">
+                        {target.manifest.permissions.network.join(", ")}
+                      </span>
+                    </div>
+                  ) : null}
+                  {target.manifest.permissions.userOrigins && (
+                    <div className="text-text-muted">
+                      {t("store.permissions.userOrigins")}
+                    </div>
+                  )}
+                  {target.manifest.permissions.userSockets && (
+                    <AllowedSockets extensionId={id} installed={!!target.installed} />
+                  )}
+                  {target.manifest.permissions.programs && (
+                    <AllowedPrograms extensionId={id} installed={!!target.installed} />
+                  )}
+                  {target.manifest.permissions.commands && (
+                    <div className="text-text-muted">
+                      {t("store.permissions.commands")}
+                    </div>
+                  )}
+                  {target.manifest.permissions.reason && (
+                    <div className="mt-0.5 text-text-muted">
+                      {target.manifest.permissions.reason}
+                    </div>
+                  )}
+                  <div className="mt-1 text-[10px] text-text-muted">
+                    {t("store.permissions.note")}
+                  </div>
                 </div>
               )}
+
+            {shots.length > 0 && !readmeDue && !readmePictures && <Screenshots urls={shots} />}
+            {pendingTag && releaseNews}
+            {body}
+            {!pendingTag && releaseNews}
+            <div className="mt-4 flex flex-wrap gap-1.5">
+              {repoMeta && <LinkBtn label={t("store.detail.link.repo")} url={repoMeta.htmlUrl} />}
+              {repoMeta?.hasIssues && (
+                <LinkBtn label={t("store.detail.link.issues")} url={`${repoMeta.htmlUrl}/issues`} />
+              )}
+              {repoMeta?.hasDiscussions && (
+                <LinkBtn label={t("store.detail.link.discussions")} url={`${repoMeta.htmlUrl}/discussions`} />
+              )}
+              {homepage && <LinkBtn label={t("store.detail.link.homepage")} url={homepage} />}
             </div>
-          </>
-        )}
+          </div>
+          {hasLists && <div className={`flex flex-col gap-4 text-[11px] ${beside ? "mt-5" : ""}`}>{lists}</div>}
+        </div>
       </div>
     </div>
   );

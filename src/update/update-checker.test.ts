@@ -10,11 +10,13 @@
 // degrade into "network-error" / "parse-error". Run with `npm test`.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { UpdateSupport } from "@/extensions/types";
+import { useDownloads } from "@/state/downloads";
 
 const mocks = vi.hoisted(() => ({
   updates: null as {
     install: (repo: string, tag: string) => Promise<void>;
-    support?: (assetNames: string[]) => Promise<"install" | "release-page">;
+    support?: (assetNames: string[]) => Promise<UpdateSupport>;
     outdatedPackage?: () => Promise<string | null>;
   } | null,
 }));
@@ -35,8 +37,11 @@ import {
   fetchAllReleases,
   getDismissedVersion,
   installVersion,
+  offeredCoreUpdate,
   openUrl,
+  takeUpdate,
   updateSupportFor,
+  useCoreUpdate,
 } from "./update-checker.ts";
 
 const DISMISS_KEY = "sl_update_dismissed_v1";
@@ -93,6 +98,7 @@ let storage: ReturnType<typeof memoryStorage>;
 
 beforeEach(() => {
   mocks.updates = null;
+  useCoreUpdate.setState({ update: null, skipped: null });
   storage = memoryStorage();
   vi.stubGlobal("localStorage", storage);
   vi.stubGlobal(
@@ -527,6 +533,43 @@ describe("checkForUpdate — the startup banner", () => {
   });
 });
 
+// The Extensions window and its button offer what any check found, without one
+// of their own.
+describe("what the last check found", () => {
+  const known = () => useCoreUpdate.getState().update?.version ?? null;
+  const offered = () => offeredCoreUpdate(useCoreUpdate.getState())?.version ?? null;
+
+  it("is the newer release, until a check finds none", async () => {
+    stubNative(bridge("1.0.0", [release({ tag_name: "v1.1.0" })]));
+    await checkForUpdate();
+    expect(known()).toBe("1.1.0");
+
+    stubNative(bridge("1.1.0", [release({ tag_name: "v1.1.0" })]));
+    await checkForUpdateNow("1.1.0");
+    expect(known()).toBeNull();
+  });
+
+  it("outlives a check that couldn't reach GitHub", async () => {
+    stubNative(bridge("1.0.0", [release({ tag_name: "v1.1.0" })]));
+    await checkForUpdate();
+    stubNative({
+      appVersion: () => Promise.resolve("1.0.0"),
+      releases: { fetch: () => Promise.reject(new Error("offline")) },
+    });
+    await checkForUpdate();
+    expect(known()).toBe("1.1.0");
+  });
+
+  it("is still known once skipped, but no longer pointed out", async () => {
+    stubNative(bridge("1.0.0", [release({ tag_name: "v1.1.0" })]));
+    await checkForUpdate();
+    expect(offered()).toBe("1.1.0");
+    dismissVersion("1.1.0");
+    expect(known()).toBe("1.1.0");
+    expect(offered()).toBeNull();
+  });
+});
+
 describe("dismissal storage", () => {
   it("round-trips the dismissed version", () => {
     expect(getDismissedVersion()).toBeNull();
@@ -687,6 +730,53 @@ describe("installVersion", () => {
 
     await expect(installVersion("v3.2.4")).rejects.toThrow("v3.2.4 can't open catalogues saved by this version");
     expect(install).not.toHaveBeenCalled();
+  });
+});
+
+describe("takeUpdate", () => {
+  const info = {
+    version: "1.1.0",
+    tag: "v1.1.0",
+    releasesUrl: "https://github.com/anthonyreimche/SafeLight/releases/tag/v1.1.0",
+    assetNames: ["Safelight.Setup.1.1.0.exe"],
+  };
+  const withSupport = (support: UpdateSupport) => {
+    const install = vi.fn(() => Promise.resolve());
+    mocks.updates = { install, support: async () => support };
+    stubNative(bridge("1.0.0", []));
+    return install;
+  };
+
+  it("installs where this copy can, and says an installer has it", async () => {
+    const install = withSupport("install");
+    await expect(takeUpdate(info)).resolves.toBe("installed");
+    expect(install).toHaveBeenCalledWith("anthonyreimche/SafeLight", "v1.1.0");
+    expect(windowOpen).not.toHaveBeenCalled();
+  });
+
+  it("opens the release page where it can't, and the store where that updates it", async () => {
+    const install = withSupport("release-page");
+    await expect(takeUpdate(info)).resolves.toBe("opened");
+    expect(windowOpen).toHaveBeenLastCalledWith(info.releasesUrl, "_blank", "noopener,noreferrer");
+
+    withSupport("store");
+    await expect(takeUpdate(info)).resolves.toBe("opened");
+    expect(windowOpen).toHaveBeenLastCalledWith("https://snapcraft.io/safelight", "_blank", "noopener,noreferrer");
+    expect(install).not.toHaveBeenCalled();
+  });
+
+  it("counts as a download until the installer has it", async () => {
+    let finish: () => void = () => {};
+    mocks.updates = {
+      install: () => new Promise((resolve) => (finish = resolve)),
+      support: async () => "install",
+    };
+    stubNative(bridge("1.0.0", []));
+    const taken = takeUpdate(info);
+    await vi.waitFor(() => expect(useDownloads.getState().running).toHaveLength(1));
+    finish();
+    await taken;
+    expect(useDownloads.getState().running).toEqual([]);
   });
 });
 

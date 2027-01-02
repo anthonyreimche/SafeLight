@@ -99,6 +99,43 @@ html.sl-material {
   color: var(--color-text-primary);
 }
 
+/* A long column of boxes and radios is outlines until something is chosen, so the
+   choices stand out. Native ones are filled white on a dark theme. */
+.sl-quiet-boxes input:is([type="checkbox"], [type="radio"]) {
+  appearance: none;
+  display: grid;
+  place-content: center;
+  flex: none;
+  width: 13px;
+  height: 13px;
+  margin: 0;
+  border: 1px solid var(--color-text-muted);
+  border-radius: 3px;
+}
+.sl-quiet-boxes input[type="radio"] {
+  border-radius: 50%;
+}
+.sl-quiet-boxes input:is(:checked, [type="checkbox"]:indeterminate) {
+  border-color: var(--color-slider-fill);
+  background: var(--color-slider-fill);
+}
+.sl-quiet-boxes input:is(:checked, [type="checkbox"]:indeterminate)::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  background: var(--color-on-accent);
+  clip-path: polygon(14% 44%, 0 62%, 42% 96%, 100% 18%, 83% 4%, 39% 66%);
+}
+.sl-quiet-boxes input[type="checkbox"]:indeterminate::before {
+  clip-path: inset(40% 8%);
+}
+.sl-quiet-boxes input[type="radio"]:checked::before {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  clip-path: none;
+}
+
 /* Motion. Enter animations play once on mount and change no timing, so whatever
    mounts is there and usable at once. They animate the individual `scale` and
    `translate` properties, never `transform`, which an element may already use for

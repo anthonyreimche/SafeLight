@@ -19,6 +19,7 @@ import { planLock, type LockRefusal, type LockSwap } from "./plan";
 import { getSettings } from "@/state/settings-store";
 import { notifyCore, type NoticeHandle } from "@/state/notification-store";
 import { privilegedPlugins } from "@/native/privileged";
+import { trackDownload } from "@/state/downloads";
 import { useRunningPlugins } from "@/extensions/running-plugins";
 import { bannedReason } from "@/extensions/trust";
 import { checkReview, gateReviewed } from "@/extensions/install-gate";
@@ -246,7 +247,7 @@ async function applyNow(lock: WorkspaceLock, source: LockSource, key: string, na
         if (gen !== generation) break;
         const progress = notifyCore(NOTICE, { tone: "info", message: t("workspace.getting", { extension: label }), progress: i / plan.swaps.length });
         try {
-          copy = await bridge.install({ id, version: entry.version, repo: entry.repo, sha256: entry.sha256 });
+          copy = await trackDownload(id, bridge.install({ id, version: entry.version, repo: entry.repo, sha256: entry.sha256 }));
         } finally {
           progress.close();
         }

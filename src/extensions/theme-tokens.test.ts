@@ -18,7 +18,8 @@ const ACCENT_FILES = [
   "ExtensionManagerPanel.tsx",
   "KitPage.tsx",
   "StoreCards.tsx",
-  "StoreRail.tsx",
+  "StoreFilterColumn.tsx",
+  "ChosenFilters.tsx",
 ];
 
 const ERROR_FILES = [

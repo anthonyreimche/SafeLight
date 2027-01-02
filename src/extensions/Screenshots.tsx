@@ -11,7 +11,8 @@
 // them. The enlarged view follows its URL, so a thumbnail failing can't swap it
 // for a different screenshot; if the enlarged image itself fails, it closes.
 
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useT } from "@/i18n";
 import { suspendShortcuts } from "@/state/keybindings-store";
 import { trapTab } from "@/ui/focus-trap";
@@ -100,6 +101,13 @@ export function Screenshots({ urls }: { urls: string[] }) {
     e.stopPropagation();
   };
 
+  // An extension open beside the list is a narrow panel, so the enlarged view
+  // covers the whole store, where there is one.
+  const overStore = (view: ReactNode) => {
+    const store = stripRef.current?.closest("[data-store]");
+    return store ? createPortal(view, store) : view;
+  };
+
   if (shown.length === 0) return null;
   const fail = (u: string) => {
     setFailed((s) => new Set(s).add(u));
@@ -113,7 +121,8 @@ export function Screenshots({ urls }: { urls: string[] }) {
           <Thumb key={u} url={u} index={i} onOpen={() => setOpenUrl(u)} onFail={() => fail(u)} />
         ))}
       </div>
-      {openShot !== null && (
+      {openShot !== null &&
+        overStore(
         <div
           role="dialog"
           aria-modal="true"
@@ -122,7 +131,7 @@ export function Screenshots({ urls }: { urls: string[] }) {
           tabIndex={-1}
           onKeyDown={onDialogKeyDown}
           onClick={() => setOpenUrl(null)}
-          className="absolute inset-0 z-10 flex items-center justify-center bg-black/80 p-4 outline-none"
+          className="absolute inset-0 z-30 flex items-center justify-center bg-black/80 p-4 outline-none"
         >
           <img
             src={openShot}
@@ -130,7 +139,7 @@ export function Screenshots({ urls }: { urls: string[] }) {
             referrerPolicy="no-referrer"
             className="max-h-full max-w-full object-contain"
           />
-        </div>
+        </div>,
       )}
     </div>
   );

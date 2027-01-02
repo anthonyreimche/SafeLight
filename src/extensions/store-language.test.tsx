@@ -11,12 +11,12 @@ import { callbackFailureText } from "./guard";
 import { recordAppBlock, startFailureText, useStartFailures } from "./start-failures";
 import { FALLBACK_VOCABULARY, shownVocabulary } from "./store-categories";
 import { FailureNotes } from "./StoreCards";
-import { StoreRail } from "./StoreRail";
+import { StoreFilterColumn } from "./StoreFilterColumn";
 import { useExtStoreUI } from "./store-ui";
 
 beforeEach(() => {
   updateSettings({ language: "fr" });
-  useExtStoreUI.setState({ browse: "home", railExpanded: true });
+  useExtStoreUI.getState().goHome();
 });
 afterEach(() => {
   updateSettings({ language: "system" });
@@ -27,12 +27,19 @@ afterEach(() => {
 describe("the store's categories", () => {
   it("are named in the language in use", () => {
     render(
-      <StoreRail sections={["Updates", "Browse"]} section="Browse" onSection={() => {}} categories counts={new Map()} showOther />,
+      <StoreFilterColumn
+        listing
+        counts={{ show: () => 1, category: () => 1, group: () => 1, type: () => 1, withoutAi: 1 }}
+        kits={[]}
+        updates={0}
+        showOther
+        devPage={false}
+        expanded={false}
+      />,
     );
-    screen.getByRole("button", { name: textIn("fr", "store.nav.updates") });
-    screen.getByRole("button", { name: "Détail et réparation" });
-    screen.getByRole("button", { name: "Toutes les extensions" });
-    screen.getByRole("button", { name: "Autres" });
+    screen.getByRole("radio", { name: textIn("fr", "store.nav.updates") });
+    screen.getByRole("checkbox", { name: "Détail et réparation" });
+    screen.getByRole("checkbox", { name: "Autres" });
   });
 
   it("keep the registry's name when core doesn't know them", () => {

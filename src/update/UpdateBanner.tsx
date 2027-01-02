@@ -17,6 +17,7 @@ import {
   installVersion,
   openUrl,
   updateSupportFor,
+  useReleaseDownloading,
   type UpdateInfo,
 } from "./update-checker";
 import type { UpdateSupport } from "@/extensions/types";
@@ -82,7 +83,8 @@ function BannerInstall({
   onDismiss: (skip: boolean) => void;
 }) {
   const t = useT();
-  const [dlState, setDlState] = useState<"idle" | "downloading" | "opened" | "error">("idle");
+  const [dlState, setDlState] = useState<"idle" | "opened" | "error">("idle");
+  const downloading = useReleaseDownloading(update.tag);
   const [support, setSupport] = useState<UpdateSupport | null>(null);
 
   useEffect(() => {
@@ -97,7 +99,7 @@ function BannerInstall({
   }, [update]);
 
   const handleDownload = () => {
-    setDlState("downloading");
+    setDlState("idle");
     // An installer or disk image quits the app, an AppImage restarts it, and a
     // Linux package resolves with Safelight still open.
     installVersion(update.tag).then(
@@ -142,7 +144,7 @@ function BannerInstall({
       )}
       {support === "store" && <SnapStoreButton className="px-2.5 py-1 text-[11px]" />}
       {(support === "install" || support === "restart") &&
-        (dlState === "downloading" ? (
+        (downloading ? (
           <span className="text-[11px] text-text-muted">{t("prefs.updates.downloading")}</span>
         ) : dlState === "opened" ? (
           <span className="text-[11px] text-text-muted">

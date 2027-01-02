@@ -11,6 +11,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ConfirmDialogHost } from "@/ui/components/ConfirmDialog";
 import { ExtensionManagerPanel } from "@/extensions/ExtensionManagerPanel";
+import { StoreSearch } from "@/extensions/StoreSearch";
 import { useExtStoreUI } from "@/extensions/store-ui";
 import type { NativePluginsBridge } from "@/extensions/types";
 import type { ReviewCheck } from "@/extensions/install-gate";
@@ -45,7 +46,7 @@ let release!: (review: ReviewCheck) => void;
 beforeEach(() => {
   localStorage.clear();
   localStorage.setItem("sl_ext_risk_ack_v1", "1");
-  useExtStoreUI.setState({ browse: "home", railExpanded: false });
+  useExtStoreUI.getState().goHome();
   gate.review = () =>
     new Promise<ReviewCheck>((resolve) => {
       release = resolve;
@@ -65,6 +66,7 @@ afterEach(() => vi.unstubAllGlobals());
 async function openSearch(user: ReturnType<typeof userEvent.setup>) {
   render(
     <>
+      <StoreSearch />
       <ExtensionManagerPanel />
       <ConfirmDialogHost />
     </>,

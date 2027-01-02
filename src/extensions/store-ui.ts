@@ -3,8 +3,8 @@
 // attribution-preservation term (GPL v3 §7b) — see LICENSE. This notice must
 // be preserved in derived versions.
 
-// UI state for the Extensions "store" window: which view (list ↔ detail), the
-// selected extension, the open Browse page, sort and search, and caches for the data
+// UI state for the Extensions "store" window: the search, the filters, the open
+// extension, sort, and caches for the data
 // the detail view and the update checker fetch from GitHub. Kept separate from
 // the contribution registry and the enable/disable loader state. Lifting the
 // caches here lets the background launch check (loader.ts) populate update info
@@ -12,7 +12,8 @@
 
 import { create } from "zustand";
 import { useT, type Translate } from "@/i18n";
-import { FALLBACK_VOCABULARY, shownVocabulary } from "./store-categories";
+import { ALL, FALLBACK_VOCABULARY, shownVocabulary } from "./store-categories";
+import { NO_FILTERS, updatesAlone, type StoreFilters } from "./store-filters";
 import type { ExtensionRelease, ExtensionRepoMeta, StoreVocabulary } from "./types";
 import type { StarterKit } from "@/modules/welcome/setup/kits";
 import type { InstallRow } from "@/modules/welcome/setup/install-queue";
@@ -20,8 +21,6 @@ import type { InstallRow } from "@/modules/welcome/setup/install-queue";
 export type StoreSort = "popular" | "updated" | "name";
 /** A search's order: the main process's ranking ("best") or a browse sort. */
 export type StoreSearchSort = "best" | StoreSort;
-/** Browse's filter: every extension, only installed ones, or only new ones. */
-export type StoreOwned = "all" | "installed" | "available";
 
 /** A fetch that's in flight, resolved, or failed. */
 export type Async<T> =
@@ -98,34 +97,36 @@ export function updateNote(t: Translate, installedVersion: string, upd: ExtUpdat
 }
 
 interface ExtStoreUI {
+  /** What is typed in the search field. */
+  query: string;
   /** What the window searches for as it opens, once. */
   pendingQuery: string | null;
+  /** Counts the presses of Reload: each asks the registry and GitHub afresh. */
+  reloads: number;
+  /** "detail" while an extension is open beside the list. */
   view: "list" | "detail";
   /** Selected extension: a repo "owner/repo" or a built-in id like "core.hsl". */
   selected: string | null;
+  /** The open extension fills the window, in place of standing beside the list. */
+  fullPage: boolean;
   /** The extension page the Extensions window opens on next, instead of the
    *  list (openExtensionsOn); null for the list. */
   pendingDetail: string | null;
   sort: StoreSort;
   /** The order of search results, kept apart from the browse sort. */
   searchSort: StoreSearchSort;
-  /** Which extensions Browse lists: all, only installed ones, or only ones
-   *  that aren't installed. */
-  owned: StoreOwned;
-  /** What Browse shows: "home" (the index and shelves), "all", "other" (no
-   *  category) or a category slug. */
-  browse: string;
-  /** The group the open category is narrowed to, or null for all of it. */
-  group: string | null;
-  /** The category list under Browse in the rail: open at launch, kept for the
-   *  session. */
-  railExpanded: boolean;
+  /** The home page, until something is chosen to filter by. A search lists
+   *  results over it, and it is back once the field is empty. */
+  home: boolean;
+  filters: StoreFilters;
+  /** The developer's own extensions folder (the Dev page) in the list's place. */
+  dev: boolean;
   /** Categories and type badges from the registry index, or the fallback. */
   vocabulary: StoreVocabulary;
   /** Starter kits from the registry's kits.json; null until loaded, or when
    *  unavailable. */
   kits: StarterKit[] | null;
-  /** The open kit page, by id; null on every other Browse page. */
+  /** The open kit page, by id; null on every other page. */
   kit: string | null;
   /** Install progress per kit id, kept while the app runs. */
   kitRuns: Record<string, InstallRow[]>;
@@ -142,10 +143,16 @@ interface ExtStoreUI {
   back: () => void;
   setSort: (s: StoreSort) => void;
   setSearchSort: (s: StoreSearchSort) => void;
-  setOwned: (o: StoreOwned) => void;
-  openCategory: (key: string, group?: string | null) => void;
+  setQuery: (query: string) => void;
+  reload: () => void;
+  setFilters: (change: StoreFilters | ((f: StoreFilters) => StoreFilters)) => void;
+  /** List one category alone, everything for "all", or the home page for "home". */
+  openCategory: (key: string) => void;
+  /** List one developer's work alone. */
+  openAuthor: (login: string) => void;
   goHome: () => void;
-  toggleRail: () => void;
+  openDev: () => void;
+  setFullPage: (fullPage: boolean) => void;
   setVocabulary: (v: StoreVocabulary) => void;
   openKit: (id: string) => void;
   setUpdate: (id: string, info: ExtUpdateInfo) => void;
@@ -153,17 +160,20 @@ interface ExtStoreUI {
   pruneUpdates: (installedIds: string[]) => void;
 }
 
-export const useExtStoreUI = create<ExtStoreUI>((set) => ({
-  view: "list",
-  selected: null,
+/** No extension open. */
+const LIST = { view: "list", selected: null, fullPage: false } as const;
+
+export const useExtStoreUI = create<ExtStoreUI>((set, get) => ({
+  ...LIST,
+  query: "",
   pendingDetail: null,
   pendingQuery: null,
+  reloads: 0,
   sort: "popular",
   searchSort: "best",
-  owned: "all",
-  browse: "home",
-  group: null,
-  railExpanded: true,
+  home: true,
+  filters: NO_FILTERS,
+  dev: false,
   vocabulary: FALLBACK_VOCABULARY,
   kits: null,
   kit: null,
@@ -175,14 +185,31 @@ export const useExtStoreUI = create<ExtStoreUI>((set) => ({
   updates: readLsUpdates(), // synchronous seed — keeps the TTL alive across launches
 
   openDetail: (selected) => set({ selected, view: "detail" }),
-  back: () => set({ view: "list", selected: null }),
+  back: () => set(LIST),
+  setFullPage: (fullPage) => set({ fullPage }),
   setSort: (sort) => set({ sort }),
   setSearchSort: (searchSort) => set({ searchSort }),
-  setOwned: (owned) => set({ owned, kit: null, view: "list", selected: null }),
-  openCategory: (browse, group = null) => set({ browse, group, kit: null, railExpanded: true, view: "list", selected: null }),
-  goHome: () => set({ browse: "home", group: null, kit: null, railExpanded: true, view: "list", selected: null }),
-  openKit: (kit) => set({ kit, view: "list", selected: null }),
-  toggleRail: () => set((s) => ({ railExpanded: !s.railExpanded })),
+  setQuery: (query) => set({ query, dev: false, kit: null }),
+  reload: () => set((s) => ({ reloads: s.reloads + 1 })),
+  setFilters: (change) =>
+    set((s) => ({
+      ...LIST,
+      filters: updatesAlone(s.filters, typeof change === "function" ? change(s.filters) : change),
+      home: false,
+      dev: false,
+      kit: null,
+    })),
+  openCategory: (key) => {
+    if (key === "home") get().goHome();
+    else get().setFilters({ ...NO_FILTERS, categories: key === ALL.slug ? [] : [key] });
+  },
+  openAuthor: (author) => {
+    get().setFilters({ ...NO_FILTERS, author });
+    set({ query: "" });
+  },
+  goHome: () => set({ ...LIST, query: "", home: true, filters: NO_FILTERS, dev: false, kit: null }),
+  openKit: (kit) => set({ ...LIST, query: "", home: false, filters: NO_FILTERS, dev: false, kit }),
+  openDev: () => set({ ...LIST, query: "", home: false, filters: NO_FILTERS, dev: true, kit: null }),
   setVocabulary: (vocabulary) => set({ vocabulary }),
   setUpdate: (id, info) =>
     set((s) => {

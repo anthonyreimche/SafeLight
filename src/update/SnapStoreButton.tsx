@@ -4,15 +4,13 @@
 // be preserved in derived versions.
 
 import { useT } from "@/i18n";
-import { openUrl } from "./update-checker";
-
-const SNAP_STORE_URL = "https://snapcraft.io/safelight";
+import { openSnapStore } from "./update-checker";
 
 export function SnapStoreButton({ className }: { className: string }) {
   const t = useT();
   return (
     <button
-      onClick={() => openUrl(SNAP_STORE_URL)}
+      onClick={openSnapStore}
       className={`${className} rounded bg-slider-fill font-medium text-on-accent hover:opacity-90`}
     >
       {t("prefs.updates.openSnapStore")}

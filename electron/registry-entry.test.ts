@@ -63,6 +63,17 @@ describe("normalizeRegistryEntry", () => {
       expect(e).not.toHaveProperty(key);
   });
 
+  it("keeps the description's clip and screenshot when they are https", () => {
+    const clip = "https://e.com/clip.webp";
+    const shot = "https://e.com/shot.png";
+    expect(normalizeRegistryEntry(row({ clip, shot }))).toMatchObject({ clip, shot });
+    for (const bad of [undefined, null, 7, "", "http://e.com/a.webp", "javascript:alert(1)", `https://e.com/${"a".repeat(2048)}`]) {
+      const e = normalizeRegistryEntry(row({ clip: bad, shot: bad }));
+      expect(e).not.toHaveProperty("clip");
+      expect(e).not.toHaveProperty("shot");
+    }
+  });
+
   it("keeps where an extension says its AI model runs, and drops anything else", () => {
     expect(normalizeRegistryEntry(row({ ai: "local" }))?.ai).toBe("local");
     expect(normalizeRegistryEntry(row({ ai: "server" }))?.ai).toBe("server");

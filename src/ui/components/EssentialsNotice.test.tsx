@@ -27,7 +27,7 @@ beforeEach(() => {
 
 afterEach(() => {
   act(closeExtensions);
-  useExtStoreUI.setState({ browse: "home", kit: null });
+  useExtStoreUI.getState().goHome();
   vi.unstubAllGlobals();
   window.history.replaceState({}, "", "/");
 });
