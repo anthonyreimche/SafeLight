@@ -13,11 +13,20 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { reviewText, type LanguageEntry } from "../src/i18n/language-file";
+import { LANGUAGES, type ShippedLanguage } from "../src/i18n/language-list";
 import { offerLanguages, resolveLanguage as interfaceLanguage } from "../src/i18n/languages";
 
 const load = createRequire(import.meta.url);
 const { createLanguageSetting, keepLanguagesIn, resolveLanguage, say, speak } = load("./language.cjs");
 const { macMenu } = load("./mac-menu.cjs");
+
+// Without the languages people sent in: Polish may be one of them by now.
+const tables = load("./locales/index.cjs");
+for (const code of Object.keys(tables)) if (!LANGUAGES.some((l) => l.code === code)) delete tables[code];
+vi.mock("../src/i18n/language-list", async (original) => {
+  const list = await original<typeof import("../src/i18n/language-list")>();
+  return { ...list, LANGUAGES: list.LANGUAGES.filter((l: ShippedLanguage) => !l.community) };
+});
 
 let dir: string;
 let files: {

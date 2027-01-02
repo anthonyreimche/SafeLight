@@ -177,7 +177,7 @@ describe("a label's name in a thumbnail too narrow for every badge", () => {
 
   it.each(LANGUAGES.map((l) => l.code))("keeps the five labels apart in %s", (code) => {
     const table = CATALOGUES[code];
-    const shorts = LABELS.map((label) => table[`label.${label}.short`]);
+    const shorts = LABELS.map((label) => table[`label.${label}.short`] ?? CATALOGUES.en[`label.${label}.short`]);
     expect(shorts.every((s) => typeof s === "string" && s.length > 0)).toBe(true);
     expect(new Set(shorts).size).toBe(LABELS.length);
   });

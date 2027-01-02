@@ -7,6 +7,7 @@
   { "name": "type: build", "color": "5319e7", "description": "Build, packaging, installer, or CI" },
 
   { "name": "extension", "color": "a371f7", "description": "A Safelight extension, proposed or in progress (title: Extension: …)" },
+  { "name": "translation", "color": "0e7c86", "description": "A translation sent in with the form; gets a pull request by itself" },
 
   { "name": "area: raw", "color": "1d76db", "description": "RAW decoding / libraw / demosaic" },
   { "name": "area: ui", "color": "c5def5", "description": "User interface, panels, layout, theme" },

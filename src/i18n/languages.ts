@@ -9,15 +9,11 @@
 // language, with a script where the script is what tells two written forms apart
 // (Chinese).
 
-/** Every language the core catalogue covers, each named in itself so a person
- *  can find their own in a list written in a language they can't read. */
-export const LANGUAGES = [
-  { code: "en", name: "English" },
-  { code: "fr", name: "Français" },
-  { code: "de", name: "Deutsch" },
-  { code: "zh-Hans", name: "简体中文" },
-  { code: "zh-Hant", name: "繁體中文" },
-] as const;
+import { LANGUAGES } from "./language-list";
+import { SOURCE_LANGUAGE, withChineseScript } from "./language-tags";
+
+export { LANGUAGES } from "./language-list";
+export { canonicalTag, isLanguageTag, SOURCE_LANGUAGE } from "./language-tags";
 
 export type BuiltInLanguage = (typeof LANGUAGES)[number]["code"];
 
@@ -29,9 +25,6 @@ export interface Language {
   code: LanguageCode;
   name: string;
 }
-
-/** The language of the source catalogue, and the last link of every chain. */
-export const SOURCE_LANGUAGE: BuiltInLanguage = "en";
 
 let onlyLanguage: LanguageCode | null = null;
 
@@ -63,39 +56,10 @@ export function offerLanguages(added: readonly Language[]): void {
 export const isLanguageCode = (value: unknown): value is LanguageCode =>
   offered.some((l) => l.code === value);
 
-// Letters and digits in dash-separated parts: nothing that could step out of a
-// folder when it names a file.
-const TAG = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8}){0,3}$/;
-
-/** Whether `value` has the shape of a BCP 47 tag, of a language Safelight has or not. */
-export const isLanguageTag = (value: unknown): value is string => typeof value === "string" && TAG.test(value);
-
-/** `value` as the one way its tag is written (pt-br → pt-BR, zh-TW → zh-Hant-TW),
- *  or null when it isn't a tag. */
-export function canonicalTag(value: unknown): string | null {
-  if (!isLanguageTag(value)) return null;
-  try {
-    return Intl.getCanonicalLocales(withChineseScript(value.toLowerCase().split("-")).join("-"))[0] ?? null;
-  } catch {
-    return null;
-  }
-}
-
 /** The locales to give Intl for `language`: Canadian English for English, and for
  *  a language Intl doesn't know, whatever the computer's own is. */
 export const intlLocales = (language: LanguageCode): string[] =>
   language === SOURCE_LANGUAGE ? ["en-CA"] : [language, "en-CA"];
-
-// Chinese tags often name a region instead of a script.
-const TRADITIONAL_REGIONS = ["tw", "hk", "mo"];
-
-/** `tag` with a Chinese script added from its region when it names none:
- *  zh-TW → zh-Hant-TW, zh / zh-CN → zh-Hans. Other tags are returned as is. */
-function withChineseScript(parts: string[]): string[] {
-  if (parts[0] !== "zh" || parts[1] === "hans" || parts[1] === "hant") return parts;
-  const script = parts[1] && TRADITIONAL_REGIONS.includes(parts[1]) ? "hant" : "hans";
-  return ["zh", script, ...parts.slice(1)];
-}
 
 /** The tag in `offered` that best serves `tag`: the same tag, else ever
  *  shorter prefixes of it (fr-CA → fr, zh-Hant-HK → zh-Hant), matched without

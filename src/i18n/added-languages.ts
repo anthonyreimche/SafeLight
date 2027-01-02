@@ -11,78 +11,30 @@
 import { create } from "zustand";
 import { CATALOGUES } from "./catalogue";
 import type { Message } from "./format";
-import { reviewText, type LanguageEntries, type LanguageFile, type TextProblem } from "./language-file";
+import type { LanguageFile } from "./language-file";
+import { reviewLanguage, type LanguageReview } from "./language-review";
 import { isBuiltInLanguage, offerLanguages, type Language } from "./languages";
 import type { MessageTables } from "./lookup";
 import { SYSTEM_TEXTS } from "./system-texts";
 
-export interface RefusedText {
-  /** The extension it belongs to, or null for Safelight's own. */
-  extension: string | null;
-  key: string;
-  problem: TextProblem;
-}
-
-export interface AddedLanguage extends Language {
+export interface AddedLanguage extends Language, Omit<LanguageReview, "own"> {
   file: LanguageFile;
   /** Whether it corrects a language Safelight comes with. */
   corrects: boolean;
   /** Safelight's texts it can show, by core key. */
   table: Readonly<Record<string, Message>>;
-  /** Of Safelight's own texts, the main process's included. */
-  total: number;
-  /** Translated from the English Safelight has now; of corrections, those to
-   *  extensions' texts too. */
-  done: number;
-  missing: number;
-  /** Translated from an English that has changed since. */
-  changed: number;
-  refused: readonly RefusedText[];
 }
 
 export const useAddedLanguages = create<{ languages: readonly AddedLanguage[] }>(() => ({ languages: [] }));
 
-const textsOf = (entries: LanguageEntries, key: string) => (Object.hasOwn(entries, key) ? entries[key] : undefined);
-
 function judged(file: LanguageFile): AddedLanguage {
   const corrects = isBuiltInLanguage(file.code);
-  const table: [string, Message][] = [];
-  const refused: RefusedText[] = [];
-  const counts = { done: 0, missing: 0, changed: 0, refused: 0 };
-
-  const judge = (english: Readonly<Record<string, Message>>, entries: LanguageEntries, take?: (key: string, message: Message) => void) => {
-    for (const [key, source] of Object.entries(english)) {
-      const entry = textsOf(entries, key);
-      if (corrects && !entry) continue;
-      const { state, message, problem } = reviewText(source, entry, file.code);
-      counts[state]++;
-      if (problem) refused.push({ extension: null, key, problem });
-      // Safelight's own translation is of today's English.
-      if (message !== undefined && !(corrects && state === "changed")) take?.(key, message);
-    }
-  };
-  judge(CATALOGUES.en, file.texts, (key, message) => table.push([key, message]));
-  judge(SYSTEM_TEXTS.en, file.systemTexts);
-
-  for (const [extension, entries] of Object.entries(file.extensions))
-    for (const [key, entry] of Object.entries(entries)) {
-      const { state, problem } = reviewText(entry.english, entry, file.code);
-      if (problem) refused.push({ extension, key, problem });
-      if (corrects && state === "done") counts.done++;
-    }
-
-  return {
-    code: file.code,
-    name: file.name,
-    file,
-    corrects,
-    table: Object.fromEntries(table),
-    total: Object.keys(CATALOGUES.en).length + Object.keys(SYSTEM_TEXTS.en).length,
-    done: counts.done,
-    missing: counts.missing,
-    changed: counts.changed,
-    refused,
-  };
+  const { own, ...counts } = reviewLanguage(file, { texts: CATALOGUES.en, systemTexts: SYSTEM_TEXTS.en }, corrects);
+  const table = own.flatMap(({ from, key, state, message }): [string, Message][] =>
+    // Safelight's own translation is of today's English.
+    from === "texts" && message !== undefined && !(corrects && state === "changed") ? [[key, message]] : [],
+  );
+  return { code: file.code, name: file.name, file, corrects, table: Object.fromEntries(table), ...counts };
 }
 
 /** Make `files` the added languages, in place of any before. */

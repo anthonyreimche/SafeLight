@@ -1,0 +1,53 @@
+# Written from FORM in build-scripts/translation-request.mjs: change it there, then run
+# node build-scripts/translation-request.mjs --write-form
+name: "Send in a translation"
+description: "A new language for Safelight, or corrections to one it has."
+title: "Translation: "
+labels: ["translation"]
+body:
+  - type: markdown
+    attributes:
+      value: "Attach the language file you saved in Safelight, under **Preferences ▸ Interface ▸ Language**. [How to translate](https://github.com/anthonyreimche/SafeLight/blob/main/docs/user/user-guide.md#adding-or-correcting-a-language) says how to fill it in, and [this page](https://anthonyreimche.github.io/SafeLight/site/translate.html) checks it before you send it.\n\nA reply here says within a few minutes what was taken and what can't be used. A maintainer then adds it to Safelight, and it comes with the next release."
+  - type: input
+    id: language
+    attributes:
+      label: "Language"
+      placeholder: "Polish"
+    validations:
+      required: true
+  - type: upload
+    id: file
+    attributes:
+      label: "Language file"
+      description: "The .json file, one only. To send a newer one, edit this issue and put it in place of the first."
+    validations:
+      required: true
+      accept: ".json,.txt"
+  - type: input
+    id: credit
+    attributes:
+      label: "Name for the credits"
+      description: "Shown in Safelight and on its website. Leave it empty to be named by your GitHub account."
+    validations:
+      required: false
+  - type: checkboxes
+    id: reader
+    attributes:
+      label: "Your language"
+      options:
+        - label: "I grew up with this language, and have read all of Safelight's texts in it"
+          required: false
+  - type: checkboxes
+    id: licence
+    attributes:
+      label: "Licence"
+      options:
+        - label: "These texts are mine to share, and may be used under [Safelight's licence](https://github.com/anthonyreimche/SafeLight/blob/main/LICENSE), the GPL v3"
+          required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: "Notes"
+      description: "Anything the reader of your texts should know."
+    validations:
+      required: false

@@ -554,6 +554,9 @@ function localRequires(file: string, seen = new Set<string>()): Set<string> {
   return seen;
 }
 
+/** Whether package.json's `files` takes in `file`, by name or with its whole folder. */
+const isPacked = (files: readonly string[], file: string) => files.includes(file) || files.includes(file.replace(/[^/]+$/, "*"));
+
 describe("packaged electron files", () => {
   it("lists every local module main.cjs and preload.cjs require, however deep", () => {
     const pkg = JSON.parse(readFileSync(join(HERE, "..", "package.json"), "utf8")) as {
@@ -566,7 +569,7 @@ describe("packaged electron files", () => {
     expect(required).toContain("electron/ipc/fs.cjs");
     expect(required).toContain("electron/extension-store/install.cjs");
     expect(required).toContain("electron/official-extensions.json");
-    expect(required.filter((file) => !pkg.build.files.includes(file))).toEqual([]);
+    expect(required.filter((file) => !isPacked(pkg.build.files, file))).toEqual([]);
   });
 });
 
@@ -1033,7 +1036,7 @@ describe("engine mode branch", () => {
     const pkg = JSON.parse(readFileSync(join(HERE, "..", "package.json"), "utf8")) as { build: { files: string[] } };
     const engine = [...localRequires("engine-mode.cjs")].map((file) => `electron/${file}`);
     expect(engine).toContain("electron/chromium-switches.cjs");
-    expect(engine.filter((file) => !pkg.build.files.includes(file))).toEqual([]);
+    expect(engine.filter((file) => !isPacked(pkg.build.files, file))).toEqual([]);
   });
 });
 

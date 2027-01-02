@@ -1,7 +1,8 @@
 // What an export says when it ends, in each language, with every shortfall at once.
 
 import { afterEach, describe, expect, it } from "vitest";
-import { LANGUAGES, type LanguageCode } from "@/i18n";
+import type { LanguageCode } from "@/i18n";
+import { LANGUAGES, type ShippedLanguage } from "@/i18n/language-list";
 import { updateSettings } from "@/state/settings-store";
 import { exportStatus, type ExportResult } from "./export-image";
 
@@ -84,7 +85,7 @@ describe("exportStatus", () => {
     );
   });
 
-  it.each(LANGUAGES.filter((l) => l.code !== "en").map((l) => l.code))("leaves no English in %s", (language) => {
+  it.each(LANGUAGES.filter((l: ShippedLanguage) => l.code !== "en" && !l.community).map((l) => l.code))("leaves no English in %s", (language) => {
     updateSettings({ language });
     expect(exportStatus(shortfalls)).not.toMatch(/exported|Exported|effect'|mask |camera's|backup|skipped|delivered|\{\w+\}/);
   });
