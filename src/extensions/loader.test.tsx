@@ -960,7 +960,8 @@ describe("an extension that fails to start", () => {
     api.registerStylesheet({ id: GHOST, css: ".g{}" });
     return Promise.reject(new Error("late boom"));
   };
-  const timedOut = new Error(`${ID} did not finish within ${EXTENSION_TIMEOUT_MS / 1000} s`);
+  const tooSlow = `${ID} did not finish within ${EXTENSION_TIMEOUT_MS / 1000} s`;
+  const timedOut = expect.objectContaining({ message: tooSlow });
 
   let error: MockInstance<typeof console.error>;
   beforeEach(() => {
@@ -1037,7 +1038,8 @@ describe("an extension that fails to start", () => {
     vi.useFakeTimers();
     list = [manifest("1.0.0"), otherManifest];
     let arrive!: (mod: Partial<ExtensionModule>) => void;
-    serveBoth(() => new Promise((resolve) => (arrive = resolve)));
+    const arriving = new Promise<Partial<ExtensionModule>>((resolve) => (arrive = resolve));
+    serveBoth(() => arriving);
 
     const loading = loadExternalPlugins();
     await vi.advanceTimersByTimeAsync(EXTENSION_TIMEOUT_MS);
@@ -1050,18 +1052,73 @@ describe("an extension that fails to start", () => {
     await vi.advanceTimersByTimeAsync(0);
   });
 
-  it("is not started when its bundle arrives after the time is up", async () => {
+  it("is started again by itself when its bundle arrives after the time is up, and wears the saved theme", async () => {
     vi.useFakeTimers();
-    const activate = vi.fn();
+    localStorage.setItem(THEME_STORAGE_KEY, "acme.widget.slate");
+    const activate = vi.fn((api: SafelightAPI) =>
+      api.registerTheme({ id: "acme.widget.slate", name: "Slate", vars: { "--color-accent": "#123456" } }),
+    );
     let arrive!: (mod: Partial<ExtensionModule>) => void;
-    importer.mockImplementation(() => new Promise((resolve) => (arrive = resolve)));
+    const arriving = new Promise<Partial<ExtensionModule>>((resolve) => (arrive = resolve));
+    importer.mockImplementation(() => arriving);
 
     const loading = loadExternalPlugins();
     await vi.advanceTimersByTimeAsync(EXTENSION_TIMEOUT_MS);
     await loading;
+    expect(activate).not.toHaveBeenCalled();
+    expect(useStartFailures.getState()[ID]).toMatchObject({ reason: "timed out" });
+
     arrive({ activate });
     await vi.advanceTimersByTimeAsync(0);
+    expect(activate).toHaveBeenCalledOnce();
+    expect(isPluginRunning(ID)).toBe(true);
+    expect(useStartFailures.getState()).not.toHaveProperty(ID);
+    expect(useThemeStore.getState().activeId).toBe("acme.widget.slate");
+  });
 
+  it("is started again once when its activate finishes late, after the late copy is stopped, and not for ever", async () => {
+    vi.useFakeTimers();
+    const calls: string[] = [];
+    let slow = EXTENSION_TIMEOUT_MS + 5_000;
+    serve({
+      "1.0.0": {
+        activate: async () => {
+          calls.push("activate");
+          await new Promise((r) => setTimeout(r, slow));
+        },
+        deactivate: () => void calls.push("deactivate"),
+      },
+    });
+
+    void loadExternalPlugins();
+    await vi.advanceTimersByTimeAsync(10 * slow);
+    expect(calls).toEqual(["activate", "deactivate", "activate", "deactivate"]);
+    expect(isPluginRunning(ID)).toBe(false);
+    expect(useStartFailures.getState()[ID]).toMatchObject({ reason: "timed out" });
+
+    calls.length = 0;
+    const byHand = setExtensionEnabled(ID, false).then(() => setExtensionEnabled(ID, true));
+    await vi.advanceTimersByTimeAsync(0);
+    slow = 1_000;
+    byHand.catch(() => {});
+    await vi.advanceTimersByTimeAsync(3 * EXTENSION_TIMEOUT_MS);
+    await expect(byHand).rejects.toThrow(tooSlow);
+    expect(calls).toEqual(["activate", "deactivate", "activate"]);
+    expect(isPluginRunning(ID)).toBe(true);
+  });
+
+  it("stays off when it was turned off before its late start ended", async () => {
+    vi.useFakeTimers();
+    let arrive!: (mod: Partial<ExtensionModule>) => void;
+    const activate = vi.fn();
+    importer.mockImplementation(() => new Promise((resolve) => (arrive = resolve)));
+    const loading = loadExternalPlugins();
+    await vi.advanceTimersByTimeAsync(EXTENSION_TIMEOUT_MS);
+    await loading;
+
+    await setExtensionEnabled(ID, false);
+    arrive({ activate });
+    await vi.advanceTimersByTimeAsync(0);
     expect(activate).not.toHaveBeenCalled();
     expect(isPluginRunning(ID)).toBe(false);
   });
@@ -1086,6 +1143,7 @@ describe("an extension that fails to start", () => {
     expect(otherLive()).toBe(true);
     expect(error).toHaveBeenCalledWith(expect.any(String), timedOut);
 
+    await setExtensionEnabled(ID, false); // or it would be started again
     finish();
     await vi.advanceTimersByTimeAsync(0);
     expect(ghost()).toBe(false);

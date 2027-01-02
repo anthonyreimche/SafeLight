@@ -176,6 +176,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  useDisabledExtensions.setState({ ids: [HANGS.id] }); // or it would be started again
   finishHang();
   finishHang = () => {};
   for (const m of INSTALLED) await uninstallPlugin(m.id);

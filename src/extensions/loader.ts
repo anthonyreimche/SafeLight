@@ -22,6 +22,7 @@ import { bundledManifest, isBundledCopy, listExtensions, withBundled } from "./b
 import type { ExtensionManifest, ExtensionModule, LockedCopy, ModuleId, RemoteManifest } from "./types";
 import { lockedManifests, noteLockedCopy } from "@/workspace/locked-copies";
 import { fallbackModule, moduleEntry, useRegistry } from "./registry";
+import { ExtensionTimeoutError } from "./guard";
 import { useUIStore } from "@/state/ui-store";
 import { applySavedTheme } from "./themes";
 import { shownMessage } from "@/i18n";
@@ -540,10 +541,23 @@ async function loadPlugin(
 const bundleUrl = (manifest: ExtensionManifest, folder = isBundledCopy(manifest) ? bundledFolder(manifest.id) : manifest.id): string =>
   pluginFileUrl(location.origin, folder, manifest.main, manifest.version);
 
+/** startOwnCopy, and once more by itself after a start that ran out of time: as
+ *  soon as that start ends, late, as it does on a busy computer. Only once, so
+ *  an extension that is always too slow isn't started for ever, and never for
+ *  one that hangs, since its start never ends. */
+async function loadOwnCopy(manifest: ExtensionManifest, ahead?: BundleAhead): Promise<void> {
+  try {
+    await startOwnCopy(manifest, ahead);
+  } catch (e) {
+    if (e instanceof ExtensionTimeoutError) void e.ended.then(() => startAgain([manifest.id], startOwnCopy));
+    throw e;
+  }
+}
+
 /** loadPlugin, with the copy that comes with Safelight, when there is one, in
  *  place of an installed version that can't start. Why that one didn't stays on
  *  record. */
-async function loadOwnCopy(manifest: ExtensionManifest, ahead?: BundleAhead): Promise<void> {
+async function startOwnCopy(manifest: ExtensionManifest, ahead?: BundleAhead): Promise<void> {
   try {
     await loadPlugin(manifest, ahead);
   } catch (e) {
@@ -621,9 +635,13 @@ function teardown(id: string): void {
 }
 
 /** Start again the installed extensions a dev-folder copy stopped, now that the
- *  copy has unloaded. One the user turned off meanwhile stays off. */
-export function restoreDisplacedPlugins(): Promise<void> {
-  const ids = takeDisplaced().filter((id) => !isExtensionDisabled(id));
+ *  copy has unloaded. */
+export const restoreDisplacedPlugins = (): Promise<void> => startAgain(takeDisplaced(), loadOwnCopy);
+
+/** Start the installed extensions `stopped` again with `start`, after any change
+ *  under way. One the user turned off meanwhile stays off. */
+function startAgain(stopped: string[], start: (manifest: ExtensionManifest) => Promise<void>): Promise<void> {
+  const ids = stopped.filter((id) => !isExtensionDisabled(id));
   if (ids.length === 0) return Promise.resolve();
   return queueEnablement(async () => {
     let list: ExtensionManifest[];
@@ -636,9 +654,9 @@ export function restoreDisplacedPlugins(): Promise<void> {
       if (!ids.includes(manifest.id) || isExtensionDisabled(manifest.id)) continue;
       if (refuseIfBanned(manifest, "blocked")) continue;
       try {
-        await loadOwnCopy(manifest);
+        await start(manifest);
       } catch (e) {
-        console.error(`[extensions] failed to restore ${manifest.id}:`, e);
+        console.error(`[extensions] failed to start ${manifest.id} again:`, e);
       }
     }
     applySavedTheme();

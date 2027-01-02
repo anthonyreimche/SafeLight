@@ -86,7 +86,7 @@ describe("catalogue hooks", () => {
   const editCtx = {} as Parameters<typeof emitEditCommit>[0];
   const removeCtx = {} as Parameters<typeof emitPhotoRemove>[0];
   const hang = () => new Promise<never>(() => {});
-  const timedOut = new Error(`acme.stuck did not finish within ${CATALOG_HOOK_TIMEOUT_MS / 1000} s`);
+  const timedOut = expect.objectContaining({ message: `acme.stuck did not finish within ${CATALOG_HOOK_TIMEOUT_MS / 1000} s` });
   const fail = (): never => {
     throw new Error("boom");
   };

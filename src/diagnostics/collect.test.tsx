@@ -137,7 +137,7 @@ describe("collectReportSections", () => {
       signature: stageSignature(broken),
       log: "Shader compile failed: ERROR: 0:12: ';' : syntax error\nERROR: 1 compilation errors.",
     });
-    recordStartFailure("acme.film", new ExtensionTimeoutError("acme.film did not finish within 15 s"));
+    recordStartFailure("acme.film", new ExtensionTimeoutError("acme.film did not finish within 15 s", Promise.resolve()));
     useCallbackFailures.setState({ "acme.film": { kind: "grid filter", error: "photo.exif is undefined" } }, true);
     onTestFinished(() => {
       unregisterExtension("acme.film");

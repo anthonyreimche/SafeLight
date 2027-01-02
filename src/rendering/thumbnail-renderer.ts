@@ -23,6 +23,9 @@ import { blameLostContext, confirmedDrawsOf, noteStageBuild, withoutCrashed } fr
 interface Ctx {
   canvas: HTMLCanvasElement;
   renderer: WebGLRenderer;
+  /** The call whose source and edit the renderer holds; null for another's edit
+   *  without its source. Calls share the renderer, and take turns on it. */
+  heldFor: object | null;
 }
 let histCtx: Ctx | null = null;
 let histDead = false;
@@ -83,7 +86,7 @@ function prepare(ctx: Ctx, processVersion: number): boolean {
   }
 }
 
-async function getHistCtx(params: DevelopParams): Promise<Ctx | null> {
+async function getHistCtx(params: DevelopParams, bag: Record<string, unknown>): Promise<Ctx | null> {
   if (histDead) return null;
   let ctx = histCtx;
   if (!ctx) {
@@ -96,11 +99,15 @@ async function getHistCtx(params: DevelopParams): Promise<Ctx | null> {
         stages: () => withoutCrashed(useRegistry.getState().processingStages),
         pipeline: resolvePipelineFor(null),
         derive: windowDerived,
+        // A program of every installed stage takes Direct3D 11 ten seconds and
+        // more to build. One of the stages in use takes two, and is built again
+        // only for a photo that uses one no photo before it did.
+        skipDormantStages: true,
         onStageBuild: noteStageBuild,
         // A stage registered later is waited on once, as on a renderer told nothing.
         confirmedDraws: confirmedDrawsOf(Object.values(useRegistry.getState().processingStages)),
       });
-      const created: Ctx = { canvas, renderer };
+      const created: Ctx = { canvas, renderer, heldFor: null };
       // A GPU reset kills the singleton's context; drop it so the next call
       // rebuilds instead of rendering into a dead renderer (histDead stays a
       // latch for what won't recover on retry: see endHistogram).
@@ -116,13 +123,36 @@ async function getHistCtx(params: DevelopParams): Promise<Ctx | null> {
     }
   }
   // Building the program here, not on the first frame, fails a photo before it is
-  // decoded. The photo's transform and masks pick it, and the driver builds it
-  // while the window goes on; prepare then finds it built, or meets the failure.
-  setPhotoParams(ctx.renderer, params);
+  // decoded. The photo's transform, masks and stages pick it, and the driver
+  // builds it while the window goes on; prepare then finds it built, or meets
+  // the failure.
+  holdEdit(ctx, params, bag);
   await ctx.renderer.prepareProgramAsync(params.processVersion);
-  // Another call may have set its photo meanwhile.
+  // Another call may have set its photo meanwhile, and called for stages this
+  // program lacks: prepare would build those on this thread, so histogramOf
+  // waits for them instead.
+  holdEdit(ctx, params, bag);
+  return ctx.renderer.frameBuilding() || prepare(ctx, params.processVersion) ? ctx : null;
+}
+
+function holdEdit(ctx: Ctx, params: DevelopParams, bag: Record<string, unknown>): void {
+  ctx.heldFor = null;
+  ctx.renderer.setContributedParams(bag);
   setPhotoParams(ctx.renderer, params);
-  return prepare(ctx, params.processVersion) ? ctx : null;
+}
+
+/** How often the driver is asked whether a build has ended: it never says so
+ *  itself. */
+const BUILD_LOOK_MS = 30;
+
+/** Resolves once a build the renderer started ahead of a frame has ended, or
+ *  its context is gone. */
+async function buildEnded(ctx: Ctx): Promise<void> {
+  const ended = ctx.renderer.buildsEnded;
+  while (ctx.renderer.buildsEnded === ended && !contextLost(ctx)) {
+    await new Promise((resolve) => setTimeout(resolve, BUILD_LOOK_MS));
+    ctx.renderer.settlePrograms();
+  }
 }
 
 const MAX_HIST_EDGE = 256;
@@ -169,7 +199,7 @@ async function histogramOf(
   maxEdge: number,
   startedBy: string | undefined,
 ): Promise<HistogramData | null> {
-  const ctx = await getHistCtx(params);
+  const ctx = await getHistCtx(params, windowFrameBag(params, paramBag, photo.id));
   if (!ctx) return null;
   // The bag as a render outside Develop draws it (render-look.ts).
   const bag = await renderBag(photo, paramBag, startedBy);
@@ -191,20 +221,26 @@ async function histogramOf(
   try {
     const asShotTemp = photo.exif.colorTemperature ?? 6500;
     const isFallback = image.kind === "float" ? (image.isFallbackPreview ?? false) : false;
-    ctx.renderer.setAsShotTemperature(asShotTemp);
-    // A cached RAW (float16) is capped to the histogram edge like a thumbnail:
-    // this renderer runs on the main thread, and a 256 px render needs no more.
-    ctx.renderer.setImage(
-      image.kind === "bitmap" ? image.bitmap : image,
-      maxEdge,
-      isFallback,
-      true,
-    );
-    // Whole and by reference, as an export's renderer takes them: stages that
-    // sample a texture draw black without it.
-    ctx.renderer.setStageTextures(getStageTextures());
-    ctx.renderer.setContributedParams(windowFrameBag(params, bag, photo.id));
-    setPhotoParams(ctx.renderer, params);
+    const call = {};
+    const source = image.kind === "bitmap" ? image.bitmap : image;
+    for (;;) {
+      if (ctx.heldFor !== call) {
+        ctx.renderer.setAsShotTemperature(asShotTemp);
+        // A cached RAW (float16) is capped to the histogram edge like a thumbnail:
+        // this renderer runs on the main thread, and a 256 px render needs no more.
+        ctx.renderer.setImage(source, maxEdge, isFallback, true);
+      }
+      // Whole and by reference, as an export's renderer takes them: stages that
+      // sample a texture draw black without it.
+      ctx.renderer.setStageTextures(getStageTextures());
+      holdEdit(ctx, params, windowFrameBag(params, bag, photo.id));
+      ctx.heldFor = call;
+      // The photo's computed values, or another photo met meanwhile, can call for
+      // stages the program was built without, and its passes' programs come last.
+      // Drawn now, the frame would hold the window until they were built.
+      if (!ctx.renderer.frameBuilding()) break;
+      await buildEnded(ctx);
+    }
     // The program for this photo's display transform and version, unless an earlier
     // photo built it. Left to render(), a build failure would throw out of this async
     // function; any other failure of the frame still does, and leaves the histogram
