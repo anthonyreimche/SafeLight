@@ -1200,6 +1200,17 @@ describe("render-worker frames", () => {
     expect(frames[1]).toMatchObject({ prepassPending: true });
   });
 
+  it("says when a frame went without a program still building, and only then", () => {
+    send(INIT);
+    posted = [];
+    send({ cmd: "render", seq: 9 });
+    FakeRenderer.instances[0].programPending = true;
+    send({ cmd: "render", seq: 10 });
+    const frames = posted.filter((m) => m.type === "frame");
+    expect(frames.map((m) => "programPending" in m)).toEqual([false, true]);
+    expect(frames[1]).toMatchObject({ programPending: true });
+  });
+
   it("limits the develop renderer's mask copy prepasses per frame", () => {
     send(INIT);
     expect(FakeRenderer.instances[0].opts).toMatchObject({

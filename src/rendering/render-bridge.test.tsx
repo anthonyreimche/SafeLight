@@ -4493,6 +4493,14 @@ describe("RenderBridge live status", () => {
       });
     });
 
+    it("says while frames go without a program still building", () => {
+      getRenderBridge().setOnFrame(() => undefined);
+      worker.reply(frameFor(0, { programPending: true }));
+      expect(useLiveStatus.getState().building).toBe(true);
+      worker.reply(frameFor(0));
+      expect(useLiveStatus.getState().building).toBe(false);
+    });
+
     it("records a render error and clears it with the next frame", () => {
       const bridge = getRenderBridge();
       bridge.setOnFrame(() => undefined);

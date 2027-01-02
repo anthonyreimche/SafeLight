@@ -233,6 +233,7 @@ export function postLiveFrame(
     }
     const prepassPending = renderer.prepassPending;
     if (prepassPending) resp.prepassPending = true;
+    if (renderer.programPending) resp.programPending = true;
     respond(resp, [bitmap]);
     framePosted = true;
     // The readback stalls until the GPU drains the frame, so the frame goes first.

@@ -6,6 +6,7 @@
 export default {
   "develop.loading": "Loading",
   "develop.loadingFull": "Loading the full image",
+  "develop.gettingReady": "Getting the adjustment ready",
   "develop.preview": "Preview",
   "develop.previewBecause": "Preview ({reason})",
   "develop.fullQuality": "Full quality",

@@ -99,6 +99,7 @@ export function DevelopCanvas({
     statusLoading,
     fullPending,
     renderStalled,
+    adjustmentPending,
     overflowedStages,
     width,
     height,
@@ -116,7 +117,9 @@ export function DevelopCanvas({
   const stalled = availability !== "starting" && availability !== "ready";
   // The thin bar along the frame's top: the full image still coming, once that has
   // lasted, or a render that has had no frame for a while (which has waited already).
-  const loadingBar = useDelayedFlag(fullPending) || renderStalled;
+  // It also shows while an adjustment's first use is still getting ready.
+  const imageComing = useDelayedFlag(fullPending) || renderStalled;
+  const adjustmentComing = useDelayedFlag(adjustmentPending);
   const shownStatus = useMemo(
     () => (statusLoading ? <LoadingDots label={t("develop.loading")} /> : status),
     [status, statusLoading, t],
@@ -403,10 +406,10 @@ export function DevelopCanvas({
         </div>
       </div>
     )}
-    {loadingBar && (
+    {(imageComing || adjustmentComing) && (
       <div
         role="progressbar"
-        aria-label={t("develop.loadingFull")}
+        aria-label={t(imageComing ? "develop.loadingFull" : "develop.gettingReady")}
         className="sl-enter-fade pointer-events-none absolute inset-x-0 top-0 z-10 h-0.5 overflow-hidden"
       >
         <div className="sl-indeterminate absolute inset-y-0 w-1/3 bg-slider-fill" />

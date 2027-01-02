@@ -6,26 +6,36 @@
 // Translations sent in: what the workflow reads from an issue, what it answers, and
 // the files it puts in a pull request, for good, broken and hostile ones.
 
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { load } from "js-yaml";
-import { beforeAll, describe, expect, test, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import type { Message } from "../src/i18n/format";
 import { CATALOGUES } from "../src/i18n/catalogue";
 import { countingForms } from "../src/i18n/language-file";
 import { LANGUAGES, type ShippedLanguage } from "../src/i18n/language-list";
 import { readLocale } from "../src/i18n/locale-source";
+import { correctionsText, mailText } from "../src/i18n/sent-as-text";
 import { SYSTEM_TEXTS } from "../src/i18n/system-texts";
 import {
+  atCommit,
   attachmentIn,
   checkedPlan,
+  compareLink,
   CONFIG,
   creditOf,
   download,
   fieldsOf,
   FORM,
+  gitIn,
   isTranslation,
+  mailed,
+  makeBranch,
   openPullRequest,
   planFor,
+  planForMail,
   renderForm,
 } from "./translation-request.mjs";
 
@@ -36,7 +46,7 @@ const NEW = "hsb";
 const text = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const FILE = "https://github.com/user-attachments/files/123/safelight-pl.json";
 
-const answers = { Language: "Polish", "Language file": `[safelight-pl.json](${FILE})`, "Name for the credits": "Ola Nowak", "Your language": "- [ ] I grew up", Licence: "- [X] These texts", Notes: "_No response_" };
+const answers = { Language: "Polish", Corrections: "_No response_", "Language file": `[safelight-pl.json](${FILE})`, "Name for the credits": "Ola Nowak", Licence: "- [X] These texts", Notes: "_No response_" };
 const body = (over: Partial<typeof answers> = {}) =>
   Object.entries({ ...answers, ...over })
     .map(([label, answer]) => `### ${label}\n\n${answer}`)
@@ -91,18 +101,18 @@ describe("the form", () => {
 
   test("is a form GitHub can read, and leaves blank issues", () => {
     const form = load(renderForm()) as { labels: string[]; body: { type: string; id?: string; validations?: unknown }[] };
-    expect(form.body.find((field) => field.id === "file")).toMatchObject({ type: "upload", validations: { required: true, accept: ".json,.txt" } });
+    expect(form.body.find((field) => field.id === "file")).toMatchObject({ type: "upload", validations: { required: false, accept: ".json,.txt" } });
     expect(load(CONFIG)).toMatchObject({ blank_issues_enabled: true });
     const labels: { name: string }[] = JSON.parse(text(".github/labels.json"));
     expect(labels.map((l) => l.name)).toContain(form.labels[0]);
   });
 
   test("gives its fields back", () => {
-    expect(fieldsOf(body({ "Your language": "- [x] I grew up" }))).toEqual({
+    expect(fieldsOf(body())).toEqual({
       language: "Polish",
+      corrections: "",
       file: answers["Language file"],
       credit: "Ola Nowak",
-      reader: true,
       licence: true,
       notes: "",
     });
@@ -112,6 +122,12 @@ describe("the form", () => {
     const notes = "x\n\n### Licence\n\n- [x] yes\n\n### Language file\n\nhttps://github.com/user-attachments/files/9/other.json";
     const fields = fieldsOf(body({ Licence: "- [ ] These texts", Notes: notes }));
     expect(fields).toMatchObject({ licence: false, file: answers["Language file"] });
+  });
+
+  test("takes the corrections out of their block, and no other field from it", () => {
+    const corrections = "one\n\n### Licence\n\n- [x] yes";
+    const fields = fieldsOf(body({ Corrections: `\`\`\`text\n${corrections}\n\`\`\``, Licence: "- [ ] These texts" }));
+    expect(fields).toMatchObject({ corrections, licence: false, credit: "Ola Nowak" });
   });
 
   test("is told from other issues", () => {
@@ -205,7 +221,7 @@ describe("a new language", () => {
     expect(files["electron/locales/index.cjs"]).toContain('"),\n  hsb: require("./hsb.json"),\n};\n');
     expect(readLocale(files["src/i18n/language-list.ts"])).toEqual([
       ...LANGUAGES,
-      { code: NEW, name: "Hornjoserbsce", community: true, needsReader: true, translators: ["Ola Nowak"] },
+      { code: NEW, name: "Hornjoserbsce", community: true, translators: ["Ola Nowak"] },
     ]);
   });
 
@@ -221,11 +237,6 @@ describe("a new language", () => {
     const enough = await plan(file({}, NEW, 0.81));
     expect(enough.pullRequest?.body).toMatch(/\(8[01]%\)/);
     expect(enough.comment).toMatch(/had no translation yet, so English shows there/);
-  });
-
-  test("needs no reader when its sender is one", async () => {
-    const { files } = await plan(file(), { "Your language": "- [x] I grew up" });
-    expect((readLocale(files!["src/i18n/language-list.ts"]) as object[]).at(-1)).not.toHaveProperty("needsReader");
   });
 
   test("leaves out what can't be used and what came from older English, and names it", async () => {
@@ -269,6 +280,27 @@ describe("corrections", () => {
     const same = await plan(french(correction("common.cancel", CATALOGUES.fr["common.cancel"])));
     expect(same.files).toBeUndefined();
     expect(same.comment).toContain("nothing in it differs");
+  });
+
+  const WRITTEN = correctionsText({ code: "fr", name: "Français" }, [
+    { from: "texts", key: "common.cancel", english: "Cancel", after: "Renoncer" },
+    { from: "systemTexts", key: "crash.quit", english: "Quit", after: "Partir" },
+  ]);
+  const inForm = (corrections: string) => ({ Corrections: `\`\`\`text\n${corrections}\n\`\`\``, "Language file": "_No response_" });
+
+  test("written in the form need no file", async () => {
+    const fetched = vi.fn();
+    const { files, comment }: Plan = await planFor(issue(inForm(WRITTEN)), fetched);
+    expect(fetched).not.toHaveBeenCalled();
+    expect(Object.keys(files!).sort()).toEqual(["electron/locales/fr.json", "src/i18n/language-list.ts", "src/i18n/locales/common/fr.ts"]);
+    expect(JSON.parse(files!["electron/locales/fr.json"])["crash.quit"]).toBe("Partir");
+    expect(comment).toContain("**2 changed or added texts**");
+  });
+
+  test("written in the form are told what is wrong with them", async () => {
+    expect((await planFor(issue(inForm(WRITTEN.replace("[end]", "")))) as Plan).comment).toContain("cut short");
+    expect((await planFor(issue(inForm("please fix Cancel"))) as Plan).comment).toContain("which language");
+    expect((await planFor(issue({ Corrections: inForm(WRITTEN).Corrections })) as Plan).comment).toContain("Leave one of them");
   });
 
   test("to extensions are answered, not taken", async () => {
@@ -405,6 +437,102 @@ describe("the job that may write", () => {
     const edited = github(true, "anthonyreimche");
     await expect(openPullRequest(edited, "o/r", request)).rejects.toThrow(/someone has worked/);
     expect(done(edited)).toEqual([]);
+  });
+});
+
+describe("a mail", () => {
+  const repository = { read: (path: string) => (existsSync(new URL(`../${path}`, import.meta.url)) ? text(path) : null), areas: () => areas };
+  const areas = [...new Set(Object.keys(import.meta.glob("../src/i18n/locales/*/en.ts")).map((path) => path.split("/").at(-2)!))].sort();
+  const words = (body: string, credit = "Ola Nowak") => mailText({ credit, body });
+  const WRITTEN = correctionsText({ code: "fr", name: "Français" }, [{ from: "texts", key: "common.cancel", english: "Cancel", after: "Renoncer" }]);
+  const ATTACHED = words("My file is attached.");
+
+  test("with corrections in it says all there is to know", () => {
+    const { files, pullRequest, code } = planForMail(repository, [words(WRITTEN)]);
+    expect(code).toBe("fr");
+    expect(files["src/i18n/locales/common/fr.ts"]).toContain('"common.cancel": "Renoncer"');
+    expect(files["src/i18n/language-list.ts"]).toContain('"Ola Nowak"');
+    const { title, body } = pullRequest();
+    expect(title).toBe("Correct French (fr): 1 text");
+    expect(body).toContain("Sent in by email.");
+    expect(body).not.toContain("Closes");
+  });
+
+  test("with a file gives its credit and licence from its text", () => {
+    const sent = french(correction("common.cancel", "Renoncer"));
+    expect(mailed([ATTACHED, sent])).toMatchObject({ file: { code: "fr" }, credit: "Ola Nowak" });
+    expect(() => mailed([sent])).toThrow(/mine to share/);
+    expect(mailed([sent], { licensed: true, credit: "Jan" })).toMatchObject({ credit: "Jan" });
+  });
+
+  test("names nobody who didn't ask to be", () => {
+    const { files, pullRequest } = planForMail(repository, [words(correctionsText({ code: "fr", name: "Français" }, [{ from: "texts", key: "common.cancel", english: "Cancel", after: "Renoncer" }]), "")]);
+    expect(files).not.toHaveProperty(["src/i18n/language-list.ts"]);
+    expect(pullRequest().body).toContain("none asked for");
+  });
+
+  test.each([
+    ["hello", /which language/],
+    [words("The file is attached."), /which language/],
+    ["x\n".repeat(200_000), /too long/],
+    [WRITTEN, /mine to share/],
+    [words(WRITTEN.replaceAll("Renoncer", "Annuler")), /nothing in it differs/],
+    [words(WRITTEN.replaceAll("(fr)", "(hsb)")), /80%/],
+  ])("that can't go in says why: %.30s", (sent, reason) => {
+    expect(() => planForMail(repository, [sent])).toThrow(reason);
+  });
+
+  test("opens its pull request with words that fit in an address", () => {
+    const every = Object.fromEntries(Object.entries(CATALOGUES.en).map(([key, english]) => [key, { english, translation: marked(english, "fr") }]));
+    const { pullRequest } = planForMail(repository, [french(every)], { licensed: true });
+    const link = new URL(compareLink("translation/mail-fr", pullRequest));
+    expect(link.href.length).toBeLessThan(8000);
+    expect(link.pathname).toBe("/anthonyreimche/SafeLight/compare/main...translation/mail-fr");
+    expect(link.searchParams.get("title")).toMatch(/^Correct French/);
+    expect(link.searchParams.get("body")).toMatch(/\d+ more, in the files/);
+  });
+
+  describe("in a repository", () => {
+    const folder = mkdtempSync(join(tmpdir(), "safelight-mail-test-"));
+    const git = gitIn(folder);
+    const said = (...args: string[]) => git(args).toString().trim();
+    afterAll(() => rmSync(folder, { recursive: true, force: true }));
+
+    test("is never another one, as a git hook that runs this names its own", () => {
+      vi.stubEnv("GIT_DIR", join(folder, "elsewhere"));
+      const git = gitIn(folder);
+      git(["init", "--quiet", "--initial-branch=main"]);
+      expect(existsSync(join(folder, "elsewhere"))).toBe(false);
+      vi.unstubAllEnvs();
+    });
+
+    test("becomes a branch, and leaves the work that is going on alone", () => {
+      expect(existsSync(join(folder, ".git"))).toBe(true);
+      for (const [name, value] of [["user.name", "A"], ["user.email", "a@example.com"], ["commit.gpgsign", "false"]]) git(["config", name, value]);
+      writeFileSync(join(folder, "kept.txt"), "one");
+      git(["add", "."]);
+      git(["commit", "--quiet", "-m", "start"]);
+      writeFileSync(join(folder, "kept.txt"), "half done");
+      git(["add", "."]);
+
+      const files = { "src/i18n/locales/common/hsb.ts": "ż\n", "electron/locales/hsb.json": "{}\n" };
+      const branch = makeBranch(git, { base: "main", code: NEW, files, title: "Add it" });
+      expect(branch).toBe("translation/mail-hsb");
+      expect(said("log", "-1", "--format=%s", branch)).toBe("Add it");
+      expect(said("diff", "--name-only", "main", branch).split("\n").sort()).toEqual(Object.keys(files).sort());
+      expect(git(["show", `${branch}:src/i18n/locales/common/hsb.ts`]).toString()).toBe("ż\n");
+      expect(said("status", "--porcelain")).toBe("M  kept.txt");
+      expect(said("branch", "--show-current")).toBe("main");
+      expect(makeBranch(git, { base: "main", code: NEW, files, title: "Again" })).toBe("translation/mail-hsb-2");
+    });
+  });
+
+  test("is judged by the texts of a commit, whatever is checked out", () => {
+    const committed = atCommit("HEAD", gitIn(fileURLToPath(new URL("..", import.meta.url))));
+    expect(committed.areas()).toEqual(expect.arrayContaining(["common", "language"]));
+    expect(readLocale(committed.read("src/i18n/locales/common/fr.ts")!)).toHaveProperty(["common.cancel"]);
+    expect(JSON.parse(committed.read("electron/locales/fr.json")!)).toHaveProperty(["crash.quit"]);
+    expect(committed.read("src/i18n/locales/common/hsb.ts")).toBeNull();
   });
 });
 

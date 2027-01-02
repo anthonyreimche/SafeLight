@@ -300,6 +300,9 @@ export type WorkerResponse =
       // Set when the frame put off mask copies' prepasses: another render of the
       // same state draws them.
       prepassPending?: boolean;
+      // Set when the frame was drawn without stages whose program the driver is still
+      // building (program-wait.ts): another frame, unasked, shows them.
+      programPending?: boolean;
     }
   // Render `seq` had nothing to draw with or from: no renderer, or no source yet for
   // the photo the develop view moved to.

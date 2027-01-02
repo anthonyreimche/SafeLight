@@ -211,7 +211,11 @@ The built-in **Accessibility** extension (under **Extensions**) adds opt-in acco
 
 ### Adding or correcting a language
 
-You can translate Safelight into your own language, or fix a wording in one it has, without waiting for a release. It needs the desktop app.
+The easiest way is [the Translate page](https://anthonyreimche.github.io/SafeLight/site/translate.html): pick a language or add a new one, write the texts there and [send them in](#sending-it-in-for-everyone). You don't need Safelight for it.
+
+#### In a file, for your own Safelight
+
+You can also use your translation right away, without waiting for a release. It needs the desktop app.
 
 1. In **Preferences ▸ Interface**, under **Language**, choose **Save texts to translate…**, pick the language and choose **Save**. You get a file with every text in English, each with a place for its translation: Safelight's own, and those of the extensions that are on.
 2. Open the file in a text editor and write between the quotation marks after `"translation"`. Leave the rest as it is, names in braces such as `{name}` included. What is left to do comes first, and a text you leave empty shows in English, so you can stop anywhere.
@@ -229,13 +233,17 @@ For a language that isn't in the list, save the file for any other and change it
 
 #### Sending it in, for everyone
 
-1. Choose **Send a translation…** under **Language**, or open [the Translate page](https://anthonyreimche.github.io/SafeLight/site/translate.html), and drop your file on it. It is checked on the page, without being sent anywhere. You see how complete it is, and which texts can't be used and why.
-2. Choose **Send it in on GitHub**. A form opens with the language filled in: attach the same file, say what name to credit, and agree that the texts may be used under Safelight's licence, the GPL v3. You need a free GitHub account.
-3. A reply on GitHub says what was taken. To send a newer file, edit the form and put it in place of the first. Once it is accepted, it comes with the next release.
+1. Open [the Translate page](https://anthonyreimche.github.io/SafeLight/site/translate.html), or choose **Send a translation…** under **Language**. Pick your language, or find it by typing its name.
+2. Write. Each text stands in English beside a box. To correct a word, type it under **Find a text**, and write over it. For a new language, go from part to part: the page says how far you are, and **To do** shows only what is left. A text that can't be used says why. What you write is kept in your browser, so you can close the page and go on later, and **Save as a file** gives you a file that loads in Safelight.
+3. Choose **Send it in**, then one of two ways. Nothing is sent until you send it yourself:
+   - **On GitHub**, with a free account: a form opens. A reply there says what was taken.
+   - **By email**: your mail program opens with the address and the text.
 
-A new language comes with Safelight from 80% of Safelight's own texts, and the rest shows in English. Corrections can be as small as one word. Texts for extensions aren't taken in this way yet, as each extension keeps its own.
+   A few corrections go along by themselves. Larger ones are copied for you to paste, and a whole language is saved as a file for you to attach.
 
-**French, German, Simplified Chinese and Traditional Chinese** have not been read by a native speaker yet. If one of them is yours, your corrections help the most. Point at the **Language** list to see who translated the language you use.
+If you have a file from Safelight, drop it on the page to go on with it there.
+
+A new language comes with Safelight from 80% of Safelight's own texts, and the rest shows in English. Corrections can be as small as one word. Your texts are shared under Safelight's licence, the GPL v3, and your name stands beside the language if you give one: point at the **Language** list to see who translated the one you use. Texts for extensions aren't taken in this way yet, as each extension keeps its own.
 
 ### Keyboard shortcuts (defaults)
 

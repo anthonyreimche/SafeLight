@@ -54,6 +54,25 @@ describe("the live render status", () => {
     });
   });
 
+  it("says at once when frames go without a program still building, and when they no longer do", () => {
+    const building = () => useLiveStatus.getState().building;
+    noteLiveFrame({ overflowed: [], frameMs: 5 });
+    expect(building()).toBe(false);
+    noteLiveFrame({ overflowed: [], frameMs: 5, building: true });
+    expect(building()).toBe(true);
+    noteLiveFrame({ overflowed: [], frameMs: 5 });
+    expect(building()).toBe(false);
+  });
+
+  it.each([
+    ["the view goes", () => setLiveViewSource(null)],
+    ["the renderer is disposed", () => resetLiveStatus()],
+  ])("waits for no program once %s", (_, leave) => {
+    noteLiveFrame({ overflowed: [], frameMs: 5, building: true });
+    leave();
+    expect(useLiveStatus.getState().building).toBe(false);
+  });
+
   it("writes nothing while no live view is registered", () => {
     setLiveViewSource(null);
     noteProgramStatus({ programStages: ["a"], dormant: [] });

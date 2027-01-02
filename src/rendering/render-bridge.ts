@@ -258,7 +258,11 @@ export class RenderBridge {
         // A frame numbered below the source last handed over is the last photo's, still
         // in flight; a bindSource hit counts in the worker before it is answered here.
         if (this.servesLiveView && !this.sourceCleared && msg.sourceGen >= this.sourcesBound) {
-          noteLiveFrame({ overflowed: msg.overflowedStages ?? [], frameMs: this.mailbox.lastAnswerMs });
+          noteLiveFrame({
+            overflowed: msg.overflowedStages ?? [],
+            frameMs: this.mailbox.lastAnswerMs,
+            building: msg.programPending,
+          });
         }
         // Drawn even when the mailbox no longer waits for it (given up on, or from
         // before a re-init): it is still newer than what the view shows.

@@ -4006,6 +4006,16 @@ describe("DevelopCanvas saying which effects it can't apply", () => {
     expect(says(`Can't apply Contrast Equalizer or Colour Equalizer. ${TOO_MANY}`)).toBe(true);
   });
 
+  it("says an adjustment is getting ready while frames go without its program", async () => {
+    const { worker } = await open(photo(), true, CanvasView);
+    const bar = () => document.querySelector('[role="progressbar"]')?.getAttribute("aria-label");
+    await act(async () => worker.reply({ ...frameFor(worker.inFlight()!), programPending: true }));
+    await vi.waitFor(() => expect(bar()).toBe("Getting the adjustment ready"));
+    act(() => getRenderBridge().render(false));
+    await framesWithout(worker, []);
+    expect(bar()).toBeUndefined();
+  });
+
   it("says nothing once a frame runs them all", async () => {
     const { worker } = await open(photo(), true, CanvasView);
     await framesWithout(worker, ["colour-equaliser.rings"]);
