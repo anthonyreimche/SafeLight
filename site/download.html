@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="no-script">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8,444 +8,213 @@
 <meta property="og:title" content="Download Safelight">
 <meta property="og:description" content="Download the newest Safelight for Windows, macOS or Linux. Free and open source.">
 <meta property="og:type" content="website">
-<meta property="og:image" content="shots/og-cover.jpg">
-<meta name="theme-color" content="#16110F">
+<meta property="og:url" content="https://anthonyreimche.github.io/SafeLight/site/download.html">
+<meta property="og:image" content="https://anthonyreimche.github.io/SafeLight/site/shots/og-yours.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#14100c">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="fonts/afacad.css">
+<link rel="stylesheet" href="look.css">
 <script>document.documentElement.setAttribute("data-state", "loading");</script>
 <style>
-/* The closing poster of the photographer page, carried on: its twelve slices on the black field, printed in
-   black on the red while nothing is arriving. When a download starts the colour slices drop into place, and
-   the last four columns are swapped for the first-launch note: a red field over a paper one. */
-:root{
-  --paper:#F3ECE0;--ink:#16110F;--lamp:#E5172F;--blush:#F0BDB9;
-  --pad:clamp(20px,4.4vw,72px);
-  --gap:clamp(14px,1.7vw,26px);
-  --field:clamp(72px,9vw,150px);
-  --bleed:calc(-1 * (max(0px, (100vw - 1440px) / 2) + var(--pad)));
-  --edge:calc(max(0px, (100vw - 1440px) / 2) + var(--pad));
-  --g:10px;
-  /* The headline answers the window's height as well as its width, so the status, the file's name and the
-     first-launch note share the first screen on a laptop. Eight columns hold "Safelight 3.12.10" on a line. */
-  --h1:clamp(52px,min(8.9vw,15.5vh),132px);
-  --rest:calc(76px + 1.8 * var(--h1) + 250px);
-  --strip-h:clamp(150px,calc(100vh - var(--rest)),min(34vw,520px));
-}
-@supports (height:100svh){
-  :root{--strip-h:clamp(150px,calc(100svh - var(--rest)),min(34vw,520px))}
-}
-*,*::before,*::after{box-sizing:border-box}
-body{margin:0;background:var(--paper);color:var(--ink);font-family:'Afacad',system-ui,sans-serif;font-size:20px;line-height:1.45;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;overflow-x:clip}
-img{display:block;max-width:100%;height:auto}
-a{color:inherit;text-underline-offset:5px;text-decoration-thickness:2px}
-h1,h2,h3,p{margin:0}
-button{font:inherit;color:inherit}
-noscript{display:block}
-[hidden]{display:none!important}
-:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
-.on-ink :focus-visible,.dl-file.mine :focus-visible{outline-color:var(--paper)}
-.first-body :focus-visible{outline-color:var(--ink)}
-.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
-.wrap{max-width:1440px;margin:0 auto;padding:0 var(--pad)}
-.cols{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--gap)}
-.h2{font-weight:700;font-size:clamp(44px,6vw,96px);line-height:.9;letter-spacing:-.035em;text-wrap:balance}
-.on-ink{background:var(--ink);color:var(--paper)}
-
-.btn{display:inline-flex;align-items:center;justify-content:center;min-height:56px;padding:0 28px;border:3px solid var(--ink);background:var(--ink);color:var(--paper);font:inherit;font-weight:700;font-size:19px;line-height:1;text-decoration:none;cursor:pointer;transition:background-color 120ms ease-out,color 120ms ease-out}
-.btn:hover{background:transparent;color:var(--ink)}
-.btn-small{min-height:44px;padding:0 20px;font-size:17px}
-.btn-paper{background:var(--paper);color:var(--ink);border-color:var(--paper)}
-.btn-paper:hover{background:transparent;color:var(--paper)}
-.btn-lamp{background:var(--lamp);color:var(--paper);border-color:var(--lamp)}
-.btn-lamp:hover{background:var(--paper);color:var(--ink);border-color:var(--paper)}
-/* The page you are on: the button is held down. */
-.btn-paper[aria-current]{background:transparent;color:var(--paper)}
-.btn-paper[aria-current]:hover{background:var(--paper);color:var(--ink)}
-
-/* Nav */
-.nav-in{display:flex;align-items:center;justify-content:space-between;gap:16px;height:76px}
-.brand{display:inline-flex;align-items:center;gap:10px;min-height:44px;font-weight:700;font-size:22px;text-decoration:none}
-.brand img{height:36px;width:auto}
-.nav-links{display:flex;flex-wrap:wrap;gap:4px 28px;font-size:18px}
-.nav-links a{min-height:44px;display:inline-flex;align-items:center;text-decoration:none}
-.nav-links a:hover{text-decoration:underline}
-@media (max-width:720px){.nav-in{height:auto;flex-wrap:wrap;padding-top:10px;padding-bottom:10px}.nav-links{order:3;width:100%;justify-content:center}}
-
-/* The poster: twelve columns edge to edge. The slices stand in the first row, the status under the first
-   eight, and the first-launch note takes the last four columns of both rows once there is one. */
-.poster{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));grid-template-rows:var(--strip-h) auto;column-gap:var(--g)}
-.poster>i{grid-row:1;position:relative;overflow:hidden;isolation:isolate;background:var(--lamp)}
-.poster>i::before,.poster>i::after{content:"";position:absolute;inset:0;background:var(--src) 50% var(--y,50%)/cover no-repeat}
-/* Printed in black on the red; each slice is lifted to its own exposure so all twelve read. */
-.poster>i::before{filter:grayscale(1) brightness(var(--lift,1)) contrast(1.25);mix-blend-mode:multiply}
-.poster>i::after{inset:-1px;transform:translateY(-101%)}
-[data-state="downloading"] .poster>i::after{transform:none}
-/* The note stands where the last four slices were. */
-@media (min-width:981px){[data-state="downloading"] .poster>i:nth-of-type(n+9){display:none}}
-/* GitHub did not answer: nothing arrived, so the strips stand empty. */
-[data-state="failed"] .poster>i{background:none;border:3px solid var(--paper)}
-[data-state="failed"] .poster>i::before,[data-state="failed"] .poster>i::after{content:none}
-
-.status{grid-column:1/9;grid-row:2;min-width:0;padding:clamp(18px,3vh,30px) var(--gap) clamp(22px,3.6vh,40px) var(--edge)}
-.title{font-weight:700;font-size:var(--h1);line-height:.9;letter-spacing:-.045em;font-variant-numeric:proportional-nums;text-wrap:balance}
-.wait{display:none}
-[data-state="loading"] .wait{display:block;width:0;height:3px;margin-top:clamp(16px,2.4vh,26px);background:var(--paper)}
-.meta{margin-top:clamp(14px,2.2vh,24px);font-size:24px;line-height:1.25;max-width:32em}
-.file{margin-top:8px;font-weight:700;font-size:clamp(22px,2vw,28px);line-height:1.2;letter-spacing:-.01em;overflow-wrap:anywhere}
-.direct{margin-top:8px;font-size:21px;line-height:1.4}
-.meta:empty,.file:empty,.direct:empty{display:none}
-.direct span{display:block}
-.meta a,.direct a:not(.btn){display:inline-block;padding:10px 0;margin:-10px 0;font-weight:700}
-[data-state="failed"] .status{display:grid;grid-template-columns:minmax(0,1fr);justify-items:start}
-[data-state="failed"] .direct{margin-top:18px}
-
-/* First launch: the swapped columns. Red where the slices were, paper for the words. */
-.first{grid-column:9/13;grid-row:1/3;position:relative;z-index:2;display:flex;flex-direction:column;min-width:0}
-.first::before{content:"";flex:none;height:var(--strip-h);background:var(--lamp)}
-.first-body{flex:1;display:flex;flex-direction:column;align-items:flex-start;gap:12px;padding:clamp(18px,3vh,30px) max(var(--pad),24px) clamp(22px,3.6vh,40px) clamp(20px,2vw,30px);background:var(--paper);color:var(--ink)}
-.first-body h2{font-weight:700;font-size:clamp(34px,min(3.9vw,6.6vh),56px);line-height:.92;letter-spacing:-.035em}
-.first-text{font-size:clamp(20px,1.6vw,23px);line-height:1.3;max-width:24em;text-wrap:pretty}
-.first-text b{font-weight:700}
-.first-text code{font-family:inherit}
-.first-text>code{padding:0 .28em;background:var(--ink);color:var(--paper);font-weight:700;font-size:.9em;white-space:nowrap}
-.cmd{display:flex;flex-wrap:wrap;align-items:stretch;max-width:100%}
-.dl-cmd{display:flex;align-items:center;min-height:48px;font-family:inherit;padding:6px clamp(10px,3vw,16px);background:var(--ink);color:var(--paper);font-weight:700;font-size:clamp(14px,min(4.1vw,1.25vw + 4px),19px);line-height:1.2;white-space:nowrap;user-select:all;-webkit-user-select:all}
-.cmd .btn{min-height:48px;border-color:var(--ink);background:var(--paper);color:var(--ink)}
-.cmd .btn:hover{background:var(--ink);color:var(--paper)}
-.first-guide{margin-top:auto;padding-top:4px;font-weight:700;font-size:19px;line-height:1.4}
-.first-guide a{display:inline-block;padding:10px 0;margin:-10px 0}
-
-/* Every download, set as an index: the system on the left, its files in rows. */
-.all{padding:clamp(44px,5.4vw,80px) 0 var(--field);overflow-x:clip}
-.all .h2{margin-bottom:clamp(26px,3.2vw,48px)}
-.dl-os{align-items:start;border-top:3px solid var(--ink)}
-.dl-os:last-child{border-bottom:3px solid var(--ink)}
-.dl-os h3{grid-column:1/4;padding-top:14px;font-weight:700;font-size:clamp(34px,4.6vw,66px);line-height:1;letter-spacing:-.04em}
-.dl-rows{grid-column:4/13}
-.dl-file{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) 5.4em minmax(108px,auto);align-items:center;column-gap:var(--gap);min-height:76px;padding:12px 0}
-.dl-file+.dl-file{border-top:1px solid var(--ink)}
-.dl-kind{font-weight:700;font-size:22px;line-height:1.15;letter-spacing:-.01em}
-.dl-tag{display:block;margin-top:3px;font-size:19px;letter-spacing:0}
-.dl-name{font-size:18px;line-height:1.25;overflow-wrap:anywhere}
-.dl-size{font-size:18px;text-align:right;white-space:nowrap}
-.dl-get{justify-self:end}
-a.dl-get:not(.btn){display:inline-flex;align-items:center;min-height:44px;font-weight:700;font-size:19px}
-a.dl-get:not(.btn):hover{text-decoration-thickness:4px}
-/* This computer's file: the black bar, run off the edge of the page. */
-.dl-file.mine{color:var(--paper)}
-.dl-file.mine::before{content:"";position:absolute;inset:-1px var(--bleed) -1px calc(var(--gap) / -2);background:var(--ink)}
-.dl-file.mine>*{position:relative}
-.dl-file.mine+.dl-file{border-top-color:transparent}
-.dl-links{grid-column:4/13;display:flex;flex-wrap:wrap;gap:4px 32px;margin-top:18px;font-weight:700;font-size:20px}
-.dl-links a{min-height:44px;display:inline-flex;align-items:center}
-
-footer{border-top:1px solid color-mix(in srgb,var(--paper) 30%,transparent)}
-.foot{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:32px;padding-top:40px;padding-bottom:56px}
-.foot-brand{display:flex;align-items:center;gap:16px;font-size:17px;line-height:1.4}
-.foot-brand img{height:60px;width:auto}
-.foot-links{display:flex;flex-wrap:wrap;gap:0 24px;font-size:17px}
-.foot-links a{min-height:44px;display:inline-flex;align-items:center;text-decoration:none}
-.foot-links a:hover{text-decoration:underline}
-
-@media (max-width:1180px){
-  .dl-os{display:block}
-  .dl-os h3{padding:16px 0 8px}
-  .dl-links{grid-column:1/-1}
-  .dl-file.mine::before{left:var(--bleed)}
-}
-/* Narrower than the note can stand beside the status: one column, six slices, the note under the status. */
-@media (max-width:980px){
-  :root{--h1:clamp(48px,min(15vw,11vh),120px);--strip-h:clamp(88px,min(27vw,17vh),260px);--g:6px}
-  .poster{grid-template-columns:repeat(6,minmax(0,1fr));grid-template-rows:var(--strip-h) auto auto}
-  .poster>i:nth-of-type(even){display:none}
-  .status{grid-column:1/-1;padding:16px var(--pad) 20px}
-  .meta{font-size:21px}
-  .first{grid-column:1/-1;grid-row:3}
-  .first::before{height:10px}
-  .first-body{padding:18px var(--pad) 24px;gap:10px}
-  .first-guide{margin-top:4px}
-}
-@media (max-width:760px){
-  .dl-file{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"kind get" "name size";row-gap:4px;min-height:0;padding:13px 0 15px}
-  .dl-kind{grid-area:kind}
-  .dl-get{grid-area:get}
-  .dl-name{grid-area:name}
-  .dl-size{grid-area:size}
-}
-
-/* The one load sequence: as the download starts the colour slices drop into place, one after another, and
-   the note comes down with them. Transitions, so nothing falls twice. */
-@media (prefers-reduced-motion: no-preference){
-  [data-state="downloading"] .poster>i::after{transition:transform 620ms cubic-bezier(.2,.75,.25,1) calc(var(--i) * 50ms + 60ms)}
-  [data-state="downloading"] .first{animation:drop 520ms cubic-bezier(.2,.75,.25,1) 120ms backwards}
-  [data-state="loading"] .wait{animation:wait 8s linear forwards}
-}
-@keyframes drop{from{clip-path:inset(0 0 100% 0)}to{clip-path:inset(0)}}
-@keyframes wait{to{width:100%}}
+/* Six people's windows, a strip of each. They wait in the dark, and come on one by one once the file is on its way. */
+.strips{display:grid;grid-template-columns:repeat(6,1fr);height:clamp(180px,40svh,420px)}
+.strips i{background:url(img/strips.avif) calc(var(--i)*20%) 50%/600% auto;background-size:cover;background-size:600% 100%;transition:filter 500ms calc(var(--i)*90ms),opacity 500ms calc(var(--i)*90ms)}
+[data-state=loading] .strips i,[data-state=failed] .strips i{filter:grayscale(1);opacity:.28}
+.now{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px 56px;padding:32px var(--pad) 48px}
+.now h2{font-weight:700;font-size:clamp(38px,3.6vw,64px);line-height:.98;letter-spacing:-.035em;text-wrap:balance}
+.now p{margin-top:12px;text-wrap:pretty}
+.now .file{font-weight:700;overflow-wrap:anywhere}
+.now h3{font-weight:700;font-size:26px;line-height:1.1;letter-spacing:-.02em}
+.now code{font:16px/1.4 ui-monospace,"Cascadia Code",Consolas,Menlo,monospace;overflow-wrap:anywhere}
+.command{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-top:12px;padding:12px 14px;background:var(--deep)}
+.command code{flex:1 1 16em}
+.system{padding:12px 0 2px;color:var(--quiet);font-weight:400;font-size:17px}
+.get small a+a{margin-left:14px}
+@media (max-width:1060px){.strips{height:150px}.now{grid-template-columns:minmax(0,1fr);padding:22px var(--pad) 32px}.split .main{order:0;border-top:0}.split .reach{border-top:1px solid var(--line)}}
 </style>
 </head>
-<body>
-
-<div class="on-ink">
-<nav class="nav">
-<div class="wrap nav-in sl-nav">
-<a class="brand" href="index.html" aria-label="Safelight home"><img src="img/logo-icon.png" alt="">Safelight</a>
-<div class="nav-links sl-nav-links">
-<a href="index.html">Photographers</a>
+<body data-skin="amber" data-controls="stock">
+<nav class="nav" aria-label="Main">
+<a class="brand" href="index.html" aria-label="Safelight home"><img src="img/logo-icon.png" alt="" width="57" height="34">Safelight</a>
+<div class="nav-links">
+<a href="extensions.html">Extensions</a>
+<a href="https://github.com/anthonyreimche/SafeLight/blob/main/docs/user/README.md" target="_blank" rel="noopener">Manual</a>
 <a href="developers.html">Developers</a>
-<a href="labs.html">Labs</a>
 </div>
-<a class="btn btn-small btn-paper" href="download.html" aria-current="page">Download</a>
-</div>
+<a class="cta" href="download.html" aria-current="page">Download</a>
 </nav>
 
-<header class="poster" id="poster">
-<i aria-hidden="true" style="--i:0;--src:url(img/ph-strip-01.webp);--lift:1.9"></i><i aria-hidden="true" style="--i:1;--src:url(img/ph-strip-02.webp);--lift:1.25"></i><i aria-hidden="true" style="--i:2;--src:url(img/ph-strip-03.webp);--y:66%;--lift:1.25"></i><i aria-hidden="true" style="--i:3;--src:url(img/ph-strip-04.webp)"></i><i aria-hidden="true" style="--i:4;--src:url(img/ph-strip-05.webp);--y:20%;--lift:1.75"></i><i aria-hidden="true" style="--i:5;--src:url(img/ph-strip-06.webp);--y:35%;--lift:1.7"></i><i aria-hidden="true" style="--i:6;--src:url(img/ph-strip-07.webp);--y:59%"></i><i aria-hidden="true" style="--i:7;--src:url(img/ph-strip-08.webp);--y:19%"></i><i aria-hidden="true" style="--i:8;--src:url(img/ph-strip-09.webp);--y:12%;--lift:1.4"></i><i aria-hidden="true" style="--i:9;--src:url(img/ph-strip-10.webp);--y:94%;--lift:2.05"></i><i aria-hidden="true" style="--i:10;--src:url(img/ph-strip-11.webp);--y:30%;--lift:2.6"></i><i aria-hidden="true" style="--i:11;--src:url(img/ph-strip-12.webp);--y:23%"></i>
-<div class="status">
-<h1 class="title" id="title" aria-live="polite">Download Safelight</h1>
-<i class="wait" aria-hidden="true"></i>
-<p class="meta" id="meta"></p>
-<p class="file" id="file"></p>
-<p class="direct" id="direct"></p>
-<noscript><p class="meta">The downloads are on the <a href="https://github.com/anthonyreimche/SafeLight/releases/latest">releases page</a>.</p></noscript>
-</div>
-<aside class="first" id="note" role="note" hidden></aside>
+<header class="top">
+<h1><span class="half-title">More <em>free</em>,</span> <span class="half-title">less <em>fee</em>.</span></h1>
+<p>No account, no trial and no paid edition. Safelight is open source, for Windows, macOS and Linux.</p>
 </header>
-</div>
 
-<main>
-<section class="all" id="all" aria-labelledby="all-title" hidden>
-<div class="wrap">
-<h2 class="h2" id="all-title">Every download</h2>
-<div id="files"></div>
-<div class="cols"><p class="dl-links" id="links"></p></div>
+<div class="split">
+<main class="main">
+<div class="strips" aria-hidden="true"><i style="--i:0"></i><i style="--i:1"></i><i style="--i:2"></i><i style="--i:3"></i><i style="--i:4"></i><i style="--i:5"></i></div>
+<div class="now">
+<div role="status">
+<h2 id="title">Download Safelight</h2>
+<p id="meta"></p>
+<p class="file" id="file"></p>
+<p id="direct"></p>
+<noscript><p>The downloads are on the <a href="https://github.com/anthonyreimche/SafeLight/releases/latest">releases page</a>.</p></noscript>
 </div>
-</section>
+<section id="note" aria-labelledby="note-title" hidden></section>
+</div>
 </main>
 
-<footer class="on-ink">
-<div class="wrap foot">
-<div class="foot-brand">
-<img src="img/logo-icon.png" alt="Safelight">
-<span>A lean core plus the open source extension library.<br>Named for the red lamp photographers print by.<br>Photographs by Anthony Reimche.</span>
-</div>
-<div class="foot-links">
-<a href="index.html">Photographers</a>
-<a href="developers.html">Developers</a>
-<a href="labs.html">Labs</a>
-<a href="press.html">Press kit</a>
-<a href="https://github.com/anthonyreimche/SafeLight/blob/main/docs/user/README.md" target="_blank" rel="noopener">Manual</a>
-<a href="https://github.com/anthonyreimche/SafeLight" target="_blank" rel="noopener">GitHub</a>
-<a href="https://github.com/anthonyreimche/SafeLight/blob/main/PRIVACY.md" target="_blank" rel="noopener">Privacy</a>
+<div class="side">
+<div class="reach" id="files"></div>
+<div class="get">
+<a class="cta" id="again" href="https://github.com/anthonyreimche/SafeLight/releases/latest">Open the releases page</a>
+<small><a id="notes" href="https://github.com/anthonyreimche/SafeLight/releases/latest">Release notes</a> <a href="https://github.com/anthonyreimche/SafeLight/releases">All releases</a></small>
 </div>
 </div>
+</div>
+
+<footer class="foot">
+<p>Tools come and go. The safelight stays on.</p>
+<ul>
+<li class="small-only"><a href="extensions.html">Extensions</a></li>
+<li class="small-only"><a href="https://github.com/anthonyreimche/SafeLight/blob/main/docs/user/README.md" target="_blank" rel="noopener">Manual</a></li>
+<li class="small-only"><a href="developers.html">Developers</a></li>
+<li><a href="press.html">Press</a></li>
+<li><a href="registry.html">Registry</a></li>
+<li><a href="https://github.com/anthonyreimche/SafeLight" target="_blank" rel="noopener">GitHub</a></li>
+<li><a href="https://github.com/anthonyreimche/SafeLight/blob/main/PRIVACY.md" target="_blank" rel="noopener">Privacy</a></li>
+</ul>
 </footer>
 
+<script src="look.js"></script>
+<script src="release.js"></script>
 <script>
+// Finds the newest release, starts the file for the visitor's system, and lists every other one.
 (function () {
   "use strict";
-  var REPO = "https://github.com/anthonyreimche/SafeLight";
-  var API = "https://api.github.com/repos/anthonyreimche/SafeLight/releases/latest";
-  var GUIDE = REPO + "/blob/main/docs/user/installation.md#troubleshooting";
+  const REPO = "https://github.com/anthonyreimche/SafeLight";
+  const GUIDE = REPO + "/blob/main/docs/user/installation.md#troubleshooting";
+  const RELEASE = window.SafelightRelease;
+  const byId = (id) => document.getElementById(id);
 
-  // Every kind of file a release carries, in list order. `target` marks the
-  // one a detected system downloads.
-  var KINDS = [
-    { os: "Windows", kind: "Installer", test: /\.exe$/i, target: "windows" },
-    { os: "macOS", kind: "Apple Silicon", test: /-arm64\.dmg$/i, target: "mac-arm" },
-    { os: "macOS", kind: "Intel", test: /^(?!.*-arm64\.dmg$).*\.dmg$/i, target: "mac-intel" },
-    { os: "Linux", kind: "AppImage", test: /\.AppImage$/i, target: "linux" },
-    { os: "Linux", kind: "Debian and Ubuntu (.deb)", test: /\.deb$/i },
-    { os: "Linux", kind: "Fedora and openSUSE (.rpm)", test: /\.rpm$/i },
-    { os: "Linux", kind: "Arch (.pacman)", test: /\.pacman$/i },
-    { os: "Linux", kind: "Flatpak", test: /\.flatpak$/i },
-  ];
-  var SYSTEM = { windows: "Windows", "mac-arm": "macOS (Apple Silicon)", "mac-intel": "macOS (Intel)", linux: "Linux" };
-  var NOTE = {
+  const SYSTEM = { windows: "Windows", "mac-arm": "macOS (Apple Silicon)", "mac-intel": "macOS (Intel)", linux: "Linux" };
+  /** The page takes after the visitor's system. */
+  const SKIN = { Windows: "slate", macOS: "latte", Linux: "solar-dark" };
+  const NOTE = {
     windows: "The first time, Windows may say it protected your PC. Choose <b>More info</b>, then <b>Run anyway</b>.",
-    mac: "The first time, macOS says it couldn't verify Safelight. Drag it to Applications, open it once, then choose <b>System Settings ▸ Privacy &amp; Security ▸ Open Anyway</b>. Or run this in Terminal:<code class=\"dl-cmd\">xattr -cr /Applications/Safelight.app</code>",
-    linux: "Make the AppImage executable with <code>chmod +x</code>, then run it. The Debian, Fedora, Arch and Flatpak packages are listed below.",
+    mac: "The first time, macOS says it couldn't verify Safelight. Drag it to Applications, open it once, then choose <b>System Settings ▸ Privacy &amp; Security ▸ Open Anyway</b>. Or run this in Terminal:<code data-command>xattr -cr /Applications/Safelight.app</code>",
+    linux: "Make the AppImage executable with <code>chmod +x</code>, then run it. The Debian, Fedora, Arch and Flatpak packages are in the list.",
   };
 
-  function el(tag, props) {
-    var node = Object.assign(document.createElement(tag), props);
-    node.append.apply(node, Array.prototype.slice.call(arguments, 2));
+  function el(tag, props, ...children) {
+    const node = Object.assign(document.createElement(tag), props);
+    node.append(...children);
     return node;
   }
-  function link(href, text, props) {
-    return el("a", Object.assign({ href: href }, props), text);
-  }
-  function megabytes(bytes) {
-    return (bytes / 1e6).toFixed(1) + " MB";
-  }
-  function released(iso) {
-    return new Date(iso).toLocaleDateString("en-CA", { day: "numeric", month: "long", year: "numeric" });
-  }
+  const link = (href, text, props) => el("a", { href, ...props }, text);
+  const megabytes = (bytes) => (bytes / 1e6).toFixed(1) + " MB";
+  const released = (iso) => new Date(iso).toLocaleDateString("en-CA", { day: "numeric", month: "long", year: "numeric" });
 
-  // Browsers without userAgentData (Safari, Firefox) can't tell an Intel Mac
-  // from Apple Silicon, so Apple Silicon is the default and the Intel file is
-  // offered next to it.
-  function detectTarget() {
-    var data = navigator.userAgentData;
-    var ua = navigator.userAgent;
-    var platform = data ? data.platform : "";
-    if ((data && data.mobile) || /Android|iPhone|iPad|iPod|CrOS/.test(ua) || platform === "Chrome OS") return Promise.resolve(null);
-    if (platform === "Windows" || (!platform && /Windows/.test(ua))) return Promise.resolve("windows");
-    if (platform === "macOS" || (!platform && /Macintosh/.test(ua))) {
-      if (navigator.maxTouchPoints > 1) return Promise.resolve(null);
-      if (!data) return Promise.resolve("mac-arm");
-      return data
-        .getHighEntropyValues(["architecture"])
-        .catch(function () { return {}; })
-        .then(function (hints) { return hints.architecture === "x86" ? "mac-intel" : "mac-arm"; });
-    }
-    if (platform === "Linux" || (!platform && /Linux|X11/.test(ua))) return Promise.resolve("linux");
-    return Promise.resolve(null);
-  }
-
-  function latestRelease() {
-    var abort = new AbortController();
-    var timer = setTimeout(function () { abort.abort(); }, 8000);
-    return fetch(API, { headers: { Accept: "application/vnd.github+json" }, signal: abort.signal })
-      .then(function (res) {
-        if (!res.ok) throw new Error("GitHub answered " + res.status);
-        return res.json();
-      })
-      .finally(function () { clearTimeout(timer); });
-  }
-
-  // One line per sentence: a new line starts after each full stop.
-  function sentences(parts) {
-    var lines = [];
-    var line = [];
-    parts.forEach(function (part) {
-      line.push(part);
-      if (part === ".") {
-        lines.push(el.apply(null, ["span", {}].concat(line)));
-        line = [];
-      }
-    });
-    return lines.concat(line);
-  }
-
-  // The Terminal command gets a button that copies it and says so; where the
-  // clipboard is out of reach the command is selected instead.
+  /** The Terminal command gets a button that copies it and says so. Where the clipboard is out of reach it is selected instead. */
   function withCopy(command) {
-    var button = el("button", { type: "button", className: "btn btn-small" }, "Copy");
-    var said = el("span", { className: "sr" });
-    said.setAttribute("role", "status");
+    const button = el("button", { type: "button", className: "cta small" }, "Copy");
+    const told = el("span", { className: "sr" });
+    told.setAttribute("role", "status");
     function say(label, sentence) {
       button.textContent = label;
-      said.textContent = sentence;
-      setTimeout(function () { button.textContent = "Copy"; }, 1800);
+      told.textContent = sentence;
+      setTimeout(() => { button.textContent = "Copy"; }, 1800);
     }
     function select() {
-      var range = document.createRange();
-      range.selectNodeContents(command);
-      var selection = window.getSelection();
-      selection.removeAllRanges();
-      selection.addRange(range);
+      window.getSelection().selectAllChildren(command);
       say("Selected", "The command is selected. Copy it from here.");
     }
-    button.addEventListener("click", function () {
+    button.addEventListener("click", () => {
       if (!navigator.clipboard || !navigator.clipboard.writeText) return select();
-      navigator.clipboard.writeText(command.textContent).then(function () { say("Copied", "Copied to the clipboard."); }, select);
+      navigator.clipboard.writeText(command.textContent).then(() => say("Copied", "Copied to the clipboard."), select);
     });
-    var row = el("span", { className: "cmd" });
+    const row = el("span", { className: "command" });
     command.replaceWith(row);
-    row.append(command, button, said);
+    row.append(command, button, told);
   }
 
-  // What the page shows. `state` is read by the stylesheet: "downloading" brings the colour slices
-  // and the first-launch note, "failed" empties the strips, "pick" leaves the print as it is.
-  function show(o) {
-    document.getElementById("title").textContent = o.title;
-    document.getElementById("meta").replaceChildren.apply(document.getElementById("meta"), o.meta || []);
-    document.getElementById("file").textContent = o.file || "";
-    document.getElementById("direct").replaceChildren.apply(document.getElementById("direct"), sentences(o.direct || []));
-    var box = document.getElementById("note");
-    box.hidden = !o.note;
-    if (o.note) {
-      box.innerHTML = '<div class="first-body"><h2>First launch</h2><p class="first-text">' + o.note + '</p><p class="first-guide"><a href="' + GUIDE + '">Full install guide</a></p></div>';
-      var text = box.querySelector(".first-text");
-      var command = text.querySelector(".dl-cmd");
-      if (command) {
-        text.after(command);
-        withCopy(command);
-      }
+  /** `state` is read by the stylesheet: the strips wait, or come on. */
+  function show({ state, title, meta = [], file = "", direct = [], note = "" }) {
+    byId("title").textContent = title;
+    byId("meta").replaceChildren(...meta);
+    byId("file").textContent = file;
+    byId("direct").replaceChildren(...direct);
+    const box = byId("note");
+    box.hidden = !note;
+    if (note) {
+      const steps = el("p", { innerHTML: note });
+      box.replaceChildren(el("h3", { id: "note-title" }, "First launch"), steps, el("p", {}, link(GUIDE, "Full install guide")));
+      const command = box.querySelector("[data-command]");
+      if (command) withCopy(command);
     }
-    // Reading a width first settles the waiting look the colour slices drop over.
     void document.body.offsetWidth;
-    document.documentElement.setAttribute("data-state", o.state);
+    document.documentElement.setAttribute("data-state", state);
   }
 
-  function listFiles(release, mine) {
-    var files = document.getElementById("files");
-    ["Windows", "macOS", "Linux"].forEach(function (os) {
-      var rows = [];
-      KINDS.filter(function (k) { return k.os === os; }).forEach(function (k) {
-        release.assets.filter(function (a) { return k.test.test(a.name); }).forEach(function (a) {
-          var here = a === mine;
-          rows.push(
-            el("div", { className: "dl-file" + (here ? " mine" : "") },
-              el("span", { className: "dl-kind" }, k.kind, here ? el("span", { className: "dl-tag" }, "This computer") : ""),
-              el("span", { className: "dl-name" }, a.name),
-              el("span", { className: "dl-size" }, megabytes(a.size)),
-              link(a.browser_download_url, "Download", { className: here ? "dl-get btn btn-small btn-paper" : "dl-get", ariaLabel: "Download " + a.name })),
-          );
-        });
-      });
-      if (rows.length) files.append(el("section", { className: "cols dl-os dl-os-" + os.toLowerCase() }, el("h3", {}, os), el.apply(null, ["div", { className: "dl-rows" }].concat(rows))));
+  function list(release, mine) {
+    const files = byId("files");
+    for (const os of ["Windows", "macOS", "Linux"]) {
+      const rows = RELEASE.KINDS.filter((kind) => kind.os === os).flatMap((kind) =>
+        release.assets.filter((asset) => kind.test.test(asset.name)).map((asset) => {
+          const row = link(asset.browser_download_url, kind.kind, { title: asset.name, ariaLabel: `${os}, ${kind.kind}, ${megabytes(asset.size)}` });
+          row.append(el("em", {}, megabytes(asset.size)));
+          if (asset === mine) row.setAttribute("aria-current", "true");
+          return el("li", {}, row);
+        }),
+      );
+      if (rows.length) files.append(el("h2", { className: "system" }, os), el("ul", { className: "picks" }, ...rows));
+    }
+    byId("notes").href = release.html_url;
+  }
+
+  /** Safari drops what is still loading when a download starts, so the page gets up to 3 seconds to finish first. */
+  function settled() {
+    if (document.readyState === "complete") return Promise.resolve();
+    return new Promise((go) => {
+      window.addEventListener("load", go, { once: true });
+      setTimeout(go, 3000);
     });
-    document.getElementById("links").replaceChildren(link(release.html_url, "Release notes"), link(REPO + "/releases", "All releases"));
-    document.getElementById("all").hidden = false;
   }
 
-  document.getElementById("title").textContent = "Finding the newest Safelight…";
-  Promise.all([detectTarget(), latestRelease().catch(function () { return null; })]).then(function (got) {
-    var target = got[0];
-    var release = got[1];
+  byId("title").textContent = "Finding the newest Safelight…";
+  Promise.all([RELEASE.detectTarget(), RELEASE.latest().catch(() => null)]).then(([target, release]) => {
+    const os = RELEASE.family(target);
+    if (os) window.SafelightLook.wear(SKIN[os]);
     if (!release || !Array.isArray(release.assets)) {
-      show({
-        state: "failed",
-        title: "GitHub didn't answer",
-        meta: ["The downloads are on the releases page."],
-        direct: [link(REPO + "/releases/latest", "Open the releases page", { className: "btn btn-lamp" })],
-      });
+      show({ state: "failed", title: "GitHub didn't answer", meta: ["The downloads are on the releases page."] });
       return;
     }
-    var version = String(release.tag_name).replace(/^v/, "");
-    function fileFor(t) {
-      var kind = KINDS.find(function (k) { return k.target === t; });
-      return release.assets.find(function (a) { return kind.test.test(a.name); });
-    }
-    var asset = target && fileFor(target);
-    listFiles(release, asset);
-    if (!target) {
-      show({ state: "pick", title: "Safelight is a desktop app", meta: ["Pick a download for Windows, macOS or Linux."] });
+    const version = RELEASE.version(release);
+    const asset = RELEASE.fileFor(release, target);
+    list(release, asset);
+    if (!os) {
+      show({ state: "pick", title: "Safelight is a desktop app", meta: ["Pick a download for Windows, macOS or Linux, and open it on that computer."] });
       return;
     }
     if (!asset) {
-      show({
-        state: "pick",
-        title: "Safelight " + version,
-        meta: ["This release has no download for " + SYSTEM[target] + " yet. Pick another one below or see ", link(REPO + "/releases", "all releases"), "."],
-      });
+      show({ state: "pick", title: "Safelight " + version, meta: [`This release has no download for ${SYSTEM[target]} yet. Pick another one, or see `, link(REPO + "/releases", "all releases"), "."] });
       return;
     }
-    var direct = ["Didn't start? ", link(asset.browser_download_url, "Download it directly"), "."];
-    var otherMac = { "mac-arm": "mac-intel", "mac-intel": "mac-arm" }[target];
-    var other = otherMac && fileFor(otherMac);
-    if (other) direct.push(target === "mac-arm" ? " On an Intel Mac? " : " On Apple Silicon? ", link(other.browser_download_url, "Get that version"), ".");
+    const again = byId("again");
+    again.href = asset.browser_download_url;
+    again.textContent = "Download it again";
+    const other = { "mac-arm": "mac-intel", "mac-intel": "mac-arm" }[target];
+    const otherFile = other && RELEASE.fileFor(release, other);
     show({
       state: "downloading",
       title: "Downloading Safelight " + version,
-      meta: ["For " + SYSTEM[target] + ", " + megabytes(asset.size) + ", released " + released(release.published_at) + ". Free."],
+      meta: [`For ${SYSTEM[target]}, ${megabytes(asset.size)}, released ${released(release.published_at)}.`],
       file: asset.name,
-      direct: direct,
-      note: NOTE[target.indexOf("mac") === 0 ? "mac" : target],
+      direct: otherFile ? [target === "mac-arm" ? "On an Intel Mac? " : "On Apple Silicon? ", link(otherFile.browser_download_url, "Get that version"), "."] : [],
+      note: NOTE[target.startsWith("mac") ? "mac" : target],
     });
-    location.assign(asset.browser_download_url);
+    settled().then(() => location.assign(asset.browser_download_url));
   });
 })();
 </script>

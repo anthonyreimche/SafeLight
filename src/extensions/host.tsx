@@ -29,6 +29,8 @@ import {
   registerLibrarySort,
   registerThumbnailBadge,
   unregisterThumbnailBadge,
+  registerThumbnailFinisher,
+  unregisterThumbnailFinisher,
   registerModule,
   registerPanel,
   registerPanelHeaderAccessory,
@@ -168,10 +170,11 @@ import {
   proPhotoAt8Bit,
   renderPhotosToBlobs,
 } from "@/modules/export/export-image";
-import { getPhotoData, putPhotoData } from "@/state/photo-blob-store";
+import { getLocalPhotoData, getPhotoData, putLocalPhotoData, putPhotoData } from "@/state/photo-blob-store";
 import { readEmbeddedPreview } from "@/catalog/embedded-preview";
 import { applyBagPatch } from "@/catalog/stored-edit";
 import { applyParamPatches, settledLook } from "@/catalog/param-patches";
+import { watchReturnedParts } from "@/state/drawn-without";
 import { refreshStoredThumbnails } from "@/state/edited-thumbnail";
 import { requestThumbnail } from "@/state/thumbnail-loader";
 import {
@@ -197,6 +200,7 @@ import { isFilterActive, RATING_OP_SYMBOLS } from "@/modules/library/visible-pho
 import { readMetadata } from "@/modules/library/read-metadata";
 import { useWelcomeStage } from "@/modules/welcome/stage-context";
 import { isRawName, isSupportedName } from "@/catalog/photo-names";
+import { fileFormat } from "@/catalog/decoder-formats";
 import { onMemoryCards, useMemoryCards } from "@/project/memory-cards";
 import { expandName, renderFolder, renderName, unknownTokens } from "@/catalog/naming";
 import { t } from "@/i18n";
@@ -215,6 +219,8 @@ import { gitAPI } from "./git";
 import { mayUseGit } from "./git-permission";
 import { registerHistorySection } from "@/git/sections";
 import { historyHooks } from "@/git/hooks";
+import { layersAPI } from "./layers";
+import { removeLocalPhotoDataFromHistory } from "@/git/local-data";
 import { exportPreset, importPresetFile, pickPresetFile, presetPickerAccept } from "@/modules/develop/preset-io";
 import { readRange, saveBytes, saveText } from "./api/files";
 import { presetFields, summarizePreset } from "@/modules/develop/preset-summary";
@@ -513,6 +519,8 @@ export function makeScopedAPI(
       registerHistorySection(extensionId, section),
     ),
     unregisterThumbnailBadge: (id) => unregisterThumbnailBadge(extensionId, id),
+    registerThumbnailFinisher: (c) => registerThumbnailFinisher(extensionId, c),
+    unregisterThumbnailFinisher: (id) => unregisterThumbnailFinisher(extensionId, id),
     registerGridMenuItem: (c) => registerGridMenuItem(extensionId, c),
     unregisterGridMenuItem: (id) => unregisterGridMenuItem(extensionId, id),
     registerStylesheet: (c) => registerStylesheet(extensionId, c),
@@ -696,6 +704,8 @@ export function makeScopedAPI(
           opts,
         ),
       putPhotoData: (key, data, photoId) => putPhotoData(`${extensionId}.${key}`, data, photoId),
+      putLocalPhotoData: (key, data, photoId) => putLocalPhotoData(`${extensionId}.${key}`, data, photoId),
+      removeLocalPhotoDataFromHistory: (key) => removeLocalPhotoDataFromHistory(extensionId, key),
       setPickDrag: (tool) => setPickDrag(extensionId, tool),
       usePickDragHeld: () => usePickDragStore((s) => s.held?.owner === extensionId),
       setCanvasTool: (tool) => setCanvasTool(extensionId, tool),
@@ -762,6 +772,7 @@ export function makeScopedAPI(
         forPhoto: (photoId, options) => autoAdjustPhoto(photoId, { ...options, startedBy: extensionId }),
       },
       getPhotoData: (key, photoId) => getPhotoData(`${extensionId}.${key}`, photoId),
+      getLocalPhotoData: (key, photoId) => getLocalPhotoData(`${extensionId}.${key}`, photoId),
       adjustments: {
         list: () => listAdjustments(),
         get: getAdjustment,
@@ -776,6 +787,7 @@ export function makeScopedAPI(
       curves: CURVE_MATHS,
       passes: STAGE_PASSES,
     },
+    layers: layersAPI(extensionId),
     export: {
       getDefaultSettings: () => getDefaultExportSettings(),
       // Merge the caller's overrides over the persisted defaults, so a caller
@@ -918,6 +930,7 @@ export function makeScopedAPI(
       readMetadata,
       isSupportedName,
       isRawName,
+      fileFormat,
       captureTimeMs,
       shutterSeconds,
       useMemoryCards,
@@ -1021,8 +1034,12 @@ export function initExtensionHost(): void {
   initWorkspaceLock();
   connectGitHistory();
   initStagePrewarm();
-  // One window redraws the edited thumbnails a resolver change leaves stale.
-  if (windowRole() === "main") watchInputProfiles();
+  // One window redraws the edited thumbnails a resolver change leaves stale, and
+  // those drawn without an extension that is back.
+  if (windowRole() === "main") {
+    watchInputProfiles();
+    watchReturnedParts(refreshStoredThumbnails);
+  }
   initSettingsMirror();
   // Load external plugins, then quietly check them for updates (and auto-update
   // if the user opted in). The check is gated on a setting and rate-limited.

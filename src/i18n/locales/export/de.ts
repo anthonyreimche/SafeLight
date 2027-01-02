@@ -46,5 +46,7 @@ export default {
   "export.cut.one": "Der Export wurde bei {name} angehalten, weil Safelight neu laden musste.",
   "export.cut.many": "Der Export wurde bei {name}, Foto {at} von {total}, angehalten, weil Safelight neu laden musste.",
   "export.cut.why": "Möglicherweise reichte der Arbeitsspeicher nicht aus: Schließen Sie andere Programme, oder exportieren Sie kleiner, und versuchen Sie es noch einmal.",
+  "export.reason.extension": "{extension} ist fehlgeschlagen: {reason}",
+  "export.reason.extensionPicture": "das zurückgegebene Bild kann nicht gespeichert werden",
   "export.reason.render": "Rendern fehlgeschlagen",
 } satisfies Translation<typeof en>;

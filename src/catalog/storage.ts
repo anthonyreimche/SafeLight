@@ -57,6 +57,21 @@ export interface CatalogStorage {
    *  outside catalog.json as individual sidecar files so large payloads don't
    *  bloat the whole-file JSON rewrite on every save. */
   putPhotoBlob?(photoId: string, key: string, data: Uint8Array | null): Promise<void>;
+  /** The file names of the per-photo blobs, "{photo}.{key}.bin" (project/photo-blobs.ts). */
+  listPhotoBlobFiles?(): Promise<string[]>;
+  /** Every edit state this copy holds, those of photos it doesn't show too. */
+  getAllEditStates?(): Promise<EditState[]>;
+  /** Which of `ids` (32 hex digits each) any catalogue file in the working dir
+   *  holds: the project's as last saved, its backups and those kept as something
+   *  replaced or damaged it, which the person can go back to. Rejects when one
+   *  can't be read. */
+  savedCatalogsNaming?(ids: ReadonlySet<string>): Promise<ReadonlySet<string>>;
+  /** getPhotoBlob and putPhotoBlob for data that stays on this computer: no
+   *  project history holds it (project/local-photo-blobs.ts). */
+  /** Count `key`'s data as staying here, before any of it is read or stored. */
+  keepPhotoDataLocal?(key: string): Promise<void>;
+  getLocalPhotoBlob?(photoId: string, key: string): Promise<Uint8Array | null>;
+  putLocalPhotoBlob?(photoId: string, key: string, data: Uint8Array | null): Promise<void>;
   /** Write any pending (debounced) changes now. With `unloading` (the window is
    *  closing), the write starts at once even beside one still running, since a
    *  closing page won't run a write queued behind it. */

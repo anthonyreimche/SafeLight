@@ -17,13 +17,14 @@ const pkg = JSON.parse(readFileSync(`${ROOT}package.json`, "utf8")) as {
   build: {
     deb: { depends: string[]; executableArgs: string[] };
     rpm: { executableArgs: string[] };
-    pacman: { executableArgs: string[] };
+    pacman: { depends?: string[]; executableArgs: string[] };
     flatpak: { finishArgs: string[] };
     snapcraft: { base: string; core24: { confinement: string; plugs: unknown[]; environment: Record<string, string> } };
     linux: { mimeTypes: string[] };
   };
 };
 const flake = readFileSync(`${ROOT}flake.nix`, "utf8");
+const pkgbuild = readFileSync(`${ROOT}build-scripts/aur/PKGBUILD`, "utf8");
 
 // app-builder-lib FpmTarget.getDefaultDepends("deb")
 const DEB_DEFAULTS = [
@@ -59,6 +60,19 @@ describe("deb package", () => {
     expect(pkg.build.deb.depends).toEqual(
       expect.arrayContaining(["libasound2 | libasound2t64", "libglib2.0-bin", "xdg-utils"]),
     );
+  });
+});
+
+describe("Arch package", () => {
+  // electron-builder's own list names packages Arch has dropped, such as
+  // http-parser, and pacman then refuses the whole file.
+  it("needs what the AUR package needs, and what it offers as extras", () => {
+    const list = (name: string) => {
+      const block = new RegExp(`^${name}=\\(([^)]*)\\)`, "m").exec(pkgbuild)?.[1] ?? "";
+      return [...block.matchAll(/^\s*'([^':]+)/gm)].map((m) => m[1]);
+    };
+    expect(list("depends")).toContain("gtk3");
+    expect([...(pkg.build.pacman.depends ?? [])].sort()).toEqual([...list("depends"), ...list("optdepends")].sort());
   });
 });
 

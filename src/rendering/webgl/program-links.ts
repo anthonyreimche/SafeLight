@@ -133,7 +133,7 @@ export const chainCuts =
 
 /** The unit an exit stops in: the decode exit at the end of the noise
  *  reduction, the mask exits inside R3, the scene exit after the scene-linear
- *  stages, a stage-input exit at its stage. A dormant stage's input exit is
+ *  stages, a stage-input or stage-source exit at its stage. A dormant stage's input exit is
  *  written where the stage would run: after the stage of its group placed
  *  ahead of it (ChainLayout.whole.inputAfter), else ahead of its group's
  *  first stage, which is after the region before the group. Its anchor's

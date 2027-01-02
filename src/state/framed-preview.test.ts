@@ -79,12 +79,12 @@ describe("frameCropFor", () => {
 
 describe("the preview the grid wants", () => {
   it("is named by the edit alone while it shows the crop's result", () => {
-    expect(wantedPreviewEdit(cropped, {})).toBe(editFingerprint(cropped, {}));
+    expect(wantedPreviewEdit("p1", cropped, {})).toBe(editFingerprint(cropped, {}));
   });
 
   it("names the crop it marks on a whole frame", () => {
     useSettings.setState({ thumbnailCrop: "frame" });
-    expect(previewFrameCrop(wantedPreviewEdit(cropped, {}))).toEqual(CROP);
+    expect(previewFrameCrop(wantedPreviewEdit("p1", cropped, {}))).toEqual(CROP);
   });
 
   it("is had when the stored preview matches the edit and the preference", () => {
@@ -92,7 +92,7 @@ describe("the preview the grid wants", () => {
     expect(previewIsWanted(photo(editFingerprint(cropped, {})), edit)).toBe(true);
     useSettings.setState({ thumbnailCrop: "frame" });
     expect(previewIsWanted(photo(editFingerprint(cropped, {})), edit)).toBe(false);
-    expect(previewIsWanted(photo(wantedPreviewEdit(cropped, {})), edit)).toBe(true);
+    expect(previewIsWanted(photo(wantedPreviewEdit("p1", cropped, {})), edit)).toBe(true);
   });
 
   it("takes a preview built from the file as the Original's", () => {

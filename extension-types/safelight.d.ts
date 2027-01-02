@@ -1273,7 +1273,10 @@ export interface ExportFrame {
  *  (`processPixels`), on the encoded Blob (`process`), or both; a processor
  *  declares at least one. Processors run in registration order, every
  *  `processPixels` before any `process`, each receiving what the previous step
- *  returned. */
+ *  returned. One that throws, or returns a frame that can't be saved, fails the
+ *  photo: no file is written, and the reason names the extension and gives the
+ *  error's message. Return what you were given to export without your work.
+ *  Before Safelight 3.4.0 the photo was exported without it, unsaid. */
 export interface ExportProcessorContribution {
     /** Globally unique, e.g. "my-ext.watermark". */
     id: string;
@@ -1491,8 +1494,19 @@ export interface TextureRequirement {
      *  it as `vec4 key(int layer, vec2 uv)`: the layer's straight colour (rgb,
      *  display-encoded) and coverage (a) at source-UV, vec4(0) for a layer that
      *  isn't painted. Not available inside passes. One per stage; it takes a
-     *  stage texture unit, as "lut" and "dynamic" do. */
-    kind: "lut" | "coverage" | "dynamic" | "photo" | "atlas" | "paint";
+     *  stage texture unit, as "lut" and "dynamic" do. "layers": the photo's pixel
+     *  layers (api.layers), which core keeps, loads and places. The stage's inline
+     *  glsl / helpers read them bottom to top: `{key}Count` is how many show,
+     *  `vec4 {key}(int layer, vec2 uv)` the layer's straight colour (rgb,
+     *  display-encoded) and how much it covers at source-UV with its opacity and
+     *  mask (a), vec4(0) past its picture, and `int {key}Blend(int layer)` its
+     *  blend mode, for slBlend. Opacity, order, blending and masks change no pixels,
+     *  so the texture isn't made again for them. For a stage of a display phase that
+     *  isn't maskable; not available inside passes; one per stage, on one texture
+     *  unit. `dormantWhen: { [key]: 0 }` leaves the stage out while no layer shows.
+     *  While several registered stages have one, the
+     *  first draws the layers and the others read none. Needs Safelight 3.4.0. */
+    kind: "lut" | "coverage" | "dynamic" | "photo" | "atlas" | "paint" | "layers";
     /** For a "lut" or "dynamic" texture that holds one photo's own data (a
      *  fitted lookup, a warp field): every frame of a photo, in the live view,
      *  thumbnails, exports and headless renders, draws the variant filed under
@@ -2366,13 +2380,22 @@ export interface LibraryGroupingContribution {
     /** Names the grouping where it is picked, e.g. "Month". */
     label: string;
     /** The photo's group, or null when the photo doesn't have the information:
-     *  those come last, under Unknown. Core keeps the answer until the photo's
-     *  record changes, so read nothing but the photo; register again when
-     *  something else you use changes, such as the language of the labels. */
-    groupOf(photo: CatalogPhoto): LibraryPhotoGroup | null;
+     *  those come last, under Unknown. `stacked` (3.4.0) says whether the photo
+     *  shows as part of a stack, collapsed or expanded; its `stackId` alone
+     *  doesn't, since a filter can leave a stack one photo. A stack is asked for
+     *  once, by its cover. Core keeps the answers until the photo's record changes,
+     *  so read nothing but the photo and `stacked`; register again when something
+     *  else you use changes, such as the language of the labels. */
+    groupOf(photo: CatalogPhoto, stacked: boolean): LibraryPhotoGroup | null;
     /** Keep the groups ascending whichever way the photos are sorted, as names
      *  read A to Z. Left out, the toolbar's direction turns the groups too. */
     alwaysAscending?: boolean;
+    /** Keep the groups in the order of their first photos, so that the sort orders
+     *  them too, in place of the order of their ids. Needs Safelight 3.4.0. */
+    inPhotoOrder?: boolean;
+    /** The heading over the photos groupOf gives null for, in place of Unknown,
+     *  e.g. "Not stacked". Needs Safelight 3.4.0. */
+    ungroupedLabel?: string;
 }
 
 /** An item appended to the Library grid's right-click context menu. Core groups
@@ -2438,6 +2461,54 @@ export interface ThumbnailBadgeContribution {
     /** Place in the row, lower = further from the corner. Default 100; core's
      *  file type and flag sit nearest the corner. */
     order?: number;
+}
+
+/** A photo's picture as its thumbnail shows it: RGBA, top-down, sRGB, 8 bits a
+ *  channel. */
+export interface ThumbnailPicture {
+    data: Uint8ClampedArray;
+    width: number;
+    height: number;
+}
+
+/** The edit a thumbnail shows. */
+export interface ThumbnailEdit {
+    params: DevelopParams;
+    paramBag: Readonly<Record<string, unknown>>;
+}
+
+export interface ThumbnailFinisherContext {
+    photo: CatalogPhoto;
+    edit: ThumbnailEdit;
+    /** Aborts when the result is no longer wanted: the photo's edit changed, the
+     *  person is working in Develop (core asks again later), or the time is up.
+     *  Stop the work then. */
+    signal: AbortSignal;
+}
+
+/** Finishes the thumbnail of a photo whose look your extension makes outside
+ *  the render stages, as an export processor does for an export, such as a
+ *  filter run by a program. Core draws the thumbnail, hands it over once the
+ *  edit has settled, and stores what comes back. Finishers run in registration
+ *  order, each on what the one before returned, one photo at a time in the
+ *  background. Re-registering the same id replaces it, and photos it failed on
+ *  are tried again. Needs Safelight 3.4.0. */
+export interface ThumbnailFinisherContribution {
+    /** Globally unique, e.g. "my-ext.look". */
+    id: string;
+    /** What you would do to the thumbnail of a photo with `edit`, as any text, or
+     *  null for a photo you leave alone, which then costs nothing. Two edits or
+     *  two settings of yours with the same text get the same picture: put in it
+     *  all your result depends on. A thumbnail finished under another text is
+     *  drawn again when its photo is next edited or opened in Develop. Called
+     *  often, so answer at once. */
+    describe(edit: ThumbnailEdit): string | null;
+    /** Change `picture.data` in place and return nothing, or return a picture,
+     *  which may have another size (a frame): it is shown whole, scaled down to
+     *  the thumbnail size when larger. Transparent pixels show as black. A throw,
+     *  or not finishing within a minute, leaves the thumbnail without your part
+     *  until the edit changes. */
+    finish(picture: ThumbnailPicture, context: ThumbnailFinisherContext): Promise<ThumbnailPicture | void>;
 }
 
 /** An icon button in the main window's top bar, beside the built-in icons, e.g.
@@ -2714,6 +2785,13 @@ export interface SafelightAPI {
     registerThumbnailBadge(c: ThumbnailBadgeContribution): void;
     /** Remove a thumbnail badge this extension registered (by id). */
     unregisterThumbnailBadge(id: string): void;
+    /** Finish the thumbnails of photos whose look you make outside the render
+     *  stages (see ThumbnailFinisherContribution). Re-registering the same id
+     *  replaces it. Needs Safelight 3.4.0. */
+    registerThumbnailFinisher(c: ThumbnailFinisherContribution): void;
+    /** Remove a thumbnail finisher this extension registered (by id). Thumbnails
+     *  it finished stay until their photos are edited or opened in Develop. */
+    unregisterThumbnailFinisher(id: string): void;
     /** Keep project data of yours that isn't in the catalogue (your collections,
      *  a keyword tree) in the open project's history: `read` gives its value for
      *  the open project as JSON, or null for none, when a commit is made, and
@@ -3510,6 +3588,25 @@ export interface SafelightAPI {
          *  instead, and a getPhotoData of it sees the new data at once, before the
          *  write lands. Naming a photo needs Safelight 3.2.8. */
         putPhotoData(key: string, data: Uint8Array | null, photoId?: string): void;
+        /** putPhotoData for data that must stay on this computer, such as faces:
+         *  the project's history never holds it, so neither does a remote it is
+         *  pushed to or a branch shared in Studio Collab. It is kept in the
+         *  project's working folder, so it goes along when the person copies that
+         *  folder. The first call for a key, this one or either below, keeps the
+         *  key's data out of this project's history from then on, and moves
+         *  what putPhotoData stored under it over. Needs Safelight 3.4.0. */
+        putLocalPhotoData(key: string, data: Uint8Array | null, photoId?: string): void;
+        /** Take a key's data out of the versions the project's history saved before
+         *  the key was first used with putLocalPhotoData or getLocalPhotoData.
+         *  Safelight asks the person first, and says that copies already pushed or
+         *  shared keep it; call it only when they ask for it. `versions` is how many
+         *  held the data, `removed` whether it is out of them now: false when none
+         *  did, or the person said no. Rejects with a GitErrorLike. Needs Safelight
+         *  3.4.0. */
+        removeLocalPhotoDataFromHistory(key: string): Promise<{
+            versions: number;
+            removed: boolean;
+        }>;
         /** Hold the canvas's pick-drag tool (an eyedropper or on-image target
          *  tool), or with null let go of it. While it's held, a press on the image
          *  calls `tool.onPress` with the point in the canvas's pixels at once;
@@ -3891,6 +3988,9 @@ export interface SafelightAPI {
          *  another photo's thumbnail or export), under `key`, or null if none
          *  exists (or no photo/project is open). */
         getPhotoData(key: string, photoId?: string): Promise<Uint8Array | null>;
+        /** Read what putLocalPhotoData stored, or what putPhotoData stored under
+         *  the same key before. Needs Safelight 3.4.0. */
+        getLocalPhotoData(key: string, photoId?: string): Promise<Uint8Array | null>;
         /** Core develop scalars that live INSIDE a structured param object (e.g.
          *  "vignette.amount", "grain.size") — the ones a top-level setParam can't
          *  reach without merging the owning object. `list()` gives each one's range
@@ -3983,6 +4083,10 @@ export interface SafelightAPI {
             bilateralGridDraws: typeof bilateralGridDraws;
         };
     };
+    /** The photos' pixel layers: pictures laid over the development, each with its
+     *  opacity, blend mode and mask (LayersAPI). Needs Safelight 3.4.0; on older
+     *  builds it is undefined. */
+    layers: LayersAPI;
     /** Headless export: render catalogue photos through the full develop pipeline to
      *  in-memory blobs, honouring the user's export settings. Unlike
      *  develop.captureFrame (current photo, view-sized), this renders ANY photos at
@@ -4535,6 +4639,10 @@ export interface SafelightAPI {
          *  sensor data, and shows its camera preview until that decode lands.
          *  Needs Safelight 3.2.9. */
         isRawName(name: string): boolean;
+        /** The format of a file of this name, by its extension: one for JPG and JPEG,
+         *  one for each kind of RAW. Null for a file Safelight doesn't open itself,
+         *  such as one an extension's registerFileType covers. Needs Safelight 3.4.0. */
+        fileFormat(name: string): FileFormat | null;
         /** When a photo was taken, from its EXIF: the camera's clock reading with its
          *  sub-seconds, in milliseconds on one fixed clock (read as UTC, so only
          *  differences mean anything and a daylight-saving change can't reorder a
@@ -5508,10 +5616,11 @@ export interface ExportPreset {
 /** The app's Preferences. Read them with useSettings, write them with
  *  api.appSettings.update. */
 export interface AppSettings {
-    /** The interface's language, as the person set it: "system" or a code of a
-     *  language Safelight has. Read the language in use with
+    /** The interface's language, as the person set it: "system", or the BCP 47
+     *  code of a language Safelight comes with or that they added from a file
+     *  (3.4.0), such as "fr" or "pt-BR". Read the language in use with
      *  api.i18n.useLanguage() rather than here. Needs Safelight 3.2.11. */
-    language: "system" | "en" | "fr" | "de" | "zh-Hans" | "zh-Hant";
+    language: string;
     /** Whole-UI zoom (0.8–2.0). */
     uiScale: number;
     reduceMotion: boolean;
@@ -6091,6 +6200,12 @@ export interface NativeWindowBridge {
     setMaterial(material: "acrylic" | "mica" | null): Promise<boolean>;
     /** Tells the main process the language setting, for its own prompts and errors. */
     setLanguage(setting: string): Promise<void>;
+    /** The language files the person added, as text (src/i18n/language-file.ts).
+     *  Absent, with the two below, on older Electron builds. */
+    languageFiles?(): Promise<string[]>;
+    /** Keeps a language file for `code`, in place of an earlier one. */
+    keepLanguage?(code: string, text: string): Promise<void>;
+    forgetLanguage?(code: string): Promise<void>;
     /** Opens the pop-out, or brings it forward when it is open already. The main
      *  process opens it: a page that opened it itself would hold its object. */
     openApp(kind: "module", module: string): Promise<void>;
@@ -6357,7 +6472,7 @@ export type NativeGitAnswer = {
 /** A project's history in the main process (electron/ipc/git.cjs). Every call
  *  names the project's working dir first. */
 export type NativeGitBridge = {
-    [K in "open" | "close" | "info" | "tree" | "putTexts" | "putFiles" | "commit" | "read" | "readBytes" | "log" | "mergeBase" | "resolve" | "isAncestor" | "branches" | "branchNameProblem" | "createBranch" | "switchBranch" | "moveBranch" | "renameBranch" | "deleteBranch" | "tags" | "createTag" | "deleteTag" | "remotes" | "addRemote" | "removeRemote" | "fetch" | "push" | "cancel" | "pack" | "unpack"]: (...args: unknown[]) => Promise<NativeGitAnswer>;
+    [K in "open" | "close" | "info" | "tree" | "putTexts" | "putFiles" | "commit" | "read" | "readBytes" | "log" | "mergeBase" | "resolve" | "isAncestor" | "branches" | "branchNameProblem" | "createBranch" | "switchBranch" | "moveBranch" | "renameBranch" | "deleteBranch" | "tags" | "createTag" | "deleteTag" | "remotes" | "addRemote" | "removeRemote" | "fetch" | "push" | "cancel" | "pack" | "unpack" | "countData" | "dropData"]: (...args: unknown[]) => Promise<NativeGitAnswer>;
 } & {
     onChanged(cb: (event: {
         gitdir: unknown;
@@ -7603,6 +7718,191 @@ export interface ImageModelsAPI {
     }, shape: MaskShape, options?: {
         signal?: AbortSignal;
     }): Promise<Uint8Array>;
+}
+
+// src/catalog/pixel-layers.ts
+
+/** A layer's pixels: a file named by its content, and the picture's size. */
+export interface LayerPixels {
+    id: string;
+    width: number;
+    height: number;
+}
+
+/** One pixel layer of a photo. The list runs bottom to top. Needs Safelight
+ *  3.4.0. */
+export interface PixelLayer {
+    id: string;
+    name: string;
+    /** The extension that made its picture. */
+    by: string;
+    visible: boolean;
+    /** 0 to 1. */
+    opacity: number;
+    /** A blend mode's number: its index in api.develop.blendModes. */
+    blend: number;
+    pixels: LayerPixels;
+    /** Where the picture lies: the matrix, in rows, that takes a place in the whole
+     *  photo (0 to 1 each way, before its crop) to one in the picture. Left out for
+     *  a picture of the whole photo. */
+    place?: number[];
+    /** The photo's rotation in degrees when the picture was made: a photo turned
+     *  since takes the layer round with it. */
+    turn: number;
+    /** The id of the photo's mask that limits the layer, if one does. */
+    mask?: string;
+    /** The edit the picture was made from (layerInputKey). */
+    madeFrom?: string;
+    /** What its maker needs to make it again: plain JSON, its own. */
+    recipe?: unknown;
+}
+
+// src/extensions/api/layers.ts
+
+/** What a layer's pixels may be given as. They are read as sRGB and kept as
+ *  8-bit PNG files, made smaller when there are more than 16.7 million of them or
+ *  an edge is longer than 8192. */
+export type LayerPicture = ImageData | ImageBitmap | Blob;
+
+/** A photo as it reaches its layers: what to make a layer from. */
+export interface LayerInput {
+    photoId: string;
+    /** The whole photo, before its crop, straighten, Transform and lens correction,
+     *  as 8-bit sRGB with every pixel opaque, rows from the top. */
+    image: ImageData;
+    /** Names the edit it was made from: what the layer's `madeFrom` holds. */
+    key: string;
+    /** The photo's rotation in degrees as it was read. */
+    turn: number;
+}
+
+/** What a layer may be given when it is made and changed to afterwards. */
+export interface LayerSettings {
+    /** Your extension's name when left out. */
+    name?: string;
+    visible?: boolean;
+    /** 0 to 1. */
+    opacity?: number;
+    /** A blend mode's number: its index in api.develop.blendModes. */
+    blend?: number;
+    /** The id of one of the photo's masks, whose coverage then limits the layer, or
+     *  null for none. The layer isn't drawn while that mask is hidden or deleted. */
+    mask?: string | null;
+    /** What you need to make the layer again: plain JSON, yours alone. */
+    recipe?: unknown;
+}
+
+/** Which photo a call is for: the one open in Develop when left out. */
+export interface LayerPhoto {
+    photoId?: string;
+}
+
+export interface LayerSource extends LayerPhoto {
+    /** The input the picture was made from, whatever size the picture came out: it
+     *  covers the whole photo. Left out, the picture is of the photo as its crop,
+     *  straighten and Transform show it now, and stays over that part when they
+     *  change; with a lens correction it may sit slightly off. */
+    from?: LayerInput;
+}
+
+export interface LayerAddition extends LayerSettings, LayerSource {
+    /** Other values of yours to set in the step that adds the layer, of those the
+     *  photo holds then: switch off a panel the layer stands in for here, so its
+     *  work is never done twice and one undo brings it back. */
+    also?(paramBag: Readonly<Record<string, unknown>>): Record<string, unknown>;
+}
+
+/** How your extension makes a layer again, for a person who asks for one that
+ *  was made before the photo's latest edits (api.layers.remake). */
+export interface LayerMaker {
+    /** Why this layer of yours can't be made again now, in the person's language
+     *  (a recipe you can't read, a program that is gone), or null when it can.
+     *  Left out, every layer of yours can. Register the maker again when the
+     *  answer changes. */
+    blocked?(layer: PixelLayer): string | null;
+    /** The layer's picture again, by its `recipe`, from the whole photo as it is
+     *  now, at the size the layer has. Core lays it over the photo and keeps the
+     *  layer's settings. Reject to leave the layer as it is, and stop when `signal`
+     *  aborts. */
+    make(input: LayerInput, layer: PixelLayer, signal: AbortSignal): Promise<LayerPicture>;
+}
+
+/** A layer of the open photo made before what is under it was last changed. */
+export interface OutdatedLayer {
+    id: string;
+    /** Its maker is making it again. */
+    updating: boolean;
+    /** Why it can't be made again, for a tooltip, or null when it can. */
+    blocked: string | null;
+}
+
+/** Every change is one history step in your extension's name, on a photo that
+ *  isn't open in Develop too, and virtual copies share the pixels. Layers stay
+ *  with their photo: Copy Settings, Paste and presets leave them out. Needs
+ *  Safelight 3.4.0; on older builds api.layers is undefined. */
+export interface LayersAPI {
+    /** The most layers a photo may have. */
+    readonly max: number;
+    /** A photo's layers, bottom to top. */
+    list(photoId?: string): Promise<readonly PixelLayer[]>;
+    /** React hook: the open photo's layers as Develop draws them, bottom to top. */
+    useLayers(): readonly PixelLayer[];
+    /** React hook: the ids of the open photo's layers whose pixels aren't on this
+     *  computer. An edit that came in a sidecar names its layers without them. */
+    useMissing(): readonly string[];
+    /** The photo as it reaches its layers, whole, at most `maxEdge` px on its long
+     *  edge, 8192 px and 16.7 million pixels. Without `maxEdge` it is as large as Develop
+     *  holds the open photo, at most 4096 px: the first of a session takes a few
+     *  seconds, the next ones come at once. A larger one, or one of another photo,
+     *  is decoded first, which takes seconds for a RAW. Null
+     *  when it can't be drawn; rejects while no extension that draws layers is on
+     *  (drawnBy). */
+    input(options?: LayerPhoto & {
+        maxEdge?: number;
+    }): Promise<LayerInput | null>;
+    /** Lay `picture` over the photo as its top layer. Resolves with the layer's id,
+     *  and rejects when the photo has `max` already or the pixels can't be stored. */
+    add(picture: LayerPicture, options?: LayerAddition): Promise<string>;
+    /** Give a layer, whoever made it, other pixels. Its name, blend mode, opacity,
+     *  mask and place in the order stay. It is your extension's from then on
+     *  (`by`): without a `recipe`, one of another extension's goes. */
+    replace(id: string, picture: LayerPicture, options?: LayerSource & {
+        recipe?: unknown;
+    }): Promise<void>;
+    /** Say how your extension makes a layer of its own again. One maker per
+     *  extension: registering another takes its place. */
+    registerMaker(maker: LayerMaker): void;
+    /** React hook: the open photo's layers made before what is under them was last
+     *  changed: a setting, a mask's adjustment or an effect ahead of the layers, not
+     *  the crop or what is laid over them. */
+    useOutdated(): readonly OutdatedLayer[];
+    /** Have a layer, whoever's it is, made again by its maker from the photo as it is
+     *  now, as one step in the maker's name that keeps its settings. Rejects when it
+     *  can't be made (OutdatedLayer.blocked) or `signal` aborts. */
+    remake(id: string, options?: LayerPhoto & {
+        signal?: AbortSignal;
+    }): Promise<void>;
+    /** Change a layer's settings. With `live` the change is drawn without a history
+     *  step, as a slider does while it is dragged: call once more without it at the
+     *  end. `live` does nothing for a photo that isn't open. */
+    update(id: string, settings: LayerSettings, options?: LayerPhoto & {
+        live?: boolean;
+    }): Promise<void>;
+    /** Move a layer to place `index`: 0 is the bottom. */
+    move(id: string, index: number, options?: LayerPhoto): Promise<void>;
+    /** Take a layer off the photo. Nothing is developed again, and undo brings it
+     *  back with its pixels. */
+    remove(id: string, options?: LayerPhoto): Promise<void>;
+    /** A layer's own picture, without its opacity and blend mode, or null when its
+     *  pixels aren't on this computer. Close it when done. */
+    picture(id: string, options?: LayerPhoto): Promise<ImageBitmap | null>;
+    /** The extension that draws the photos' layers, the first to start of those that
+     *  can, or null when none is on: layers are kept then, but don't show in the view
+     *  or in exports. */
+    drawnBy(): {
+        id: string;
+        name: string;
+    } | null;
 }
 
 // src/extensions/api/welcome.ts
@@ -10535,6 +10835,14 @@ export interface RegisteredThumbnailBadge extends ThumbnailBadgeContribution {
     extensionId: string;
 }
 
+export interface RegisteredThumbnailFinisher extends ThumbnailFinisherContribution {
+    extensionId: string;
+}
+
+export interface RegisteredLayerMaker extends LayerMaker {
+    extensionId: string;
+}
+
 export interface RegisteredStylesheet extends StylesheetContribution {
     extensionId: string;
 }
@@ -10590,6 +10898,11 @@ export interface RegistryState {
     libraryGroupings: Record<string, RegisteredLibraryGrouping>;
     /** Keyed by contribution id. Badges drawn on grid and Filmstrip thumbnails. */
     thumbnailBadges: Record<string, RegisteredThumbnailBadge>;
+    /** Keyed by contribution id, in registration order. Steps run on the
+     *  thumbnails of the photos they name. */
+    thumbnailFinishers: Record<string, RegisteredThumbnailFinisher>;
+    /** Keyed by extension. How each makes its pixel layers again. */
+    layerMakers: Record<string, RegisteredLayerMaker>;
     /** Keyed by contribution id, in registration order. CSS applied to every
      *  window after the core styles. */
     stylesheets: Record<string, RegisteredStylesheet>;
@@ -11617,6 +11930,17 @@ export interface FileMetadata {
  *  MiB as its capture time needs, and the parts that hold it in a HEIF, X3F or CRW. Null for a file of a type Safelight doesn't import
  *  (by its name; a Blob without one is read), or one that can't be read. */
 declare function readMetadata(file: FileSystemFileHandle | Blob): Promise<FileMetadata | null>;
+
+// src/catalog/decoder-formats.ts
+
+/** A file format as extensions see it. */
+export interface FileFormat {
+    /** "jpeg", "heif", a RAW format's extension such as "nef". */
+    id: string;
+    /** Its name, the same in every language: "JPEG", "HEIC / HEIF", "NEF". */
+    label: string;
+    raw: boolean;
+}
 
 // src/project/memory-cards.ts
 

@@ -13,6 +13,7 @@ These workflows sort new issues onto the project board and turn tags into instal
 | Cost bars | `cost-bars.yml` | daily, or an edit to `costs.json` on main | Draws the cost bars in the README and `SPONSORS.md` |
 | Release | `release.yml` | push a `v*` tag | Builds Win/mac/Linux installers, attaches to a Release |
 | Arch package | `arch-package.yml` | a release stops being a pre-release, or by hand | Moves `safelight-bin` in the Arch User Repository to that release, once its secret exists |
+| Snap package | `snap-package.yml` | a release stops being a pre-release, or by hand | Builds that release as a snap and sends it to the Snap Store, once its secret exists |
 
 ## One-time setup
 
@@ -145,6 +146,26 @@ address of `author` in `package.json`, which anyone can read.
 To change the package, edit `PKGBUILD` and `.SRCINFO` together (a test compares them), and run the
 workflow by hand: it counts the package's own release number up. Changes made on the AUR itself are
 overwritten by the next run.
+
+## Snap Store
+
+The name `safelight` is registered on <https://snapcraft.io/snaps>. Until the secret exists the
+workflow does nothing. To turn it on, or when the login below has run out:
+
+1. On Ubuntu, with `sudo snap install snapcraft --classic`:
+
+   ```bash
+   snapcraft export-login --snaps=safelight --channels=stable \
+     --acls=package_access,package_push,package_update,package_release \
+     --expires=<a date within a year, such as 2027-12-31> snap-login
+   ```
+
+   It asks for the Ubuntu One address and password. The file can only send `safelight` to the
+   stable channel.
+2. Add the whole of `snap-login` as the secret `SNAPCRAFT_STORE_CREDENTIALS`, then delete the file.
+
+After that, each release is built and sent when it's marked Latest, from v3.4.0 on. The store's
+page for the snap (description, pictures, categories) is edited on snapcraft.io.
 
 ## Tuning the heuristics
 

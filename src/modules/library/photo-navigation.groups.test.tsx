@@ -183,6 +183,87 @@ describe("a grouped list", () => {
   });
 });
 
+describe("a grouping by stack", () => {
+  const stacked = (id: string, stackId: string, over: Partial<CatalogPhoto> = {}) => photo(id, undefined, { stackId, ...over });
+  const UNSTACKED = "Not stacked";
+  const keep = (...kept: string[]) => registerGridFilter("ext", { id: "ext.f", test: (p) => kept.includes(p.id) });
+
+  function groupByStack() {
+    groupByCamera({
+      groupOf: (p, inStack) => (inStack && p.stackId ? { id: p.stackId, label: p.filename } : null),
+      inPhotoOrder: true,
+      ungroupedLabel: UNSTACKED,
+    });
+  }
+
+  // By name: a, stack Z (b d, covered by d), c, stack Y (e f), g.
+  beforeEach(() => {
+    useCatalogStore.setState({
+      photos: [
+        photo("a"),
+        stacked("b", "Z"),
+        photo("c"),
+        stacked("d", "Z", { stackCover: true }),
+        stacked("e", "Y"),
+        stacked("f", "Y"),
+        photo("g"),
+      ],
+    });
+    groupByStack();
+  });
+
+  it("puts each collapsed stack under its own heading, the other photos last under the grouping's words", () => {
+    expect(ids(visibleList())).toEqual(["d", "e", "a", "c", "g"]);
+    expect(groups()).toEqual([["d.NEF", 1], ["e.NEF", 1], [UNSTACKED, 3]]);
+  });
+
+  it("keeps an expanded stack's heading, over all its photos", () => {
+    const collapsed = keyOf("d.NEF");
+    useUIStore.getState().toggleStack("Z");
+    expect(ids(visibleList())).toEqual(["b", "d", "e", "a", "c", "g"]);
+    expect(groups()).toEqual([["d.NEF", 2], ["e.NEF", 1], [UNSTACKED, 3]]);
+    expect(keyOf("d.NEF")).toBe(collapsed);
+  });
+
+  it("orders the stacks as the photos are sorted, whichever way", () => {
+    useUIStore.setState({ sortDirection: "desc" });
+    expect(ids(visibleList())).toEqual(["f", "d", "g", "c", "a"]);
+  });
+
+  it("takes a stack the filter left one photo of for no stack, and back", () => {
+    expect(groups()).toHaveLength(3);
+    keep("a", "b", "e", "f");
+    expect(groups()).toEqual([["e.NEF", 1], [UNSTACKED, 2]]);
+    keep("a", "b", "d", "e", "f");
+    expect(groups()).toEqual([["d.NEF", 1], ["e.NEF", 1], [UNSTACKED, 1]]);
+  });
+
+  it("steps on inside the stack from a member the filter dropped", () => {
+    useCatalogStore.setState((s) => ({ photos: [...s.photos, stacked("h", "Y")] }));
+    useUIStore.setState({ expandedStacks: new Set(["Y", "Z"]) });
+    useCatalogStore.getState().select("f");
+    keep("a", "b", "d", "e", "h");
+    moveActivePhoto(1);
+    expect(active()).toBe("h");
+  });
+
+  it("steps on to the next stack from one the filter dropped whole", () => {
+    const byOwnId = (p: CatalogPhoto) => (p.stackId ? { id: p.stackId, label: p.stackId } : null);
+    groupByCamera({ groupOf: byOwnId, inPhotoOrder: true });
+    useCatalogStore.getState().select("d");
+    keep("a", "c", "e", "f", "g");
+    moveActivePhoto(1);
+    expect(active()).toBe("e");
+  });
+
+  it("steps on among the photos in no stack from one the filter dropped", () => {
+    useCatalogStore.getState().select("c");
+    keep("a", "b", "d", "e", "f", "g");
+    moveActivePhoto(1);
+    expect(active()).toBe("g");
+  });
+});
+
 describe("a closed group", () => {
   beforeEach(() => {
     groupByCamera();

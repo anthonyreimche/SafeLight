@@ -8,15 +8,18 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useSettings, type AppSettings } from "@/state/settings-store";
+import { setLanguageFiles } from "./added-languages";
 import {
   declareExtensionLanguages,
   extensionLanguages,
+  extensionTexts,
   extensionTranslate,
   forgetExtensionMessages,
   loadExtensionMessages,
   onExtensionLanguageChange,
   sanitizeLanguages,
 } from "./extension-messages";
+import { parseLanguageFile } from "./language-file";
 
 const FILES: Record<string, unknown> = {
   "locales/en.json": { hello: "Hello {name}", onlyEn: "Only English", photos: { one: "{count} photo", other: "{count} photos" } },
@@ -147,5 +150,65 @@ describe("an extension's messages", () => {
     forgetExtensionMessages("acme.words");
     expect(extensionLanguages("acme.words")).toBeNull();
     expect(extensionTranslate("acme.words", "hello")).toBe("hello");
+  });
+});
+
+describe("a language file the person added", () => {
+  const add = (code: string, texts: Record<string, unknown>) =>
+    setLanguageFiles([
+      parseLanguageFile(JSON.stringify({ safelightLanguage: 1, code, extensions: { "acme.words": texts } })),
+    ]);
+  const photos = { one: "{count} photo", other: "{count} photos" };
+
+  beforeEach(async () => {
+    declareExtensionLanguages("acme.words", { fallback: "en", available: ["en", "fr", "de"] }, reader());
+    await loadExtensionMessages("acme.words");
+  });
+  afterEach(() => setLanguageFiles([]));
+
+  it("gives an extension a language it doesn't have, with English for what is missing", async () => {
+    add("pl", {
+      hello: { english: "Hello {name}", translation: "Cześć {name}" },
+      photos: { english: photos, translation: { one: "{count} zdjęcie", few: "{count} zdjęcia", many: "{count} zdjęć", other: "{count} zdjęcia" } },
+    });
+    setLanguage("pl");
+    await vi.waitFor(() => expect(extensionTranslate("acme.words", "hello", { name: "Ada" })).toBe("Cześć Ada"));
+    expect(extensionTranslate("acme.words", "photos", { count: 5 })).toBe("5 zdjęć");
+    expect(extensionTranslate("acme.words", "onlyEn")).toBe("Only English");
+  });
+
+  it("corrects the extension's own, at once, and gives way when its English has changed", async () => {
+    setLanguage("de");
+    await vi.waitFor(() => expect(extensionTranslate("acme.words", "hello", { name: "Ada" })).toBe("Hallo Ada"));
+    const switched = vi.fn();
+    onExtensionLanguageChange("acme.words", switched);
+    add("de", { hello: { english: "Hello {name}", translation: "Servus {name}" } });
+    await vi.waitFor(() => expect(switched).toHaveBeenCalledWith("de"));
+    expect(extensionTranslate("acme.words", "hello", { name: "Ada" })).toBe("Servus Ada");
+    add("de", { hello: { english: "Hi {name}", translation: "Servus {name}" } });
+    expect(extensionTranslate("acme.words", "hello", { name: "Ada" })).toBe("Hallo Ada");
+    setLanguageFiles([]);
+    expect(extensionTranslate("acme.words", "hello", { name: "Ada" })).toBe("Hallo Ada");
+  });
+
+  it("never shows a text that lost its placeholder", () => {
+    add("pl", { hello: { english: "Hello {name}", translation: "Cześć" } });
+    setLanguage("pl");
+    expect(extensionTranslate("acme.words", "hello", { name: "Ada" })).toBe("Hello Ada");
+  });
+
+  it("reaches a regional language through its corrected parent", async () => {
+    setLanguageFiles([
+      parseLanguageFile(JSON.stringify({ safelightLanguage: 1, code: "fr-CA" })),
+      parseLanguageFile(JSON.stringify({ safelightLanguage: 1, code: "fr", extensions: { "acme.words": { hello: { english: "Hello {name}", translation: "Salut {name}" } } } })),
+    ]);
+    setLanguage("fr-CA");
+    await vi.waitFor(() => expect(extensionTranslate("acme.words", "hello", { name: "Ada" })).toBe("Salut Ada"));
+  });
+
+  it("is made from every text the extension has", async () => {
+    const texts = (await extensionTexts("fr")).get("acme.words");
+    expect(texts?.english).toEqual({ hello: "Hello {name}", onlyEn: "Only English", photos, onlyDe: "onlyDe" });
+    expect(Object.keys(texts?.shipped ?? {})).toEqual(["hello", "photos"]);
   });
 });

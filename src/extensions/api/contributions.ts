@@ -6,7 +6,7 @@
 // Extension contribution shapes: what a plugin registers through the SafelightAPI.
 
 import type { ComponentType } from "react";
-import type { BrushDab, CatalogPhoto, ModuleId } from "@/catalog/types";
+import type { BrushDab, CatalogPhoto, DevelopParams, ModuleId } from "@/catalog/types";
 import type { ParamScope } from "./develop";
 
 export type { ModuleId };
@@ -605,7 +605,10 @@ export interface ExportFrame {
  *  (`processPixels`), on the encoded Blob (`process`), or both; a processor
  *  declares at least one. Processors run in registration order, every
  *  `processPixels` before any `process`, each receiving what the previous step
- *  returned. */
+ *  returned. One that throws, or returns a frame that can't be saved, fails the
+ *  photo: no file is written, and the reason names the extension and gives the
+ *  error's message. Return what you were given to export without your work.
+ *  Before Safelight 3.4.0 the photo was exported without it, unsaid. */
 export interface ExportProcessorContribution {
   /** Globally unique, e.g. "my-ext.watermark". */
   id: string;
@@ -834,8 +837,19 @@ export interface TextureRequirement {
    *  it as `vec4 key(int layer, vec2 uv)`: the layer's straight colour (rgb,
    *  display-encoded) and coverage (a) at source-UV, vec4(0) for a layer that
    *  isn't painted. Not available inside passes. One per stage; it takes a
-   *  stage texture unit, as "lut" and "dynamic" do. */
-  kind: "lut" | "coverage" | "dynamic" | "photo" | "atlas" | "paint";
+   *  stage texture unit, as "lut" and "dynamic" do. "layers": the photo's pixel
+   *  layers (api.layers), which core keeps, loads and places. The stage's inline
+   *  glsl / helpers read them bottom to top: `{key}Count` is how many show,
+   *  `vec4 {key}(int layer, vec2 uv)` the layer's straight colour (rgb,
+   *  display-encoded) and how much it covers at source-UV with its opacity and
+   *  mask (a), vec4(0) past its picture, and `int {key}Blend(int layer)` its
+   *  blend mode, for slBlend. Opacity, order, blending and masks change no pixels,
+   *  so the texture isn't made again for them. For a stage of a display phase that
+   *  isn't maskable; not available inside passes; one per stage, on one texture
+   *  unit. `dormantWhen: { [key]: 0 }` leaves the stage out while no layer shows.
+   *  While several registered stages have one, the
+   *  first draws the layers and the others read none. Needs Safelight 3.4.0. */
+  kind: "lut" | "coverage" | "dynamic" | "photo" | "atlas" | "paint" | "layers";
   /** For a "lut" or "dynamic" texture that holds one photo's own data (a
    *  fitted lookup, a warp field): every frame of a photo, in the live view,
    *  thumbnails, exports and headless renders, draws the variant filed under
@@ -1787,13 +1801,22 @@ export interface LibraryGroupingContribution {
   /** Names the grouping where it is picked, e.g. "Month". */
   label: string;
   /** The photo's group, or null when the photo doesn't have the information:
-   *  those come last, under Unknown. Core keeps the answer until the photo's
-   *  record changes, so read nothing but the photo; register again when
-   *  something else you use changes, such as the language of the labels. */
-  groupOf(photo: import("@/catalog/types").CatalogPhoto): LibraryPhotoGroup | null;
+   *  those come last, under Unknown. `stacked` (3.4.0) says whether the photo
+   *  shows as part of a stack, collapsed or expanded; its `stackId` alone
+   *  doesn't, since a filter can leave a stack one photo. A stack is asked for
+   *  once, by its cover. Core keeps the answers until the photo's record changes,
+   *  so read nothing but the photo and `stacked`; register again when something
+   *  else you use changes, such as the language of the labels. */
+  groupOf(photo: import("@/catalog/types").CatalogPhoto, stacked: boolean): LibraryPhotoGroup | null;
   /** Keep the groups ascending whichever way the photos are sorted, as names
    *  read A to Z. Left out, the toolbar's direction turns the groups too. */
   alwaysAscending?: boolean;
+  /** Keep the groups in the order of their first photos, so that the sort orders
+   *  them too, in place of the order of their ids. Needs Safelight 3.4.0. */
+  inPhotoOrder?: boolean;
+  /** The heading over the photos groupOf gives null for, in place of Unknown,
+   *  e.g. "Not stacked". Needs Safelight 3.4.0. */
+  ungroupedLabel?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -1892,6 +1915,58 @@ export interface ThumbnailBadgeContribution {
   /** Place in the row, lower = further from the corner. Default 100; core's
    *  file type and flag sit nearest the corner. */
   order?: number;
+}
+
+// ---------------------------------------------------------------------------
+// Thumbnail finishers (an effect made outside the render stages, on thumbnails)
+// ---------------------------------------------------------------------------
+
+/** A photo's picture as its thumbnail shows it: RGBA, top-down, sRGB, 8 bits a
+ *  channel. */
+export interface ThumbnailPicture {
+  data: Uint8ClampedArray;
+  width: number;
+  height: number;
+}
+
+/** The edit a thumbnail shows. */
+export interface ThumbnailEdit {
+  params: DevelopParams;
+  paramBag: Readonly<Record<string, unknown>>;
+}
+
+export interface ThumbnailFinisherContext {
+  photo: CatalogPhoto;
+  edit: ThumbnailEdit;
+  /** Aborts when the result is no longer wanted: the photo's edit changed, the
+   *  person is working in Develop (core asks again later), or the time is up.
+   *  Stop the work then. */
+  signal: AbortSignal;
+}
+
+/** Finishes the thumbnail of a photo whose look your extension makes outside
+ *  the render stages, as an export processor does for an export, such as a
+ *  filter run by a program. Core draws the thumbnail, hands it over once the
+ *  edit has settled, and stores what comes back. Finishers run in registration
+ *  order, each on what the one before returned, one photo at a time in the
+ *  background. Re-registering the same id replaces it, and photos it failed on
+ *  are tried again. Needs Safelight 3.4.0. */
+export interface ThumbnailFinisherContribution {
+  /** Globally unique, e.g. "my-ext.look". */
+  id: string;
+  /** What you would do to the thumbnail of a photo with `edit`, as any text, or
+   *  null for a photo you leave alone, which then costs nothing. Two edits or
+   *  two settings of yours with the same text get the same picture: put in it
+   *  all your result depends on. A thumbnail finished under another text is
+   *  drawn again when its photo is next edited or opened in Develop. Called
+   *  often, so answer at once. */
+  describe(edit: ThumbnailEdit): string | null;
+  /** Change `picture.data` in place and return nothing, or return a picture,
+   *  which may have another size (a frame): it is shown whole, scaled down to
+   *  the thumbnail size when larger. Transparent pixels show as black. A throw,
+   *  or not finishing within a minute, leaves the thumbnail without your part
+   *  until the edit changes. */
+  finish(picture: ThumbnailPicture, context: ThumbnailFinisherContext): Promise<ThumbnailPicture | void>;
 }
 
 // ---------------------------------------------------------------------------

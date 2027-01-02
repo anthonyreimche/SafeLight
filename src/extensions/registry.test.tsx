@@ -22,6 +22,8 @@ import {
   panelSource,
   panelTitle,
   registerExportProcessor,
+  registerLayerMaker,
+  registerThumbnailFinisher,
   registerFilenameTemplate,
   registerGridFilter,
   registerGridMenuItem,
@@ -61,6 +63,9 @@ import { extensionKinds, forgetExtension } from "./extension-kinds";
 import { makeScopedAPI } from "./host";
 import type {
   ExportProcessorContribution,
+  LayerMaker,
+  PixelLayer,
+  ThumbnailFinisherContribution,
   PanelContribution,
   ProcessingPhase,
   ProcessingStageContribution,
@@ -1119,6 +1124,16 @@ describe("processingStages identity", () => {
 
 // An export processor works on the pixels before encode, on the encoded file,
 // or both; one that declares neither has nothing to run.
+describe("registerThumbnailFinisher", () => {
+  it("refuses one without both of its functions", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    registerThumbnailFinisher("acme", { id: "acme.half", describe: () => "x" } as unknown as ThumbnailFinisherContribution);
+    expect(useRegistry.getState().thumbnailFinishers).toEqual({});
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("acme.half"));
+    warn.mockRestore();
+  });
+});
+
 describe("registerExportProcessor", () => {
   beforeEach(() => {
     useRegistry.setState({ exportProcessors: {} });
@@ -1149,6 +1164,21 @@ describe("registerExportProcessor", () => {
     ]);
     // A refused processor renders nothing, so saved layouts may still switch its extension.
     expect(Object.hasOwn(extensionKinds(), "acme")).toBe(false);
+    warn.mockRestore();
+  });
+});
+
+describe("registerLayerMaker", () => {
+  it("refuses one that can't make, and lets a later one take its place until the extension stops", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    registerLayerMaker("acme", {} as unknown as LayerMaker);
+    expect(useRegistry.getState().layerMakers).toEqual({});
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/acme: a layer maker needs make/));
+    registerLayerMaker("acme", { make: async () => new Blob() });
+    registerLayerMaker("acme", { make: async () => new Blob(), blocked: () => "no" });
+    expect(useRegistry.getState().layerMakers.acme.blocked?.({} as PixelLayer)).toBe("no");
+    unregisterExtension("acme");
+    expect(useRegistry.getState().layerMakers).toEqual({});
     warn.mockRestore();
   });
 });
@@ -1185,6 +1215,8 @@ describe("register*: contribution ids belong to their extension", () => {
       registerLibrarySort(o, { id, label: tag, compare: () => 0 })],
     ["registerLibraryGrouping", "libraryGroupings", (o, id, tag) =>
       registerLibraryGrouping(o, { id, label: tag, groupOf: () => null })],
+    ["registerThumbnailFinisher", "thumbnailFinishers", (o, id, tag) =>
+      registerThumbnailFinisher(o, { id, describe: () => tag, finish: async () => undefined })],
     ["registerStylesheet", "stylesheets", (o, id, tag) => registerStylesheet(o, { id, css: tag })],
     ["registerTopBarButton", "topBarButtons", (o, id, tag) =>
       registerTopBarButton(o, { id, label: tag, svg: "<svg></svg>", onClick: () => {} })],

@@ -47,35 +47,17 @@ function rational(num: number, den: number): Uint8Array {
   return b;
 }
 
-// Pack interleaved RGBA samples into the strip's RGB byte layout. 16-bit
-// samples are written little-endian to match the 'II' header.
-function packPixels(
-  rgba: Uint8Array | Uint8ClampedArray | Uint16Array,
-  width: number,
-  height: number,
-  bitDepth: 8 | 16,
-): Uint8Array {
-  const out = new Uint8Array(width * height * SAMPLES * (bitDepth >> 3));
-  const n = width * height;
-  if (bitDepth === 8) {
-    let o = 0;
-    for (let i = 0; i < n; i++) {
-      const s = i * 4;
-      out[o++] = rgba[s];
-      out[o++] = rgba[s + 1];
-      out[o++] = rgba[s + 2];
-    }
-  } else {
-    const dv = new DataView(out.buffer);
-    let o = 0;
-    for (let i = 0; i < n; i++) {
-      const s = i * 4;
-      dv.setUint16(o, rgba[s], true); o += 2;
-      dv.setUint16(o, rgba[s + 1], true); o += 2;
-      dv.setUint16(o, rgba[s + 2], true); o += 2;
-    }
+// Pack interleaved RGBA samples into `out`, the strip's RGB ones in the file itself:
+// a strip of its own would hold a full-size photo once more. 16-bit samples are
+// written as the machine holds them, little-endian like the 'II' header on every
+// one Safelight runs on.
+function packPixels(rgba: Uint8Array | Uint8ClampedArray | Uint16Array, out: Uint8Array | Uint16Array): void {
+  const samples = out.length;
+  for (let o = 0, s = 0; o < samples; o += 3, s += 4) {
+    out[o] = rgba[s];
+    out[o + 1] = rgba[s + 1];
+    out[o + 2] = rgba[s + 2];
   }
-  return out;
 }
 
 /**
@@ -149,7 +131,9 @@ export function encodeTiff(
   for (const e of metaIfd0) if (e.value.length > 4) metaAt.set(e.tag, place(e.value));
   const exifAt = meta?.exif.length ? placeIfd(meta.exif) : 0;
   const gpsAt = meta?.gps.length ? placeIfd(meta.gps) : 0;
-  const pixelsAt = place(packPixels(rgba, width, height, bitDepth));
+  if (cursor & 1) cursor++;
+  const pixelsAt = cursor;
+  cursor += pixelBytes;
 
   const dir: DirEntry[] = [
     { tag: 256, type: TYPE_LONG, count: 1, value: long(width) }, // ImageWidth
@@ -204,5 +188,7 @@ export function encodeTiff(
   dv.setUint32(p, 0, true); // no next IFD
 
   for (const blk of blocks) buf.set(blk.bytes, blk.offset);
+  const samples = width * height * SAMPLES;
+  packPixels(rgba, bitDepth === 8 ? buf.subarray(pixelsAt, pixelsAt + samples) : new Uint16Array(buf.buffer, pixelsAt, samples));
   return buf;
 }

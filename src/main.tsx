@@ -15,6 +15,7 @@ import { watchOsOpen } from "./project/project-store";
 import { loadRecentEdits } from "./project/recent-edits";
 import { watchRecentEdits } from "./project/recent-edits-watch";
 import { t } from "./i18n";
+import { expectsAddedLanguages, loadAddedLanguages, watchAddedLanguages } from "./i18n/kept-languages";
 import { installNativeDragGuard } from "./ui/native-drag-guard";
 import "./index.css";
 
@@ -37,19 +38,6 @@ installNativeDragGuard(document);
 
 // A GPU or renderer crash reloads the window; the main process remembers it.
 void syncNativeCrashes();
-
-// Built-ins register and external plugins begin loading before first paint,
-// so sidebars/View menu populate without a flash of empty UI.
-initExtensionHost();
-
-// A photo or folder opened from the OS opens as the project. Only the main
-// window has a project to open; pop-outs show its.
-if (windowRole() === "main") watchOsOpen();
-
-// The photos edited lately in every folder, for the Library's Recent scope. The
-// main window opens another folder's photo; a pop-out shows the main window's project.
-void loadRecentEdits();
-if (windowRole() === "main") watchRecentEdits();
 
 // The last resort for a render error nothing closer contained, which would
 // otherwise leave the window blank. React logs the error, so it reaches the
@@ -79,10 +67,32 @@ class RootErrorBoundary extends Component<{ children: ReactNode }, { failed: boo
   }
 }
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <RootErrorBoundary>
-      <App />
-    </RootErrorBoundary>
-  </StrictMode>,
-);
+function start(): void {
+  // Built-ins register and external plugins begin loading before first paint,
+  // so sidebars/View menu populate without a flash of empty UI.
+  initExtensionHost();
+
+  // A photo or folder opened from the OS opens as the project. Only the main
+  // window has a project to open; pop-outs show its.
+  if (windowRole() === "main") watchOsOpen();
+
+  // The photos edited lately in every folder, for the Library's Recent scope. The
+  // main window opens another folder's photo; a pop-out shows the main window's project.
+  void loadRecentEdits();
+  if (windowRole() === "main") watchRecentEdits();
+
+  createRoot(document.getElementById("root")!).render(
+    <StrictMode>
+      <RootErrorBoundary>
+        <App />
+      </RootErrorBoundary>
+    </StrictMode>,
+  );
+}
+
+watchAddedLanguages();
+if (expectsAddedLanguages()) void loadAddedLanguages().then(start);
+else {
+  start();
+  void loadAddedLanguages();
+}

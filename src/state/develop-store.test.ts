@@ -63,7 +63,9 @@ import { editFingerprint } from "@/catalog/edit-fingerprint";
 import { catalogStorage, setCatalogStorage } from "@/catalog/storage";
 import { writeInTurn, writePending } from "@/catalog/edit-writes";
 import { installMemoryStorage, photo, type MemoryEdits } from "@/catalog/stored-edit.fixtures";
-import { registerCatalogHooks, useRegistry } from "@/extensions/registry";
+import { registerCatalogHooks, registerThumbnailFinisher, unregisterExtension, useRegistry } from "@/extensions/registry";
+import { noteExtensionsStarting } from "@/extensions/startup";
+import { wantedPreviewEdit } from "./framed-preview";
 import {
   registerStageParams,
   unregisterStageParams,
@@ -1088,6 +1090,31 @@ describe("commitEdit", () => {
         await vi.advanceTimersByTimeAsync(3000);
 
         expect(regenerateEditedThumbnail).not.toHaveBeenCalled();
+      });
+
+      // At launch the finisher named in the preview isn't there yet to want it.
+      it("leaves, at launch, one finished by an extension still to start", async () => {
+        const finisher = { id: "acme.look", describe: () => "framed", finish: async () => undefined };
+        const held = photo(PASTED);
+        await s().loadEdit(PASTED, 5000);
+        registerThumbnailFinisher("acme", finisher);
+        const shown = wantedPreviewEdit(PASTED, s().params, s().paramBag);
+        unregisterExtension("acme");
+        await s().loadEdit(PHOTO_ID, 5000);
+        useCatalogStore.setState({ photos: [photo(PHOTO_ID), { ...held, previewEdit: shown }] });
+        vi.mocked(regenerateEditedThumbnail).mockClear();
+        let started = (): void => {};
+        noteExtensionsStarting(new Promise<void>((resolve) => (started = resolve)));
+
+        await s().loadEdit(PASTED, 5000);
+        await vi.advanceTimersByTimeAsync(3000);
+        registerThumbnailFinisher("acme", finisher);
+        started();
+        await vi.advanceTimersByTimeAsync(3000);
+
+        expect(regenerateEditedThumbnail).not.toHaveBeenCalled();
+        unregisterExtension("acme");
+        noteExtensionsStarting(null);
       });
     });
 

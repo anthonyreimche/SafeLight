@@ -14,6 +14,7 @@ Which cameras it opens is on Safelight's [supported cameras](https://github.com/
 
 | Version | LibRaw |
 | --- | --- |
+| 1.1.1 | The same as 1.1.0. The memory a large photo took to decode is free again at once, so exporting a 45-megapixel one takes nearly 1 GB less |
 | 1.1.0 | 0.22.3, and 0.22.1 for the photos you edited on it |
 | 1.0.2 | 0.22.1. Older RAWs read better: a Sony DSC-F828's in its own white balance, a Fujifilm's that names no exposure shift (such as the FinePix S9600) in full instead of the camera's preview, and one whose file leaves its turn unsaid the right way up |
 | 1.0.1 | 0.22.1. 16-megapixel Fujifilm X-Trans photos (X-Pro1, X-E1, X-E2, X-M1, X100S, X100T, X-T1, X-T10) open faster |

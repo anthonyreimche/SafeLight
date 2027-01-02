@@ -19,7 +19,7 @@ import {
 import { updateSettings } from "@/state/settings-store";
 import { useExtensionActions } from "@/state/keybindings-store";
 import { getExtensionName, setExtensionName } from "./param-registry";
-import { registeredPanelTitle, registerPanel, registerSettings, unregisterExtension, useRegistry } from "./registry";
+import { registeredPanelTitle, registerLibraryGrouping, registerPanel, registerSettings, unregisterExtension, useRegistry } from "./registry";
 import { makeScopedAPI } from "./host";
 
 const ID = "acme.words";
@@ -32,6 +32,7 @@ const FILES: Record<string, Record<string, string>> = {
     "Show counts": "Afficher les nombres",
     "Counts beside each word.": "Les nombres à côté de chaque mot.",
     Long: "Long",
+    Wordless: "Sans mot",
     "Next word": "Mot suivant",
   },
   "locales/de.json": { Words: "Wörter", "Word Tools": "Wortwerkzeuge" },
@@ -81,6 +82,11 @@ describe("registered text", () => {
     expect(registeredPanelTitle("acme.words.panel")).toBe("Words");
     await speak("de");
     expect(registeredPanelTitle("acme.words.panel")).toBe("Words");
+  });
+
+  it("translates a Library grouping's name and its heading for the photos in no group", () => {
+    registerLibraryGrouping(ID, { id: "acme.words.group", label: "Words", ungroupedLabel: "Wordless", groupOf: () => null });
+    expect(useRegistry.getState().libraryGroupings["acme.words.group"]).toMatchObject({ label: "Mots", ungroupedLabel: "Sans mot" });
   });
 
   it("keeps text the files don't translate as registered", () => {

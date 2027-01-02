@@ -22,7 +22,8 @@ import {
   createSharpenPrograms,
   deleteSharpenPrograms,
   drawSharpened,
-  readCodes,
+  type Band,
+  type BandedFrame,
   type ExportFramebuffer,
   type Sharpen,
   type SharpenPrograms,
@@ -152,24 +153,21 @@ export class Readback {
     }
   }
 
-  /** floatPixels' RGBA16F frame as 16-bit codes (quantise16), top-down, read in
-   *  bands so no float copy of the whole frame exists. Null as floatPixels is,
-   *  or when the frame is too large for its codes. */
-  floatCodes(w: number, h: number, format: number, draw: (fbo: WebGLFramebuffer) => void): Uint16Array | null {
+  /** What `draw` draws into a w×h 8-bit target, read back in the order it was
+   *  drawn. Null as floatPixels is. */
+  bytePixels(w: number, h: number, draw: (fbo: WebGLFramebuffer) => void): Uint8ClampedArray<ArrayBuffer> | null {
     const gl = this.gl;
-    const { target, ok } = allocateChecked(gl, format, format === gl.RGBA32F ? gl.FLOAT : gl.HALF_FLOAT, w, h);
+    const { target, ok } = allocateChecked(gl, gl.RGBA8, gl.UNSIGNED_BYTE, w, h);
     try {
       if (!ok) {
         drainErrors(gl);
         return null;
       }
       draw(target.fbo);
+      const raw = new Uint8ClampedArray(w * h * 4);
       gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo);
-      const codes = readCodes(gl, gl.FLOAT, w, h);
-      return ranOutOfMemory(gl) ? null : codes;
-    } catch (err) {
-      if (err instanceof RangeError) return null;
-      throw err;
+      gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(raw.buffer));
+      return ranOutOfMemory(gl) ? null : raw;
     } finally {
       releaseTarget(gl, target);
     }
@@ -197,12 +195,13 @@ export class Readback {
 
   /** drawSharpened, with its programs built on first use. */
   sharpened(
-    frame: { w: number; h: number; sharpen: Sharpen; target: ExportFramebuffer | null },
-    drawC: (fbo: WebGLFramebuffer) => void,
+    frame: BandedFrame & { sharpen: Sharpen; target: ExportFramebuffer | null },
+    drawC: (fbo: WebGLFramebuffer, band: Band) => void,
     bindOutput: (uniforms: UniformLocations) => void,
+    drawn?: (band: Band) => boolean,
   ): boolean {
     this.sharpenPrograms ??= createSharpenPrograms(this.gl, this.createProgram);
-    return drawSharpened(this.gl, this.sharpenPrograms, frame, drawC, bindOutput);
+    return drawSharpened(this.gl, this.sharpenPrograms, frame, drawC, bindOutput, drawn);
   }
 
   /** Draws what is bound into `fbo`, bound already at w×h: the bound program,

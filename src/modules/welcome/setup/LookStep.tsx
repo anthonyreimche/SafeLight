@@ -11,7 +11,7 @@
 // extension, so they show only while it is on.
 
 import { useT, type CoreKey } from "@/i18n";
-import { useLanguageOptions } from "@/i18n/language-options";
+import { useLanguageChoice } from "@/i18n/language-options";
 import { useDisabledExtensions } from "@/extensions/loader";
 import { ACCESSIBILITY_EXTENSION_ID } from "@/extensions/official-extensions";
 import { useRegistry } from "@/extensions/registry";
@@ -47,25 +47,25 @@ const ACCESSIBILITY: { label: CoreKey; setting: BooleanSetting }[] = [
 
 function LanguageCards() {
   const t = useT();
-  const language = useSettings((s) => s.language);
+  const { options, chosen } = useLanguageChoice();
   return (
     <fieldset className="mb-6">
       <legend className="mb-2 text-sm font-medium text-text-primary">
         {t("language.label")}
       </legend>
       <div className="grid grid-cols-[repeat(auto-fill,minmax(120px,1fr))] gap-3">
-        {useLanguageOptions().map((o) => (
-          <label key={o.value} className={cardCls(o.value === language)}>
+        {options.map((o) => (
+          <label key={o.value} className={cardCls(o.value === chosen)}>
             <input
               type="radio"
               name="sl-setup-language"
               value={o.value}
-              checked={o.value === language}
+              checked={o.value === chosen}
               onChange={() => updateSettings({ language: o.value })}
               className="sr-only"
             />
             <span className="text-sm text-text-primary">{o.label}</span>
-            {o.value === language && <PickedMark />}
+            {o.value === chosen && <PickedMark />}
           </label>
         ))}
       </div>

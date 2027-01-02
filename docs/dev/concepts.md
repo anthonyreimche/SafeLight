@@ -121,6 +121,7 @@ The published extensions are the best examples of each API in real use.
 | Import other apps' presets | `registerPresetImporter` | [Contributions](api/contributions.md#presetimportercontribution) | [3rd-Party Preset Tools](https://github.com/anthonyreimche/3rd-Party-Preset-Tools) |
 | Render photos without opening them | `api.export.renderPhotos`, `api.develop.renderPhotoFrame` | [Stores](api/stores.md#apiexport) | [Batch Tools](https://github.com/anthonyreimche/Batch-Tools) |
 | Change the exported file | `registerExportProcessor` | [Recipes](extensions/recipes.md#copyright-stamp-on-export), [Contributions](api/contributions.md#exportprocessorcontribution) | |
+| Show an effect made outside the render stages on thumbnails | `registerThumbnailFinisher` | [Contributions](api/contributions.md#thumbnailfinishercontribution) | [G'MIC](https://github.com/anthonyreimche/GMIC) |
 | Share state with other extensions | `api.variables` | [Stores](api/stores.md#apivariables-shared-variables) | [GPS Track](https://github.com/anthonyreimche/GPS-Track) and [Map](https://github.com/anthonyreimche/Map) |
 | Restyle the app | `registerTheme`, `registerStylesheet` | [UI Components](api/components.md#styling-hooks) | [Custom Input Styling](https://github.com/anthonyreimche/Custom-Input-Styling) |
 | Decorate every panel header | `registerPanelHeaderAccessory` | [UI Shell](api/ui-shell.md) | [Panel Toggle](https://github.com/anthonyreimche/Panel-Toggle) |

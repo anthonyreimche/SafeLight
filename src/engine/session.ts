@@ -214,6 +214,7 @@ function readOnlyCatalog(stored: CatalogStorage, look: LookOverride | undefined)
     putEditState: dropped,
     putEditStates: dropped,
     putPhotoBlob: dropped,
+    putLocalPhotoBlob: dropped,
     flush: dropped,
     async getEditState(photoId) {
       const state = await stored.getEditState(photoId);
@@ -223,6 +224,8 @@ function readOnlyCatalog(stored: CatalogStorage, look: LookOverride | undefined)
     // The photo's own history, without `look`: a RAW is read as the decoder version it was edited on.
     heldEditState: (photoId) => stored.heldEditState?.(photoId),
     ...(stored.getPhotoBlob ? { getPhotoBlob: stored.getPhotoBlob.bind(stored) } : {}),
+    ...(stored.listPhotoBlobFiles ? { listPhotoBlobFiles: stored.listPhotoBlobFiles.bind(stored) } : {}),
+    ...(stored.getLocalPhotoBlob ? { getLocalPhotoBlob: stored.getLocalPhotoBlob.bind(stored) } : {}),
   };
 }
 

@@ -184,10 +184,10 @@ describe("language", () => {
     expect(getSettings().language).toBe("system");
   });
 
-  it("keeps a language Safelight has and drops any other", async () => {
-    for (const code of ["fr", "de", "zh-Hans", "zh-Hant", "en"])
+  it("keeps a language, one added from a file too, and drops anything else", async () => {
+    for (const code of ["fr", "de", "zh-Hans", "zh-Hant", "en", "pt-BR"])
       expect((await boot(JSON.stringify({ language: code }))).getSettings().language).toBe(code);
-    for (const junk of ["es", "", "FR", 1, null]) {
+    for (const junk of ["spanish", "", "FR", 1, null]) {
       const { getSettings } = await boot(JSON.stringify({ language: junk }));
       expect(getSettings().language).toBe("system");
     }

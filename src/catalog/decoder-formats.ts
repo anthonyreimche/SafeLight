@@ -47,6 +47,20 @@ export const FORMAT_BY_EXTENSION = new Map(
 );
 export const FORMAT_BY_ID = new Map(DECODER_FORMATS.map((format) => [format.id, format]));
 
+/** A file format as extensions see it. */
+export interface FileFormat {
+  /** "jpeg", "heif", a RAW format's extension such as "nef". */
+  id: string;
+  /** Its name, the same in every language: "JPEG", "HEIC / HEIF", "NEF". */
+  label: string;
+  raw: boolean;
+}
+
+export function fileFormat(name: string): FileFormat | null {
+  const format = formatOf(name);
+  return format && { id: format.id, label: format.label, raw: format.raw };
+}
+
 /** The format of the file named `name`, by its extension, or null. */
 export function formatOf(name: string): DecoderFormat | null {
   return FORMAT_BY_EXTENSION.get(getExtension(name)) ?? null;

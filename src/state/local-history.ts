@@ -9,6 +9,7 @@
 // name and marked `local`, that takes back or brings forward only the values
 // the extension's steps changed: every other tool's later edits stay.
 
+import { LAYERS_KEY, layersIn, withLayers, type PixelLayer } from "@/catalog/pixel-layers";
 import type { DevelopParams, EditSnapshot, Mask } from "@/catalog/types";
 import { withoutComputedParams } from "@/extensions/param-registry";
 import type { LocalHistory, LocalStep } from "./local-history-types";
@@ -86,34 +87,49 @@ export function chosenSource(
   return null;
 }
 
+/** What the extension's steps changed in a list several extensions change: the
+ *  masks, or the pixel layers. */
+interface TouchedItems {
+  /** Those its steps added or removed, by id. */
+  whole: Set<string>;
+  /** In those it didn't add or remove, by id: each setting its steps
+   *  changed, with the steps that changed it, oldest first. */
+  settings: Map<string, Map<ItemSetting, number[]>>;
+}
+
+const touchesAny = ({ whole, settings }: TouchedItems): boolean => whole.size > 0 || settings.size > 0;
+
+const noItems = (): TouchedItems => ({ whole: new Set(), settings: new Map() });
+
 interface Touched {
   params: Set<keyof DevelopParams>;
   bag: Set<string>;
-  /** Masks the extension's steps added or removed, by id. */
-  masks: Set<string>;
-  /** In the masks it didn't add or remove, by id: each setting its steps
-   *  changed, with the steps that changed it, oldest first. */
-  maskSettings: Map<string, Map<MaskSetting, number[]>>;
+  masks: TouchedItems;
+  layers: TouchedItems & { moved: boolean };
 }
 
 /** Everything the extension's steps changed: settings, extension values (never
  *  the computed ones), masks it added or removed, and settings within masks
  *  others added. The process version is no adjustment. */
 function touchedBy(history: readonly EditSnapshot[], local: LocalHistory): Touched {
-  const touched: Touched = { params: new Set(), bag: new Set(), masks: new Set(), maskSettings: new Map() };
+  const touched: Touched = { params: new Set(), bag: new Set(), masks: noItems(), layers: { ...noItems(), moved: false } };
   for (const { index } of local.steps) {
     const before = history[index - 1];
     const after = history[index];
     for (const key of unionKeys(before.params, after.params) as (keyof DevelopParams)[]) {
       if (key === "processVersion" || sameValue(before.params[key], after.params[key])) continue;
-      if (key === "masks") noteMaskChanges(touched, index, before.params.masks, after.params.masks);
+      if (key === "masks") noteItemChanges(touched.masks, index, before.params.masks, after.params.masks);
       else touched.params.add(key);
     }
     const bagBefore = withoutComputedParams(before.paramBag ?? {});
     const bagAfter = withoutComputedParams(after.paramBag ?? {});
     for (const key of unionKeys(bagBefore, bagAfter)) {
-      if (!sameValue(bagBefore[key], bagAfter[key])) touched.bag.add(key);
+      if (key !== LAYERS_KEY && !sameValue(bagBefore[key], bagAfter[key])) touched.bag.add(key);
     }
+    const layersBefore = layersIn(bagBefore);
+    const layersAfter = layersIn(bagAfter);
+    noteItemChanges(touched.layers, index, layersBefore, layersAfter);
+    if (!sameValue(idsAlso(layersBefore, layersAfter), idsAlso(layersAfter, layersBefore))) touched.layers.moved = true;
   }
   return touched;
 }
@@ -131,21 +147,9 @@ export function localLook(history: readonly EditSnapshot[], local: LocalHistory,
   const values = params as unknown as Record<string, unknown>;
   const from = reference.params as unknown as Record<string, unknown>;
   for (const key of touched.params) values[key] = structuredClone(from[key]);
-  if (touched.masks.size > 0) params.masks = maskedBack(live.params.masks, reference.params.masks ?? [], touched.masks);
-  if (touched.maskSettings.size > 0) {
-    const referenceIndex = at ? at.index : first.index - 1;
-    params.masks = (params.masks ?? []).map((mask) => {
-      const settings = touched.maskSettings.get(mask.id);
-      if (!settings || touched.masks.has(mask.id)) return mask;
-      return settingsBack(mask, settings, (steps) => {
-        const kept = reference.params.masks?.find((m) => m.id === mask.id);
-        if (kept) return kept;
-        // Added by another tool after the reference: as it stood before the
-        // extension's first change to this setting since.
-        const next = steps.find((i) => i > referenceIndex);
-        return next === undefined ? undefined : history[next - 1].params.masks?.find((m) => m.id === mask.id);
-      });
-    });
+  const referenceIndex = at ? at.index : first.index - 1;
+  if (touchesAny(touched.masks)) {
+    params.masks = itemsBack(live.params.masks, touched.masks, referenceIndex, (i) => history[i].params.masks);
   }
 
   const paramBag = { ...live.paramBag };
@@ -154,7 +158,46 @@ export function localLook(history: readonly EditSnapshot[], local: LocalHistory,
     if (key in bag) paramBag[key] = structuredClone(bag[key]);
     else delete paramBag[key];
   }
-  return { params, paramBag };
+  if (!touchesAny(touched.layers) && !touched.layers.moved) return { params, paramBag };
+  const layers = itemsBack(layersIn(live.paramBag), touched.layers, referenceIndex, (i) => layersIn(history[i].paramBag));
+  return { params, paramBag: withLayers(paramBag, touched.layers.moved ? inOrderOf(layersIn(bag), layers) : layers) };
+}
+
+/** The ids of `items` that `others` hold too, in order. */
+const idsAlso = (items: readonly PixelLayer[], others: readonly PixelLayer[]): string[] =>
+  items.map((l) => l.id).filter((id) => others.some((o) => o.id === id));
+
+/** `layers` with those `reference` holds in its order, each of the others where
+ *  it is. */
+function inOrderOf(reference: readonly PixelLayer[], layers: readonly PixelLayer[]): PixelLayer[] {
+  const ids = idsAlso(reference, layers);
+  const ordered = ids.flatMap((id) => layers.filter((l) => l.id === id));
+  let next = 0;
+  return layers.map((l) => (ids.includes(l.id) ? ordered[next++] : l));
+}
+
+/** `live` with what `touched` names as `itemsAt` has it after step
+ *  `referenceIndex`. */
+function itemsBack<T extends Item>(
+  live: readonly T[] = [],
+  touched: TouchedItems,
+  referenceIndex: number,
+  itemsAt: (index: number) => readonly T[] | undefined,
+): T[] {
+  const reference = itemsAt(referenceIndex) ?? [];
+  const items = touched.whole.size > 0 ? wholeBack(live, reference, touched.whole) : [...live];
+  return items.map((item) => {
+    const settings = touched.settings.get(item.id);
+    if (!settings) return item;
+    return settingsBack(item, settings, (steps) => {
+      const kept = reference.find((r) => r.id === item.id);
+      if (kept) return kept;
+      // Added by another tool after the reference: as it stood before the
+      // extension's first change to this setting since.
+      const next = steps.find((i) => i > referenceIndex);
+      return next === undefined ? undefined : itemsAt(next - 1)?.find((r) => r.id === item.id);
+    });
+  });
 }
 
 /** The new step's name: one step back or forward after the step undone or
@@ -166,53 +209,57 @@ export function localMoveLabel(local: LocalHistory, position: number): string {
   return position < local.cursor ? `Undo to ${landing}` : `Redo to ${landing}`;
 }
 
-function maskedBack(live: readonly Mask[], reference: readonly Mask[], ids: ReadonlySet<string>): Mask[] {
+function wholeBack<T extends Item>(live: readonly T[], reference: readonly T[], ids: ReadonlySet<string>): T[] {
   const wanted = new Map(reference.filter((m) => ids.has(m.id)).map((m) => [m.id, m]));
-  const masks = live.flatMap((m) => {
+  const items = live.flatMap((m) => {
     if (!ids.has(m.id)) return [m];
-    const back = wanted.get(m.id);
-    wanted.delete(m.id);
-    return back ? [structuredClone(back)] : [];
+    // There now and then: only the settings the extension changed go back.
+    return wanted.delete(m.id) ? [m] : [];
   });
   for (const back of wanted.values()) {
     const at = reference.findIndex((m) => m.id === back.id);
-    masks.splice(Math.min(at, masks.length), 0, structuredClone(back));
+    items.splice(Math.min(at, items.length), 0, structuredClone(back));
   }
-  return masks;
+  return items;
 }
 
-/** A step's mask changes: a mask added or removed whole, and the settings
+/** A step's changes to a list: an item added or removed whole, and the settings
  *  changed within one there before and after. */
-function noteMaskChanges(touched: Touched, index: number, before: readonly Mask[] = [], after: readonly Mask[] = []): void {
+function noteItemChanges(touched: TouchedItems, index: number, before: readonly Item[] = [], after: readonly Item[] = []): void {
   const was = new Map(before.map((m) => [m.id, m]));
   const now = new Set(after.map((m) => m.id));
-  for (const mask of before) if (!now.has(mask.id)) touched.masks.add(mask.id);
-  for (const mask of after) {
-    const old = was.get(mask.id);
+  for (const item of before) if (!now.has(item.id)) touched.whole.add(item.id);
+  for (const item of after) {
+    const old = was.get(item.id);
     if (!old) {
-      touched.masks.add(mask.id);
+      touched.whole.add(item.id);
       continue;
     }
-    for (const setting of changedSettings(old, mask)) {
-      const settings = touched.maskSettings.get(mask.id) ?? new Map<MaskSetting, number[]>();
-      touched.maskSettings.set(mask.id, settings);
+    for (const setting of changedSettings(old, item)) {
+      const settings = touched.settings.get(item.id) ?? new Map<ItemSetting, number[]>();
+      touched.settings.set(item.id, settings);
       settings.set(setting, [...(settings.get(setting) ?? []), index]);
     }
   }
 }
 
-/** A mask's settings by name: "adj:" and "bag:" one per value, "panel:" one
- *  per sub-panel (whether the mask has it), and "field:" for the rest whole. */
-type MaskSetting = `${"adj" | "bag" | "panel" | "field"}:${string}`;
+type Item = Mask | PixelLayer;
 
-/** A mask's fields by name. Mask is a closed type, but its settings are walked
- *  by name here, generically over every field it holds. */
-function fieldsOf(mask: Mask): Record<string, unknown> {
-  return mask as unknown as Record<string, unknown>;
+/** An item's settings by name: "field:" for a field of its whole and, in a
+ *  mask, "adj:" and "bag:" one per value and "panel:" one per sub-panel
+ *  (whether the mask has it). */
+type ItemSetting = `${"adj" | "bag" | "panel" | "field"}:${string}`;
+
+/** An item's fields by name. Both are closed types, but their settings are
+ *  walked by name here, generically over every field they hold. */
+function fieldsOf(item: Item): Record<string, unknown> {
+  return item as unknown as Record<string, unknown>;
 }
 
-function changedSettings(before: Mask, after: Mask): MaskSetting[] {
-  const out: MaskSetting[] = [];
+const panelsOf = (item: Item): readonly string[] => ("panels" in item ? item.panels : undefined) ?? [];
+
+function changedSettings(before: Item, after: Item): ItemSetting[] {
+  const out: ItemSetting[] = [];
   const a = fieldsOf(before);
   const b = fieldsOf(after);
   for (const field of unionKeys(a, b)) {
@@ -222,23 +269,23 @@ function changedSettings(before: Mask, after: Mask): MaskSetting[] {
       const now = (b[field] ?? {}) as Record<string, unknown>;
       for (const key of unionKeys(was, now)) if (!sameValue(was[key], now[key])) out.push(`${field}:${key}`);
     } else if (field === "panels") {
-      const was = new Set(before.panels ?? []);
-      const now = new Set(after.panels ?? []);
+      const was = new Set(panelsOf(before));
+      const now = new Set(panelsOf(after));
       for (const id of new Set([...was, ...now])) if (was.has(id) !== now.has(id)) out.push(`panel:${id}`);
     } else out.push(`field:${field}`);
   }
   return out;
 }
 
-/** `live` with each of `settings` as it stood in the mask `baseline` gives for
- *  the steps that changed it. A setting with no baseline mask stays as it is. */
-function settingsBack(
-  live: Mask,
-  settings: ReadonlyMap<MaskSetting, readonly number[]>,
-  baseline: (steps: readonly number[]) => Mask | undefined,
-): Mask {
-  const mask = structuredClone(live);
-  const fields = fieldsOf(mask);
+/** `live` with each of `settings` as it stood in the item `baseline` gives for
+ *  the steps that changed it. A setting with no baseline item stays as it is. */
+function settingsBack<T extends Item>(
+  live: T,
+  settings: ReadonlyMap<ItemSetting, readonly number[]>,
+  baseline: (steps: readonly number[]) => T | undefined,
+): T {
+  const item = structuredClone(live);
+  const fields = fieldsOf(item);
   for (const [setting, steps] of settings) {
     const from = baseline(steps);
     if (!from) continue;
@@ -254,13 +301,13 @@ function settingsBack(
       if (was === undefined && Object.keys(now).length === 0) delete fields[group];
       else fields[group] = now;
     } else if (group === "panel") {
-      const panels = mask.panels ?? [];
-      const wanted = from.panels?.includes(name) ?? false;
-      if (wanted !== panels.includes(name)) mask.panels = wanted ? [...panels, name] : panels.filter((id) => id !== name);
+      const panels = panelsOf(item);
+      const wanted = panelsOf(from).includes(name);
+      if (wanted !== panels.includes(name)) fields.panels = wanted ? [...panels, name] : panels.filter((id) => id !== name);
     } else if (name in old) fields[name] = structuredClone(old[name]);
     else delete fields[name];
   }
-  return mask;
+  return item;
 }
 
 function unionKeys(a: object, b: object): string[] {

@@ -262,6 +262,10 @@ export interface PrepassOptions {
   /** Whether kept passes (StagePass.keep) leave checkpoints. Only a renderer
    *  that draws the same photo again gains from them: the live view's. */
   checkpoints?: boolean;
+  /** Free the working targets once a frame's passes have run, for a renderer that
+   *  draws each frame once (WebGLRendererOpts.drawsOnce). Without it they are kept
+   *  for the next frame. */
+  dropsWorking?: boolean;
   /** Another runner's pass programs, drawn with and added to here, so a pass
    *  is built once for both. That runner keeps them: this one never deletes one. */
   programs?: PassPrograms;
@@ -287,6 +291,7 @@ export class PrepassRunner {
   // The source epoch the checkpoints were drawn from.
   private checkpointEpoch = -1;
   private readonly keepsCheckpoints: boolean;
+  private readonly dropsWorking: boolean;
   // Stages a checkpoint couldn't be allocated for: they run whole until the
   // stage set changes.
   private uncheckpointed = new Set<string>();
@@ -367,6 +372,7 @@ export class PrepassRunner {
     this.float = float;
     this.host = host;
     this.keepsCheckpoints = opts.checkpoints ?? false;
+    this.dropsWorking = opts.dropsWorking ?? false;
     this.passPrograms = opts.programs ?? new Map();
     this.ownsPrograms = opts.programs === undefined;
     this.working = workingFormat(gl, float);
@@ -842,6 +848,24 @@ export class PrepassRunner {
    *  layers of the shared array, and records the unit and layer bindings the
    *  main draw applies (frameResults). */
   run(frame: PrepassFrame): void {
+    this.runStages(frame);
+    if (!this.dropsWorking) return;
+    this.dropPingPong();
+    this.dropInput();
+  }
+
+  /** Frees every result and working target. */
+  releaseResults(): void {
+    for (const t of this.resultTargets.values()) this.deleteTarget(t);
+    this.resultTargets.clear();
+    this.sigs.clear();
+    this.layers.release(new Set());
+    this.results = [];
+    this.dropInput();
+    this.dropPingPong();
+  }
+
+  private runStages(frame: PrepassFrame): void {
     this.results = [];
     this.failures = [];
     this.overflowed = [];

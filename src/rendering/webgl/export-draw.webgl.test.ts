@@ -10,7 +10,7 @@
 // across [0.5, 1), perceptual like a photo's, in raster order (left to right,
 // top row first) over 200 × 150 pixels.
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { ProcessingStageContribution } from "@/extensions/types";
 import { applyOutputSharpening } from "@/modules/export/sharpen";
 import { OUT_SPACE_CODE, outMatrix, type ColorSpaceId } from "../color-space";
@@ -19,9 +19,9 @@ import type { Vec3 } from "../stage-space";
 import {
   exportNorm16Format, quantise16, type ExportPixels, type ExportPixelsOptions, type ExportTarget, type Sharpen,
 } from "./export-draw";
-import type { WebGLRenderer } from "./renderer";
+import type { WebGLRenderer, WebGLRendererOpts } from "./renderer";
 import {
-  OPEN_PROBE, canvasPixels, changedState, differing, drainGlErrors, each, floatImage, glErrorsDuring, glHarness,
+  OPEN_PROBE, canvasPixels, changedState, cropStages, differing, drainGlErrors, each, floatImage, glErrorsDuring, glHarness,
   glState, identityParams, liveFrame, measurementViews, outOfMemoryAtFirstDraw, trackGlObjects, withRenderer,
 } from "./webgl.test-support";
 
@@ -99,8 +99,9 @@ function onFrame<T>(
   processVersion: number,
   fn: (r: WebGLRenderer) => T,
   space: ColorSpaceId = "srgb",
+  opts: Partial<WebGLRendererOpts> = {},
 ): T {
-  return withRenderer({ stages: [s.stage], pipeline: OPEN_PROBE, processVersionCap: 3 }, (r) => {
+  return withRenderer({ stages: [s.stage], pipeline: OPEN_PROBE, processVersionCap: 3, ...opts }, (r) => {
     r.setImage(floatImage(s.width, s.height, () => [0.18, 0.18, 0.18]));
     r.setOutputColorSpace(space);
     r.setParams(identityParams({ processVersion }));
@@ -108,8 +109,8 @@ function onFrame<T>(
   });
 }
 
-const onRamp = <T>(processVersion: number, fn: (r: WebGLRenderer) => T): T =>
-  onFrame(RAMP, processVersion, fn, "adobe-rgb");
+const onRamp = <T>(processVersion: number, fn: (r: WebGLRenderer) => T, opts?: Partial<WebGLRendererOpts>): T =>
+  onFrame(RAMP, processVersion, fn, "adobe-rgb", opts);
 
 function exported(r: WebGLRenderer, opts?: ExportPixelsOptions): ExportPixels {
   const pixels = r.exportPixels(opts);
@@ -354,7 +355,7 @@ describe("version 3's 16-bit export target", () => {
   });
 
   // computeHistogram and Upright redraw with whatever the last frame left bound.
-  it("leaves the live frame, GL state and GL objects as it found them", () => {
+  it.each([H, 32])("leaves the live frame, GL state and GL objects as it found them, %i rows at a time", (exportBandRows) => {
     const { gl } = glHarness();
     const draws: [string, (r: WebGLRenderer) => unknown][] = [
       ["16-bit", (r) => exported(r)],
@@ -380,7 +381,7 @@ describe("version 3's 16-bit export target", () => {
         const after = liveFrame(r);
         expect(gl.getError(), `${label}: GL error in the next frame`).toBe(gl.NO_ERROR);
         expect(differing(after, before), label).toBe(0);
-      });
+      }, { exportBandRows });
     }
   });
 
@@ -612,6 +613,154 @@ describe("version 3's output sharpening", () => {
     } finally {
       tally.restore();
     }
+  });
+});
+
+// A 45 MP frame held whole takes hundreds of megabytes in every target and copy, so
+// a frame owed as codes is drawn a band of rows at a time. Nothing may show it.
+describe("a frame drawn in bands", () => {
+  const BAND = 32;
+  const SHARPEN: readonly (Sharpen | undefined)[] = [undefined, IN_RANGE, { amount: 150, radius: 3 }];
+  // Blurred by a pass, and by what its neighbours in the GPU's pairs of rows hold.
+  const blurred: ProcessingStageContribution = {
+    id: "test.blur",
+    name: "Blur",
+    phase: "scene-linear",
+    uniforms: [{ key: "take", glslType: "float", default: 0 }],
+    passes: [{ glsl: "c = (c + readPrev(vUv + uTexel * vec2(0.0, 3.0)) + readPrev(vUv - uTexel * vec2(2.0, 1.0))) / 3.0;" }],
+    glsl: "if (take > 0.5) { lin = mix(lin, stageResult, 0.7); lin += 0.5 * fwidth(lin); }",
+  };
+
+  function onPhoto<T>(processVersion: number, opts: Partial<WebGLRendererOpts>, fn: (r: WebGLRenderer) => T): T {
+    return withRenderer({ stages: [...cropStages(), blurred], pipeline: OPEN_PROBE, processVersionCap: 3, ...opts }, (r) => {
+      r.setImage(floatImage(W, H, (x, y) => [x / W, y / H, ((x * 7 + y * 3) % 50) / 50]));
+      r.setContributedParams({ "test.blur.take": 1 });
+      r.setParams(identityParams({ processVersion, straighten: 4, crop: { x: 0.05, y: 0.1, width: 0.9, height: 0.85 } }));
+      const made = fn(r);
+      expect(r.stagesDrawnWithout).toEqual([]);
+      return made;
+    });
+  }
+
+  it("is the whole frame, code for code, in every target and sharpened", () => {
+    for (const target of ["norm16", "float32", "float16"] as const) {
+      if (target === "norm16" && exportNorm16Format(glHarness().gl) === 0) continue;
+      for (const sharpen of SHARPEN) {
+        const take = (rows: number) => onPhoto(3, { exportBandRows: rows }, (r) => exported(r, { targets: [target], sharpen }));
+        const whole = take(4096);
+        const banded = take(BAND);
+        expect(whole.height).toBeGreaterThan(3 * BAND);
+        expect([banded.width, banded.height, banded.target]).toEqual([whole.width, whole.height, target]);
+        expect(differing(banded.data, whole.data), `${target}, ${sharpen ? sharpen.radius : "unsharpened"}`).toBe(0);
+      }
+    }
+  });
+
+  it("is the whole frame in versions 1 and 2, and sharpened into the canvas", () => {
+    for (const version of [1, 2]) {
+      const codes = (rows: number) => onPhoto(version, { exportBandRows: rows }, (r) => r.captureCodes16()!.data);
+      expect(differing(codes(BAND), codes(4096)), `version ${version}`).toBe(0);
+    }
+    const canvas = (rows: number) =>
+      onPhoto(3, { exportBandRows: rows }, (r) => {
+        expect(r.renderSharpened(IN_RANGE)).toBe(true);
+        return canvasPixels();
+      });
+    expect(differing(canvas(BAND), canvas(4096))).toBe(0);
+  });
+
+  it("hands over every row once, from targets no taller than a band and its neighbours", () => {
+    const { gl } = glHarness();
+    for (const sharpen of SHARPEN) {
+      onPhoto(3, { exportBandRows: BAND }, (r) => {
+        const whole = exported(r, { sharpen });
+        const heights: number[] = [];
+        const texImage2D = gl.texImage2D;
+        gl.texImage2D = ((...args: Parameters<typeof gl.texImage2D>) => {
+          heights.push(args[4] as number);
+          texImage2D.apply(gl, args);
+        }) as typeof gl.texImage2D;
+        const joined = new Uint16Array(whole.data.length);
+        const tops: number[] = [];
+        const rendered = vi.spyOn(r, "render");
+        try {
+          const size = r.exportRows(({ data, top, width }) => {
+            tops.push(top);
+            joined.set(data, top * width * 4);
+          }, { sharpen });
+          expect(size).toEqual({ width: whole.width, height: whole.height, target: whole.target });
+          expect(rendered).toHaveBeenCalledTimes(1);
+        } finally {
+          gl.texImage2D = texImage2D;
+        }
+        expect(differing(joined, whole.data)).toBe(0);
+        expect(new Set(tops).size).toBe(Math.ceil(whole.height / BAND));
+        expect(tops).toHaveLength(Math.ceil(whole.height / BAND));
+        expect(heights.length).toBeGreaterThan(0);
+        expect(Math.max(...heights)).toBeLessThanOrEqual(3 * BAND);
+      });
+    }
+  });
+
+  it("is drawn whole where a stage goes by its pixel's place in the target", () => {
+    const placed: ProcessingStageContribution = {
+      id: "test.placed",
+      name: "Placed",
+      phase: "effects",
+      uniforms: [],
+      glsl: "c = mod(floor(gl_FragCoord.y / 5.0), 2.0) < 1.0 ? c : vec3(0.25);",
+    };
+    const codes = (rows: number) => onPhoto(3, { stages: [placed], exportBandRows: rows }, (r) => exported(r).data);
+    expect(differing(codes(BAND), codes(4096))).toBe(0);
+  });
+});
+
+describe("a renderer that draws each frame once", () => {
+  const stage: ProcessingStageContribution = {
+    id: "test.pass",
+    name: "Pass",
+    phase: "scene-linear",
+    uniforms: [{ key: "take", glslType: "float", default: 0 }],
+    passes: [{ glsl: "c = c * 0.5;" }, { glsl: "c = c * 1.5;" }],
+    glsl: "if (take > 0.5) lin = stageResult;",
+  };
+  const draw = (drawsOnce: boolean, then: (r: WebGLRenderer) => number) =>
+    withRenderer({ stages: [stage], pipeline: OPEN_PROBE, processVersionCap: 3, drawsOnce }, (r) => {
+      const tally = trackGlObjects(glHarness().gl);
+      try {
+        r.setImage(floatImage(48, 32, (x, y) => [x / 48, y / 32, 0.4]));
+        r.setContributedParams({ "test.pass.take": 1 });
+        r.setParams(identityParams({ processVersion: 3 }));
+        const pixels = exported(r).data;
+        then(r);
+        return { pixels, textures: tally.live.texture };
+      } finally {
+        tally.restore();
+      }
+    });
+
+  it("keeps none of its passes' working targets, and draws the same", () => {
+    const kept = draw(false, () => 0);
+    const once = draw(true, () => 0);
+    expect(differing(once.pixels, kept.pixels)).toBe(0);
+    expect(once.textures).toBeLessThanOrEqual(kept.textures - 2);
+  });
+
+  it("frees the photo and its results when it is done with it, and draws the next", () => {
+    const held = draw(true, () => 0).textures;
+    expect(draw(true, (r) => (r.releaseFrame(), 0)).textures).toBeLessThanOrEqual(held - 2);
+    withRenderer({ stages: [stage], pipeline: OPEN_PROBE, processVersionCap: 3, drawsOnce: true }, (r) => {
+      const frame = () => {
+        r.setImage(floatImage(48, 32, (x, y) => [x / 48, y / 32, 0.4]));
+        r.setContributedParams({ "test.pass.take": 1 });
+        r.setParams(identityParams({ processVersion: 3 }));
+        return exported(r).data;
+      };
+      const first = frame();
+      r.releaseFrame();
+      expect(r.exportPixels()).toBeNull();
+      expect(differing(frame(), first)).toBe(0);
+    });
   });
 });
 

@@ -18,6 +18,8 @@ export const CAMERAS = path.join(HERE, "cameras.json");
 export const TRIED = path.join(HERE, "tried.json");
 export const DOCS_PAGE = path.join(REPO, "docs/user/supported-cameras.md");
 export const SITE_PAGE = path.join(REPO, "site/cameras.html");
+/** The same list as data, for the search on the website's first page. */
+export const SITE_DATA = path.join(REPO, "site/cameras.js");
 /** Where the LibRaw that comes with Safelight says its version. */
 export const BUILD = path.join(LIBRAW, "build.json");
 

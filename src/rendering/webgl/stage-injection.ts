@@ -43,6 +43,7 @@ import { simpleHash } from "./hash";
 import type { DormantRule } from "./stage-coverage";
 import { V1_VARIANT, type ShaderVariant, type StageInjection } from "./shaders";
 import { BAKE_SIZE } from "./mask-coverage";
+import { layersBindings, layersDeclarations, layersHelperGlsl, layersNames, layersPrelude, layersTexture } from "./stage-layers";
 import { glslFloat } from "./pass-helpers";
 import { sortStages } from "./stage-order";
 import { STAGE_ANCHORS, anchorOf, openAnchorOf } from "./stage-anchors";
@@ -85,7 +86,7 @@ export interface ContributedBinding {
  *  render() can bind it each frame: a sampler for "lut"/"dynamic" data uploaded
  *  through setStageTexture, the brush-atlas channel uniform for "coverage"
  *  dabs painted into the param bag, or the `{glslName}_tex` sampler behind a
- *  "paint" key's helper. */
+ *  "paint" or "layers" key's helper. */
 export interface StageTextureBinding {
   /** Qualified key "{stageId}.{key}" — also the stage-texture / param-bag key. */
   qualifiedKey: string;
@@ -551,11 +552,11 @@ export interface MaskSlotBinding {
 export const RESULT_ARRAY_UNIFORM = "uStageResults";
 
 /** The samplers the stages add to the develop program while each keeps its own:
- *  one per prepass result, and one per lut, dynamic or paint texture
+ *  one per prepass result, and one per lut, dynamic, paint or layers texture
  *  (coverage rides the brush atlas; an official stage's per-photo textures take units the
  *  develop program counts as its own, DEVELOP_SAMPLERS). A core stage declares
  *  neither. */
-const OWN_SAMPLER_KINDS: ReadonlySet<TextureRequirement["kind"]> = new Set(["lut", "dynamic", "paint"]);
+const OWN_SAMPLER_KINDS: ReadonlySet<TextureRequirement["kind"]> = new Set(["lut", "dynamic", "paint", "layers"]);
 
 function stageSamplers(ordered: readonly ProcessingStageContribution[]): number {
   let samplers = 0;
@@ -808,8 +809,13 @@ export function dormantRule(s: ProcessingStageContribution): DormantRule | null 
   const known = dormantRules.get(s);
   if (known !== undefined) return known;
   const declared = declaredUniforms(s);
+  const layers = layersTexture(s);
   const rule: { binding: ContributedBinding; value: UniformValue }[] = [];
   for (const [key, value] of Object.entries(s.dormantWhen)) {
+    if (key === layers?.key) {
+      rule.push({ binding: layersBindings(`${s.id}.${key}`, "").count, value });
+      continue;
+    }
     const u = declared.find((d) => d.key === key);
     if (!u) break;
     const binding = bindingOf(s, u, "");
@@ -1130,7 +1136,9 @@ function emitExtensionStage(
   declareTextures(s, uPfx, declared);
   const helperNames = declareHelpers(s, uPfx, hPfx, declared);
   const prelude = declarePrepass(s, uPfx, split, declared, layered, variant);
-  const textureKeys = (s.textures ?? []).map((t) => t.key);
+  const textureKeys = textureNames(s);
+  const layers = layersTexture(s);
+  const layersPre = layers ? layersPrelude(uPfx + layers.key, declared.filled) : "";
   const rewrite = (src: string): string =>
     replaceIdentifiers(rewriteGlsl(src, s.uniforms, uPfx, hPfx, helperNames), textureKeys, uPfx);
   const inline = rewrite(s.glsl);
@@ -1145,7 +1153,7 @@ function emitExtensionStage(
   // A view-only block runs in every live frame, the aid off included: one that
   // reads its result through its own sampler pays no fetch per pixel for it.
   const fetched = s.viewOnly === true && !/\bstageResult4?\b/.test(withoutComments(s.glsl)) ? "" : prelude;
-  return `{\n${sceneLuma}${fetched}${inline}${produced}\n}`;
+  return `{\n${sceneLuma}${fetched}${layersPre}${inline}${produced}\n}`;
 }
 
 /** GLSL with its comments blanked out, for telling what the code names. */
@@ -1259,8 +1267,8 @@ function declareUniforms(s: ProcessingStageContribution, uPfx: string, declared:
 
 /** Stage textures: LUT/dynamic kinds get a namespaced sampler bound from the
  *  uploaded data; coverage kinds ride the brush atlas (no texture unit) and
- *  paint kinds get a sampler of their own, both exposed to the inline glsl /
- *  helpers as a function under their `key`.
+ *  paint and layers kinds get a sampler of their own, all three exposed to the
+ *  inline glsl / helpers as a function under their `key`.
  *  The declarations are in the signature, so a change in the texture set
  *  recompiles, but a data swap or a new dab (same set) doesn't. */
 function declareTextures(s: ProcessingStageContribution, uPfx: string, declared: Declared): void {
@@ -1272,12 +1280,21 @@ function declareTextures(s: ProcessingStageContribution, uPfx: string, declared:
     } else if (t.kind === "paint") {
       declared.uniforms.push(`uniform sampler2D ${glslName}_tex;`);
       declared.helpers.push(paintHelperGlsl(glslName, declared.filled));
+    } else if (t.kind === "layers") {
+      const { count, info, place } = layersBindings(`${s.id}.${t.key}`, glslName);
+      declared.uniforms.push(...layersDeclarations(glslName));
+      declared.helpers.push(layersHelperGlsl(glslName));
+      declared.bindings.push(count, info, place);
     } else {
       declared.uniforms.push(`uniform sampler2D ${glslName};`);
     }
     declared.textureBindings.push({ qualifiedKey: `${s.id}.${t.key}`, glslName, kind: t.kind });
   }
 }
+
+/** The names a stage reads its textures by, which take its uniform prefix. */
+const textureNames = (s: ProcessingStageContribution): string[] =>
+  (s.textures ?? []).flatMap((t) => (t.kind === "layers" ? layersNames(t.key) : [t.key]));
 
 /** Declares the stage's helpers under its prefixes and returns their original
  *  names, which the inline glsl is rewritten with. A mask copy's texture keys
@@ -1291,7 +1308,7 @@ function declareHelpers(
 ): string[] {
   if (!s.helpers) return [];
   const uniformKeys = s.uniforms.map((u) => u.key);
-  const textureKeys = (s.textures ?? []).map((t) => t.key);
+  const textureKeys = textureNames(s);
   const helperNames = extractHelperNames(s.helpers);
   let h = replaceIdentifiers(s.helpers, helperNames, hPfx);
   // Uniform + texture keys share the stage's uniform prefix; rewrite them in one

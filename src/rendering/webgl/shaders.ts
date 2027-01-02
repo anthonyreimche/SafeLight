@@ -93,8 +93,13 @@ export const LINEAR_TO_SRGB_GLSL = `vec3 linearToSrgb(vec3 c) {
  *  in source texels as a split draw is, without the crop or the geometry
  *  stages, so row r of its target is source row r. "stage-input:{stageKey}"
  *  stops ahead of that stage, at the exit its injection writes
- *  (buildStageInjection's `inputOf`). */
-export type ProgramExit = "decode" | "mask" | "mask-source" | "scene" | `stage-input:${string}`;
+ *  (buildStageInjection's `inputOf`), and "stage-source:{stageKey}" there too,
+ *  over the whole source as "mask-source" draws it. */
+export type ProgramExit = "decode" | "mask" | "mask-source" | "scene" | `stage-input:${string}` | `stage-source:${string}`;
+
+/** Whether a program with this exit draws the whole source in its own texels. */
+export const drawsWholeSource = (exit: ProgramExit | undefined): boolean =>
+  exit === "mask-source" || exit?.startsWith("stage-source:") === true;
 
 // Single-pass develop shader, assembled per process version. Most stages are
 // per-pixel point operations; clarity is a midtone-contrast approximation.
@@ -136,11 +141,11 @@ function fragmentShaderSource(v: ShaderVariant, splits = false, exit?: ProgramEx
   // noise-reduction stages, ahead of the built-in noise reduction.
   const decodeExit = exit === "decode" ? measureExit : "";
   // A mask measurement stops where the mask components read `lin`, likewise.
-  const maskSource = exit === "mask-source";
-  const maskSourceExit = maskSource ? measureExit : "";
+  const maskSourceExit = exit === "mask-source" ? measureExit : "";
+  const wholeSource = drawsWholeSource(exit);
   // "" without a stage that asks for it, as the splits' text is.
   const placed = (glsl: string): string => (frame.place ? glsl : "");
-  const filled = (glsl: string): string => (frame.fill && !maskSource ? glsl : "");
+  const filled = (glsl: string): string => (frame.fill && !wholeSource ? glsl : "");
   // Version 3 maps the signed colour into the target; earlier versions clip it.
   const output = v.signedOutput ? "slOutput(c)" : "encodeOutput(clamp(c, 0.0, 1.0))";
   // Nothing produces a fallback preview (load-image.ts declares the flag and
@@ -843,7 +848,7 @@ void main() {
   vec2 srcUv = cropTransformUV(viewUv);${split(`
   // A split draw renders one stage's input in source texels (the patch
   // pass's convention), so the stage's passes line up with uImage.
-  if (uSplitAt >= 0) srcUv = ${pick("vec2(vUv.x, 1.0 - vUv.y)", "uPassRect.xy + vec2(vUv.x, 1.0 - vUv.y) * uPassRect.zw")};`)}${maskSource ? `
+  if (uSplitAt >= 0) srcUv = ${pick("vec2(vUv.x, 1.0 - vUv.y)", "uPassRect.xy + vec2(vUv.x, 1.0 - vUv.y) * uPassRect.zw")};`)}${wholeSource ? `
   srcUv = vec2(vUv.x, 1.0 - vUv.y);` : ""}
   // Captured before contributed geometry stages warp srcUv: where the pixel
   // sits in the corrected frame, not where its light hit the sensor. A
@@ -854,7 +859,7 @@ void main() {
   // srcUv so the whole pipeline below resamples the warped position. Runs
   // before the bounds check, so content warped past the frame reads as the
   // outside colour rather than smearing an edge texel.
-  ${maskSource ? "" : `${split("if (uSplitAt < 0) {\n  ")}//__CONTRIBUTED_GEOMETRY__${split("\n  }")}`}${placed(`
+  ${wholeSource ? "" : `${split("if (uSplitAt < 0) {\n  ")}//__CONTRIBUTED_GEOMETRY__${split("\n  }")}`}${placed(`
   // Where the pixel is, which a stage that fills the frame below leaves.
   vec2 slPlaceUv = srcUv;`)}${filled(`
   // Contributed stages that draw past the photo's edge from inside it. A place

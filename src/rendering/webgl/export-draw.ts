@@ -37,6 +37,36 @@ export interface ExportPixelsOptions {
   sharpen?: Sharpen;
 }
 
+/** Some whole rows of a frame, `y0` up from its bottom row as GL counts them. */
+export interface Band {
+  y0: number;
+  rows: number;
+}
+
+/** A band's codes as they are handed over: RGBA, top-down, `rows` rows from row
+ *  `top` of the `width` × `height` frame. The array is used again for the next band. */
+export interface CodeRows {
+  data: Uint16Array;
+  top: number;
+  rows: number;
+  width: number;
+  height: number;
+}
+
+/** Takes a frame's bands as they are read back. A frame whose target fails partway
+ *  is handed over again from its first band. */
+export type TakeRows = (rows: CodeRows) => void;
+
+/** Where a frame's codes go: to what takes each band, or into one array of the whole
+ *  frame. That is made once the first band is drawn and not before: clearing one of
+ *  hundreds of megabytes takes as long as a pass, which the GPU runs meanwhile. */
+export type CodesInto = TakeRows | { whole: () => Uint16Array };
+
+/** An `h`-row frame's bands, from its bottom row up. */
+export function* bandsOf(h: number, bandRows: number): Generator<Band> {
+  for (let y0 = 0; y0 < h; y0 += bandRows) yield { y0, rows: Math.min(bandRows, h - y0) };
+}
+
 export interface ExportPixels {
   /** RGBA, top-down, in the target's encoding as codes 0..65535. */
   data: Uint16Array;
@@ -111,11 +141,18 @@ export function targetFormat(gl: WebGL2RenderingContext, target: ExportTarget): 
 // rather than a second whole frame at twice the codes' size.
 const BAND_ROWS = 64;
 
-// The bound w×h target as 16-bit codes, top-down: readPixels hands the rows
-// back bottom-up. A float target is quantized with quantise16.
-export function readCodes(gl: WebGL2RenderingContext, read: number, w: number, h: number): Uint16Array {
+// A row of floats as codes. On its own, so that it is compiled for this alone: it
+// runs for every sample of a full-size frame.
+function quantiseRow(floats: Float32Array, codes: Uint16Array): void {
+  const samples = floats.length;
+  for (let i = 0; i < samples; i++) codes[i] = quantise16(floats[i]);
+}
+
+// The bottom w×h of the bound target as 16-bit codes, top-down: readPixels hands
+// the rows back bottom-up. A float target is quantized with quantise16. `codes`
+// holds exactly that many.
+function readCodes(gl: WebGL2RenderingContext, read: number, w: number, h: number, codes: Uint16Array): void {
   const stride = w * 4;
-  const codes = new Uint16Array(stride * h);
   if (read === gl.UNSIGNED_SHORT) {
     gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_SHORT, codes);
     const row = new Uint16Array(stride);
@@ -126,58 +163,92 @@ export function readCodes(gl: WebGL2RenderingContext, read: number, w: number, h
       upper.set(lower);
       lower.set(row);
     }
-    return codes;
+    return;
   }
   const band = new Float32Array(Math.min(BAND_ROWS, h) * stride);
   for (let y = 0; y < h; y += BAND_ROWS) {
     const rows = Math.min(BAND_ROWS, h - y);
     gl.readPixels(0, y, w, rows, gl.RGBA, gl.FLOAT, band);
     for (let r = 0; r < rows; r++) {
-      const from = r * stride;
       const to = (h - 1 - y - r) * stride;
-      for (let i = 0; i < stride; i++) codes[to + i] = quantise16(band[from + i]);
+      quantiseRow(band.subarray(r * stride, (r + 1) * stride), codes.subarray(to, to + stride));
     }
   }
-  return codes;
 }
 
-/** A w×h frame drawn by `drawFrame` into the first of `targets` the context
- *  can allocate and render, read back. `drawFrame` is given the target's
- *  framebuffer and which target it is, and returns false when it can't draw
- *  into it, which steps down to the next. Null when none of them can be drawn,
- *  or when the frame is too large to read back. */
+/** A frame's size, and the rows it is drawn in at a time (band-rows.ts), so that no
+ *  target and no copy is the size of the whole: each would hold 360 MB or more of a
+ *  45 MP photo. */
+export interface BandedFrame {
+  w: number;
+  h: number;
+  bandRows: number;
+}
+
+/** A frame drawn by `drawBands` into the first of `targets` the context can
+ *  allocate and render, each band read back into `codes`. `drawBands` is
+ *  given the framebuffer, which holds one band from its bottom row, which target it
+ *  is, and what to call once each band is drawn. It returns false when it can't draw
+ *  into the target, or when that call does, which steps down to the next. Returns
+ *  the target drawn into, or null when none of them can be drawn or read back. */
 export function drawExport(
   gl: WebGL2RenderingContext,
-  w: number,
-  h: number,
+  { w, h, bandRows }: BandedFrame,
   targets: readonly ExportTarget[],
-  drawFrame: (fbo: WebGLFramebuffer, target: ExportTarget) => boolean,
-): ExportPixels | null {
+  drawBands: (fbo: WebGLFramebuffer, target: ExportTarget, drawn: (band: Band) => boolean) => boolean,
+  codes: CodesInto,
+): ExportTarget | null {
+  const most = Math.min(bandRows, h);
+  const stride = w * 4;
+  let held: Uint16Array | null = null;
   for (const target of targets) {
     const format = targetFormat(gl, target);
     if (!format) continue;
-    const allocated = allocateChecked(gl, format.internalFormat, format.type, w, h);
+    const allocated = allocateChecked(gl, format.internalFormat, format.type, w, most);
+    // Every target reads back into the same array, so one that can't be read for
+    // want of memory can't be from any.
+    let unreadable = false;
     try {
-      if (!allocated.ok || !drawFrame(allocated.target.fbo, target)) continue;
-      gl.bindFramebuffer(gl.FRAMEBUFFER, allocated.target.fbo);
-      let data: Uint16Array;
-      try {
-        data = readCodes(gl, format.read, w, h);
-      } catch (err) {
-        // Every target reads back into one 8 B/px array, so a frame too large
-        // for it is too large for them all.
-        if (err instanceof RangeError) return null;
-        throw err;
-      }
-      // Some drivers report the memory only at the first draw into a target,
-      // and what that draw left is undefined.
-      if (ranOutOfMemory(gl)) continue;
-      return { data, width: w, height: h, target };
+      const finished =
+        allocated.ok &&
+        drawBands(allocated.target.fbo, target, ({ y0, rows }) => {
+          gl.bindFramebuffer(gl.FRAMEBUFFER, allocated.target.fbo);
+          const top = h - y0 - rows;
+          let data: Uint16Array;
+          try {
+            data =
+              typeof codes === "function"
+                ? (held ??= new Uint16Array(most * stride)).subarray(0, rows * stride)
+                : codes.whole().subarray(top * stride, (top + rows) * stride);
+            readCodes(gl, format.read, w, rows, data);
+          } catch (err) {
+            if (!(err instanceof RangeError)) throw err;
+            unreadable = true;
+            return false;
+          }
+          // Some drivers report the memory only at the first draw into a target,
+          // and what that draw left is undefined.
+          if (ranOutOfMemory(gl)) return false;
+          if (typeof codes === "function") codes({ data, top, rows, width: w, height: h });
+          return true;
+        });
+      if (finished) return target;
+      if (unreadable) return null;
     } finally {
       releaseTarget(gl, allocated.target);
     }
   }
   return null;
+}
+
+/** drawExport's frame as one array; null too when it is too large for one. */
+export function wholeExport(
+  { w, h }: BandedFrame,
+  draw: (codes: CodesInto) => ExportTarget | null,
+): ExportPixels | null {
+  let data: Uint16Array | null = null;
+  const target = draw({ whole: () => (data ??= new Uint16Array(w * h * 4)) });
+  return target && data && { data, width: w, height: h, target };
 }
 
 // The top of the Export panel's radius slider. The slider also takes a larger
@@ -186,6 +257,10 @@ export function drawExport(
 // radius's taps past its reach at zero, so no loop bound depends on data.
 const MAX_RADIUS = 3;
 const MAX_REACH = Math.ceil(3 * MAX_RADIUS);
+
+/** The rows drawn past a band of `bandRows` on either side, which its blur reaches
+ *  into: whole bands, so that a draw begins at a row a band does. */
+const marginOf = (bandRows: number): number => Math.ceil(MAX_REACH / bandRows) * bandRows;
 
 // σ = `radius` px, capped at MAX_RADIUS: the centre tap, then one per pixel out
 // to ceil(3σ), normalized, then zeros to MAX_REACH. CSS blur() takes its radius
@@ -223,14 +298,15 @@ const OUTPUT_UNIFORMS: Readonly<Record<string, string>> = {
 };
 
 // The Gaussian along `dir` through texel `p`. texelFetch ignores wrap modes, so
-// the border texel stands in past the edge as CLAMP_TO_EDGE would have it.
+// the border texel stands in past the edge as CLAMP_TO_EDGE would have it. `uLast`
+// is the last texel drawn, as a band's rows may not fill the texture.
 const GAUSSIAN_GLSL = `uniform float uTaps[${MAX_REACH + 1}];
+uniform ivec2 uLast;
 vec3 slGaussian(sampler2D src, ivec2 p, ivec2 dir) {
-  ivec2 last = textureSize(src, 0) - 1;
   vec3 sum = uTaps[0] * texelFetch(src, p, 0).rgb;
   for (int i = 1; i <= ${MAX_REACH}; i++) {
-    sum += uTaps[i] * (texelFetch(src, clamp(p - dir * i, ivec2(0), last), 0).rgb +
-                       texelFetch(src, clamp(p + dir * i, ivec2(0), last), 0).rgb);
+    sum += uTaps[i] * (texelFetch(src, clamp(p - dir * i, ivec2(0), uLast), 0).rgb +
+                       texelFetch(src, clamp(p + dir * i, ivec2(0), uLast), 0).rgb);
   }
   return sum;
 }
@@ -255,10 +331,11 @@ ${GAUSSIAN_GLSL}void main() {
 const OUTPUT_SHADER = `${PASS_PRELUDE}uniform sampler2D uC;
 uniform sampler2D uHorizontal;
 uniform float uAmount;
+uniform int uRowsDown;
 ${Object.entries(OUTPUT_UNIFORMS).map(([name, type]) => `uniform ${type} ${name};`).join("\n")}
 ${STAGE_SPACE_GLSL}${LINEAR_TO_SRGB_GLSL}
 ${OUTPUT_MAP_GLSL}${GAUSSIAN_GLSL}void main() {
-  ivec2 p = ivec2(gl_FragCoord.xy);
+  ivec2 p = ivec2(gl_FragCoord.xy) + ivec2(0, uRowsDown);
   vec3 c = texelFetch(uC, p, 0).rgb;
   fragColor = vec4(slOutput(c + uAmount * (c - slGaussian(uHorizontal, p, ivec2(0, 1)))), 1.0);
 }
@@ -304,8 +381,8 @@ export function createSharpenPrograms(
   return {
     horizontal,
     output,
-    horizontalUniforms: locate(horizontal, ["uSrc", "uTaps"]),
-    outputUniforms: locate(output, ["uC", "uHorizontal", "uAmount", "uTaps", ...Object.keys(OUTPUT_UNIFORMS)]),
+    horizontalUniforms: locate(horizontal, ["uSrc", "uTaps", "uLast"]),
+    outputUniforms: locate(output, ["uC", "uHorizontal", "uAmount", "uTaps", "uLast", "uRowsDown", ...Object.keys(OUTPUT_UNIFORMS)]),
   };
 }
 
@@ -334,56 +411,71 @@ function preOutputFormats(target: ExportFramebuffer | null): readonly ExportTarg
 // redraws the develop program with its units as the last frame left them.
 const LENT_UNIT = 6;
 
-/** A w×h frame sharpened into `target` (null for the canvas). `drawC` draws
- *  the signed colour `c` the output stage receives into the framebuffer it is
- *  given; it is blurred along x, then along y in the output pass, which adds
- *  amount × (c − blur) to `c` and applies the output stage, with `bindOutput`
- *  binding the output space on that pass. False, with nothing drawn into
- *  `target`, when no float texture as precise as `target` can hold `c`. The
- *  current program is the output pass's afterwards. */
+/** A frame sharpened into `target` (null for the canvas), a band at a time.
+ *  `drawC` draws some rows of the signed colour `c` the output stage receives into
+ *  the framebuffer it is given, from its bottom row; they are blurred along x, then
+ *  along y in the output pass, which adds amount × (c − blur) to `c` and applies the
+ *  output stage, with `bindOutput` binding the output space on that pass. An export
+ *  target holds one band, and `drawn` is told of each; the canvas holds the frame.
+ *  False when no float texture as precise as `target` can hold `c`, which leaves
+ *  `target` as it was, or as soon as `drawn` returns false. The current program is
+ *  the output pass's afterwards. */
 export function drawSharpened(
   gl: WebGL2RenderingContext,
   programs: SharpenPrograms,
-  frame: { w: number; h: number; sharpen: Sharpen; target: ExportFramebuffer | null },
-  drawC: (fbo: WebGLFramebuffer) => void,
+  frame: BandedFrame & { sharpen: Sharpen; target: ExportFramebuffer | null },
+  drawC: (fbo: WebGLFramebuffer, band: Band) => void,
   bindOutput: (uniforms: UniformLocations) => void,
+  drawn: (band: Band) => boolean = () => true,
 ): boolean {
-  const { w, h, sharpen, target } = frame;
-  for (const name of preOutputFormats(target)) {
+  const { w, h, bandRows, sharpen, target } = frame;
+  const margin = marginOf(bandRows);
+  const most = Math.min(h, bandRows + 2 * margin);
+  const taps = gaussianTaps(sharpen.radius);
+  formats: for (const name of preOutputFormats(target)) {
     const format = targetFormat(gl, name);
     if (!format) continue;
-    const c = allocateChecked(gl, format.internalFormat, format.type, w, h);
-    const horizontal = c.ok ? allocateChecked(gl, format.internalFormat, format.type, w, h) : null;
+    const c = allocateChecked(gl, format.internalFormat, format.type, w, most);
+    const horizontal = c.ok ? allocateChecked(gl, format.internalFormat, format.type, w, most) : null;
     try {
       if (!horizontal?.ok) continue;
-      drawC(c.target.fbo);
-      const taps = gaussianTaps(sharpen.radius);
+      for (const band of bandsOf(h, bandRows)) {
+        const from = Math.max(0, band.y0 - margin);
+        const rows = Math.min(h, band.y0 + band.rows + margin) - from;
+        drawC(c.target.fbo, { y0: from, rows });
 
-      gl.useProgram(programs.horizontal);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, horizontal.target.fbo);
-      gl.viewport(0, 0, w, h);
-      gl.activeTexture(gl.TEXTURE0 + SCRATCH_UNIT);
-      gl.bindTexture(gl.TEXTURE_2D, c.target.tex);
-      gl.uniform1i(programs.horizontalUniforms.uSrc, SCRATCH_UNIT);
-      gl.uniform1fv(programs.horizontalUniforms.uTaps, taps);
-      gl.drawArrays(gl.TRIANGLES, 0, 6);
-      // As for an export target, a driver can report the memory only at the
-      // first draw into `c` or its blur, which leaves them undefined.
-      if (ranOutOfMemory(gl)) continue;
+        gl.useProgram(programs.horizontal);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, horizontal.target.fbo);
+        gl.viewport(0, 0, w, rows);
+        gl.activeTexture(gl.TEXTURE0 + SCRATCH_UNIT);
+        gl.bindTexture(gl.TEXTURE_2D, c.target.tex);
+        gl.uniform1i(programs.horizontalUniforms.uSrc, SCRATCH_UNIT);
+        gl.uniform1fv(programs.horizontalUniforms.uTaps, taps);
+        gl.uniform2i(programs.horizontalUniforms.uLast, w - 1, rows - 1);
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
+        // As for an export target, a driver can report the memory only at the
+        // first draw into `c` or its blur, which leaves them undefined.
+        if (ranOutOfMemory(gl)) continue formats;
 
-      const u = programs.outputUniforms;
-      gl.useProgram(programs.output);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, target?.fbo ?? null);
-      gl.uniform1i(u.uC, SCRATCH_UNIT);
-      gl.uniform1i(u.uHorizontal, LENT_UNIT);
-      gl.uniform1f(u.uAmount, sharpen.amount / 100);
-      gl.uniform1fv(u.uTaps, taps);
-      bindOutput(u);
-      gl.activeTexture(gl.TEXTURE0 + LENT_UNIT);
-      const lent: WebGLTexture | null = gl.getParameter(gl.TEXTURE_BINDING_2D);
-      gl.bindTexture(gl.TEXTURE_2D, horizontal.target.tex);
-      gl.drawArrays(gl.TRIANGLES, 0, 6);
-      gl.bindTexture(gl.TEXTURE_2D, lent);
+        const u = programs.outputUniforms;
+        const at = target ? 0 : band.y0;
+        gl.useProgram(programs.output);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, target?.fbo ?? null);
+        gl.viewport(0, at, w, band.rows);
+        gl.uniform1i(u.uC, SCRATCH_UNIT);
+        gl.uniform1i(u.uHorizontal, LENT_UNIT);
+        gl.uniform1f(u.uAmount, sharpen.amount / 100);
+        gl.uniform1fv(u.uTaps, taps);
+        gl.uniform2i(u.uLast, w - 1, rows - 1);
+        gl.uniform1i(u.uRowsDown, band.y0 - from - at);
+        bindOutput(u);
+        gl.activeTexture(gl.TEXTURE0 + LENT_UNIT);
+        const lent: WebGLTexture | null = gl.getParameter(gl.TEXTURE_BINDING_2D);
+        gl.bindTexture(gl.TEXTURE_2D, horizontal.target.tex);
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
+        gl.bindTexture(gl.TEXTURE_2D, lent);
+        if (!drawn(band)) return false;
+      }
       return true;
     } finally {
       if (horizontal) releaseTarget(gl, horizontal.target);

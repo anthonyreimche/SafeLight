@@ -93,6 +93,8 @@ import { fsErrorText } from "./fs-errors";
 import { CATALOG_VERSION } from "./catalog-errors";
 import { openableEdit, SAVE_RETRY_DELAYS } from "./edit-files";
 import { nativeDirectoryHandle, nativeFs, nativePathOf, readFileSlice } from "./native-fs";
+import { LocalPhotoBlobs } from "./local-photo-blobs";
+import { idsInFile } from "./ids-in-file";
 import { PhotoBlobs } from "./photo-blobs";
 import { findMoved, namesFoldCase, pathKey, shotDiffers } from "./reattach";
 import { scanProject, type FolderNode, type ScannedFile } from "./scan";
@@ -657,6 +659,7 @@ export class ProjectStorage implements CatalogStorage {
   private sl: FileSystemDirectoryHandle;
   private previews: FileSystemDirectoryHandle;
   private readonly blobs: PhotoBlobs;
+  private readonly localBlobs: LocalPhotoBlobs;
 
   private readonly deps: ProjectStorageDeps;
 
@@ -668,6 +671,10 @@ export class ProjectStorage implements CatalogStorage {
     this.sl = sl;
     this.previews = previews;
     this.blobs = new PhotoBlobs(sl);
+    this.localBlobs = new LocalPhotoBlobs(sl, this.blobs, {
+      mayWrite: () => !this.readOnly,
+      mayMove: () => !this.closed && !this.lockLost && isMainWindow(),
+    });
     this.deps = deps;
   }
 
@@ -1430,6 +1437,22 @@ export class ProjectStorage implements CatalogStorage {
     return this.blobs.listNames();
   }
 
+  async savedCatalogsNaming(ids: ReadonlySet<string>): Promise<ReadonlySet<string>> {
+    const found = new Set<string>();
+    for await (const name of listNames(this.sl)) {
+      if (!/^catalog\..*json$/.test(name)) continue;
+      const file = await readBlobIfThere(this.sl, name);
+      if (file) for (const id of await idsInFile(file, ids)) found.add(id);
+    }
+    return found;
+  }
+
+  /** The keys whose per-photo data stays on this computer, out of the history,
+   *  as a data file's name holds them. */
+  localPhotoDataKeys(): Promise<ReadonlySet<string>> {
+    return this.localBlobs.keys();
+  }
+
   /** Put back (or, with null, remove) one file of blobs/ by its name, as a
    *  history holds it. */
   putPhotoBlobFile(name: string, data: Uint8Array | null): Promise<void> {
@@ -1577,6 +1600,7 @@ export class ProjectStorage implements CatalogStorage {
     return Promise.all([
       mapLimit(dropped, 8, (id) => removeEntry(this.previews, `${id}.jpg`)),
       this.blobs.deletePhotoBlobs(dropped),
+      this.localBlobs.deletePhotoBlobs(dropped),
     ]).then(() => {});
   }
 
@@ -1776,6 +1800,19 @@ export class ProjectStorage implements CatalogStorage {
   putPhotoBlob(photoId: string, key: string, data: Uint8Array | null): Promise<void> {
     if (this.readOnly) return Promise.reject(readOnlyRefusal());
     return this.blobs.put(photoId, key, data);
+  }
+
+  keepPhotoDataLocal(key: string): Promise<void> {
+    return this.localBlobs.use(key);
+  }
+
+  getLocalPhotoBlob(photoId: string, key: string): Promise<Uint8Array | null> {
+    return this.localBlobs.get(photoId, key);
+  }
+
+  putLocalPhotoBlob(photoId: string, key: string, data: Uint8Array | null): Promise<void> {
+    if (this.readOnly) return Promise.reject(readOnlyRefusal());
+    return this.localBlobs.put(photoId, key, data);
   }
 
   async putEditState(editState: EditState): Promise<void> {

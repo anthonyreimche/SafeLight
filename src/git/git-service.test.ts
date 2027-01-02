@@ -16,6 +16,7 @@ import { freshParams, NEUTRAL_TEMPERATURE_K, type EditState, type StoredPhoto } 
 import type { ChangeStamp, PhotoStamps } from "@/project/change-stamps";
 import type { NativeGitBridge } from "@/extensions/api/native-bridge";
 import { gitChannels } from "../../electron/ipc/git.cjs";
+import { LAYERS_KEY } from "@/catalog/pixel-layers";
 import { bridgeOver, GitError, type GitBridge } from "./git-bridge";
 import { GitService, readAutoTrailer, type GitServiceDeps, type HistoryStorage } from "./git-service";
 import type { MirrorPhoto } from "./mirror-format";
@@ -65,6 +66,9 @@ class Catalogue implements HistoryStorage {
   async listPhotoBlobFiles() {
     return (await fsp.readdir(path.join(this.root, "blobs")).catch(() => [] as string[])).filter((n) => n.endsWith(".bin"));
   }
+  /** The keys kept on this computer, as ProjectStorage's local-keys/ holds them. */
+  localKeys = new Set<string>();
+  localPhotoDataKeys = async (): Promise<ReadonlySet<string>> => this.localKeys;
   async putPhotoBlobFile(name: string, data: Uint8Array | null) {
     await fsp.mkdir(path.join(this.root, "blobs"), { recursive: true });
     if (data) await fsp.writeFile(path.join(this.root, "blobs", name), data);
@@ -272,6 +276,50 @@ describe("checkout", () => {
     expect([...(await fsp.readFile(path.join(dir, "blobs", "a.com.x.warp.bin")))]).toEqual([1, 2]);
   });
 
+  it("has the files an edit names there before the edit, and takes those it no longer names away after it", async () => {
+    const catalogue = new Catalogue(["a"]);
+    const { git } = service(catalogue);
+    await git.init();
+    catalogue.edit("a", { exposure: 1 });
+    await catalogue.putPhotoBlobFile("a.com.x.one.bin", new Uint8Array([1]));
+    const one = (await git.commit())!;
+    catalogue.edit("a", { exposure: 2 });
+    await catalogue.putPhotoBlobFile("a.com.x.one.bin", null);
+    await catalogue.putPhotoBlobFile("a.com.x.two.bin", new Uint8Array([2]));
+    await git.commit();
+    const files: string[][] = [];
+    const restore = catalogue.restore.getMockImplementation()!;
+    catalogue.restore.mockImplementation(async (photos) => {
+      files.push(await catalogue.listPhotoBlobFiles());
+      return restore(photos);
+    });
+    await git.checkout({ ref: one.oid });
+    expect(files).toEqual([["a.com.x.one.bin", "a.com.x.two.bin"]]);
+    expect(await catalogue.listPhotoBlobFiles()).toEqual(["a.com.x.one.bin"]);
+  });
+
+  it("has a merge's files there before its edits too", async () => {
+    const catalogue = new Catalogue(["a"]);
+    const { git } = service(catalogue);
+    await git.init();
+    await git.createBranch("ana");
+    await git.switchBranch("ana");
+    catalogue.edit("a", { exposure: 1 });
+    await catalogue.putPhotoBlobFile("a.com.x.one.bin", new Uint8Array([1]));
+    await git.commit();
+    await git.switchBranch("main");
+    catalogue.set("a", { rating: 3 });
+    await git.commit();
+    const files: string[][] = [];
+    const restore = catalogue.restore.getMockImplementation()!;
+    catalogue.restore.mockImplementation(async (photos) => {
+      files.push(await catalogue.listPhotoBlobFiles());
+      return restore(photos);
+    });
+    expect((await git.merge("ana")).kind).toBe("merged");
+    expect(files).toEqual([["a.com.x.one.bin"]]);
+  });
+
   it("gives back an extension's section on a whole checkout", async () => {
     const catalogue = new Catalogue(["a"]);
     let value: unknown = { collections: ["x"] };
@@ -406,6 +454,66 @@ describe("carrying a branch", () => {
     const pack = await git.pack({ ref: "main" });
     expect(pack.bytes.byteLength).toBeGreaterThan(0);
     expect(await git.unpack(pack, { as: "ana/main" })).toEqual({ ref: "refs/remotes/ana/main", head: pack.head });
+  });
+});
+
+describe("the pixels of a photo's layers", () => {
+  const [ONE, TWO] = ["1", "2"].map((c) => c.repeat(32));
+  const file = (id: string) => `a.${LAYERS_KEY}.${id}.bin`;
+  const bagOf = (ids: readonly string[]) => ({
+    [LAYERS_KEY]: ids.map((id) => ({ id: `layer${id[0]}`, name: "", pixels: { id, width: 1, height: 1 } })),
+  });
+  const draw = async (catalogue: Catalogue, ...ids: string[]) => {
+    for (const id of ids) await catalogue.putPhotoBlobFile(file(id), new Uint8Array([Number(id[0])]));
+    catalogue.edit("a", { exposure: 0 });
+    catalogue.edits.get("a")!.stack.at(-1)!.paramBag = bagOf(ids);
+  };
+
+  it("are in the history with the edit that shows them, and no others, so a layer undone is no change left over", async () => {
+    const catalogue = new Catalogue(["a"]);
+    const { git, native } = service(catalogue);
+    await git.init();
+    await draw(catalogue, ONE);
+    await draw(catalogue, TWO);
+    const commit = (await git.commit())!;
+    const tree = await bridgeOver(native).call<{ files: Record<string, string> }>("tree", dir, commit.oid);
+    const held = Object.keys(tree.files).filter((p) => p.startsWith("blobs/"));
+    expect(held.map((p) => p.split("/").at(-1))).toEqual([`${LAYERS_KEY}.${TWO}.bin`]);
+    expect(await git.status()).toMatchObject({ changedPhotos: 0, changedOther: [], leftOut: [] });
+  });
+
+  it("stay when an older version comes back, for the undo steps that show them", async () => {
+    const catalogue = new Catalogue(["a"]);
+    const { git } = service(catalogue);
+    await draw(catalogue, ONE);
+    const one = await git.init();
+    await draw(catalogue, TWO);
+    await git.commit();
+    await catalogue.putPhotoBlobFile(file(ONE), null);
+    catalogue.restore.mockImplementation(async () => {
+      catalogue.edit("a", { exposure: 0 });
+      catalogue.edits.get("a")!.stack.at(-1)!.paramBag = bagOf([ONE]);
+      return { restored: ["a"], notInCatalogue: [] };
+    });
+    expect((await git.checkout({ ref: one.oid })).leftOut).toEqual([]);
+    expect(await catalogue.listPhotoBlobFiles()).toEqual([file(ONE), file(TWO)]);
+  });
+
+  it("stay when a merge takes them off the photo", async () => {
+    const catalogue = new Catalogue(["a"]);
+    const { git } = service(catalogue);
+    await draw(catalogue, ONE);
+    await git.init();
+    await git.createBranch("ana");
+    await git.switchBranch("ana");
+    await draw(catalogue);
+    await git.commit();
+    await git.switchBranch("main");
+    await draw(catalogue, ONE);
+    catalogue.set("a", { rating: 3 });
+    await git.commit();
+    expect((await git.merge("ana")).kind).toBe("merged");
+    expect(await catalogue.listPhotoBlobFiles()).toEqual([file(ONE)]);
   });
 });
 
@@ -813,5 +921,131 @@ describe("a change made and taken back", () => {
     expect(await git.commit()).toBeNull();
     const popout = service(catalogue, { isMainWindow: () => false }).git;
     expect((await popout.status()).changedPhotos).toBe(0);
+  });
+});
+
+describe("data that stays on this computer", () => {
+  const FACES = "people.faces";
+  const file = (id: string) => `${id}.${FACES}.bin`;
+  const disk = async (root = dir) => (await fsp.readdir(path.join(root, "blobs")).catch(() => [] as string[])).sort();
+  const held = async (native: NativeGitBridge, ref = "HEAD") => {
+    const { ok } = (await native.tree(dir, ref)) as { ok: { files: Record<string, string> } };
+    return Object.keys(ok.files).filter((p) => p.startsWith("blobs/")).map((p) => p.split("/").at(-1));
+  };
+
+  /** A history whose first version holds faces, as versions before 3.4.0 made it. */
+  async function withFaces() {
+    const catalogue = new Catalogue(["a", "b"]);
+    await catalogue.putPhotoBlobFile(file("a"), new Uint8Array([1, 2]));
+    await catalogue.putPhotoBlobFile("a.com.x.warp.bin", new Uint8Array([7]));
+    const made = service(catalogue);
+    const first = await made.git.init();
+    return { catalogue, first, ...made };
+  }
+
+  it("leaves the next version, wherever its files lie, and counts as nothing once it has", async () => {
+    const { catalogue, git, native, first } = await withFaces();
+    expect(await held(native)).toEqual([`${FACES}.bin`, "com.x.warp.bin"].sort());
+    catalogue.localKeys.add(FACES);
+    expect((await git.status()).changedOther).toEqual(["blobs"]);
+    await git.commit("Next");
+    expect(await held(native)).toEqual(["com.x.warp.bin"]);
+    expect(await held(native, first.oid)).toHaveLength(2);
+    // Still in blobs/, not moved yet, and changed there by an older version of the extension.
+    await catalogue.putPhotoBlobFile(file("b"), new Uint8Array([3]));
+    expect(await git.status()).toMatchObject({ changedOther: [], leftOut: [] });
+    expect(await git.commit()).toBeNull();
+  });
+
+  it("takes in nothing while it can't tell what stays here", async () => {
+    const { catalogue, git } = await withFaces();
+    catalogue.set("a", { rating: 2 });
+    catalogue.localPhotoDataKeys = async () => Promise.reject(new Error("the folder can't be read"));
+    await expect(git.commit("Next")).rejects.toThrow("can't be read");
+    expect(await git.log()).toHaveLength(1);
+  });
+
+  it("is neither brought back nor removed by a checkout of an older version or a branch switch", async () => {
+    const { catalogue, git, native, first } = await withFaces();
+    await git.createBranch("old");
+    catalogue.localKeys.add(FACES);
+    await fsp.rm(path.join(dir, "blobs", file("a")));
+    await catalogue.putPhotoBlobFile("a.com.x.warp.bin", new Uint8Array([8]));
+    await git.commit("Next");
+    await git.checkout({ ref: first.oid });
+    expect(await disk()).toEqual(["a.com.x.warp.bin"]);
+    expect([...(await fsp.readFile(path.join(dir, "blobs", "a.com.x.warp.bin")))]).toEqual([7]);
+
+    // One not moved over yet stays where it is.
+    await catalogue.putPhotoBlobFile(file("b"), new Uint8Array([3]));
+    await git.checkout({ ref: first.oid });
+    await git.switchBranch("old");
+    expect(await disk()).toEqual(["a.com.x.warp.bin", file("b")]);
+    catalogue.set("a", { rating: 1 });
+    await git.commit("On the old branch");
+    expect(await held(native)).toEqual(["com.x.warp.bin"]);
+  });
+
+  it("never comes in from another computer's versions, by merge or fast-forward", async () => {
+    const { catalogue, git, native } = await withFaces();
+    catalogue.localKeys.add(FACES);
+    await fsp.rm(path.join(dir, "blobs", file("a")));
+    await git.commit("Mine");
+    // The other computer still saves its faces.
+    const elsewhere = await fsp.mkdtemp(path.join(os.tmpdir(), "sl-git-service-b-"));
+    await fsp.writeFile(path.join(elsewhere, "catalog.json"), "{}");
+    const theirs = new Catalogue(["a", "b"], elsewhere);
+    const other = service(theirs).git;
+    await other.init();
+    await other.unpack(await git.pack({ ref: "main" }), { as: "me/main" });
+    await other.createBranch("shared", "refs/remotes/me/main");
+    await other.switchBranch("shared");
+    await theirs.putPhotoBlobFile(file("b"), new Uint8Array([9]));
+    await theirs.putPhotoBlobFile("b.com.x.warp.bin", new Uint8Array([4]));
+    await other.commit("Theirs");
+    await git.unpack(await other.pack({ ref: "shared" }), { as: "ben/shared" });
+
+    expect(await git.merge("refs/remotes/ben/shared")).toMatchObject({ kind: "fast-forward", leftOut: [] });
+    expect(await disk()).toEqual(["a.com.x.warp.bin", "b.com.x.warp.bin"]);
+
+    await theirs.putPhotoBlobFile(file("b"), new Uint8Array([10]));
+    theirs.set("b", { rating: 3 });
+    await other.commit("Theirs again");
+    await git.unpack(await other.pack({ ref: "shared" }), { as: "ben/shared" });
+    catalogue.set("a", { rating: 5 });
+    await git.commit("Mine again");
+    expect(await git.merge("refs/remotes/ben/shared")).toMatchObject({ kind: "merged", conflicts: [], leftOut: [] });
+    expect(await disk()).toEqual(["a.com.x.warp.bin", "b.com.x.warp.bin"]);
+    expect(await held(native)).toEqual(["com.x.warp.bin", "com.x.warp.bin"]);
+    await fsp.rm(elsewhere, { recursive: true, force: true });
+  });
+
+  it("is taken out of saved versions on request, and only it", async () => {
+    const { catalogue, git, native, first } = await withFaces();
+    await expect(git.takeOutOfHistory(FACES)).rejects.toMatchObject({ code: "bad-path" });
+    await expect(git.versionsHolding("com.x.warp")).rejects.toMatchObject({ code: "bad-path" });
+    catalogue.localKeys.add(FACES);
+    catalogue.set("a", { rating: 4 });
+    await git.commit("Rated");
+    expect(await git.versionsHolding(FACES)).toBe(1);
+    expect(await git.takeOutOfHistory(FACES)).toBe(1);
+    expect(await git.versionsHolding(FACES)).toBe(0);
+    const log = await git.log();
+    expect(log.map((c) => c.message)).toEqual(["Rated", "Start of history"]);
+    expect(log[1].oid).not.toBe(first.oid);
+    expect(await held(native, log[1].oid)).toEqual(["com.x.warp.bin"]);
+    expect(await git.status()).toMatchObject({ changedPhotos: 0, changedOther: [] });
+    expect(await git.readPhoto(log[1].oid, "a")).toMatchObject({ rating: 0 });
+    // The history carries on.
+    await git.checkout({ ref: log[1].oid });
+    expect(catalogue.records.get("a")).toMatchObject({ rating: 0 });
+  });
+
+  it("is changed by no window but the main one, nor in a read-only project", async () => {
+    const { catalogue } = await withFaces();
+    catalogue.localKeys.add(FACES);
+    await expect(service(catalogue, { isMainWindow: () => false }).git.takeOutOfHistory(FACES)).rejects.toMatchObject({ code: "main-window-only" });
+    catalogue.readOnly = "read-only-folder";
+    await expect(service(catalogue).git.takeOutOfHistory(FACES)).rejects.toMatchObject({ code: "read-only-folder" });
   });
 });

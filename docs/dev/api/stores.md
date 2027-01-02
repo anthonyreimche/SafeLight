@@ -190,6 +190,9 @@ renderPhotoFrame(photoId, params, paramBag?, opts?: { lossless?; maxEdge? }): Pr
 renderPhotoFloatFrame(photoId, params, opts?: { space?; point?; stage?; paramBag?; maxEdge? }): Promise<FloatFrame | null>; // 3.1.0; maxEdge at "mask": 3.2.8, at every point: 3.3.1; stage: 3.2.9
 putPhotoData(key, data: Uint8Array | null, photoId?): void;  // null deletes; photoId: 3.2.8, another photo's
 getPhotoData(key, photoId?): Promise<Uint8Array | null>; // photoId: 3.2.7, another photo's
+putLocalPhotoData(key, data: Uint8Array | null, photoId?): void;  // 3.4.0: never in the project's history
+getLocalPhotoData(key, photoId?): Promise<Uint8Array | null>;     // 3.4.0
+removeLocalPhotoDataFromHistory(key): Promise<{ versions: number; removed: boolean }>; // 3.4.0
 setPickDrag(tool: PickDragTool | null): void;      // 3.2.0; uv in each call: 3.2.9
 usePickDragHeld(): boolean;                        // 3.2.0
 probe(point): Promise<[r, g, b] | null>;            // 3.2.0
@@ -333,7 +336,15 @@ Read core's own models rather than keeping a copy: copies drift, and a value wor
 - `renderPhotoFloatFrame` is at most 640 px on its long edge; `maxEdge` asks for up to 2048 px (3.3.1; older builds take it at `"mask"` only). Its `finalSource` is false while a preview stood in for the photo (on every frame from 3.3.1): measure again later rather than keep what such a frame gave. Read several frames of one photo at one `point` where you can: the first frame at a point builds a GPU program of its own, which takes seconds on Windows when it hasn't been built before. From 3.3.1 the frame waits for it while Develop goes on drawing; on older builds Develop stands still meanwhile.
 - `renderPhotoFloatFrame` at `point: "mask"` (3.2.8) is the live mask capture's frame for any photo, read at `maxEdge` up to 2048 px (default 640) from a source held at 2048 px, with `inputKey` and `finalSource` (false when a stored or embedded preview stood in for the original).
 
-**Per-photo data.** `putPhotoData` stores an opaque blob for the photo open in Develop, under a key namespaced to your extension, outside the catalogue file. Use it for large payloads such as a warp field. You own the format and when to load and save. From 3.2.8 `putPhotoData(key, data, photoId)` writes another photo's blob (a photo the catalogue holds), and a `getPhotoData` of it sees the new data at once, before the write lands.
+**Per-photo data.** `putPhotoData` stores an opaque blob for the photo open in Develop, under a key namespaced to your extension, outside the catalogue file. Use it for large payloads such as a warp field. You own the format and when to load and save. From 3.2.8 `putPhotoData(key, data, photoId)` writes another photo's blob (a photo the catalogue holds), and a `getPhotoData` of it sees the new data at once, before the write lands. Every version of the project's [history](git.md) holds this data, so it goes along when a history is pushed or a branch is shared.
+
+**Per-photo data that stays on this computer** (3.4.0). Use `putLocalPhotoData` and `getLocalPhotoData` instead for data that is nobody else's business, such as faces. They work the same way, but the data is in no version of the project's history, so it reaches no remote and nobody in Studio Collab. Safelight sees to that where it writes the history; there is nothing for you to do.
+
+- **Once a key is used this way in a project, it stays so.** The first call for it, a read or a write, keeps the key's data out of that project's history from then on, also while your extension is off and after all of it is deleted. `putPhotoData` with the same key no longer reaches the history there either.
+- **Moving over from `putPhotoData`:** keep the key and change the calls. Safelight moves what is stored under it, and a read finds it before and after. Make the first call when your extension starts or a project opens (`getLocalPhotoData` for the photos, say), so the next version is made without it.
+- **The history never touches it:** going back to an older version, switching branches and merging neither bring old data back nor delete what is there. It doesn't follow the history back either, so don't count on the two to match.
+- **Versions saved before** still hold what `putPhotoData` stored. `removeLocalPhotoDataFromHistory(key)` takes it out of them. Safelight asks the person first, with how many versions hold some and that copies already pushed or shared keep it. Call it only when the person asks for it, from a button that says what it does, in the main window. `removed` is false when no version holds any, or the person said no.
+- **Where it is:** `local-blobs/` in the project's working folder (`.safelight`), not in the person's profile. Copying the whole project folder copies it, and a folder on a shared or synced drive shares it. Say so where you tell people what you keep.
 
 Members marked 3.1.0 are undefined on older builds: check for them, or set `minAppVersion` in the [manifest](../extensions/README.md#manifest). Below `minAppVersion` an extension is neither installed nor started, a dev-folder copy included (3.2.9).
 
@@ -372,6 +383,181 @@ interface ParamDescriptor {
 - A uniform declared only on a stage's passes is listed like one on the stage (3.2.9). A key the stage and its passes both declare is listed once, as the first declaration describes it, the stage's own before its passes'. Earlier builds list only the stage's own uniforms.
 - `computed` (3.2.9) is true for a uniform declared `computed`: its extension works the value out for each photo, from its lens, metadata or pixels. Copy Settings and presets leave such values out. A tool that copies or blends looks between photos should leave them out too, so each photo keeps its own.
 - `format` (3.2.10) shows a stored value as its slider does, through the uniform's [`display`](contributions.md#how-a-value-reads-display): Local Contrast's Detail stored as 1.75 reads `"275"`. With `{ change: true }` the value is a difference (after − before), mapped without the offset and always signed, as a History step's `"+100"`. A value above 0 is signed when the slider's shown range runs below 0, as the slider signs it. A value one of its `display.options` names reads as that name, `"Colour"`; a change never does, so for such a value show the value after the change. An unknown key shows the value itself, to 2 decimals at most. Show other extensions' values with it rather than printing the stored number.
+
+## `api.layers` (3.4.0)
+
+Pictures laid over a photo's development, each with its opacity, blend mode and mask, without changing the original. Core keeps the list in the photo's edit and the pixels in the project's `.safelight/` folder. Extensions do the rest, and one can do all of it or any part:
+
+- **draw** the layers, with a stage that has a [`layers` texture](contributions.md#the-photos-layers-layers-340). Core itself draws none: without such an extension, layers are kept but show in neither the view nor exports;
+- **show a panel** for them, from the list, whoever made each layer;
+- **make** layers, and make them again when the photo's edit has changed under them.
+
+It needs Safelight 3.4.0: set `minAppVersion` to it. On older builds `api.layers` is undefined.
+
+```typescript
+max: number;                                                    // 4
+list(photoId?): Promise<readonly PixelLayer[]>;                 // bottom to top
+useLayers(): readonly PixelLayer[];                             // the open photo's, as Develop draws them
+useMissing(): readonly string[];                                // ids of those whose pixels aren't on this computer
+input({ photoId?, maxEdge? }?): Promise<LayerInput | null>;     // the photo as it reaches its layers, whole
+add(picture, { name?, visible?, opacity?, blend?, mask?, recipe?, from?, also?, photoId? }?): Promise<string>;
+replace(id, picture, { from?, recipe?, photoId? }?): Promise<void>;
+update(id, { name?, visible?, opacity?, blend?, mask?, recipe? }, { live?, photoId? }?): Promise<void>;
+registerMaker({ make(input, layer, signal), blocked?(layer) }): void;  // how your layers are made again
+useOutdated(): readonly { id; updating; blocked }[];            // the open photo's, made before the latest edits under them
+remake(id, { signal?, photoId? }?): Promise<void>;              // has a layer's maker make it again
+move(id, index, { photoId? }?): Promise<void>;                  // 0 is the bottom
+remove(id, { photoId? }?): Promise<void>;
+picture(id, { photoId? }?): Promise<ImageBitmap | null>;
+drawnBy(): { id; name } | null;                                 // null: layers are kept but don't show
+```
+
+A `PixelLayer` has `id`, `name`, `by` (the extension that made its picture), `visible`, `opacity` (0 to 1), `blend` (an index in `api.develop.blendModes`), `mask?` (a mask's id), `recipe?`, `madeFrom?`, and its `pixels` (`width` and `height`).
+
+### A whole extension
+
+This one draws the layers, lists them in a panel and makes one: a soft copy of the photo. Put it in a folder as `dist/index.js`, beside a `safelight.json` with an `id`, a `name`, a `version`, `"main": "dist/index.js"` and `"minAppVersion": "3.4.0"`. It needs no build.
+
+```javascript
+export function activate(api) {
+  const h = api.react.createElement;
+  const { Button, Field, List, ListRow, Select, Stack } = api.ui;
+  const told = (work) => work.catch((e) => api.ui.notify({ tone: "error", message: e.message }));
+
+  // Draws the photo's layers, whoever made them.
+  api.registerProcessingStage({
+    id: "acme.layers.draw",
+    name: "Layers",
+    phase: "effects",
+    priority: 40,
+    space: { encoding: "perceptual" },
+    textures: [{ key: "layers", kind: "layers" }],
+    dormantWhen: { layers: 0 },
+    uniforms: [],
+    glsl: `for (int i = 0; i < ${api.layers.max}; i++) {
+      vec4 picture = layers(i, srcUv);
+      if (picture.a > 0.0) c = mix(c, slBlend(layersBlend(i), clamp(c, 0.0, 1.0), picture.rgb), picture.a);
+    }`,
+  });
+
+  // Makes a layer, and says how to make it again after the photo's edit changed.
+  const soften = (image, radius) => {
+    const sharp = new OffscreenCanvas(image.width, image.height);
+    sharp.getContext("2d").putImageData(image, 0, 0);
+    const soft = new OffscreenCanvas(image.width, image.height);
+    const ctx = soft.getContext("2d");
+    ctx.filter = `blur(${radius * image.width}px)`;
+    ctx.drawImage(sharp, 0, 0);
+    return ctx.getImageData(0, 0, image.width, image.height);
+  };
+  api.layers.registerMaker({
+    blocked: (layer) => (layer.recipe?.radius > 0 ? null : "Made by a newer version of this extension"),
+    make: async (input, layer) => soften(input.image, layer.recipe.radius),
+  });
+  const addSoft = async () => {
+    const input = await api.layers.input();
+    if (!input) return;
+    const recipe = { radius: 0.01 };
+    await api.layers.add(soften(input.image, recipe.radius), { name: "Soft", opacity: 0.5, from: input, recipe });
+  };
+
+  // Lists the open photo's layers, the top one first, with the chosen one's settings.
+  function LayersPanel() {
+    const layers = api.layers.useLayers();
+    const missing = api.layers.useMissing();
+    const outdated = api.layers.useOutdated();
+    const masks = api.stores.useDevelopStore((s) => s.params.masks);
+    const [chosenId, choose] = api.react.useState(null);
+    const layer = layers.find((l) => l.id === chosenId) ?? layers.at(-1);
+    const old = outdated.find((o) => o.id === layer?.id);
+    const set = (settings, options) => told(api.layers.update(layer.id, settings, options));
+    // The step a drag ends with: the value the last live update left.
+    const commit = async () => {
+      const now = (await api.layers.list()).find((l) => l.id === layer.id);
+      if (now) await api.layers.update(now.id, { opacity: now.opacity });
+    };
+    return h(Stack, { gap: 6, style: { padding: 12 } },
+      h(Button, { size: "sm", onClick: () => told(addSoft()) }, "Add a soft copy"),
+      h(List, { ariaLabel: "Layers" }, layers.map((l, place) =>
+        h(ListRow, {
+          key: l.id,
+          label: l.name,
+          detail: missing.includes(l.id) ? "Pixels missing" : api.develop.blendModes[l.blend]?.label,
+          selected: l === layer,
+          visible: l.visible,
+          onClick: () => choose(l.id),
+          onToggleVisible: () => told(api.layers.update(l.id, { visible: !l.visible })),
+          actions: [{ label: `Move ${l.name} up`, icon: "↑", disabled: place === layers.length - 1, onClick: () => told(api.layers.move(l.id, place + 1)) }],
+          onRemove: () => told(api.layers.remove(l.id)),
+        })).reverse()),
+      layer && h(Select, {
+        value: String(layer.blend),
+        options: api.develop.blendModes.map((m, i) => ({ value: String(i), label: m.label })),
+        ariaLabel: "Blend mode",
+        onChange: (v) => set({ blend: Number(v) }),
+      }),
+      layer && h(api.components.Slider, {
+        label: "Opacity", min: 0, max: 100, defaultValue: 100,
+        value: Math.round(layer.opacity * 100),
+        onChange: (v) => set({ opacity: v / 100 }, { live: true }),
+        onCommit: () => told(commit()),
+      }),
+      layer && h(Field, { label: "Mask" }, h(Select, {
+        value: layer.mask ?? "",
+        options: [{ value: "", label: "No mask" }, ...masks.map((m) => ({ value: m.id, label: m.name }))],
+        ariaLabel: "Mask",
+        onChange: (v) => set({ mask: v || null }),
+      })),
+      old && h(Button, {
+        size: "sm",
+        disabled: old.updating || old.blocked !== null,
+        title: old.blocked ?? "Make it again from the photo as it is now",
+        onClick: () => told(api.layers.remake(layer.id)),
+      }, old.updating ? "Updating…" : "Update"));
+  }
+  api.registerPanel({
+    id: "acme.layers.panel",
+    title: "Layers",
+    component: LayersPanel,
+    defaultDock: { module: "develop", direction: "right", order: 9, width: 250 },
+    modules: ["develop"],
+  });
+}
+```
+
+### Making a layer
+
+- `input()` is the photo as it reaches its layers: `input.image` is an 8-bit sRGB `ImageData` of the whole photo, before its crop, straighten, Transform and lens correction. It rejects while no extension that draws layers is on, and is null when the photo can't be drawn.
+- It is as large as Develop holds the open photo, up to 4096 px. The first of a session takes a few seconds while its program is built; the next ones come at once. Ask for more with `maxEdge`, up to 16.7 million pixels and 8192 px on the long edge: the photo is then decoded first, which takes seconds for a RAW.
+- Hand the input back as `from`, so the picture is laid over the whole photo at whatever size it came out, and follows every later change of the crop.
+- Without `from`, the picture is taken to be of the photo as its crop and Transform show it now, which is what `captureFrame` and an export give you. It stays over that part. With a lens correction it may sit slightly off.
+- A picture is an `ImageData`, an `ImageBitmap` (yours to close) or a `Blob` of an image file. It may have an alpha channel. It is kept as an 8-bit PNG in sRGB, made smaller past 16.7 million pixels or 8192 px on the long edge.
+- `add` rejects when the photo has `max` layers already, or the pixels can't be stored: a read-only project or a full disk. Nothing is changed then.
+- `replace` gives a layer other pixels and keeps its name, blend mode, opacity, mask and place in the order. The layer is yours from then on (`by`), so another extension's recipe goes with its picture.
+- `add`'s `also(paramBag)` returns values of your own to set in the same step. Use it to switch off a panel the layer stands in for, so its work isn't done twice and one undo brings it back.
+
+### Showing and changing layers
+
+- Every change is one undo step in your extension's name, on a photo that isn't open too. While a slider is dragged, call `update` with `live: true`, then once without it at the end, as the example does.
+- A layer whose `mask` is hidden or deleted isn't drawn. Offer the photo's masks by id, and say so when the one a layer names is gone.
+- `useMissing()` names layers whose pixels aren't there: a sidecar carries the list, not the pixels. Develop draws the photo without them, and an export fails with the reason unless the layer is hidden or at no opacity.
+- `drawnBy()` is the extension whose stage draws the layers. While two that could are on, the one that started first does, so a layer is never laid over the photo twice. Check it before you make a layer: null means the person won't see it.
+- Show the change of a layer another extension made as you would your own. `picture(id)` gives its pixels, for a thumbnail. Close the bitmap when done.
+
+### Making layers again
+
+Exposure or colour changed later don't change a layer. It keeps the `key` of the edit it was made from as `madeFrom`, and `useOutdated()` tells which are behind. Only what reaches the layers counts: settings, the stages ahead of the one that draws them, and masks that adjust something. The crop, straighten, Transform, lens geometry, Vignette, Grain and view-only stages don't.
+
+- Register a maker once, as your extension starts. Any panel can then offer an update for your layers with `remake(id)`.
+- `make` is handed the whole photo as it is now, at the layer's size, and returns the new picture. Core replaces the pixels as one step, "Update layer", and keeps the layer's settings and recipe. Reject to leave the layer as it is, and stop when `signal` aborts. It works on a photo that isn't open too, and on one left during the run.
+- `blocked` is the reason a layer can't be made again, for a tooltip. It is asked when the layers or the edit change: register the maker again when your answer does.
+- `recipe` is plain JSON, kept in the edit. Give it what `make` needs and nothing large.
+
+### What core keeps to
+
+- Virtual copies share their original's pixels. Copy Settings, Paste and presets leave layers out.
+- A pixel file is removed once no history step of any photo names it, and no earlier catalogue the person can go back to.
+- A later version may write more in a layer than this one knows, or more layers. Change layers only through these calls: they keep what they can't read. Don't write the edit's `core.layers` value yourself.
 
 ## `api.export`
 
@@ -545,6 +731,7 @@ These are what Card Ingest is built on: read a card, plan names and folders, the
 - `readMetadata` reads the EXIF and XMP Safelight reads when it imports a file, before it is imported, so a file can be named, sorted or filed by its capture date first. A desktop file handle reads the file's first 256 KB, and on to its first MiB only when no capture time turned up; a HEIF, X3F or CRW file is read on to the parts that hold its details, wherever they lie. `dateCreated` is the capture time, else the file's modification time. It is null for a type Safelight doesn't import, by its name, or a file that can't be read. Canon CR3 files are read too (their EXIF sits in Canon's own boxes), and import now dates them from the start as well.
 - `isSupportedName` is the project scan's rule for which files are photos.
 - `isRawName(name)` (3.2.9) says whether a name is one of the RAW formats, by its extension. A RAW photo is developed from its sensor data and shows the camera's preview until that decode lands; a stage pass can tell the two apart only with this, since the preview arrives as an ordinary bitmap (`uSrcLinear` false, as for a JPEG).
+- `fileFormat(name)` (3.4.0) is the format of a file of that name, by its extension in any letter case: `{ id, label, raw }`, such as `{ id: "jpeg", label: "JPEG", raw: false }` for both `.jpg` and `.JPEG`. Each kind of RAW is a format of its own. It is null for a file Safelight doesn't open itself, such as one an extension's `registerFileType` covers.
 - `captureTimeMs(exif)` (3.2.9) is when a photo was taken: its EXIF date-time with the sub-second digits, in milliseconds. EXIF has no time zone, so the camera's reading is taken as UTC. Only differences between photos mean anything, and a daylight-saving change can't reorder a time-lapse. It is null for a photo without a usable time. Use it to put a burst or a sequence in capture order rather than reading the date yourself.
 - `shutterSeconds(exif)` (3.2.9) is a photo's shutter speed in seconds, read from the text Safelight keeps (`"1/250"`, `"2.5s"`) or a bare number. It is null without a usable speed. With `exif.iso` and `exif.aperture`, it gives a photo's exposure: log2(seconds × ISO / f-number²) in stops.
 - `useMemoryCards` lists the mounted volumes that hold a `DCIM` folder: the drive letters on Windows (not the system drive), `/Volumes` on macOS, and the user's media folders on Linux. They are checked every 3 seconds and when the window comes to the front, only while a component uses the hook or a listener is subscribed. A drive that takes over a second to answer is left alone for a minute. `id` is new for each card put in, even in the same slot, so a swapped card reads as a new one. The list keeps its identity while nothing changes, and is empty in the browser build.

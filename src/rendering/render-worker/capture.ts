@@ -13,7 +13,7 @@
 import type { DevelopParams } from "@/catalog/types";
 import type { ResolvedPipeline } from "@/extensions/pipelines";
 import { withPipeline } from "@/extensions/pipelines";
-import type { FloatFrame } from "../float-frame";
+import type { FloatFrame, StageSource } from "../float-frame";
 import { blankBitmap } from "../render-bridge/requests";
 import type { RegionPixels } from "../region-capture";
 import type { SourceSample } from "../source-sample";
@@ -179,7 +179,7 @@ function readOnceBuilt<T>(ctx: WorkerContext, live: WebGLRenderer | null, asked:
   captureOnceBuilt(ctx, live, { ...asked, view: viewOf(ctx, live, { params, derived, pipeline }), draw });
 }
 
-type CaptureCmd = "capture" | "captureFloat" | "readSourceSample" | "probe" | "captureRegion" | "readDevelopedPixels";
+type CaptureCmd = "capture" | "captureFloat" | "captureStageSource" | "readSourceSample" | "probe" | "captureRegion" | "readDevelopedPixels";
 
 export function captureHandlers(ctx: WorkerContext): HandlersFor<CaptureCmd> {
   const { state, respond } = ctx;
@@ -234,6 +234,24 @@ export function captureHandlers(ctx: WorkerContext): HandlersFor<CaptureCmd> {
         draw: () => drawCapture(ctx, live, false, () => live.readFloatFrame(point, maxEdge, space, stage)),
         answer,
         what: "float capture",
+      });
+    },
+
+    captureStageSource(msg) {
+      const { reqId, stage, maxEdge } = msg;
+      const live = liveOnPhoto();
+      const answer = (source: StageSource | null): void =>
+        respond({ type: "capturedStageSource", reqId, source }, source ? [source.data.buffer] : undefined);
+      if (!live) {
+        answer(null);
+        return;
+      }
+      captureOnceBuilt(ctx, live, {
+        view: viewOf(ctx, live, msg),
+        measure: { measure: "stage-source", stage },
+        draw: () => drawCapture(ctx, live, false, () => live.readStageSource(stage, maxEdge)),
+        answer,
+        what: "stage source capture",
       });
     },
 

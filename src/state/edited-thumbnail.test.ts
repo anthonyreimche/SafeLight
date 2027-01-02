@@ -102,7 +102,9 @@ import { loadSavedEdit } from "@/catalog/edit-params";
 import { installMemoryStorage } from "@/catalog/stored-edit.fixtures";
 import { denoiseBag } from "@/rendering/webgl/builtin-denoise";
 import { essentialStages } from "@/rendering/webgl/essential-stages.fixtures";
+import { ESSENTIAL_ADJUSTMENTS } from "@/extensions/essential-params";
 import { registerProcessingStage, unregisterExtension } from "@/extensions/registry";
+import { useRunningPlugins } from "@/extensions/running-plugins";
 import { useSettings } from "./settings-store";
 import { framedPreviewEdit, previewFrameCrop } from "./framed-preview";
 import { useDevelopStore } from "./develop-store";
@@ -175,6 +177,7 @@ beforeEach(() => {
   savedEdits.clear();
   putPhoto = async (p) => void written.push(p);
   setCatalogStorage(storage);
+  useRunningPlugins.setState({ ids: ESSENTIAL_ADJUSTMENTS.map((e) => e.id) });
   catalog.photos = [photo()];
   catalog.mergeRebuiltPhoto.mockClear();
   bridge.availability = "ready";
@@ -224,8 +227,17 @@ it("renders nothing, decodes nothing and keeps the preview when a stage texture 
 
 describe("rendering from the resident source", () => {
   beforeEach(() => {
+    registerProcessingStage("ext", {
+      id: "ext.stage",
+      name: "Stage",
+      phase: "scene-linear",
+      glsl: "c.rgb *= 1.0 + k;",
+      uniforms: [{ key: "k", glslType: "float", default: 0 }],
+    });
     bridge.renderThumbnailFromSource.mockResolvedValue(rendered);
   });
+
+  afterEach(() => unregisterExtension("ext"));
 
   // SafeLight #278: without a bag the renderer drew with the one it held, which
   // is another photo's.

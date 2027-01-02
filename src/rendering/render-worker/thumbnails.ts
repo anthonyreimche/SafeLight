@@ -10,7 +10,7 @@
 import { CURRENT_PROCESS_VERSION, type DevelopParams } from "@/catalog/types";
 import type { ResolvedPipeline } from "@/extensions/pipelines";
 import { withPipeline } from "@/extensions/pipelines";
-import type { FloatFrame } from "../float-frame";
+import type { FloatFrame, StageSource } from "../float-frame";
 import { frameCodes, narrowCodes, type FrameCodes } from "../webgl/frame-codes";
 import { WebGLRenderer, type FrameMeasure } from "../webgl/renderer";
 import {
@@ -37,6 +37,7 @@ interface ThumbRenderRequest {
   contributedParams?: Record<string, unknown>;
   pipeline: ResolvedPipeline;
   float?: Pick<FloatFrame, "point" | "space" | "stage">;
+  stageSource?: string;
   preview?: boolean;
 }
 
@@ -50,8 +51,10 @@ function wakeFor(ctx: WorkerContext, tr: WebGLRenderer, preview: boolean): void 
   else tr.wakeAllStages();
 }
 
-const measureOf = ({ float }: ThumbRenderRequest): FrameMeasure | undefined =>
-  float && { measure: float.point, stage: float.stage };
+const measureOf = ({ float, stageSource }: ThumbRenderRequest): FrameMeasure | undefined =>
+  stageSource !== undefined
+    ? { measure: "stage-source", stage: stageSource }
+    : float && { measure: float.point, stage: float.stage };
 
 // The thumbnail renderer, made when there is none. The first request drawn with
 // it builds its program (firstProgram).
@@ -149,12 +152,13 @@ function withRequest<T>(ctx: WorkerContext, tr: WebGLRenderer, msg: WholeRequest
 
 /** What a request drew: its floats, the canvas holding its picture, or the size
  *  of the frame that couldn't be drawn whole. */
-type Drawn = { floats: FloatFrame | null } | { picture: OffscreenCanvas } | { tooLarge: { width: number; height: number } };
+type Drawn = { floats: FloatFrame | null } | { source: StageSource | null } | { picture: OffscreenCanvas } | { tooLarge: { width: number; height: number } };
 
 // The request's frame, drawn on the thumbnail renderer (or read as floats).
 function draw(ctx: WorkerContext, tr: WebGLRenderer, msg: ThumbRenderRequest): Drawn {
   firstProgram(ctx, tr, msg.params.processVersion, measureOf(msg));
-  const { float } = msg;
+  const { float, stageSource } = msg;
+  if (stageSource !== undefined) return { source: tr.readStageSource(stageSource, Infinity) };
   if (float) {
     const { point, space, stage } = float;
     const read = tr.readFloatFrame(point, Infinity, space, stage);
@@ -185,6 +189,11 @@ function answer(ctx: WorkerContext, msg: ThumbRenderRequest, drawn: Drawn): void
   const { requestId } = msg;
   if ("tooLarge" in drawn) {
     ctx.respond({ type: "thumbnailTooLarge", requestId, ...drawn.tooLarge });
+    return;
+  }
+  if ("source" in drawn) {
+    const { source } = drawn;
+    ctx.respond({ type: "thumbnailSource", requestId, source }, source ? [source.data.buffer] : undefined);
     return;
   }
   if ("floats" in drawn) {

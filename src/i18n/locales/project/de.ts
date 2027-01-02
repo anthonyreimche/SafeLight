@@ -114,4 +114,9 @@ export default {
   "source.noFile": "die Quelle hat für {name} keine Datei geliefert",
   "source.noPreview": "die Quelle hat für {name} keine Vorschau geliefert",
   "source.incomplete": "das Original von {name} kam unvollständig an ({got} von {size} Bytes)",
+  "project.historyData.title": "Diese Daten aus dem Projektverlauf entfernen?",
+  "project.historyData.what": { one: "{count} gespeicherte Version im Verlauf dieses Projekts enthält Daten, die {extension} zu Ihren Fotos aufbewahrt. Safelight entfernt sie daraus und löscht sie aus dem Verlauf. Bearbeitungen, Bewertungen, Nachrichten, Zeitangaben, Zweige und Tags bleiben, wie sie sind.", other: "{count} gespeicherte Versionen im Verlauf dieses Projekts enthalten Daten, die {extension} zu Ihren Fotos aufbewahrt. Safelight entfernt sie daraus und löscht sie aus dem Verlauf. Bearbeitungen, Bewertungen, Nachrichten, Zeitangaben, Zweige und Tags bleiben, wie sie sind." },
+  "project.historyData.undo": "Das lässt sich nicht rückgängig machen. Die geänderten Versionen und alle danach bekommen neue Kennungen.",
+  "project.historyData.shared": "Bereits gesendete oder geteilte Kopien lassen sich nicht zurückholen und behalten die Daten. Wenn Sie von einem Remote oder Teammitglied zusammenführen, das noch die alten Versionen hat, kommen sie hierher zurück. Um diesen Verlauf wieder zu teilen, senden Sie ihn an ein neues, leeres Remote.",
+  "project.historyData.confirm": "Verlauf ändern",
 } satisfies Translation<typeof en>;

@@ -70,12 +70,12 @@ export interface FileChange {
   data: () => Promise<Uint8Array | null>;
 }
 
-/** Tells which of `photos` the data file at `rel` ("blobs/<photo>.<key>.bin", either
- *  part with dots) is of. */
+/** Tells which of `photos` the data file at `rel` ("blobs/<photo>.<key>.bin" or the
+ *  same in local-blobs/, either part with dots) is of. */
 export function dataFileOwner(photos: readonly { id: string }[]): (rel: string) => string | undefined {
   const owners = new Map(photos.map((photo) => [safeName(photo.id), photo.id]));
   return (rel) => {
-    const name = rel.slice("blobs/".length);
+    const name = rel.slice(rel.indexOf("/") + 1);
     for (let dot = name.indexOf("."); dot >= 0; dot = name.indexOf(".", dot + 1)) {
       const id = owners.get(name.slice(0, dot));
       if (id !== undefined) return id;

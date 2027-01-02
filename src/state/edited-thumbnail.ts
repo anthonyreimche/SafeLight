@@ -18,13 +18,16 @@
 // is a cheap render-from-source (no decode, no per-commit transfer, full frame,
 // zoom-independent). Falls back to the in-memory camera JPEG only if that source
 // can't be obtained. The folder-wide pass is not reintroduced.
+//
+// Extensions may then finish the drawn preview (finish-preview.ts), such as one
+// whose look is made by a program rather than a render stage.
 
 import type { CatalogPhoto, DevelopParams } from "@/catalog/types";
 import { NEUTRAL_TEMPERATURE_K } from "@/catalog/types";
 import { editFingerprint } from "@/catalog/edit-fingerprint";
 import { loadSavedEdit } from "@/catalog/edit-params";
 import { historyCursor } from "@/catalog/history-cursor";
-import { getRenderBridge, needStageVariants } from "@/rendering/render-bridge";
+import { getRenderBridge, needStageVariants, type RenderBridge } from "@/rendering/render-bridge";
 import { frameStageBag } from "@/rendering/stage-bag";
 import { loadPhotoImage, photoSourceKey } from "@/catalog/load-image";
 import { convertedTargetEdge } from "@/catalog/input-profiles";
@@ -38,12 +41,24 @@ import { useCatalogStore } from "./catalog-store";
 import { useDevelopStore } from "./develop-store";
 import { noteRecentPreview } from "@/project/recent-edits";
 import { isStoredPreview, standsForPhoto } from "./fallback-rules";
-import { frameCropFor, framedPreviewEdit, wantedPreviewEdit, wholeFrame } from "./framed-preview";
+import { dropFinish, finishPreview, type FinishOutcome } from "./finish-preview";
+import { lacksDrawablePart, undrawableParts } from "./drawn-without";
+import { isFinished, lackingName, onFinishedTurned } from "./finished-name";
+import { previewParts } from "./finished-preview";
+import { frameCropFor, framedPreviewEdit, previewNamesEdit, wholeFrame } from "./framed-preview";
+import { PREVIEW_JPEG_QUALITY } from "./preview-picture";
 import { renderBag } from "./render-look";
 
 // Cap for the thumb renderer's resident source — small enough to stay cheap, with
 // headroom above thumbMaxEdge (max 960) so a tight crop still resolves.
 const THUMB_SOURCE_MAX_EDGE = 1280;
+
+// A preview an extension finishes sooner than this replaces the old one in one
+// step; past it, the preview shows without the extension's part meanwhile. One
+// that shows an earlier edit with that part stays longer: a frame that went and
+// came back with every pause in the editing would flicker in the Filmstrip.
+const UNFINISHED_AFTER_MS = 2000;
+const FINISHED_KEPT_MS = 10_000;
 
 let reqSeq = 0;
 // Per-photo coalescing: while one regen is in flight, a newer commit overwrites
@@ -84,6 +99,7 @@ export function regenerateEditedThumbnail(
   paramBag?: Record<string, unknown>,
   leaving?: LeftPhoto,
 ): Promise<void> {
+  dropFinish(photoId);
   if (inFlight.has(photoId)) {
     return new Promise((resolve) => {
       const waiters = pending.get(photoId)?.waiters ?? [];
@@ -153,6 +169,8 @@ export function refreshStoredThumbnails(
   }
 }
 
+onFinishedTurned(refreshStoredThumbnails);
+
 const DECODE_CHECK_MS = 500;
 const DECODE_MAX_WAIT_MS = 30_000;
 
@@ -196,7 +214,7 @@ async function refreshStored(
   try {
     const { params, paramBag } = await loadSavedEdit(photoId, asShot);
     if (prefixes && !Object.keys(paramBag).some((k) => prefixes.some((p) => k.startsWith(p)))) return;
-    if (!force && photo.previewEdit === wantedPreviewEdit(params, paramBag)) return;
+    if (!force && previewNamesEdit(photo, params, paramBag)) return;
     await regenerateEditedThumbnail(photoId, params, asShot, paramBag);
   } catch (error) {
     console.warn(`[edited-thumbnail] couldn't read the edit of ${photoId}:`, error);
@@ -221,14 +239,20 @@ async function run(
   const photo = leaving?.photo ?? useCatalogStore.getState().photos.find((p) => p.id === photoId);
   if (!photo) return;
   const drawnBag = await renderBag(photo, paramBag ?? {});
-  const needed = needStageVariants(frameStageBag(params, drawnBag, photoId), { worker: true });
+  await withVariants(frameStageBag(params, drawnBag, photoId), () =>
+    renderAndStore(photo, params, asShotTemperature, paramBag, drawnBag, leaving),
+  );
+}
+
+/** `draw` with the stage texture variants `bag` names held, or null, with the
+ *  reason in the console, when one can't be had. */
+async function withVariants<T>(bag: Record<string, unknown>, draw: () => Promise<T>): Promise<T | null> {
+  const needed = needStageVariants(bag, { worker: true });
   const lease = needed && (await needed);
   try {
-    if (lease?.failure) {
-      console.warn(`[render] ${lease.failure}`);
-      return;
-    }
-    await renderAndStore(photo, params, asShotTemperature, paramBag, drawnBag, leaving);
+    if (!lease?.failure) return await draw();
+    console.warn(`[render] ${lease.failure}`);
+    return null;
   } finally {
     lease?.release();
   }
@@ -254,7 +278,6 @@ async function renderAndStore(
   if (bridge.availability === "failed") return;
 
   const maxEdge = getSettings().thumbMaxEdge;
-  const key = photoSourceKey(photo);
   // The thumb renderer draws a bag it is handed in place of its own, so it is the
   // whole bag the edit draws with, as Develop draws it; an edit without one draws
   // its params alone, never the bag another photo left in the renderer.
@@ -266,11 +289,61 @@ async function renderAndStore(
   const drawn = frameCrop ? wholeFrame(params) : params;
   const fingerprint = editFingerprint(params, paramBag ?? {});
   const previewEdit = frameCrop ? framedPreviewEdit(fingerprint, frameCrop) : fingerprint;
+  const look = { asShotTemperature, maxEdge, bag };
+  const undrawable = () => undrawableParts(params, paramBag ?? {}, asShotTemperature);
+  const lacking = undrawable();
+
+  const blob = await drawPreview(bridge, photo, { ...look, params: drawn, encoding: { quality: PREVIEW_JPEG_QUALITY } });
+  if (!blob) return;
+
+  // An extension may stop or start meanwhile: the preview then lacks its part, as
+  // far as can be told, and one that is back already has it drawn again.
+  const store = async (preview: Blob, shows: string) => {
+    const name = lackingName(shows, [...new Set([...lacking, ...undrawable()])].sort());
+    const outcome = await storePreview(photo, preview, name, storage, leaving);
+    return outcome ?? (!leaving && lacksDrawablePart(name) ? "outdated" : undefined);
+  };
+  if (previewParts(photoId, params, paramBag ?? {}).length === 0) {
+    if ((await store(blob, previewEdit)) === "outdated") await run(photoId, params, asShotTemperature, paramBag);
+    return;
+  }
+
+  const finishing = finishPreview({
+    photo,
+    params,
+    paramBag: paramBag ?? {},
+    maxEdge,
+    leaving: leaving !== undefined,
+    draw: () => withVariants(bag, () => drawPreview(bridge, photo, { ...look, params, encoding: { lossless: true } })),
+    wanted: () => leaving !== undefined || catalogStorage() === storage,
+  });
+  const patience = isFinished(photo.previewEdit) ? FINISHED_KEPT_MS : UNFINISHED_AFTER_MS;
+  const stored = storeFinished(finishing, blob, previewEdit, patience, async (preview, shows) => {
+    if ((await store(preview, shows)) === "outdated") void regenerateEditedThumbnail(photoId, params, asShotTemperature, paramBag);
+  });
+  // The next edit's preview doesn't wait for this one to be finished.
+  if (leaving) await stored;
+  else stored.catch((error) => console.warn(`[edited-thumbnail] couldn't store the preview of ${photoId}:`, error));
+}
+
+interface PreviewLook {
+  params: DevelopParams;
+  asShotTemperature: number;
+  maxEdge: number;
+  bag: Record<string, unknown>;
+  encoding: { quality: number } | { lossless: true };
+}
+
+/** `photo` drawn with `look` from the best source that can be had, or null for
+ *  none: the grid then keeps the preview it has. */
+async function drawPreview(bridge: RenderBridge, photo: CatalogPhoto, look: PreviewLook): Promise<Blob | null> {
+  const key = photoSourceKey(photo);
 
   // 1) Render from the viewport's scene-linear source if it's already resident in
   //    the thumb renderer (every commit after the first). Matches the viewport
   //    tone exactly (base curve applied via the cached source's render state).
-  let blob = await renderFromSource(bridge, key, drawn, asShotTemperature, maxEdge, bag);
+  const resident = await renderFromSource(bridge, key, look);
+  if (resident) return resident;
 
   // 2) First commit for this photo: decode (warm cache while editing, so the RAW
   //    fast path returns the float16 preview in ~50ms — no libraw), upload a capped
@@ -278,50 +351,86 @@ async function renderAndStore(
   //    fell back on is rendered from once instead (standsForPhoto), and the stored
   //    preview not at all (isStoredPreview): the grid keeps it as it is until the
   //    photo's original can be read.
-  if (!blob) {
-    const decoded = await loadPhotoImage(photo, {
-      background: true,
-      repeatable: true,
-      ...convertedTargetEdge(photo, THUMB_SOURCE_MAX_EDGE),
-    });
-    if (decoded?.kind === "bitmap" && isStoredPreview(decoded)) {
-      decoded.bitmap.close();
-      return;
+  const decoded = await loadPhotoImage(photo, {
+    background: true,
+    repeatable: true,
+    ...convertedTargetEdge(photo, THUMB_SOURCE_MAX_EDGE),
+  });
+  if (decoded?.kind === "bitmap" && isStoredPreview(decoded)) {
+    decoded.bitmap.close();
+    return null;
+  }
+  if (decoded) {
+    const image =
+      decoded.kind === "bitmap"
+        ? { kind: "bitmap" as const, bitmap: decoded.bitmap }
+        : decoded;
+    let drawn: Blob | null;
+    if (standsForPhoto(decoded)) {
+      bridge.uploadSource(
+        "thumb",
+        key,
+        image,
+        THUMB_SOURCE_MAX_EDGE,
+        decoded.kind === "float" ? decoded.isFallbackPreview : false,
+      );
+      drawn = await renderFromSource(bridge, key, look);
+    } else {
+      drawn = await renderOnce(bridge, image, look);
     }
-    if (decoded) {
-      const image =
-        decoded.kind === "bitmap"
-          ? { kind: "bitmap" as const, bitmap: decoded.bitmap }
-          : decoded;
-      if (standsForPhoto(decoded)) {
-        bridge.uploadSource(
-          "thumb",
-          key,
-          image,
-          THUMB_SOURCE_MAX_EDGE,
-          decoded.kind === "float" ? decoded.isFallbackPreview : false,
-        );
-        blob = await renderFromSource(bridge, key, drawn, asShotTemperature, maxEdge, bag);
-      } else {
-        blob = await renderOnce(bridge, image, drawn, asShotTemperature, maxEdge, bag);
-      }
-    }
+    if (drawn) return drawn;
   }
 
   // 3) Last resort: the in-memory camera JPEG preview. Flatter than the viewport,
   //    but better than leaving the grid stale if the source can't be obtained. One
   //    that already shows an edit would get the edit twice.
-  if (!blob && photo.thumbnailBlob && photo.previewEdit === undefined) {
+  if (photo.thumbnailBlob && photo.previewEdit === undefined) {
     try {
       const bitmap = await createImageBitmap(photo.thumbnailBlob);
-      const image = { kind: "bitmap" as const, bitmap };
-      blob = await renderOnce(bridge, image, drawn, asShotTemperature, maxEdge, bag);
+      return await renderOnce(bridge, { kind: "bitmap", bitmap }, look);
     } catch {
       // A preview that can't be decoded must not lose the existing one.
     }
   }
+  return null;
+}
 
-  if (!blob) return;
+const LATE = Symbol("late");
+
+/** Stores the preview extensions are finishing once it is done. `plain`, the one
+ *  drawn without them, is stored in its place when they have no part in it after
+ *  all, and meanwhile when they take longer than `patience` ms. */
+async function storeFinished(
+  finishing: Promise<FinishOutcome>,
+  plain: Blob,
+  plainEdit: string,
+  patience: number,
+  store: (preview: Blob, previewEdit: string) => Promise<void>,
+): Promise<void> {
+  let clock: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<typeof LATE>((resolve) => {
+    clock = setTimeout(() => resolve(LATE), patience);
+  });
+  const first = await Promise.race([finishing, late]);
+  clearTimeout(clock);
+  if (first === LATE) await store(plain, plainEdit);
+  const finished = await finishing;
+  if (finished === "dropped") return;
+  if (finished) await store(finished.blob, finished.previewEdit);
+  else if (first !== LATE) await store(plain, plainEdit);
+}
+
+/** Puts `blob`, drawn from `photo`, in the catalogue as its preview, naming the
+ *  edit it shows. "outdated" when the photo or its file was turned or read again
+ *  since: it has to be drawn from the photo as it is now. */
+async function storePreview(
+  photo: CatalogPhoto,
+  blob: Blob,
+  previewEdit: string,
+  storage: CatalogStorage,
+  leaving?: LeftPhoto,
+): Promise<"outdated" | void> {
+  const photoId = photo.id;
 
   // No store shows a left project's photo: its preview goes to the catalogue alone.
   // Built on the record the catalogue holds now: the snapshot taken at close would
@@ -348,7 +457,7 @@ async function renderAndStore(
   const outdated = (now: CatalogPhoto | undefined) =>
     now !== undefined &&
     ((now.rotation ?? 0) !== (photo.rotation ?? 0) || now.fileRevision !== photo.fileRevision);
-  if (outdated(current)) return run(photoId, params, asShotTemperature, paramBag);
+  if (outdated(current)) return "outdated";
 
   const updated = {
     ...current,
@@ -363,7 +472,7 @@ async function renderAndStore(
   }
   if (outdated(useCatalogStore.getState().photos.find((p) => p.id === photoId))) {
     URL.revokeObjectURL(updated.thumbnailUrl);
-    return run(photoId, params, asShotTemperature, paramBag);
+    return "outdated";
   }
   // Only the preview and the edit it shows go onto the photo as the store holds it
   // after the write. mergeRebuiltPhoto revokes the superseded object URL and
@@ -381,12 +490,9 @@ async function renderAndStore(
 // cache. Resolves null on a render failure, so it never throws: the existing
 // preview stays.
 async function renderOnce(
-  bridge: ReturnType<typeof getRenderBridge>,
-  image: Parameters<ReturnType<typeof getRenderBridge>["renderThumbnailAsync"]>[0]["image"],
-  params: DevelopParams,
-  asShotTemperature: number,
-  maxEdge: number,
-  paramBag?: Record<string, unknown>,
+  bridge: RenderBridge,
+  image: Parameters<RenderBridge["renderThumbnailAsync"]>[0]["image"],
+  { params, asShotTemperature, maxEdge, bag, encoding }: PreviewLook,
 ): Promise<Blob | null> {
   try {
     return await bridge.renderThumbnailAsync({
@@ -395,8 +501,8 @@ async function renderOnce(
       params,
       asShotTemperature,
       maxEdge,
-      quality: 0.8,
-      contributedParams: paramBag,
+      ...encoding,
+      contributedParams: bag,
     });
   } catch {
     return null;
@@ -407,12 +513,9 @@ async function renderOnce(
 // Resolves null on a cache miss (caller uploads the source and retries) or a
 // render failure (caller falls back), so it never throws.
 function renderFromSource(
-  bridge: ReturnType<typeof getRenderBridge>,
+  bridge: RenderBridge,
   key: string,
-  params: DevelopParams,
-  asShotTemperature: number,
-  maxEdge: number,
-  paramBag?: Record<string, unknown>,
+  { params, asShotTemperature, maxEdge, bag, encoding }: PreviewLook,
 ): Promise<Blob | null> {
   return bridge.renderThumbnailFromSource({
     requestId: `edit-thumb-${key}-${++reqSeq}`,
@@ -420,8 +523,8 @@ function renderFromSource(
     params,
     asShotTemperature,
     maxEdge,
-    quality: 0.8,
-    contributedParams: paramBag,
+    ...encoding,
+    contributedParams: bag,
     preview: true,
   });
 }

@@ -40,6 +40,7 @@ import type {
   StylesheetContribution,
   ThemeContribution,
   ThumbnailBadgeContribution,
+  ThumbnailFinisherContribution,
   TopBarButtonContribution,
   WindowContribution,
 } from "./contributions";
@@ -137,6 +138,7 @@ import type { ProgramsAPI } from "./programs";
 import type { GitAPI } from "./git";
 import type { HistorySection } from "@/git/sections";
 import type { SecretsAPI } from "./secrets";
+import type { LayersAPI } from "./layers";
 import type { LibrarySourceContribution, LibrarySourceEntry } from "./sources";
 import type { WelcomeStage } from "./welcome";
 import type { DevelopOverlayState } from "../develop-host";
@@ -306,6 +308,13 @@ export interface SafelightAPI {
   registerThumbnailBadge(c: ThumbnailBadgeContribution): void;
   /** Remove a thumbnail badge this extension registered (by id). */
   unregisterThumbnailBadge(id: string): void;
+  /** Finish the thumbnails of photos whose look you make outside the render
+   *  stages (see ThumbnailFinisherContribution). Re-registering the same id
+   *  replaces it. Needs Safelight 3.4.0. */
+  registerThumbnailFinisher(c: ThumbnailFinisherContribution): void;
+  /** Remove a thumbnail finisher this extension registered (by id). Thumbnails
+   *  it finished stay until their photos are edited or opened in Develop. */
+  unregisterThumbnailFinisher(id: string): void;
   /** Keep project data of yours that isn't in the catalogue (your collections,
    *  a keyword tree) in the open project's history: `read` gives its value for
    *  the open project as JSON, or null for none, when a commit is made, and
@@ -1112,6 +1121,22 @@ export interface SafelightAPI {
      *  instead, and a getPhotoData of it sees the new data at once, before the
      *  write lands. Naming a photo needs Safelight 3.2.8. */
     putPhotoData(key: string, data: Uint8Array | null, photoId?: string): void;
+    /** putPhotoData for data that must stay on this computer, such as faces:
+     *  the project's history never holds it, so neither does a remote it is
+     *  pushed to or a branch shared in Studio Collab. It is kept in the
+     *  project's working folder, so it goes along when the person copies that
+     *  folder. The first call for a key, this one or either below, keeps the
+     *  key's data out of this project's history from then on, and moves
+     *  what putPhotoData stored under it over. Needs Safelight 3.4.0. */
+    putLocalPhotoData(key: string, data: Uint8Array | null, photoId?: string): void;
+    /** Take a key's data out of the versions the project's history saved before
+     *  the key was first used with putLocalPhotoData or getLocalPhotoData.
+     *  Safelight asks the person first, and says that copies already pushed or
+     *  shared keep it; call it only when they ask for it. `versions` is how many
+     *  held the data, `removed` whether it is out of them now: false when none
+     *  did, or the person said no. Rejects with a GitErrorLike. Needs Safelight
+     *  3.4.0. */
+    removeLocalPhotoDataFromHistory(key: string): Promise<{ versions: number; removed: boolean }>;
     /** Hold the canvas's pick-drag tool (an eyedropper or on-image target
      *  tool), or with null let go of it. While it's held, a press on the image
      *  calls `tool.onPress` with the point in the canvas's pixels at once;
@@ -1491,6 +1516,9 @@ export interface SafelightAPI {
      *  another photo's thumbnail or export), under `key`, or null if none
      *  exists (or no photo/project is open). */
     getPhotoData(key: string, photoId?: string): Promise<Uint8Array | null>;
+    /** Read what putLocalPhotoData stored, or what putPhotoData stored under
+     *  the same key before. Needs Safelight 3.4.0. */
+    getLocalPhotoData(key: string, photoId?: string): Promise<Uint8Array | null>;
     /** Core develop scalars that live INSIDE a structured param object (e.g.
      *  "vignette.amount", "grain.size") — the ones a top-level setParam can't
      *  reach without merging the owning object. `list()` gives each one's range
@@ -1581,6 +1609,10 @@ export interface SafelightAPI {
       bilateralGridDraws: typeof import("@/rendering/webgl/pass-helpers").bilateralGridDraws;
     };
   };
+  /** The photos' pixel layers: pictures laid over the development, each with its
+   *  opacity, blend mode and mask (LayersAPI). Needs Safelight 3.4.0; on older
+   *  builds it is undefined. */
+  layers: LayersAPI;
   /** Headless export: render catalogue photos through the full develop pipeline to
    *  in-memory blobs, honouring the user's export settings. Unlike
    *  develop.captureFrame (current photo, view-sized), this renders ANY photos at
@@ -2147,6 +2179,10 @@ export interface SafelightAPI {
      *  sensor data, and shows its camera preview until that decode lands.
      *  Needs Safelight 3.2.9. */
     isRawName(name: string): boolean;
+    /** The format of a file of this name, by its extension: one for JPG and JPEG,
+     *  one for each kind of RAW. Null for a file Safelight doesn't open itself,
+     *  such as one an extension's registerFileType covers. Needs Safelight 3.4.0. */
+    fileFormat(name: string): import("@/catalog/decoder-formats").FileFormat | null;
     /** When a photo was taken, from its EXIF: the camera's clock reading with its
      *  sub-seconds, in milliseconds on one fixed clock (read as UTC, so only
      *  differences mean anything and a daylight-saving change can't reorder a

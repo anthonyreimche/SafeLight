@@ -190,13 +190,11 @@ describe("a develop program drawn as a chain", () => {
     expect(worstDifference(off, on)).toBeGreaterThan(0.05);
   });
 
-  it("measures the scene and the decode as the one program does", () => {
-    for (const point of ["scene", "decode", "mask"] as const) {
-      const whole = draw({}, PARAMS, (r) => r.readFloatFrame(point));
-      const split = draw({ programLimits: TIGHT }, PARAMS, (r) => r.readFloatFrame(point));
-      if (!whole || !split) throw new Error(`no ${point} frame`);
-      expect(worstRelative(whole, split), point).toBeLessThan(measureTolerance());
-    }
+  it.each(["scene", "decode", "mask"] as const)("measures the %s as the one program does", (point) => {
+    const whole = draw({}, PARAMS, (r) => r.readFloatFrame(point));
+    const split = draw({ programLimits: TIGHT }, PARAMS, (r) => r.readFloatFrame(point));
+    if (!whole || !split) throw new Error(`no ${point} frame`);
+    expect(worstRelative(whole, split)).toBeLessThan(measureTolerance());
   });
 
   it("draws a retouched photo's patch with the link that holds the retouch", () => {
@@ -225,40 +223,51 @@ describe("a develop program drawn as a chain", () => {
     expect(worstDifference(whole, split)).toBeLessThan(HALF);
   });
 
-  it("measures a dormant stage's input where the stage would run", () => {
-    const dormant = (id: string, priority: number): ProcessingStageContribution => ({
-      id,
-      name: id,
+  // Each place builds four programs, two of them chains, and nearly all of the time is
+  // SwiftShader compiling them: one test for both took 14 to 16 s on GitHub.
+  it.each([
+    ["last", 900],
+    ["first", 1],
+  ])("measures a dormant stage's input where the stage would run, %s of the scene-linear stages", (place, priority) => {
+    const stage: ProcessingStageContribution = {
+      id: `chain-${place}.test`,
+      name: place,
       phase: "scene-linear",
       priority,
       glsl: "lin *= gain;",
       uniforms: [{ key: "gain", glslType: "float", default: 1 }],
       dormantWhen: { gain: 1 },
-    });
-    // Last of the scene-linear stages, and first of them.
-    for (const stage of [dormant("chain-late.test", 900), dormant("chain-early.test", 1)]) {
-      const measure = (opts: WebGLRendererOpts) =>
-        withRenderer({ stages: [...builtinStages(3), ...EXTRA, stage], skipDormantStages: true, ...opts }, (r) => {
-          r.setImage(SOURCE);
-          r.setContributedParams(BAG);
-          r.setParams(identityParams(PARAMS));
-          r.render();
-          expect(r.dormantStages).toContain(stage.id);
-          const frame = r.readFloatFrame("stage-input", Infinity, undefined, stage.id);
-          if (!frame) throw new Error(`no input frame for ${stage.id}`);
-          return [frame, r.programLinks] as const;
-        });
-      const whole = measure({});
-      const split = measure({ programLimits: TIGHT });
-      expect(split[1]).toBeGreaterThan(3);
-      expect(worstRelative(whole[0], split[0]), stage.id).toBeLessThan(HALF);
-    }
+    };
+    const measure = (opts: WebGLRendererOpts) =>
+      withRenderer({ stages: [...builtinStages(3), ...EXTRA, stage], skipDormantStages: true, ...opts }, (r) => {
+        r.setImage(SOURCE);
+        r.setContributedParams(BAG);
+        r.setParams(identityParams(PARAMS));
+        r.render();
+        expect(r.dormantStages).toContain(stage.id);
+        const frame = r.readFloatFrame("stage-input", Infinity, undefined, stage.id);
+        if (!frame) throw new Error(`no input frame for ${stage.id}`);
+        return [frame, r.programLinks] as const;
+      });
+    const whole = measure({});
+    const split = measure({ programLimits: TIGHT });
+    expect(split[1]).toBeGreaterThan(3);
+    expect(worstRelative(whole[0], split[0])).toBeLessThan(HALF);
   });
 
   it("draws in bands of rows what it draws whole", () => {
     const whole = draw({}, PARAMS, capture);
     const banded = draw({ programLimits: TIGHT, maxCarryRows: 5 }, PARAMS, capture);
     expect(worstDifference(whole, banded)).toBeLessThan(HALF);
+  });
+
+  it("draws a frame owed in bands of rows as one drawn whole, whatever its carry holds", () => {
+    const codes = (opts: WebGLRendererOpts) => draw({ programLimits: TIGHT, ...opts }, PARAMS, (r) => r.captureCodes16()!.data);
+    const whole = codes({});
+    for (const maxCarryRows of [3, 4, 64]) {
+      const banded = codes({ exportBandRows: 4, maxCarryRows });
+      expect(banded.filter((v, i) => v !== whole[i]), `a carry of ${maxCarryRows} rows`).toHaveLength(0);
+    }
   });
 
   it("draws in bands when the GPU refuses a carry of the whole frame", () => {

@@ -9,16 +9,25 @@
 
 import { useMemo } from "react";
 import { useSettings, getSettings } from "@/state/settings-store";
-import { CATALOGUES, type CoreKey } from "./catalogue";
+import { coreTables, useAddedLanguages, type AddedLanguage } from "./added-languages";
+import type { CoreKey } from "./catalogue";
 import type { MessageValues } from "./format";
-import { resolveLanguage, SOURCE_LANGUAGE, spokenOnly, systemLanguages, type LanguageCode } from "./languages";
+import {
+  intlLocales,
+  languageChain,
+  resolveLanguage,
+  SOURCE_LANGUAGE,
+  spokenOnly,
+  systemLanguages,
+  type LanguageCode,
+} from "./languages";
 import { translateWith } from "./lookup";
 import { saidBy } from "./message-error";
 
 export type { CoreKey } from "./catalogue";
 export { isCoreKey } from "./catalogue";
 export type { Message, MessageValues, PluralMessage } from "./format";
-export { LANGUAGES, type LanguageCode, type LanguageSetting } from "./languages";
+export { intlLocales, LANGUAGES, type LanguageCode, type LanguageSetting } from "./languages";
 
 /** Translates a core key, filling its placeholders from `values`. */
 export type Translate = (key: CoreKey, values?: MessageValues) => string;
@@ -28,14 +37,21 @@ export const currentLanguage = (): LanguageCode =>
   resolveLanguage(getSettings().language, systemLanguages());
 
 const translators = new Map<LanguageCode, Translate>();
+let translatorsOf: readonly AddedLanguage[] | null = null;
 
 /** The translator for `language`, one per language so its identity is stable
- *  while the language is. */
+ *  while the language, and what was added to it from a file, is. */
 function translatorFor(language: LanguageCode): Translate {
+  const { languages } = useAddedLanguages.getState();
+  if (translatorsOf !== languages) {
+    translators.clear();
+    translatorsOf = languages;
+  }
   let translate = translators.get(language);
   if (!translate) {
-    const chain = language === SOURCE_LANGUAGE ? [language] : [language, SOURCE_LANGUAGE];
-    translate = (key, values) => translateWith(CATALOGUES, chain, key, values);
+    const tables = coreTables();
+    const chain = languageChain(language, undefined);
+    translate = (key, values) => translateWith(tables, chain, key, values);
     translators.set(language, translate);
   }
   return translate;
@@ -73,25 +89,27 @@ export function shownMessage(error: unknown): string {
 /** "A", "A and B", "A, B and C" in `language` (Canadian English's list has no
  *  comma before "and"). */
 export const listed = (names: readonly string[], language: LanguageCode = spokenOnly() ?? currentLanguage()): string =>
-  new Intl.ListFormat(language === "en" ? "en-CA" : language, { type: "conjunction" }).format(names);
+  new Intl.ListFormat(intlLocales(language), { type: "conjunction" }).format(names);
 
 /** "A", "A or B", "A, B or C", in the language in use. */
 export const listedOr = (names: readonly string[]): string => {
   const language = spokenOnly() ?? currentLanguage();
-  return new Intl.ListFormat(language === "en" ? "en-CA" : language, { type: "disjunction" }).format(names);
+  return new Intl.ListFormat(intlLocales(language), { type: "disjunction" }).format(names);
 };
 
 /** A date and time, worded in `language`. */
 export const dateTimeText = (ms: number, language: LanguageCode = spokenOnly() ?? currentLanguage()): string =>
-  new Intl.DateTimeFormat(language === "en" ? "en-CA" : language, { dateStyle: "medium", timeStyle: "short" }).format(ms);
+  new Intl.DateTimeFormat(intlLocales(language), { dateStyle: "medium", timeStyle: "short" }).format(ms);
 
 /** Whole sentences run together, spaced as the language spaces them. */
 export const sentences = (parts: readonly string[]): string => parts.join(t("common.sentenceGap"));
 
-/** React hook: the language in use, re-rendering when it changes. */
+/** React hook: the language in use, re-rendering when it changes, and when a file
+ *  adds to the languages there are. */
 export function useLanguage(): LanguageCode {
   const setting = useSettings((s) => s.language);
-  return useMemo(() => resolveLanguage(setting, systemLanguages()), [setting]);
+  const added = useAddedLanguages((s) => s.languages);
+  return useMemo(() => resolveLanguage(setting, systemLanguages()), [setting, added]);
 }
 
 /** React hook: a translator for the language in use. It changes identity with

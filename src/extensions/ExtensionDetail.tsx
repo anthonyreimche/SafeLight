@@ -12,7 +12,7 @@
 
 import { useContext, useEffect, useState } from "react";
 import type { ExtensionManifest, ExtensionSearchResult, RemoteManifest } from "./types";
-import { useLanguage, useT, type LanguageCode, type Translate } from "@/i18n";
+import { intlLocales, useLanguage, useT, type LanguageCode, type Translate } from "@/i18n";
 import { useExtStoreUI, useStoreVocabulary, loadRepoMeta, loadReadme, loadReleases, updateNote } from "./store-ui";
 import {
   LATEST,
@@ -115,7 +115,7 @@ function relTime(t: Translate, language: LanguageCode, iso: string): string {
   ];
   for (const [secs, unit] of units) {
     const v = Math.floor(s / secs);
-    if (v >= 1) return new Intl.RelativeTimeFormat(language).format(-v, unit);
+    if (v >= 1) return new Intl.RelativeTimeFormat(intlLocales(language)).format(-v, unit);
   }
   return t("welcome.recent.justNow");
 }
