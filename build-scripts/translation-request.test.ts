@@ -497,8 +497,16 @@ describe("a mail", () => {
     const said = (...args: string[]) => git(args).toString().trim();
     afterAll(() => rmSync(folder, { recursive: true, force: true }));
 
-    test("becomes a branch, and leaves the work that is going on alone", () => {
+    test("is never another one, as a git hook that runs this names its own", () => {
+      vi.stubEnv("GIT_DIR", join(folder, "elsewhere"));
+      const git = gitIn(folder);
       git(["init", "--quiet", "--initial-branch=main"]);
+      expect(existsSync(join(folder, "elsewhere"))).toBe(false);
+      vi.unstubAllEnvs();
+    });
+
+    test("becomes a branch, and leaves the work that is going on alone", () => {
+      expect(existsSync(join(folder, ".git"))).toBe(true);
       for (const [name, value] of [["user.name", "A"], ["user.email", "a@example.com"], ["commit.gpgsign", "false"]]) git(["config", name, value]);
       writeFileSync(join(folder, "kept.txt"), "one");
       git(["add", "."]);

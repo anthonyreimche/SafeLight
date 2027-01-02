@@ -525,9 +525,14 @@ export function makeBranch(git, { base, code, files, title }) {
   }
 }
 
-/** git in this repository: no shell, so nothing in an argument is run. */
-export const gitIn = (folder) => (args, input = "", env = {}) =>
-  execFileSync("git", args, { cwd: folder, input, env: { ...process.env, ...env }, maxBuffer: 1 << 28, stdio: ["pipe", "pipe", "inherit"] });
+/** git in the repository at `folder`: no shell, so nothing in an argument is run. A
+ *  git hook names its own repository in the environment, which would come before the
+ *  folder, so none of git's variables are handed on. */
+export function gitIn(folder) {
+  const ours = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^GIT_/i.test(name)));
+  return (args, input = "", env = {}) =>
+    execFileSync("git", args, { cwd: folder, input, env: { ...ours, ...env }, maxBuffer: 1 << 28, stdio: ["pipe", "pipe", "inherit"] });
+}
 
 function readSent(path) {
   if (statSync(path).size > rules.MAX_FILE_BYTES) throw new Unusable(TOO_LARGE);
