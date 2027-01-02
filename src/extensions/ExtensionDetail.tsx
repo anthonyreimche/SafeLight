@@ -36,8 +36,10 @@ import { AiBadge } from "./AiBadge";
 import { aiUseOf } from "./ai-use";
 import { VerifiedBadge, FlaggedBadge } from "./TrustBadges";
 import { categoriesOf, moreFromAuthor, moreInCategory, moreInGroup, typeOf, worksWithOf } from "./store-categories";
-import { NOTHING_PENDING, SHELF_LIMIT, Shelf, StoreExpanded, TEXT_SHELF_LIMIT } from "./StoreCards";
+import { NOTHING_PENDING, SHELF_LIMIT, Shelf, StoreExpanded } from "./StoreCards";
 import { Screenshots } from "./Screenshots";
+import { CORE_EXTENSION_ID } from "./core-extension";
+import coreIcon from "./safelight-icon.webp";
 import { TextSkeleton } from "./StoreSkeletons";
 import { LoadingDots } from "@/ui/components/LoadingDots";
 import { Markdown } from "./Markdown";
@@ -177,7 +179,9 @@ export function ExtensionDetail({
   // may be repo-relative (ExtensionManifest.icon), so resolve it like a README
   // image instead of pointing an <img> at the app origin.
   const manifestIcon = target.manifest?.icon;
+  // Safelight's own entry has no repository, so its icon comes with the app.
   const iconCandidates = [
+    target.id === CORE_EXTENSION_ID ? coreIcon : null,
     manifestIcon ? resolveUrl(manifestIcon, "img", repo ?? undefined, branch) : null,
     repoMeta?.ogImageUrl ?? null,
     repoMeta?.ownerAvatarUrl ?? null,
@@ -215,7 +219,7 @@ export function ExtensionDetail({
     !isDiscontinued(r) && (!onlyVerified || isVerifiedIn(trust, r.fullName));
   const companions = related && listing ? worksWithOf(listing, related.results).filter(offerable) : [];
   const browsable = related ? related.results.filter((r) => !related.isInstalled(r) && offerable(r)) : [];
-  const fromAuthor = related && repo ? moreFromAuthor(browsable, repo, TEXT_SHELF_LIMIT) : [];
+  const fromAuthor = related && repo ? moreFromAuthor(browsable, repo, SHELF_LIMIT) : [];
   const primary = categories[0] ?? null;
   // The others that do the same job, to compare it with; an index without
   // groups falls back to the whole category.
@@ -371,7 +375,6 @@ export function ExtensionDetail({
       {job && alike.length > 0 && (
         <Shelf
           title={t("store.detail.moreFor", { job: job.label })}
-          layout="text"
           items={alike}
           thumbs={{}}
           busy={busy}
@@ -383,7 +386,6 @@ export function ExtensionDetail({
       {fromAuthor.length > 0 && (
         <Shelf
           title={t("store.detail.moreFrom", { author: repo.split("/")[0] })}
-          layout="text"
           items={fromAuthor}
           thumbs={{}}
           busy={busy}
@@ -395,7 +397,6 @@ export function ExtensionDetail({
       {primary && inPrimary.length > 0 && (
         <Shelf
           title={t("store.detail.moreIn", { category: primary.label })}
-          layout="text"
           items={inPrimary}
           thumbs={{}}
           busy={busy}
@@ -411,7 +412,11 @@ export function ExtensionDetail({
     <div className="relative flex min-h-0 flex-1 flex-col">
       {/* Header */}
       <div className="flex items-start gap-3 border-b border-border-subtle p-3">
-        <div className="h-12 w-12 shrink-0 overflow-hidden rounded bg-surface-2">
+        <div
+          className={`h-12 shrink-0 overflow-hidden rounded bg-surface-2 ${
+            icon && icon !== repoMeta?.ownerAvatarUrl ? "aspect-[2/1]" : "w-12"
+          }`}
+        >
           {icon && (
             <img
               key={icon}

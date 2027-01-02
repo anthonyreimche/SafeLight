@@ -597,6 +597,43 @@ describe("ExtensionManagerPanel categories", () => {
     });
   });
 
+  const pictured = (fullName: string, downloads: number): ExtensionSearchResult =>
+    r(fullName, { categories: ["detail"], downloads, thumbnail: { url: `https://example.com/${fullName}.jpg`, custom: true } });
+  const pictureOn = (name: string) => cardOf(name).querySelector(`img[src="https://example.com/acme/${name}.jpg"]`);
+
+  it("shows an extension's picture on its card, on a category page and in a search", async () => {
+    catalog.push(pictured("acme/pictured", 5));
+    try {
+      const user = userEvent.setup();
+      mountStore();
+      await openCategory(user, "Detail and repair");
+      await screen.findByText("pictured");
+      expect(pictureOn("pictured")).not.toBeNull();
+      await user.type(screen.getByLabelText("Search official extensions"), "pictured");
+      await vi.waitFor(() => expect(pictureOn("pictured")).not.toBeNull());
+    } finally {
+      catalog.pop();
+    }
+  });
+
+  it("carries Popular on from where Featured stops", async () => {
+    const many = Array.from({ length: 14 }, (_, i) => pictured(`acme/tool-${i}`, 100 - i));
+    useTrust.setState({ list: { verified: many.map((m) => m.fullName), reviewed: {}, repos: [], owners: [], reason: {} }, loadedAt: 1, flagged: [] });
+    catalog.push(...many);
+    try {
+      mountStore();
+      const shelfOf = async (title: string) => (await screen.findByText(title)).parentElement!.parentElement!;
+      const featured = within(await shelfOf("Featured"));
+      const popular = within(await shelfOf("Popular"));
+      featured.getByText("tool-0");
+      expect(popular.queryByText("tool-0")).toBeNull();
+      popular.getByText("tool-12");
+    } finally {
+      catalog.splice(-many.length);
+      useTrust.setState({ list: { verified: [], reviewed: {}, repos: [], owners: [], reason: {} }, loadedAt: 0, flagged: [] });
+    }
+  });
+
   const openCategory = async (user: ReturnType<typeof userEvent.setup>, name: string) => {
     await screen.findAllByText("warp");
     await user.click(screen.getByRole("button", { name: "Show categories" }));

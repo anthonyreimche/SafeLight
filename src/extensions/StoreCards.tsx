@@ -17,6 +17,8 @@ import { AiBadge } from "./AiBadge";
 import { FlaggedBadge, VerifiedBadge } from "./TrustBadges";
 import { useStoreVocabulary } from "./store-ui";
 import { useRunningPlugins } from "./running-plugins";
+import { CORE_EXTENSION_ID } from "./core-extension";
+import coreIcon from "./safelight-icon.webp";
 import { categoriesOf, typeOf } from "./store-categories";
 import { Switch } from "@/ui/components/Switch";
 import { ContextMenu, type ContextMenuEntry } from "@/ui/components/ContextMenu";
@@ -32,17 +34,6 @@ export const StoreExpanded = createContext(false);
 
 /** Card grid for the expanded store: as many columns as fit the window. */
 export const EXPANDED_GRID = "grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-2";
-
-/** Text cards in the same two cases. */
-export const TEXT_GRID = "grid grid-cols-3 gap-2";
-export const EXPANDED_TEXT_GRID = "grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-2";
-
-/** A card that leads with its picture, or one that is all name and line: what
- *  it does reads in full, and twice as many fit. */
-export type CardLayout = "picture" | "text";
-
-/** How many text cards a home shelf shows: two rows. */
-export const TEXT_SHELF_LIMIT = 6;
 
 /** How many cards a shelf shows. */
 export const SHELF_LIMIT = 12;
@@ -68,7 +59,6 @@ export function Shelf({
   thumbs,
   busy,
   pending = NOTHING_PENDING,
-  layout = "picture",
   more,
   onOpen,
   onInstall,
@@ -76,7 +66,6 @@ export function Shelf({
   manageFor,
 }: {
   title: string;
-  layout?: CardLayout;
   /** Where the rest are, when the shelf shows only some. */
   more?: { label: string; onOpen: () => void };
   items: ExtensionSearchResult[];
@@ -93,8 +82,6 @@ export function Shelf({
   manageFor?: (r: ExtensionSearchResult) => CardManage | undefined;
 }) {
   const expanded = useContext(StoreExpanded);
-  const wrap = expanded || layout === "text";
-  const grid = layout === "text" ? (expanded ? EXPANDED_TEXT_GRID : TEXT_GRID) : EXPANDED_GRID;
   return (
     <div>
       <div className="flex items-baseline gap-2">
@@ -105,12 +92,11 @@ export function Shelf({
           </button>
         )}
       </div>
-      <div className={wrap ? `mt-1 ${grid}` : "mt-1 flex gap-2 overflow-x-auto pb-1"}>
+      <div className={expanded ? `mt-1 ${EXPANDED_GRID}` : "mt-1 flex gap-2 overflow-x-auto pb-1"}>
         {items.map((r, i) => (
-          <div key={r.fullName} className={wrap ? "grid" : "w-44 shrink-0"}>
+          <div key={r.fullName} className={expanded ? "grid" : "w-44 shrink-0"}>
             <ExtensionCard
               index={i}
-              layout={layout}
               result={r}
               thumb={thumbs[r.fullName] ?? r.thumbnail ?? null}
               installing={busy === r.fullName}
@@ -175,13 +161,11 @@ export function FailureNotes({ id }: { id: string }) {
   );
 }
 
-// A browse-result card. The picture layout has the repo thumbnail, name,
-// description and category · type tag; the text layout the name and
-// description. Clicking the body opens the detail page; Install stays inline. An
+// A browse-result card: the thumbnail, name, description and category · type
+// tag. Clicking the body opens the detail page; Install stays inline. An
 // installed extension's card has its controls in Install's place.
 export function ExtensionCard({
   index,
-  layout = "picture",
   result,
   thumb,
   installing,
@@ -193,7 +177,6 @@ export function ExtensionCard({
   onInstall,
 }: {
   index: number;
-  layout?: CardLayout;
   result: ExtensionSearchResult;
   /** Resolved thumbnail (icon / social preview / avatar). Null until the parent's
    *  batched resolution lands — we then fall back to the owner avatar. */
@@ -372,131 +355,95 @@ export function ExtensionCard({
     </div>
   );
 
+  const off = !!manage && !manage.enabled;
+
   // The name's button covers the card; whatever has a tooltip or a click of its
   // own sits above it.
-  const off = !!manage && !manage.enabled;
-  if (layout === "text")
-    return (
-      <div
-        ref={cardRef}
-        onContextMenu={manage ? openMenu : undefined}
-        className="relative flex flex-col rounded border border-border-subtle bg-surface-2 text-[11px] hover:bg-surface-3"
-      >
-        <div className="flex-1 p-2">
-          <div className="flex h-5 items-center gap-1.5">
-            <button
-              onClick={onOpen}
-              title={manage ? `${name} ${manage.version}` : name}
-              className={`min-w-0 truncate text-left font-medium ${off ? "text-text-muted" : "text-text-primary"} after:absolute after:inset-0 after:content-['']`}
-            >
-              {name}
-            </button>
-            <div className="relative z-10 flex shrink-0 items-center gap-1.5">{badges}</div>
-            <div className="flex-1" />
-            <div className="relative z-10">{controls}</div>
-          </div>
-          {result.description && (
-            <div className={`mt-0.5 line-clamp-2 ${off ? "text-text-muted" : "text-text-secondary"}`}>
-              {result.description}
-            </div>
-          )}
-          {manage && (
-            <div className="relative z-10">
-              <FailureNotes id={manage.id} />
-            </div>
-          )}
-        </div>
-        {discontinuedBar && <div className="relative z-10">{discontinuedBar}</div>}
-        {contextMenu}
-      </div>
-    );
-
   return (
     <div
       ref={cardRef}
       onContextMenu={manage ? openMenu : undefined}
-      className="flex flex-col overflow-hidden rounded border border-border-subtle bg-surface-2 text-[11px]"
+      className="relative flex flex-col overflow-hidden rounded border border-border-subtle bg-surface-2 text-[11px] hover:bg-surface-3"
     >
-      <button
-        onClick={onOpen}
-        className={`block text-left ${manage && !manage.enabled ? "opacity-55" : ""}`}
-      >
-        <div className="relative aspect-[2/1] w-full overflow-hidden bg-surface-3">
-          {local ? (
-            <div
+      <div className={`relative aspect-[2/1] w-full overflow-hidden bg-surface-3 ${off ? "opacity-55" : ""}`}>
+        {manage?.id === CORE_EXTENSION_ID ? (
+          <img src={coreIcon} alt="" className="absolute inset-0 h-full w-full object-cover" />
+        ) : local ? (
+          <div
+            aria-hidden
+            className="absolute inset-0 flex items-center justify-center text-[28px] font-semibold text-text-muted"
+          >
+            {name.charAt(0).toUpperCase()}
+          </div>
+        ) : (
+          <>
+            {/* Always-present base: the owner avatar, contained + padded. Paints
+                instantly so the card is never blank while a preview resolves. */}
+            <img
+              src={avatar}
+              alt=""
               aria-hidden
-              className="absolute inset-0 flex items-center justify-center text-[28px] font-semibold text-text-muted"
-            >
-              {name.charAt(0).toUpperCase()}
-            </div>
-          ) : (
-            <>
-              {/* Always-present base: the owner avatar, contained + padded. Paints
-                  instantly so the card is never blank while a preview resolves. */}
+              referrerPolicy="no-referrer"
+              className="absolute inset-0 h-full w-full"
+              style={{ objectFit: "contain", padding: "0.75rem" }}
+              onError={(e) => (e.currentTarget.style.visibility = "hidden")}
+            />
+            {/* Upgrade overlay: a custom icon/social preview, faded in only once it
+                has actually loaded (so it never replaces the avatar with a blank
+                frame). On error we drop it and the avatar shows through. */}
+            {showCustom && (
               <img
-                src={avatar}
+                src={resolved.url}
                 alt=""
-                aria-hidden
                 referrerPolicy="no-referrer"
                 className="absolute inset-0 h-full w-full"
-                style={{ objectFit: "contain", padding: "0.75rem" }}
-                onError={(e) => (e.currentTarget.style.visibility = "hidden")}
+                style={{
+                  objectFit: "cover",
+                  opacity: customLoaded ? 1 : 0,
+                  transition: "opacity 200ms ease-out",
+                }}
+                onLoad={() => setCustomLoaded(true)}
+                onError={() => setShowCustom(false)}
               />
-              {/* Upgrade overlay: a custom icon/social preview, faded in only once it
-                  has actually loaded (so it never replaces the avatar with a blank
-                  frame). On error we drop it and the avatar shows through. */}
-              {showCustom && (
-                <img
-                  src={resolved.url}
-                  alt=""
-                  referrerPolicy="no-referrer"
-                  className="absolute inset-0 h-full w-full"
-                  style={{
-                    objectFit: "cover",
-                    opacity: customLoaded ? 1 : 0,
-                    transition: "opacity 200ms ease-out",
-                  }}
-                  onLoad={() => setCustomLoaded(true)}
-                  onError={() => setShowCustom(false)}
-                />
-              )}
-            </>
-          )}
-        </div>
-        <div className="p-2">
-          <div className="flex items-center gap-1.5">
-            <span className="min-w-0 truncate font-medium text-text-primary">
-              {name}
-            </span>
-            {manage && (
-              <>
-                {" "}
-                <span className="shrink-0 text-text-muted">v{manage.version}</span>
-              </>
             )}
-            {badges}
-          </div>
-          {result.description && (
-            <div className="mt-0.5 line-clamp-2 text-text-muted">
-              {result.description}
-            </div>
-          )}
-          {manage && <FailureNotes id={manage.id} />}
+          </>
+        )}
+      </div>
+      <div className="flex-1 p-2">
+        <div className="flex h-5 items-center gap-1.5">
+          <button
+            onClick={onOpen}
+            title={manage ? `${name} ${manage.version}` : name}
+            className={`min-w-0 truncate text-left font-medium ${off ? "text-text-muted" : "text-text-primary"} after:absolute after:inset-0 after:content-['']`}
+          >
+            {name}
+          </button>
+          <div className="relative z-10 flex shrink-0 items-center gap-1.5">{badges}</div>
         </div>
-      </button>
-      {discontinuedBar}
-      <div className="mt-auto flex items-center justify-between gap-2 px-2 pb-2">
+        {result.description && (
+          <div className={`mt-0.5 line-clamp-2 ${off ? "text-text-muted" : "text-text-secondary"}`}>
+            {result.description}
+          </div>
+        )}
+        {manage && (
+          <div className="relative z-10">
+            <FailureNotes id={manage.id} />
+          </div>
+        )}
+      </div>
+      {discontinuedBar && <div className="relative z-10">{discontinuedBar}</div>}
+      <div className="flex items-center justify-between gap-2 px-2 pb-2">
         {tag ? (
           <span
             title={tag}
-            className="min-w-0 truncate rounded-full bg-surface-3 px-1.5 py-0.5 text-[9px] text-text-muted"
+            className="relative z-10 min-w-0 truncate rounded-full bg-surface-3 px-1.5 py-0.5 text-[9px] text-text-muted"
           >
             {tag}
           </span>
         ) : (
           <span />
         )}
-        {controls}
+        <div className="relative z-10">{controls}</div>
       </div>
       {contextMenu}
     </div>

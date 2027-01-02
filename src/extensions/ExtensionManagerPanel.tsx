@@ -88,7 +88,6 @@ import { ExtensionDetail, type DetailTarget } from "./ExtensionDetail";
 import { discontinuedFor, discontinuedLast, isDiscontinued } from "./discontinued";
 import {
   EXPANDED_GRID,
-  EXPANDED_TEXT_GRID,
   ExtensionCard,
   FailureNotes,
   NOTHING_PENDING,
@@ -96,8 +95,6 @@ import {
   SHELF_LIMIT,
   Shelf,
   StoreExpanded,
-  TEXT_GRID,
-  TEXT_SHELF_LIMIT,
   type CardManage,
 } from "./StoreCards";
 import { SegmentedControl } from "./ui-kit";
@@ -761,8 +758,6 @@ export function ExtensionManagerPanel() {
       : offered && openInfo
         ? inCategory(offered, browseKey, vocabulary)
         : offered;
-  // A theme is chosen by its look; everything else by what it does.
-  const layout = browseKey === "theme" && !searched ? "picture" : "text";
   const filtered = onlyVerified
     ? (inView?.filter((r) => !!ownedOf(r) || allowlisted(r)) ?? null)
     : inView;
@@ -811,8 +806,12 @@ export function ExtensionManagerPanel() {
       .slice(0, SHELF_LIMIT);
     const newest = [...filtered]
       .sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""))
-      .slice(0, TEXT_SHELF_LIMIT);
-    const popular = [...filtered].sort(byPopularity).slice(0, TEXT_SHELF_LIMIT);
+      .slice(0, SHELF_LIMIT);
+    // Featured is the popular ones with a picture, so Popular goes on from there.
+    const popular = filtered
+      .filter((r) => !featured.includes(r))
+      .sort(byPopularity)
+      .slice(0, SHELF_LIMIT);
     const all = [
       { id: "updates", title: t("store.nav.updates"), items: waiting.slice(0, UPDATES_SHOWN) },
       { id: "featured", title: t("store.shelf.featured"), items: featured },
@@ -1136,7 +1135,6 @@ export function ExtensionManagerPanel() {
                       <Shelf
                         key={sh.id}
                         title={sh.title}
-                        layout={sh.id === "featured" ? "picture" : "text"}
                         more={
                           sh.id === "updates" && pending.length > UPDATES_SHOWN
                             ? { label: t("store.updates.seeAll", { count: pending.length }), onOpen: () => setSection("Updates") }
@@ -1165,17 +1163,12 @@ export function ExtensionManagerPanel() {
                 </div>
               ) : (
                 <div
-                  className={
-                    layout === "text"
-                      ? expanded ? EXPANDED_TEXT_GRID : TEXT_GRID
-                      : expanded ? EXPANDED_GRID : "grid grid-cols-4 gap-2"
-                  }
+                  className={expanded ? EXPANDED_GRID : "grid grid-cols-4 gap-2"}
                 >
                   {browsable?.map((r, i) => (
                     <ExtensionCard
                       key={r.fullName}
                       index={i}
-                      layout={layout}
                       result={r}
                       thumb={thumbs[r.fullName] ?? r.thumbnail ?? null}
                       installing={busy === r.fullName}
