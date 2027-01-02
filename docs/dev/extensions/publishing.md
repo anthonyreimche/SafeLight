@@ -4,7 +4,7 @@
 
 The Extensions window builds your listing page from your repo. You don't host anything.
 
-![A listing page: the icon, name, type badge and Verified badge, author, stars and last update, the description and categories from safelight.json, the install line, and the README below](../images/store-page.png)
+![Enlarger's page over the whole window: the icon, name, type badge and Verified badge, the developer, Install with the version list, the short description, installs, last update and licence, then the README, which leads with a screenshot. On the right are others for the same job and more from the developer](../images/store-page.webp)
 
 ## Thumbnail
 

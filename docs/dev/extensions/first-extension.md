@@ -31,7 +31,7 @@ Safelight can load extensions straight from a folder on your disk, so you can ed
 2. Search for **Developer Tools** and install it. Make sure its card is switched on.
 3. A **Dev** section now appears in the Extensions window. Click **Choose folder…** and pick a folder for your extensions, for example `Documents/safelight-dev`.
 
-![The Dev section with one extension loaded: the folder path, Change, Rescan and Clear, and the extension's row with its status and Reload button](../images/dev-folder.png)
+![The Dev section with one extension loaded: the folder path, Change, Rescan and Clear, and the extension's row with its status and Reload button](../images/dev-folder.webp)
 
 You can pick one extension's own folder, or a parent folder where each subfolder is one extension. The parent is handier once you have several. You'll create one called `faded-film`:
 
