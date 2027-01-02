@@ -135,6 +135,82 @@ describe("inline code", () => {
   });
 });
 
+describe("lists", () => {
+  const blockTags = (container: HTMLElement) =>
+    [...container.firstElementChild!.children].map((el) => el.tagName);
+  const itemTexts = (container: HTMLElement) =>
+    [...container.querySelectorAll("li")].map((li) => li.textContent);
+
+  it("keeps a bullet's indented next lines in the same item, joined by spaces", () => {
+    const container = renderMarkdown(
+      "- **Grain:** Amount, Size and\n  Colour for each\n  channel.\n- **Halation:** Strength.",
+    );
+
+    expect(blockTags(container)).toEqual(["UL"]);
+    expect(itemTexts(container)).toEqual([
+      "Grain: Amount, Size and Colour for each channel.",
+      "Halation: Strength.",
+    ]);
+  });
+
+  it("joins wrapped lines in CRLF text and in numbered lists", () => {
+    const container = renderMarkdown("1. Open the\r\n   panel.\r\n2. Pick a\r\n   size.\r\n");
+
+    expect(blockTags(container)).toEqual(["OL"]);
+    expect(itemTexts(container)).toEqual(["Open the panel.", "Pick a size."]);
+  });
+
+  it("reads bold text and links that run over the line break", () => {
+    const container = renderMarkdown(
+      "- Use **Grain\n  size** or [the\n  guide](https://example.com/guide).",
+    );
+
+    expect(container.querySelector("li strong")?.textContent).toBe("Grain size");
+    expect(container.querySelector("li a")?.textContent).toBe("the guide");
+  });
+
+  it("keeps nested bullets flat, each with its own wrapped text", () => {
+    const container = renderMarkdown("- Outer\n  text\n  - Inner\n    text\n- Last");
+
+    expect(blockTags(container)).toEqual(["UL"]);
+    expect(itemTexts(container)).toEqual(["Outer text", "Inner text", "Last"]);
+  });
+
+  it("ends a bullet's text at a blank line", () => {
+    const container = renderMarkdown("- One\n\n  A paragraph.");
+
+    expect(blockTags(container)).toEqual(["UL", "P"]);
+    expect(itemTexts(container)).toEqual(["One"]);
+  });
+
+  it.each([
+    ["an unindented line", "Text", ["UL", "P"]],
+    ["a heading", "## Title", ["UL", "DIV"]],
+    ["an indented code fence", "  ```\n  npm test\n  ```", ["UL", "PRE"]],
+    ["an indented quote", "  > Quoted", ["UL", "BLOCKQUOTE"]],
+    ["an indented rule", "  ---", ["UL", "HR"]],
+    ["an indented table", "  | A | B |\n  | --- | --- |\n  | 1 | 2 |", ["UL", "DIV"]],
+  ])("starts a new block at %s right after a bullet", (_name, next, tags) => {
+    const container = renderMarkdown(`- One\n${next}`);
+
+    expect(blockTags(container)).toEqual(tags);
+    expect(itemTexts(container)).toEqual(["One"]);
+  });
+
+  it("carries the numbering on after a picture between two steps", () => {
+    const container = renderMarkdown(
+      "1. One\n\n![a](media/a.webp)\n\n2. Two\n3. Three",
+      "owner/repo",
+      "main",
+    );
+
+    const lists = [...container.querySelectorAll("ol")];
+    expect(blockTags(container)).toEqual(["OL", "P", "OL"]);
+    expect(lists.map((ol) => ol.start)).toEqual([1, 2]);
+    expect(lists.map((ol) => ol.children.length)).toEqual([1, 2]);
+  });
+});
+
 describe("tables", () => {
   const rows = ["| Name | Value |", "| --- | --- |", "| a | **1** |"].join("\n");
 

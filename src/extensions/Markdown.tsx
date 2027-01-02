@@ -140,6 +140,14 @@ function splitRow(line: string): string[] {
     .map((c) => c.trim());
 }
 
+/** A line that starts a heading, quote, fence, list item or rule. */
+function startsBlock(line: string): boolean {
+  return (
+    /^\s*(#{1,6}\s|>|```|~~~|[-*+]\s|\d+[.)]\s)/.test(line) ||
+    /^\s*([-*_])(\s*\1){2,}\s*$/.test(line)
+  );
+}
+
 /** Render the whole document to a flat list of block elements. */
 function renderBlocks(src: string, repo?: string, branch?: string): ReactNode[] {
   const lines = src.replace(/\r\n?/g, "\n").split("\n");
@@ -271,17 +279,32 @@ function renderBlocks(src: string, repo?: string, branch?: string): ReactNode[] 
       while (i < lines.length) {
         const m = lines[i].match(/^(\s*)([-*+]|\d+[.)])\s+(.*)$/);
         if (!m) break;
+        i++;
+        // Indented lines below are the item's own text, wrapped.
+        const text = [m[3]];
+        while (
+          i < lines.length &&
+          /^\s+\S/.test(lines[i]) &&
+          !startsBlock(lines[i]) &&
+          !isTableSep(lines[i + 1] ?? "")
+        ) {
+          text.push(lines[i].trim());
+          i++;
+        }
         items.push(
           <li key={nextKey()} className="ml-4 list-outside list-disc pl-1">
-            {parseInline(m[3], repo, branch, nextKey())}
+            {parseInline(text.join(" "), repo, branch, nextKey())}
           </li>,
         );
-        i++;
       }
       const cls = "my-2 flex flex-col gap-0.5 text-text-secondary";
       blocks.push(
         ordered ? (
-          <ol key={nextKey()} className={`${cls} [&>li]:list-decimal`}>
+          <ol
+            key={nextKey()}
+            start={parseInt(listItem[2], 10)}
+            className={`${cls} [&>li]:list-decimal`}
+          >
             {items}
           </ol>
         ) : (
@@ -295,8 +318,7 @@ function renderBlocks(src: string, repo?: string, branch?: string): ReactNode[] 
 
     // Paragraph: gather until a blank line or a block-starting line.
     const para: string[] = [];
-    while (i < lines.length && lines[i].trim() && !/^\s*(#{1,6}\s|>|```|~~~|[-*+]\s|\d+[.)]\s)/.test(lines[i])) {
-      if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(lines[i])) break;
+    while (i < lines.length && lines[i].trim() && !startsBlock(lines[i])) {
       para.push(lines[i]);
       i++;
     }
