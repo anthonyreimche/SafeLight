@@ -46,21 +46,39 @@ const h = vi.hoisted(() => {
     /** Each setContributedParams call's bag. */
     contributed: Record<string, unknown>[] = [];
 
-    readonly opts: { confirmedDraws?: readonly string[] };
+    readonly opts: { confirmedDraws?: readonly string[]; skipDormantStages?: boolean; wakeTogether?: boolean };
 
     constructor(_canvas: unknown, opts: FakeRenderer["opts"] = {}) {
       this.opts = opts;
       FakeRenderer.instances.push(this);
     }
 
+    /** The bag each prepareProgramAsync call built for. */
+    builtFor: (Record<string, unknown> | undefined)[] = [];
     prepareProgramAsync(version: number): Promise<void> {
       this.builtAsync.push(version);
+      this.builtFor.push(this.contributed.at(-1));
       return FakeRenderer.driverBuild ?? Promise.resolve();
     }
 
     prepareProgram(version: number) {
       this.prepared.push(version);
       if (FakeRenderer.prepareFails(version, this)) throw FakeRenderer.buildError;
+    }
+
+    /** Whether programs the held frame needs are still building. */
+    static building = false;
+    /** The builds the driver is done with, seen once settlePrograms looks. */
+    static driverDone = 0;
+    buildsEnded = 0;
+    asked = 0;
+    frameBuilding(): boolean {
+      this.asked++;
+      this.settlePrograms();
+      return FakeRenderer.building;
+    }
+    settlePrograms(): void {
+      this.buildsEnded = FakeRenderer.driverDone;
     }
 
     prepareStockProgram(version: number) {
@@ -74,9 +92,13 @@ const h = vi.hoisted(() => {
     setContributedParams(bag: Record<string, unknown>) {
       this.contributed.push(bag);
     }
+    image: unknown = null;
     setImage(...args: unknown[]) {
+      this.image = args[0];
       FakeRenderer.setImageCalls.push(args);
     }
+    /** What each draw was of: the source it held, and the bag. */
+    draws: { image: unknown; bag: Record<string, unknown> | undefined }[] = [];
 
     /** The stage textures it was handed, by reference as the histogram hands them. */
     stageTextures: Record<string, unknown> = {};
@@ -88,6 +110,7 @@ const h = vi.hoisted(() => {
 
     render() {
       this.drawnTextures.push(Object.keys(this.stageTextures));
+      this.draws.push({ image: this.image, bag: this.contributed.at(-1) });
       if (FakeRenderer.renderError) throw FakeRenderer.renderError;
     }
 
@@ -138,6 +161,10 @@ const h = vi.hoisted(() => {
       height: 2,
     },
     histogram: { luma: new Uint32Array(256) },
+    /** What computeHistogram answers in place of `histogram`. */
+    histogramOfDraw: null as (() => unknown) | null,
+    /** What a photo decodes to, in place of `cached`. */
+    imageOf: null as ((photo: { id: string }) => unknown) | null,
     /** The live stage-texture bag, as getStageTextures hands it out. */
     stageTextures: {} as Record<string, unknown>,
     /** needStageVariants: what a frame of a bag waits for, or null for nothing. */
@@ -155,10 +182,10 @@ vi.mock("@/catalog/load-image", () => ({
     h.loads.push(args);
     const gate = h.gates.shift();
     if (gate) await gate;
-    return h.cached;
+    return h.imageOf?.(args[0] as { id: string }) ?? h.cached;
   },
 }));
-vi.mock("@/rendering/histogram", () => ({ computeHistogram: () => h.histogram }));
+vi.mock("@/rendering/histogram", () => ({ computeHistogram: () => h.histogramOfDraw?.() ?? h.histogram }));
 vi.mock("@/extensions/pipelines", () => ({
   effectivePipelineId: (displayTransform: string | null) => displayTransform ?? "default",
   setPhotoParams: () => {},
@@ -195,6 +222,12 @@ function photo(): CatalogPhoto {
   };
 }
 
+/** The driver finishes the last build the held frame waits for. */
+function endBuild(): void {
+  h.FakeRenderer.building = false;
+  h.FakeRenderer.driverDone++;
+}
+
 // Loaded ahead of the tests, so the first doesn't time what reading it in takes.
 await import("./thumbnail-renderer");
 
@@ -211,11 +244,15 @@ beforeEach(async () => {
   h.FakeRenderer.renderError = null;
   h.FakeRenderer.buildError = new Error("no program");
   h.FakeRenderer.driverBuild = null;
+  h.FakeRenderer.building = false;
+  h.FakeRenderer.driverDone = 0;
   h.loads.length = 0;
   h.gates.length = 0;
   h.canvases.length = 0;
   h.lostAtStart.value = false;
   h.stageTextures = {};
+  h.histogramOfDraw = null;
+  h.imageOf = null;
   h.needVariants = () => null;
   vi.stubGlobal("document", {
     createElement: () => {
@@ -273,6 +310,15 @@ describe("renderPhotoHistogram without a loaded thumbnail", () => {
 // under the built-in denoiser's entries, which come from the Detail panel's
 // params, with its transform's derived uniforms.
 describe("renderPhotoHistogram's renderer", () => {
+  // Every stage at once, as the thumbnails' renderer wakes them, took one edited
+  // photo and each one picked after it 19 s on Direct3D 11; its own stages, 2.5 s.
+  it("builds its program from the stages the photos so far have used, not all of them once one is edited", async () => {
+    await renderPhotoHistogram(photo(), normalizeParams({}));
+    const { opts } = h.FakeRenderer.instances[0];
+    expect(opts.skipDormantStages).toBe(true);
+    expect(opts.wakeTogether ?? false).toBe(false);
+  });
+
   it("doesn't wait on the stage draws that finished on this machine before", async () => {
     const { registerProcessingStage } = await import("@/extensions/registry");
     const guard = await import("./gpu-crash-guard");
@@ -352,14 +398,12 @@ describe("renderPhotoHistogram's stage bag", () => {
 
   it("draws the denoiser's entries for a photo with no bag of its own", async () => {
     await renderPhotoHistogram(photo(), NR);
-    expect(h.FakeRenderer.instances[0].contributed).toEqual([denoiseBag(NR)]);
+    expect(h.FakeRenderer.instances[0].contributed.at(-1)).toEqual(denoiseBag(NR));
   });
 
   it("adds the derived uniforms of the photo's transform", async () => {
     await renderPhotoHistogram(photo(), { ...NR, displayTransform: "t.x" }, { "own.stage.x": 1 });
-    expect(h.FakeRenderer.instances[0].contributed).toEqual([
-      { "own.stage.x": 1, ...denoiseBag(NR), "derived:pipeline:t.x": true },
-    ]);
+    expect(h.FakeRenderer.instances[0].contributed.at(-1)).toEqual({ "own.stage.x": 1, ...denoiseBag(NR), "derived:pipeline:t.x": true });
   });
 
   // A pasted photo's stored bag lacks the computed values Copy Settings leaves out.
@@ -372,7 +416,7 @@ describe("renderPhotoHistogram's stage bag", () => {
     } finally {
       unregisterExtension(DERIVED_EXT);
     }
-    expect(h.FakeRenderer.instances[0].contributed).toEqual([{ [AMOUNT]: 0.3, [TWICE]: 0.6, ...denoiseBag(NR) }]);
+    expect(h.FakeRenderer.instances[0].contributed.at(-1)).toEqual({ [AMOUNT]: 0.3, [TWICE]: 0.6, ...denoiseBag(NR) });
   });
 
   // The renderer is shared: one photo's bag must not linger into the next.
@@ -398,6 +442,57 @@ describe("renderPhotoHistogram's develop program", () => {
     driver.open();
     expect(await histogram).toBe(h.histogram);
     expect(new Set(renderer.prepared)).toEqual(new Set([LEGACY_PROCESS_VERSION]));
+  });
+
+  it("is the one the photo's own stages need", async () => {
+    await renderPhotoHistogram(photo(), normalizeParams({}), { "own.stage.x": 1 });
+    expect(h.FakeRenderer.instances[0].builtFor[0]).toMatchObject({ "own.stage.x": 1 });
+  });
+
+  it("is waited for again, off this thread, when another photo's stages joined it meanwhile, and then draws this photo", async () => {
+    h.FakeRenderer.building = true;
+    const first = renderPhotoHistogram(photo(), normalizeParams({}), { "own.stage.x": 1 });
+    const [renderer] = h.FakeRenderer.instances;
+    await vi.waitFor(() => expect(h.FakeRenderer.setImageCalls).toHaveLength(1));
+    expect(renderer.prepared).toEqual([]);
+    expect(renderer.draws).toHaveLength(0);
+    endBuild();
+    expect(await first).toBe(h.histogram);
+    expect(renderer.draws).toHaveLength(1);
+    expect(renderer.draws[0].bag).toMatchObject({ "own.stage.x": 1 });
+  });
+
+  it("uploads the source once and asks the renderer nothing more until a build has ended", async () => {
+    h.FakeRenderer.building = true;
+    const histogram = renderPhotoHistogram(photo(), normalizeParams({}));
+    const [renderer] = h.FakeRenderer.instances;
+    await vi.waitFor(() => expect(h.FakeRenderer.setImageCalls).toHaveLength(1));
+    const asked = renderer.asked;
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(h.FakeRenderer.setImageCalls).toHaveLength(1);
+    expect(renderer.asked).toBe(asked);
+
+    // One build of several ends, and the frame still lacks the others.
+    h.FakeRenderer.driverDone++;
+    await vi.waitFor(() => expect(renderer.asked).toBe(asked + 1));
+    endBuild();
+    expect(await histogram).toBe(h.histogram);
+    expect(h.FakeRenderer.setImageCalls).toHaveLength(1);
+  });
+
+  it("gives two photos asked for at once each its own histogram", async () => {
+    h.FakeRenderer.building = true;
+    h.imageOf = (p) => ({ ...h.cached, of: p.id });
+    h.histogramOfDraw = () => h.FakeRenderer.instances[0].draws.at(-1);
+    const one = renderPhotoHistogram({ ...photo(), id: "one" }, normalizeParams({}), { "own.stage.x": 1 });
+    await vi.waitFor(() => expect(h.FakeRenderer.setImageCalls).toHaveLength(1));
+    const two = renderPhotoHistogram({ ...photo(), id: "two" }, normalizeParams({}), { "own.stage.x": 2 });
+    await vi.waitFor(() => expect(h.FakeRenderer.setImageCalls).toHaveLength(2));
+    endBuild();
+    expect(await one).toMatchObject({ image: { of: "one" }, bag: { "own.stage.x": 1 } });
+    expect(await two).toMatchObject({ image: { of: "two" }, bag: { "own.stage.x": 2 } });
+    // Each upload after the first pair puts back a source the other replaced.
+    expect(h.FakeRenderer.setImageCalls.length).toBeLessThanOrEqual(4);
   });
 });
 
