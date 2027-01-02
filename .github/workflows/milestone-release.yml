@@ -94,6 +94,8 @@ jobs:
       skip_windows: ${{ steps.assets.outputs.skip_windows }}
       skip_macos:   ${{ steps.assets.outputs.skip_macos }}
       skip_linux:   ${{ steps.assets.outputs.skip_linux }}
+      skip_windows_arm64: ${{ steps.assets.outputs.skip_windows_arm64 }}
+      skip_linux_arm64:   ${{ steps.assets.outputs.skip_linux_arm64 }}
     steps:
       - name: Check existing release assets
         id: assets
@@ -104,17 +106,26 @@ jobs:
           ASSETS=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '[.assets[].name]' 2>/dev/null || echo '[]')
           echo "Existing assets: $ASSETS"
 
-          has_exe=$(echo "$ASSETS"   | jq 'any(.[]; endswith(".exe"))')
+          ARM=$(echo "$ASSETS" | jq 'map(select(test("arm64|aarch64"; "i")))')
+          X64=$(echo "$ASSETS" | jq --argjson arm "$ARM" '. - $arm')
+
+          has_exe=$(echo "$X64"      | jq 'any(.[]; endswith(".exe"))')
           has_dmg=$(echo "$ASSETS"   | jq 'any(.[]; endswith(".dmg"))')
-          has_appimage=$(echo "$ASSETS" | jq 'any(.[]; endswith(".AppImage"))')
+          has_appimage=$(echo "$X64" | jq 'any(.[]; endswith(".AppImage"))')
+          has_arm_exe=$(echo "$ARM"      | jq 'any(.[]; endswith(".exe"))')
+          has_arm_appimage=$(echo "$ARM" | jq 'any(.[]; endswith(".AppImage"))')
 
           echo "Windows (.exe) present : $has_exe"
           echo "macOS   (.dmg) present : $has_dmg"
           echo "Linux   (.AppImage) present: $has_appimage"
+          echo "Windows on ARM present : $has_arm_exe"
+          echo "Linux on ARM present   : $has_arm_appimage"
 
           echo "skip_windows=$has_exe"     >> "$GITHUB_OUTPUT"
           echo "skip_macos=$has_dmg"       >> "$GITHUB_OUTPUT"
           echo "skip_linux=$has_appimage"  >> "$GITHUB_OUTPUT"
+          echo "skip_windows_arm64=$has_arm_exe"    >> "$GITHUB_OUTPUT"
+          echo "skip_linux_arm64=$has_arm_appimage" >> "$GITHUB_OUTPUT"
 
   # ── 3a. Windows ──────────────────────────────────────────────────────────────
   build-windows:
@@ -314,5 +325,91 @@ jobs:
             release/*.AppImage
             release/*.deb
             release/*.pacman
+            release/*.rpm
+            release/*.flatpak
+
+  # ── 3d. Windows and Linux on ARM64 ───────────────────────────────────────────
+  build-arm64:
+    needs: [tag, check]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-11-arm
+            system: windows
+            skip: ${{ needs.check.outputs.skip_windows_arm64 }}
+          - os: ubuntu-24.04-arm
+            system: linux
+            skip: ${{ needs.check.outputs.skip_linux_arm64 }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+        if: matrix.skip != 'true'
+        with:
+          ref: ${{ needs.tag.outputs.tag }}
+
+      - uses: actions/setup-node@v5
+        if: matrix.skip != 'true'
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        if: matrix.skip != 'true'
+        run: npm ci
+
+      - name: Install Flatpak tools
+        if: matrix.skip != 'true' && matrix.system == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder rpm
+          sudo flatpak remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+          sudo flatpak install -y flathub org.freedesktop.Platform//26.08 org.freedesktop.Sdk//26.08
+          sudo flatpak install -y flathub org.electronjs.Electron2.BaseApp//26.08
+
+      - name: Build renderer + main
+        if: matrix.skip != 'true'
+        run: npm run build
+
+      - name: Generate icons
+        if: matrix.skip != 'true'
+        run: npm run icon
+
+      - name: Build installers (arm64)
+        if: matrix.skip != 'true'
+        run: node build-scripts/package-arm64.mjs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Release notes
+        if: matrix.skip != 'true'
+        env:
+          TAG: ${{ needs.tag.outputs.tag }}
+        shell: bash
+        run: |
+          {
+            echo "## Safelight $TAG"
+            echo
+            node build-scripts/changelog.mjs notes "$TAG"
+            echo
+            echo "Every change, release by release, is in the [changelog](https://github.com/${{ github.repository }}/blob/main/docs/user/changelog.md)."
+          } > release-notes.md
+
+      - name: Upload installers to release
+        if: matrix.skip != 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.tag.outputs.tag }}
+          name: "Safelight ${{ needs.tag.outputs.tag }}"
+          draft: false
+          prerelease: true
+          generate_release_notes: true
+          fail_on_unmatched_files: false
+          make_latest: true
+          body_path: release-notes.md
+          files: |
+            release/*.exe
+            release/*.AppImage
+            release/*.deb
             release/*.rpm
             release/*.flatpak

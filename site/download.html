@@ -99,7 +99,14 @@
   const RELEASE = window.SafelightRelease;
   const byId = (id) => document.getElementById(id);
 
-  const SYSTEM = { windows: "Windows", "mac-arm": "macOS (Apple Silicon)", "mac-intel": "macOS (Intel)", linux: "Linux" };
+  const SYSTEM = {
+    windows: "Windows",
+    "windows-arm": "Windows on ARM",
+    "mac-arm": "macOS (Apple Silicon)",
+    "mac-intel": "macOS (Intel)",
+    linux: "Linux",
+    "linux-arm": "Linux on ARM",
+  };
   /** The page takes after the visitor's system. */
   const SKIN = { Windows: "slate", macOS: "latte", Linux: "solar-dark" };
   const NOTE = {
@@ -213,7 +220,7 @@
       meta: [`For ${SYSTEM[target]}, ${megabytes(asset.size)}, released ${released(release.published_at)}.`],
       file: asset.name,
       direct: otherFile ? [target === "mac-arm" ? "On an Intel Mac? " : "On Apple Silicon? ", link(otherFile.browser_download_url, "Get that version"), "."] : [],
-      note: NOTE[target.startsWith("mac") ? "mac" : target],
+      note: NOTE[target.split("-")[0]],
     });
     settled().then(() => location.assign(asset.browser_download_url));
   });
