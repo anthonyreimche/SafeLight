@@ -23,6 +23,8 @@ import {
   type LiveFloatCaptureOptions,
 } from "@/rendering/float-frame";
 import type { SourceSample } from "@/rendering/source-sample";
+import type { SourceRead } from "@/rendering/webgl/source-read";
+import type { SourceReadOptions } from "./api/develop";
 import { regionCapture, type RegionCapture, type RegionRequest } from "@/rendering/region-capture";
 import { renderPhotoFloatFrame, renderPhotoFrame } from "@/state/headless-frame";
 import { liveMaskInputKey, photoMaskInputKey } from "@/state/mask-input-key";
@@ -152,6 +154,24 @@ export async function captureDevelopRegion(request: RegionRequest): Promise<Regi
  *  preview standing in for the photo. */
 export function readDevelopSourceSample(): Promise<SourceSample | null> {
   return getRenderBridge().readSourceSample();
+}
+
+/** The most pixels a side of a source read: 256 MB of floats. */
+const SOURCE_READ_MAX_EDGE = 4096;
+
+/** A part of the source the open photo develops from, as it is stored
+ *  (api.develop.readSource). */
+export async function readDevelopSource(options: SourceReadOptions = {}): Promise<SourceRead | null> {
+  const { rect, maxEdge } = options;
+  const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
+  const x0 = clamp01(rect?.x ?? 0);
+  const y0 = clamp01(rect?.y ?? 0);
+  const x1 = clamp01(rect ? rect.x + rect.width : 1);
+  const y1 = clamp01(rect ? rect.y + rect.height : 1);
+  // NaN fails the comparison too.
+  if (!(x1 > x0 && y1 > y0)) return null;
+  const edge = Math.min(SOURCE_READ_MAX_EDGE, captureMaxEdge(maxEdge));
+  return getRenderBridge().readSource({ x: x0, y: y0, w: x1 - x0, h: y1 - y0 }, edge);
 }
 
 /** Render an arbitrary catalogue photo by id through the full develop pipeline with

@@ -12,6 +12,7 @@ import type { ResolvedPipeline } from "@/rendering/webgl/resolved-pipeline";
 import type { ProbePoint, QuarantinedStage, StageBuildEvent } from "./webgl/renderer";
 import type { CapturePoint, FloatFrame, StageSource } from "./float-frame";
 import type { Float16Source, SourceSample, StoredSample } from "./source-sample";
+import type { SourceRead } from "./webgl/source-read";
 import type { HistogramData } from "./histogram";
 import type { MonitorTransform } from "./display-profile";
 import type { ColorSpaceId, DisplaySpace } from "./color-space";
@@ -162,6 +163,9 @@ export type WorkerRequest =
   // its cache entry kept (source-sample.ts), for an extension measuring the
   // sensor's own pixels. See render-bridge.readSourceSample.
   | { cmd: "readSourceSample"; reqId: number }
+  // A part of the source the live frame develops from, as it is stored. See
+  // render-bridge.readSource.
+  | { cmd: "readSource"; reqId: number; rect: FrameRect; maxEdge: number }
   // A resident cached source's RAW cache entry was rewritten with its decoded
   // size and centre sample (cache-events.ts). The develop renderer takes them
   // in place; the thumbnail renderer keeps no samples. No reply.
@@ -350,6 +354,8 @@ export type WorkerResponse =
   // source with no sample (a bitmap, the camera preview, a cache entry written
   // before the sample was kept).
   | { type: "sourceSample"; reqId: number; sample: SourceSample | null }
+  // null as for capturedFloat.
+  | { type: "sourceRead"; reqId: number; read: SourceRead | null }
   // null: no renderer, no source, no float render targets, or the probe threw.
   | { type: "probed"; reqId: number; rgb: [number, number, number] | null }
   // null: no renderer, no source, no float render targets, a patch outside the

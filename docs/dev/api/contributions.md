@@ -100,6 +100,7 @@ interface ProcessingStageContribution {
   transform?: string;         // 3.2.7: runs only with this display transform, see below
   keepsDetail?: boolean;      // 3.2.4: keeps Dynamic's detail on, see below
   fillsFrame?: boolean;       // 3.3.1: a geometry stage that draws past the photo's edge, see below
+  redrawsSource?: boolean;    // 3.4.0: the passes redraw the photo's source ahead of everything, see below
   edgeResult?: EdgeResult;    // 3.3.1: how the passes' result carries on past the photo's edge, see below
   windowSafe?: boolean;       // 3.2.9: runs on a native window when zoomed in, see below
   plainSource?: boolean;      // 3.2.6: the decode without the camera look, see below
@@ -515,6 +516,28 @@ With **Dynamic** chosen as the render resolution, Develop adds the full-size pho
 A stage whose result keeps the photo's own detail in place, such as a chromatic-aberration or flat-field correction, sets `keepsDetail: true`, and the detail stays on. Leave it out for any stage that smooths or removes detail.
 
 A stage is at work on a photo once the photo holds a value of its own that isn't zero or false and its passes draw. A stage with `dormantWhen` is at work while that rule doesn't hold. A stage that is only installed costs no photo its detail.
+
+### Redrawing the source: `redrawsSource`
+
+Most stages change a colour on its way through. A tool that takes something out of the photo needs more: every blur, denoiser, sharpening and mask after it reads the photo around each pixel, and would still find what was taken out there, as a halo or a selection of something that's gone. A `decode` stage that sets `redrawsSource: true` has its passes redraw the decoded photo itself, ahead of Heal and everything after it:
+
+```typescript
+api.registerProcessingStage({
+  id: "acme.patch", name: "Patch", phase: "decode", redrawsSource: true,
+  uniforms: [{ key: "on", glslType: "float", default: 0 }],
+  dormantWhen: { on: 0 },
+  glsl: "",
+  passes: [{ glsl: `if (distance(vUv, vec2(0.5)) < 0.1) c = readPrev(vUv + vec2(0.2, 0.0));` }],
+});
+```
+
+- `c`, `readPrev` and `readSource` give the values as the source stores them, and `c` is stored back the same way, so a pixel a pass leaves alone stays exactly the photo's. `uSrcLinear` is true while they are proportional to light, as a RAW's are, with whites above 1 and colours below 0; false while they are display-encoded, as a JPEG's are.
+- `vUv` and the places you read run from the photo's top left across the whole uncropped photo. The passes draw at the size the source is held at, which differs between Develop, a thumbnail and an export: work in shares of the photo.
+- The result is kept until the stage's values, its textures or the photo change, so an exposure drag doesn't draw it again.
+- Give `dormantWhen`, or a copy of every photo is made. A zoomed-in view stays at the size Develop holds while the stage is at work, as it does under Heal.
+- The stage has no inline `glsl`, and can't have a `mask`, `space`, `produces`, `consumes`, `viewOnly`, `anchor` or `reads: "current"`; its passes can't `keep`, name a `region` or call `fetchInput` or `readDecoded`.
+- `api.develop.readSource` reads the photo as these stages leave it, to work out what to draw.
+- Needs Safelight 3.4.0. Older builds run the passes and throw the result away: set `minAppVersion`.
 
 ### Past the photo's edge: `fillsFrame`
 

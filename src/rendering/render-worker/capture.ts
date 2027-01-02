@@ -17,6 +17,7 @@ import type { FloatFrame, StageSource } from "../float-frame";
 import { blankBitmap } from "../render-bridge/requests";
 import type { RegionPixels } from "../region-capture";
 import type { SourceSample } from "../source-sample";
+import type { SourceRead } from "../webgl/source-read";
 import type { FrameMeasure, WebGLRenderer } from "../webgl/renderer";
 import {
   bindLiveView,
@@ -179,7 +180,7 @@ function readOnceBuilt<T>(ctx: WorkerContext, live: WebGLRenderer | null, asked:
   captureOnceBuilt(ctx, live, { ...asked, view: viewOf(ctx, live, { params, derived, pipeline }), draw });
 }
 
-type CaptureCmd = "capture" | "captureFloat" | "captureStageSource" | "readSourceSample" | "probe" | "captureRegion" | "readDevelopedPixels";
+type CaptureCmd = "capture" | "captureFloat" | "captureStageSource" | "readSourceSample" | "readSource" | "probe" | "captureRegion" | "readDevelopedPixels";
 
 export function captureHandlers(ctx: WorkerContext): HandlersFor<CaptureCmd> {
   const { state, respond } = ctx;
@@ -266,6 +267,22 @@ export function captureHandlers(ctx: WorkerContext): HandlersFor<CaptureCmd> {
         }
       }
       respond({ type: "sourceSample", reqId: msg.reqId, sample }, sample ? [sample.data.buffer] : undefined);
+    },
+
+    readSource(msg) {
+      const { reqId, rect, maxEdge } = msg;
+      const live = liveOnPhoto();
+      readOnceBuilt(ctx, live, {
+        read(live) {
+          // Stages redraw the source as a frame is drawn, so one is drawn for
+          // what the view holds now.
+          live.render({ whole: true });
+          state.liveStateStale = true;
+          return live.readSource(rect, maxEdge);
+        },
+        answer: (read: SourceRead | null) => respond({ type: "sourceRead", reqId, read }, read ? [read.data.buffer] : undefined),
+        what: "source read",
+      });
     },
 
     probe(msg) {

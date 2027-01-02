@@ -307,3 +307,28 @@ export interface InputProfileResolver {
    *  throw, an answer later than 3 s or an invalid transform counts as null. */
   resolve(photo: InputProfilePhoto, file: Blob): Promise<InputTransform | null>;
 }
+
+/** What api.develop.readSource reads. */
+export interface SourceReadOptions {
+  /** The part of the uncropped photo, each from 0 to 1 across it, `y` down from
+   *  its top; all of it when left out. */
+  rect?: { x: number; y: number; width: number; height: number };
+  /** The long edge in pixels, 1280 when left out and 4096 at most; a part with
+   *  fewer pixels is never enlarged. */
+  maxEdge?: number;
+}
+
+/** A part of the source a photo develops from (api.develop.readSource). */
+export interface SourceRead {
+  /** RGBA floats, rows from the top, nothing clipped; alpha is 1. */
+  data: Float32Array;
+  width: number;
+  height: number;
+  /** Whether the values are proportional to light, as a RAW's are (linear
+   *  Rec.709 with its white balance as shot, before the baseline tone); false
+   *  for a photo kept display-encoded, as an 8-bit JPEG is. The same as
+   *  `uSrcLinear` in a stage that sets `redrawsSource`. */
+  linear: boolean;
+  /** False while the camera preview stands in for the photo's own decode. */
+  finalSource: boolean;
+}

@@ -378,9 +378,9 @@ void main() {
 // see the source from before the display transform. A stage without a space
 // must get this prelude byte-identical to the version 1 freeze
 // (v1-identity.test.tsx).
-function passSharedGlsl(space: StageSpace | undefined): string {
+function passSharedGlsl(space: StageSpace | undefined, asStored = false): string {
   const converts = !isIdentitySpace(space, "scene");
-  const firstRead = sourceRead(space, "s");
+  const firstRead = asStored ? "s" : sourceRead(space, "s");
   return `
 float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 vec3 srgbToLinear(vec3 c) {
@@ -601,6 +601,7 @@ function buildPassPrograms(
   prefixId = stageId,
   stageTextures: readonly TextureRequirement[] = [],
   derivedKeys?: ReadonlySet<string>,
+  asStored = false,
 ): {
   fragmentSource: string;
   vertexSource?: string;
@@ -646,7 +647,7 @@ function buildPassPrograms(
   const readsDecoded = /\breadDecoded\b/.test(named);
   const sourceSampler = `\nuniform sampler2D ${SOURCE_IMAGE_UNIFORM}; // the decoded source, whatever the stage reads\n`;
   const readSource =
-    (readsSource ? sourceSampler + `vec3 readSource(vec2 uv) { return ${sourceRead(space, `texture(${SOURCE_IMAGE_UNIFORM}, uv).rgb`)}; }` : "") +
+    (readsSource ? sourceSampler + `vec3 readSource(vec2 uv) { return ${asStored ? `texture(${SOURCE_IMAGE_UNIFORM}, uv).rgb` : sourceRead(space, `texture(${SOURCE_IMAGE_UNIFORM}, uv).rgb`)}; }` : "") +
     (fetchesInput ? (readsSource ? "\n" : sourceSampler) + fetchInputGlsl(space) : "") +
     (readsDecoded ? (readsSource || fetchesInput ? "\n" : sourceSampler) + readDecodedGlsl(space) : "") +
     (/\bslUntone\b/.test(named) ? SL_UNTONE_GLSL : "") +
@@ -665,11 +666,11 @@ function buildPassPrograms(
   // that reaches one, so each draw would run them all.
   const four = pass.channels === 4;
   const readPrev4 = four
-    ? `\nvec4 readPrev4(vec2 uv) {\n  vec4 s = textureGrad(uPrevPass, uv, vec2(uTexel.x, 0.0), vec2(0.0, uTexel.y));\n  return uPrevRaw ? vec4(${sourceRead(space, "s.rgb")}, 1.0) : s;\n}` +
+    ? `\nvec4 readPrev4(vec2 uv) {\n  vec4 s = textureGrad(uPrevPass, uv, vec2(uTexel.x, 0.0), vec2(0.0, uTexel.y));\n  return uPrevRaw ? vec4(${asStored ? "s.rgb" : sourceRead(space, "s.rgb")}, 1.0) : s;\n}` +
       `\nvec4 fetchPrev4(highp ivec2 texel) {\n  return uPrevRaw ? readPrev4((vec2(texel) + 0.5) * uTexel) : texelFetch(uPrevPass, texel, 0);\n}`
     : "";
   const declarations = `${uniformDecls}
-${passSharedGlsl(space)}
+${passSharedGlsl(space, asStored)}
 ${/\buSourceSize\b/.test(named) ? "uniform vec2 uSourceSize; // the decoded source's size before the upload cap" : ""}${passRect}${readSource}${readPrev4}
 ${helpers}`;
   const fragmentSource = `#version 300 es
@@ -712,6 +713,33 @@ void main() {
 }
 `;
   return { fragmentSource, vertexSource, bindings, textures, fetchesInput };
+}
+
+/** Whether a stage redraws the source (ProcessingStageContribution.redrawsSource).
+ *  It is no part of the develop program, which reads what it left. */
+export const redrawsSource = (s: ProcessingStageContribution): boolean => s.redrawsSource === true;
+
+/** The stages of `stages` that redraw the source, in the order they run, as the
+ *  prepass runner draws them. Their passes read and write the source's texels
+ *  as they are stored, so what they leave alone stays as it was. */
+export function buildSourceStages(stages: readonly ProcessingStageContribution[]): PrepassStage[] {
+  return sortStages(stages.filter(redrawsSource)).map((s) => {
+    const dormant = dormantRule(s);
+    return {
+      stageId: s.id,
+      resultUniform: `${uniformPrefix(s.id)}stageResult`,
+      passes: (s.passes ?? []).map((p) => {
+        const built = buildPassPrograms(s.id, p, undefined, s.id, s.textures, derivedKeysOf(s), true);
+        return {
+          fragmentSource: built.fragmentSource,
+          bindings: built.bindings,
+          ...(built.textures.length > 0 ? { textures: built.textures } : {}),
+          ...passCount(s, p),
+        };
+      }),
+      ...(dormant ? { dormant } : {}),
+    };
+  });
 }
 
 export interface BuiltStageInjection {
@@ -790,6 +818,7 @@ export function stageSignature(s: ProcessingStageContribution): string {
       ...(s.viewOnly === true ? [{ viewOnly: true }] : []),
       ...(s.windowSafe === true ? [{ windowSafe: true }] : []),
       ...(s.fillsFrame === true ? [{ fillsFrame: true }] : []),
+      ...(s.redrawsSource === true ? [{ redrawsSource: true }] : []),
       ...(s.edgeResult === undefined ? [] : [{ edgeResult: s.edgeResult }]),
     ]),
   );
@@ -1615,7 +1644,7 @@ export function buildStageInjection(
   link?: LinkSpec,
 ): BuiltStageInjection {
   const registered = new Map(stages.map((s) => [s.id, s]));
-  const kept = withoutSupersededDenoiser(withoutOrphanConsumers(stages));
+  const kept = withoutSupersededDenoiser(withoutOrphanConsumers(stages.filter((s) => !redrawsSource(s))));
   const input = inputOf && hasInput(inputOf) ? inputOf : undefined;
   const absent = input && !kept.some((s) => s.id === input.id) ? input : undefined;
   const placed = inAnchorOrder(sortStages(absent ? withAbsent(kept, absent, registeredOrder) : kept));
