@@ -851,6 +851,7 @@ export function ExtensionManagerPanel() {
     if (builtin) {
       return {
         repo: null,
+        id: builtin.id,
         name: builtin.name,
         description: builtin.description,
         installed: true,

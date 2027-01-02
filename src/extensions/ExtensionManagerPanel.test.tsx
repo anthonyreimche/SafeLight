@@ -624,6 +624,8 @@ describe("ExtensionManagerPanel categories", () => {
       await openCategory(user, "Detail and repair");
       await screen.findByText("pictured");
       expect(pictureOn("pictured")?.getAttribute("loading")).toBe("lazy");
+      // Nothing may hold a loaded picture back: until it loads, the avatar behind it shows.
+      expect((pictureOn("pictured") as HTMLElement).style.opacity).toBe("");
     } finally {
       catalog.pop();
     }
@@ -1256,6 +1258,9 @@ describe("ExtensionManagerPanel Browse filters", () => {
     await user.click(screen.getByRole("radio", { name: "Installed" }));
     await waitFor(() => within(cardOf("Zones")).getByRole("button", { name: "Update" }));
     expect(cardNames()).toEqual(["Zones", "aperture", "Grain", "Safelight Core"]);
+    await user.click(screen.getByRole("button", { name: "Safelight Core" }));
+    await screen.findByText("Back", { exact: false });
+    expect(document.querySelector('img[src*="safelight-icon"]')?.parentElement?.className).toContain("aspect-[2/1]");
     expect(screen.queryByText("fresh")).toBeNull();
   });
 

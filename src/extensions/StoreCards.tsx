@@ -220,19 +220,13 @@ export function ExtensionCard({
   };
 
   // The card paints the owner avatar instantly as an always-present base layer,
-  // then overlays the resolved custom icon/preview ONLY once it has actually
-  // loaded. This guarantees the card is never blank: a slow, hung, or failed
-  // preview simply leaves the avatar showing instead of a grey frame (the bug
-  // where re-opening the store showed empty cards, and the 17s "nothing then
-  // everything" on first open). `showCustom` is the resolved thumbnail being a
-  // real icon/preview (not the avatar fallback); it's cleared if that image
-  // errors, so we fall back to the avatar.
+  // with the resolved custom icon/preview over it. An image paints nothing until
+  // it has loaded, so a slow, hung, or failed preview leaves the avatar showing
+  // instead of a grey frame. `showCustom` is the resolved thumbnail being a real
+  // icon/preview (not the avatar fallback); it's cleared if that image errors,
+  // so we fall back to the avatar.
   const [showCustom, setShowCustom] = useState(resolved.custom);
-  const [customLoaded, setCustomLoaded] = useState(false);
-  useEffect(() => {
-    setShowCustom(resolved.custom);
-    setCustomLoaded(false);
-  }, [resolved.url, resolved.custom]);
+  useEffect(() => setShowCustom(resolved.custom), [resolved.url, resolved.custom]);
 
   // Cascade the cards in instead of popping the whole grid at once: each card
   // fades/rises in, staggered by its position (capped so a full page of 25 still
@@ -388,22 +382,15 @@ export function ExtensionCard({
               style={{ objectFit: "contain", padding: "0.75rem" }}
               onError={(e) => (e.currentTarget.style.visibility = "hidden")}
             />
-            {/* Upgrade overlay: a custom icon/social preview, faded in only once it
-                has actually loaded (so it never replaces the avatar with a blank
-                frame). On error we drop it and the avatar shows through. */}
+            {/* The custom icon/social preview. Nothing holds it back once it has
+                loaded; a fade would leave the avatar up whenever it stalled. */}
             {showCustom && (
               <img
                 src={resolved.url}
                 alt=""
                 loading="lazy"
                 referrerPolicy="no-referrer"
-                className="absolute inset-0 h-full w-full"
-                style={{
-                  objectFit: "cover",
-                  opacity: customLoaded ? 1 : 0,
-                  transition: "opacity 200ms ease-out",
-                }}
-                onLoad={() => setCustomLoaded(true)}
+                className="absolute inset-0 h-full w-full object-cover"
                 onError={() => setShowCustom(false)}
               />
             )}
