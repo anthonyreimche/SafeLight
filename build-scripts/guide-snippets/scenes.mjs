@@ -45,9 +45,7 @@ async function openEdited(app) {
   await openFolder(app);
   await app.doubleClick(thumbnail(HEATH));
   await app.hold(3000);
-  await app.point(slider("Temp"), { fx: TEMP_AS_SHOT });
-  await app.drag([4, 0]);
-  for (const [name, by] of [["Exposure", -6], ["Contrast", 22], ["Highlights", -38], ["Vibrance", 42]]) {
+  for (const [name, by] of [["Exposure", 9], ["Contrast", 22], ["Highlights", -38], ["Vibrance", 42]]) {
     await app.point(slider(name));
     await app.drag([by, 0]);
   }
@@ -147,18 +145,27 @@ export const SCENES = [
       await openEdited(app);
       // Shown once per computer; a reader who is new to Safelight will meet it.
       await app.evaluate(`localStorage.removeItem("sl_ext_risk_ack_v1")`);
+      // The first visit downloads the library's pictures, so that one is off camera.
+      await app.click({ css: '[title*="xtensions"]' });
+      await app.find({ text: "Featured" }, 60_000);
+      await app.hold(12_000);
+      await app.click({ css: 'button[aria-label="Close"]' });
       await app.glide(640, 200);
     },
     async play(app) {
       await app.step("open-extensions", { x: 140, y: 0, width: 1000, height: 600 });
       await app.click({ css: '[title*="xtensions"]' });
-      await app.hold(1200);
+      await app.hold(2500);
       const search = { css: '[aria-label="Search official extensions"]' };
-      const { x, y } = await app.find(search);
-      const results = { x: x - 20, y: y - 30, width: 720, height: 420 };
+      const filters = await app.find({ css: 'nav[aria-label="Filters"]' });
+      const results = { x: filters.x + filters.width, y: filters.y - 40, width: 720, height: 470 };
       await app.step("search-extensions", results);
       await app.click(search);
-      await app.type("before and after");
+      // The first letters match nearly everything, other people's pictures included.
+      await app.offCamera(async () => {
+        await app.type("before and after");
+        await app.hold(1500);
+      });
       await app.hold(1500);
       await app.step("install-extension", results);
       await app.click({ text: "Install" });

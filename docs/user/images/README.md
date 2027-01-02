@@ -4,7 +4,7 @@
 
 ## Sample photos
 
-The photos were shared on [discuss.pixls.us](https://discuss.pixls.us/c/processing/playraw/30) by the people who took them, who gave up their rights to them (CC0 or public domain). You can download the RAW files there and follow along.
+The photos in [Using Extensions](../using-extensions.md) are by Anthony Reimche. The others were shared on [discuss.pixls.us](https://discuss.pixls.us/c/processing/playraw/30) by the people who took them, who gave up their rights to them (CC0 or public domain). You can download the RAW files there and follow along.
 
 - [Heath](https://discuss.pixls.us/t/13804), by andabata
 - [Adaptall-2 SP 90mm with extension tube](https://discuss.pixls.us/t/61038), by thehatterman

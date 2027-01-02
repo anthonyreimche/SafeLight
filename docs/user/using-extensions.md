@@ -12,21 +12,21 @@ The Extensions panel (**View ▸ Extensions**, or **Ctrl+Shift+X**) is where you
 
    <picture>
      <source media="(prefers-reduced-motion: reduce)" srcset="images/open-extensions-still.webp">
-     <img src="images/open-extensions.webp" width="720" loading="lazy" style="aspect-ratio:720/432" alt="The Extensions button in the top bar is clicked and the Extensions window opens with its list of categories">
+     <img src="images/open-extensions.webp" width="720" loading="lazy" style="aspect-ratio:720/432" alt="The Extensions button in the top bar is clicked and the Extensions window opens on Home, with a clip playing on a large tile and the categories as pictures">
    </picture>
 
 2. Search for a name, or for what you want to do.
 
    <picture>
      <source media="(prefers-reduced-motion: reduce)" srcset="images/search-extensions-still.webp">
-     <img src="images/search-extensions.webp" width="720" loading="lazy" style="aspect-ratio:720/420" alt="The words before and after are typed in the search box, and Image Comparison comes first in the results">
+     <img src="images/search-extensions.webp" width="720" loading="lazy" style="aspect-ratio:720/470" alt="The words before and after are typed in the search box, and Image Comparison comes first in the results">
    </picture>
 
 3. Click **Install** on the one you like. The first time, Safelight reminds you that extensions are made by other people. Click **I understand** to go on.
 
    <picture>
      <source media="(prefers-reduced-motion: reduce)" srcset="images/install-extension-still.webp">
-     <img src="images/install-extension.webp" width="720" loading="lazy" style="aspect-ratio:720/420" alt="Install is clicked, then I understand in the notice, and the card gets a switch that shows the extension is on">
+     <img src="images/install-extension.webp" width="720" loading="lazy" style="aspect-ratio:720/470" alt="Install is clicked, then I understand in the notice, and the card gets a switch that shows the extension is on">
    </picture>
 
 4. Close the window. The extension works at once, without a restart. This one, Image Comparison, adds **Compare** under the photo, which puts the original beside your edit.

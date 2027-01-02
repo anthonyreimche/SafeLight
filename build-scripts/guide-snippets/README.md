@@ -16,7 +16,7 @@ The snippets are WebP because the same pictures as GIF came out six to ten times
 ## Make them again
 
 1. Put the [sample photos](../../docs/user/images/README.md#sample-photos) in a folder of their own. If you use others, their licence has to let you show them, and `PHOTOS` in `scenes.mjs` has to say how many there are. The script copies them into the scratch folder and opens the copies.
-2. Start Safelight on a new profile that has only the standard tools, because everything else you have installed would be in the picture. Close What's new if it opens. Start it with `--remote-debugging-port=<port>`, and with these variables set:
+2. Start Safelight on a new profile that has only the standard tools, because everything else you have installed would be in the picture. Close What's new if it opens, install any updates the Extensions window offers, and sort the Library by name, so the same photo comes first every time. Start it with `--remote-debugging-port=<port>`, and with these variables set:
    - `NODE_OPTIONS=--require=<full path of pick-folder.cjs>`
    - `GUIDE_FOLDER_FILE=<a text file>`, which the script writes the next folder into
 3. Film the scenes, then cut the films into snippets. Filming needs Safelight running and cutting doesn't:
