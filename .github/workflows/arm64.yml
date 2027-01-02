@@ -26,6 +26,7 @@ concurrency:
 
 jobs:
   arm64:
+    name: ${{ matrix.system }}
     strategy:
       fail-fast: false
       matrix:
