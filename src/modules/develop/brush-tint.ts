@@ -12,9 +12,14 @@
 // 2D canvas does that maths by itself, without reading a pixel back: "lighten"
 // raises the ceiling, "darken" holds the flow to it, "screen" stacks a stroke
 // and "multiply" erases one. The component turns the grey into the tint.
+//
+// A dab at full flow builds up at least what its opacity lets through, so a
+// stroke of nothing else is its ceiling. Its flow, half the work of drawing a
+// heavily brushed photo again as it pans, is left out.
 
 import { edgeShapeAlpha, edgeStencilLevels, type EdgeStencil } from "@/catalog/brush-edge";
 import type { BrushDab } from "@/catalog/types";
+import type { BrushTipContribution } from "@/extensions/api/contributions";
 import type { OverlayPoint } from "@/extensions/develop-host";
 import { brushTip, scratchCanvas, tipCoverageShape, tipLevelShape, type TipCanvas } from "@/rendering/webgl/brush-tips";
 import { RUN_START, strokeRuns, unionBox, type PixelBox, type RunCursor, type StrokeRun } from "@/rendering/webgl/mask-coverage";
@@ -37,6 +42,17 @@ const MAX_PIXELS = 2 ** 21;
 
 type Context = CanvasRenderingContext2D;
 
+/** The canvases a stroke is put together on. */
+interface Layers {
+  /** Every stroke but the last. */
+  before: Context;
+  /** The last stroke's flow as it built up, and the opacity it is held to. */
+  flow: Context;
+  ceiling: Context;
+  /** Where the two are put together. */
+  stroke: Context;
+}
+
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 
 /** An edge-aware dab's shape: white, its alpha the dab's feathered disc times
@@ -54,6 +70,10 @@ function edgeShape(stencil: EdgeStencil, feather: number, radius: number): TipCa
   return canvas;
 }
 
+/** Whether the dab's ceiling alone is its coverage. An edge-aware dab's
+ *  stencil shapes its flow, and a dab that erases within a run takes flow away. */
+const isCeiling = (dab: BrushDab, run: StrokeRun): boolean => (dab.flow ?? 1) >= 1 && !dab.edge && dab.erase === run.erase;
+
 /** A dab's place on the canvas: the transform that takes the unit disc to it,
  *  which a turned, stretched or tilted photo turns and stretches too. */
 interface Placed {
@@ -68,13 +88,12 @@ export class BrushTint {
   private height = 0;
   private scale = 1;
   private cursor: RunCursor<BrushDab> = RUN_START;
-  /** Every stroke but the last, and the last one's flow and ceiling. */
-  private before: Context | null = null;
-  private flow: Context | null = null;
-  private ceiling: Context | null = null;
-  private stroke: Context | null = null;
+  private layers: Layers | null = null;
   /** The pixels the last stroke reaches. */
   private reached: PixelBox | null = null;
+  /** The last stroke's dabs while its ceiling is all it needs; null once its
+   *  flow is drawn. */
+  private unflowed: BrushDab[] | null = [];
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -87,7 +106,8 @@ export class BrushTint {
     this.height = Math.max(1, Math.round(height * this.scale));
     this.cursor = RUN_START;
     this.reached = null;
-    for (const ctx of [this.canvas.getContext("2d"), this.before, this.flow, this.ceiling, this.stroke]) {
+    this.unflowed = [];
+    for (const ctx of [this.canvas.getContext("2d"), ...Object.values(this.layers ?? {})]) {
       if (!ctx) continue;
       // Setting a canvas's size clears it, costly for one that keeps its size.
       if (ctx.canvas.width !== this.width || ctx.canvas.height !== this.height) {
@@ -102,35 +122,42 @@ export class BrushTint {
   add(dabs: readonly BrushDab[], view: TintView): void {
     const shown = this.canvas.getContext("2d");
     if (!shown || dabs.length === 0) return;
-    const before = (this.before ??= this.layer());
-    const flow = (this.flow ??= this.layer());
-    const ceiling = (this.ceiling ??= this.layer());
-    const stroke = (this.stroke ??= this.layer());
-    if (!before || !flow || !ceiling || !stroke) return;
+    const layers = (this.layers ??= this.makeLayers());
+    if (!layers) return;
 
     const { runs, continues, cursor } = strokeRuns(this.cursor, [...dabs]);
     this.cursor = cursor;
     runs.forEach((run, i) => {
-      if (!(i === 0 && continues) && this.reached) {
-        this.copy(shown, before, this.reached);
-        this.blacken(flow, this.reached);
-        this.blacken(ceiling, this.reached);
-        this.reached = null;
-      }
-      const box = this.layRun(run, view, flow, ceiling);
+      if (!(i === 0 && continues)) this.endStroke(shown, layers);
+      const box = this.layRun(run, view, layers);
       if (!box) return;
       this.reached = unionBox(this.reached, box);
-      this.stack(run.erase, box, { shown, before, flow, ceiling, stroke });
+      this.stack(run.erase, box, shown, layers);
     });
   }
 
-  private layer(): Context | null {
-    const canvas = document.createElement("canvas");
-    canvas.width = this.width;
-    canvas.height = this.height;
-    const ctx = canvas.getContext("2d");
-    if (ctx) this.blacken(ctx, { x: 0, y: 0, w: this.width, h: this.height });
-    return ctx;
+  private makeLayers(): Layers | null {
+    const make = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = this.width;
+      canvas.height = this.height;
+      const ctx = canvas.getContext("2d");
+      if (ctx) this.blacken(ctx, { x: 0, y: 0, w: this.width, h: this.height });
+      return ctx;
+    };
+    const [before, flow, ceiling, stroke] = [make(), make(), make(), make()];
+    return before && flow && ceiling && stroke ? { before, flow, ceiling, stroke } : null;
+  }
+
+  /** What is shown goes under the stroke that starts now. */
+  private endStroke(shown: Context, { before, flow, ceiling }: Layers): void {
+    if (this.reached) {
+      this.copy(shown, before, this.reached);
+      if (!this.unflowed) this.blacken(flow, this.reached);
+      this.blacken(ceiling, this.reached);
+    }
+    this.reached = null;
+    this.unflowed = [];
   }
 
   private blacken(ctx: Context, box: PixelBox): void {
@@ -145,13 +172,9 @@ export class BrushTint {
   }
 
   /** The last stroke over the ones before it, within `box`. */
-  private stack(
-    erase: boolean,
-    box: PixelBox,
-    { shown, before, flow, ceiling, stroke }: Record<"shown" | "before" | "flow" | "ceiling" | "stroke", Context>,
-  ): void {
-    this.copy(flow, stroke, box);
-    this.copy(ceiling, stroke, box, "darken");
+  private stack(erase: boolean, box: PixelBox, shown: Context, { before, flow, ceiling, stroke }: Layers): void {
+    this.copy(ceiling, stroke, box);
+    if (!this.unflowed) this.copy(flow, stroke, box, "darken");
     if (erase) {
       // What is left is what the stroke doesn't cover: its negative.
       stroke.globalCompositeOperation = "difference";
@@ -164,37 +187,61 @@ export class BrushTint {
 
   /** Adds a run's dabs to the stroke's flow and ceiling; the pixels they
    *  reach, or null for none in view. */
-  private layRun(run: StrokeRun, view: TintView, flow: Context, ceiling: Context): PixelBox | null {
-    const tip = brushTip(run.tip);
+  private layRun(run: StrokeRun, view: TintView, { flow, ceiling }: Layers): PixelBox | null {
+    if (this.unflowed && run.dabs.every((dab) => isCeiling(dab, run))) this.unflowed.push(...run.dabs);
+    else {
+      for (const dab of this.unflowed ?? []) this.layFlow(flow, dab, run, view);
+      for (const dab of run.dabs) this.layFlow(flow, dab, run, view);
+      this.unflowed = null;
+    }
     let reached: PixelBox | null = null;
     for (const dab of run.dabs) {
       const placed = this.place(dab, view);
       if (!placed) continue;
       reached = unionBox(reached, placed.box);
+      // Only dabs from before strokes were recorded erase within a run, and those cap nothing.
+      if (dab.erase !== run.erase) continue;
       const level = Math.round(clamp01(dab.opacity ?? 1) * 255);
-      // Only dabs from before strokes were recorded erase within a run.
-      const caps = dab.erase === run.erase;
-      const cover = tip && tipCoverageShape(tip);
-      const levels = tip && tipLevelShape(tip, level);
-      if (tip && cover && levels) {
-        const { width, height } = tip.alpha;
-        const half = { w: Math.min(1, width / height), h: Math.min(1, height / width) };
-        const angle = dab.angle ?? run.angle ?? 0;
-        this.stamp(flow, placed, "source-over", clamp01(dab.flow ?? 1), cover, half, angle);
-        if (caps) this.stamp(ceiling, placed, "lighten", 1, levels, half, angle);
-        continue;
-      }
-      const stencil = edgeStencilLevels(dab.edge);
-      const edge = stencil && edgeShape(stencil, dab.feather, placed.radius);
-      if (edge) this.stamp(flow, placed, "source-over", clamp01(dab.flow ?? 1), edge, { w: 1, h: 1 }, 0);
-      else {
-        const grey = caps ? "255,255,255" : "0,0,0";
-        const a = clamp01(dab.flow ?? 1).toFixed(4);
-        this.disc(flow, placed, "source-over", dab.feather, `rgba(${grey},${a})`, `rgba(${grey},0)`);
-      }
-      if (caps) this.disc(ceiling, placed, "lighten", dab.feather, `rgb(${level},${level},${level})`, "#000");
+      const tip = brushTip(run.tip);
+      const shape = tip && tipLevelShape(tip, level);
+      if (tip && shape) this.stampTip(ceiling, placed, "lighten", 1, shape, tip, dab, run);
+      else this.disc(ceiling, placed, "lighten", dab.feather, `rgb(${level},${level},${level})`, "#000");
     }
     return reached;
+  }
+
+  private layFlow(ctx: Context, dab: BrushDab, run: StrokeRun, view: TintView): void {
+    const placed = this.place(dab, view);
+    if (!placed) return;
+    const flow = clamp01(dab.flow ?? 1);
+    const tip = brushTip(run.tip);
+    const shape = tip && tipCoverageShape(tip);
+    if (tip && shape) {
+      this.stampTip(ctx, placed, "source-over", flow, shape, tip, dab, run);
+      return;
+    }
+    const stencil = edgeStencilLevels(dab.edge);
+    const edge = stencil && edgeShape(stencil, dab.feather, placed.radius);
+    if (edge) {
+      this.stamp(ctx, placed, "source-over", flow, edge, { w: 1, h: 1 }, 0);
+      return;
+    }
+    const grey = dab.erase === run.erase ? "255,255,255" : "0,0,0";
+    this.disc(ctx, placed, "source-over", dab.feather, `rgba(${grey},${flow.toFixed(4)})`, `rgba(${grey},0)`);
+  }
+
+  private stampTip(
+    ctx: Context,
+    placed: Placed,
+    op: GlobalCompositeOperation,
+    alpha: number,
+    shape: TipCanvas,
+    { alpha: { width, height } }: BrushTipContribution,
+    dab: BrushDab,
+    run: StrokeRun,
+  ): void {
+    const half = { w: Math.min(1, width / height), h: Math.min(1, height / width) };
+    this.stamp(ctx, placed, op, alpha, shape, half, dab.angle ?? run.angle ?? 0);
   }
 
   private place(dab: BrushDab, view: TintView): Placed | null {

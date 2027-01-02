@@ -8,7 +8,7 @@
 // the mask is, through a crop, a turn and a stretched view, and the same
 // however the stroke grew.
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { encodeEdgeStencil } from "@/catalog/brush-edge";
 import type { BrushDab } from "@/catalog/types";
 import type { BrushTipContribution } from "@/extensions/api/contributions";
@@ -84,7 +84,10 @@ function expectSame(dabs: BrushDab[], view?: TintView, w?: number, h?: number): 
   expect(mean).toBeLessThan(0.6);
 }
 
-afterEach(() => setActiveBrushTips({}));
+afterEach(() => {
+  setActiveBrushTips({});
+  vi.restoreAllMocks();
+});
 
 describe("the tint is as strong as the coverage", () => {
   it("of a faint stroke, however its dabs overlap", () => {
@@ -175,25 +178,31 @@ describe("a growing stroke", () => {
     expect(worst).toBeLessThanOrEqual(1);
   });
 
-  it("is laid fast enough to follow the pointer, and a heavily brushed photo drawn again in a blink", () => {
-    const dabs = Array.from({ length: 30 }, (_, i) =>
-      stroke([0.1, 0.1 + i * 0.027], [0.9, 0.9 - i * 0.027], () => ({ opacity: 0.5 })),
-    ).flat();
-    expect(dabs.length).toBeGreaterThan(1000);
-    const canvas = document.createElement("canvas");
-    const tint = new BrushTint(canvas);
-    const read = () => canvas.getContext("2d")!.getImageData(0, 0, 1, 1);
+  it("looks the same when its flow drops partway, by a pen's press or the slider", () => {
+    expectSame(stroke([0.2, 0.5], [0.8, 0.5], (t) => ({ opacity: 0.6, flow: t < 0.5 ? 1 : 0.15 })));
+    const dabs = stroke([0.2, 0.5], [0.8, 0.5], (t) => ({ opacity: 0.6, flow: t < 0.5 ? 1 : 0.15 }));
+    const whole = shown([dabs]);
+    const grown = shown(dabs.map((d) => [d]));
+    expect(whole.every((byte, i) => Math.abs(byte - grown[i]) <= 1)).toBe(true);
+  });
+
+  it("draws a new dab alone, however much is painted, and a full-flow dab once when all is drawn again", () => {
+    const fill = vi.spyOn(CanvasRenderingContext2D.prototype, "fill");
+    const copy = vi.spyOn(CanvasRenderingContext2D.prototype, "drawImage");
+    const painted = Array.from({ length: 10 }, (_, i) => stroke([0.1, 0.1 + i * 0.08], [0.9, 0.9 - i * 0.08], () => ({ opacity: 0.5 }))).flat();
+    const tint = new BrushTint(document.createElement("canvas"));
     tint.reset(W, H);
-    const start = performance.now();
-    tint.add(dabs, WHOLE);
-    read();
-    const all = performance.now() - start;
-    const before = performance.now();
-    for (let i = 0; i < 20; i++) tint.add([dab(0.3 + i * 0.01, 0.5, { opacity: 0.3 })], WHOLE);
-    read();
-    const each = (performance.now() - before) / 20;
-    console.log(`${dabs.length} dabs again: ${all.toFixed(0)} ms; one more: ${each.toFixed(2)} ms`);
-    expect(all).toBeLessThan(1500);
-    expect(each).toBeLessThan(16);
+    tint.add(painted, WHOLE);
+    expect(fill).toHaveBeenCalledTimes(painted.length);
+    for (const flow of [1, 0.5]) {
+      tint.add([dab(0.5, 0.5, { strokeStart: true, flow })], WHOLE);
+      fill.mockClear();
+      copy.mockClear();
+      tint.add([dab(0.51, 0.5, { flow })], WHOLE);
+      expect(fill.mock.calls.length).toBeLessThanOrEqual(2);
+      // Each copy takes in the dab, a tip's corners and a pixel round it, and nothing else.
+      expect(copy.mock.calls.length).toBeLessThanOrEqual(4);
+      for (const [, , , w, h] of copy.mock.calls as unknown as number[][]) expect(Math.max(w, h)).toBeLessThan(0.2 * H * Math.SQRT2 + 5);
+    }
   });
 });
