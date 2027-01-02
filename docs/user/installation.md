@@ -25,6 +25,8 @@ If a prebuilt installer doesn't run on your machine, you can always build your o
 
 Download and run the latest `Safelight Setup <version>.exe` from the [releases page](../../releases). The installer (NSIS) lets you pick the install directory and creates desktop / Start-menu shortcuts. It isn't signed yet, so Windows may warn the first time you run it — see [Troubleshooting → Windows](#windows).
 
+On a computer with an ARM processor, such as a Snapdragon, get `Safelight Setup arm64 <version>.exe` instead. The other installer runs there too, but slower.
+
 ### Linux desktop app
 
 Download the package for your distro from the releases page:
@@ -36,6 +38,8 @@ Download the package for your distro from the releases page:
 | `safelight-<version>.pacman` | Arch, Manjaro, EndeavourOS | `sudo pacman -U safelight-<version>.pacman` |
 | `Safelight-<version>.AppImage` | any distro, no install | `chmod +x` the file and run it |
 | `safelight_<version>_amd64.flatpak` | any distro with Flatpak | `flatpak install ./safelight_<version>_amd64.flatpak` |
+
+On a computer with an ARM processor, get the file with `arm64` or `aarch64` in its name: `safelight_<version>_arm64.deb`, `safelight-arm64-<version>.rpm`, `Safelight-<version>-arm64.AppImage` or `Safelight-<version>-aarch64.flatpak`. There is none for Arch.
 
 ### macOS desktop app
 
@@ -153,6 +157,16 @@ node build-scripts/package-mac.mjs
 ```
 
 **Signing (optional).** Without an Apple certificate, macOS stops a downloaded copy the first time it's opened (see [Troubleshooting → macOS](#macos)). To sign and notarize the app, set the five variables listed under [Code signing](../../.github/AUTOMATION.md#code-signing) first.
+
+### Windows and Linux on ARM
+
+```bash
+npm run build
+npm run icon
+node build-scripts/package-arm64.mjs
+```
+
+This makes the ARM64 installers of the system it runs on. The Windows one can be made on any Windows computer, and `--unpacked` makes only the app's folder. The Linux ones need an ARM64 computer, for the Flatpak.
 
 ### Linux packages
 

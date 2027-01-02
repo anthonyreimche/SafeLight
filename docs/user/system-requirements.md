@@ -6,9 +6,9 @@ What a computer needs to run Safelight, what Safelight took when it was measured
 
 | | Minimum |
 |---|---|
-| **Windows** | Windows 10 or later, 64-bit (x64) |
+| **Windows** | Windows 10 or later, 64-bit (x64), or Windows 11 on ARM |
 | **macOS** | macOS 13 Ventura or later, Intel or Apple silicon |
-| **Linux** | A 64-bit (x64) distribution that still gets updates |
+| **Linux** | A 64-bit distribution (x64 or ARM64) that still gets updates |
 | **Graphics** | Any graphics chip whose driver gives Safelight **WebGL2**, built into the processor or on a card |
 | **Memory** | Not settled yet: see [What was measured](#what-was-measured) |
 | **Disk** | About 530 MB for Safelight itself (version 3.3.0 on Windows), plus room for extensions and photo previews |
@@ -42,5 +42,7 @@ Exporting takes the most, whatever the settings, because exports are always draw
 No speeds are given: other programs were working on that computer at the time. The records are in [the developer docs](../dev/hardware-check.md#records).
 
 ## What hasn't been checked
+
+Nobody has edited photos yet on a Windows or Linux computer with an ARM processor.
 
 Safelight hasn't been measured on a computer with integrated graphics or with 8 GB of memory, so this page gives no minimum memory and makes no promise about speed there. If you have one, [running the check](../dev/hardware-check.md#run-it) and sending the record in a [GitHub issue](https://github.com/anthonyreimche/SafeLight/issues) would settle it.
