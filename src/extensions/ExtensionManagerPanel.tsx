@@ -3,23 +3,21 @@
 // attribution-preservation term (GPL v3 §7b) — see LICENSE. This notice must
 // be preserved in derived versions.
 
-// Built-in extension manager, rendered inside the Extensions window as a
-// Preferences-style master/detail "store":
-//   • Updates   — installed extensions with a newer GitHub release, each with
-//                 an Update button, and Update all for the ones the badge
-//                 counts. First in the sidebar so pending updates are the
-//                 first thing seen; a badge shows the count.
-//   • Browse    — search official extensions (GitHub repos tagged with the
-//                 safelight-extension topic), shown as shelves on its home
-//                 page and as category pages picked from the rail, plus a
-//                 custom-repo importer.
-//                 Its filter shows every extension, only the installed ones
-//                 (the built-ins too) or only the rest; an installed card
-//                 updates, switches on and off, and opens its settings,
+// The Extensions window's contents, a small store:
+//   • Home      — featured extensions, the categories as pictures, the most
+//                 installed and the newest. Shown until something is chosen.
+//   • Results   — everything the filter column and the search allow, installed
+//                 extensions (the built-ins too) beside the rest. An installed
+//                 card updates, switches on and off, and opens its settings,
 //                 versions and Uninstall from its ⚙ menu.
-// Clicking a card or row opens a detail page (README + metadata). Install /
-// uninstall / search / update need the Electron bridge; the plain browser build
-// lists and manages the built-ins only.
+//   • Updates   — the filter that lists installed extensions with a newer
+//                 GitHub release, each with its notes and an Update button, and
+//                 Update all for the ones the badge counts.
+//   • A starter kit's page, and the Dev page while Developer Tools runs.
+// Clicking a card or row opens the extension beside the list (README +
+// metadata). The search field is in the window's title bar (StoreSearch).
+// Install / uninstall / search / update need the Electron bridge; the plain
+// browser build lists and manages the built-ins only.
 
 import { useContext, useEffect, useRef, useState } from "react";
 import type {
@@ -38,7 +36,7 @@ import {
   usePluginRunning,
 } from "./loader";
 import { bundledManifest, isBundledCopy, listExtensions } from "./bundled";
-import { shownMessage, useT, type CoreKey, type Translate } from "@/i18n";
+import { listed as inWords, shownMessage, useLanguage, useT, type CoreKey, type Translate } from "@/i18n";
 import { DEVTOOLS_EXTENSION_ID } from "./official-extensions";
 import { BUILTIN_EXTENSIONS } from "./builtin";
 import { CORE_EXTENSION_ID } from "./core-extension";
@@ -53,7 +51,6 @@ import {
 } from "@/update/update-checker";
 import { useRegistry } from "./registry";
 import { useSettings } from "@/state/settings-store";
-import { Select } from "@/ui/components/Select";
 import { Switch } from "@/ui/components/Switch";
 import { openPreferences } from "@/ui/preferences/preferences-store";
 import { closeExtensions } from "@/ui/components/extensions-dialog-store";
@@ -70,13 +67,26 @@ import {
   updateNote,
   useExtStoreUI,
   useStoreVocabulary,
-  type StoreOwned,
   type StoreSearchSort,
   type StoreSort,
 } from "./store-ui";
-import { byPopularity, categoryInfo, groupsUnder, inCategory, inGroup, OTHER, shownCategory } from "./store-categories";
-import { StoreIndex } from "./StoreIndex";
-import { StoreRail, type StoreSection } from "./StoreRail";
+import { byPopularity, inCategory, OTHER } from "./store-categories";
+import {
+  authorOf,
+  countOptions,
+  filterResults,
+  isFiltered,
+  knownFilters,
+  NO_FILTERS,
+  onlyGroup,
+  type FilterContext,
+  type StoreFilters,
+} from "./store-filters";
+import { ChosenFilters } from "./ChosenFilters";
+import { DeveloperHead } from "./DeveloperHead";
+import { StoreFilterColumn } from "./StoreFilterColumn";
+import { StoreHome } from "./StoreHome";
+import { StorePeek } from "./StorePeek";
 import {
   loadTrustList,
   useTrust,
@@ -102,16 +112,13 @@ import {
   FailureNotes,
   NOTHING_PENDING,
   SectionLabel,
-  SHELF_LIMIT,
-  Shelf,
+  shownNameOf,
   StoreExpanded,
   type CardManage,
 } from "./StoreCards";
-import { SegmentedControl } from "./ui-kit";
 import type { ContextMenuEntry } from "@/ui/components/ContextMenu";
 import { ShelfSkeleton } from "./StoreSkeletons";
 import { loadStoreKits, shelfKits } from "./store-kits";
-import { KitShelf } from "./KitShelf";
 import { KitPage } from "./KitPage";
 import { DevExtensionsTab } from "./devtools/DevExtensionsTab";
 import { getParamDescriptor } from "./param-registry";
@@ -130,12 +137,6 @@ interface OwnedEntry {
   manifest?: ExtensionManifest;
 }
 
-const OWNED: { value: StoreOwned; label: CoreKey }[] = [
-  { value: "all", label: "store.show.all" },
-  { value: "installed", label: "store.show.installed" },
-  { value: "available", label: "store.show.available" },
-];
-
 const SORTS: { id: StoreSort; label: CoreKey }[] = [
   { id: "popular", label: "store.sort.popular" },
   { id: "updated", label: "store.sort.updated" },
@@ -145,12 +146,6 @@ const SEARCH_SORTS: { id: StoreSearchSort; label: CoreKey }[] = [
   { id: "best", label: "store.sort.best" },
   ...SORTS,
 ];
-
-/** Updates on the home page: one row, so the index below stays in view. */
-const UPDATES_SHOWN = 3;
-
-/** Fixed so the search row never reflows when the sort shows, hides or changes. */
-const SORT_WIDTH = "w-[6.5rem] shrink-0";
 
 /** How many photos in the open catalogue set one of `extensionId`'s stage params,
  *  on the whole photo or inside a mask. A running extension's params count when
@@ -215,17 +210,24 @@ export function ExtensionManagerPanel() {
   const view = useExtStoreUI((s) => s.view);
   const selected = useExtStoreUI((s) => s.selected);
   const pendingDetail = useExtStoreUI((s) => s.pendingDetail);
-  const browse = useExtStoreUI((s) => s.browse);
-  const group = useExtStoreUI((s) => s.group);
+  const query = useExtStoreUI((s) => s.query);
+  const setQuery = useExtStoreUI((s) => s.setQuery);
+  const reloads = useExtStoreUI((s) => s.reloads);
+  const home = useExtStoreUI((s) => s.home);
+  const filters = useExtStoreUI((s) => s.filters);
+  const setFilters = useExtStoreUI((s) => s.setFilters);
+  const dev = useExtStoreUI((s) => s.dev);
   const vocabulary = useStoreVocabulary();
   const kits = useExtStoreUI((s) => s.kits);
   const kitId = useExtStoreUI((s) => s.kit);
   const sort = useExtStoreUI((s) => s.sort);
   const searchSort = useExtStoreUI((s) => s.searchSort);
-  const owned = useExtStoreUI((s) => s.owned);
   const updates = useExtStoreUI((s) => s.updates);
   const openDetail = useExtStoreUI((s) => s.openDetail);
   const back = useExtStoreUI((s) => s.back);
+  const fullPage = useExtStoreUI((s) => s.fullPage);
+  const language = useLanguage();
+  const scroller = useRef<HTMLDivElement>(null);
   const pins = usePins((s) => s.pins);
   const coreUpdate = useCoreUpdate((s) => s.update);
   const coreCounts = useCoreUpdate(offeredCoreUpdate) !== null;
@@ -251,7 +253,6 @@ export function ExtensionManagerPanel() {
   // results already carry a warm-cache thumbnail for instant first paint; this
   // upgrades any that were resolved cold. Keyed by "owner/repo".
   const [thumbs, setThumbs] = useState<Record<string, ExtensionThumbnail>>({});
-  const [query, setQuery] = useState("");
   const [searching, setSearching] = useState(false);
   const [spec, setSpec] = useState("");
   const [localBusy, setBusy] = useState<string | null>(null);
@@ -284,15 +285,16 @@ export function ExtensionManagerPanel() {
     closeExtensions();
     openPreferences(id === CORE_EXTENSION_ID ? "Updates" : id);
   };
-  const [section, setSection] = useState<StoreSection>("Browse");
+  const updatesOpen = !home && !dev && kitId === null && filters.show === "updates";
   const searchSeq = useRef(0);
-  const [reloadNonce, setReloadNonce] = useState(0);
-  // Tracks which reloadNonce the last search ran for, so an explicit reload
-  // force-bypasses the main-process search cache while keystrokes keep using it.
-  const lastSearchNonce = useRef(0);
+  // Which reload the last search ran for, so an explicit reload force-bypasses
+  // the main-process search cache while keystrokes keep using it.
+  const lastSearchNonce = useRef(reloads);
   // Same idea for thumbnails: an explicit ↻ re-resolves icons/previews (bypassing
   // the icon/og caches) so a recently changed thumbnail isn't served stale.
-  const lastThumbNonce = useRef(0);
+  const lastThumbNonce = useRef(reloads);
+  // The list the open extension was picked from, which its arrows step through.
+  const [among, setAmong] = useState<readonly string[]>([]);
 
   // Open to the list, not a stale detail page from a previous session, or to
   // the page the window was opened on (openExtensionsOn).
@@ -307,9 +309,10 @@ export function ExtensionManagerPanel() {
   useEffect(() => {
     if (pendingQuery === null) return;
     useExtStoreUI.setState({ pendingQuery: null });
-    setSection("Browse");
     setQuery(pendingQuery);
-  }, [pendingQuery]);
+  }, [pendingQuery, setQuery]);
+  // A search belongs to the window it was typed in.
+  useEffect(() => () => useExtStoreUI.setState({ query: "" }), []);
 
   // Pull the verified/banned lists so badges and install gating work even if the
   // window is opened before the boot-time load sweep. Non-forced: loadTrustList
@@ -319,25 +322,26 @@ export function ExtensionManagerPanel() {
   // the panel's explicit refresh), without a round-trip on every open.
   useEffect(() => void loadTrustList(), []);
 
-  // The registry's categories for the rail and category pages; ↻ asks again.
-  useEffect(() => void loadStoreVocabulary(), [reloadNonce]);
+  // The registry's categories for the filters and Home; ↻ asks again.
+  useEffect(() => void loadStoreVocabulary(), [reloads]);
 
   useEffect(() => {
     if (native) void loadStoreKits();
-  }, [native, reloadNonce]);
+  }, [native, reloads]);
 
-  // A category the vocabulary no longer has shows the home page; point the
-  // store there too, so the rail marks Browse rather than nothing.
+  // What was chosen and the registry no longer has is dropped; when that was all
+  // of it, Home is back.
   useEffect(() => {
-    if (browse !== "home" && !categoryInfo(browse, vocabulary))
-      useExtStoreUI.setState({ browse: "home" });
-  }, [browse, vocabulary]);
+    const known = knownFilters(filters, vocabulary);
+    if (known === filters) return;
+    if (isFiltered(known)) setFilters(known);
+    else useExtStoreUI.getState().goHome();
+  }, [filters, vocabulary, setFilters]);
 
-  // If Developer Tools is disabled while the Dev tab is open, fall back.
+  // If Developer Tools is disabled while its page is open, fall back.
   useEffect(() => {
-    if (section === "Dev" && !devtoolsEnabled)
-      setSection("Browse");
-  }, [section, devtoolsEnabled]);
+    if (dev && !devtoolsEnabled) useExtStoreUI.getState().goHome();
+  }, [dev, devtoolsEnabled]);
 
   const refresh = () => {
     listExtensions()
@@ -349,7 +353,7 @@ export function ExtensionManagerPanel() {
       .finally(() => setListed(true));
   };
   // A kit run ending re-reads the list too, also one this window didn't start.
-  useEffect(refresh, [reloadNonce, kitRunning]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(refresh, [reloads, kitRunning]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Refresh update badges for installed extensions (TTL-guarded, so cheap if the
   // launch check already ran). Catches the case where the dialogue is opened
@@ -359,21 +363,23 @@ export function ExtensionManagerPanel() {
     for (const m of list) void checkExtensionUpdate(m);
   }, [list, checkUpdates]);
 
-  // Opening the Updates tab is an explicit ask, so check even when the automatic
+  // Opening Updates is an explicit ask, so check even when the automatic
   // update-check setting is off. Still TTL-guarded, so it's a no-op when fresh.
   useEffect(() => {
-    if (section !== "Updates") return;
+    if (!updatesOpen) return;
     for (const m of list) void checkExtensionUpdate(m);
-  }, [section, list]);
+  }, [updatesOpen, list]);
   useEffect(() => {
-    if (section === "Updates" && native?.releases) void checkForUpdate(updateChannel);
-  }, [section, native, updateChannel]);
+    if (updatesOpen && native?.releases) void checkForUpdate(updateChannel);
+  }, [updatesOpen, native, updateChannel]);
 
-  const reload = () => {
+  // Explicit refresh = "show me the latest registry".
+  const openedAt = useRef(reloads);
+  useEffect(() => {
+    if (reloads === openedAt.current) return;
     setMsg(null);
-    void loadTrustList(true); // explicit refresh = "show me the latest registry"
-    setReloadNonce((n) => n + 1);
-  };
+    void loadTrustList(true);
+  }, [reloads]);
 
   // Official-extension search: runs on open and (debounced) as you type. An
   // empty query's answer is also the catalogue, kept even once a keystroke has
@@ -382,10 +388,10 @@ export function ExtensionManagerPanel() {
   useEffect(() => {
     if (!native?.plugins.search) return;
     const seq = ++searchSeq.current;
-    const force = lastSearchNonce.current !== reloadNonce;
-    lastSearchNonce.current = reloadNonce;
+    const force = lastSearchNonce.current !== reloads;
+    lastSearchNonce.current = reloads;
     const q = query.trim();
-    const catalogKey = `${topic}\n${reloadNonce}`;
+    const catalogKey = `${topic}\n${reloads}`;
     const keepCatalog = (r: ExtensionSearchResult[]) => {
       if (catalogFor.current === catalogKey) setCatalog(r);
     };
@@ -414,7 +420,7 @@ export function ExtensionManagerPanel() {
         });
     }, query ? 350 : 0);
     return () => clearTimeout(timer);
-  }, [query, topic, native, reloadNonce]);
+  }, [query, topic, native, reloads]);
 
   // Upgrade browse-card thumbnails via one batched main-process call (parallel,
   // per-fetch timeouts) rather than a round-trip per card. Cards paint instantly
@@ -432,8 +438,8 @@ export function ExtensionManagerPanel() {
     if (needs.length === 0) return;
     // Force a fresh resolution only when an explicit ↻ advanced the nonce; a new
     // results array from typing keeps using the caches.
-    const force = lastThumbNonce.current !== reloadNonce;
-    lastThumbNonce.current = reloadNonce;
+    const force = lastThumbNonce.current !== reloads;
+    lastThumbNonce.current = reloads;
     let alive = true;
     const merge = (map: Record<string, ExtensionThumbnail>) => {
       if (alive && map) setThumbs((prev) => ({ ...prev, ...map }));
@@ -449,7 +455,7 @@ export function ExtensionManagerPanel() {
       alive = false;
       off?.();
     };
-  }, [allResults, native, reloadNonce]);
+  }, [allResults, native, reloads]);
 
   const install = async (
     installSpec: string,
@@ -731,20 +737,13 @@ export function ExtensionManagerPanel() {
     };
   };
 
-  // Browse lists what its filter asks for, narrowed to the open category (a
-  // category the vocabulary no longer has falls back to the home page) and to
-  // the search: installed extensions match it here, by name and description;
-  // the rest are the registry's matches. All's home page keeps its shelves for
-  // what isn't installed, after the waiting updates. With "Only verified
-  // extensions" on, Browse also hides what the install gate would refuse, so
-  // the store only ever offers what can actually be installed. The browser
-  // build has only its built-ins to list.
-  const ownedView: StoreOwned = native ? owned : "installed";
-  const openCategory = browse === "home" ? null : categoryInfo(browse, vocabulary);
-  const openInfo = openCategory && shownCategory(t, openCategory);
-  const browseKey = openInfo ? openInfo.slug : "home";
+  // Everything that can be listed: the installed extensions, then what the
+  // registry has for the search (the whole catalogue without one). An installed
+  // one matches a search here, by name and description. With "Only verified
+  // extensions" on, what the install gate would refuse is hidden, so the store
+  // only ever offers what can be installed. The browser build has only its
+  // built-ins to list.
   const searched = !!query.trim();
-  const shelfView = !searched && !openInfo && ownedView !== "installed";
   const q = query.trim().toLowerCase();
   // The main process's ranking of the search, by repo: installed extensions
   // it matched count as matches here too, and "Best match" keeps its order.
@@ -759,49 +758,28 @@ export function ExtensionManagerPanel() {
         [r.name, r.fullName, r.description].some((text) => text?.toLowerCase().includes(q)),
     );
   // Discontinued extensions are found by a search only, and listed last.
-  const notInstalled = results?.filter((r) => !isInstalled(r) && !isDiscontinued(r)) ?? null;
-  const newMatching = searched ? (results?.filter((r) => !isInstalled(r)) ?? null) : notInstalled;
-  const offered =
-    ownedView === "installed"
-      ? ownedMatching
-      : ownedView === "available" || shelfView
-        ? newMatching
-        : newMatching && [...ownedMatching, ...newMatching];
-  // Every extension the filter allows, whatever the search: what the rail and
-  // the index count.
-  const listable = [
-    ...(ownedView === "available" ? [] : ownedEntries.map((e) => e.result)),
-    ...(ownedView === "installed"
-      ? []
-      : (catalog ?? []).filter(
-          (r) => !isInstalled(r) && !isDiscontinued(r) && (!onlyVerified || allowlisted(r)),
-        )),
-  ];
-  const counts = new Map<string, number>([["all", listable.length]]);
-  for (const c of [...vocabulary.categories, OTHER])
-    counts.set(c.slug, inCategory(listable, c.slug, vocabulary).length);
-  for (const g of vocabulary.groups ?? []) counts.set(g.slug, inGroup(listable, g.slug).length);
-  const openGroups = openInfo ? groupsUnder(openInfo.slug, vocabulary).filter((g) => counts.get(g.slug)) : [];
-  const openGroup = openGroups.find((g) => g.slug === group) ?? null;
-  const inView =
-    offered && openGroup
-      ? inGroup(offered, openGroup.slug)
-      : offered && openInfo
-        ? inCategory(offered, browseKey, vocabulary)
-        : offered;
-  const filtered = onlyVerified
-    ? (inView?.filter((r) => !!ownedOf(r) || allowlisted(r)) ?? null)
-    : inView;
-  const hiddenUnverified = inView && filtered ? inView.length - filtered.length : 0;
-  const showOther = !!notInstalled && inCategory(notInstalled, OTHER.slug, vocabulary).length > 0;
-  const categoryMembers =
-    results && openInfo ? inCategory(results.filter((r) => !isDiscontinued(r)), browseKey, vocabulary) : [];
-  const everyInstalled = categoryMembers.length > 0 && categoryMembers.every(isInstalled);
+  const found = searched ? results : catalog ?? results;
+  const newMatching = found?.filter((r) => !isInstalled(r) && (searched || !isDiscontinued(r))) ?? null;
+  const offerable = (r: ExtensionSearchResult) => !onlyVerified || !!ownedOf(r) || allowlisted(r);
+  // What's installed is known here, so Installed needn't wait for the registry.
+  const listable =
+    !native || filters.show === "installed"
+      ? [...ownedMatching, ...(newMatching ?? [])]
+      : newMatching && [...ownedMatching, ...newMatching];
+  const offered = listable?.filter(offerable) ?? null;
 
-  // Flat, sorted list — shown when a search query, an open category or the
-  // Installed filter narrows the browse, where ranked shelves would be
-  // redundant. Waiting updates come first.
-  const shownName = (r: ExtensionSearchResult) => r.name ?? r.fullName.split("/")[1] ?? r.fullName;
+  const context: FilterContext = {
+    vocabulary,
+    isInstalled: (r) => !!ownedOf(r),
+    hasUpdate,
+  };
+  const counts = countOptions(offered ?? ownedMatching, filters, context);
+  const showOther =
+    filters.categories.includes(OTHER.slug) || inCategory(newMatching ?? [], OTHER.slug, vocabulary).length > 0;
+  const atHome = !!native && home && !searched;
+  const filtered = offered && filterResults(offered, filters, context);
+  const hiddenUnverified = listable && filtered ? filterResults(listable, filters, context).length - filtered.length : 0;
+
   const shownSort: StoreSearchSort = searched ? searchSort : sort;
   const sortOptions = (searched ? SEARCH_SORTS : SORTS).map((s) => ({ value: s.id, label: t(s.label) }));
   const chooseSort = (v: string) => {
@@ -809,54 +787,30 @@ export function ExtensionManagerPanel() {
     if (searched) store.setSearchSort(v as StoreSearchSort);
     else store.setSort(v as StoreSort);
   };
-  const browsable = (() => {
+  // Waiting updates come first.
+  const listedNow = (() => {
     if (!filtered) return null;
     const sorted = [...filtered];
     if (shownSort === "best") sorted.sort((a, b) => rankOf(a) - rankOf(b));
     else if (shownSort === "name")
-      sorted.sort((a, b) => shownName(a).localeCompare(shownName(b)));
+      sorted.sort((a, b) => shownNameOf(a).localeCompare(shownNameOf(b)));
     else if (shownSort === "updated")
       sorted.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
     else sorted.sort(byPopularity);
     return discontinuedLast([...sorted.filter(hasUpdate), ...sorted.filter((r) => !hasUpdate(r))]);
   })();
 
-  // Discrete "shelves" (App-Store style) for the unfiltered browse: a horizontal
-  // row for Featured (verified, with a picture of their own), then Popular and
-  // New, after the installed extensions with an update waiting. Only used on the home page
-  // with no search query — a narrowed browse falls back to the flat sorted grid
-  // above. ISO date strings sort lexically, so localeCompare gives a correct
-  // newest-first order. Empty rows (e.g. no verified extensions) are dropped so
-  // the user never sees a labelled blank shelf.
-  const shelves = (() => {
-    if (!shelfView || !filtered) return null;
-    const waiting =
-      ownedView === "all"
-        ? ownedEntries
-            .filter(canUpdate)
-            .sort((a, b) => Number(b.id === CORE_EXTENSION_ID) - Number(a.id === CORE_EXTENSION_ID))
-            .map((e) => e.result)
-        : [];
-    const featured = filtered
-      .filter((r) => allowlisted(r) && !!r.thumbnail?.custom)
-      .sort(byPopularity)
-      .slice(0, SHELF_LIMIT);
-    const newest = [...filtered]
-      .sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""))
-      .slice(0, SHELF_LIMIT);
-    // Featured is the popular ones with a picture, so Popular goes on from there.
-    const popular = filtered
-      .filter((r) => !featured.includes(r))
-      .sort(byPopularity)
-      .slice(0, SHELF_LIMIT);
-    const all = [
-      { id: "updates", title: t("store.nav.updates"), items: waiting.slice(0, UPDATES_SHOWN) },
-      { id: "featured", title: t("store.shelf.featured"), items: featured },
-      { id: "popular", title: t("store.shelf.popular"), items: popular },
-      { id: "new", title: t("store.shelf.new"), items: newest },
-    ].filter((s) => s.items.length > 0);
-    return all.length > 0 ? all : null;
-  })();
+  // A new list starts at its top; one returned to from an extension doesn't move.
+  useEffect(() => {
+    if (scroller.current) scroller.current.scrollTop = 0;
+  }, [filters, home, dev, kitId, searched]);
+
+  /** What the detail page opens by: the repo, or the id of one without. */
+  const keyOf = (r: ExtensionSearchResult) => ownedOf(r)?.repo ?? r.fullName;
+  const openFrom = (selected: string, from: readonly string[]) => {
+    setAmong(from);
+    openDetail(selected);
+  };
 
   // ── Detail target resolution ───────────────────────────────────────────────
   // `selected` is "owner/repo" for repo-backed extensions, or an id for built-ins
@@ -871,6 +825,7 @@ export function ExtensionManagerPanel() {
       const name = manifest?.name ?? search?.name ?? sel.split("/")[1] ?? sel;
       return {
         repo: sel, // sel is the "owner/repo" we opened the detail with
+        id: manifest?.id,
         name,
         description: manifest?.description ?? search?.description ?? undefined,
         author: manifest?.author,
@@ -904,6 +859,7 @@ export function ExtensionManagerPanel() {
       const repo = repoFor(manifest);
       return {
         repo,
+        id: manifest.id,
         name: manifest.name,
         description: manifest.description,
         author: manifest.author,
@@ -921,6 +877,7 @@ export function ExtensionManagerPanel() {
 
   const target = view === "detail" && selected ? buildTarget(selected) : null;
 
+  const updatesInOrder = [...(coreUpdate ? [CORE_EXTENSION_ID] : []), ...pending.map((m) => repoFor(m)!)];
   const updateRow = (m: ExtensionManifest) => {
     const upd = updates[m.id]!;
     const repo = repoFor(m)!;
@@ -940,7 +897,7 @@ export function ExtensionManagerPanel() {
           enabled={enabled(m.id)}
           busy={busy !== null}
           hasSettings={!!extSettings[m.id]}
-          onOpen={() => openDetail(repo)}
+          onOpen={() => openFrom(repo, updatesInOrder)}
           onUpdate={() => void update(m.id, repo)}
           onSettings={() => openSettings(m.id)}
           onToggle={() => toggle(m.id, !enabled(m.id))}
@@ -962,7 +919,7 @@ export function ExtensionManagerPanel() {
         locked
         busy={busy !== null}
         hasSettings
-        onOpen={() => openDetail(CORE_EXTENSION_ID)}
+        onOpen={() => openFrom(CORE_EXTENSION_ID, updatesInOrder)}
         onUpdate={() => void updateCore()}
         updating={coreDownloading}
         onSettings={() => openSettings(CORE_EXTENSION_ID)}
@@ -971,73 +928,104 @@ export function ExtensionManagerPanel() {
     </div>
   );
 
-  // ── Detail view ────────────────────────────────────────────────────────────
-  if (target) {
-    return (
-      <div
-        className="flex min-h-0 min-w-0 flex-1 flex-col"
-        data-store-expanded={expanded || undefined}
-      >
-        <button
-          onClick={back}
-          className="flex h-7 shrink-0 items-center gap-1 border-b border-border-subtle px-3 text-[11px] text-text-secondary hover:text-text-primary"
-        >
-          {t("store.back")}
-        </button>
-        <ExtensionDetail
-          key={selected}
-          target={target}
-          busy={busy}
-          pending={pendingSpecs}
-          onInstall={(s, version) => void install(s, target.search, version)}
-          onUpdate={(id, repo) => void update(id, repo)}
-          onUninstall={(id) => void remove(id)}
-          onToggle={toggle}
-          onSettings={openSettings}
-          onInstallReplacement={installReplacement}
-          related={{
-            results: catalog ?? results ?? [],
-            isInstalled,
-            onOpen: openDetail,
-            onInstall: (repo, r) => void install(repo, r),
-            onCategory: (slug) => {
-              setSection("Browse");
-              useExtStoreUI.getState().openCategory(slug);
-            },
-          }}
-        />
-        {statusFooter}
-      </div>
-    );
-  }
-
   // The page asked for may be an installed extension's, known once the list is
-  // in: nothing until then, rather than a flash of Browse.
+  // in: nothing until then, rather than a flash of Home.
   if (!listed && (pendingDetail !== null || (view === "detail" && selected)))
     return <div className="min-h-0 min-w-0 flex-1" />;
 
-  // ── List view ──────────────────────────────────────────────────────────────
-  return (
-    <div className="flex min-h-0 min-w-0 flex-1" data-store-expanded={expanded || undefined}>
-      <StoreRail
-        sections={[
-          ...(native ? (["Updates"] as StoreSection[]) : []),
-          "Browse",
-          ...(devtoolsEnabled ? (["Dev"] as StoreSection[]) : []),
-        ]}
-        section={section}
-        onSection={setSection}
-        badges={{ Updates: waitingCount }}
-        categories={!!native}
-        counts={counts}
-        showOther={showOther || browse === OTHER.slug}
+  const at = selected === null ? -1 : among.findIndex((s) => s.toLowerCase() === selected.toLowerCase());
+  const peek = target && (
+    <StorePeek
+      name={target.name}
+      expanded={expanded}
+      previous={among[at - 1] ?? null}
+      next={at < 0 ? null : (among[at + 1] ?? null)}
+      onStep={openDetail}
+    >
+      <ExtensionDetail
+        key={selected}
+        target={target}
+        beside={!fullPage}
+        busy={busy}
+        pending={pendingSpecs}
+        onInstall={(s, version) => void install(s, target.search, version)}
+        onUpdate={(id, repo) => void update(id, repo)}
+        onUninstall={(id) => void remove(id)}
+        onToggle={toggle}
+        onSettings={openSettings}
+        onInstallReplacement={installReplacement}
+        related={{
+          results: catalog ?? results ?? [],
+          isInstalled,
+          onOpen: openDetail,
+          onCategory: useExtStoreUI.getState().openCategory,
+          onGroup: (slug) => setFilters(onlyGroup(NO_FILTERS, slug)),
+          onAuthor: useExtStoreUI.getState().openAuthor,
+        }}
       />
+    </StorePeek>
+  );
 
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <div className={`min-h-0 min-w-0 flex-1 overflow-y-auto text-[11px] ${expanded ? "px-6 py-4" : "p-3"}`}>
-          {section === "Dev" && devtoolsEnabled ? (
+  // One line, so the home page starts with what it is for.
+  const updateNames = [
+    ...(coreCounts && coreUpdate ? [`Safelight ${coreUpdate.version}`] : []),
+    ...installable.map((m) => m.name),
+  ];
+  const updateOnly =
+    waitingCount !== 1
+      ? null
+      : coreCounts
+        ? () => void updateCore()
+        : () => void update(installable[0].id, repoFor(installable[0])!);
+  const updatesLine = waitingCount > 0 && (
+    <div className="flex items-center gap-2 rounded border border-border-subtle bg-surface-2 py-1 pl-2.5 pr-1.5">
+      <span className="min-w-0 flex-1 truncate text-text-primary">
+        {t("store.updates.line", { count: waitingCount, names: inWords(updateNames, language) })}
+      </span>
+      {updateOnly && coreCounts && coreDownloading ? (
+        <span className="shrink-0 text-[10px] text-text-muted">{t("prefs.updates.downloading")}</span>
+      ) : (
+        <button
+          disabled={busy !== null}
+          onClick={updateOnly ?? (() => setFilters({ ...NO_FILTERS, show: "updates" }))}
+          className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium text-black hover:opacity-90 disabled:opacity-40"
+          style={{ background: "var(--color-rating)" }}
+        >
+          {updateOnly ? t("store.update") : t("store.updates.seeAll", { count: waitingCount })}
+        </button>
+      )}
+    </div>
+  );
+
+  // ── The window ─────────────────────────────────────────────────────────────
+  return (
+    <div
+      data-store=""
+      data-store-expanded={expanded || undefined}
+      className="relative flex min-h-0 min-w-0 flex-1 flex-col"
+    >
+      <div className="relative flex min-h-0 flex-1">
+        {(native || devtoolsEnabled) && (
+          <StoreFilterColumn
+            listing={!!native}
+            counts={counts}
+            kits={homeKits}
+            updates={waitingCount}
+            showOther={showOther}
+            devPage={devtoolsEnabled}
+            expanded={expanded}
+          />
+        )}
+        <div
+          ref={scroller}
+          onClick={(e) => {
+            if (target && !(e.target as Element).closest("button, a, input, label, select, [role]")) back();
+          }}
+          className={`min-h-0 min-w-0 flex-1 overflow-y-auto text-[11px] ${expanded ? "px-6 py-4" : "p-3"}`}
+        >
+          {dev && devtoolsEnabled ? (
             <DevExtensionsTab />
-          ) : section === "Updates" ? (
+          ) : updatesOpen ? (
             // ── Updates: installed extensions with a newer release ──
             <div className="flex flex-col gap-3">
               <div className="flex items-center justify-between gap-2">
@@ -1093,158 +1081,74 @@ export function ExtensionManagerPanel() {
               installed={installedRepos}
               busy={busy}
               onBusy={setBusy}
-              onOpen={openDetail}
+              onOpen={(repo) => openFrom(repo, openKit.extensions.map((e) => e.repo))}
               onDone={refresh}
             />
           ) : (
             <div className="flex flex-col gap-3">
-              {/* Search, filter + sort */}
-              <div className="flex items-center gap-1.5">
-                <input
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder={t(native ? "store.search.placeholder" : "store.search.placeholderBuiltIn")}
-                  aria-label={t("store.search.label")}
-                  spellCheck={false}
-                  autoFocus
-                  className="min-w-0 flex-1 rounded bg-surface-2 px-2 py-1 text-text-primary outline-none placeholder:text-text-muted focus:bg-surface-3"
-                />
-                {native && (
-                  <div className="shrink-0 whitespace-nowrap">
-                    <SegmentedControl
-                      size="sm"
-                      ariaLabel={t("store.show")}
-                      value={owned}
-                      onChange={(v) => useExtStoreUI.getState().setOwned(v as StoreOwned)}
-                      options={OWNED.map((o) => ({ ...o, label: t(o.label) }))}
-                    />
-                  </div>
-                )}
-                {/* Sort only applies to a flat grid: search results and the
-                    installed list here, or the category page's header. It keeps
-                    its slot either way so switching views never shifts the row. */}
-                {!openInfo &&
-                  (shelfView ? (
-                    <div className={SORT_WIDTH} aria-hidden="true" />
-                  ) : (
-                    <Select
-                      value={shownSort}
-                      onChange={chooseSort}
-                      options={sortOptions}
-                      title={t("store.sort")}
-                      className={SORT_WIDTH}
-                    />
-                  ))}
-                {native && (
-                  <button
-                    onClick={reload}
-                    disabled={searching}
-                    title={t("store.reload")}
-                    aria-label={t("window.reload")}
-                    className="rounded px-1.5 text-[12px] leading-none text-text-muted hover:text-text-primary disabled:opacity-40"
-                  >
-                    ↻
-                  </button>
-                )}
-              </div>
-
-              {openInfo && (
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <h2 className="text-[13px] font-semibold text-text-primary">{openInfo.label}</h2>
-                    {openInfo.description && (
-                      <p className="mt-0.5 text-text-secondary">{openInfo.description}</p>
-                    )}
-                  </div>
-                  <Select
-                    value={shownSort}
-                    onChange={chooseSort}
-                    options={sortOptions}
-                    title={t("store.sort")}
+              {/* Outside what loads below it, so a click on it is never lost. */}
+              {atHome && updatesLine}
+              {atHome ? (
+                listed && catalog ? (
+                  <StoreHome
+                    results={catalog.filter((r) => !isDiscontinued(r) && offerable(r))}
+                    isFeaturable={allowlisted}
+                    isInstalled={isInstalled}
+                    manageFor={manageFor}
+                    thumbs={thumbs}
+                    busy={busy}
+                    pending={pendingSpecs}
+                    expanded={expanded}
+                    onOpen={openFrom}
+                    onInstall={(repo, r) => void install(repo, r)}
                   />
-                </div>
-              )}
-
-              {openInfo && openGroups.length > 1 && (
-                <SegmentedControl
-                  size="sm"
-                  ariaLabel={t("store.narrow", { category: openInfo.label })}
-                  value={openGroup?.slug ?? ""}
-                  onChange={(v) => useExtStoreUI.getState().openCategory(browseKey, v || null)}
-                  options={[
-                    { value: "", label: t("store.narrow.all", { count: counts.get(browseKey) ?? 0 }) },
-                    ...openGroups.map((g) => ({ value: g.slug, label: `${g.label} ${counts.get(g.slug)}` })),
-                  ]}
-                />
-              )}
-
-              {/* Result cards: ranked shelves for the unfiltered browse, a flat
-                  sorted grid once a search query, category or filter narrows it. */}
-              {searching && browsable === null ? (
-                <ShelfSkeleton expanded={expanded} />
-              ) : shelves ? (
-                <div className="flex flex-col gap-4">
-                  {[
-                    ...shelves.filter((sh) => sh.id === "updates"),
-                    "index" as const,
-                    ...shelves.filter((sh) => sh.id === "featured"),
-                    "kits" as const,
-                    ...shelves.filter((sh) => sh.id !== "updates" && sh.id !== "featured"),
-                  ].map((sh) =>
-                    sh === "index" ? (
-                      <StoreIndex key="index" counts={counts} />
-                    ) : sh === "kits" ? (
-                      <KitShelf key="kits" kits={homeKits} onOpen={(id) => useExtStoreUI.getState().openKit(id)} />
-                    ) : (
-                      <Shelf
-                        key={sh.id}
-                        title={sh.title}
-                        more={
-                          sh.id === "updates" && pendingCount > UPDATES_SHOWN
-                            ? { label: t("store.updates.seeAll", { count: pendingCount }), onOpen: () => setSection("Updates") }
-                            : undefined
-                        }
-                        items={sh.items}
-                        thumbs={thumbs}
-                        busy={busy}
-                        pending={pendingSpecs}
-                        onOpen={openDetail}
-                        onInstall={install}
-                        manageFor={manageFor}
-                      />
-                    ),
-                  )}
-                </div>
-              ) : browsable && browsable.length === 0 ? (
-                <div className="text-text-muted">
-                  {nothingListed(t, {
-                    installedOnly: ownedView === "installed",
-                    query: searched ? query : null,
-                    category: openInfo?.label ?? null,
-                    topic,
-                    everyInstalled: everyInstalled && ownedView === "available",
-                  })}
-                </div>
+                ) : searching || !listed ? (
+                  <ShelfSkeleton expanded={expanded} />
+                ) : (
+                  <div className="text-text-muted">{t("store.empty.none", { topic })}</div>
+                )
               ) : (
-                <div
-                  className={expanded ? EXPANDED_GRID : "grid grid-cols-4 gap-2"}
-                >
-                  {browsable?.map((r, i) => (
-                    <ExtensionCard
-                      key={r.fullName}
-                      index={i}
-                      result={r}
-                      thumb={thumbs[r.fullName] ?? r.thumbnail ?? null}
-                      installing={busy === r.fullName}
-                      checking={pendingSpecs.has(r.fullName)}
-                      installed={isInstalled(r)}
-                      manage={manageFor(r)}
-                      disabled={busy !== null}
-                      onOpen={() => openDetail(ownedOf(r)?.repo ?? r.fullName)}
-                      onInstall={() => void install(r.fullName, r)}
+                <>
+                  {native && (
+                    <ChosenFilters
+                      count={listedNow?.length ?? null}
+                      sort={shownSort}
+                      sorts={sortOptions}
+                      onSort={chooseSort}
                     />
-                  ))}
-                </div>
+                  )}
+                  {filters.author !== null && (
+                    <DeveloperHead
+                      login={filters.author}
+                      work={(catalog ?? results ?? []).filter(
+                        (r) => !isDiscontinued(r) && authorOf(r).toLowerCase() === filters.author?.toLowerCase(),
+                      )}
+                    />
+                  )}
+                  {listedNow === null ? (
+                    searching && <ShelfSkeleton expanded={expanded} />
+                  ) : listedNow.length === 0 ? (
+                    <NothingListed query={searched ? query.trim() : null} filters={filters} topic={topic} />
+                  ) : (
+                    <div className={expanded ? EXPANDED_GRID : "grid grid-cols-4 gap-2"}>
+                      {listedNow.map((r, i) => (
+                        <ExtensionCard
+                          key={r.fullName}
+                          index={i}
+                          result={r}
+                          thumb={thumbs[r.fullName] ?? r.thumbnail ?? null}
+                          installing={busy === r.fullName}
+                          checking={pendingSpecs.has(r.fullName)}
+                          installed={isInstalled(r)}
+                          manage={manageFor(r)}
+                          disabled={busy !== null}
+                          onOpen={() => openFrom(keyOf(r), listedNow.map(keyOf))}
+                          onInstall={() => void install(r.fullName, r)}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </>
               )}
 
               {hiddenUnverified > 0 && (
@@ -1295,43 +1199,46 @@ export function ExtensionManagerPanel() {
             </div>
           )}
         </div>
-        {statusFooter}
+        {peek}
       </div>
+      {statusFooter}
     </div>
   );
 }
 
-/** Why Browse lists nothing. */
-function nothingListed(
-  t: Translate,
-  {
-    installedOnly,
-    query,
-    category,
-    topic,
-    everyInstalled,
-  }: {
-    installedOnly: boolean;
-    query: string | null;
-    category: string | null;
-    topic: string;
-    everyInstalled: boolean;
-  },
-): string {
-  if (installedOnly) {
-    if (query !== null)
-      return category !== null
-        ? t("store.empty.installedMatchIn", { query, category })
-        : t("store.empty.installedMatch", { query });
-    return category !== null ? t("store.empty.installedIn", { category }) : t("store.empty.installed");
-  }
-  if (query !== null)
-    return category !== null
-      ? t("store.empty.matchIn", { query, category, topic })
-      : t("store.empty.match", { query, topic });
-  if (category === null) return t("store.empty.none", { topic });
-  return t(everyInstalled ? "store.empty.haveAll" : "store.empty.category", { category });
+/** Why nothing is listed, and the way back to something. */
+function NothingListed({ query, filters, topic }: { query: string | null; filters: StoreFilters; topic: string }) {
+  const t = useT();
+  const setFilters = useExtStoreUI((s) => s.setFilters);
+  const narrowed = isFiltered(filters);
+  const installedOnly = narrowed && filters.show === "installed" && isOnlyShow(filters);
+  const why = installedOnly
+    ? query !== null
+      ? t("store.empty.installedMatch", { query })
+      : t("store.empty.installed")
+    : narrowed
+      ? query !== null
+        ? t("store.empty.filteredMatch", { query })
+        : t("store.empty.filtered")
+      : query !== null
+        ? t("store.empty.match", { query, topic })
+        : t("store.empty.none", { topic });
+  return (
+    <div className="flex flex-wrap gap-x-2 text-text-muted">
+      {why}
+      {narrowed && (
+        <button
+          onClick={() => setFilters(NO_FILTERS)}
+          className="text-text-primary underline underline-offset-2"
+        >
+          {t(query !== null ? "store.empty.everywhere" : "store.empty.clear")}
+        </button>
+      )}
+    </div>
+  );
 }
+
+const isOnlyShow = (f: StoreFilters) => !isFiltered({ ...f, show: "all" });
 
 // One installed/built-in extension row: name, version, the description, then an
 // Update button (when a newer release exists), settings, an enable toggle

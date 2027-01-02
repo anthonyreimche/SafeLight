@@ -3,11 +3,10 @@
 // attribution-preservation term (GPL v3 §7b) — see LICENSE. This notice must
 // be preserved in derived versions.
 
-// The Extensions store's browse cards: a shelf (one labelled, sideways-
-// scrolling row), the preview card itself, and the small section label. Shared
-// by the Browse pages and the detail page's related shelves.
+// The Extensions store's cards: an extension's picture, the card itself, and the
+// small section label.
 
-import { createContext, useContext, useEffect, useRef, useState, type MouseEvent } from "react";
+import { createContext, useEffect, useRef, useState, type MouseEvent } from "react";
 import type { ExtensionSearchResult, ExtensionThumbnail, StoreVocabulary } from "./types";
 import { useT } from "@/i18n";
 import { reducedMotion } from "@/ui/reduced-motion";
@@ -28,90 +27,25 @@ import { stageFailureNote, useStageFailuresOf } from "@/rendering/render-bridge/
 import { callbackFailureText, useCallbackFailures } from "./guard";
 import { startFailureText, useStartFailures } from "./start-failures";
 
-/** True while the Extensions window is maximized: the store spreads out, with
- *  wrapping card grids in place of sideways-scrolling rows. */
+/** True while the Extensions window is maximized: the store spreads out, with as
+ *  many cards in a row as fit. */
 export const StoreExpanded = createContext(false);
 
 /** Card grid for the expanded store: as many columns as fit the window. */
 export const EXPANDED_GRID = "grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-2";
 
-/** How many cards a shelf shows. */
-export const SHELF_LIMIT = 12;
-
 /** No Install button waiting on its review check. */
 export const NOTHING_PENDING: ReadonlySet<string> = new Set();
+
+/** The name an extension goes by: its own, else its repo's. */
+export const shownNameOf = (r: Pick<ExtensionSearchResult, "name" | "fullName">): string =>
+  r.name ?? r.fullName.split("/")[1] ?? r.fullName;
 
 /** "{first category} · {type}", either part left out when absent. */
 export function cardTag(result: ExtensionSearchResult, vocab: StoreVocabulary): string {
   return [categoriesOf(result, vocab)[0]?.label, typeOf(result, vocab)?.label]
     .filter((part): part is string => !!part)
     .join(" · ");
-}
-
-// One App-Store-style "shelf": a labelled, horizontally-scrolling row of cards
-// (Featured / New / Popular / Recently updated). Each card keeps a fixed width so
-// the row scrolls sideways instead of wrapping; the expanded store has room to
-// wrap them into a grid instead. Reuses ExtensionCard, so install /
-// open / thumbnail behaviour matches the flat grid exactly.
-export function Shelf({
-  title,
-  items,
-  thumbs,
-  busy,
-  pending = NOTHING_PENDING,
-  more,
-  onOpen,
-  onInstall,
-  isInstalled,
-  manageFor,
-}: {
-  title: string;
-  /** Where the rest are, when the shelf shows only some. */
-  more?: { label: string; onOpen: () => void };
-  items: ExtensionSearchResult[];
-  thumbs: Record<string, ExtensionThumbnail>;
-  busy: string | null;
-  /** The spec whose review check is running. */
-  /** Specs whose review check is running. */
-  pending?: ReadonlySet<string>;
-  onOpen: (repo: string) => void;
-  onInstall: (repo: string, r: ExtensionSearchResult) => void;
-  /** Cards of installed extensions show "Installed" in place of Install. */
-  isInstalled?: (r: ExtensionSearchResult) => boolean;
-  /** An installed extension's controls, which its card shows instead. */
-  manageFor?: (r: ExtensionSearchResult) => CardManage | undefined;
-}) {
-  const expanded = useContext(StoreExpanded);
-  return (
-    <div>
-      <div className="flex items-baseline gap-2">
-        <SectionLabel>{title}</SectionLabel>
-        {more && (
-          <button onClick={more.onOpen} className="text-[10px] text-text-secondary hover:text-text-primary">
-            {more.label}
-          </button>
-        )}
-      </div>
-      <div className={expanded ? `mt-1 ${EXPANDED_GRID}` : "mt-1 flex gap-2 overflow-x-auto pb-1"}>
-        {items.map((r, i) => (
-          <div key={r.fullName} className={expanded ? "grid" : "w-44 shrink-0"}>
-            <ExtensionCard
-              index={i}
-              result={r}
-              thumb={thumbs[r.fullName] ?? r.thumbnail ?? null}
-              installing={busy === r.fullName}
-              checking={pending.has(r.fullName)}
-              installed={isInstalled?.(r) ?? false}
-              manage={manageFor?.(r)}
-              disabled={busy !== null}
-              onOpen={() => onOpen(r.fullName)}
-              onInstall={() => void onInstall(r.fullName, r)}
-            />
-          </div>
-        ))}
-      </div>
-    </div>
-  );
 }
 
 /** An installed extension's controls on its card. */
@@ -165,6 +99,61 @@ export function FailureNotes({ id }: { id: string }) {
   );
 }
 
+/** An extension's picture, filling its parent: its thumbnail over its
+ *  developer's avatar. An image paints nothing until it has loaded, so the
+ *  avatar stands in while the thumbnail is on its way and stays when it fails.
+ *  A `thumb` that isn't custom is that avatar already. */
+export function ExtensionPicture({
+  result,
+  thumb,
+  local = false,
+  padding,
+}: {
+  result: ExtensionSearchResult;
+  thumb: ExtensionThumbnail | null;
+  /** No GitHub repo behind it, so no avatar: its first letter stands in. */
+  local?: boolean;
+  /** Room round the avatar. */
+  padding: string;
+}) {
+  const custom = thumb?.custom ? thumb.url : null;
+  const [failed, setFailed] = useState<string | null>(null);
+  if (result.fullName === CORE_EXTENSION_ID)
+    return <img src={coreIcon} alt="" className="absolute inset-0 h-full w-full object-cover" />;
+  if (local)
+    return (
+      <div
+        aria-hidden
+        className="absolute inset-0 flex items-center justify-center text-[28px] font-semibold text-text-muted"
+      >
+        {shownNameOf(result).charAt(0).toUpperCase()}
+      </div>
+    );
+  return (
+    <>
+      <img
+        src={result.avatarUrl ?? `https://github.com/${result.fullName.split("/")[0]}.png?size=120`}
+        alt=""
+        aria-hidden
+        referrerPolicy="no-referrer"
+        className="absolute inset-0 h-full w-full object-contain"
+        style={{ padding }}
+        onError={(e) => (e.currentTarget.style.visibility = "hidden")}
+      />
+      {custom && custom !== failed && (
+        <img
+          src={custom}
+          alt=""
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          className="absolute inset-0 h-full w-full object-cover"
+          onError={() => setFailed(custom)}
+        />
+      )}
+    </>
+  );
+}
+
 // A browse-result card: the thumbnail, name, description and category · type
 // tag. Clicking the body opens the detail page; Install stays inline. An
 // installed extension's card has its controls in Install's place.
@@ -198,7 +187,7 @@ export function ExtensionCard({
   const t = useT();
   const vocabulary = useStoreVocabulary();
   const tag = cardTag(result, vocabulary);
-  const name = result.name ?? result.fullName.split("/")[1] ?? result.fullName;
+  const name = shownNameOf(result);
   // A version a workspace keeps (#332) running in place of the installed one.
   const kept = useRunningPlugins(
     (s) => s.instances.find((i) => i.id === manage?.id && i.source === "locked")?.version ?? null,
@@ -206,31 +195,12 @@ export function ExtensionCard({
   const verified = useIsVerified(result.fullName);
   const banned = useBannedReason(result.fullName);
   const cardRef = useRef<HTMLDivElement>(null);
-  const owner = result.fullName.split("/")[0];
-  const avatar = result.avatarUrl ?? `https://github.com/${owner}.png?size=120`;
-  // Thumbnails are resolved once, batched, in the main process (manifest icon →
-  // custom social preview → avatar) and cached, so the per-card iconUrl waterfall
-  // that used to gate the grid is gone. Until that resolution lands we paint the
-  // avatar (or whatever warm-cache thumbnail the search result carried). `custom`
-  // is false only for the avatar fallback, so it sits contained/centred while a
-  // deliberate icon/preview (sized for the card) fills the frame.
-  const resolved: ExtensionThumbnail = thumb ?? { url: avatar, custom: false };
-  const local = manage?.local ?? false;
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
   const openMenu = (e: MouseEvent) => {
     if (!manage || manage.menu.length === 0) return;
     e.preventDefault();
     setMenuAt({ x: e.clientX, y: e.clientY });
   };
-
-  // The card paints the owner avatar instantly as an always-present base layer,
-  // with the resolved custom icon/preview over it. An image paints nothing until
-  // it has loaded, so a slow, hung, or failed preview leaves the avatar showing
-  // instead of a grey frame. `showCustom` is the resolved thumbnail being a real
-  // icon/preview (not the avatar fallback); it's cleared if that image errors,
-  // so we fall back to the avatar.
-  const [showCustom, setShowCustom] = useState(resolved.custom);
-  useEffect(() => setShowCustom(resolved.custom), [resolved.url, resolved.custom]);
 
   // Cascade the cards in instead of popping the whole grid at once: each card
   // fades/rises in, staggered by its position (capped so a full page of 25 still
@@ -365,42 +335,7 @@ export function ExtensionCard({
       className="relative flex flex-col overflow-hidden rounded border border-border-subtle bg-surface-2 text-[11px] hover:bg-surface-3"
     >
       <div className={`relative aspect-[2/1] w-full overflow-hidden bg-surface-3 ${off ? "opacity-55" : ""}`}>
-        {manage?.id === CORE_EXTENSION_ID ? (
-          <img src={coreIcon} alt="" className="absolute inset-0 h-full w-full object-cover" />
-        ) : local ? (
-          <div
-            aria-hidden
-            className="absolute inset-0 flex items-center justify-center text-[28px] font-semibold text-text-muted"
-          >
-            {name.charAt(0).toUpperCase()}
-          </div>
-        ) : (
-          <>
-            {/* Always-present base: the owner avatar, contained + padded. Paints
-                instantly so the card is never blank while a preview resolves. */}
-            <img
-              src={avatar}
-              alt=""
-              aria-hidden
-              referrerPolicy="no-referrer"
-              className="absolute inset-0 h-full w-full"
-              style={{ objectFit: "contain", padding: "0.75rem" }}
-              onError={(e) => (e.currentTarget.style.visibility = "hidden")}
-            />
-            {/* The custom icon/social preview. Nothing holds it back once it has
-                loaded; a fade would leave the avatar up whenever it stalled. */}
-            {showCustom && (
-              <img
-                src={resolved.url}
-                alt=""
-                loading="lazy"
-                referrerPolicy="no-referrer"
-                className="absolute inset-0 h-full w-full object-cover"
-                onError={() => setShowCustom(false)}
-              />
-            )}
-          </>
-        )}
+        <ExtensionPicture result={result} thumb={thumb} local={manage?.local} padding="0.75rem" />
       </div>
       <div className="flex-1 p-2">
         <div className="flex h-5 items-center gap-1.5">

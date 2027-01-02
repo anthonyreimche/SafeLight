@@ -190,6 +190,60 @@ describe("ExtensionDetail update states", () => {
   });
 });
 
+describe("ExtensionDetail Uninstall", () => {
+  it("is a button like Disable beside it, and turns red under the pointer", async () => {
+    const user = userEvent.setup();
+    const onUninstall = vi.fn();
+    render(
+      <ExtensionDetail
+        target={target}
+        beside
+        busy={null}
+        onInstall={vi.fn()}
+        onUpdate={vi.fn()}
+        onUninstall={onUninstall}
+        onToggle={vi.fn()}
+        onSettings={vi.fn()}
+      />,
+    );
+    const uninstall = screen.getByRole("button", { name: "Uninstall" });
+    const disable = screen.getByRole("button", { name: "Disable" });
+    const resting = (b: HTMLElement) => b.className.split(" ").filter((k) => !k.startsWith("hover:"));
+    expect(resting(uninstall)).toEqual(resting(disable));
+    expect(uninstall.className).toContain("hover:bg-danger");
+    await user.click(uninstall);
+    expect(onUninstall).toHaveBeenCalledWith(ID);
+  });
+});
+
+describe("ExtensionDetail buttons", () => {
+  const shown = (row: Element) => [...row.querySelectorAll("button")].map((b) => b.getAttribute("aria-label") ?? b.textContent);
+
+  it("keeps Disable, Settings and Uninstall together on a line of their own, with Refresh last on the one above", async () => {
+    withReleases([rel("2.1.0"), rel("1.0.0"), rel("0.9.0")], { version: "0.9.0" });
+    const user = userEvent.setup();
+    mount(record({}), { ...target, hasSettings: true });
+    const refresh = await screen.findByRole("button", { name: "Refresh versions" });
+    const versions = refresh.parentElement!;
+    const manage = screen.getByRole("button", { name: "Uninstall" }).parentElement!;
+    expect(shown(manage)).toEqual(["Disable", "Settings", "Uninstall"]);
+    expect(manage.parentElement).toBe(versions.parentElement);
+    expect(shown(versions).at(0)).toBe("Update to 2.1.0");
+    expect(shown(versions).at(-1)).toBe("Refresh versions");
+
+    await user.click(screen.getByRole("combobox", { name: "Version" }));
+    await user.click(await screen.findByRole("option", { name: "0.9.0" }));
+    await screen.findByRole("button", { name: "Switch to 0.9.0" });
+    expect(shown(versions).at(-1)).toBe("Refresh versions");
+  });
+
+  it("has no empty line where there is nothing to manage", () => {
+    mount(null, { ...target, installed: false, manifest: undefined, id: undefined });
+    expect(screen.queryByRole("button", { name: "Uninstall" })).toBeNull();
+    expect(document.querySelector("[data-manage]")).toBeNull();
+  });
+});
+
 describe("ExtensionDetail release notes", () => {
   const notInstalled: DetailTarget = { ...target, installed: false, manifest: undefined, id: undefined };
 
@@ -444,13 +498,14 @@ describe("ExtensionDetail store links", () => {
     hasSettings: false,
     search: self,
   };
-  const mountRelated = (over: Partial<RelatedLists> = {}) => {
+  const mountRelated = (over: Partial<RelatedLists> = {}, beside = false) => {
     const related: RelatedLists = {
       results,
       isInstalled: (r) => r.fullName === "acme/gps",
       onOpen: vi.fn(),
-      onInstall: vi.fn(),
       onCategory: vi.fn(),
+      onGroup: vi.fn(),
+      onAuthor: vi.fn(),
       ...over,
     };
     render(
@@ -463,6 +518,7 @@ describe("ExtensionDetail store links", () => {
         onToggle={vi.fn()}
         onSettings={vi.fn()}
         related={related}
+        beside={beside}
       />,
     );
     return related;
@@ -511,7 +567,7 @@ describe("ExtensionDetail store links", () => {
     expect(screen.queryByText("map")).toBeNull();
   });
 
-  it("offers more from the author and the first category, without itself or installed ones", () => {
+  it("offers more from the author and the first category, without itself or one listed already", () => {
     mountRelated();
     screen.getByText("More from acme");
     screen.getByText("scopes");
@@ -519,6 +575,59 @@ describe("ExtensionDetail store links", () => {
     screen.getByText("denoise");
     expect(screen.getAllByText("warp")).toHaveLength(1);
     expect(screen.getAllByText("gps")).toHaveLength(1);
+  });
+
+  it("puts the author's work they don't have yet first, and opens all of it", async () => {
+    const user = userEvent.setup();
+    const more = ["one", "two", "three", "four"].map((n, i) => listing(`acme/${n}`, { stars: 50 - i }));
+    const related = mountRelated({
+      results: [...results, ...more],
+      isInstalled: (r) => ["acme/one", "acme/gps"].includes(r.fullName),
+    });
+    const names = [...screen.getByText("More from acme").closest("section")!.querySelectorAll(".font-medium")];
+    expect(names.map((n) => n.textContent)).toEqual(["two", "three", "four", "scopes"]);
+    await user.click(screen.getByRole("button", { name: "See all 7" }));
+    expect(related.onAuthor).toHaveBeenCalledWith("acme");
+  });
+
+  it("waits for the README before showing the screenshots, which its pictures replace", () => {
+    vi.stubGlobal("safelightNative", { github: { repoMeta: vi.fn(() => new Promise(() => {})), readme: vi.fn() } });
+    mountRelated();
+    expect(screen.queryByAltText("Screenshot 1")).toBeNull();
+    act(() =>
+      useExtStoreUI.setState({
+        meta: { "acme/warp": { status: "ready", data: { defaultBranch: "main" } as never } },
+        readme: { "acme/warp": { status: "ready", data: "Only words." } },
+      }),
+    );
+    screen.getByAltText("Screenshot 1");
+  });
+
+  it("shows its own icon on the full page before it is installed", () => {
+    self.thumbnail = { url: "https://e.com/icon.webp", custom: true };
+    try {
+      useExtStoreUI.setState({
+        meta: { "acme/warp": { status: "ready", data: { defaultBranch: "main", ogImageUrl: "https://e.com/card.png" } as never } },
+      });
+      mountRelated();
+      expect(document.querySelector("img")?.getAttribute("src")).toBe("https://e.com/icon.webp");
+    } finally {
+      delete self.thumbnail;
+    }
+  });
+
+  it("has no picture over the description beside the list, and lets it bring its own", () => {
+    useExtStoreUI.setState({
+      meta: { "acme/warp": { status: "ready", data: { defaultBranch: "main", ownerAvatarUrl: "https://e.com/ann.png" } as never } },
+      readme: { "acme/warp": { status: "ready", data: "# Warp for SafeLight\n\nBends things.\n\n![A clip](media/clip.webp)" } },
+    });
+    vi.stubGlobal("safelightNative", { github: { repoMeta: vi.fn(), readme: vi.fn() } });
+    mountRelated({}, true);
+    const above = [...document.querySelectorAll("img")].map((i) => i.getAttribute("alt"));
+    expect(above[0]).toBe("A clip");
+    expect(screen.queryByAltText("Screenshot 1")).toBeNull();
+    screen.getByText("Bends things.");
+    expect(screen.queryByText("Warp for SafeLight")).toBeNull();
   });
 
   it("keeps the badge and screenshots but no links without related lists", () => {

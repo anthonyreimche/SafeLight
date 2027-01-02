@@ -56,12 +56,6 @@ export function KitPage({
 
   return (
     <div className="flex flex-col gap-3">
-      <button
-        onClick={() => useExtStoreUI.getState().goHome()}
-        className="self-start text-text-secondary hover:text-text-primary"
-      >
-        {t("store.backToBrowse")}
-      </button>
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <h2 className="text-[13px] font-semibold text-text-primary">{kit.name}</h2>

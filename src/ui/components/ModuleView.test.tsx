@@ -19,6 +19,7 @@ import {
   registerPanel,
   useRegistry,
 } from "@/extensions/registry";
+import { NO_FILTERS } from "@/extensions/store-filters";
 import { useExtStoreUI } from "@/extensions/store-ui";
 import { installMissingEssentials, useEssentialsMigration } from "@/extensions/essentials-migration";
 import { useExternalPluginsSettled } from "@/extensions/loader";
@@ -128,7 +129,7 @@ describe("ModuleView", () => {
 describe("ModuleView without Library and Develop installed", () => {
   afterEach(() => {
     act(closeExtensions);
-    useExtStoreUI.setState({ browse: "home", kit: null });
+    useExtStoreUI.getState().goHome();
   });
 
   it("falls back to the first registered module", () => {
@@ -205,7 +206,7 @@ describe("ModuleView without Library and Develop installed", () => {
   it("opens the Extensions window on the Essentials kit", async () => {
     const user = userEvent.setup();
     useExternalPluginsSettled.setState({ settled: true });
-    useExtStoreUI.setState({ browse: "color", kit: null });
+    useExtStoreUI.getState().openCategory("color");
     render(
       <>
         <ModuleView id="library" />
@@ -214,7 +215,7 @@ describe("ModuleView without Library and Develop installed", () => {
     );
     await user.click(screen.getByRole("button", { name: "Open Extensions" }));
     expect(screen.getByRole("dialog", { name: "Extensions" })).toBeTruthy();
-    expect(useExtStoreUI.getState().browse).toBe("home");
+    expect(useExtStoreUI.getState().filters).toEqual(NO_FILTERS);
     expect(useExtStoreUI.getState().kit).toBe("essentials");
   });
 

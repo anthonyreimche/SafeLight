@@ -8,15 +8,17 @@ The Extensions window builds your listing page from your repo. You don't host an
 
 ## Thumbnail
 
-**Browse grid:** each card shows your manifest `icon`, or else the owner's avatar. Declaring an icon is the only way to get a distinct thumbnail in the grid.
+**Cards:** each card shows your manifest `icon`, or else the owner's avatar. Declaring an icon is the only way to get a distinct thumbnail.
 
-- Add `"icon": "icon.png"` to `safelight.json`: a path relative to the repo's default branch, or an absolute `https:` URL. Square, about 256×256, reads best.
+- Add `"icon": "icon.png"` to `safelight.json`: a path relative to the repo's default branch, or an absolute `https:` URL. Cards are twice as wide as they are high, so 1280×640 fills one.
 
-**Detail view:** uses the first available of the manifest `icon`, the repo's GitHub social preview (Settings ▸ General ▸ Social preview, 1280×640), and the owner's avatar.
+**Featured on Home:** a verified extension can lead the home page on a large tile. It shows the first of these it has: the first moving picture in your README (an animated WebP, GIF or PNG), the first still one, your thumbnail, the owner's avatar. Pictures narrower than 320 px and SVGs count as badges. While a clip isn't playing, the tile shows the README's first still picture, or else the first of your manifest's `screenshots`.
+
+**Your page** has no picture above the README while it's open beside the list: your README brings its own. Over the whole window it shows the first available of the manifest `icon`, the repo's GitHub social preview (Settings ▸ General ▸ Social preview, 1280×640), and the owner's avatar.
 
 ## README
 
-Your repo's `README.md` is rendered on your listing page, with relative image links resolved against the default branch. It is the main description users read, so lead with what the extension does and a screenshot.
+Your repo's `README.md` is rendered on your listing page, with relative image links resolved against the default branch. It is the main description users read, so lead with what the extension does and a clip or screenshot of it. The page shows the extension's name already, so a heading at the very top is left out. When the README has pictures, the strip of manifest `screenshots` is left out too.
 
 ## Metadata
 
@@ -31,7 +33,7 @@ Safelight installs and updates an extension from its newest **GitHub Release** w
 
 **Tag = version.** Tag a release with the manifest's version, with or without a `v` (`v1.3.0` or `1.3.0`). The `version` in `safelight.json` at that tag must match: Safelight refuses a release that says otherwise. Tags that aren't versions (`nightly`) and drafts are ignored.
 
-**Release notes** show on your listing page under "What's new" and in the Updates tab, so write them for users.
+**Release notes** show on your listing page under "What's new" and under Updates, so write them for users.
 
 **Pre-releases.** Mark a release as a pre-release, or tag it like `v1.4.0-beta.1`. Safelight installs one only when a user picks it from the version list. After that, they're offered newer pre-releases until a full release passes them.
 
@@ -54,7 +56,7 @@ It builds (`npm ci` and `npm run build`, when your repo has them), fails if `saf
 
 ## Get it listed
 
-Tag the GitHub repo with the **`safelight-extension`** topic so it appears in the Browse section of the Extensions window. Users can also install any repo by `owner/repo` without the topic.
+Tag the GitHub repo with the **`safelight-extension`** topic so it appears in the Extensions window. Users can also install any repo by `owner/repo` without the topic.
 
 ## Registry requests
 

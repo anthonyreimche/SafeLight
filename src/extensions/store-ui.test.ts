@@ -20,6 +20,7 @@ import {
   type ExtUpdateInfo,
 } from "./store-ui.ts";
 import { FALLBACK_VOCABULARY } from "./store-categories.ts";
+import { NO_FILTERS } from "./store-filters.ts";
 import type { ExtensionRelease, ExtensionRepoMeta, StoreVocabulary } from "./types.ts";
 
 const LS_UPDATES = "sl_ext_updates";
@@ -97,8 +98,9 @@ beforeEach(() => {
     readme: {},
     releases: {},
     updates: {},
-    browse: "home",
-    railExpanded: false,
+    query: "",
+    home: true,
+    filters: NO_FILTERS,
     vocabulary: FALLBACK_VOCABULARY,
     kits: null,
     kit: null,
@@ -493,63 +495,89 @@ describe("loadReleases", () => {
   });
 });
 
-describe("browse navigation", () => {
-  it("starts on the home page with the category list open", async () => {
+describe("finding your way", () => {
+  const state = () => useExtStoreUI.getState();
+  beforeEach(() => state().goHome());
+
+  it("starts on the home page with nothing chosen", async () => {
     vi.resetModules();
-    const fresh = await import("./store-ui.ts");
-    const state = fresh.useExtStoreUI.getState();
-    expect(state).toMatchObject({ browse: "home", group: null, railExpanded: true });
-    expect(state.vocabulary).toEqual(FALLBACK_VOCABULARY);
+    const fresh = (await import("./store-ui.ts")).useExtStoreUI.getState();
+    expect(fresh).toMatchObject({ home: true, filters: NO_FILTERS, query: "", dev: false, kit: null });
+    expect(fresh.vocabulary).toEqual(FALLBACK_VOCABULARY);
   });
 
-  it("opens a category from a detail page, expanding the list", () => {
-    useExtStoreUI.getState().openDetail("acme/tool");
-    useExtStoreUI.getState().openCategory("tone");
-    expect(useExtStoreUI.getState()).toMatchObject({
-      browse: "tone",
-      railExpanded: true,
-      view: "list",
-      selected: null,
-    });
+  it("leaves Home and the open extension as something is chosen to filter by", () => {
+    state().openDetail("acme/tool");
+    state().setFullPage(true);
+    state().setFilters((f) => ({ ...f, types: ["panel"] }));
+    expect(state()).toMatchObject({ home: false, view: "list", selected: null, fullPage: false });
+    expect(state().filters).toEqual({ ...NO_FILTERS, types: ["panel"] });
   });
 
-  it("goes home, expanding the list", () => {
-    useExtStoreUI.setState({ browse: "tone" });
-    useExtStoreUI.getState().goHome();
-    expect(useExtStoreUI.getState()).toMatchObject({ browse: "home", railExpanded: true, view: "list" });
+  it("lists updates alone: choosing them drops the rest, and choosing anything else leaves them", () => {
+    state().openCategory("tone");
+    state().setFilters((f) => ({ ...f, show: "updates" }));
+    expect(state().filters).toEqual({ ...NO_FILTERS, show: "updates" });
+    state().setFilters((f) => ({ ...f, types: ["panel"] }));
+    expect(state().filters).toEqual({ ...NO_FILTERS, types: ["panel"] });
   });
 
-  it("toggles the list without navigating", () => {
-    useExtStoreUI.setState({ browse: "tone" });
-    useExtStoreUI.getState().toggleRail();
-    expect(useExtStoreUI.getState()).toMatchObject({ browse: "tone", railExpanded: true });
-    useExtStoreUI.getState().toggleRail();
-    expect(useExtStoreUI.getState().railExpanded).toBe(false);
+  it("stays on the list when the last filter is taken off", () => {
+    state().openCategory("tone");
+    state().setFilters(NO_FILTERS);
+    expect(state().home).toBe(false);
   });
 
-  it("keeps the open category across a detail round-trip", () => {
-    useExtStoreUI.getState().openCategory("look");
-    useExtStoreUI.getState().openDetail("acme/tool");
-    useExtStoreUI.getState().back();
-    expect(useExtStoreUI.getState().browse).toBe("look");
+  it("opens one category, everything, or Home by name", () => {
+    state().setFilters({ ...NO_FILTERS, withoutAi: true });
+    state().openCategory("tone");
+    expect(state().filters).toEqual({ ...NO_FILTERS, categories: ["tone"] });
+    state().openCategory("all");
+    expect(state()).toMatchObject({ home: false, filters: NO_FILTERS });
+    state().openCategory("home");
+    expect(state().home).toBe(true);
   });
 
-  it("opens a kit page from a detail page, and leaves it for a category or home", () => {
-    useExtStoreUI.getState().openDetail("acme/tool");
-    useExtStoreUI.getState().openKit("film");
-    expect(useExtStoreUI.getState()).toMatchObject({ kit: "film", view: "list", selected: null });
-    useExtStoreUI.getState().openCategory("tone");
-    expect(useExtStoreUI.getState()).toMatchObject({ browse: "tone", kit: null });
-    useExtStoreUI.getState().openKit("film");
-    useExtStoreUI.getState().goHome();
-    expect(useExtStoreUI.getState()).toMatchObject({ browse: "home", kit: null });
+  it("lists a developer's work alone, the search cleared", () => {
+    state().setQuery("grain");
+    state().setFilters({ ...NO_FILTERS, show: "installed" });
+    state().openAuthor("ann");
+    expect(state()).toMatchObject({ query: "", home: false, filters: { ...NO_FILTERS, author: "ann" } });
   });
 
-  it("keeps the open kit across a detail round-trip", () => {
-    useExtStoreUI.getState().openKit("film");
-    useExtStoreUI.getState().openDetail("acme/tool");
-    useExtStoreUI.getState().back();
-    expect(useExtStoreUI.getState().kit).toBe("film");
+  it("clears the filters and the search on the way Home", () => {
+    state().setQuery("grain");
+    state().openCategory("tone");
+    state().goHome();
+    expect(state()).toMatchObject({ home: true, query: "", filters: NO_FILTERS });
+  });
+
+  it("keeps the filters across an extension's page", () => {
+    state().openCategory("look");
+    state().openDetail("acme/tool");
+    state().back();
+    expect(state().filters.categories).toEqual(["look"]);
+  });
+
+  it("opens a kit page from an extension, and leaves it for a filter, a search or Home", () => {
+    state().openDetail("acme/tool");
+    state().openKit("film");
+    expect(state()).toMatchObject({ kit: "film", home: false, view: "list", selected: null });
+    state().openCategory("tone");
+    expect(state().kit).toBeNull();
+    state().openKit("film");
+    state().setQuery("grain");
+    expect(state().kit).toBeNull();
+    state().openKit("film");
+    state().goHome();
+    expect(state()).toMatchObject({ home: true, kit: null });
+  });
+
+  it("keeps the open kit across an extension's page", () => {
+    state().openKit("film");
+    state().openDetail("acme/tool");
+    state().back();
+    expect(state().kit).toBe("film");
   });
 });
 

@@ -28,12 +28,15 @@ const MAX_NAME = 60;
 const MAX_LABEL = 24;
 const MAX_GROUP_LABEL = 32;
 const MAX_DESCRIPTION = 140;
+const MAX_URL = 2048;
 
 function avatarFor(repo, avatarUrl) {
   if (avatarUrl) return avatarUrl;
   const owner = String(repo).split("/")[0];
   return `https://github.com/${owner}.png?size=120`;
 }
+
+const isHttps = (s) => typeof s === "string" && s.length <= MAX_URL && /^https:\/\//i.test(s);
 
 const uniqueWhere = (list, ok, max) =>
   [...new Set(list.filter((s) => typeof s === "string" && ok(s)))].slice(0, max);
@@ -59,6 +62,8 @@ function storeFields(e) {
     );
   if (Array.isArray(e.screenshots))
     out.screenshots = uniqueWhere(e.screenshots, (s) => /^https:\/\//i.test(s), MAX_SCREENSHOTS);
+  if (isHttps(e.clip)) out.clip = e.clip;
+  if (isHttps(e.shot)) out.shot = e.shot;
   if (Array.isArray(e.worksWith)) out.worksWith = uniqueWhere(e.worksWith, validRepo, MAX_WORKS_WITH);
   if (e.ai === "local" || e.ai === "server") out.ai = e.ai;
   const deprecated = deprecation(e.deprecated);

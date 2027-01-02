@@ -57,7 +57,7 @@ const mountStore = async (...names: string[]) => {
       <ConfirmDialogHost />
     </>,
   );
-  await user.click(screen.getByRole("button", { name: /^Updates/ }));
+  await user.click(screen.getByRole("radio", { name: "Updates" }));
   return user;
 };
 

@@ -75,7 +75,7 @@ const mount = (props: Partial<Parameters<typeof KitPage>[0]> = {}) => {
 
 beforeEach(() => {
   localStorage.clear();
-  useExtStoreUI.setState({ kitRuns: {}, kitRunning: null, kit: "film", browse: "home" });
+  useExtStoreUI.setState({ kitRuns: {}, kitRunning: null, kit: "film" });
 });
 
 describe("KitPage", () => {
@@ -166,12 +166,5 @@ describe("KitPage", () => {
   it("offers no Install all when everything is installed", () => {
     mount({ installed: new Set(KIT.extensions.map((e) => e.repo)) });
     expect(screen.queryByRole("button", { name: /^Install all/ })).toBeNull();
-  });
-
-  it("goes back to the Browse home", async () => {
-    const user = userEvent.setup();
-    mount();
-    await user.click(screen.getByRole("button", { name: "← Browse" }));
-    expect(useExtStoreUI.getState()).toMatchObject({ kit: null, browse: "home" });
   });
 });

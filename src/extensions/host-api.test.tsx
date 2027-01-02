@@ -468,7 +468,7 @@ describe("api.extensions.openStore", () => {
   it("opens the store on a category", () => {
     useExtStoreUI.getState().goHome();
     api().extensions.openStore("preset");
-    expect(useExtStoreUI.getState().browse).toBe("preset");
+    expect(useExtStoreUI.getState().filters.categories).toEqual(["preset"]);
   });
 });
 

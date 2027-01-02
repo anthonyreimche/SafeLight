@@ -12,6 +12,8 @@
 import { useEffect } from "react";
 import { ExtensionManagerPanel } from "@/extensions/ExtensionManagerPanel";
 import { StoreExpanded } from "@/extensions/StoreCards";
+import { StoreSearch } from "@/extensions/StoreSearch";
+import { useExtStoreUI } from "@/extensions/store-ui";
 import { useMarkUpdatesSeen } from "@/extensions/seen-updates";
 import { getSettings, updateSettings, useSettings } from "@/state/settings-store";
 import { useT } from "@/i18n";
@@ -35,10 +37,15 @@ export function ExtensionsDialog() {
   const maximized = useSettings((s) => s.extensionsMaximized);
   const t = useT();
   useMarkUpdatesSeen(open);
-  // Esc closes the dialogue, via the shared modal stack (topmost first).
+  // Esc empties the search, then closes the dialogue, via the shared modal stack
+  // (topmost first).
   useEffect(() => {
     if (!open) return;
-    return pushEscapeHandler(closeExtensions);
+    return pushEscapeHandler(() => {
+      const { query, setQuery } = useExtStoreUI.getState();
+      if (query) setQuery("");
+      else closeExtensions();
+    });
   }, [open]);
   if (!open) return null;
 
@@ -49,6 +56,7 @@ export function ExtensionsDialog() {
       onClose={closeExtensions}
       maximized={maximized}
       onToggleMaximize={toggleMaximized}
+      titlebar={<StoreSearch />}
     >
       <div className="flex min-h-0 flex-1">
         <StoreExpanded.Provider value={maximized}>

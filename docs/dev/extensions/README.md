@@ -217,7 +217,7 @@ When a new extension takes over from an old one, people who have both end up wit
 
 - The registry reads it when it rebuilds (every hour), so people who already have the old extension see it without updating it. Keep the `safelight-extension` topic on the old repo, or the registry stops listing it.
 - The Extensions window shows a Discontinued bar on the old extension, with your message (at most 140 characters), Install replacement and Uninstall. Without a `message` the bar says it is no longer maintained.
-- Browse no longer offers it. A search still finds it, listed last.
+- The library no longer offers it. A search still finds it, listed last.
 - `"deprecated": true` marks it with no replacement or message.
 - Without editing the old repository, fill in the registry's **Replace an extension** or **Discontinue an extension** form instead ([Registry requests](publishing.md#registry-requests)). The registry's mark wins over the manifest's.
 
