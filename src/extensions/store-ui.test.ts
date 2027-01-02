@@ -573,6 +573,15 @@ describe("finding your way", () => {
     expect(state()).toMatchObject({ home: true, kit: null });
   });
 
+  it("leaves a page that fills the window for a search's results, and keeps one beside the list", () => {
+    state().openDetail("acme/tool");
+    state().setQuery("grain");
+    expect(state()).toMatchObject({ query: "grain", view: "detail", selected: "acme/tool" });
+    state().setFullPage(true);
+    state().setQuery("grainy");
+    expect(state()).toMatchObject({ query: "grainy", view: "list", selected: null, fullPage: false });
+  });
+
   it("keeps the open kit across an extension's page", () => {
     state().openKit("film");
     state().openDetail("acme/tool");

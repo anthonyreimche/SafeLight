@@ -132,6 +132,12 @@ describe("StoreHome", () => {
     expect(props.onOpen).toHaveBeenLastCalledWith("ann/plain", ["ann/glow", "ann/film", "ann/composite", "ann/plain"]);
   });
 
+  it("holds a category's pictures to their box, so a tall one can't stretch the row", () => {
+    mount();
+    const box = screen.getByRole("button", { name: "Looks" }).querySelector("img")!.parentElement!;
+    expect(box.className.split(" ")).toEqual(expect.arrayContaining(["aspect-[2/1]", "min-h-0"]));
+  });
+
   it("opens a category from its pictures, and everything new from See all", async () => {
     const user = userEvent.setup();
     mount();
