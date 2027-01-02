@@ -147,7 +147,7 @@ function UpdatesTag() {
     <span
       aria-hidden="true"
       data-tag="updates"
-      className={`${tagCls} top-0.5 right-1 h-2 w-2 rounded-full bg-accent ring-1 ring-on-accent`}
+      className={`${tagCls} top-px right-[3px] h-[7px] w-[7px] rounded-full bg-accent ring-1 ring-on-accent`}
     />
   );
 }
@@ -158,12 +158,12 @@ function DownloadingTag() {
       aria-hidden="true"
       data-tag="downloading"
       viewBox="0 0 12 12"
-      width="12"
-      height="12"
+      width="11"
+      height="11"
       strokeWidth="2"
       strokeLinejoin="round"
       paintOrder="stroke"
-      className={`${tagCls} sl-breathe top-0 right-0.5 fill-accent stroke-on-accent`}
+      className={`${tagCls} sl-breathe -top-px right-px fill-accent stroke-on-accent`}
     >
       <path d="M4.5 1.5h3v4h3L6 10.5 1.5 5.5h3z" />
     </svg>
