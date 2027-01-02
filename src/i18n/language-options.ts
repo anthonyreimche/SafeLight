@@ -11,23 +11,15 @@ import { offeredLanguages, resolveLanguage, systemLanguages, type LanguageSettin
 export interface LanguageOption {
   value: LanguageSetting;
   label: string;
-  /** Who translated it, and whether it still needs someone to read it. */
+  /** Who translated it, when that is known. */
   note?: string;
 }
 
 const SHIPPED: readonly ShippedLanguage[] = LANGUAGES;
 
-/** The languages Safelight comes with that no native speaker has read, by name. */
-export const needingReader = (): string[] => SHIPPED.filter((l) => l.needsReader).map((l) => l.name);
-
 function translationNote(code: string, t: Translate): string | undefined {
-  const { community, needsReader, translators } = SHIPPED.find((l) => l.code === code) ?? {};
-  const names = translators && listed(translators);
-  const said = [
-    names && t(community ? "language.note.community" : "language.note.corrected", { names }),
-    needsReader && t("language.note.needsReader"),
-  ];
-  return said.filter(Boolean).join("\n") || undefined;
+  const { community, translators } = SHIPPED.find((l) => l.code === code) ?? {};
+  return translators && t(community ? "language.note.community" : "language.note.corrected", { names: listed(translators) });
 }
 
 export interface LanguageChoice {

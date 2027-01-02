@@ -145,7 +145,11 @@ function jsonOf(text: string): unknown {
  *  Safelight can use; the texts themselves are judged by reviewText. */
 export function parseLanguageFile(text: string): LanguageFile {
   if (text.length > MAX_FILE_BYTES) throw new LanguageFileError("languageFile.tooLarge");
-  const data = jsonOf(text);
+  return languageFileOf(jsonOf(text));
+}
+
+/** The language file `data`, read from JSON or from text, holds. */
+export function languageFileOf(data: unknown): LanguageFile {
   if (!isObject(data) || typeof data.safelightLanguage !== "number") throw new LanguageFileError("languageFile.notOne");
   if (data.safelightLanguage > FORMAT) throw new LanguageFileError("languageFile.newer");
   const code = canonicalTag(data.code);

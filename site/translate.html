@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Translate · Safelight</title>
-<meta name="description" content="Put Safelight into your language, or correct one it has. Check your language file here, then send it in.">
+<meta name="description" content="Put Safelight into your language, or correct a word in it. Write on this page, then send it in.">
 <meta property="og:title" content="Translate · Safelight">
-<meta property="og:description" content="Put Safelight into your language, or correct one it has. Check your language file here, then send it in.">
+<meta property="og:description" content="Put Safelight into your language, or correct a word in it. Write on this page, then send it in.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://anthonyreimche.github.io/SafeLight/site/translate.html">
 <meta property="og:image" content="https://anthonyreimche.github.io/SafeLight/site/shots/og-yours.jpg">
@@ -16,50 +16,126 @@
 <link rel="stylesheet" href="fonts/afacad.css">
 <link rel="stylesheet" href="look.css">
 <style>
-/* One box for the file, and what was found in it. Below it, how to make one. */
-.part{padding:32px var(--pad) 40px;border-bottom:1px solid var(--line);scroll-margin-top:64px}
+/* The side finds a language, then a text. The main part holds the languages, then the texts, then how to send them. */
+.split{scroll-margin-top:64px}
+.part{padding:28px var(--pad) 32px;border-bottom:1px solid var(--line)}
 .part:last-child{border-bottom:0}
-.part h2{overflow-wrap:anywhere;font-weight:700;font-size:44px;line-height:1;letter-spacing:-.035em;text-wrap:balance}
-.part p{max-width:36em;margin-top:10px;text-wrap:pretty}
-.part .spec,.spec{color:var(--quiet);font-size:18px}
-.drop{display:grid;justify-items:start;gap:6px;min-height:260px;align-content:center;padding:32px var(--pad);background:var(--head);border-bottom:1px solid var(--line);cursor:pointer}
-.drop b{font-size:44px;line-height:1;letter-spacing:-.035em}
-.drop .cta{margin-top:14px}
-.drop:hover .cta{background:color-mix(in srgb,var(--accent) 88%,var(--text))}
-.drop.over{background:var(--accent);color:var(--on)}
-.drop.over .spec{color:inherit}
-.drop.over .cta{background:var(--on);color:var(--accent)}
-.drop:focus-within{outline:3px solid var(--accent);outline-offset:-3px}
-.found{scroll-margin-top:64px}
-.found h2+p{font-size:25px;line-height:1.3}
-.bar{position:relative;height:14px;max-width:36em;margin-top:18px;background:var(--raised)}
+.part h2,.head h2{overflow-wrap:anywhere;font-weight:700;font-size:44px;line-height:1;letter-spacing:-.035em}
+.part h2:focus,.head h2:focus{outline:0}
+.part p{max-width:36em;text-wrap:pretty}
+.spec{color:var(--quiet);font-size:18px}
+.link{min-height:24px;text-decoration:underline;text-underline-offset:4px}
+.field{width:100%;padding:9px 14px;border:0;border-radius:min(var(--round),8px);background:#fff;color:#1a1a1a;font:inherit;font-size:20px;line-height:1.3;box-shadow:inset 0 0 0 1px #767676}
+.field:focus-visible{outline-offset:0}
+
+.tongues{display:grid;gap:0 24px;margin-top:14px;padding:0;list-style:none}
+.tongues a{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 10px;min-height:38px;padding:5px 0;text-decoration:none}
+.tongues a:hover b{text-decoration:underline;text-decoration-color:var(--accent);text-decoration-thickness:3px;text-underline-offset:5px}
+.tongues span{color:var(--quiet);font-size:17px}
+#shipped{grid-template-columns:repeat(2,minmax(0,1fr))}
+#shipped b{font-size:30px;line-height:1.2}
+#others{display:block;columns:3;column-gap:24px}
+#others li{break-inside:avoid}
+.side h2{font-weight:700;font-size:18px}
+#yours{margin-top:8px}
+.reach .spec{margin-top:6px;font-size:17px}
+.reach p.spec+p.spec{margin-top:9px}
+
+.says:empty{display:none}
+.says{position:sticky;top:64px;z-index:4;display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;padding:14px var(--pad);background:var(--text);color:var(--bg)}
+
+.head{padding:20px var(--pad) 22px;background:var(--head);border-bottom:1px solid var(--line)}
+.head h2{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;margin-top:6px}
+.head h2 span{color:var(--quiet);font-weight:400;font-size:25px;letter-spacing:0}
+.head p{margin-top:8px}
+.bar{position:relative;height:14px;margin-top:16px;background:var(--raised)}
 .bar i{position:absolute;inset:0 auto 0 0;background:var(--accent)}
 .bar b{position:absolute;top:-5px;bottom:-5px;width:2px;background:var(--text)}
-.bar span{position:absolute;top:22px;translate:-50%;color:var(--quiet);font-size:17px;line-height:1}
-.bar+p{margin-top:38px}
-.bar+.cta{margin-top:48px}
-.found .cta{margin-top:20px}
-.found h3{margin-top:28px;font-weight:700;font-size:22px;line-height:1.15}
-.refused{max-width:44em;max-height:420px;margin:10px 0 0;padding:0;overflow-y:auto;list-style:none;scrollbar-width:thin;scrollbar-color:var(--raised) transparent}
-.refused li{padding:10px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
-.refused span{display:block;color:var(--quiet);font-size:18px}
-.steps{display:grid;gap:0;margin:20px 0 0;padding:0;list-style:none;counter-reset:step}
-.steps li{display:grid;grid-template-columns:44px minmax(0,1fr);padding:12px 0;border-top:1px solid var(--line);counter-increment:step}
-.steps li::before{content:counter(step);font-weight:700;font-size:25px;line-height:1.1}
-.steps p{margin:0}
-.languages{margin:0;padding:0;list-style:none}
-.languages li{padding:9px 0;border-bottom:1px solid var(--line)}
-.languages li:last-child{border-bottom:0}
-.languages b{display:block;font-size:20px}
-.languages span{color:var(--quiet);font-size:17px}
-.side .reach>h2{font-weight:700;font-size:18px}
-/* Beside the file, the side's own button sends it in. */
-@media (min-width:1061px){.found .send{display:none}}
-@media (max-width:1060px){.split .reach{order:3;border-top:1px solid var(--line)}.part h2,.drop b{font-size:38px}.found h2+p{font-size:22px}.drop{min-height:220px}}
-.no-script .drop{display:none}
+.kept{display:flex;flex-wrap:wrap;align-items:center;gap:0 18px}
+.kept .link{color:var(--quiet);font-size:18px}
+
+.show{display:flex;gap:6px;margin-top:8px}
+.show button{min-height:38px;padding:0 12px;border-radius:min(var(--round),8px);background:var(--raised)}
+.show button:hover{background:color-mix(in srgb,var(--raised) 85%,var(--text))}
+.show [aria-pressed=true],.show [aria-pressed=true]:hover{background:var(--accent);color:var(--on);font-weight:700}
+.parts{margin:0}
+.parts button[data-empty]{color:var(--quiet)}
+.parts-toggle{display:none}
+
+.texts h3{padding:26px var(--pad) 10px;font-weight:700;font-size:25px;line-height:1.1;letter-spacing:-.02em}
+.texts ul{padding:0;list-style:none}
+.text{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 28px;padding:12px var(--pad);border-top:1px solid var(--line)}
+/* Browsers that size a box by its text need not draw those out of sight. */
+.fits .text{content-visibility:auto;contain-intrinsic-size:auto 68px}
+.english{padding-top:9px;line-height:1.3;white-space:pre-line;overflow-wrap:anywhere}
+.english small,.box small{display:block;color:var(--quiet);font-size:17px}
+.english p+p{margin-top:8px}
+.box+.box{margin-top:8px}
+.box textarea{display:block;min-height:44px;resize:none;overflow:hidden;field-sizing:content;scroll-margin:96px 0 130px}
+.chip{padding:0 5px;border-radius:min(var(--round),4px);background:var(--raised);font-weight:700}
+.chip:hover{background:var(--accent);color:var(--on)}
+.says-of:empty{display:none}
+.says-of{margin-top:6px;color:var(--quiet);font-size:17px;line-height:1.3;overflow-wrap:anywhere}
+.says-of .wrong{color:var(--text);font-weight:700}
+.text[data-state=refused] textarea{box-shadow:inset 0 0 0 3px var(--text)}
+.text[data-own] textarea{box-shadow:inset 0 0 0 1px #767676,inset 5px 0 0 var(--accent)}
+.text[data-state=refused][data-own] textarea{box-shadow:inset 0 0 0 3px var(--text)}
+.after{display:flex;flex-wrap:wrap;gap:12px;padding:24px var(--pad) 32px;border-top:1px solid var(--line)}
+.none{padding:32px var(--pad)}
+
+.answers{display:grid;gap:16px;max-width:30em;margin-top:18px}
+.answers label{display:block;margin-bottom:5px;font-weight:700}
+.ways{display:grid;grid-template-columns:1fr 1fr;gap:28px;padding:0}
+.ways>div{padding:26px 0 30px}
+.ways>div:first-child{padding-left:var(--pad)}
+.ways>div:last-child{padding-right:var(--pad)}
+.ways h3,.preview h3{font-weight:700;font-size:25px;line-height:1.1}
+.ways p,.preview p{margin-top:8px}
+.part h2+.spec{margin-top:10px}
+.ways .cta{margin-top:16px}
+.copies{display:flex;flex-wrap:wrap;align-items:center;gap:0 18px}
+.preview pre{max-height:420px;margin-top:12px;padding:14px;overflow:auto;background:var(--deep);font:inherit;font-size:18px;white-space:pre-wrap;overflow-wrap:anywhere}
+
+.get label.cta{cursor:pointer}
+.get label.cta:focus-within{outline:3px solid var(--accent);outline-offset:3px}
+.over .main,.over .side{background:color-mix(in srgb,var(--accent) 25%,var(--bg))}
+.no-script .side .find,.no-script .side .get,.no-script #add{display:none}
+
+@media (max-width:1060px){
+  .part h2,.head h2{font-size:38px}
+  .tongues a{min-height:44px}
+  #others{columns:2}
+  .split .side .find{order:1;border-bottom:0}
+  .split .reach{order:2}
+  .at-start .split .reach{order:5;border-top:1px solid var(--line)}
+  .at-start .split .get{order:4}
+  .parts-toggle{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:44px;font-weight:700}
+  .parts-toggle::after{content:"";width:8px;height:8px;margin-right:4px;border:solid;border-width:0 2px 2px 0;rotate:45deg}
+  .parts-toggle[aria-expanded=true]::after{rotate:225deg}
+  .parts-toggle[aria-expanded=false]+.parts{display:none}
+  .at-work .split .reach{padding-top:0;padding-bottom:8px}
+  .at-work .get{position:sticky;bottom:0;z-index:5;background:var(--bg);padding:10px 20px}
+  .at-work .get small{display:none}
+  .at-sending .split .reach{display:none}
+  .at-sending .split .main{border-top:0}
+  .at-work.searching .head{display:none}
+  .show button{min-height:44px}
+  .link{min-height:44px}
+}
+@media (max-width:700px){
+  #shipped{grid-template-columns:minmax(0,1fr)}
+  .text{grid-template-columns:minmax(0,1fr)}
+  .fits .text{contain-intrinsic-size:auto 110px}
+  .english{padding-top:0}
+  .ways{grid-template-columns:minmax(0,1fr);gap:0}
+  .ways>div{padding:22px var(--pad) 26px!important}
+  .ways>div+div{border-top:1px solid var(--line)}
+  .ways .cta{width:100%}
+}
+@media (max-width:480px){#others span{display:none}}
 </style>
 </head>
-<body data-skin="solar-light" data-controls="stock">
+<body class="at-start" data-skin="solar-light" data-controls="stock">
 <nav class="nav" aria-label="Main">
 <a class="brand" href="index.html" aria-label="Safelight home"><img src="img/logo-icon.png" alt="" width="57" height="34">Safelight</a>
 <div class="nav-links">
@@ -72,51 +148,71 @@
 
 <header class="top">
 <h1><span class="half-title">More <em>language</em>,</span> <span class="half-title">less <em>languish</em>.</span></h1>
-<p>Put Safelight into your language, or correct a word in one it has. Your texts then come with Safelight for everyone.</p>
+<p>Put Safelight into your language, or correct a word in it. Write here, send it in, and it comes with Safelight for everyone.</p>
 </header>
 
 <div class="split">
 <main class="main">
-<label class="drop" id="drop">
-<b>Drop your language file here</b>
-<span class="spec">It's checked on this page and isn't sent anywhere.</span>
-<span class="cta">Choose the file</span>
-<input class="sr" id="file" type="file" accept=".json,.txt,application/json,text/plain" aria-label="Your language file">
-</label>
-<section class="part found" id="found" aria-live="polite" tabindex="-1" hidden></section>
-<section class="part" id="how" aria-labelledby="how-title">
-<h2 id="how-title">How to translate</h2>
-<ol class="steps">
-<li><p>In Safelight, open <b>Preferences ▸ Interface</b> and choose <b>Save texts to translate…</b> under <b>Language</b>. You get a file with every text in English and a place for its translation.</p></li>
-<li><p>Open it in a text editor and write between the quotation marks after <b>"translation"</b>. Names in braces, such as <b>{name}</b>, stay as they are. You can stop anywhere: an empty text shows in English.</p></li>
-<li><p>Load it with <b>Add from a file…</b> to see your words in place, as often as you like.</p></li>
-<li><p>Check it here and send it in with the form on GitHub, which needs a free account. A reply there says what was taken. Edit the form to send a newer file.</p></li>
-</ol>
-<p>The <a href="https://github.com/anthonyreimche/SafeLight/blob/main/docs/user/user-guide.md#adding-or-correcting-a-language" target="_blank" rel="noopener">manual</a> has the details.</p>
+<p class="says" id="says" role="status"></p>
+<div id="pick">
+<section class="part" id="correct" aria-labelledby="correct-title">
+<h2 id="correct-title">Correct a language</h2>
+<ul class="tongues" id="shipped">
+<li><a href="#fr"><b lang="fr">Français</b><span>French</span></a></li>
+<li><a href="#de"><b lang="de">Deutsch</b><span>German</span></a></li>
+<li><a href="#zh-Hans"><b lang="zh-Hans">简体中文</b><span>Simplified Chinese</span></a></li>
+<li><a href="#zh-Hant"><b lang="zh-Hant">繁體中文</b><span>Traditional Chinese</span></a></li>
+</ul>
 </section>
-<section class="part" id="after" aria-labelledby="after-title">
-<h2 id="after-title">What becomes of it</h2>
-<p>A new language comes with Safelight once 80% of Safelight's own texts are translated. The rest shows in English. Corrections can be as small as one word.</p>
-<p>Your name stands beside the language, here and in Safelight, and the texts are shared under Safelight's licence, the GPL v3.</p>
-<p>Each extension keeps its texts with its own code. Those in your file work in your own Safelight, but don't go in from here yet.</p>
+<section class="part" id="add" aria-labelledby="add-title">
+<h2 id="add-title">Add a language</h2>
+<ul class="tongues" id="others"></ul>
 </section>
+<noscript><p class="part">Writing on this page needs JavaScript. You can also <a href="https://github.com/anthonyreimche/SafeLight/blob/main/docs/user/user-guide.md#adding-or-correcting-a-language">translate in a file</a>.</p></noscript>
+</div>
+<div id="work" hidden>
+<section class="head" aria-labelledby="language">
+<a class="link spec" href="#">All languages</a>
+<h2 id="language" tabindex="-1"></h2>
+<div class="bar" id="bar" aria-hidden="true"><i></i><b></b></div>
+<p class="kept"><span id="progress"></span><span class="spec" id="kept"></span><button type="button" class="link" id="save">Save as a file</button><button type="button" class="link" id="clear">Clear my work</button></p>
+<p class="spec">Names in braces, such as <b>{count}</b>, are filled in by Safelight: keep them, or press one to put it in. <b>Enter</b> goes to the next text.</p>
+</section>
+<p class="sr" id="wrong" role="status"></p>
+<div class="texts" id="texts"></div>
+<div class="after" id="after"><button type="button" class="cta small plain" id="more"></button><button type="button" class="cta small" id="next"></button></div>
+</div>
+<div id="sending" hidden></div>
 </main>
 
 <div class="side">
+<div class="find" role="search">
+<label for="search" id="search-label">Find your language</label>
+<input class="search" id="search" type="search" placeholder="Polski, Polish or pl" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+<p class="said" id="said" role="status"></p>
+<div id="yours" hidden><h2>Go on with</h2><ul class="picks" id="yours-list"></ul></div>
+<div class="show" id="show" role="group" aria-label="Show" hidden>
+<button type="button" data-show="all" aria-pressed="true">All</button>
+<button type="button" data-show="to-do" aria-pressed="false">To do</button>
+<button type="button" data-show="own" aria-pressed="false">Yours</button>
+</div>
+</div>
 <div class="reach">
-<h2>Languages</h2>
-<ul class="languages" id="languages">
-<li><b lang="en">English</b><span>What the others are translated from</span></li>
-<li><b lang="fr">Français</b><span>Not read by a native speaker yet</span></li>
-<li><b lang="de">Deutsch</b><span>Not read by a native speaker yet</span></li>
-<li><b lang="zh-Hans">简体中文</b><span>Not read by a native speaker yet</span></li>
-<li><b lang="zh-Hant">繁體中文</b><span>Not read by a native speaker yet</span></li>
-</ul>
-<p class="with">If one of these is yours, reading it and putting it right helps the most. Any other language is welcome too.</p>
+<div id="start">
+<h2>What becomes of it</h2>
+<p class="spec">A correction can be one word.</p>
+<p class="spec">A new language comes with Safelight from 80% of its texts. The rest shows in English.</p>
+<p class="spec">Your name stands beside the language, if you like.</p>
+</div>
+<div id="finder" hidden>
+<button type="button" class="parts-toggle" id="parts-toggle" aria-expanded="false" aria-controls="parts"></button>
+<ul class="picks parts" id="parts" aria-label="Parts of Safelight"></ul>
+</div>
 </div>
 <div class="get">
-<a class="cta" id="send" href="https://github.com/anthonyreimche/SafeLight/issues/new?template=translation.yml" target="_blank" rel="noopener">Send it in on GitHub</a>
-<small id="send-says">It opens a form. Attach your file there.</small>
+<label class="cta plain" id="open">Open a file from Safelight<input class="sr" id="file" type="file" accept=".json,.txt,application/json,text/plain"></label>
+<a class="cta" id="send" href="#" hidden>Send it in</a>
+<small id="get-says">You can also drop it on this page.</small>
 </div>
 </div>
 </div>
@@ -137,6 +233,7 @@
 
 <script src="look.js"></script>
 <script src="translation-rules.js"></script>
+<script src="translate-work.js"></script>
 <script src="translate.js"></script>
 </body>
 </html>
