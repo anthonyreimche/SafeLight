@@ -18,6 +18,7 @@ import { FALLBACK_VOCABULARY } from "./store-categories";
 import { updateSettings, useSettings } from "@/state/settings-store";
 import { textIn } from "@/i18n/i18n.test-support";
 import { useTrust } from "./trust";
+import { CORE_EXTENSION_ID } from "./core-extension";
 
 const ID = "acme.widget";
 
@@ -102,6 +103,32 @@ describe("ExtensionDetail and a workspace's kept version", () => {
     } finally {
       useRunningPlugins.setState({ ids: [], instances: [] });
     }
+  });
+});
+
+describe("ExtensionDetail icon", () => {
+  const icon = () => document.querySelector("img")?.getAttribute("src");
+
+  it("is the bulb for Safelight's own entry", () => {
+    mount(null, { ...target, repo: null, id: CORE_EXTENSION_ID, name: "Safelight", manifest: undefined, locked: true });
+    expect(icon()).toContain("safelight-icon");
+  });
+
+  it("keeps the shape of the cards for a picture, and a square for the author's avatar", () => {
+    const frame = () => document.querySelector("img")?.parentElement?.className;
+    mount(null, { ...target, manifest: { ...target.manifest!, icon: "https://example.com/icon.jpg" } });
+    expect(frame()).toContain("aspect-[2/1]");
+    cleanup();
+    useExtStoreUI.setState({ meta: { "acme/widget": { status: "ready", data: { ownerAvatarUrl: "https://example.com/me.png" } } } } as never);
+    mount(null);
+    expect(icon()).toBe("https://example.com/me.png");
+    expect(frame()).toContain("w-12");
+    useExtStoreUI.setState({ meta: {} });
+  });
+
+  it("is left empty for another extension without a repository", () => {
+    mount(null, { ...target, repo: null, id: "acme.local", manifest: undefined });
+    expect(icon()).toBeUndefined();
   });
 });
 

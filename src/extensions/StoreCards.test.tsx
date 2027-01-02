@@ -12,6 +12,7 @@ import { ExtensionCard, Shelf, StoreExpanded, cardTag } from "./StoreCards";
 import { useExtStoreUI } from "./store-ui";
 import { FALLBACK_VOCABULARY as V } from "./store-categories";
 import type { ExtensionSearchResult } from "./types";
+import { CORE_EXTENSION_ID } from "./core-extension";
 
 const result = (over: Partial<ExtensionSearchResult> = {}): ExtensionSearchResult => ({
   fullName: "acme/warp",
@@ -77,6 +78,38 @@ describe("ExtensionCard", () => {
     }
   });
 
+  const localCard = (id: string, name: string) => (
+    <ExtensionCard
+      index={0}
+      result={result({ fullName: id, name })}
+      thumb={null}
+      installing={false}
+      disabled={false}
+      onOpen={() => {}}
+      onInstall={() => {}}
+      manage={{
+        id,
+        version: "3.4.0",
+        enabled: true,
+        locked: id === CORE_EXTENSION_ID,
+        local: true,
+        discontinued: null,
+        onToggle: () => {},
+        menu: [],
+        onInstallReplacement: () => {},
+      }}
+    />
+  );
+
+  it("gives Safelight's own entry its bulb, and another extension without a repository its letter", () => {
+    const { container, rerender } = render(localCard(CORE_EXTENSION_ID, "Safelight"));
+    expect(container.querySelector("img")?.getAttribute("src")).toContain("safelight-icon");
+    expect(screen.queryByText("S")).toBeNull();
+    rerender(localCard("acme.local", "Warp"));
+    expect(container.querySelector("img")).toBeNull();
+    screen.getByText("W");
+  });
+
   it("shows the tag on the card", () => {
     render(
       <ExtensionCard
@@ -109,11 +142,10 @@ describe("ExtensionCard", () => {
     expect(screen.queryByText("Colour-Harmonizer")).toBeNull();
   });
 
-  it.each(["picture", "text"] as const)("says on a %s card where the author says the AI model runs, or nothing", (layout) => {
+  it("says where the author says the AI model runs, or nothing", () => {
     const card = (over: Partial<ExtensionSearchResult>) => (
       <ExtensionCard
         index={0}
-        layout={layout}
         result={result(over)}
         thumb={null}
         installing={false}
