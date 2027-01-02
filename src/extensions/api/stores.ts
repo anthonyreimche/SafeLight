@@ -484,6 +484,12 @@ export interface AppSettings {
   /** The plain wheel over a closed dropdown picks the previous or next option;
    *  off, only Shift+wheel does. */
   dropdownWheelSelect: boolean;
+  /** A pen's pressure changes the official brush's opacity, its flow, its
+   *  size. `api.develop.brush.withPressure` follows them. Need Safelight
+   *  3.4.0. */
+  penPressureOpacity: boolean;
+  penPressureFlow: boolean;
+  penPressureSize: boolean;
   /** A field's suggestion list starts with its first entry highlighted, so
    *  Enter takes it; off, Enter keeps what was typed until an arrow key picks
    *  one. Preferences ▸ Interface ▸ Highlight the top suggestion; `TextInput`'s

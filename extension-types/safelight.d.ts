@@ -3838,6 +3838,25 @@ export interface SafelightAPI {
              *  back as it is. For a Shift+click line, pass each of lineDabs' dabs
              *  with the line's heading. Needs Safelight 3.2.10. */
             tipDabs: typeof tipDabs;
+            /** The brush as a pen is pressed in the pointer event `e`: `settings`
+             *  with its opacity, flow and size a share of themselves, each where
+             *  Preferences ▸ Interface lets pressure change it (opacity does unless
+             *  told otherwise). Pass the settings the tool has, by their official
+             *  names, on a stroke's press and on every move. A mouse, a finger and a
+             *  pen with pressure turned off get `settings` back. Leave it off a
+             *  Shift+click line, whose press is only a tap. Needs Safelight 3.4.0. */
+            withPressure: typeof withPressure;
+            /** The dabs a stroke lays as the pointer moves, in place of shouldStamp
+             *  and a dab of your own: from `last`, the dab it laid before, to `dab`,
+             *  where the pointer is now with its settings as pressed. Lay them in
+             *  order and keep the last one as the next move's `last`; an empty list
+             *  lays none. A mouse or a finger lays `dab` once it is `spacing` of the
+             *  radius away, as shouldStamp says. A pen lays one every `spacing` on the
+             *  way, easing from one press to the next, so a light, thin stroke has no
+             *  holes however fast it is, and `dab` when it presses harder without
+             *  moving. For a tip, pass each of them to tipDabs. Needs Safelight
+             *  3.4.0. */
+            strokeDabs: typeof strokeDabs;
             /** The Edge aware switch's start: off, at a middling Sensitivity, as
              *  BrushControls' `edge` takes it. Needs Safelight 3.2.12. */
             edgeDefaults: Readonly<BrushEdge>;
@@ -3863,8 +3882,10 @@ export interface SafelightAPI {
          *  tinted in the red core shows a mask's coverage in, at core's strength
          *  unless `opacity` says otherwise, with each dab's feather, opacity, flow
          *  and erase as the stage bakes them, and its `edge` stencil from Safelight
-         *  3.2.12. It follows a stroke as it grows, drawing only the dabs added;
-         *  the stage's coverage stays the exact one. Needs Safelight 3.2.9. */
+         *  3.2.12. It follows a stroke as it grows, drawing only the dabs added.
+         *  From 3.4.0 it is as strong as the coverage is, holding each stroke to
+         *  its opacity however its dabs overlap, and shows a registered tip's
+         *  shape. Needs Safelight 3.2.9. */
         BrushMaskTint: typeof BrushMaskTint;
         /** The brush's settings in a painting tool's panel, as Masking lays them
          *  out: Size, Feather, Opacity and Flow as whole percentages on the
@@ -5655,6 +5676,12 @@ export interface AppSettings {
     /** The plain wheel over a closed dropdown picks the previous or next option;
      *  off, only Shift+wheel does. */
     dropdownWheelSelect: boolean;
+    /** A pen's pressure changes the official brush's opacity, its flow, its
+     *  size. `api.develop.brush.withPressure` follows them. Need Safelight
+     *  3.4.0. */
+    penPressureOpacity: boolean;
+    penPressureFlow: boolean;
+    penPressureSize: boolean;
     /** A field's suggestion list starts with its first entry highlighted, so
      *  Enter takes it; off, Enter keeps what was typed until an arrow key picks
      *  one. Preferences ▸ Interface ▸ Highlight the top suggestion; `TextInput`'s
@@ -11332,6 +11359,25 @@ export type TipDab<D extends BrushDab> = Omit<D, "strokeStart" | "tip"> & Pick<B
  *  so a seeded source lays the same dabs every time. The round brush (`tip`
  *  undefined) lays `dab` as it is and draws none. */
 declare function tipDabs<D extends BrushDab>(dab: D, tip: BrushTipSettings | undefined, heading: BrushPoint, aspect: number, random: () => number): TipDab<D>[];
+
+// src/modules/develop/brush-pressure.ts
+
+/** What a pointer event says of a press. */
+export type PointerPress = Pick<PointerEvent, "pointerType" | "pressure">;
+
+/** `settings` as pressed in the pointer event `e`: each one Preferences ▸
+ *  Interface lets a pen's pressure change, as a share of itself. Size keeps a
+ *  tenth of itself under the lightest press. */
+declare function withPressure<S extends Partial<BrushSettings>>(settings: S, e: PointerPress): S;
+
+/** The dabs a stroke lays as the pointer moves from `last`, the dab it laid
+ *  before, to `dab`, where the pointer is now with its settings as pressed
+ *  (withPressure). The last of them is the next move's `last`; none until the
+ *  pointer is `spacing` of the radius away, in source UV with x scaled by
+ *  `aspect`. A mouse or a finger lays `dab` itself (shouldStamp). A pen lays
+ *  one every `spacing` on the way, easing from one press to the next, and
+ *  `dab` when it presses harder without moving. */
+declare function strokeDabs<D extends BrushDab>(e: PointerPress, last: BrushDab, dab: D, aspect: number, spacing?: number): D[];
 
 // src/modules/develop/edge-stencil.ts
 

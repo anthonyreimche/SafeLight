@@ -193,6 +193,13 @@ export interface AppSettings {
    *  Off (the default) leaves the wheel to scroll the panel, and only
    *  Shift+wheel changes the dropdown. */
   dropdownWheelSelect: boolean;
+  /** What a pen's pressure changes on the brush every painting tool shares
+   *  (modules/develop/brush-pressure.ts): its opacity (the default), its flow
+   *  and its size, each as a share of its setting. With all three off, a pen
+   *  paints as a mouse does. */
+  penPressureOpacity: boolean;
+  penPressureFlow: boolean;
+  penPressureSize: boolean;
   /** In a field that suggests values as you type, such as api.ui.KeywordInput,
    *  the first suggestion starts highlighted, so Enter takes it. Off, nothing is
    *  highlighted until an arrow key moves into the list, and Enter keeps what
@@ -508,6 +515,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   sliderJumpToCursor: false,
   colourInControls: false,
   dropdownWheelSelect: false,
+  penPressureOpacity: true,
+  penPressureFlow: false,
+  penPressureSize: false,
   highlightTopSuggestion: true,
   autoSaveCollapsedPanels: true,
   soloPanels: false,

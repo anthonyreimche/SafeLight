@@ -141,6 +141,7 @@ import {
   useMaskComponentKinds,
 } from "@/rendering/mask-component-kinds";
 import { BRUSH_ACTIONS, BRUSH_DEFAULTS, lineDabs, shouldStamp, stepBrush, tipDabs, tipSpacing } from "@/modules/develop/brush";
+import { strokeDabs, withPressure } from "@/modules/develop/brush-pressure";
 import { BRUSH_EDGE_DEFAULTS, edgeStencil } from "@/modules/develop/edge-stencil";
 import { BrushCursor } from "@/modules/develop/BrushCursor";
 import { BrushControls } from "@/modules/develop/BrushControls";
@@ -738,6 +739,8 @@ export function makeScopedAPI(
         lineDabs,
         tipSpacing,
         tipDabs,
+        withPressure,
+        strokeDabs,
         edgeDefaults: BRUSH_EDGE_DEFAULTS,
         edgeStencil,
       },

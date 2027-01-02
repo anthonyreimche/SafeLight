@@ -47,6 +47,9 @@ export function InterfaceSection() {
   const sliderJumpToCursor = useSettings((s) => s.sliderJumpToCursor);
   const colourInControls = useSettings((s) => s.colourInControls);
   const dropdownWheelSelect = useSettings((s) => s.dropdownWheelSelect);
+  const penPressureOpacity = useSettings((s) => s.penPressureOpacity);
+  const penPressureFlow = useSettings((s) => s.penPressureFlow);
+  const penPressureSize = useSettings((s) => s.penPressureSize);
   const highlightTopSuggestion = useSettings((s) => s.highlightTopSuggestion);
   const restoreLastProject = useSettings((s) => s.restoreLastProject);
   const autoSaveCollapsedPanels = useSettings((s) => s.autoSaveCollapsedPanels);
@@ -150,6 +153,24 @@ export function InterfaceSection() {
         hint={t("prefs.interface.dropdownWheel.hint")}
         checked={dropdownWheelSelect}
         onChange={(v) => updateSettings({ dropdownWheelSelect: v })}
+      />
+      <ToggleField
+        label={t("prefs.interface.penOpacity")}
+        hint={t("prefs.interface.penOpacity.hint")}
+        checked={penPressureOpacity}
+        onChange={(v) => updateSettings({ penPressureOpacity: v })}
+      />
+      <ToggleField
+        label={t("prefs.interface.penFlow")}
+        title={t("prefs.interface.penFlow.title")}
+        checked={penPressureFlow}
+        onChange={(v) => updateSettings({ penPressureFlow: v })}
+      />
+      <ToggleField
+        label={t("prefs.interface.penSize")}
+        title={t("prefs.interface.penSize.title")}
+        checked={penPressureSize}
+        onChange={(v) => updateSettings({ penPressureSize: v })}
       />
       <ToggleField
         label={t("prefs.interface.topSuggestion")}
