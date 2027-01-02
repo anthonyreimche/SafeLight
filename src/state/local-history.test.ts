@@ -9,6 +9,7 @@
 
 import { describe, expect, it } from "vitest";
 import { CURRENT_PROCESS_VERSION, normalizeParams, type DevelopParams, type EditSnapshot, type Mask } from "@/catalog/types";
+import { LAYERS_KEY, layersIn, type PixelLayer } from "@/catalog/pixel-layers";
 import { chosenSource, historySources, localHistory, localLook, localMoveLabel, type HistoryPin } from "./local-history";
 
 let clock = 1_000;
@@ -286,5 +287,48 @@ describe("localMoveLabel", () => {
     expect(localMoveLabel(local, 0)).toBe("Undo to Exposure");
     expect(localMoveLabel(local, -1)).toBe("Undo to Original");
     expect(localMoveLabel({ ...local, cursor: -1 }, 2)).toBe("Redo to Shadows");
+  });
+});
+
+describe("the pixel layers two extensions share", () => {
+  const layer = (id: string, over: Partial<PixelLayer> = {}): PixelLayer => ({
+    id, name: id, by: "filters", visible: true, opacity: 1, blend: 0, pixels: { id: id.repeat(32).slice(0, 32), width: 3, height: 2 }, turn: 0, ...over,
+  });
+  const layersAt = (label: string, source: string, ...layers: PixelLayer[]) => step(label, {}, { source }, { [LAYERS_KEY]: layers });
+  const back = (history: EditSnapshot[], source: string, position: number) => {
+    const live = history.at(-1)!;
+    const look = localLook(history, localHistory(history, history.length - 1, source), position, { params: live.params, paramBag: live.paramBag ?? {} });
+    return layersIn(look.paramBag);
+  };
+  const updated = { pixels: { id: "f".repeat(32), width: 3, height: 2 }, madeFrom: "later" };
+
+  it("go back one extension's steps at a time: the other's layers and changes stay", () => {
+    const history = [
+      original(),
+      layersAt("Add layer", "filters", layer("a")),
+      layersAt("Layer opacity", "panel", layer("a", { opacity: 0.5 })),
+      layersAt("Add layer", "other", layer("a", { opacity: 0.5 }), layer("b")),
+      layersAt("Update layer", "filters", layer("a", { opacity: 0.5, ...updated }), layer("b")),
+    ];
+    expect(back(history, "panel", -1)).toEqual([layer("a", updated), layer("b")]);
+    expect(back(history, "filters", 0)).toEqual([layer("a", { opacity: 0.5 }), layer("b")]);
+    expect(back(history, "filters", -1)).toEqual([layer("b")]);
+  });
+
+  it("go back in the order they had before the extension moved them", () => {
+    const history = [
+      original(),
+      layersAt("Add layer", "filters", layer("a")),
+      layersAt("Add layer", "filters", layer("a"), layer("b")),
+      layersAt("Move layer", "panel", layer("b"), layer("a")),
+      layersAt("Add layer", "filters", layer("b"), layer("a"), layer("c")),
+    ];
+    expect(back(history, "panel", -1).map((l) => l.id)).toEqual(["a", "b", "c"]);
+  });
+
+  it("leave nothing behind when the last one goes", () => {
+    const history = [original(), layersAt("Add layer", "filters", layer("a"))];
+    const look = localLook(history, localHistory(history, 1, "filters"), -1, { params: history[1].params, paramBag: history[1].paramBag ?? {} });
+    expect(look.paramBag).toEqual({});
   });
 });

@@ -10,7 +10,7 @@ import type { CropRect, DevelopParams, Mask } from "@/catalog/types";
 import type { BrushTipContribution, ProcessingStageContribution, StageSpace, StageTextureData } from "@/extensions/types";
 import type { ResolvedPipeline } from "@/rendering/webgl/resolved-pipeline";
 import type { ProbePoint, QuarantinedStage, StageBuildEvent } from "./webgl/renderer";
-import type { CapturePoint, FloatFrame } from "./float-frame";
+import type { CapturePoint, FloatFrame, StageSource } from "./float-frame";
 import type { Float16Source, SourceSample, StoredSample } from "./source-sample";
 import type { HistogramData } from "./histogram";
 import type { MonitorTransform } from "./display-profile";
@@ -146,6 +146,18 @@ export type WorkerRequest =
       maxEdge: number;
       bagPatch?: Record<string, unknown>;
     }
+  // What stage `stage` receives over the whole source, at most `maxEdge` px on its
+  // long edge. See render-bridge.captureStageSource.
+  | {
+      cmd: "captureStageSource";
+      reqId: number;
+      params: DevelopParams;
+      derived: Record<string, unknown>;
+      pipeline: ResolvedPipeline;
+      stage: string;
+      maxEdge: number;
+      bagPatch?: Record<string, unknown>;
+    }
   // The native-resolution centre of the bound source, a live decode's or the one
   // its cache entry kept (source-sample.ts), for an extension measuring the
   // sensor's own pixels. See render-bridge.readSourceSample.
@@ -189,6 +201,9 @@ export type WorkerRequest =
       // Read the frame as floats at this point, converted into this space, and
       // answer thumbnailFloat instead of encoding a blob (renderPhotoFloatFrame).
       float?: Pick<FloatFrame, "point" | "space" | "stage">;
+      // Read what this stage receives over the whole source, and answer
+      // thumbnailSource.
+      stageSource?: string;
     } & ThumbEncodeOptions)
   | { cmd: "setShowClipping"; mode: number }
   | { cmd: "setOutsideColor"; rgb: [number, number, number] }
@@ -230,6 +245,8 @@ export type WorkerRequest =
       pipeline: ResolvedPipeline;
       // See renderThumbnail.float.
       float?: Pick<FloatFrame, "point" | "space" | "stage">;
+      // See renderThumbnail.stageSource.
+      stageSource?: string;
     } & ThumbEncodeOptions);
 
 export type WorkerResponse =
@@ -309,6 +326,8 @@ export type WorkerResponse =
   | { type: "thumbnail"; requestId: string; blob: Blob }
   // A thumbnail asked for as floats. null: no float render targets.
   | { type: "thumbnailFloat"; requestId: string; frame: FloatFrame | null }
+  // A thumbnail asked for as a stage's source. null as for thumbnailFloat.
+  | { type: "thumbnailSource"; requestId: string; source: StageSource | null }
   | { type: "thumbnailMiss"; requestId: string; key: string }
   // A thumbnail render failed (threw, or convertToBlob rejected). Carries the
   // requestId so the bridge can settle THAT pending promise — without this a
@@ -322,6 +341,8 @@ export type WorkerResponse =
   | { type: "captured"; reqId: number; bitmap: ImageBitmap }
   // null: no renderer, no source, no float render targets, or the draw threw.
   | { type: "capturedFloat"; reqId: number; frame: FloatFrame | null }
+  // null as for capturedFloat.
+  | { type: "capturedStageSource"; reqId: number; source: StageSource | null }
   // null: no renderer, no source yet for the photo the view moved to, or a
   // source with no sample (a bitmap, the camera preview, a cache entry written
   // before the sample was kept).

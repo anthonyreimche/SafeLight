@@ -466,6 +466,19 @@ function paintTextureError(c: ProcessingStageContribution): string | null {
   return `declares ${paint.length} paint textures; a stage has at most one paint texture, whose layers hold every stroke`;
 }
 
+/** A layers texture the renderer can't draw with: one holds every layer, its
+ *  colour is display-encoded, and its masks are the layers' own. */
+function layersTextureError(c: ProcessingStageContribution): string | null {
+  const textures: unknown = c.textures;
+  if (!Array.isArray(textures)) return null;
+  const layers = (textures as TextureRequirement[]).filter((t) => t?.kind === "layers");
+  if (layers.length === 0) return null;
+  if (layers.length > 1) return `declares ${layers.length} layers textures; a stage has at most one, which holds every layer`;
+  if (!DISPLAY_PHASES.includes(c.phase)) return `texture "${layers[0].key}" is a layers texture, which only a display phase reads (${DISPLAY_PHASES.join(", ")})`;
+  if (c.mask?.maskable === true) return `texture "${layers[0].key}" is a layers texture, whose layers have masks of their own, so the stage can't be maskable`;
+  return null;
+}
+
 /** The uniforms a stage declares, inline and in its passes, as plain JS hands them over. */
 export function declaredUniforms(c: ProcessingStageContribution): UniformDeclaration[] {
   const inline: unknown = c.uniforms;
@@ -480,6 +493,9 @@ export function declaredUniforms(c: ProcessingStageContribution): UniformDeclara
   return [...own, ...passUniforms].filter((u) => typeof u === "object" && u !== null);
 }
 
+const namesLayers = (c: ProcessingStageContribution, key: string): boolean =>
+  Array.isArray(c.textures) && c.textures.some((t) => t?.kind === "layers" && t.key === key);
+
 /** Why `dormantWhen` can't be read, or null. */
 function dormantWhenError(c: ProcessingStageContribution): string | null {
   const rule: unknown = c.dormantWhen;
@@ -491,6 +507,10 @@ function dormantWhenError(c: ProcessingStageContribution): string | null {
   if (entries.length === 0) return "dormantWhen must name at least one uniform";
   const uniforms = declaredUniforms(c);
   for (const [key, value] of entries) {
+    if (namesLayers(c, key)) {
+      if (value !== 0) return `dormantWhen "${key}": a layers texture is dormant at 0, when no layer shows, not at ${formatValue(value)}`;
+      continue;
+    }
     const u = uniforms.find((d) => d.key === key);
     if (!u) return `dormantWhen names "${key}", which isn't a uniform the stage declares`;
     if (!fitsUniform(value, u)) {
@@ -604,6 +624,7 @@ export function checkStageContract(
     uniformShapeError(c, extensionId) ??
     photoTextureError(c, extensionId) ??
     paintTextureError(c) ??
+    layersTextureError(c) ??
     perPhotoTextureError(c) ??
     computedUniformError(c) ??
     derivedUniformError(c);

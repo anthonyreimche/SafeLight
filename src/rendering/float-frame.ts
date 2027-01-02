@@ -29,6 +29,18 @@ import type { StageSpace } from "@/extensions/types";
  *  it would run. Needs Safelight 3.2.9. */
 export type CapturePoint = "pre-output" | "output" | "scene" | "decode" | "mask" | "stage-input";
 
+/** Where core itself reads a frame: a CapturePoint, or "stage-source", the input
+ *  of a stage over the whole uncropped source, as "mask" draws it. */
+export type ReadPoint = CapturePoint | "stage-source";
+
+/** The colour a stage receives over the whole uncropped source ("stage-source"),
+ *  as 8-bit sRGB: RGBA, its rows from the top. */
+export interface StageSource {
+  data: Uint8ClampedArray<ArrayBuffer>;
+  width: number;
+  height: number;
+}
+
 /** Every point this build captures at (api.develop.capturePoints). */
 export const CAPTURE_POINTS: readonly CapturePoint[] = Object.freeze([
   "pre-output",

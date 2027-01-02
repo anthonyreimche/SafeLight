@@ -34,6 +34,7 @@ import type {
   LayoutMenuContribution,
   ParamDisplay,
 } from "./contributions";
+import type { LayerMaker } from "./layers";
 import type { CommandContribution } from "./commands";
 
 export interface RegisteredPanel extends PanelContribution {
@@ -96,6 +97,9 @@ export interface RegisteredThumbnailBadge extends ThumbnailBadgeContribution {
 export interface RegisteredThumbnailFinisher extends ThumbnailFinisherContribution {
   extensionId: string;
 }
+export interface RegisteredLayerMaker extends LayerMaker {
+  extensionId: string;
+}
 export interface RegisteredStylesheet extends StylesheetContribution {
   extensionId: string;
 }
@@ -149,6 +153,8 @@ export interface RegistryState {
   /** Keyed by contribution id, in registration order. Steps run on the
    *  thumbnails of the photos they name. */
   thumbnailFinishers: Record<string, RegisteredThumbnailFinisher>;
+  /** Keyed by extension. How each makes its pixel layers again. */
+  layerMakers: Record<string, RegisteredLayerMaker>;
   /** Keyed by contribution id, in registration order. CSS applied to every
    *  window after the core styles. */
   stylesheets: Record<string, RegisteredStylesheet>;

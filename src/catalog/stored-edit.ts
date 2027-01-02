@@ -12,7 +12,7 @@
 // preview is queued to be drawn again in the background, two at a time
 // (refreshStoredThumbnails), and the broadcast refreshes the histogram.
 
-import type { EditState } from "./types";
+import type { CommitOptions, EditState } from "./types";
 import { NEUTRAL_TEMPERATURE_K } from "./types";
 import { catalogStorage, type CatalogStorage } from "./storage";
 import { appendStep, currentLook } from "./edit-steps";
@@ -40,8 +40,9 @@ export interface StoredSnapshotTarget {
 }
 
 /** How an appended step is made. `source` is the extension the step is made
- *  for, which stamps it in local history. */
-export interface AppendOptions {
+ *  for, which stamps it in local history, and `detail` what the step did
+ *  (CommitOptions). */
+export interface AppendOptions extends CommitOptions {
   source?: string;
 }
 
@@ -77,12 +78,12 @@ async function appendedEdit(
   target: StoredSnapshotTarget,
   label: string,
   next: NextLook,
-  source?: string,
+  options: AppendOptions,
 ): Promise<AppendedEdit | null> {
   const existing = await storage.getEditState(target.photoId);
   const look = next(currentLook(existing, target.asShot), target);
   if (!look) return null;
-  return { target, look, editState: appendStep(existing, target, label, look, Date.now(), source) };
+  return { target, look, editState: appendStep(existing, target, label, look, Date.now(), options) };
 }
 
 /** Append a snapshot labelled `label` to the photo's stored edit, and make it the
@@ -123,7 +124,7 @@ export async function appendStoredSnapshots(
       for (const target of targets) {
         if (seen.has(target.photoId)) continue;
         seen.add(target.photoId);
-        const edit = await appendedEdit(storage, target, label, next, options.source);
+        const edit = await appendedEdit(storage, target, label, next, options);
         if (edit) appended.push(edit);
       }
       const stored =

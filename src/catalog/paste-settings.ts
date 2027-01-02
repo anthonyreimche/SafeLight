@@ -15,7 +15,7 @@ import { appendStoredSnapshots, settledSnapshotTargets } from "./stored-edit";
 import { loadSavedEdit, type SavedEdit } from "./edit-params";
 import { settlePendingMetadata } from "@/modules/library/import-passes";
 import { useCatalogStore } from "@/state/catalog-store";
-import { withoutComputedParams } from "@/extensions/param-registry";
+import { copyableBag } from "./copyable-bag";
 import type { DevelopClipboard } from "@/state/develop-clipboard";
 import { historyHooks } from "@/git/hooks";
 
@@ -32,12 +32,12 @@ export async function pasteSettings(
 }
 
 /** The saved edit Copy settings offers from `photoId`, as Develop would open it
- *  but without the values extensions compute for that photo alone, or null for
+ *  but without what is that photo's alone (copyableBag), or null for
  *  a photo not in the catalogue. */
 export async function copySettingsSource(photoId: string): Promise<SavedEdit | null> {
   await settlePendingMetadata([photoId]);
   const photo = useCatalogStore.getState().photos.find((p) => p.id === photoId);
   if (!photo) return null;
   const edit = await loadSavedEdit(photoId, photo.exif.colorTemperature);
-  return { ...edit, paramBag: withoutComputedParams(edit.paramBag) };
+  return { ...edit, paramBag: copyableBag(edit.paramBag) };
 }

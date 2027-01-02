@@ -4,7 +4,7 @@
 // be preserved in derived versions.
 
 import type { DevelopedPixels, WorkerResponse } from "../render-protocol";
-import type { FloatFrame } from "../float-frame";
+import type { FloatFrame, StageSource } from "../float-frame";
 import type { SourceSample } from "../source-sample";
 import type { RegionPixels } from "../region-capture";
 import type { WorkerLink } from "./transport";
@@ -18,7 +18,7 @@ const REQUEST_SILENCE_MS = 30_000;
 const LONG_REQUEST_MS = 5 * 60_000;
 
 /** What a thumbnail request is answered with: its blob, or its frame as floats. */
-export type ThumbAnswer = Extract<WorkerResponse, { type: "thumbnail" | "thumbnailFloat" | "thumbnailTooLarge" }>;
+export type ThumbAnswer = Extract<WorkerResponse, { type: "thumbnail" | "thumbnailFloat" | "thumbnailSource" | "thumbnailTooLarge" }>;
 
 /** Why a frame asked of the thumbnail renderer was refused rather than cut. */
 export class FrameTooLarge extends Error {
@@ -58,6 +58,7 @@ export class RenderRequests {
   readonly hasSource: Pending<number, boolean> = new Map();
   readonly captures: Pending<number, ImageBitmap> = new Map();
   readonly floatCaptures: Pending<number, FloatFrame | null> = new Map();
+  readonly stageSources: Pending<number, StageSource | null> = new Map();
   readonly sourceSamples: Pending<number, SourceSample | null> = new Map();
   readonly probes: Pending<number, [number, number, number] | null> = new Map();
   readonly regions: Pending<number, RegionPixels | null> = new Map();
@@ -135,6 +136,7 @@ export class RenderRequests {
     settleAll(this.hasSource, () => false);
     settleAll(this.captures, blankBitmap);
     settleAll(this.floatCaptures, () => null);
+    settleAll(this.stageSources, () => null);
     settleAll(this.sourceSamples, () => null);
     settleAll(this.probes, () => null);
     settleAll(this.regions, () => null);

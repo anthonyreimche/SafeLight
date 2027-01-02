@@ -17,6 +17,8 @@ import { useRegistry } from "@/extensions/registry";
 import { useRunningPlugins } from "@/extensions/running-plugins";
 import { useExternalPluginsSettled } from "@/extensions/startup";
 import { maskComponentKinds, subscribeMaskComponentKinds } from "@/rendering/mask-component-kinds";
+import { LAYERS_KEY } from "@/catalog/pixel-layers";
+import { layersTexture } from "@/rendering/webgl/stage-layers";
 import { useCatalogStore } from "./catalog-store";
 import { lackedParts } from "./finished-name";
 
@@ -29,7 +31,8 @@ const essentialPart = (id: string): string => `@${id}`;
 
 /** Every part of an edit that can be drawn now: the ids of the registered stages,
  *  display transforms and mask component kinds, the extensions that finish
- *  previews, which read keys of their own, and the running Essentials. */
+ *  previews, which read keys of their own, the photo's layers while a stage draws
+ *  them, and the running Essentials. */
 function drawableParts(): ReadonlySet<string> {
   const { processingStages, pipelines, thumbnailFinishers } = useRegistry.getState();
   const stopped = stoppedEssentials(useRunningPlugins.getState().ids, Object.values(processingStages));
@@ -39,6 +42,7 @@ function drawableParts(): ReadonlySet<string> {
     ...Object.keys(pipelines),
     ...Object.values(thumbnailFinishers).map((f) => f.extensionId),
     ...maskComponentKinds().map((k) => k.type),
+    ...(Object.values(processingStages).some(layersTexture) ? [LAYERS_KEY] : []),
     ...ESSENTIAL_ADJUSTMENTS.filter((e) => !stopped.includes(e.id)).map((e) => essentialPart(e.id)),
   ]);
 }
@@ -52,7 +56,7 @@ function holds(parts: ReadonlySet<string>, part: string): boolean {
   return false;
 }
 
-const keyOwner = (key: string): string => key.slice(0, Math.max(key.lastIndexOf("."), 0)) || key;
+const keyOwner = (key: string): string => (key === LAYERS_KEY ? key : key.slice(0, Math.max(key.lastIndexOf("."), 0)) || key);
 
 const ownersIn = (bag: Record<string, unknown> | undefined): string[] =>
   Object.entries(bag ?? {}).flatMap(([key, value]) => (value === undefined ? [] : [keyOwner(key)]));

@@ -31,6 +31,8 @@ import type { ChangeStamp, PhotoStamps } from "@/project/change-stamps";
 import type { HistoryDirs } from "@/project/project-storage";
 import type { GitAutoReason, GitNameProblem } from "@/extensions/api/git";
 import { safeName } from "@/project/fs";
+import { historyCursor } from "@/catalog/history-cursor";
+import { pixelFile, pixelIdsIn } from "@/catalog/pixel-layers";
 import { dataFileRest } from "@/project/photo-blobs";
 import { GitError, type GitBridge } from "./git-bridge";
 import { blobOid, contentText, PhotoMirror } from "./mirror";
@@ -204,6 +206,22 @@ type Progress = (p: { phase: string; loaded: number; total: number | null }) => 
 const PUT_CHUNK = 400;
 const PHOTOS = "photos/";
 const BLOBS = "blobs/";
+
+const lastName = (p: string): string => p.slice(p.lastIndexOf("/") + 1);
+
+/** The pixel files the photos' edits name as they are shown now. A history holds
+ *  those alone, as it holds the edits alone: the files of other undo steps are
+ *  neither a change nor its to remove (state/layer-files.ts sweeps them). */
+function shownPixels(storage: HistoryStorage): () => ReadonlySet<string> {
+  let ids: ReadonlySet<string> | null = null;
+  return () =>
+    (ids ??= pixelIdsIn(
+      storage.heldRecords().flatMap(({ id }) => {
+        const edit = storage.heldEditState(id);
+        return edit?.stack[historyCursor(edit.currentIndex, edit.stack.length)] ?? [];
+      }),
+    ));
+}
 const SECTIONS = "sections/";
 const AUTO_TRAILER = "Safelight-Auto";
 const AUTO_REASONS: readonly GitAutoReason[] = ["closed", "caught-up", "before-batch", "before-restore", "before-switch", "before-merge"];
@@ -382,8 +400,11 @@ export class GitService {
     const names = await storage.listPhotoBlobFiles();
     // Asked after the listing: a key first used meanwhile counts for what was listed.
     const localKeys = await storage.localPhotoDataKeys();
+    const shown = shownPixels(storage);
     for (const name of names) {
       const p = blobMirrorPath(name, (safe) => owners.get(safe));
+      const pixels = p && pixelFile(lastName(p));
+      if (pixels && !shown().has(pixels.id)) continue;
       if (p && !isLocalDataPath(p, localKeys)) blobs.set(p, `blobs/${name}`);
     }
     const sections = new Map<string, { text: string; section: RegisteredSection }>();
@@ -782,20 +803,23 @@ export class GitService {
       (p) => p.startsWith(PHOTOS) && (!wantedPaths || wantedPaths.has(p)) && byPath.get(p)?.oid !== target.files[p],
     );
     const read = this.localIds(await this.readPhotos(dir, target.commit, paths), byPath);
+    // An edit names data files (a pixel layer's), and is drawn as soon as it is back.
+    const { leftOut, unnamed } = await this.restoreBlobs(storage, dir, target, head, now, wanted);
     const { restored, notInCatalogue } = await this.deps.restore([...read.values()], label);
+    for (const file of unnamed) await storage.putPhotoBlobFile(file, null);
     if (pin) for (const [p, photo] of read) this.mirror.pin(photo.id, target.files[p], photo);
     const inCommit = new Set(Object.keys(target.files));
     const notInCommit = [...now]
       .filter(([id, { path }]) => (!wanted || wanted.has(id)) && !inCommit.has(path))
       .map(([id]) => id);
-    const leftOut = await this.restoreBlobs(storage, dir, target, head, now, wanted);
     if (!wanted) await this.restoreSections(dir, target);
     return { restored, notInCatalogue, notInCommit, leftOut };
   }
 
   /** Put `target`'s data files back. A file this history can't bring back is
    *  never removed or written over: one over the size limit, or one changed
-   *  since `head` (HEAD before the write-back). Those are listed. */
+   *  since `head` (HEAD before the write-back). Those are listed in `leftOut`, and
+   *  the files `target` lacks, to remove once its edits are back, in `unnamed`. */
   private async restoreBlobs(
     storage: HistoryStorage,
     dir: string,
@@ -803,7 +827,7 @@ export class GitService {
     head: Tree | null,
     now: Map<string, { path: string; oid: string }>,
     wanted: Set<string> | null,
-  ): Promise<string[]> {
+  ): Promise<{ leftOut: string[]; unnamed: string[] }> {
     const folderOf = new Map<string, string>();
     for (const [id, { path }] of now) {
       if (wanted && !wanted.has(id)) continue;
@@ -827,16 +851,17 @@ export class GitService {
       const bytes = await this.bridge().call<Uint8Array | null>("readBytes", dir, target.commit, p);
       if (bytes) await storage.putPhotoBlobFile(name, bytes);
     }
+    const unnamed: string[] = [];
     for (const [p, file] of snap.blobs) {
-      if (p in target.files || !ownerOf(p)) continue;
+      if (p in target.files || !ownerOf(p) || pixelFile(lastName(p))) continue;
       // Only a file the history holds as it is on disk may go.
       if (tooLarge.has(p) || !current[p] || current[p] !== headFiles[p]) {
         leftOut.push(p);
         continue;
       }
-      await storage.putPhotoBlobFile(file.slice(BLOBS.length), null);
+      unnamed.push(file.slice(BLOBS.length));
     }
-    return leftOut;
+    return { leftOut, unnamed };
   }
 
   private async restoreSections(dir: string, target: Tree) {
@@ -961,8 +986,8 @@ export class GitService {
         if (result.changed && result.result) merged.push(result.result);
       }
       const { restored, notInCatalogue, whole, commit } = await this.writingBack({ kind: "merge", ref }, async () => {
-        const back = await this.deps.restore(merged, `Merge ${named}`);
         const files = await this.mergeWholeFiles(storage, dir, bf, of, tf, theirs);
+        const back = await this.deps.restore(merged, `Merge ${named}`);
         const made = await this.commitIn(storage, options.message?.trim() || `Merge ${named}`, { parents: [ours, theirs], expect: ours });
         return { ...back, whole: files, commit: made };
       });
@@ -987,6 +1012,7 @@ export class GitService {
     });
     for (const p of new Set([...Object.keys(tf), ...Object.keys(bf)])) {
       if (!p.startsWith(BLOBS) || tf[p] === bf[p] || tf[p] === of[p] || isLocalDataPath(p, snap.localKeys)) continue;
+      if (!tf[p] && pixelFile(lastName(p))) continue;
       if (of[p] !== bf[p]) {
         conflicts.push(conflict(p));
         continue;

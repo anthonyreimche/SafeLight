@@ -218,6 +218,7 @@ import { gitAPI } from "./git";
 import { mayUseGit } from "./git-permission";
 import { registerHistorySection } from "@/git/sections";
 import { historyHooks } from "@/git/hooks";
+import { layersAPI } from "./layers";
 import { removeLocalPhotoDataFromHistory } from "@/git/local-data";
 import { exportPreset, importPresetFile, pickPresetFile, presetPickerAccept } from "@/modules/develop/preset-io";
 import { readRange, saveBytes, saveText } from "./api/files";
@@ -785,6 +786,7 @@ export function makeScopedAPI(
       curves: CURVE_MATHS,
       passes: STAGE_PASSES,
     },
+    layers: layersAPI(extensionId),
     export: {
       getDefaultSettings: () => getDefaultExportSettings(),
       // Merge the caller's overrides over the persisted defaults, so a caller

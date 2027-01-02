@@ -10,6 +10,7 @@ import { geometryKeys, imageGeometry, regionOutputSize, type GeometryKeys } from
 import { bindUniformByType, boundValue, imageSpaceValue } from "./uniform-values";
 import { averageFrame } from "@/raw/area-average";
 import {
+  drawsWholeSource,
   shaderVariantFor,
   variantKey,
   V2_VARIANT,
@@ -133,6 +134,7 @@ import { coverageItemsFromBag, isDormant, paintLayersFromValue } from "./stage-c
 import { boundStageTextureKey } from "./stage-texture-variant";
 import { brushTipsGeneration } from "./brush-tips";
 import { PaintBaker } from "./paint-bake";
+import { isLayersTexture, uploadLayers, type LayersTextureData } from "./stage-layers";
 import {
   OUT_SPACE_CODE,
   outMatrixColumnMajor,
@@ -142,7 +144,7 @@ import {
 import { DISPLAY_CURVE_CODE, type MonitorTransform } from "../display-profile";
 import { lmsUniforms, proofUniforms } from "../output-map";
 import { decodePerceptual, isIdentitySpace } from "../stage-space";
-import { DEFAULT_CAPTURE_SPACE, measureSize, type CapturePoint } from "../float-frame";
+import { DEFAULT_CAPTURE_SPACE, measureSize, type ReadPoint, type StageSource } from "../float-frame";
 import type { ResolvedPipeline } from "@/rendering/webgl/resolved-pipeline";
 import { BUILTIN_RESOLVED } from "./builtin-pipeline";
 import {
@@ -323,9 +325,10 @@ interface DrawTarget {
 export type ProbePoint = "output" | "mask";
 
 /** What a frame that isn't the view's own is drawn to measure: the point it is
- *  read at, ahead of `stage` at "stage-input", or a probe's colour. */
+ *  read at, ahead of `stage` at "stage-input" and "stage-source", or a probe's
+ *  colour. */
 export interface FrameMeasure {
-  measure?: CapturePoint;
+  measure?: ReadPoint;
   stage?: string;
   probe?: { point: ProbePoint };
 }
@@ -345,7 +348,7 @@ interface ProbeDraw {
 // `stage` names the stage a "stage-input" measurement stops ahead of.
 interface Redirect extends DrawTarget {
   probe?: ProbeDraw;
-  measure?: CapturePoint;
+  measure?: ReadPoint;
   stage?: string;
   region?: { x: number; y: number; w: number; h: number };
 }
@@ -370,11 +373,24 @@ interface UploadedWindow extends HeldWindow {
 // detail gain, and the native window while the gain is off.
 const DETAIL_UNIT = 4;
 
+/** No layer: what a layers texture draws until its pixels are held. */
+const CLEAR_LAYERS: LayersTextureData = { data: new Uint8Array(4), width: 1, height: 1, layers: 1, format: "rgba8", version: 0 };
+
+const PERCEPTUAL: StageSpace = { encoding: "perceptual" };
+
+/** Floats in [0, 1] as bytes, those outside it clipped. */
+function bytesOf(raw: Float32Array | null): Uint8ClampedArray<ArrayBuffer> | null {
+  if (!raw) return null;
+  const bytes = new Uint8ClampedArray(raw.length);
+  for (let i = 0; i < raw.length; i++) bytes[i] = raw[i] * 255;
+  return bytes;
+}
+
 // The bindings of a transform that declares none: one list, so the split
 // tokens, which compare the list by reference, see no change between frames.
 const NO_TRANSFORM_BINDINGS: readonly ContributedBinding[] = [];
 
-/** The unit each stage texture binds at: lut, dynamic and paint textures from
+/** The unit each stage texture binds at: lut, dynamic, paint and layers textures from
  *  STAGE_TEX_UNIT_BASE, photo textures at PHOTO_TEX_UNITS and then right after
  *  the others. Coverage textures ride the brush atlas and take none. A texture
  *  left without one would read unit 0, the photo (SafeLight #278). */
@@ -692,6 +708,8 @@ export class WebGLRenderer {
    *  `box`, so a texture holding `from` takes just that box. */
   private stageTexturePatches = new WeakMap<StageTextureData, { from: number; box: PixelBox }>();
   private dummyStageTex: WebGLTexture | null = null;
+  /** Which of them are array textures, a layers texture's. */
+  private readonly arrayTextures = new WeakSet<WebGLTexture>();
   // The multi-pass prepass framework (prepass-runner.ts) and the stage set's prepass stages.
   private readonly prepass: PrepassRunner;
   private prepassStages: PrepassStage[] = [];
@@ -2415,12 +2433,38 @@ export class WebGLRenderer {
   setStageTextures(bag: Record<string, StageTextureData>) {
     this.stageTextures = bag;
     for (const [qk, uploaded] of this.uploadedStageTex) {
-      if (Object.hasOwn(bag, qk)) continue;
+      if (qk === "" || Object.hasOwn(bag, qk)) continue;
       this.gl.deleteTexture(uploaded.tex);
       this.uploadedStageTex.delete(qk);
       // The histogram redraws what the last frame bound, without binding again.
       for (const [name, tex] of this.linkTextures) if (tex === uploaded.tex) this.linkTextures.delete(name);
     }
+  }
+
+  private targetOf(tex: WebGLTexture): number {
+    return this.arrayTextures.has(tex) ? this.gl.TEXTURE_2D_ARRAY : this.gl.TEXTURE_2D;
+  }
+
+  /** The array texture of layers texture `qk`, or a clear one while the renderer
+   *  holds no pixels for it. */
+  private ensureLayersTexture(qk: string): WebGLTexture {
+    const held = this.stageTextures[qk];
+    const fits = held && isLayersTexture(held) && this.oversizedStageTex.get(qk) !== held.version;
+    const [key, data] = fits ? [qk, held] : ["", CLEAR_LAYERS];
+    const cached = this.uploadedStageTex.get(key);
+    if (cached?.version === data.version) return cached.tex;
+    if (cached) this.gl.deleteTexture(cached.tex);
+    this.uploadedStageTex.delete(key);
+    const tex = uploadLayers(this.gl, data);
+    if (!tex) {
+      if (key === "") throw new Error("the graphics card can't hold any more textures");
+      this.oversizedStageTex.set(key, data.version);
+      console.warn(`[renderer] the graphics card can't hold ${data.layers} layer(s) of ${data.width}×${data.height}; the photo draws without them`);
+      return this.ensureLayersTexture("");
+    }
+    this.arrayTextures.add(tex);
+    this.uploadedStageTex.set(key, { tex, version: data.version });
+    return tex;
   }
 
   /** A 1×1 opaque-black texture bound to any stage sampler that has no data yet,
@@ -3120,9 +3164,9 @@ export class WebGLRenderer {
         if (spec.exit && maxCarryLayers(spec.exit.carry) > this.maxDrawBuffers) return null;
         const built = this.linkInjection(plan, spec, stages, variant, i === owner ? inputOf : undefined);
         const ids = linkStageIds(spec);
-        // A mask measurement draws the whole source in its own texels, so every
-        // link draws so; ahead of the last its exit lies past the link's own.
-        const linkExit = i === owner || exit === "mask-source" ? exit : undefined;
+        // A measurement of the whole source is drawn in its own texels by every
+        // link; ahead of the last its exit lies past the link's own.
+        const linkExit = i === owner || drawsWholeSource(exit) ? exit : undefined;
         try {
           const entry = this.programs.entryFor(p, built, variant, ids, linkExit);
           links.push({
@@ -3377,8 +3421,9 @@ export class WebGLRenderer {
     if (probe?.point === "mask") return { exit: "mask" };
     if (measure === "scene" || measure === "decode") return { exit: measure };
     if (measure === "mask") return { exit: "mask-source" };
-    const inputOf = measure === "stage-input" ? this.inputStage(stage, variant) : undefined;
-    return inputOf ? { exit: `stage-input:${stageKey(inputOf)}`, inputOf } : {};
+    if (measure !== "stage-input" && measure !== "stage-source") return {};
+    const inputOf = this.inputStage(stage, variant);
+    return inputOf ? { exit: `${measure}:${stageKey(inputOf)}`, inputOf } : {};
   }
 
   // `live`: for a frame render() draws to the canvas, which may go without a
@@ -3683,8 +3728,10 @@ export class WebGLRenderer {
               ? this.ensureStageTexture(tb.qualifiedKey, this.atlas(tb.qualifiedKey, bag[tb.qualifiedKey]).data, this.uploadedPhotoTex)
               : tb.kind === "paint"
                 ? this.ensureStageTexture(tb.qualifiedKey, this.paint(tb.qualifiedKey, bag[tb.qualifiedKey], rebuildsSource(this.fillers, this.prepassStages, bag)), this.uploadedPhotoTex)
-                : this.ensureStageTexture(boundStageTextureKey(tb.qualifiedKey, bag));
-        gl.bindTexture(gl.TEXTURE_2D, tex);
+                : tb.kind === "layers"
+                  ? this.ensureLayersTexture(boundStageTextureKey(tb.qualifiedKey, bag))
+                  : this.ensureStageTexture(boundStageTextureKey(tb.qualifiedKey, bag));
+        gl.bindTexture(this.targetOf(tex), tex);
         gl.uniform1i(loc, unit);
         this.linkTextures.set(tb.qualifiedKey, tex);
       }
@@ -3802,7 +3849,7 @@ export class WebGLRenderer {
       const tex = this.linkTextures.get(name);
       if (!tex || (only && !only(name))) continue;
       gl.activeTexture(gl.TEXTURE0 + unit);
-      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.bindTexture(this.targetOf(tex), tex);
     }
     gl.activeTexture(gl.TEXTURE0);
   }
@@ -3960,7 +4007,7 @@ export class WebGLRenderer {
    *  without float render targets, or when a target can't be allocated or
    *  completed. */
   readFloatFrame(
-    point: CapturePoint,
+    point: ReadPoint,
     captureEdge = Infinity,
     space: StageSpace = DEFAULT_CAPTURE_SPACE,
     stage?: string,
@@ -4000,6 +4047,32 @@ export class WebGLRenderer {
       this.bindFrameState();
     }
     return raw && { data: wholeSource ? raw : topDown(raw, w, h), width: w, height: h };
+  }
+
+  /** The colour stage `stage` receives over the whole uncropped source, without
+   *  the geometry stages: 8-bit sRGB, RGBA, its rows from the top, its long edge at
+   *  most `maxEdge`. What a layer is made from (api.layers.input). Null where
+   *  readFloatFrame gives none. */
+  readStageSource(stage: string, maxEdge: number): StageSource | null {
+    if (!this.hasImage || !this.params || !this.caps.colorBufferFloat) return null;
+    const measure = { measure: "stage-source", stage } as const;
+    this.syncPipeline(false, this.framesStandAlone ? measure : {});
+    if (!this.inputStage(stage, this.variant)) return null;
+    this.resize();
+    const full = this.prepassDims();
+    const { width, height } = measureSize(full.w, full.h, maxEdge);
+    const draw = (fbo: WebGLFramebuffer): void => this.drawRedirected({ fbo, ...full, ...measure });
+    try {
+      ranOutOfMemory(this.gl);
+      const data =
+        width === full.w && height === full.h
+          ? this.readback.bytePixels(width, height, draw)
+          : bytesOf(this.readback.downsampled(full, { w: width, h: height }, PERCEPTUAL, draw));
+      return data && { data, width, height };
+    } finally {
+      if (!this.framesStandAlone) this.syncPipeline();
+      this.bindFrameState();
+    }
   }
 
   /** Whether a photo with `params` renders through version 3's signed output
@@ -4200,7 +4273,7 @@ export class WebGLRenderer {
     band: Band,
     first: boolean,
     { w, h, bandRows }: BandedFrame,
-    measure?: CapturePoint,
+    measure?: ReadPoint,
   ): void {
     const redirect: Redirect = { w, h, measure, fbo, offsetY: -band.y0, rows: band.rows, carryRows: bandRows };
     if (first || !this.lastOutput) return this.drawRedirected(redirect);

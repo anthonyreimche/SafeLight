@@ -15,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NativeFsBridge } from "@/extensions/api/native-bridge";
 import type { EditState, StoredPhoto } from "@/catalog/types";
 import { storedPhoto } from "@/catalog/types";
+import { LAYERS_KEY } from "@/catalog/pixel-layers";
 import { photo, snapshot } from "@/catalog/stored-edit.fixtures";
 import { createFsBridge } from "../../electron/fs-bridge.cjs";
 
@@ -319,6 +320,61 @@ describe("restoring a saved catalogue", () => {
     expect(text("blobs", "a.mask.bin")).toBe("mask from here");
     expect(text("blobs", "a.extra.bin")).toBe("extra from here");
     expect(fs.existsSync(path.join(sl(), "blobs", "a.later.bin"))).toBe(false);
+  });
+
+  describe("with pixel layers", () => {
+    const [X, Y] = ["a", "b"].map((c) => c.repeat(32));
+    const layerKey = (id: string) => `${LAYERS_KEY}.${id}`;
+    const hasLayer = (id: string) => fs.existsSync(path.join(sl(), "blobs", `a.${layerKey(id)}.bin`));
+    const layered = (photoId: string, id: string): EditState => ({
+      photoId,
+      stack: [snapshot("Original", {}), snapshot("Add layer", {}, { [LAYERS_KEY]: [{ id: `layer-${id}`, pixels: { id, width: 1, height: 1 } }] })],
+      currentIndex: 1,
+    });
+    const addLayer = (photoId: string, id: string) => async (storage: ProjectStorage) => {
+      await storage.putPhotoBlob("a", layerKey(id), new TextEncoder().encode(id));
+      await storage.putEditStates([layered(photoId, id)]);
+    };
+
+    it("keeps the folder's layer of a virtual copy when the original's edit is this computer's", async () => {
+      await session((storage) => storage.putPhotos([{ ...storage.heldPhoto("a")!, id: "copy", copyOf: "a", copyName: "copy" }]));
+      const dir = await keepHere(bridge, shoot(), null, null);
+      await session(addLayer("a", X));
+      const folder = JSON.parse(text("catalog.json"));
+      fs.writeFileSync(path.join(sl(), "catalog.json"), JSON.stringify({
+        ...folder, edits: [...folder.edits, layered("copy", Y)], changed: { ...folder.changed, edits: { ...folder.changed?.edits, copy: [Date.now(), "there"] } },
+      }));
+      fs.writeFileSync(path.join(sl(), "blobs", `a.${layerKey(Y)}.bin`), Y);
+
+      await moveBack(bridge, shoot(), dir, { expected: (await planMoveBack(bridge, shoot(), dir)).folderBytes, prefer: "here" });
+
+      const { edits } = catalog() as { edits: EditState[] };
+      expect(edits.map((e) => [e.photoId, e.stack.at(-1)?.label])).toEqual(expect.arrayContaining([["a", "Add layer"], ["copy", "Add layer"]]));
+      expect([hasLayer(X), hasLayer(Y)]).toEqual([true, true]);
+    });
+
+    it("brings back the pixels a virtual copy's saved edit names, and removes none", async () => {
+      await session((storage) => storage.putPhotos([{ ...storage.heldPhoto("a")!, id: "copy", copyOf: "a", copyName: "copy" }]));
+      const dir = await keepHere(bridge, shoot(), null, null);
+      await session(addLayer("copy", X));
+      await moveBack(bridge, shoot(), dir, { expected: (await planMoveBack(bridge, shoot(), dir)).folderBytes, prefer: "here" });
+      await session(async (storage) => {
+        await addLayer("copy", Y)(storage);
+        await storage.putPhotoBlob("a", layerKey(X), null);
+      });
+
+      await restore(await savedAs("movedBack"));
+
+      expect([hasLayer(X), hasLayer(Y)]).toEqual([true, true]);
+    });
+
+    it("tells which pixels the saved catalogues name", async () => {
+      await session(addLayer("a", X));
+      await session(async (storage) => storage.putEditStates([editOf("a", 0.3)]));
+      const { storage } = await session();
+      expect(catalog().edits[0].stack.at(-1).label).toBe("Exposure");
+      expect([...(await storage.savedCatalogsNaming(new Set([X, Y])))]).toEqual([X]);
+    });
   });
 
   it("works on a catalogue kept on this computer", async () => {

@@ -29,6 +29,8 @@ function historyStorage(storage: CatalogStorage | null): HistoryStorage | null {
   return s && typeof s.history === "function" && typeof s.heldRecords === "function" ? (s as HistoryStorage) : null;
 }
 
+const dataFileLimit = (): number => Math.max(0, getSettings().historyDataFileLimitMB) * 1024 * 1024;
+
 export const history = new GitService({
   bridge: gitBridge,
   storage: () => historyStorage(catalogStorage()),
@@ -42,7 +44,7 @@ export const history = new GitService({
     return mirrorWorkspace(active, useUserLayouts.getState().layouts[active] ?? null);
   },
   sections: historySections,
-  blobLimitBytes: () => Math.max(0, getSettings().historyDataFileLimitMB) * 1024 * 1024,
+  blobLimitBytes: dataFileLimit,
   restore: restorePhotos,
   lock: workspaceLock,
   activePhotoId: () => useCatalogStore.getState().activePhotoId,
@@ -159,4 +161,20 @@ function historyEditWrites(writes: readonly EditWriteNote[]): Promise<void> | un
   return history.noteEditWrites(writes, getExtensionName(writes[0].source));
 }
 
-setHistoryHooks({ opened: historyOpened, leaving: historyLeaving, beforeBatch: historyBeforeBatch, editWrites: historyEditWrites });
+/** A file over the size limit stays out of the commits. Unsure of whether there
+ *  are any, it counts as left out, which keeps the file. */
+async function historyLeavesOut(bytes: number): Promise<boolean> {
+  if (!gitBridge() || bytes <= dataFileLimit()) return false;
+  return history.head().then(
+    (head) => head.initialized,
+    () => true,
+  );
+}
+
+setHistoryHooks({
+  opened: historyOpened,
+  leaving: historyLeaving,
+  beforeBatch: historyBeforeBatch,
+  editWrites: historyEditWrites,
+  leavesOut: historyLeavesOut,
+});

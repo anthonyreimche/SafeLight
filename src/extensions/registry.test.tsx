@@ -22,6 +22,7 @@ import {
   panelSource,
   panelTitle,
   registerExportProcessor,
+  registerLayerMaker,
   registerThumbnailFinisher,
   registerFilenameTemplate,
   registerGridFilter,
@@ -62,6 +63,8 @@ import { extensionKinds, forgetExtension } from "./extension-kinds";
 import { makeScopedAPI } from "./host";
 import type {
   ExportProcessorContribution,
+  LayerMaker,
+  PixelLayer,
   ThumbnailFinisherContribution,
   PanelContribution,
   ProcessingPhase,
@@ -1161,6 +1164,21 @@ describe("registerExportProcessor", () => {
     ]);
     // A refused processor renders nothing, so saved layouts may still switch its extension.
     expect(Object.hasOwn(extensionKinds(), "acme")).toBe(false);
+    warn.mockRestore();
+  });
+});
+
+describe("registerLayerMaker", () => {
+  it("refuses one that can't make, and lets a later one take its place until the extension stops", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    registerLayerMaker("acme", {} as unknown as LayerMaker);
+    expect(useRegistry.getState().layerMakers).toEqual({});
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/acme: a layer maker needs make/));
+    registerLayerMaker("acme", { make: async () => new Blob() });
+    registerLayerMaker("acme", { make: async () => new Blob(), blocked: () => "no" });
+    expect(useRegistry.getState().layerMakers.acme.blocked?.({} as PixelLayer)).toBe("no");
+    unregisterExtension("acme");
+    expect(useRegistry.getState().layerMakers).toEqual({});
     warn.mockRestore();
   });
 });

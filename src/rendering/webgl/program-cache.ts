@@ -719,7 +719,7 @@ function uniformLocations(
   // qualified key.
   for (const tb of built.textureBindings) {
     const name =
-      tb.kind === "coverage" ? `${tb.glslName}_ch` : tb.kind === "paint" ? `${tb.glslName}_tex` : tb.glslName;
+      tb.kind === "coverage" ? `${tb.glslName}_ch` : tb.kind === "paint" || tb.kind === "layers" ? `${tb.glslName}_tex` : tb.glslName;
     u[tb.qualifiedKey] = gl.getUniformLocation(program, name);
   }
   return u;

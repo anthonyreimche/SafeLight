@@ -5,7 +5,7 @@
 
 import { create } from "zustand";
 import type { DevelopParams } from "@/catalog/types";
-import { withoutComputedParams } from "@/extensions/param-registry";
+import { copyableBag } from "@/catalog/copyable-bag";
 
 export interface Preset {
   id: string;
@@ -134,7 +134,7 @@ export const usePresetsStore = create<PresetsState>((set, get) => {
     presets: loadFromStorage(),
 
     add(name, params, group, given) {
-      const paramBag = given && withoutComputedParams(given);
+      const paramBag = given && copyableBag(given);
       const hasBag = paramBag && Object.keys(paramBag).length > 0;
       const preset: Preset = {
         id: crypto.randomUUID(),
@@ -147,7 +147,7 @@ export const usePresetsStore = create<PresetsState>((set, get) => {
     },
 
     update(id, params, group, given) {
-      const paramBag = given && withoutComputedParams(given);
+      const paramBag = given && copyableBag(given);
       const hasBag = paramBag && Object.keys(paramBag).length > 0;
       return commit(
         get().presets.map((p) =>
