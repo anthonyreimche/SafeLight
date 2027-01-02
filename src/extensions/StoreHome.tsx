@@ -146,7 +146,7 @@ export function StoreHome({
               >
                 <span
                   aria-hidden="true"
-                  className={`grid w-full gap-px bg-black ${expanded ? "aspect-[8/1] grid-cols-4" : "aspect-[2/1] grid-cols-2 grid-rows-2"}`}
+                  className={`grid min-h-0 w-full gap-px bg-black ${expanded ? "aspect-[8/1] grid-cols-4" : "aspect-[2/1] grid-cols-2 grid-rows-2"}`}
                 >
                   {pictures.get(c.slug)!.map((url) => (
                     <img

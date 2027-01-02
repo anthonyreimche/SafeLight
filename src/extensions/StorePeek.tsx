@@ -42,7 +42,8 @@ export function StorePeek({
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     ref.current?.focus({ preventScroll: true });
     return () => {
-      if (opener?.isConnected) opener.focus({ preventScroll: true });
+      // Once the page is gone the body has its focus; anything else took it, such as the search box.
+      if (opener?.isConnected && document.activeElement === document.body) opener.focus({ preventScroll: true });
     };
   }, []);
 

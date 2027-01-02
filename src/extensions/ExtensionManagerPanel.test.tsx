@@ -1068,6 +1068,21 @@ describe("ExtensionManagerPanel detail page store sections", () => {
     expect(list.isConnected && list.scrollTop).toBe(150);
   });
 
+  it("makes way for the results of a search typed over a full page", async () => {
+    const user = userEvent.setup();
+    mountStore();
+    await screen.findAllByText("denoise");
+    await user.click(screen.getByRole("checkbox", { name: "Detail and repair" }));
+    await user.click(await screen.findByText("denoise"));
+    await user.click(screen.getByRole("button", { name: "Full page" }));
+    const search = screen.getByRole<HTMLInputElement>("textbox", { name: "Search official extensions" });
+    await user.click(search);
+    await user.keyboard("denoise");
+    expect(search.value).toBe("denoise");
+    expect(screen.queryByRole("complementary")).toBeNull();
+    await screen.findByText("denoise");
+  });
+
   it("fills the window on request, and closes before the window does", async () => {
     const user = userEvent.setup();
     mountStore();

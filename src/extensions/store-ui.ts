@@ -189,7 +189,8 @@ export const useExtStoreUI = create<ExtStoreUI>((set, get) => ({
   setFullPage: (fullPage) => set({ fullPage }),
   setSort: (sort) => set({ sort }),
   setSearchSort: (searchSort) => set({ searchSort }),
-  setQuery: (query) => set({ query, dev: false, kit: null }),
+  // A page over the whole window would hide the results; one beside the list doesn't.
+  setQuery: (query) => set((s) => ({ ...(s.fullPage ? LIST : {}), query, dev: false, kit: null })),
   reload: () => set((s) => ({ reloads: s.reloads + 1 })),
   setFilters: (change) =>
     set((s) => ({
