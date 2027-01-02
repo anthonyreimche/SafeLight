@@ -4991,6 +4991,12 @@ export interface ExtensionSearchResult {
     keywords?: string[];
     /** Screenshot URLs (https) from the extension's manifest. */
     screenshots?: string[];
+    /** The first moving picture in the extension's description (https), from the
+     *  registry build. */
+    clip?: string;
+    /** The first still picture in the extension's description (https), from the
+     *  registry build. Badges don't count. */
+    shot?: string;
     /** "owner/repo" extensions it pairs well with, linked both ways by the
      *  registry build. */
     worksWith?: string[];
