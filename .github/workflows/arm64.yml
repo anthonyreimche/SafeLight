@@ -1,0 +1,83 @@
+name: ARM64 builds
+
+# Packages Safelight for Windows and Linux on ARM64 as a release does, and starts it on a
+# machine with that processor. Runs when something that could change the packages does, and
+# by hand: Actions ▸ ARM64 builds ▸ Run workflow. The installers are kept for a week, to try.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main, 'week/**']
+    paths:
+      - package.json
+      - package-lock.json
+      - 'build/**'
+      - 'electron/**'
+      - build-scripts/package-arm64.mjs
+      - build-scripts/check-starts.mjs
+      - .github/workflows/arm64.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arm64-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  arm64:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-11-arm
+            system: windows
+            start: node build-scripts/check-starts.mjs release/win-arm64-unpacked/Safelight.exe arm64
+          - os: ubuntu-24.04-arm
+            system: linux
+            start: xvfb-run -a node build-scripts/check-starts.mjs release/linux-arm64-unpacked/safelight arm64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Linux tools
+        if: matrix.system == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder rpm xvfb libgtk-3-0t64 libnss3 libasound2t64 libgbm1
+          sudo flatpak remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+          sudo flatpak install -y flathub org.freedesktop.Platform//26.08 org.freedesktop.Sdk//26.08
+          sudo flatpak install -y flathub org.electronjs.Electron2.BaseApp//26.08
+
+      - name: Build renderer + main
+        run: npm run build
+
+      - name: Generate icons
+        run: npm run icon
+
+      - name: Build installers
+        run: node build-scripts/package-arm64.mjs
+
+      - name: Start Safelight
+        run: ${{ matrix.start }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: safelight-arm64-${{ matrix.system }}
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            release/*.exe
+            release/*.AppImage
+            release/*.deb
+            release/*.rpm
+            release/*.flatpak

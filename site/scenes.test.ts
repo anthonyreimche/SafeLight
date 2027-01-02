@@ -17,6 +17,10 @@ interface Asset {
   size: number;
 }
 interface SiteWindow {
+  navigator: {
+    userAgent: string;
+    userAgentData?: { platform: string; mobile: boolean; getHighEntropyValues(hints: string[]): Promise<{ architecture?: string }> };
+  };
   SafelightCameras: { listed: number; tried: number; makers: Maker[] };
   SafelightScenes: {
     findCamera(makers: Maker[], typed: string): { name: string; result: Result } | null;
@@ -28,6 +32,7 @@ interface SiteWindow {
     family(target: string | null): string;
     fileFor(release: { assets: Asset[] } | null, target: string): Asset | undefined;
     version(release: { tag_name: string }): string;
+    detectTarget(): Promise<string | null>;
   };
 }
 
@@ -151,16 +156,48 @@ describe("the camera search", () => {
 });
 
 describe("the download button", () => {
-  const assets = ["Safelight.Setup.3.3.0.exe", "Safelight-3.3.0-arm64.dmg", "Safelight-3.3.0.dmg", "Safelight-3.3.0.AppImage"].map((name) => ({ name, size: 1 }));
+  const named = (...names: string[]) => names.map((name) => ({ name, size: 1 }));
+  const x64 = named("Safelight-3.4.0-arm64.dmg", "Safelight-3.4.0.AppImage", "Safelight-3.4.0.dmg", "Safelight.Setup.3.4.0.exe");
+  const assets = [...named("Safelight-3.4.0-arm64.AppImage", "Safelight.Setup.arm64.3.4.0.exe"), ...x64];
 
   test.each([
-    ["windows", "Windows", "Safelight.Setup.3.3.0.exe"],
-    ["mac-arm", "macOS", "Safelight-3.3.0-arm64.dmg"],
-    ["mac-intel", "macOS", "Safelight-3.3.0.dmg"],
-    ["linux", "Linux", "Safelight-3.3.0.AppImage"],
+    ["windows", "Windows", "Safelight.Setup.3.4.0.exe"],
+    ["windows-arm", "Windows", "Safelight.Setup.arm64.3.4.0.exe"],
+    ["mac-arm", "macOS", "Safelight-3.4.0-arm64.dmg"],
+    ["mac-intel", "macOS", "Safelight-3.4.0.dmg"],
+    ["linux", "Linux", "Safelight-3.4.0.AppImage"],
+    ["linux-arm", "Linux", "Safelight-3.4.0-arm64.AppImage"],
   ])("%s gets the file for %s", (target, family, file) => {
     expect(release.family(target)).toBe(family);
     expect(release.fileFor({ assets }, target)?.name).toBe(file);
+  });
+
+  test("a release without ARM files has the x64 installer for Windows, which runs it, and none for Linux, which can't", () => {
+    expect(release.fileFor({ assets: x64 }, "windows-arm")?.name).toBe("Safelight.Setup.3.4.0.exe");
+    expect(release.fileFor({ assets: x64 }, "linux-arm")).toBeUndefined();
+  });
+
+  const chromium = (platform: string, architecture: string) => ({
+    userAgent: `Mozilla/5.0 (${platform === "Windows" ? "Windows NT 10.0; Win64; x64" : "X11; Linux x86_64"})`,
+    userAgentData: { platform, mobile: false, getHighEntropyValues: () => Promise.resolve({ architecture }) },
+  });
+  test.each([
+    ["Windows", "x86", "windows"],
+    ["Windows", "arm", "windows-arm"],
+    ["Linux", "x86", "linux"],
+    ["Linux", "arm", "linux-arm"],
+  ])("knows %s on %s in Chrome and Edge", async (platform, architecture, target) => {
+    window.navigator = chromium(platform, architecture);
+    expect(await release.detectTarget()).toBe(target);
+  });
+
+  test.each([
+    ["Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0", "windows"],
+    ["Mozilla/5.0 (X11; Linux aarch64; rv:140.0) Gecko/20100101 Firefox/140.0", "linux-arm"],
+    ["Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0", "linux"],
+  ])("reads what Firefox says: %s", async (userAgent, target) => {
+    window.navigator = { userAgent };
+    expect(await release.detectTarget()).toBe(target);
   });
 
   test("names no system for a phone, and no file when GitHub doesn't answer", () => {

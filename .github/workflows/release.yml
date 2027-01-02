@@ -3,9 +3,9 @@ name: Release
 # Builds every installer and publishes them to a GitHub Release.
 # Trigger: push a version tag, e.g.  git tag v1.0.6 && git push origin v1.0.6
 #
-#   Windows : NSIS .exe (x64)
+#   Windows : NSIS .exe (x64, arm64)
 #   macOS   : .dmg (x64 + arm64), signed and notarized once its secrets exist
-#   Linux   : .AppImage (x64) + .deb (x64) + .pacman (Arch) + .flatpak + .rpm
+#   Linux   : .AppImage + .deb + .flatpak + .rpm (x64, arm64), .pacman (Arch, x64)
 #   NixOS   : flake package, attached as a portable .nar.gz closure export
 
 concurrency:
@@ -47,6 +47,16 @@ jobs:
               release/*.pacman
               release/*.rpm
               release/*.flatpak
+          - os: windows-11-arm
+            name: windows-arm64
+            artifacts: release/*.exe
+          - os: ubuntu-24.04-arm
+            name: linux-arm64
+            artifacts: |
+              release/*.AppImage
+              release/*.deb
+              release/*.rpm
+              release/*.flatpak
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
@@ -71,11 +81,13 @@ jobs:
         run: npm ci
 
       - name: Install Flatpak tools (Linux only)
-        if: matrix.name == 'linux'
+        if: startsWith(matrix.name, 'linux')
         run: |
           sudo apt-get update
-          sudo apt-get install -y flatpak flatpak-builder
+          sudo apt-get install -y flatpak flatpak-builder rpm
           sudo flatpak remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+          sudo flatpak install -y flathub org.freedesktop.Platform//26.08 org.freedesktop.Sdk//26.08
+          sudo flatpak install -y flathub org.electronjs.Electron2.BaseApp//26.08
 
       - name: Build renderer + main
         run: npm run build
@@ -95,8 +107,14 @@ jobs:
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Build installers (arm64)
+        if: endsWith(matrix.name, '-arm64')
+        run: node build-scripts/package-arm64.mjs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Build installers (${{ matrix.name }})
-        if: matrix.name != 'macos'
+        if: matrix.name == 'windows' || matrix.name == 'linux'
         run: npx --no-install electron-builder ${{ matrix.ebflags }} ${{ matrix.targets }} --publish never
         env:
           # No Windows certificate: the installer is unsigned.

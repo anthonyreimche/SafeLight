@@ -71,6 +71,10 @@ jobs:
           - os: ubuntu-latest
             name: linux
             flags: --linux appimage deb pacman rpm flatpak
+          - os: windows-11-arm
+            name: windows-arm64
+          - os: ubuntu-24.04-arm
+            name: linux-arm64
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
@@ -84,10 +88,10 @@ jobs:
         run: npm ci
 
       - name: Install Flatpak tools
-        if: matrix.name == 'linux'
+        if: startsWith(matrix.name, 'linux')
         run: |
           sudo apt-get update
-          sudo apt-get install -y flatpak flatpak-builder libarchive-tools
+          sudo apt-get install -y flatpak flatpak-builder libarchive-tools rpm
           sudo flatpak remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
           sudo flatpak install -y flathub org.freedesktop.Platform//26.08 org.freedesktop.Sdk//26.08
           sudo flatpak install -y flathub org.electronjs.Electron2.BaseApp//26.08
@@ -101,7 +105,12 @@ jobs:
       - name: Generate icons
         run: npm run icon
 
+      - name: Build installers (arm64)
+        if: endsWith(matrix.name, '-arm64')
+        run: node build-scripts/package-arm64.mjs
+
       - name: Build installers (${{ matrix.name }})
+        if: "!endsWith(matrix.name, '-arm64')"
         run: npx --no-install electron-builder ${{ matrix.flags }} --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false

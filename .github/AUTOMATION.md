@@ -119,6 +119,17 @@ The released installer is unsigned: the workflows have no Windows certificate. T
 signs what people install from there, for free. [Safelight in the Microsoft Store](MICROSOFT-STORE.md) has
 the setup, the steps for each release and the listing's text.
 
+## ARM64 builds
+
+Both release workflows and the pre-release one make the Windows and Linux installers for ARM64 with
+`build-scripts/package-arm64.mjs`, on GitHub's ARM machines. Its file names matter: Safelight 3.2.7 and
+older update to the first `.exe`, `.deb` or `.rpm` in a release's list, which is sorted by name, so an
+ARM file has to come after the x64 one. `build-scripts/package-arm64.test.ts` checks it.
+
+A pull request that changes the packaging or `electron/` runs `arm64.yml`, which also starts the packaged
+Safelight on both machines. **Actions ▸ ARM64 builds ▸ Run workflow** does it by hand, and keeps the
+installers for a week.
+
 ## Cost bars
 
 The README and `SPONSORS.md` show what Safelight costs and what donations have covered.

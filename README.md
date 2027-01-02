@@ -157,9 +157,9 @@ Safelight is available for Windows, macOS and Linux.
 
 | Platform | Distribution |
 |---|---|
-| Windows | Safelight Setup installer |
+| Windows | Safelight Setup installer, for x64 and for ARM |
 | macOS | Universal DMG (Intel and Apple Silicon) |
-| Linux | DEB, RPM, Pacman, Flatpak and AppImage |
+| Linux | DEB, RPM, Flatpak and AppImage, for x64 and for ARM; Pacman, for x64 |
 
 The Windows installer provides the fastest RAW decoding and full GPU acceleration.
 

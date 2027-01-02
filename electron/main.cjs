@@ -573,7 +573,8 @@ function updateHost() {
   }
   return {
     platform: process.platform,
-    // An Intel build running under Rosetta on Apple silicon takes the ARM update.
+    // An x64 build running on an ARM computer, under Rosetta or Windows'
+    // emulation, takes the ARM update.
     arch: app.runningUnderARM64Translation ? "arm64" : process.arch,
     execPath: process.execPath,
     env: appEnv(),
