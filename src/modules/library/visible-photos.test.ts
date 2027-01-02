@@ -301,6 +301,25 @@ describe("sorting", () => {
     ]);
   });
 
+  it("keeps photos taken in the same second in the order they were shot", () => {
+    const SECOND = Date.UTC(2026, 5, 1, 10, 0, 0);
+    const shot = (id: string, filename: string, sub: string | undefined, dateImported: number) =>
+      photo({
+        id,
+        filename,
+        dateImported,
+        dateCreated: SECOND,
+        exif: { dateTimeOriginal: "2026:06:01 10:00:00", ...(sub ? { subSecTimeOriginal: sub } : {}) },
+      });
+    // Imported in no order, as photos read side by side are.
+    const bySubSecond = [shot("c", "DSC_0001.NEF", "80", 1), shot("a", "DSC_9998.NEF", "10", 3), shot("b", "DSC_9999.NEF", "45", 2)];
+    expect(ids(visiblePhotos(bySubSecond, NO_FILTER, "dateCreated", "asc"))).toEqual(["a", "b", "c"]);
+    expect(ids(visiblePhotos(bySubSecond, NO_FILTER, "dateCreated", "desc"))).toEqual(["c", "b", "a"]);
+
+    const byName = [shot("8875", "DSC_8875.NEF", undefined, 1), shot("8873", "DSC_8873.NEF", undefined, 3), shot("8874", "DSC_8874.NEF", undefined, 2)];
+    expect(ids(visiblePhotos(byName, NO_FILTER, "dateCreated", "asc"))).toEqual(["8873", "8874", "8875"]);
+  });
+
   it("breaks ties on dateImported, following the sort direction", () => {
     const photos = [
       photo({ id: "late", rating: 3, dateImported: 30 }),
@@ -487,6 +506,9 @@ describe("orderFieldsRead", () => {
 
   it("lists what the filter, sort and folder read", () => {
     expect(orderFieldsRead(NO_FILTER, "filename", null).sort()).toEqual(["dateImported", "filename", "stackId"]);
+    expect(orderFieldsRead(NO_FILTER, "dateCreated", null).sort()).toEqual(
+      ["dateCreated", "dateImported", "exif", "filename", "stackId"],
+    );
     expect(orderFieldsRead({ ...NO_FILTER, flag: "pick", keywords: ["a"] }, "rating", "x").sort()).toEqual(
       ["dateImported", "flag", "folder", "keywords", "rating", "stackId"],
     );

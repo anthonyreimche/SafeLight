@@ -9,6 +9,7 @@ import type en from "./en";
 export default {
   "develop.loading": "Wird geladen",
   "develop.loadingFull": "Das vollständige Bild wird geladen",
+  "develop.gettingReady": "Die Anpassung wird vorbereitet",
   "develop.preview": "Vorschau",
   "develop.previewBecause": "Vorschau ({reason})",
   "develop.fullQuality": "Volle Qualität",
