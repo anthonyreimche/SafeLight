@@ -13,6 +13,7 @@ import type {
   SortDirection,
 } from "@/catalog/types";
 import { editedAt } from "@/catalog/edit-times";
+import { captureTimeMs } from "@/catalog/exif";
 import { keepStacksTogether } from "@/catalog/stacks";
 import { getSettings } from "@/state/settings-store";
 
@@ -157,9 +158,8 @@ export function orderFieldsRead(
   if (filter.missing) fields.push("missing");
   if (folder !== null) fields.push("folder");
   // Any other sort id sorts by dateImported (see sortValue), listed above.
-  if (sortField === "filename" || sortField === "rating" || sortField === "dateCreated") {
-    fields.push(sortField);
-  }
+  if (sortField === "filename" || sortField === "rating") fields.push(sortField);
+  if (sortField === "dateCreated") fields.push("dateCreated", "exif", "filename");
   return fields;
 }
 
@@ -171,11 +171,19 @@ interface Keyed {
 
 type PhotoCompare = (a: CatalogPhoto, b: CatalogPhoto) => number;
 
-/** The grid's order: the sort's key (or an extension's comparator), then the
- *  import date, in the toolbar's direction. Zero for photos it can't tell apart,
- *  which keep the catalogue's order. Stacks are kept together after it (see
+const subSecond = (p: CatalogPhoto): number => (captureTimeMs(p.exif) ?? 0) % 1000;
+
+/** The order two photos of the same capture time were shot in: dateCreated holds
+ *  whole seconds, so a burst goes by the camera's sub-seconds, then by name. */
+const shotOrder: PhotoCompare = (a, b) =>
+  subSecond(a) - subSecond(b) || a.filename.toLowerCase().localeCompare(b.filename.toLowerCase());
+
+/** The grid's order: the sort's key (or an extension's comparator), then, by
+ *  capture time, the order they were shot in, then the import date, in the
+ *  toolbar's direction. Zero for photos it can't tell apart, which keep the
+ *  catalogue's order. Stacks are kept together after it (see
  *  keepStacksTogether). */
-function orderCompare(sortDir: SortDirection, customCompare: PhotoCompare | undefined) {
+function orderCompare(sortField: string, sortDir: SortDirection, customCompare: PhotoCompare | undefined) {
   const dir = sortDir === "asc" ? 1 : -1;
   return (a: Keyed, b: Keyed): number => {
     let c: number;
@@ -187,6 +195,7 @@ function orderCompare(sortDir: SortDirection, customCompare: PhotoCompare | unde
           ? a.key.localeCompare(b.key)
           : (a.key as number) - (b.key as number);
     }
+    if (c === 0 && !customCompare && sortField === "dateCreated") c = shotOrder(a.photo, b.photo);
     if (c === 0) c = a.photo.dateImported - b.photo.dateImported; // stable tiebreak
     return c * dir;
   };
@@ -208,7 +217,7 @@ export function placeAmongShown(
 ): number {
   const subfolders = getSettings().showSubfolderPhotos;
   if (folder !== null && !inFolder(photo, folder, subfolders)) return -1;
-  const compare = orderCompare(sortDir, customCompare);
+  const compare = orderCompare(sortField, sortDir, customCompare);
   const keyed = (p: CatalogPhoto): Keyed => ({
     photo: p,
     key: customCompare ? 0 : sortValue(p, sortField),
@@ -277,7 +286,7 @@ export function visibleOrder(
     }
   });
   // Keys are computed once per photo, not once per comparison.
-  shown.sort(orderCompare(sortDir, customCompare));
+  shown.sort(orderCompare(sortField, sortDir, customCompare));
   return keepStacksTogether(shown, (s) => s.photo.stackId).map((s) => s.index);
 }
 

@@ -58,6 +58,9 @@ All notable changes to Safelight are documented in this file.
 - **Vote for the features you want** — add a 👍 to the first post of a request on GitHub, and it counts towards what gets built next (#427). The roadmap page on GitHub links to the open requests, most votes first.
 
 ### Fixed
+- **Bursts stay in the order you shot them** — sorting the Library by **Date created** mixed up photos taken in the same second. They now go by the camera's fractions of a second, and by file name when it records none.
+- **Turn an extension off from its page** — the page of an installed extension shows its **Disable** and **Settings** buttons again. They had gone missing.
+- **You can see that an adjustment is getting ready** — the first time you use some adjustments, the photo can take a few seconds to change while the graphics card prepares them. The thin bar along the top of the photo now shows until it does.
 - **The red tint shows how strongly you painted** — a brush stroke at a low Opacity was tinted nearly as red as a full one, in **Masking**, **Dodge and Burn** and the other brush tools, though it was applied as faintly as you painted it. The tint now matches the mask, stroke over stroke, and a brush tip shows in its own shape.
 - **No photo is exported without its G'MIC filter unsaid** — a filter that makes the picture larger, such as Polaroid with its frame turned, was left out of a full-size export of a 24-megapixel photo, and only the log said so (#620). With **G'MIC** 2.3.1, photos up to about 48 megapixels export with it at full size. Whenever an extension that takes part in an export fails on a photo, such as **G'MIC** or a watermark, no file is written for that photo, and the Export panel names the photo, the extension and the reason.
 - **The Arch file installs again** — `pacman -U` refused Safelight's `.pacman` file, because it asked for a package Arch no longer has. It now asks only for what Safelight uses.

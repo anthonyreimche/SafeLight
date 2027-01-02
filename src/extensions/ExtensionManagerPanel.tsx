@@ -834,6 +834,7 @@ export function ExtensionManagerPanel() {
       const name = manifest?.name ?? search?.name ?? sel.split("/")[1] ?? sel;
       return {
         repo: sel, // sel is the "owner/repo" we opened the detail with
+        id: manifest?.id,
         name,
         description: manifest?.description ?? search?.description ?? undefined,
         author: manifest?.author,
@@ -865,6 +866,7 @@ export function ExtensionManagerPanel() {
       const repo = repoFor(manifest);
       return {
         repo,
+        id: manifest.id,
         name: manifest.name,
         description: manifest.description,
         author: manifest.author,

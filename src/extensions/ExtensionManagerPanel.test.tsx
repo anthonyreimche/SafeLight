@@ -1348,6 +1348,16 @@ describe("ExtensionManagerPanel Browse filters", () => {
     expect(useExtStoreUI.getState().selected).toBe("acme/grain");
   });
 
+  it("turns an extension off and on from its own page", async () => {
+    const user = userEvent.setup();
+    mountStore();
+    await user.click(screen.getByRole("radio", { name: "Installed" }));
+    await user.click(await screen.findByRole("button", { name: "Grain" }));
+    await user.click(await screen.findByRole("button", { name: "Disable" }));
+    await user.click(await screen.findByRole("button", { name: "Enable" }));
+    await screen.findByRole("button", { name: "Disable" });
+  });
+
   it("opens the same menu on a right-click", async () => {
     const user = userEvent.setup();
     mountStore();

@@ -255,6 +255,9 @@ interface RendererStatus {
   fullPending: boolean;
   // Whether a render asked for has had no frame for a while (RenderBridge.setOnStall).
   renderStalled: boolean;
+  // Whether the last frame was drawn without an adjustment whose program is still
+  // building, which its first use waits for: seconds on some graphics cards.
+  adjustmentPending: boolean;
   // The processing stages the last frame of the photo was drawn without, for want
   // of a GPU texture unit: they are on, but change nothing.
   overflowedStages: readonly string[];
@@ -336,6 +339,7 @@ export function useDevelopRenderer(
   // The stages the last frame of the photo was drawn without (FrameResult), which the
   // bridge keeps with the rest of what the live view drew.
   const overflowedStages = useLiveStatus((s) => s.live?.overflowed ?? NO_STAGES);
+  const building = useLiveStatus((s) => s.building);
   // The edit itself isn't read here: it goes to the worker from the store (push below),
   // so a slider tick renders nothing of the view. What the view needs of it is read
   // narrowly, through the edit drawn (drawnParams).
@@ -814,6 +818,7 @@ export function useDevelopRenderer(
     // Not beside the notice of a renderer that is lost or failed: no frame is coming.
     fullPending: fullWait.pending && cantShow === null && availability === "ready",
     renderStalled,
+    adjustmentPending: building && cantShow === null && availability === "ready",
     overflowedStages,
     pictureCanvas: picture.pictureCanvas,
     setViewport,

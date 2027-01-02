@@ -28,7 +28,11 @@ interface ProgramStatus {
 // A frame that changes nothing but its time is written no more often than this.
 const TIMING_WRITE_MS = 1_000;
 
-export const useLiveStatus = create<{ live: LiveRenderStatus | null }>(() => ({ live: null }));
+export const useLiveStatus = create<{
+  live: LiveRenderStatus | null;
+  /** Whether the last frame went without stages whose program is still building. */
+  building: boolean;
+}>(() => ({ live: null, building: false }));
 
 let view: LiveViewSource | null = null;
 let program: ProgramStatus = { programStages: [], dormant: [] };
@@ -99,6 +103,11 @@ function commit(given: LiveRenderStatus): void {
  *  written while there is none. */
 export function setLiveViewSource(source: LiveViewSource | null): void {
   view = source;
+  if (!source) setBuilding(false);
+}
+
+function setBuilding(building: boolean): void {
+  if (useLiveStatus.getState().building !== building) useLiveStatus.setState({ building });
 }
 
 /** Whether a Develop view is drawing in this window now. */
@@ -124,10 +133,20 @@ function fresh(view: LiveViewSource): LiveRenderStatus {
   };
 }
 
-/** A live frame was drawn: `overflowed` is the stages it was drawn without and
- *  `frameMs` how long the render took, or null when that isn't known. */
-export function noteLiveFrame({ overflowed, frameMs }: { overflowed: readonly string[]; frameMs: number | null }): void {
+/** A live frame was drawn: `overflowed` is the stages it was drawn without,
+ *  `frameMs` how long the render took, or null when that isn't known, and
+ *  `building` whether it went without stages whose program is still building. */
+export function noteLiveFrame({
+  overflowed,
+  frameMs,
+  building = false,
+}: {
+  overflowed: readonly string[];
+  frameMs: number | null;
+  building?: boolean;
+}): void {
   if (!view) return;
+  setBuilding(building);
   write({ ...fresh(view), overflowed, frameMs });
 }
 
@@ -157,5 +176,5 @@ export function resetLiveStatus(): void {
   dropHeld();
   program = { programStages: [], dormant: [] };
   lastWriteAt = -Infinity;
-  useLiveStatus.setState({ live: null });
+  useLiveStatus.setState({ live: null, building: false });
 }

@@ -50,6 +50,7 @@ const said = vi.hoisted(() => ({
   statusLoading: false,
   fullPending: false,
   renderStalled: false,
+  adjustmentPending: false,
 }));
 
 vi.mock("@/hooks/use-develop-renderer", async () => {
@@ -119,7 +120,7 @@ const drag = () => {
 };
 
 beforeEach(() => {
-  Object.assign(said, { status: null, statusLoading: false, fullPending: false, renderStalled: false });
+  Object.assign(said, { status: null, statusLoading: false, fullPending: false, renderStalled: false, adjustmentPending: false });
   vi.stubGlobal("ResizeObserver", FixedFrameObserver);
   useDevelopStore.setState({ photoId: PHOTO.id, params: DEFAULT_DEVELOP_PARAMS, paramBag: {} });
   overlayRenders = 0;
@@ -552,6 +553,21 @@ describe("DevelopCanvas's loading bar", () => {
     said.renderStalled = false;
     redraw();
     expect(bar()).toBeNull();
+  });
+
+  it("says an adjustment is getting ready once that has lasted 300 ms, and goes when it shows", () => {
+    const ready = () => screen.queryByRole("progressbar", { name: "Getting the adjustment ready" });
+    vi.useFakeTimers();
+    said.adjustmentPending = true;
+    render(<DevelopCanvas photo={PHOTO} zoom={null} onZoomChange={() => {}} />);
+    act(() => vi.advanceTimersByTime(299));
+    expect(ready()).toBeNull();
+    act(() => vi.advanceTimersByTime(1));
+    expect(ready()).not.toBeNull();
+
+    said.adjustmentPending = false;
+    redraw();
+    expect(screen.queryByRole("progressbar")).toBeNull();
   });
 
   it("shows nothing while nothing is coming", () => {
